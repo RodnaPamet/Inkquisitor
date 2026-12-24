@@ -438,7 +438,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     const { run } = looked;
     // 4.H-a (#62 item 3): the pass's failed-page count and its passed-over subjects, as every save of the check writes them;
     // 4.H-b (D32): and the passed-over subjects themselves, outstanding until a page covering them succeeds.
-    const page: { pageFailures?: number; parkedSubjects?: number; passedOver?: string[]; passedOverCut?: boolean } = {};
+    // K2: and the facts new to the pass that no answered call held (their subject had more than one call holds).
+    const page: { pageFailures?: number; parkedSubjects?: number; passedOver?: string[]; passedOverCut?: boolean; newFactsUnchecked?: number } = {};
     const finish = async (outcome: ContinuityOutcome, claim: Date | undefined, state?: { coveredThrough?: Date | null; passTarget: Date | null; passCursor: string | null; pageFailures?: number; parkedSubjects?: number }) => {
         const at = now();
         let settled = false;
@@ -510,6 +511,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     page.parkedSubjects = state.parkedSubjects;
     page.passedOver = [...state.passedOver];
     page.passedOverCut = state.passedOverCut;
+    page.newFactsUnchecked = state.newFactsUnchecked;
     /** 4.H-b (D32): remember passed-over subjects (bounded; past the bound the next pass checks every subject). */
     const rememberPassedOver = (keys: readonly string[]) => {
         const next = withPassedOver(page.passedOver ?? [], keys);
@@ -543,6 +545,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             // Nothing is left to check, so nothing passed over is outstanding either (4.H-b, D32).
             page.passedOver = [];
             page.passedOverCut = false;
+            page.newFactsUnchecked = 0;
             return await finish('NO_FACTS', claim, { coveredThrough: passTarget, passTarget: null, passCursor: null });
         }
 
@@ -636,10 +639,12 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             completed();
             return await finish(state.passTarget ? 'OK' : 'NOTHING_NEW', claim, { coveredThrough: passTarget, passTarget: null, passCursor: null });
         }
-        // A NEW pass starts with no failed page and nothing passed over (the last pass's count stays shown until then).
+        // A NEW pass starts with no failed page, nothing passed over and no new fact left out (the last pass's counts stay
+        // shown until then).
         if (!state.passTarget) {
             page.pageFailures = 0;
             page.parkedSubjects = 0;
+            page.newFactsUnchecked = 0;
         }
 
         const unavailable = modelUnavailableReason();
@@ -824,7 +829,11 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             });
             // Reasoning roadmap I4: why the call of a subject that did not go whole (always alone in it) held what it did.
             const chosen = heldOf(call);
-            const explained = chosen ? [explainSelection(call.subjectKeys[0], chosen, new Set(call.facts.map((f) => f.id)))] : [];
+            const callFactIds = new Set(call.facts.map((f) => f.id));
+            const explained = chosen ? [explainSelection(call.subjectKeys[0], chosen, callFactIds)] : [];
+            // K2: its new facts the call did not hold are covered with the rest when the pass ends, and lead no later check:
+            // counted over the pass's nights, so the page never says every new fact was checked over them (rule 6).
+            const newFactsUnchecked: number = (page.newFactsUnchecked ?? 0) + (chosen?.newFactIds.filter((id) => !callFactIds.has(id)).length ?? 0);
             const saved = await runInWorkspaceContext(ctx, async (db) => {
                 const n = await raisePairs(db, ctx, run.bookId, run, biblePairs.map((p) => ({ a: byId.get(p.a)!, b: byId.get(p.b)!, kind: p.kind })), 'DEEP', metrics.refusals);
                 const drafts = await raiseDraftPairs(db, ctx, run.bookId, run, draftPairs, metrics.refusals, CONTINUITY_PROPOSALS_PER_RUN_MAX - n);
@@ -832,7 +841,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 // checked now, so none of them is outstanding any more (4.H-b, D32).
                 const done = new Set(call.subjectKeys);
                 const passedOver = (page.passedOver ?? []).filter((k) => !done.has(k));
-                await ContinuityCheckRepository.save(db, ctx.workspaceId, run.bookId, { ...page, pageFailures: 0, passedOver, passTarget, passCursor: callCursor, lastRunAt: now(), lastOutcome: 'PAGED' });
+                await ContinuityCheckRepository.save(db, ctx.workspaceId, run.bookId, { ...page, pageFailures: 0, passedOver, newFactsUnchecked, passTarget, passCursor: callCursor, lastRunAt: now(), lastOutcome: 'PAGED' });
                 // The call was answered: this run's explanation replaces the book's (the first answered call deletes every
                 // earlier run's rows), with the page it explains, so a worker lost before the run's finish loses neither. A
                 // run that makes no answered call leaves the last one standing; one whose claim was given up writes none.
@@ -845,6 +854,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             // Only once it has committed: a transaction that rolled back leaves the page undone, its subjects outstanding.
             page.pageFailures = 0;
             page.passedOver = saved.passedOver;
+            page.newFactsUnchecked = newFactsUnchecked;
             counts.deepProposals += saved.proposals;
             if (saved.drafts > 0) metrics.deepDraftMismatches = (metrics.deepDraftMismatches ?? 0) + saved.drafts;
             counts.subjectsCovered += call.subjectKeys.length;
@@ -856,7 +866,8 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             return await finish(plan.overBudget && plan.calls.length === 0 ? 'CALL_OVER_BUDGET' : 'PAGED', claim, { passTarget, passCursor: cursor });
         }
         // The pass is complete: every live fact up to its target has been checked (but for the subjects still
-        // outstanding, which the page counts and the next pass retries: 4.H-b, D32).
+        // outstanding, which the page counts and the next pass retries: 4.H-b, D32; and the new facts an oversized
+        // subject's call could not hold, which the page counts: K2).
         completed();
         return await finish('OK', claim, { coveredThrough: passTarget, passTarget: null, passCursor: null });
     } catch (err) {

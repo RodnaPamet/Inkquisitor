@@ -2291,8 +2291,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (cursor past them, `parkedSubjects`, reset when a new pass starts); a page
   the guard refused, or (#122) the model declined, is passed over at once and counted there too, and the page's
   sentence names both causes. The Continuity page's `nightly.complete` is true only for a finished pass with
-  nothing cut (`factsCut`, the last run's metrics), nothing passed over and at
-  least one live fact; the page never says "every fact checked" otherwise. A
+  nothing cut (`factsCut`, the last run's metrics), nothing passed over, no NEW
+  fact left out and at
+  least one live fact; the page never says "every new fact checked" otherwise,
+  and never that every fact was (an oversized entry's older facts, covered by
+  earlier passes, are not all read again). NEW FACTS NO CALL HELD (2026-12-24):
+  an oversized subject's new facts past its call's room are covered with the
+  pass and lead no later check, so each answered call adds them to
+  `ContinuityCheck.newFactsUnchecked`, over all the pass's nights (never the last
+  run's metric alone; `subjectFactsCut` counts old facts too), reset when a new
+  pass starts, shown on the nightly card outside the dismissible explanation. A
   "Grill me on what changed" session carries `staleFlagId` and has its own
   heading (`titleStale`). QUESTIONING: the hold on fields with a pending
   proposal is read again at persist (`fieldHoldsFor` in `stillAskable`); the
@@ -2418,7 +2426,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   made no deep call leaves it standing, and a worker lost before the run's
   finish loses none. A subject whose call was never answered
   gets no row. A pair is any two facts of the call that could contradict each
-  other; `pairsOmitted` = the pairs found that the call does not hold; pair rows are bounded a run
+  other; `pairsOmitted` = the pairs found that the call does not hold. The reasons say what is true of the call AS MADE:
+  `NEW_FACTS_CUT` only when it lacks a new fact, `NO_WITNESS` only when it holds new facts and older ones and no earlier
+  fact was related to a new one (so not on a first pass that is all new). Pair rows are bounded a run
   (`SELECTION_PAIRS_PER_RUN_MAX`, 600), each call an equal part (300 of two; past it
   `pairsCut`), the pairs the selector placed first and round-robin over the new facts, so
   one entry's many never leave the night's next entry with none. The page
@@ -2426,12 +2436,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   reads subjects (take `CONTINUITY_LIST_MAX` + 1), the run's pairs (take the
   cap + 1) and the pairs' facts by id in ONE read of LIVE facts
   (`liveStatements`: superseded or deleted reads null, "no longer in the
-  book"); three statements at most, the same at any fact count. Both tables are
+  book"; a fact read from a scene in Recently deleted keeps its source and loses
+  its STATEMENT until the scene is restored); an entry's pairs are collapsed on
+  the page, its counts and reasons never; three statements at most, the same at any fact count. Both tables are
   workspace- and book-scoped (FORCE RLS, `workspace_isolation`,
   `superuser_bypass`, RESTRICTIVE `book_scope`); `app_user` holds no UPDATE.
   DISMISSABLE since I4.H (owner decision 2026-12-18): `bible.edit` dismisses one
   subject (`dismissContinuityExplanation`, POST
-  `…/continuity/explanations/dismissals { subjectKey }`; DELETE there clears the
+  `…/continuity/explanations/dismissals { subjectKey, contentKey }`, the key the
+  page gave the explanation the author READ: replaced since, 409
+  `EXPLANATION_CHANGED` and nothing written; DELETE there clears the
   book's dismissals). A dismissal NEVER lives on the explanation's rows, which
   `replace` deletes: it is `ContinuityExplanationDismissal` (subject key and
   `contentKey`, `explanationContentKey`: HMAC under the workspace's subkey over
@@ -2440,7 +2454,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `EXPLANATION_DISMISSALS_PER_BOOK_MAX`, oldest first out). The page filters a
   subject whose CURRENT key is dismissed and counts it (`selection.dismissed`),
   so a dismissal holds while later nights explain the same pairs and stops when
-  they change; never key it on a run or a row id. The page reads one more
+  they change (one with no pairs keys on its reasons alone, so its wording never
+  promises that other facts bring it back); never key it on a run or a row id. The page reads one more
   statement only when it shows a subject. Audit last, ids and counts
   (`CONTINUITY_EXPLANATION_DISMISSED`, `…_DISMISSALS_CLEARED`).
 - **The manuscript (Phase 5.1; D3, D33).** A book has one `Manuscript` (made

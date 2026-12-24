@@ -155,7 +155,8 @@ export interface StaleFlagView {
 /** Reasoning roadmap I4: one fact of a witness pair as it stands now, or null when it is no longer live. */
 export interface SelectionFactView {
     id: string;
-    statement: string;
+    /** Null: the fact was read from a scene in Recently deleted; its text is withheld until the scene is restored. */
+    statement: string | null;
     /** I4.H: where the fact comes from (the bible entry, relation, source file, scene, or the author's resolution). */
     source: ExplanationFactSource;
 }
@@ -163,6 +164,8 @@ export interface SelectionFactView {
 /** Reasoning roadmap I4: an oversized subject's call, explained — counts, reasons as codes, and its witness pairs. */
 export interface SelectionSubjectView {
     subjectKey: string;
+    /** I4.H: the keyed hash of what is explained; a dismissal names it, so it reaches the explanation the author read. */
+    contentKey: string;
     /** The entry the subject is, and its name now (null: no longer in the bible). */
     elementId: string;
     elementName: string | null;
@@ -216,7 +219,13 @@ export interface ContinuityPage {
          */
         passedOverOutstanding: number;
         passedOverCut: boolean;
-        /** Every live fact checked: a complete pass, nothing cut, nothing passed over or outstanding (rule 6: never claimed otherwise). */
+        /** K2: facts new to the pass (or the last complete one) that no check held, their entry having more than one check reads. */
+        newFactsUnchecked: number;
+        /**
+         * Every fact new to the last pass was checked: a complete pass, nothing cut, no new fact left out, nothing passed
+         * over or outstanding (rule 6: never claimed otherwise). An oversized entry's OLDER facts, read by earlier passes,
+         * are not all read again, and the page does not say so.
+         */
         complete: boolean;
     };
     /**
@@ -393,9 +402,10 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             explanationContentKey(ctx.workspaceId, { pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey), reasons: r.reasons });
         const selectionKeys = selectionShown.map((r) => ({ subjectKey: r.subjectKey, contentKey: contentKeyOf(r) }));
         const dismissedKeys = await ContinuityExplanationDismissalRepository.dismissedOf(db, ctx.workspaceId, bookId, selectionKeys);
-        const selectionVisible = selectionShown.filter((_r, i) => !dismissedKeys.has(`${selectionKeys[i].subjectKey}\u0000${selectionKeys[i].contentKey}`));
-        const selectionSubjects: SelectionSubjectView[] = selectionVisible.map((r) => ({
+        const selectionVisible = selectionShown.flatMap((r, i) => (dismissedKeys.has(`${r.subjectKey}\u0000${selectionKeys[i].contentKey}`) ? [] : [{ r, contentKey: selectionKeys[i].contentKey }]));
+        const selectionSubjects: SelectionSubjectView[] = selectionVisible.map(({ r, contentKey }) => ({
             subjectKey: r.subjectKey,
+            contentKey,
             elementId: selectionElementOf(r.subjectKey),
             elementName: names.get(selectionElementOf(r.subjectKey)) ?? null,
             newFacts: r.newFacts,
@@ -472,6 +482,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 parkedSubjects: check?.parkedSubjects ?? 0,
                 passedOverOutstanding: check?.passedOver.length ?? 0,
                 passedOverCut: check?.passedOverCut ?? false,
+                newFactsUnchecked: check?.newFactsUnchecked ?? 0,
                 complete:
                     !!check?.coveredThrough &&
                     !check.passTarget &&
@@ -480,6 +491,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     (check.parkedSubjects ?? 0) === 0 &&
                     check.passedOver.length === 0 &&
                     !check.passedOverCut &&
+                    check.newFactsUnchecked === 0 &&
                     liveFacts > 0,
             },
             backfill: { total: backfill.queued + backfill.waiting, read: backfill.read, notRead: backfill.notRead, waiting: backfill.queued + backfill.waiting - backfill.read - backfill.notRead },
@@ -665,7 +677,9 @@ export async function dismissStaleFlag(ctx: WorkspaceRequestContext, bookId: str
  * page (`bible.edit`). The dismissal names the subject and the keyed hash of its explanation AS IT STANDS — its stored
  * witness pairs and reason codes (`explanationContentKey`) — never a row of it, which the next answered run replaces:
  * so it holds while later nights explain the same pairs and stops holding when they change. A subject with no stored
- * explanation is 404 EXPLANATION_NOT_FOUND. A repeat writes nothing. Audited with ids and a count only. Audit last.
+ * explanation is 404 EXPLANATION_NOT_FOUND. The request names the key of the explanation the author READ: when a night
+ * has replaced it since, 409 EXPLANATION_CHANGED and nothing is written, so an unread one is never hidden. A repeat writes
+ * nothing. Audited with ids and a count only. Audit last.
  */
 export async function dismissContinuityExplanation(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<{ subjectKey: string; dismissed: true }> {
     await assertPermission(ctx, 'bible.edit');
@@ -679,6 +693,7 @@ export async function dismissContinuityExplanation(ctx: WorkspaceRequestContext,
         if (!subject) throw new NotFoundError('Explanation not found.', { reason: 'EXPLANATION_NOT_FOUND' });
         const pairs = await ContinuitySelectionRepository.pairsForSubject(db, ctx.workspaceId, bookId, subject.runId, subjectKey, SELECTION_PAIRS_PER_RUN_MAX);
         const contentKey = explanationContentKey(ctx.workspaceId, { pairs, reasons: subject.reasons });
+        if (contentKey !== parsed.data.contentKey) throw new ConflictError('That explanation changed since you read it.', { reason: 'EXPLANATION_CHANGED' });
         const written = await ContinuityExplanationDismissalRepository.dismiss(db, ctx.workspaceId, bookId, { subjectKey, contentKey, dismissedById: ctx.userId, max: EXPLANATION_DISMISSALS_PER_BOOK_MAX });
         if (written) {
             await logEvent(ctx, { action: 'CONTINUITY_EXPLANATION_DISMISSED', entityType: 'Book', entityId: bookId, details: { bookId, runId: subject.runId, elementId: subjectKey.slice(subjectKey.indexOf(':') + 1), pairs: pairs.length } }, { db });

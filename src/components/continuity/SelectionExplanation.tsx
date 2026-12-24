@@ -3,17 +3,20 @@
 /**
  * Reasoning roadmap I4: "Why these facts were checked together" — on the Continuity page's nightly card, the latest
  * night's oversized subjects (more facts than one check holds), each with what its check held and why, and its witness
- * pairs (a fact new to the check beside an older fact it could contradict) as the facts stand NOW. I4.H: an editor
+ * pairs (a fact new to the check beside an older fact it could contradict) as the facts stand NOW. The counts and the
+ * reasons always show; the pairs, up to hundreds of an entry, are collapsed until the reader opens them. I4.H: an editor
  * (`canEdit`, `bible.edit`, passed down) may dismiss a subject's explanation — it stays hidden while later nights explain
  * the same pairs — and show the dismissed ones again; a reader sees the explanation and the count, and no control.
  * Every text renders as React text; reasons are worded from their codes; a fact no longer in the book says so. Each
- * fact says where it comes from (I4.H: the entry, relation, source file, scene or the author's resolution), linked.
+ * fact says where it comes from (I4.H: the entry, relation, source file, scene or the author's resolution), linked; one
+ * read from a deleted scene says so, its words withheld until the scene is restored.
  */
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ui/status-badge';
 import type { ContinuityPage, SelectionFactView, SelectionSubjectView } from '@/lib/continuity/api-client';
@@ -73,7 +76,7 @@ function PairFact({ fact, label, book }: { fact: SelectionFactView | null; label
         <div className="min-w-0 space-y-tight">
             <p className="min-w-0 break-words text-sm text-content-default">
                 <span className="font-medium text-content-emphasis">{label}: </span>
-                {fact ? fact.statement : <span className="italic text-content-muted">{t('unavailable')}</span>}
+                {fact?.statement ?? <span className="italic text-content-muted">{fact ? t('withheld') : t('unavailable')}</span>}
             </p>
             {fact ? <FactSource source={fact.source} book={book} /> : null}
         </div>
@@ -101,19 +104,28 @@ function SubjectExplanation({ subject, book, onDismiss }: { subject: SelectionSu
                 </p>
             ))}
             {subject.pairs.length > 0 ? (
-                <ul className="space-y-tight" aria-label={t('pairsLabel', { subject: subject.elementName ?? t('subjectGone') })}>
-                    {subject.pairs.map((p, i) => (
-                        <li key={`${p.newFact?.id ?? 'gone'}-${p.oldFact?.id ?? 'gone'}-${i}`} className="space-y-tight border-l-2 border-border-subtle pl-compact" data-testid="selection-pair">
-                            <PairFact fact={p.newFact} label={t('newFact')} book={book} />
-                            <PairFact fact={p.oldFact} label={t('oldFact')} book={book} />
-                            <StatusBadge variant={p.shown ? 'success' : 'warning'} data-testid="selection-pair-status">
-                                {p.shown ? t('shown') : t('cut')}
-                            </StatusBadge>
-                        </li>
-                    ))}
-                </ul>
+                <Accordion type="single" collapsible>
+                    <AccordionItem value="pairs" density="flush">
+                        <AccordionTrigger size="sm" className="gap-tight py-tight text-content-default" aria-label={t('pairsToggleLabel', { count: subject.pairs.length, subject: name })} data-testid="selection-pairs-toggle">
+                            {t('pairsToggle', { count: subject.pairs.length })}
+                        </AccordionTrigger>
+                        <AccordionContent size="sm">
+                            <ul className="space-y-tight" aria-label={t('pairsLabel', { subject: name })}>
+                                {subject.pairs.map((p, i) => (
+                                    <li key={`${p.newFact?.id ?? 'gone'}-${p.oldFact?.id ?? 'gone'}-${i}`} className="space-y-tight border-l-2 border-border-subtle pl-compact" data-testid="selection-pair">
+                                        <PairFact fact={p.newFact} label={t('newFact')} book={book} />
+                                        <PairFact fact={p.oldFact} label={t('oldFact')} book={book} />
+                                        <StatusBadge variant={p.shown ? 'success' : 'warning'} data-testid="selection-pair-status">
+                                            {p.shown ? t('shown') : t('cut')}
+                                        </StatusBadge>
+                                    </li>
+                                ))}
+                            </ul>
+                            {subject.pairsCut ? <p className="pt-tight text-sm text-content-muted">{t('pairsCut')}</p> : null}
+                        </AccordionContent>
+                    </AccordionItem>
+                </Accordion>
             ) : null}
-            {subject.pairsCut ? <p className="text-sm text-content-muted">{t('pairsCut')}</p> : null}
         </li>
     );
 }

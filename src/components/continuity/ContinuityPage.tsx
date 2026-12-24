@@ -470,7 +470,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
     };
 
     const nightly = page.nightly;
-    /** The last run's outcome in words; a pass that finished over a cut or passed-over set is never "every fact checked" (4.H-a). */
+    /** The last run's outcome in words; a pass that finished over a cut or passed-over set, or left a new fact out, is never "every new fact checked" (4.H-a, K2). */
     const nightlyOutcomeText = (n: typeof nightly): string => {
         if (n.outcome === 'OK' && !n.complete) return t('nightly.outcome.OK_INCOMPLETE');
         return t.has(`nightly.outcome.${n.outcome}`) ? t(`nightly.outcome.${n.outcome}`) : (n.outcome ?? '');
@@ -515,6 +515,11 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                             {t('nightly.draftFactsCut')}
                         </p>
                     ) : null}
+                    {nightly.newFactsUnchecked > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-new-unchecked">
+                            {t('nightly.newFactsUnchecked', { count: nightly.newFactsUnchecked })}
+                        </p>
+                    ) : null}
                     {nightly.parkedSubjects > 0 ? (
                         <p className="text-sm text-content-muted" data-testid="continuity-nightly-parked">
                             {t('nightly.parked', { count: nightly.parkedSubjects })}
@@ -536,7 +541,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                         workspaceSlug={workspaceSlug}
                         bookId={book.id}
                         canEdit={canEdit}
-                        onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub.subjectKey), t('selection.dismissed'))}
+                        onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub), sub.pairs.length > 0 ? t('selection.dismissed') : t('selection.dismissedNoPairs'))}
                         onShowDismissed={() => void run(() => continuityApi.clearExplanationDismissals(workspaceSlug, book.id), t('selection.shownAgain'))}
                     />
                 </Card>

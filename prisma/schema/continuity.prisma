@@ -52,6 +52,10 @@ model ContinuityCheck {
   passedOver     String[]  @default([])
   /// 4.H-b: more subjects were passed over than `passedOver` holds: the next pass checks every subject again.
   passedOverCut  Boolean   @default(false)
+  /// K2 (2026-12-24): facts NEW to the pass (or, once it completes, to the last pass) that no answered call held: their
+  /// subject had more than one call holds. Added with each answered call, reset when a new pass starts, shown; a pass
+  /// is never complete over one (rule 6).
+  newFactsUnchecked Int    @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -287,7 +291,8 @@ model ContinuitySelectionSubject {
   pairsShown   Int
   /// Witness pairs found and not held together: no room in the call as made.
   pairsOmitted Int
-  /// Why the selection is what it is, codes (CHECK): NEW_FACTS_CUT, NO_WITNESS.
+  /// What the call as made says of the selection, codes (CHECK): NEW_FACTS_CUT (it lacks a fact new to the pass),
+  /// NO_WITNESS (it holds new and older facts, and no older one was related to a new one).
   reasons      String[]
   /// This subject's pairs were more than its call's part of `SELECTION_PAIRS_PER_RUN_MAX`: not all of them are stored.
   pairsCut     Boolean  @default(false)

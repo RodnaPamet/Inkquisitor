@@ -129,7 +129,19 @@ describe('selectHistory', () => {
     });
 
     it('names the reason when nothing new has a witness', () => {
-        expect(selectHistory({ facts: base, maxFacts: 100, changedSince: 140 }).reasons).toContain('NO_WITNESS');
+        expect(selectHistory({ facts: base, maxFacts: 100, changedSince: 140 }).reasons).toEqual(['NO_WITNESS']);
+    });
+
+    it('says no new fact had a witness only of a call that holds new facts and older ones (K2)', () => {
+        const reasons = (changedSince: number) => selectHistory({ facts: base, maxFacts: 100, changedSince }).reasons;
+        // A first pass: all 150 are new, there is no older fact, and the rest of the call is more new facts.
+        expect(reasons(Number.NEGATIVE_INFINITY)).toEqual(['NEW_FACTS_CUT']);
+        // 120 of 150 new: the call holds nothing but new facts.
+        expect(reasons(29)).toEqual(['NEW_FACTS_CUT']);
+        // 60 of 150 new: every one of them is in the call, beside older facts.
+        expect(reasons(89)).toEqual(['NO_WITNESS']);
+        // Nothing new: there is no new fact to have had one.
+        expect(reasons(149)).toEqual([]);
     });
 });
 

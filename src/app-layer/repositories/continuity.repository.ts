@@ -19,7 +19,7 @@ type Db = PrismaTx;
 
 // ─── The nightly check ─────────────────────────────────────────────
 
-const CHECK_SELECT = { id: true, bookId: true, coveredThrough: true, passTarget: true, passCursor: true, lastRunAt: true, lastOutcome: true, pageFailures: true, parkedSubjects: true, passedOver: true, passedOverCut: true } as const satisfies Prisma.ContinuityCheckSelect;
+const CHECK_SELECT = { id: true, bookId: true, coveredThrough: true, passTarget: true, passCursor: true, lastRunAt: true, lastOutcome: true, pageFailures: true, parkedSubjects: true, passedOver: true, passedOverCut: true, newFactsUnchecked: true } as const satisfies Prisma.ContinuityCheckSelect;
 export type ContinuityCheckRow = Prisma.ContinuityCheckGetPayload<{ select: typeof CHECK_SELECT }>;
 
 export const ContinuityCheckRepository = {
@@ -44,6 +44,8 @@ export const ContinuityCheckRepository = {
             /** 4.H-b (D32): the subjects passed over and outstanding, and whether more were than the list holds. */
             passedOver?: string[];
             passedOverCut?: boolean;
+            /** K2: facts new to the pass that no answered call held, so far. */
+            newFactsUnchecked?: number;
         },
     ): Promise<void> {
         await db.continuityCheck.updateMany({ where: { workspaceId, bookId }, data });
@@ -366,7 +368,8 @@ export type ExplanationFactSource =
     | { kind: 'UNKNOWN' };
 
 export interface LiveExplanationFact {
-    statement: string;
+    /** Null: read from a scene in Recently deleted, whose text is withheld until the scene is restored. */
+    statement: string | null;
     source: ExplanationFactSource;
 }
 
@@ -386,7 +389,8 @@ export function explanationSourceOf(r: {
         case 'SOURCE_CHUNK':
             return r.source ? { kind: 'SOURCE', filename: r.source.filename, series: r.source.library.scope === 'SERIES' } : { kind: 'UNKNOWN' };
         case 'SCENE_TEXT':
-            // A scene in Recently deleted keeps its facts for its restore: named, but not linked (its editor is a 404).
+            // A scene in Recently deleted keeps its facts for its restore: named, but not linked (its editor is a 404), and
+            // its words withheld (`liveStatements`).
             return r.scene ? { kind: 'SCENE', sceneId: r.scene.deletedAt ? null : r.scene.id, title: r.scene.title } : { kind: 'UNKNOWN' };
         case 'AUTHOR_RESOLUTION':
             return { kind: 'RESOLUTION' };
@@ -474,7 +478,9 @@ export const ContinuityFactRepository = {
      * Reasoning roadmap I4 / I4.H: the explanation's facts as they stand now, each with where it comes from — the bible
      * entry or relation it was read from, the source file, the scene, or the author's own resolution. One read with its
      * relations (a fixed number of statements whatever the population), bounded by the ids asked; a superseded or gone
-     * fact is absent. Names and titles only: no field value, quote or note.
+     * fact is absent. Names and titles only: no field value, quote or note. A fact read from a scene in Recently deleted
+     * keeps its source and loses its statement until the scene is restored (5.H-a: a deleted scene's words are read by
+     * nothing meanwhile).
      */
     async liveStatements(db: Db, workspaceId: string, ids: readonly string[]): Promise<Map<string, LiveExplanationFact>> {
         if (ids.length === 0) return new Map();
@@ -491,7 +497,7 @@ export const ContinuityFactRepository = {
                 scene: { select: { id: true, title: true, deletedAt: true } },
             },
         });
-        return new Map(rows.map((r) => [r.id, { statement: r.statement, source: explanationSourceOf(r) }] as const));
+        return new Map(rows.map((r) => [r.id, { statement: r.sourceKind === 'SCENE_TEXT' && r.scene?.deletedAt ? null : r.statement, source: explanationSourceOf(r) }] as const));
     },
     /** A proposal's explanation (the fact the author wrote resolving it). */
     async explanationsFor(db: Db, workspaceId: string, proposalIds: readonly string[]): Promise<Map<string, { id: string; statement: string }>> {

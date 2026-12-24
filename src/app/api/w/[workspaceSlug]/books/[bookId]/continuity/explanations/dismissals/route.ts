@@ -1,7 +1,8 @@
 /**
  * POST   …/books/:bookId/continuity/explanations/dismissals — dismiss one subject's explanation of the nightly check
- *        `{ subjectKey }` (reasoning roadmap I4.H; `bible.edit`). It stays hidden while later nights explain the same
- *        pairs. 404 EXPLANATION_NOT_FOUND when the subject has none.
+ *        `{ subjectKey, contentKey }` (reasoning roadmap I4.H; `bible.edit`), the explanation the page showed. It stays
+ *        hidden while later nights explain the same pairs. 404 EXPLANATION_NOT_FOUND when the subject has none, 409
+ *        EXPLANATION_CHANGED when a night has replaced it since.
  * DELETE …/books/:bookId/continuity/explanations/dismissals — show every dismissed explanation of the book again.
  */
 import { NextResponse } from 'next/server';
