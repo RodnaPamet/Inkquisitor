@@ -191,7 +191,9 @@
       "@tiptap/react": "$@tiptap/react"
     },
     "cross-spawn": "7.1.2",
+    "css-select": "7.0.0",
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "prisma": {
       "mysql2": "3.26.1"
     }
