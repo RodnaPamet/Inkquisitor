@@ -22,11 +22,14 @@
  *   HAND        at least one fact is not a filler template (a case's seeded old or trigger fact). Those are few and
  *               are labelled in `HAND_LABELS` below, each with its reason, after reading the two statements.
  *
+ * The same rubric reads the other way too (`plantedRecall`): over every pair the ANSWERED calls held, how many of the
+ * contradictions the filler planted did the model propose? A precision-like figure alone would hide the ones it left.
+ *
  * Original content written for Inkquisitor.
  */
 import { validateContinuityPairs } from '../../validate';
 import type { SelectionCase, SelectionFact } from './cases';
-import { DETECTION_ARMS, detectionSample, targetCall, type DetectionArm, type DetectionRecord } from './detection';
+import { answerOf, DETECTION_ARMS, detectionSample, targetCall, type DetectionArm, type DetectionRecord } from './detection';
 
 export type FalseAlarmLabel = 'REAL' | 'ARGUABLE' | 'COMPATIBLE' | 'HAND';
 export const FALSE_ALARM_LABELS: readonly Exclude<FalseAlarmLabel, 'HAND'>[] = ['REAL', 'ARGUABLE', 'COMPATIBLE'];
@@ -164,5 +167,44 @@ export function falseAlarmReport(labelled: readonly LabelledPair[]): ArmFalseAla
             byRule[rule] = (byRule[rule] ?? 0) + 1;
         }
         return { arm, unexpected: mine.length, byLabel, byRule };
+    });
+}
+
+export type PlantedLabel = 'REAL' | 'ARGUABLE';
+export interface PlantedRecall {
+    readonly arm: DetectionArm;
+    /** Distinct planted contradictions the answered calls held, and how many of them the model proposed. */
+    readonly byLabel: Readonly<Record<PlantedLabel, { readonly present: number; readonly proposed: number }>>;
+}
+
+/**
+ * Of the contradictions the filler planted, how many did the model propose? DISTINCT ones: the filler repeats a
+ * statement many times in one call, so a contradiction is counted once per case, subject and pair of statements, and
+ * is proposed when any of its copies is. A call with no answer is left out, never read as silence.
+ */
+export function plantedRecall(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): PlantedRecall[] {
+    const planted = (caseId: string, a: SelectionFact, b: SelectionFact): { label: PlantedLabel; key: string } | null => {
+        const { label } = labelFillerPair(a, b);
+        return label === 'REAL' || label === 'ARGUABLE' ? { label, key: JSON.stringify([caseId, a.subjectId, ...order(a.statement, b.statement)]) } : null;
+    };
+    return DETECTION_ARMS.map((arm) => {
+        const present: Record<PlantedLabel, Set<string>> = { REAL: new Set(), ARGUABLE: new Set() };
+        const proposed: Record<PlantedLabel, Set<string>> = { REAL: new Set(), ARGUABLE: new Set() };
+        for (const c of sample) {
+            const shown = targetCall(c, arm);
+            if (!shown || 'failure' in answerOf(answers, c.id, arm)) continue;
+            shown.forEach((a, i) => {
+                for (const b of shown.slice(i + 1)) {
+                    const p = planted(c.id, a, b);
+                    if (p) present[p.label].add(p.key);
+                }
+            });
+        }
+        for (const u of unexpectedPairs(answers, sample).filter((x) => x.arm === arm)) {
+            const p = planted(u.caseId, u.a, u.b);
+            if (p) proposed[p.label].add(p.key);
+        }
+        const count = (l: PlantedLabel) => ({ present: present[l].size, proposed: proposed[l].size });
+        return { arm, byLabel: { REAL: count('REAL'), ARGUABLE: count('ARGUABLE') } };
     });
 }

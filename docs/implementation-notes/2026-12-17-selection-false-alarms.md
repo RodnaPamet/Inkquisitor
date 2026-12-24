@@ -1,5 +1,10 @@
 # 2026-12-17 — the selection-detection run's unexpected pairs, labelled
 
+> **Corrected 24 December 2026** (`2026-12-24-K3-evaluation-and-docs.md`). The two arms' counts are not distinguishable
+> from one run: 87 of the 95 pairs between 246 and 151 come from cases where both arms sent the same facts. And the
+> labels below cover only what the model proposed: of 41 distinct REAL contradictions the filler planted per arm, it
+> proposed 16 (NEWEST_FIRST) and 15 (TYPED). Prompt continuity-deep.5.3.0; the live one is 5.3.1, not re-measured.
+
 **Input:** the `pack-evaluation-records` artifact of Evals run 50140881012 (supplied by the owner), committed as
 `tests/fixtures/selection-detection/run-50140881012.json`.
 

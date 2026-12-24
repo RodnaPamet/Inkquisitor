@@ -5,6 +5,12 @@
 >
 > **Updated 18 December 2026 (round 5):** the owner answered every open point (the last section). The decision stands
 > and is now his: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
+>
+> **Updated 24 December 2026:** the decision stands. This page is a dated record, not the current status: for that, read
+> each repository's own roadmap ([Inkquisitor](ROADMAP.md),
+> [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
+> [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
+> the last section, "Status, 24 December 2026".
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
@@ -97,7 +103,9 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
    [#142](https://github.com/RodnaPamet/Inkquisitor/pull/142), `CONTINUITY_SELECTOR_SHADOW`], and a model-level
    evaluation. [Run on 17 December 2026 (Evals run 50140881012, the deep tier, 45 holdout cases per arm): the typed
    selector shows 32 of 40 seeded pairs and the model flags 25 of them; newest-first shows 10 and the model flags 9.
-   Unexpected pairs proposed: 151 against 246. Labelled in
+   Unexpected pairs proposed: 151 against 246 (corrected 24 December 2026: not a difference between the arms; 87 of
+   those 95 pairs come from cases where both sent the same facts, and a failed call was recorded as an empty answer;
+   prompt continuity-deep.5.3.0, not re-measured on the live 5.3.1). Labelled in
    [#161](https://github.com/RodnaPamet/Inkquisitor/pull/161) by a rubric fixed before the pairs were counted, none
    is a clear false alarm: 29 and 37 are real contradictions the filler planted by construction, the other 122 and
    209 are arguable (cloak colours over time, two markets on one named day), and none is compatible. The arguable
@@ -147,3 +155,29 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
 5. **Cross-repo:** [The port has been run (above). The gate stands: met for membership and support, not met for
    witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Round 5: decided, no. The owner
    chose on 18 December 2026 to keep copied modules: no every-witness mode, no D6 amendment, no shared package.]
+
+## Status, 24 December 2026
+
+What happened after round 5, in one place. The figures are each repository's own; its roadmap is the source.
+
+- **Agrent, retrieval (A4), done.** Two sentences above are out of date. The failed embedding call is gone
+  ([#3577](https://github.com/RodnaPamet/agri-saas/pull/3577)): with no embedder configured, the question goes straight
+  to the keyword branch. And the hybrid figure is measured: with the self-hosted embedder, recall@1/3/5 is
+  0.864 / 1.000 / 1.000 on the 44 questions and 0.800 / 1.000 / 1.000 on an 80-question holdout, against 0.659 / 0.955 /
+  1.000 and 0.675 / 0.875 / 0.988 for keywords alone. It has run in production since 21 December
+  ([#3734](https://github.com/RodnaPamet/agri-saas/pull/3734)). The holdout also checked the five-letter prefix; the
+  owner kept it. Graded answers did not improve with vectors beyond the variation between runs.
+- **Agrent, release (A5), done** ([#3825](https://github.com/RodnaPamet/agri-saas/pull/3825)): the trace, the advisor and
+  the vectors each have a switch of their own. The vectors were released on recall, by the owner's decision; the
+  original answer-quality gate was not met.
+- **Inflect, invoice evidence chain (F5):** both gates are built, for finance reviewers only: the entries handed off or
+  linked with a step missing, and, since the second, those in flight whose revision no longer reconciles.
+- **Inflect, depth bound:** the two reports that carry the marker have pages, and say so when the walk stopped at its
+  bound: a requirement's Traceability sheet and "Compare with another framework".
+- **Inkquisitor, I2 and I4.H:** similarity ranking was measured as a benchmark arm (production unchanged), and the
+  explanation can be dismissed and names each fact's source.
+- **A review of all three** found about 95 separate defects on 24 December, several of them claims that were not true.
+  Inkquisitor's are listed with their status in [ROADMAP.md](ROADMAP.md), "Review and hardening". The other two
+  repositories record their own; at this writing their fixes are not merged.
+
+None of it moves the library gate: no operation gained a second user that needs a shared contract.

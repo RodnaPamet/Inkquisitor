@@ -70,6 +70,9 @@ The two distributions overlap, so a fixed threshold would not separate them. Ran
 - **The control is reported beside the arm.** Without it, the jump from 44 to 60 would read as all similarity's
   doing. Most of it comes from leaving newest-first, and similarity adds the rest. It is the only order tested that
   keeps every in-window pair.
+- **The control's result belongs to these fixtures' sizes** (added 24 December 2026). The holdout's target entries hold
+  106 to 270 facts, so a random fill of about 99 places includes any one older fact 37 to 94% of the time. At 386 facts
+  it would be 26%, and at 1,472 facts 7%. "Most of it comes from leaving newest-first" does not carry to larger entries.
 - **The cost is named.** The arm displaces far more of the older facts newest-first would have sent: 5,026 against
   TYPED's 141. This benchmark grades seeded pairs, not the context those facts carried.
 - **The cases are synthetic.** A seeded witness is written from a template and may sit closer to its new fact in
@@ -84,3 +87,4 @@ The benchmark's facts are single sentences, so the lower cap changes no vector.
 Inkquisitor's VM service in `deploy/docker-compose.prod.yml` runs this image at `mem_limit: 3072m` with TEI's default
 batch tokens, which is larger still. That configuration may not survive warm-up when the VM deployment is brought up.
 The Mac Mini runs the arm64 image, which this run did not exercise. That is a deploy question, not changed here.
+(24 December 2026: still not measured on either host's image; `docs/deployment.md`, "Memory", now says so.)

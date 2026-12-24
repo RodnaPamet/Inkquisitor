@@ -24,7 +24,7 @@ describe('the case set', () => {
         expect(selectionCasesDigest()).toBe(FROZEN_DIGEST);
     });
 
-    it('splits by book and by vocabulary: no development object or place word occurs in a holdout case', () => {
+    it('splits by book, and by vocabulary for objects and places: no such development word occurs in a holdout case', () => {
         const words = (cs: SelectionCase[]) => new Set(cs.flatMap((c) => c.facts.flatMap((f) => f.statement.toLowerCase().split(/[^\p{L}]+/u))));
         const dev = words(splitCases('dev'));
         const holdout = words(splitCases('holdout'));
@@ -33,6 +33,25 @@ describe('the case set', () => {
         }
         const ids = new Set(splitCases('dev').map((c) => c.id));
         expect(splitCases('holdout').some((c) => ids.has(c.id))).toBe(false);
+    });
+
+    it('shares its other pools: three kinds have four distinct pairs each, most already seen in development', () => {
+        // The limit the case set's header and docs/reasoning/ROADMAP.md state. The names are what differ.
+        const pairs = (split: 'dev' | 'holdout', kind: string) =>
+            splitCases(split)
+                .filter((c) => c.family === 'POSITIVE' && c.kind === kind)
+                .map((c) => c.expect.flatMap((e) => [e.a, e.b]).map((id) => c.facts.find((f) => f.id === id)!.statement.replace(/^\S+ /, '')).join(' / '));
+        const row = (kind: string) => {
+            const seen = new Set(pairs('dev', kind));
+            const holdout = pairs('holdout', kind);
+            return { cases: holdout.length, distinct: new Set(holdout).size, seenInDevelopment: holdout.filter((p) => seen.has(p)).length };
+        };
+        expect(row('TRAIT')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 10 });
+        expect(row('ABILITY')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 8 });
+        expect(row('PARAPHRASE')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 6 });
+        expect(row('SECRET')).toEqual({ cases: 10, distinct: 8, seenInDevelopment: 0 });
+        expect(row('LOCATION')).toEqual({ cases: 10, distinct: 10, seenInDevelopment: 0 });
+        expect(row('POSSESSION')).toEqual({ cases: 10, distinct: 6, seenInDevelopment: 0 });
     });
 
     it('holds half POSITIVE cases in each split, every positive old fact outside the newest 100', () => {

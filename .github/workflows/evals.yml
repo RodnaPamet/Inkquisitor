@@ -121,7 +121,7 @@ on:
         default: false
         type: boolean
       selection_detection:
-        description: "Also run the reasoning roadmap's selection-detection report (90 deep calls: does the deep check flag the pairs the typed selector shows; a report, never a gate)"
+        description: "Also run the reasoning roadmap's selection-detection report (83 deep calls: does the deep check flag the pairs the typed selector shows; a report, never a gate)"
         required: false
         default: false
         type: boolean

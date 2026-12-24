@@ -10,7 +10,14 @@
  *
  *   detection     an expected pair the call SHOWED is proposed (a pair not shown is counted apart, never as a miss:
  *                 NEWEST_FIRST's zero on a pair it never shows is structural, not the model's)
- *   false alarms  a proposed pair no case expects (CLEAN cases expect none)
+ *   false alarms  a proposed pair no case expects (CLEAN cases expect none). An upper bound, and noisy: the synthetic
+ *                 filler plants contradictions of its own (`false-alarms.ts`), and one call asked twice differs by tens
+ *
+ * A CALL THE MODEL NEVER ANSWERED IS NOT AN ANSWER. It is recorded with its error code and no output, counted `failed`,
+ * and left out of every other figure: not a miss, not a clean "no contradictions". A refusal no later call can escape
+ * (the budget, the kill switch) ends the run, and what was never asked counts as failed too. When both arms send the
+ * same call it is asked ONCE and both record that answer, so a difference between the arms is never the model's own
+ * variation on one input. (Run 50140881012 predates both rules: its empty answers cannot be told from failures.)
  *
  * A record holds the raw answers and no figure; every report replays them, as the other evaluation records do. It is a
  * REPORT, never a production gate: the prompt is unchanged and its D11 record stands. The holdout was run once for
@@ -19,7 +26,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
-import type { FactExtractor } from '@/lib/sources/extractor';
+import type { ExtractFailure, FactExtractor } from '@/lib/sources/extractor';
 import { CONTINUITY_PROMPT, CONTINUITY_PROMPT_VERSION, continuityBlocks, type CheckedFactLine } from '../../prompt';
 import { ContinuityOutputSchema } from '../../schema';
 import { validateContinuityPairs } from '../../validate';
@@ -86,7 +93,19 @@ export const DetectionRecordSchema = z
         promptHash: SHA256,
         generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
         ranAt: z.iso.datetime(),
-        answers: z.array(z.object({ caseId: z.string().min(1).max(80), arm: z.enum(['NEWEST_FIRST', 'TYPED']), output: z.unknown() }).strict()).max(200),
+        answers: z
+            .array(
+                z
+                    .object({
+                        caseId: z.string().min(1).max(80),
+                        arm: z.enum(['NEWEST_FIRST', 'TYPED']),
+                        output: z.unknown(),
+                        /** The error code of a call that gave no answer (its `output` is null). Absent: the model answered. */
+                        failure: z.string().min(1).max(80).optional(),
+                    })
+                    .strict(),
+            )
+            .max(200),
     })
     .strict();
 export type DetectionRecord = z.infer<typeof DetectionRecordSchema>;
@@ -98,9 +117,16 @@ export function referenceDetectionOutput(c: SelectionCase, shown: readonly Selec
     return { contradictions };
 }
 
+/** Failures every later call would meet too: the run stops rather than paying for, or recording, the rest. */
+const RUN_ENDING: ReadonlySet<ExtractFailure> = new Set<ExtractFailure>(['KILL_SWITCH', 'WORKSPACE_CEILING', 'AI_UNAVAILABLE']);
+
+type RawAnswer = Pick<DetectionRecord['answers'][number], 'output' | 'failure'>;
+
 export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample()): Promise<DetectionRecord['answers']> {
     const answers: DetectionRecord['answers'] = [];
+    let ended = false;
     for (const c of sample) {
+        const asked = new Map<string, RawAnswer>();
         for (const arm of DETECTION_ARMS) {
             const shown = targetCall(c, arm);
             if (!shown) {
@@ -111,16 +137,43 @@ export async function detectionAnswers(checker: FactExtractor | 'reference', sam
                 answers.push({ caseId: c.id, arm, output: referenceDetectionOutput(c, shown) });
                 continue;
             }
-            const r = await checker.extract({ data: continuityBlocks({ facts: callLines(shown), orders: [] }), bookId: null });
-            answers.push({ caseId: c.id, arm, output: r.ok ? r.output : { contradictions: [] } });
+            const call = shown.map((f) => f.id).join(' ');
+            if (!asked.has(call) && !ended) {
+                const r = await checker.extract({ data: continuityBlocks({ facts: callLines(shown), orders: [] }), bookId: null });
+                asked.set(call, r.ok ? { output: r.output } : { output: null, failure: r.errorCode });
+                if (!r.ok) ended = RUN_ENDING.has(r.failure);
+            }
+            const answer = asked.get(call);
+            if (answer) answers.push({ caseId: c.id, arm, ...answer });
         }
+        if (ended) break;
     }
     return answers;
 }
 
+/** The code a call that was never asked is counted under. */
+export const NOT_ASKED = 'NOT_ASKED';
+
+/** What the model answered an arm's call for a case, or why there is no answer. */
+export function answerOf(answers: DetectionRecord['answers'], caseId: string, arm: DetectionArm): { readonly output: unknown } | { readonly failure: string } {
+    const a = answers.find((x) => x.caseId === caseId && x.arm === arm);
+    if (!a) return { failure: NOT_ASKED };
+    return a.failure === undefined ? { output: a.output } : { failure: a.failure };
+}
+
+export interface ShownDetected {
+    /** Expected pairs an answered call showed together, and how many of them the model proposed. */
+    readonly shown: number;
+    readonly detected: number;
+}
+
 export interface ArmDetection {
     readonly arm: DetectionArm;
+    /** Calls the model ANSWERED; every figure below but `expected` is over these alone. */
     readonly calls: number;
+    /** Calls with no answer (failed, or never asked), and why. Above zero, the report is incomplete. */
+    readonly failed: number;
+    readonly failures: Readonly<Record<string, number>>;
     /** Expected pairs over the sample (POSITIVE and IN_WINDOW cases). */
     readonly expected: number;
     /** Expected pairs the arm's call showed together. */
@@ -129,6 +182,9 @@ export interface ArmDetection {
     readonly detected: number;
     /** detected / shown; null when nothing was shown (not assessed). */
     readonly detectionRate: number | null;
+    /** The same two counts by the POSITIVE cases' contradiction kind, and by family. */
+    readonly byKind: Readonly<Record<PositiveKind, ShownDetected>>;
+    readonly byFamily: Readonly<Record<'POSITIVE' | 'IN_WINDOW', ShownDetected>>;
     /** Proposed pairs no case expects, and the cases they fell in. */
     readonly falseAlarms: number;
     readonly falseAlarmCases: readonly string[];
@@ -140,6 +196,10 @@ const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 export function gradeDetection(answers: DetectionRecord['answers'], sample: readonly SelectionCase[] = detectionSample()): ArmDetection[] {
     return DETECTION_ARMS.map((arm) => {
         let calls = 0;
+        const failures: Record<string, number> = {};
+        const none = () => ({ shown: 0, detected: 0 });
+        const byKind = Object.fromEntries(KINDS.map((k) => [k, none()])) as Record<PositiveKind, { shown: number; detected: number }>;
+        const byFamily = { POSITIVE: none(), IN_WINDOW: none() };
         let expected = 0;
         let shownN = 0;
         let detected = 0;
@@ -150,23 +210,34 @@ export function gradeDetection(answers: DetectionRecord['answers'], sample: read
             expected += c.expect.length;
             const shown = targetCall(c, arm);
             if (!shown) continue;
+            const answer = answerOf(answers, c.id, arm);
+            if ('failure' in answer) {
+                failures[answer.failure] = (failures[answer.failure] ?? 0) + 1;
+                continue;
+            }
             calls++;
             const ids = shown.map((f) => f.id);
             const inCall = new Set(ids);
             const want = new Set(c.expect.filter((e) => inCall.has(e.a) && inCall.has(e.b)).map((e) => key(e.a, e.b)));
-            shownN += want.size;
-            const answer = answers.find((a) => a.caseId === c.id && a.arm === arm);
-            const v = validateContinuityPairs(answer?.output ?? { contradictions: [] }, ids);
+            const v = validateContinuityPairs(answer.output, ids);
             refusals += Object.values(v.refusals).reduce((n, x) => n + (x ?? 0), 0);
             const got = new Set(v.pairs.map((p) => key(p.a, p.b)));
-            for (const k of want) if (got.has(k)) detected++;
+            const found = [...want].filter((k) => got.has(k)).length;
+            shownN += want.size;
+            detected += found;
+            for (const group of [c.kind ? byKind[c.kind] : null, c.family === 'CLEAN' ? null : byFamily[c.family]]) {
+                if (!group) continue;
+                group.shown += want.size;
+                group.detected += found;
+            }
             const wrong = [...got].filter((k) => !c.expect.some((e) => key(e.a, e.b) === k)).length;
             if (wrong > 0) {
                 falseAlarms += wrong;
                 falseAlarmCases.push(c.id);
             }
         }
-        return { arm, calls, expected, shown: shownN, detected, detectionRate: shownN > 0 ? detected / shownN : null, falseAlarms, falseAlarmCases, refusals };
+        const failed = Object.values(failures).reduce((n, x) => n + x, 0);
+        return { arm, calls, failed, failures, expected, shown: shownN, detected, detectionRate: shownN > 0 ? detected / shownN : null, byKind, byFamily, falseAlarms, falseAlarmCases, refusals };
     });
 }
 

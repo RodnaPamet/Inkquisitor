@@ -106,6 +106,8 @@ services:
             - --max-client-batch-size
             - '64'
             - --auto-truncate
-            # TEI refuses a batch-token bound below the model's own window (8192 tokens), so this is as low as it goes.
+            # The model's own window (8192 tokens). It can go lower: with --auto-truncate TEI starts with a smaller bound
+            # and cuts a longer text to it. UNMEASURED at this cap: the amd64 build of this release was killed while it
+            # warmed up with 8192, at 2 GB and at 3 GB, and was ready with 1024 (docs/deployment.md, "Memory").
             - --max-batch-tokens
             - '8192'

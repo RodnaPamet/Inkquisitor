@@ -2440,7 +2440,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`liveStatements`: superseded or deleted reads null, "no longer in the
   book"; a fact read from a scene in Recently deleted keeps its source and loses
   its STATEMENT until the scene is restored); an entry's pairs are collapsed on
-  the page, its counts and reasons never; three statements at most, the same at any fact count. Both tables are
+  the page, its counts and reasons never; a FIXED number of statements, the same at any fact count
+  (`continuity-load.test.ts`). Each fact names its source (`ExplanationFactSource`: the entry, the relation's two ends,
+  the file, the scene or the author's own resolution), names only, a scene in Recently deleted never linked. Both tables are
   workspace- and book-scoped (FORCE RLS, `workspace_isolation`,
   `superuser_bypass`, RESTRICTIVE `book_scope`); `app_user` holds no UPDATE.
   DISMISSABLE since I4.H (owner decision 2026-12-18): `bible.edit` dismisses one
