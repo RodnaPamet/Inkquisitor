@@ -219,7 +219,10 @@ export interface ContinuityPage {
          */
         passedOverOutstanding: number;
         passedOverCut: boolean;
-        /** K2: facts new to the pass (or the last complete one) that no check held, their entry having more than one check reads. */
+        /**
+         * K2: facts new to the pass (or the last complete one) that no check held, their entry having more than one check
+         * reads. An entry retried after being passed over counts as new as a whole, so some may be facts checked before.
+         */
         newFactsUnchecked: number;
         /**
          * Every fact new to the last pass was checked: a complete pass, nothing cut, no new fact left out, nothing passed

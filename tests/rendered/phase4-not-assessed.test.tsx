@@ -110,6 +110,10 @@ describe('the Continuity page', () => {
         // Beside the outcome, not in an entry's explanation, which the author may dismiss.
         expect(screen.queryByTestId('continuity-selection')).toBeNull();
         expect(screen.getByTestId('continuity-nightly-new-unchecked')).toHaveTextContent('so the check is not complete');
+        // An entry passed over before counts as new as a whole when it is retried, so some of those counted may be old facts an
+        // earlier pass read: neither "new" nor "not checked" is known of each of them, and neither is said.
+        expect(screen.getByTestId('continuity-nightly-new-unchecked')).toHaveTextContent('may not have been checked: an entry had more facts to check than its check had room for');
+        expect(screen.getByTestId('continuity-nightly-new-unchecked')).not.toHaveTextContent(/new fact/);
     });
 
     it('subjects passed over and still outstanding are counted, and the check is never complete while they are (D32)', () => {

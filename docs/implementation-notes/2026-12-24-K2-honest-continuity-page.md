@@ -17,7 +17,9 @@ complete. So the best outcome now reads "every new fact checked", which is what 
 
 **The explanation speaks for the call as made.** K1 already took the pair counts and "new facts were cut" from the call.
 What was left: "no earlier fact shared a topic … the rest was the newest of the older facts" was also said on a first
-pass, where there are no older facts, and with nothing new. It is said now only of a call that holds both.
+pass, where there are no older facts, and with nothing new. It is said now only of a call that holds both. An explanation
+stands until a later night explains the book again, so for a book that does not change the old sentence would have stood for
+good: the migration corrects the stored reasons too, where the stored counts prove them false.
 
 **Dismissing.** A dismissal hashed whatever was stored at the click, so a page left open overnight hid an explanation
 nobody had read. The request now names the key of the explanation shown. If a night has replaced it, the answer is 409
@@ -35,7 +37,7 @@ reasons always show.
 
 | File | Role |
 |---|---|
-| `prisma/migrations/20261224100000_continuity_new_facts_unchecked/`, `prisma/schema/continuity.prisma` | The count, its CHECK, and what the stored explanations already prove about finished passes |
+| `prisma/migrations/20261224100000_continuity_new_facts_unchecked/`, `prisma/schema/continuity.prisma` | The count, its CHECK, what the stored explanations already prove about finished passes, and their false reasons corrected |
 | `src/app-layer/usecases/continuity-check.ts` | Adds each answered call's unread new facts |
 | `src/app-layer/usecases/continuity.ts` | `complete`, the count, the explanation's key, the refused dismissal |
 | `src/app-layer/repositories/continuity.repository.ts` | The withheld statement |
@@ -52,7 +54,13 @@ reasons always show.
   large import, and retrying the entry would buy a deep call every week. The card and the help page say they are not tried
   again by themselves. Reading them in later calls would be a change to the check, and to its cost.
 - **An entry passed over before counts as new as a whole when it is retried** (K1), so its count then includes facts an
-  earlier pass may have read. It errs towards saying less was checked.
+  earlier pass may have read. The count stays (it errs towards saying less was checked), and the words are true of both
+  cases: the facts "may not have been checked", the entry had "more facts to check" than there was room for, and the
+  explanation says "counted as new". What was new before the entry was passed over is not stored, so the two cannot be told
+  apart after the fact. The help page says why.
+- **Stored reasons are corrected only where nothing had a pair.** With NO_WITNESS stored, the earlier release's call was the
+  entry's newest facts in order, so the counts say exactly what it held. An entry with pairs may still say that new facts
+  were left out when all were sent, until its next explanation; its counts cannot show it.
 - **Finished passes get a lower bound.** Where a stored explanation has more new facts than its call held facts, at least
   the difference was left out, and the migration writes that. Nothing else about a past pass is known, so nothing else is
   claimed. Such a book reads "not every fact was checked" until its next pass.
@@ -65,13 +73,15 @@ reasons always show.
 
 ## Risk assessment
 
-One additive column with a default and a CHECK, and one UPDATE of the check's rows for books with a stored explanation; no
-lock of note on a table of one row a book. The previous release reads and writes the table as before. The new checks can
-only make the page claim less. The dismissal route is stricter; nothing else calls it. No author text is stored, logged or
-audited that was not, and one read returns less than it did.
+One additive column with a default and a CHECK, and two UPDATEs: the check's rows and the reasons of stored
+explanations; no lock of note on tables of a few rows a book. An explanation dismissed on a corrected reason shows once
+more. The previous release reads and writes the table as before. The new checks can only make the page claim less. The
+dismissal route is stricter; nothing else calls it. No author text is stored, logged or audited that was not, and one
+read returns less than it did.
 
 ## Rollback plan
 
-Redeploy the previous release. It ignores the column, whose default keeps its inserts valid; the migration stays (forward
-only). While it runs the count is neither added to nor reset, so after rolling forward again a book may show an old count
-until its next pass. Dismissals made by either release have the same key and stay valid.
+Redeploy the previous release. It ignores the column, whose default keeps its inserts valid; the migration stays
+(forward only). While it runs the count is neither added to nor reset, so after rolling forward again a book may show an
+old count until its next pass. The corrected reasons are codes it knows. Dismissals made by either release have the same
+key and stay valid.

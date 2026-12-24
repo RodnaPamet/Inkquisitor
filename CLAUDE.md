@@ -2300,7 +2300,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   pass and lead no later check, so each answered call adds them to
   `ContinuityCheck.newFactsUnchecked`, over all the pass's nights (never the last
   run's metric alone; `subjectFactsCut` counts old facts too), reset when a new
-  pass starts, shown on the nightly card outside the dismissible explanation. A
+  pass starts, shown on the nightly card outside the dismissible explanation; an
+  entry retried after being passed over counts as new as a whole, old facts
+  included, so the card says facts "may not have been checked", never "new". A
   "Grill me on what changed" session carries `staleFlagId` and has its own
   heading (`titleStale`). QUESTIONING: the hold on fields with a pending
   proposal is read again at persist (`fieldHoldsFor` in `stillAskable`); the

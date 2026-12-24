@@ -414,6 +414,14 @@ describe('a paid call keeps what it did', () => {
     });
 });
 
+/** The K2 migration's UPDATE of a table, without its `;`, so a test can narrow it to its own book (the suites share a database). */
+function migrationUpdate(table: string): string {
+    const sql = readFileSync(join(process.cwd(), 'prisma/migrations/20261224100000_continuity_new_facts_unchecked/migration.sql'), 'utf8');
+    const at = sql.indexOf(`UPDATE "${table}"`);
+    if (at < 0) throw new Error(`the migration does not update ${table}`);
+    return sql.slice(at, sql.indexOf(';', at));
+}
+
 describe('what the page says of the pass (K2)', () => {
     const nightly = async (ctx: WorkspaceRequestContext, bookId: string) => (await getContinuityPage(ctx, bookId)).nightly;
 
@@ -450,8 +458,7 @@ describe('what the page says of the pass (K2)', () => {
         const { ctx, bookId } = await book('Before the column');
         await oversized(ctx, bookId, 'Ada');
         expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
-        const sql = readFileSync(join(process.cwd(), 'prisma/migrations/20261224100000_continuity_new_facts_unchecked/migration.sql'), 'utf8');
-        const backfill = sql.slice(sql.indexOf('UPDATE "ContinuityCheck"')).replace(/;\s*$/, '');
+        const backfill = migrationUpdate('ContinuityCheck');
         await runWithoutRls({ reason: 'test' }, async (db) => {
             await db.continuityCheck.updateMany({ where: { bookId }, data: { newFactsUnchecked: 0 } });
             // Eleven new facts, a call of four: seven at least. (This book alone: the suites share the database.)
@@ -463,6 +470,31 @@ describe('what the page says of the pass (K2)', () => {
         await throwsTheKey(ctx, bookId, id, 'Ada');
         expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
         expect(await runWithoutRls({ reason: 'test' }, (db) => db.$executeRawUnsafe(`${backfill} AND c."bookId" = $1`, bookId))).toBe(0);
+    });
+
+    it('reasons an earlier release stored, and its own counts prove false, are corrected by the migration; the rest stand', async () => {
+        const { ctx, bookId } = await book('Explained before');
+        await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const corrected = async (stored: { newFacts: number; factsSent: number; factsOmitted: number; reasons: string[] }) => {
+            await runWithoutRls({ reason: 'test' }, async (db) => {
+                expect(await db.continuitySelectionSubject.updateMany({ where: { bookId }, data: stored })).toEqual({ count: 1 });
+                await db.$executeRawUnsafe(`${migrationUpdate('ContinuitySelectionSubject')} AND "bookId" = $1`, bookId);
+            });
+            return (await getContinuityPage(ctx, bookId)).selection.subjects[0].reasons;
+        };
+        const both = ['NEW_FACTS_CUT', 'NO_WITNESS'];
+        // A first pass over 150 facts, and one that new facts filled though older ones exist: no older fact was in the call.
+        expect(await corrected({ newFacts: 150, factsSent: 100, factsOmitted: 50, reasons: both })).toEqual(['NEW_FACTS_CUT']);
+        expect(await corrected({ newFacts: 120, factsSent: 100, factsOmitted: 50, reasons: both })).toEqual(['NEW_FACTS_CUT']);
+        expect(await corrected({ newFacts: 100, factsSent: 100, factsOmitted: 40, reasons: both })).toEqual([]);
+        // Nothing new: there was no new fact to share a topic with.
+        expect(await corrected({ newFacts: 0, factsSent: 100, factsOmitted: 40, reasons: ['NO_WITNESS'] })).toEqual([]);
+        // Sixty new of 140, with no pair: every one was sent, and the rest was the newest of the older facts.
+        expect(await corrected({ newFacts: 60, factsSent: 100, factsOmitted: 40, reasons: both })).toEqual(['NO_WITNESS']);
+        // True as stored, or not provable from the counts.
+        expect(await corrected({ newFacts: 8, factsSent: 100, factsOmitted: 40, reasons: ['NO_WITNESS'] })).toEqual(['NO_WITNESS']);
+        expect(await corrected({ newFacts: 60, factsSent: 100, factsOmitted: 40, reasons: ['NEW_FACTS_CUT'] })).toEqual(['NEW_FACTS_CUT']);
     });
 
     it('a fact read from a scene in Recently deleted keeps its source and loses its words until the scene is restored', async () => {

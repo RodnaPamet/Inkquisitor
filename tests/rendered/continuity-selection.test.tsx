@@ -106,9 +106,9 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     // Author text renders as TEXT, never markup.
     expect(within(subject).getByText('Ada <b>Locke</b>')).toBeInTheDocument();
     expect(subject.querySelector('b')).toBeNull();
-    expect(subject.textContent).toContain('New facts: 3. Facts checked: 4; left out: 9.');
+    expect(subject.textContent).toContain('Facts counted as new: 3. Facts checked: 4; left out: 9.');
     expect(subject.textContent).toContain('Pairs checked side by side: 1; found but not checked side by side: 2.');
-    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('some of them were not checked');
+    expect(within(subject).getByTestId('selection-reason')).toHaveTextContent('This check could not hold every fact that counted as new, so some of them were left out.');
     openPairs();
     const pairs = within(subject).getAllByTestId('selection-pair');
     expect(pairs).toHaveLength(2);
@@ -183,7 +183,7 @@ it('keeps an entry’s pairs collapsed, however many, until the reader opens the
     const pairs = Array.from({ length: 30 }, (_, i) => ({ ...SUBJECT.pairs[0], newFact: { ...SUBJECT.pairs[0].newFact!, id: `f_${i}` } }));
     const { container } = mount(page({ checkedAt: null, subjects: [{ ...SUBJECT, pairs }], truncated: false, dismissed: 0 }), false);
     expect(screen.queryAllByTestId('selection-pair')).toHaveLength(0);
-    expect(screen.getByTestId('selection-subject')).toHaveTextContent('New facts: 3.');
+    expect(screen.getByTestId('selection-subject')).toHaveTextContent('Facts counted as new: 3.');
     expect(screen.getByTestId('selection-reason')).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: '30 pairs of facts for Ada <b>Locke</b>' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -254,7 +254,7 @@ describe('dismissing an explanation (I4.H)', () => {
         mount(page({ checkedAt: '2026-12-18T02:30:00.000Z', subjects: [SUBJECT], truncated: false, dismissed: 0 }));
         fireEvent.click(screen.getByTestId('selection-dismiss'));
         expect(await screen.findByText('A later night has replaced that explanation. Read the new one, then dismiss it if you like.')).toBeInTheDocument();
-        await waitFor(() => expect(screen.getByTestId('selection-subject')).toHaveTextContent('New facts: 8.'));
+        await waitFor(() => expect(screen.getByTestId('selection-subject')).toHaveTextContent('Facts counted as new: 8.'));
     });
 
     it('with every subject dismissed the section stands, and an editor shows them again', async () => {

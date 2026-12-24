@@ -12,3 +12,17 @@ ALTER TABLE "ContinuityCheck" ADD CONSTRAINT "ContinuityCheck_new_facts_unchecke
 UPDATE "ContinuityCheck" c SET "newFactsUnchecked" = s."unchecked"
 FROM (SELECT "workspaceId", "bookId", sum("newFacts" - "factsSent")::int AS "unchecked" FROM "ContinuitySelectionSubject" WHERE "newFacts" > "factsSent" GROUP BY "workspaceId", "bookId") s
 WHERE c."workspaceId" = s."workspaceId" AND c."bookId" = s."bookId";
+
+-- The stored explanations' reasons, where their own counts prove one false (they stand until a later night explains the book
+-- again, so a book that does not change would show them for good). An entry stored with NO_WITNESS had no pair to place, so its
+-- call was simply its newest facts, the new ones first, and the counts say what it held: with nothing new there is nothing
+-- to explain; more new facts than facts sent means some were left out, and no older fact was sent; as many means every new
+-- fact and no older one was; fewer means every new fact was, then the newest of the older ones. An entry with pairs keeps
+-- what it says: its counts prove nothing. A dismissal names the reasons it was made on, so an explanation corrected here
+-- shows once more.
+UPDATE "ContinuitySelectionSubject" SET "reasons" = CASE
+    WHEN "newFacts" = 0 OR "newFacts" = "factsSent" THEN ARRAY[]::text[]
+    WHEN "newFacts" > "factsSent" THEN ARRAY['NEW_FACTS_CUT']
+    ELSE ARRAY['NO_WITNESS']
+END
+WHERE 'NO_WITNESS' = ANY ("reasons");
