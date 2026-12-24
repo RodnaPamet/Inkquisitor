@@ -71,15 +71,17 @@ nights, and the page says what is left. The overnight checks use at most a tenth
 night, and run only on books that changed. The deep check, which uses an AI model, is part of the Author and Pro
 plans; on the Free plan the fixed rules still run every night.
 
-When an entry holds more facts than one check can read, the check reads its new facts first and, beside each, the older
-facts it could contradict (the two share a topic), then the newest of the rest. Under **Why these facts were checked
-together** the card shows, for each such entry from the latest night that made a deep check: how many facts were new,
-how many were checked and how many were left out, and each pair of a new fact and an older one, marked **Checked side by
-side** or **Cut for length** when the check had to be shortened. Each fact reads as it stands now; a fact that has since
-been replaced or removed says it is no longer in the book. Under each fact a line says where it came from, with a link
-where there is a page to open: the bible entry it was read from, the link between two entries, the source file (yours or
-the series'), the manuscript scene, or your own explanation of a contradiction you resolved. Every member who can open
-the page sees it.
+When an entry holds more facts than one check can read, the check reads its new facts first, then the earlier facts they
+could contradict (the two share a topic), shared out among the new ones, then the newest of the rest. When there are
+more new facts than the check can hold, the card says some were not checked. A pair you have already decided on is not
+put side by side again. Under **Why these facts were checked together** the card shows, for each such entry from the
+latest night that made a deep check: how many facts were new, how many were checked and how many were left out, how many
+pairs were found but not checked side by side, and each pair of a new fact and an earlier one that were, marked
+**Checked side by side**. When there are very many such pairs the card lists some of them, and says so. Each fact reads
+as it stands now; a fact that has since been replaced or removed says it is no longer in the book. Under each fact a
+line says where it came from, with a link where there is a page to open: the bible entry it was read from, the link
+between two entries, the source file (yours or the series'), the manuscript scene, or your own explanation of a
+contradiction you resolved. Every member who can open the page sees it.
 
 If you have read an entry's explanation and do not need it again, choose **Dismiss** beside it. It stays hidden while
 later nights check the same pairs of facts together, and comes back by itself when a night checks other pairs for that

@@ -1,8 +1,8 @@
 /**
  * THE WITNESS JOIN THROUGH `reach` (reasoning roadmap, the library gate's port test). Not on any production path.
  *
- * `joinWitnessPairs` (`history-select.ts`) finds, for each new fact, the older facts with a related predicate that
- * share a proposition word. This states the same join as inflect-compliance's `reach` contract, copied unchanged to
+ * `joinWitnessPairs` (`history-select.ts`) finds, for each new fact, the facts that arrived before it with a related
+ * predicate that share a proposition word. This states the same join as inflect-compliance's `reach` contract, copied unchanged to
  * `src/lib/reasoning/reach.ts`, to measure whether one shared operation could serve both codebases:
  *
  *   one `reach` call per new fact, two layers:
@@ -38,6 +38,8 @@ export interface ReachWitnessResult {
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Did `o` reach the check before `n`? (`history-select.ts`'s newest-first order.) */
+const arrivedBefore = (o: SelectableFact, n: SelectableFact): boolean => o.createdAt < n.createdAt || (o.createdAt === n.createdAt && o.id > n.id);
 const byEdgeId = (a: ReachEdge, b: ReachEdge): number => cmp(a.id, b.id);
 
 function comparable(a: SelectableFact, b: SelectableFact, clock: StoryClock | undefined): boolean {
@@ -61,10 +63,9 @@ export async function reachWitnessPairs(
     const cap = opts.cap ?? REACH_WITNESS_DEFAULT_CAP;
     const words = propositionWords(facts);
     const byId = new Map(facts.map((f) => [f.id, f] as const));
-    // key → older facts carrying it (the same index `joinWitnessPairs` probes).
+    // key → facts carrying it (the same index `joinWitnessPairs` probes).
     const index = new Map<string, SelectableFact[]>();
     for (const o of facts) {
-        if (o.createdAt > changedSince) continue;
         for (const w of words.get(o.id)!) {
             const key = `${o.predicate}|${w}`;
             const list = index.get(key);
@@ -100,7 +101,7 @@ export async function reachWitnessPairs(
                         const out: ReachEdge[] = [];
                         for (const key of frontier) {
                             for (const o of index.get(key) ?? []) {
-                                if (o.id === n.id || !comparable(n, o, opts.clock)) continue;
+                                if (!arrivedBefore(o, n) || !comparable(n, o, opts.clock)) continue;
                                 out.push({ id: `${key}>${o.id}`, from: key, to: o.id });
                             }
                         }

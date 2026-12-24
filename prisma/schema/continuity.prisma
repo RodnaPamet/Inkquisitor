@@ -263,11 +263,12 @@ model StaleFlag {
   @@index([dismissedById])
 }
 
-/// Reasoning roadmap I4 (owner decisions 2026-12-18): why the nightly deep check's call for an OVERSIZED subject (more
-/// facts than one call holds) held the facts it did, as the typed selector chose them (`history-select.ts`). One row a
-/// subject whose call the model answered, written when the run finishes. IDS AND COUNTS ONLY, never a word: the subject
-/// is its order key (`KIND:elementId`), the reasons are codes. Only the book's LATEST run that made a deep call keeps
-/// rows: its finish deletes every earlier run's (cascade with the run and the book).
+/// Reasoning roadmap I4 (owner decisions 2026-12-18): why the nightly deep check's call for a subject that did not go
+/// whole (more facts than one call holds, or halved by the budget) held the facts it did, as the typed selector chose
+/// them (`history-select.ts`). One row a subject whose call the model answered, written with that call's page. IDS AND
+/// COUNTS ONLY, never a word: the subject is its order key (`KIND:elementId`), the reasons are codes. Only the book's
+/// LATEST run with an answered deep call keeps rows: its first such call deletes every earlier run's (cascade with the
+/// run and the book).
 model ContinuitySelectionSubject {
   id           String   @id @default(cuid())
   workspaceId  String
@@ -275,7 +276,8 @@ model ContinuitySelectionSubject {
   runId        String
   /// `subjectOrderKey(kind, elementId)`: no author text (CHECK).
   subjectKey   String
-  /// The subject's facts new to the pass (arrived after the last complete pass).
+  /// The subject's facts new to the pass (reached the check after the last complete pass, up to this one's target; all
+  /// of them, for a subject being retried).
   newFacts     Int
   /// The subject's facts the answered call held (after the per-call budget's halving).
   factsSent    Int
@@ -283,22 +285,22 @@ model ContinuitySelectionSubject {
   factsOmitted Int
   /// Witness pairs whose two facts the call held together.
   pairsShown   Int
-  /// Witness pairs found and not held together: no room in the selection, or cut by the budget's halving.
+  /// Witness pairs found and not held together: no room in the call as made.
   pairsOmitted Int
   /// Why the selection is what it is, codes (CHECK): NEW_FACTS_CUT, NO_WITNESS.
   reasons      String[]
-  /// The run's pair rows reached `SELECTION_PAIRS_PER_RUN_MAX` before this subject's were all stored.
+  /// This subject's pairs were more than its call's part of `SELECTION_PAIRS_PER_RUN_MAX`: not all of them are stored.
   pairsCut     Boolean  @default(false)
   createdAt    DateTime @default(now())
 
   run ContinuityRun @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
 
-  /// The Continuity page's read (a book's subjects, by key) and the finish's delete of earlier runs' rows.
+  /// The Continuity page's read (a book's subjects, by key) and an answered call's delete of earlier runs' rows.
   @@index([workspaceId, bookId, subjectKey])
 }
 
-/// Reasoning roadmap I4: a witness pair the selector placed in an oversized subject's call — a fact new to the pass and
-/// an older fact that could contradict it — and whether the answered call still held both (`shown`). Plain fact ids
+/// Reasoning roadmap I4: a witness pair the selector put in one call — a fact new to the pass and a fact that arrived
+/// before it (in this pass or an earlier one) that could contradict it — and whether the answered call still held both (`shown`). Plain fact ids
 /// with NO foreign key: a fact may be superseded or deleted after the night, and the page then says so. Ids only.
 model ContinuitySelectionPair {
   id          String   @id @default(cuid())
@@ -314,7 +316,7 @@ model ContinuitySelectionPair {
 
   run ContinuityRun @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
 
-  /// The Continuity page's read (a run's pairs, by subject) and the finish's delete of earlier runs' rows.
+  /// The Continuity page's read (a run's pairs, by subject) and an answered call's delete of earlier runs' rows.
   @@index([workspaceId, bookId, runId, subjectKey])
 }
 

@@ -89,8 +89,9 @@ recorded (`ruleGroupCut`). The planner and the rules are unchanged: the order th
 | 402-fact rule group | RULE_GROUP_CAP · the new AGE fact never compared | RULE_GROUP_CAP · none (the oldest is what the group leaves out, and it is recorded) |
 | 60-fact halving | HALVED_OLDEST · the new trigger not shown | HALVED · none (the newest half is kept) |
 
-**What changed and what did not.** No new fact is lost to a bound any more: 3 → 0 on the boundary cases, and the split
-results are identical. The boundary PAIRS are still lost, because a bound now drops their OLD half. That is the trade
+**What changed and what did not.** Under this newest-first plan no new fact was lost to a bound: 3 → 0 on the boundary
+cases, and the split results are identical. (The selector that replaced it on 18 December 2026 broke that for a subject
+with many new facts; see "Many new facts" below.) The boundary PAIRS are still lost, because a bound now drops their OLD half. That is the trade
 the owner chose over reading every due subject in full; a changed subject's old history past the bound is not checked
 against the new fact. Integration: the continuity load test's statement count is unchanged (36 at 1,000 and 2,000
 facts).
@@ -163,8 +164,29 @@ facts).
   the cursor, the night's share and the per-call budget are unchanged, and `CONTINUITY_PROMPT` is unchanged. There was
   no production shadow reading before the switch: the evidence is the selection benchmark and Evals run 50140881012
   above. See `docs/implementation-notes/2026-12-18-I-selector-live.md`.
-- **I4 explanation on the Continuity page — built, read-only (owner decisions 2026-12-18).** The run's finish keeps,
-  for each oversized subject whose call the model answered, its counts (new facts, facts sent and left out, pairs shown
+  **Many new facts — the selector lost them; fixed (24 December 2026).** Every frozen case gives its target ONE new
+  fact, so the benchmark could not see that the live selector filled a call with the first new facts' witnesses and
+  never placed the rest. `many-new.ts` moves each case's pass back so the target has 1, 10, 30, 60 or 150 new facts and
+  replays it. Now the new facts get their places first and witnesses share what is left, round-robin; two facts of one
+  pass may be a pair; a halved call is selected again. The one-new-fact figures above did not move by a fact.
+  Holdout, 120 cases, 90 seeded pairs:
+
+  | New facts a target | Of | Newest-first: sent · pairs | Selector before: sent · pairs | Selector now: sent · pairs |
+  |---|---|---|---|---|
+  | 1 | 120 | 120 · 30 | 120 · 74 | 120 · 74 |
+  | 10 | 1,200 | 1,200 · 30 | 1,200 · 74 | 1,200 · 74 |
+  | 30 | 3,600 | 3,600 · 30 | 2,744 · 68 | 3,600 · 71 |
+  | 60 | 7,200 | 7,200 · 30 | 3,260 · 60 | 6,868 · 67 |
+  | 150 | 17,494 | 12,000 · 30 | 7,883 · 61 | 11,277 · 67 |
+
+  In a call the budget halves (50 facts): 30 new, 3,600 · 71 now against 1,132 · 55 before; 60 new, 5,567 · 67 against
+  1,198 · 47. Up to 45 new facts none is lost, halved or not; past 50 some are, and the card says so. How to read it:
+  the seeded trigger is always the target's NEWEST new fact, which favours any plan that takes new facts newest first;
+  the filler shares a small vocabulary, so witnesses are denser than in most prose; and the reserve of a tenth of a
+  halved call for witnesses was added after a first run of this table, on both splits, showed 21 pairs at 60 new facts
+  without it, so for that rule the holdout was not blind.
+- **I4 explanation on the Continuity page — built, read-only (owner decisions 2026-12-18).** The run keeps (since 24
+  December with each answered call, not at its finish), for each oversized subject whose call the model answered, its counts (new facts, facts sent and left out, pairs shown
   and not) and the selector's reasons as codes, and each witness pair the selector placed as two fact ids and whether
   the call as made held both — in two NEW tables of ids and counts only (`ContinuitySelectionSubject`,
   `ContinuitySelectionPair`); `metrics.selection` stays `{ witnessPairsShown }`. Only the book's latest run that made

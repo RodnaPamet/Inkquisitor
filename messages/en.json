@@ -1895,6 +1895,7 @@
             "covered": "{covered} subjects checked, {remaining} left for later nights, {facts} facts read.",
             "passUnderWay": "A check of a large change is under way; it continues tomorrow night.",
             "factsCut": "This book holds more facts than one night’s check reads: only {read} of {total} were checked, so the check is not complete.",
+            "draftFactsCut": "Your draft states more facts than one night’s check reads: the oldest were not checked against the bible, so the check is not complete.",
             "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, refused by the safety check, or declined by the AI); the check is not complete.",
             "outstanding": "{count, plural, one {# subject passed over is still to be checked; the next pass tries it again} other {# subjects passed over are still to be checked; the next pass tries them again}}, and until then the check is not complete.",
             "outstandingCut": "More subjects were passed over than can be remembered; the next pass checks every subject again, and until then the check is not complete.",
@@ -1930,8 +1931,8 @@
             "facts": "New facts: {fresh}. Facts checked: {sent}; left out: {omitted}.",
             "pairsCount": "Pairs checked side by side: {shown}; found but not checked side by side: {omitted}.",
             "reasons": {
-                "NEW_FACTS_CUT": "More facts were new than one check holds: only the newest of them were checked this time.",
-                "NO_WITNESS": "No older fact shared a topic with the new ones, so the rest of the check was the newest of the older facts."
+                "NEW_FACTS_CUT": "More facts were new than this check could hold, so some of them were not checked.",
+                "NO_WITNESS": "No earlier fact shared a topic with a new one, so the rest of the check was the newest of the older facts."
             },
             "pairsLabel": "Facts checked together for {subject}",
             "newFact": "New",
@@ -1939,7 +1940,7 @@
             "shown": "Checked side by side",
             "cut": "Cut for length",
             "unavailable": "This fact is no longer in the book.",
-            "pairsCut": "Only the first pairs of this night are listed here.",
+            "pairsCut": "Only some of these pairs are listed here.",
             "truncated": "More was checked together than this page lists.",
             "dismiss": "Dismiss",
             "dismissLabel": "Dismiss the explanation for {subject}",

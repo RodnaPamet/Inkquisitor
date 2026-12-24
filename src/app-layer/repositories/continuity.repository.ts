@@ -140,6 +140,10 @@ export const ContinuityRunRepository = {
         });
         return r.count;
     },
+    /** Is the run still RUNNING under this claim (its worker has not been given up for lost)? */
+    async holds(db: Db, workspaceId: string, id: string, claim: Date): Promise<boolean> {
+        return (await db.continuityRun.findFirst({ where: { workspaceId, id, status: 'RUNNING', startedAt: claim }, select: { id: true } })) !== null;
+    },
     /** What a call cost, counted in its own transaction whatever becomes of the run. */
     async addCost(db: Db, workspaceId: string, id: string, costMicroUsd: number): Promise<void> {
         if (costMicroUsd <= 0) return;
@@ -149,7 +153,7 @@ export const ContinuityRunRepository = {
 
 // ─── Why the deep calls held what they did (reasoning roadmap I4) ──
 
-/** One oversized subject's selection, as the run's finish stores it: ids, codes and counts only. */
+/** The selection of one subject that did not go whole, as its answered call stores it: ids, codes and counts only. */
 export interface SelectionSubjectInsert {
     subjectKey: string;
     newFacts: number;
@@ -176,9 +180,9 @@ export type SelectionPairRow = Prisma.ContinuitySelectionPairGetPayload<{ select
 
 export const ContinuitySelectionRepository = {
     /**
-     * The run's selection replaces the book's: every EARLIER run's rows are deleted, then this run's written (none, for
-     * a run whose answered calls held no oversized subject). Called by the run's finish, in its transaction, only for a
-     * run that made a deep call the model answered.
+     * The run's selection replaces the book's: every EARLIER run's rows are deleted, then these of this run's written
+     * (none, for an answered call that held no oversized subject). Called by each deep call the model answered, in the
+     * transaction that saves its page, so a run's rows add up call by call and are lost with no later crash.
      */
     async replace(db: Db, workspaceId: string, bookId: string, runId: string, data: { subjects: readonly SelectionSubjectInsert[]; pairs: readonly SelectionPairInsert[]; at: Date }): Promise<void> {
         await db.continuitySelectionPair.deleteMany({ where: { workspaceId, bookId, runId: { not: runId } } });
@@ -422,17 +426,39 @@ export const ContinuityFactRepository = {
     },
     /**
      * D35 addendum A: a book's live DRAFT facts (SCENE_TEXT) the deep check reads beside its bible facts when the author
-     * turned that on — linked subjects only, keyed claims only, a subject's newest first. Bounded; one more is asked so a
-     * cut is known.
+     * turned that on — linked subjects only, keyed claims only.
+     *
+     * EACH SUBJECT'S NEWEST `perSubject`, ranked in the query, then NEWEST FIRST over the book, at most `take` (the
+     * caller asks one more, so a cut is known): no subject's draft facts take another's room, and a cut drops the book's
+     * oldest, never a whole subject by its id. It was ordered by subject id and bounded per subject afterwards, so past
+     * the bound the same later subjects were read on no night, and the pass marked their facts covered. The first
+     * statement returns ids only; the second reads the rows through Prisma, which decrypts them.
+     * `pastSubjectBound` counts the facts the per-subject bound left out, over the subjects read.
      */
-    async listLiveDraftForBook(db: Db, workspaceId: string, bookId: string, take: number): Promise<CheckDraftFactRow[]> {
-        return db.storyFact.findMany({
-            // 5.H-a: a deleted scene's draft facts are kept for its restore, and read by nothing meanwhile.
-            where: { workspaceId, bookId, sourceKind: 'SCENE_TEXT', supersededAt: null, subjectElementId: { not: null }, sceneId: { not: null }, dedupeKey: { not: null }, scene: { is: { deletedAt: null } } },
-            orderBy: [{ subjectElementId: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
-            take,
+    async listLiveDraftForBook(db: Db, workspaceId: string, bookId: string, bounds: { perSubject: number; take: number }): Promise<{ rows: CheckDraftFactRow[]; pastSubjectBound: number }> {
+        const ranked = await db.$queryRaw<Array<{ id: string; subjectElementId: string; held: number }>>(Prisma.sql`
+            SELECT "id", "subjectElementId", "held" FROM (
+                SELECT f."id", f."subjectElementId", f."createdAt",
+                       row_number() OVER (PARTITION BY f."subjectElementId" ORDER BY f."createdAt" DESC, f."id") AS rn,
+                       (count(*) OVER (PARTITION BY f."subjectElementId"))::int AS "held"
+                FROM "StoryFact" f
+                -- 5.H-a: a deleted scene's draft facts are kept for its restore, and read by nothing meanwhile.
+                JOIN "ManuscriptScene" s ON s."workspaceId" = f."workspaceId" AND s."id" = f."sceneId" AND s."deletedAt" IS NULL
+                WHERE f."workspaceId" = ${workspaceId} AND f."bookId" = ${bookId} AND f."sourceKind"::text = 'SCENE_TEXT'
+                  AND f."supersededAt" IS NULL AND f."subjectElementId" IS NOT NULL AND f."dedupeKey" IS NOT NULL
+            ) ranked
+            WHERE rn <= ${bounds.perSubject}
+            ORDER BY "createdAt" DESC, "id"
+            LIMIT ${bounds.take}`);
+        if (ranked.length === 0) return { rows: [], pastSubjectBound: 0 };
+        const rows = await db.storyFact.findMany({
+            where: { workspaceId, bookId, id: { in: ranked.map((r) => r.id) } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: ranked.length,
             select: CHECK_DRAFT_FACT_SELECT,
         });
+        const held = new Map(ranked.map((r) => [r.subjectElementId, r.held] as const));
+        return { rows, pastSubjectBound: [...held.values()].reduce((n, h) => n + Math.max(0, h - bounds.perSubject), 0) };
     },
     /** How many live bible facts a book holds (the Continuity page: zero is "not assessed", rule 6). */
     async countLiveBibleFacts(db: Db, workspaceId: string, bookId: string): Promise<number> {

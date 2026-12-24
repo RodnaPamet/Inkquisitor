@@ -14,9 +14,11 @@
  *     production gives the typed selector), the facts it picks — the rest
  *     counted in `cut`;
  *   • each call's worst case must fit the per-call budget: a call over it drops
- *     its last subject, and a lone subject is halved down to `minFacts`; past
- *     that the night stops `overBudget`, no call made for that subject, the
- *     cursor where it was.
+ *     its last subject, and a lone subject is halved down to `minFacts` —
+ *     whether or not it fitted the call by count, `selectOversized` picks AGAIN
+ *     from ALL its facts at each smaller size (without it, the front half of
+ *     its list is kept); past that the night stops `overBudget`, no call made
+ *     for that subject, the cursor where it was.
  *
  * What the calls cover moves the cursor; what is left is `remaining` subjects,
  * the next night's. Work is counted, never timed.
@@ -46,7 +48,7 @@ export interface NightPlan<F extends PlannedFact> {
     covered: number;
     /** Subjects of the pass left for later nights. */
     remaining: number;
-    /** Facts of oversized subjects no call was shown. */
+    /** Facts of subjects that did not go whole that no call was shown. */
     cut: number;
     /** A subject no call can carry inside the budget: the night stops there. */
     overBudget: boolean;
@@ -73,9 +75,11 @@ export function planNight<F extends PlannedFact>(input: {
     /** A call's worst case over these facts. */
     worst: (facts: readonly F[]) => number;
     /**
-     * Reasoning roadmap I1: picks an oversized subject's facts for its call, in the order a halving should keep them
-     * (at most `maxFacts` are used). Absent, the newest `maxFacts`. Production passes the typed selector
-     * (`history-select.ts`) since the owner's decision of 2026-12-18; the selection benchmark replays both.
+     * Reasoning roadmap I1: picks the facts of a subject that does not go whole — past `maxFacts`, or halved by the
+     * budget — for its call (at most the number given are used). Called again, with all the subject's facts, at each
+     * smaller size: the last call for a subject is the selection its call holds. Absent, the newest `maxFacts`, then the
+     * front half. Production passes the typed selector (`history-select.ts`) since the owner's decision of 2026-12-18;
+     * the selection benchmark replays both.
      */
     selectOversized?: (facts: readonly F[], maxFacts: number) => F[];
 }): NightPlan<F> {
@@ -121,7 +125,7 @@ export function planNight<F extends PlannedFact>(input: {
                 overBudget = true;
                 break;
             }
-            facts = facts.slice(0, half);
+            facts = input.selectOversized ? input.selectOversized(pending[start].facts, half).slice(0, half) : facts.slice(0, half);
         }
         if (overBudget) {
             i = start;

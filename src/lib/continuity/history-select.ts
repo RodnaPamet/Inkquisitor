@@ -1,29 +1,41 @@
 /**
  * HISTORY SELECTION FOR AN OVERSIZED SUBJECT (reasoning roadmap I1). Pure. THE LIVE PLAN of the nightly deep check
  * since the owner's decision of 2026-12-18: `continuity-check.ts` passes it to `planNight` as `selectOversized`, so
- * an oversized subject's call is chosen here rather than cut newest-first (the shadow mode, I3, was removed with it).
+ * the call of a subject that does not go whole — more facts than one call holds, or halved by the per-call budget — is
+ * chosen here rather than cut newest-first (the shadow mode, I3, was removed with it).
  *
  * When a subject holds more facts than one deep call carries, newest-first shows the newest `maxFacts` and never the
- * older fact a new one may contradict. This selector keeps the NEW facts (arrived after `changedSince`), then for
- * each the older facts that could bear on it — WITNESSES — then fills the rest of the call newest-first.
+ * older fact a new one may contradict. This selector gives the call's places in this order:
  *
- * An older fact is a witness of a new one when, all of:
+ *   1. THE NEW FACTS: those that arrived inside the pass (`changedSince` < arrival <= `changedThrough`), at most
+ *      `NEW_FACT_SHARE` of a full call (and never the last `WITNESS_RESERVE` of a halved one). Past that, the ones with a
+ *      witness go first, then the newest.
+ *   2. THEIR WITNESSES, in the places left: round-robin over the new facts, each one's strongest witness before any
+ *      one's second, at most `WITNESSES_PER_FACT_MAX` places for one new fact. A witness never takes a new fact's place.
+ *   3. THE REST: the pass's other new facts, then the newest history, then what arrived after the pass's target (the
+ *      next pass covers it).
  *
+ * An older fact is a WITNESS of a new one when, all of:
+ *
+ *   • it arrived before it — an earlier pass's fact, or an earlier one of this pass (two facts of one import can
+ *     contradict each other, and a first pass has nothing but new facts);
  *   • its predicate is RELATED to the new fact's (`PREDICATE_RELATION`, a reviewed table, below);
  *   • the two statements share at least one PROPOSITION word: a content word (`contentTokens`, the engine's) that
  *     is not background for this subject — a word in more than `BACKGROUND_SHARE` of the subject's facts (its own
  *     name, chiefly) says nothing about which facts belong together (in a subject of a handful of facts every
  *     shared word is background by this rule: the selector is for subjects past one call, where it is not);
- *   • their story positions are not provably incomparable (two points in different orders, `story-clock.ts`).
+ *   • their story positions are not provably incomparable (two points in different orders, `story-clock.ts`);
+ *   • the check may compare the two (`comparable`: never two draft facts) and the book holds no proposal for the pair
+ *     yet (`exclude`: the answer would be dropped as already proposed).
  *
  * "Exact" is a claim about the join, not about relevance: the indexed join below returns exactly the pairs an
- * exhaustive enumeration over the same three conditions returns (`enumerateWitnessPairs`, the test's oracle). Whether
+ * exhaustive enumeration over the same conditions returns (`enumerateWitnessPairs`, the test's oracle). Whether
  * the relation and the word test pick the RIGHT history is what the benchmark measures, and a paraphrased pair (no
  * shared word) is out of its reach by construction.
  *
  * Witnesses are ranked by how rare their shared words are within the subject (rarer is stronger), then newest. The
- * output is ordered so a budget halving (`facts.slice(0, half)`) keeps the new facts and their strongest witnesses
- * together: new fact, its witnesses, the next new fact … then filler.
+ * call is written new fact, its witnesses, the next new fact …, then the rest. A budget halving SELECTS AGAIN at the
+ * smaller size (`planNight`), so it never cuts a new fact in favour of an old one.
  */
 import { contentTokens } from '@/lib/interview/text';
 import type { FactPredicate } from '@/lib/sources/vocabulary';
@@ -39,9 +51,19 @@ export interface SelectableFact extends ClockFact {
 
 /** A word in more than this share of a subject's facts is background (the subject's name, a recurring place). */
 export const BACKGROUND_SHARE = 0.2;
-/** At most this share of the call goes to the new facts themselves; witnesses and filler take the rest. */
+/**
+ * At most this share of a FULL call goes to new facts first (50 of 100): past it, half and half is the split that puts
+ * the most new facts beside a witness. A halved call keeps the same number of places for them, not half as many, less
+ * the reserve below: a halving to 50 loses none of 45 new facts.
+ */
 export const NEW_FACT_SHARE = 0.5;
-/** At most this many witnesses for one new fact, so one fact cannot take the whole call. */
+/**
+ * And at least this share of ANY call is kept from the new facts, for witnesses. A call of nothing but new facts shows no
+ * older fact at all, which is worse than the newest-first cut it replaced (`many-new.ts`: 21 of the 90 seeded holdout
+ * pairs at 60 new facts and a halved call, where newest-first shows 30 and this shows 67).
+ */
+export const WITNESS_RESERVE = 0.1;
+/** At most this many places for one new fact's witnesses, so one fact cannot take the whole call. */
 export const WITNESSES_PER_FACT_MAX = 6;
 
 /**
@@ -96,7 +118,7 @@ export function propositionWords(facts: readonly SelectableFact[]): Map<string, 
     return out;
 }
 
-function comparable(a: SelectableFact, b: SelectableFact, clock: StoryClock | undefined): boolean {
+function positionsComparable(a: SelectableFact, b: SelectableFact, clock: StoryClock | undefined): boolean {
     if (!clock) return true;
     const pa = clock.positionOf(a);
     const pb = clock.positionOf(b);
@@ -110,15 +132,29 @@ export interface WitnessPair {
     readonly words: readonly string[];
 }
 
-/** THE ORACLE: every (new, older) pair meeting the three conditions, by exhaustive enumeration. */
-export function enumerateWitnessPairs(facts: readonly SelectableFact[], changedSince: number, clock?: StoryClock): WitnessPair[] {
+/** What the pass and the check allow a pair to be, beyond the relation and the shared word. */
+export interface WitnessLimits {
+    /** The pass's target: a fact that arrived after it is neither new to this pass nor a witness (the next pass covers it). */
+    readonly changedThrough?: number;
+    /** May the check compare these two facts at all? Absent: any two. */
+    readonly comparable?: (a: SelectableFact, b: SelectableFact) => boolean;
+}
+
+const inPass = (f: SelectableFact, changedSince: number, limits: WitnessLimits): boolean => f.createdAt > changedSince && f.createdAt <= (limits.changedThrough ?? Number.POSITIVE_INFINITY);
+
+/** May `o` be a witness of the new fact `n`: it arrived before it (never after the pass's target), and the two may be compared. */
+function mayWitness(n: SelectableFact, o: SelectableFact, clock: StoryClock | undefined, limits: WitnessLimits): boolean {
+    return newestFirst(n, o) < 0 && positionsComparable(n, o, clock) && (limits.comparable?.(n, o) ?? true);
+}
+
+/** THE ORACLE: every (new, older) pair meeting the conditions, by exhaustive enumeration. */
+export function enumerateWitnessPairs(facts: readonly SelectableFact[], changedSince: number, clock?: StoryClock, limits: WitnessLimits = {}): WitnessPair[] {
     const words = propositionWords(facts);
     const out: WitnessPair[] = [];
     for (const n of facts) {
-        if (n.createdAt <= changedSince) continue;
+        if (!inPass(n, changedSince, limits)) continue;
         for (const o of facts) {
-            if (o.id === n.id || o.createdAt > changedSince) continue;
-            if (!predicatesRelated(n.predicate, o.predicate) || !comparable(n, o, clock)) continue;
+            if (!predicatesRelated(n.predicate, o.predicate) || !mayWitness(n, o, clock, limits)) continue;
             const shared = [...words.get(n.id)!].filter((w) => words.get(o.id)!.has(w)).sort();
             if (shared.length > 0) out.push({ newId: n.id, oldId: o.id, words: shared });
         }
@@ -126,12 +162,11 @@ export function enumerateWitnessPairs(facts: readonly SelectableFact[], changedS
     return out.sort((a, b) => cmpId(a.newId, b.newId) || cmpId(a.oldId, b.oldId));
 }
 
-/** THE JOIN: the same pairs through an index (predicate → word → older facts), one probe per (related predicate, word). */
-export function joinWitnessPairs(facts: readonly SelectableFact[], changedSince: number, clock?: StoryClock): WitnessPair[] {
-    const words = propositionWords(facts);
+/** One subject's index (predicate → word → facts) and its probe: a new fact's witness pairs, one lookup per (related predicate, word). */
+function witnessIndex(facts: readonly SelectableFact[], words: ReadonlyMap<string, ReadonlySet<string>>, clock: StoryClock | undefined, limits: WitnessLimits): (n: SelectableFact) => WitnessPair[] {
     const index = new Map<string, Map<string, SelectableFact[]>>();
     for (const o of facts) {
-        if (o.createdAt > changedSince) continue;
+        if (o.createdAt > (limits.changedThrough ?? Number.POSITIVE_INFINITY)) continue;
         let byWord = index.get(o.predicate);
         if (!byWord) index.set(o.predicate, (byWord = new Map()));
         for (const w of words.get(o.id)!) {
@@ -140,88 +175,159 @@ export function joinWitnessPairs(facts: readonly SelectableFact[], changedSince:
             else byWord.set(w, [o]);
         }
     }
-    const out: WitnessPair[] = [];
-    for (const n of facts) {
-        if (n.createdAt <= changedSince) continue;
-        const hits = new Map<string, { fact: SelectableFact; words: Set<string> }>();
-        const related = [n.predicate, ...(PREDICATE_RELATION.get(n.predicate) ?? [])];
-        for (const p of new Set(related)) {
+    return (n) => {
+        const hits = new Map<string, string[]>();
+        for (const p of new Set([n.predicate, ...(PREDICATE_RELATION.get(n.predicate) ?? [])])) {
             const byWord = index.get(p);
             if (!byWord) continue;
+            // A fact has one predicate, so each shared word reaches it once.
             for (const w of words.get(n.id)!) {
                 for (const o of byWord.get(w) ?? []) {
-                    if (o.id === n.id || !comparable(n, o, clock)) continue;
                     const h = hits.get(o.id);
-                    if (h) h.words.add(w);
-                    else hits.set(o.id, { fact: o, words: new Set([w]) });
+                    if (h) h.push(w);
+                    else if (mayWitness(n, o, clock, limits)) hits.set(o.id, [w]);
                 }
             }
         }
-        for (const [oldId, h] of hits) out.push({ newId: n.id, oldId, words: [...h.words].sort() });
-    }
-    return out.sort((a, b) => cmpId(a.newId, b.newId) || cmpId(a.oldId, b.oldId));
+        return [...hits].map(([oldId, shared]) => ({ newId: n.id, oldId, words: shared.sort() }));
+    };
+}
+
+/** THE JOIN: the oracle's pairs through the index. */
+export function joinWitnessPairs(facts: readonly SelectableFact[], changedSince: number, clock?: StoryClock, limits: WitnessLimits = {}): WitnessPair[] {
+    const probe = witnessIndex(facts, propositionWords(facts), clock, limits);
+    return facts
+        .filter((f) => inPass(f, changedSince, limits))
+        .flatMap(probe)
+        .sort((a, b) => cmpId(a.newId, b.newId) || cmpId(a.oldId, b.oldId));
 }
 
 export interface HistorySelection<F extends SelectableFact> {
-    /** The call's facts, in keep order (a halving keeps the front). */
+    /** The call's facts, in the order the call shows them. */
     readonly facts: F[];
-    /** The witness pairs the selection holds together. */
+    /**
+     * Every witness pair whose two facts the selection holds, in the order a bounded list keeps them: the pairs it placed,
+     * then the others, each round-robin over the new facts (every one's strongest before any one's second).
+     */
     readonly pairs: readonly WitnessPair[];
-    /** Witness pairs found but not shown (no room). */
+    /** The facts given a place as a new fact's witness (the rest of the call is new facts and filler). */
+    readonly witnessIds: ReadonlySet<string>;
+    /** Witness pairs found, over every new fact of the pass, whose two facts are not both in the selection. */
     readonly pairsOmitted: number;
     /** Facts of the subject not shown. */
     readonly omitted: number;
-    /** Why the selection is what it is: NEW_FACTS_CUT when new facts alone pass their share; NO_WITNESS when none had one. */
+    /** Why the selection is what it is: NEW_FACTS_CUT when a fact new to the pass is not in it; NO_WITNESS when no new fact had one. */
     readonly reasons: readonly ('NEW_FACTS_CUT' | 'NO_WITNESS')[];
 }
 
-export function selectHistory<F extends SelectableFact>(input: { facts: readonly F[]; maxFacts: number; changedSince: number; clock?: StoryClock }): HistorySelection<F> {
+export interface HistorySelectionInput<F extends SelectableFact> extends WitnessLimits {
+    readonly facts: readonly F[];
+    /** The places this call has (a halved call: fewer than a full one). */
+    readonly maxFacts: number;
+    /** A full call's places, which the new facts' share is taken of. Default `maxFacts`. */
+    readonly fullCall?: number;
+    readonly changedSince: number;
+    readonly clock?: StoryClock;
+    /** Pairs that already have a proposal, as `a|b` keys in both orders: never a witness pair (each fact may still be sent). */
+    readonly exclude?: ReadonlySet<string>;
+}
+
+/** Every list's first, then every list's second … */
+function roundRobin<T>(lists: ReadonlyArray<readonly T[]>): T[] {
+    const out: T[] = [];
+    for (let i = 0, more = true; more; i++) {
+        more = false;
+        for (const l of lists) {
+            if (i >= l.length) continue;
+            out.push(l[i]);
+            more = true;
+        }
+    }
+    return out;
+}
+
+export function selectHistory<F extends SelectableFact>(input: HistorySelectionInput<F>): HistorySelection<F> {
     const { facts, maxFacts } = input;
-    if (facts.length <= maxFacts) return { facts: [...facts].sort(newestFirst), pairs: [], pairsOmitted: 0, omitted: 0, reasons: [] };
+    if (facts.length <= maxFacts) return { facts: [...facts].sort(newestFirst), pairs: [], witnessIds: new Set(), pairsOmitted: 0, omitted: 0, reasons: [] };
     const byId = new Map(facts.map((f) => [f.id, f] as const));
-    const reasons: Array<'NEW_FACTS_CUT' | 'NO_WITNESS'> = [];
-    const fresh = facts.filter((f) => f.createdAt > input.changedSince).sort(newestFirst);
-    const newCap = Math.max(1, Math.floor(maxFacts * NEW_FACT_SHARE));
-    if (fresh.length > newCap) reasons.push('NEW_FACTS_CUT');
-    const kept = fresh.slice(0, newCap);
-    const keptIds = new Set(kept.map((f) => f.id));
+    const newest = [...facts].sort(newestFirst);
+    const fresh = newest.filter((f) => inPass(f, input.changedSince, input));
+    const freshIds = new Set(fresh.map((f) => f.id));
+    const newCap = Math.max(1, Math.min(Math.floor((input.fullCall ?? maxFacts) * NEW_FACT_SHARE), maxFacts - Math.ceil(maxFacts * WITNESS_RESERVE)));
 
     // Rarity of a word within the subject: rarer shared words make a stronger witness.
     const words = propositionWords(facts);
     const df = new Map<string, number>();
     for (const ws of words.values()) for (const w of ws) df.set(w, (df.get(w) ?? 0) + 1);
     const strength = (p: WitnessPair) => p.words.reduce((s, w) => s + 1 / (df.get(w) ?? 1), 0);
-    const all = joinWitnessPairs(facts, input.changedSince, input.clock).filter((p) => keptIds.has(p.newId));
-    if (all.length === 0) reasons.push('NO_WITNESS');
+    const probe = witnessIndex(facts, words, input.clock, input);
+    const open = (p: WitnessPair) => !input.exclude?.has(`${p.newId}|${p.oldId}`);
+
+    const strongestFirst = (list: readonly WitnessPair[]): WitnessPair[] => {
+        const ranked = list.map((p) => ({ p, s: strength(p) }));
+        return ranked.sort((a, b) => b.s - a.s || newestFirst(byId.get(a.p.oldId)!, byId.get(b.p.oldId)!)).map((x) => x.p);
+    };
+
+    // Every new fact's pairs, probed one fact at a time and kept only for the facts kept: a first pass over a subject of
+    // thousands of facts finds far more pairs than one call can use.
+    let related = 0;
+    let found = 0;
     const perNew = new Map<string, WitnessPair[]>();
-    for (const p of all) {
-        const list = perNew.get(p.newId);
-        if (list) list.push(p);
-        else perNew.set(p.newId, [p]);
+    const withWitness: F[] = [];
+    const without: F[] = [];
+    for (const n of fresh) {
+        const all = probe(n);
+        const list = all.filter(open);
+        related += all.length;
+        found += list.length;
+        if (list.length === 0) without.push(n);
+        else if (withWitness.length < newCap) {
+            withWitness.push(n);
+            perNew.set(n.id, strongestFirst(list));
+        }
     }
-    for (const list of perNew.values()) list.sort((a, b) => strength(b) - strength(a) || newestFirst(byId.get(a.oldId)!, byId.get(b.oldId)!));
+    const kept = [...withWitness, ...without].slice(0, newCap).sort(newestFirst);
+
+    // The places left, round-robin: each new fact's strongest witness not placed yet, then each one's second …
+    const placed = new Set(kept.map((f) => f.id));
+    const witnessesOf = new Map<string, string[]>(kept.map((n) => [n.id, []]));
+    const next = new Map<string, number>();
+    for (let round = 0; round < WITNESSES_PER_FACT_MAX && placed.size < maxFacts; round++) {
+        for (const n of kept) {
+            if (placed.size >= maxFacts) break;
+            const list = perNew.get(n.id) ?? [];
+            let i = next.get(n.id) ?? 0;
+            // One already placed (another new fact, or another's witness) costs no place and uses up no turn.
+            while (i < list.length && placed.has(list[i].oldId)) i++;
+            if (i < list.length) {
+                placed.add(list[i].oldId);
+                witnessesOf.get(n.id)!.push(list[i].oldId);
+                i++;
+            }
+            next.set(n.id, i);
+        }
+    }
 
     const out: F[] = [];
     const shown = new Set<string>();
-    const pairs: WitnessPair[] = [];
     const push = (f: F) => {
-        if (shown.has(f.id) || out.length >= maxFacts) return false;
+        if (shown.has(f.id) || out.length >= maxFacts) return;
         shown.add(f.id);
         out.push(f);
-        return true;
     };
-    // New fact, then its witnesses (strongest first, capped), so a halving keeps them together.
     for (const n of kept) {
-        if (!push(n) && !shown.has(n.id)) break;
-        for (const p of (perNew.get(n.id) ?? []).slice(0, WITNESSES_PER_FACT_MAX)) {
-            if (out.length >= maxFacts) break;
-            if (shown.has(p.oldId) || push(byId.get(p.oldId)!)) pairs.push(p);
-        }
+        push(n);
+        for (const id of witnessesOf.get(n.id)!) push(byId.get(id)!);
     }
-    // Then the newest of the rest.
-    for (const f of [...facts].sort(newestFirst)) {
-        if (out.length >= maxFacts) break;
-        push(f);
-    }
-    return { facts: out, pairs, pairsOmitted: all.length - pairs.length, omitted: facts.length - out.length, reasons };
+    // Then the pass's other new facts, the newest history, and last what the next pass covers.
+    const late = (f: F) => f.createdAt > (input.changedThrough ?? Number.POSITIVE_INFINITY);
+    for (const f of [...fresh, ...newest.filter((x) => !late(x)), ...newest.filter(late)]) push(f);
+
+    const together = out.filter((f) => freshIds.has(f.id)).map((n) => (perNew.get(n.id) ?? strongestFirst(probe(n).filter(open))).filter((p) => shown.has(p.oldId)));
+    const wasPlaced = (p: WitnessPair) => witnessesOf.get(p.newId)?.includes(p.oldId) ?? false;
+    const pairs = [...roundRobin(together.map((l) => l.filter(wasPlaced))), ...roundRobin(together.map((l) => l.filter((p) => !wasPlaced(p))))];
+    const reasons: Array<'NEW_FACTS_CUT' | 'NO_WITNESS'> = [];
+    if (fresh.some((f) => !shown.has(f.id))) reasons.push('NEW_FACTS_CUT');
+    if (related === 0) reasons.push('NO_WITNESS');
+    return { facts: out, pairs, witnessIds: new Set([...witnessesOf.values()].flat()), pairsOmitted: found - pairs.length, omitted: facts.length - out.length, reasons };
 }

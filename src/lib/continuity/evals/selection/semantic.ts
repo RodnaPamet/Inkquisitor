@@ -66,14 +66,13 @@ export function semanticSelector(c: SelectionCase, scores: SemanticScores): Over
             changedSince: c.coveredThrough,
         });
         if (facts.length <= maxFacts) return typed.facts.map((f) => facts.find((x) => x.id === f.id)!);
-        // Keep, in TYPED's order, every new fact it placed and every witness of a pair; drop only the older facts its
+        // Keep, in TYPED's order, every new fact it placed and every witness it gave a place; drop only the older facts its
         // newest-first fill added, and fill their room with the older facts most similar to the pass's new facts.
-        const witnesses = new Set(typed.pairs.map((p) => p.oldId));
         const byId = new Map(facts.map((f) => [f.id, f] as const));
         const out: PlannedSelectionFact[] = [];
         const shown = new Set<string>();
         for (const f of typed.facts) {
-            if (f.createdAt > c.coveredThrough || witnesses.has(f.id)) {
+            if (f.createdAt > c.coveredThrough || typed.witnessIds.has(f.id)) {
                 shown.add(f.id);
                 out.push(byId.get(f.id)!);
             }
