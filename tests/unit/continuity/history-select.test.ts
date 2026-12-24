@@ -161,6 +161,19 @@ describe('the pass’s new facts get their places first (2026-12-24)', () => {
         expect(s.pairsOmitted).toBe(30 * 6 - s.pairs.length);
     });
 
+    it('lists the pairs it placed first, then the others, each round-robin: a bounded list starts with every new fact’s strongest', () => {
+        // Three new facts of one topic, and the older ones that share it: they are each other's pairs as well.
+        const facts = [...Array.from({ length: 6 }, (_, o) => fact(`old${o}`, 10 + o, 'the vault code')), ...fillerFacts(200, 100), ...Array.from({ length: 3 }, (_, n) => fact(`new${n}`, 5_000 + n, 'the vault code'))];
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });
+        const placed = s.pairs.slice(0, 6);
+        expect(new Set(placed.map((p) => p.oldId))).toEqual(s.witnessIds);
+        expect(placed.map((p) => p.newId)).toEqual(['new2', 'new1', 'new0', 'new2', 'new1', 'new0']);
+        // 21 = each new fact's six older ones, and the three pairs among the new.
+        expect(s.pairs).toHaveLength(21);
+        expect(new Set(s.pairs.slice(6, 9).map((p) => p.newId)).size).toBe(3);
+        expect(s.pairs.slice(6, 8)).toEqual([expect.objectContaining({ newId: 'new2', oldId: 'new1' }), expect.objectContaining({ newId: 'new1', oldId: 'new0' })]);
+    });
+
     it('45 new facts of 250 are all sent, and all sent again when the budget halves the call', () => {
         const facts = crowd(45, 4, 25);
         expect(facts).toHaveLength(250);

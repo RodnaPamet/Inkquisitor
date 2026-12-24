@@ -289,7 +289,7 @@ model ContinuitySelectionSubject {
   pairsOmitted Int
   /// Why the selection is what it is, codes (CHECK): NEW_FACTS_CUT, NO_WITNESS.
   reasons      String[]
-  /// The run's pair rows reached `SELECTION_PAIRS_PER_RUN_MAX` before this subject's were all stored.
+  /// This subject's pairs were more than its call's part of `SELECTION_PAIRS_PER_RUN_MAX`: not all of them are stored.
   pairsCut     Boolean  @default(false)
   createdAt    DateTime @default(now())
 

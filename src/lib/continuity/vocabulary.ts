@@ -63,8 +63,9 @@ export const CONTINUITY_LIST_MAX = 100;
 /**
  * Reasoning roadmap I4: the witness-pair rows a run stores at most (the explanation on the Continuity page): six for
  * each of the fifty new facts two calls of `CONTINUITY_FACTS_PER_CALL_MAX` facts hold first. A pair is any two of a
- * call's facts that could contradict each other, so a subject whose facts share many words can hold more; past the bound
- * it says its pairs were cut (`pairsCut`), and its counts stay true.
+ * call's facts that could contradict each other, so a subject whose facts share many words can hold more. Each call may
+ * store an equal part (of `CONTINUITY_CALLS_PER_NIGHT`), so one subject's many never leave the next one with none; past
+ * its part a subject says its pairs were cut (`pairsCut`), and its counts stay true.
  */
 export const SELECTION_PAIRS_PER_RUN_MAX = 600;
 /** Why an oversized subject's selection is what it is (`history-select.ts`), stored as codes. */

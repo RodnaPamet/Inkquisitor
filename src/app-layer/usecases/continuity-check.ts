@@ -62,7 +62,6 @@
  * NOTHING IS RESOLVED (rule 1): every finding is a proposal the author decides
  * on the Continuity page, shown with both facts and their sources.
  */
-import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -403,8 +402,11 @@ export function explainSelection(subjectKey: string, held: HeldSelection, callFa
     };
 }
 
-/** The run's rows, the pairs bounded by `SELECTION_PAIRS_PER_RUN_MAX`: a subject whose pairs did not all fit says so. */
-export function boundSelection(explained: ReadonlyArray<{ subject: SelectionSubjectInsert; pairs: SelectionPairInsert[] }>, max: number = SELECTION_PAIRS_PER_RUN_MAX): { subjects: SelectionSubjectInsert[]; pairs: SelectionPairInsert[] } {
+/**
+ * One answered call's rows, its pairs bounded to `max`: a subject whose pairs did not all fit says so. A selection lists
+ * the pairs it placed first and goes round its new facts, so what is kept is never one new fact's alone.
+ */
+export function boundSelection(explained: ReadonlyArray<{ subject: SelectionSubjectInsert; pairs: SelectionPairInsert[] }>, max: number): { subjects: SelectionSubjectInsert[]; pairs: SelectionPairInsert[] } {
     const subjects: SelectionSubjectInsert[] = [];
     const pairs: SelectionPairInsert[] = [];
     for (const e of explained) {
@@ -434,8 +436,6 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
     });
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
-    // Reasoning roadmap I4: the pair rows this run has stored (`SELECTION_PAIRS_PER_RUN_MAX` a run).
-    let pairsStored = 0;
     // 4.H-a (#62 item 3): the pass's failed-page count and its passed-over subjects, as every save of the check writes them;
     // 4.H-b (D32): and the passed-over subjects themselves, outstanding until a page covering them succeeds.
     const page: { pageFailures?: number; parkedSubjects?: number; passedOver?: string[]; passedOverCut?: boolean } = {};
@@ -683,6 +683,10 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
         // by the typed selector (reasoning roadmap I, owner decision 2026-12-18): the facts new to this pass first, then
         // the older facts each could contradict (a related predicate and a shared proposition word), then the newest of the
         // rest. Facts past the pass's target are the next pass's. A subject that fits is sent whole.
+        const maxCalls = deps.callsPerNight ?? CONTINUITY_CALLS_PER_NIGHT;
+        // The pair rows a call may store: its own part of the run's bound, so one entry's many pairs never leave the
+        // night's next entry with none (and an explanation keyed on nothing, which a dismissal would hide for good).
+        const pairRowsPerCall = Math.floor(SELECTION_PAIRS_PER_RUN_MAX / Math.max(1, maxCalls));
         const fullCall = deps.factsPerCall ?? CONTINUITY_FACTS_PER_CALL_MAX;
         // Never side by side for their own sake: two draft facts, or a draft fact and one that is not the bible's (the
         // prompt forbids the first; both are refused after the answer: DRAFT_PAIR, DRAFT_NOT_BIBLE).
@@ -700,7 +704,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             return planNight({
                 subjects,
                 cursor: keep.passCursor,
-                maxCalls: deps.callsPerNight ?? CONTINUITY_CALLS_PER_NIGHT,
+                maxCalls,
                 maxFacts: fullCall,
                 minFacts: Math.min(CONTINUITY_FACTS_PER_CALL_MIN, fullCall),
                 budget: CONTINUITY_CALL_COST_BUDGET_MICRO_USD,
@@ -832,18 +836,15 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
                 // The call was answered: this run's explanation replaces the book's (the first answered call deletes every
                 // earlier run's rows), with the page it explains, so a worker lost before the run's finish loses neither. A
                 // run that makes no answered call leaves the last one standing; one whose claim was given up writes none.
-                let pairs = 0;
                 if (await ContinuityRunRepository.holds(db, ctx.workspaceId, run.id, claim)) {
-                    const bounded = boundSelection(explained, SELECTION_PAIRS_PER_RUN_MAX - pairsStored);
+                    const bounded = boundSelection(explained, pairRowsPerCall);
                     await ContinuitySelectionRepository.replace(db, ctx.workspaceId, run.bookId, run.id, { ...bounded, at: now() });
-                    pairs = bounded.pairs.length;
                 }
-                return { proposals: n, drafts, passedOver, pairs };
+                return { proposals: n, drafts, passedOver };
             });
             // Only once it has committed: a transaction that rolled back leaves the page undone, its subjects outstanding.
             page.pageFailures = 0;
             page.passedOver = saved.passedOver;
-            pairsStored += saved.pairs;
             counts.deepProposals += saved.proposals;
             if (saved.drafts > 0) metrics.deepDraftMismatches = (metrics.deepDraftMismatches ?? 0) + saved.drafts;
             counts.subjectsCovered += call.subjectKeys.length;

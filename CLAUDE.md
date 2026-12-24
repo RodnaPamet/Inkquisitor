@@ -2419,7 +2419,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   finish loses none. A subject whose call was never answered
   gets no row. A pair is any two facts of the call that could contradict each
   other; `pairsOmitted` = the pairs found that the call does not hold; pair rows are bounded a run
-  (`SELECTION_PAIRS_PER_RUN_MAX`, 600; past it `pairsCut`). The page
+  (`SELECTION_PAIRS_PER_RUN_MAX`, 600), each call an equal part (300 of two; past it
+  `pairsCut`), the pairs the selector placed first and round-robin over the new facts, so
+  one entry's many never leave the night's next entry with none. The page
   (`getContinuityPage`'s `selection`, `SelectionExplanation`, `bible.view`)
   reads subjects (take `CONTINUITY_LIST_MAX` + 1), the run's pairs (take the
   cap + 1) and the pairs' facts by id in ONE read of LIVE facts

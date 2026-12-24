@@ -7,6 +7,7 @@
  *                     fact that arrived after the pass's target
  *   NEVER PAIRED      a pair that already has a proposal
  *   THE READ          every subject's own newest draft facts, whatever its id; a newest fact survives a cut read and a halving
+ *   THE PAIR ROWS     one entry's many never leave the night's next entry with none
  *   A PAID CALL       keeps its cursor and its explanation, whatever happens to the run afterwards
  */
 import { prisma } from '@/lib/db';
@@ -19,12 +20,13 @@ import { createBook } from '@/app-layer/usecases/books';
 import { getContinuityPage, saveContinuitySettings } from '@/app-layer/usecases/continuity';
 import { executeContinuityCheck, type ContinuityCheckDeps } from '@/app-layer/usecases/continuity-check';
 import { executeContinuityDispatch } from '@/app-layer/usecases/continuity-dispatch';
+import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
-import { CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX, CONTINUITY_FACTS_READ_MAX, CONTINUITY_PASS_SETTLE_MS } from '@/lib/continuity/vocabulary';
+import { CONTINUITY_DRAFT_FACTS_PER_SUBJECT_MAX, CONTINUITY_FACTS_READ_MAX, CONTINUITY_PASS_SETTLE_MS, SELECTION_PAIRS_PER_RUN_MAX } from '@/lib/continuity/vocabulary';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { nextTestNight, runNight, selectionExtractor, selectionSentences } from '../helpers/continuity';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
@@ -56,19 +58,20 @@ async function book(title: string): Promise<{ ctx: WorkspaceRequestContext; book
 const factOf = (bookId: string, elementId: string, predicate: string) =>
     runWithoutRls({ reason: 'test' }, async (db) => (await db.storyFact.findFirstOrThrow({ where: { bookId, subjectElementId: elementId, predicate, supersededAt: null }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true } })).id);
 
-/** A CHARACTER who hides a key and whose age is stated ten times (eleven facts, no night run yet). */
-async function oversized(ctx: WorkspaceRequestContext, bookId: string, name: string): Promise<string> {
-    const t = selectionSentences(name);
-    const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: `${t.hides}. ${t.age}.` });
+/** What the entry says: that its subject hides the key (which a new fact about the key could contradict) and how old they are. */
+const saying = (name: string, hidesTheKey: boolean) => (hidesTheKey ? `${selectionSentences(name).hides}. ` : '') + `${selectionSentences(name).age}.`;
+
+/** A CHARACTER who hides a key (unless told not to) and whose age is stated ten times (no night run yet). */
+async function oversized(ctx: WorkspaceRequestContext, bookId: string, name: string, hidesTheKey = true): Promise<string> {
+    const el = await createElement(ctx, bookId, { kind: 'CHARACTER', name, summary: saying(name, hidesTheKey) });
     expect(await extractPending(ctx, bookId, selectionExtractor(name))).toEqual(['OK']);
     await cloneFact(await factOf(bookId, el.id, 'AGE'), 9);
     return el.id;
 }
 
 /** The entry now also says its subject throws the key away: one new fact, and the old one it could contradict. */
-async function throwsTheKey(ctx: WorkspaceRequestContext, bookId: string, elementId: string, name: string): Promise<void> {
-    const t = selectionSentences(name);
-    await updateElement(ctx, bookId, elementId, { summary: `${t.hides}. ${t.age}. ${t.throws}.`, baseVersion: 1 });
+async function throwsTheKey(ctx: WorkspaceRequestContext, bookId: string, elementId: string, name: string, hidesTheKey = true): Promise<void> {
+    await updateElement(ctx, bookId, elementId, { summary: `${saying(name, hidesTheKey)} ${selectionSentences(name).throws}.`, baseVersion: 1 });
     expect(await extractPending(ctx, bookId, selectionExtractor(name))).toEqual(['OK']);
 }
 
@@ -80,12 +83,12 @@ const explained = (bookId: string) =>
         pairs: await db.continuitySelectionPair.findMany({ where: { bookId } }),
     }));
 
-/** The draft reading's night: every sentence "<Name> …." of a scene is an EVENT fact about one of `names`. */
-async function readDraft(ctx: WorkspaceRequestContext, names: readonly string[]): Promise<void> {
+/** The draft reading's night: every sentence "<Name> …." of a scene is a fact (an EVENT) about one of `names`. */
+async function readDraft(ctx: WorkspaceRequestContext, names: readonly string[], predicate = 'EVENT'): Promise<void> {
     const reader = (): FactExtractor => ({
         async extract(request) {
             const text = request.data.find((b) => b.label === 'scene.text')?.text ?? '';
-            const facts = names.flatMap((name) => [...text.matchAll(new RegExp(`${name} [^.]+\\.`, 'g'))].map((m) => ({ subject: name, predicate: 'EVENT', object: '', statement: m[0], quote: m[0].slice(0, -1), storyTimeFrom: '', storyTimeTo: '' })));
+            const facts = names.flatMap((name) => [...text.matchAll(new RegExp(`${name} [^.]+\\.`, 'g'))].map((m) => ({ subject: name, predicate, object: '', statement: m[0], quote: m[0].slice(0, -1), storyTimeFrom: '', storyTimeTo: '' })));
             return { ok: true, output: { facts, threads: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] };
         },
     });
@@ -149,9 +152,10 @@ describe('what is new to the pass', () => {
 
     it('in a pass that spans nights, what arrived after its target takes no place from the pass’s own facts', async () => {
         const { ctx, bookId } = await book('Two nights');
-        const ids = new Map([['Ada', await oversized(ctx, bookId, 'Ada')], ['Bo', await oversized(ctx, bookId, 'Bo')]]);
+        // Neither says anything a new fact could contradict: a fact with a witness is kept whatever else counts as new.
+        const ids = new Map([['Ada', await oversized(ctx, bookId, 'Ada', false)], ['Bo', await oversized(ctx, bookId, 'Bo', false)]]);
         expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
-        for (const [name, id] of ids) await throwsTheKey(ctx, bookId, id, name);
+        for (const [name, id] of ids) await throwsTheKey(ctx, bookId, id, name, false);
         const oneCall = { ...PAGE, callsPerNight: 1 };
         const first: string[][] = [];
         expect(await runNight(ctx, { ...oneCall, checker: recording(first) })).toEqual(['PAGED']);
@@ -163,9 +167,9 @@ describe('what is new to the pass', () => {
         await cloneFact(await factOf(bookId, id, 'AGE'), 9);
         const second: string[][] = [];
         expect(await runNight(ctx, { ...oneCall, checker: recording(second) })).toEqual(['OK']);
-        const t = selectionSentences(name);
-        expect([has(second[0], t.throws), has(second[0], t.hides)]).toEqual([true, true]);
-        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ subjectKey: `CHARACTER:${id}`, newFacts: 1, pairsShown: 1, reasons: [] })]);
+        // Counted as new, the nine (all newer) would fill the call's four places, and the pass would cover this unread.
+        expect(has(second[0], selectionSentences(name).throws)).toBe(true);
+        expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ subjectKey: `CHARACTER:${id}`, newFacts: 1, pairsShown: 0, reasons: ['NO_WITNESS'] })]);
         // They are the next pass's: the coverage stands at the target, before them.
         expect((await checkState(bookId)).coveredThrough).toEqual(target);
     });
@@ -191,6 +195,80 @@ describe('what is never paired', () => {
         const { subjects, pairs } = await explained(bookId);
         expect(subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 0, pairsOmitted: 0, reasons: [] })]);
         expect(pairs).toEqual([]);
+    });
+});
+
+describe('what the check may not compare', () => {
+    it('two draft facts, or a draft fact and the author’s own explanation: the bible fact the new draft fact contradicts keeps its place', async () => {
+        const { ctx, bookId } = await book('Draft siblings');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        const [hides, age] = [await factOf(bookId, adaId, 'POSSESSION'), await factOf(bookId, adaId, 'AGE')];
+        await cloneFact(age, 20);
+        // One predicate throughout, the explanation's own (OTHER): only the kind of each fact can keep two of them apart.
+        await cloneFact(hides, 1, { predicate: 'OTHER' });
+        const bible = await factOf(bookId, adaId, 'OTHER');
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+        await scene(ctx, bookId, selectionSentences('Ada').throws);
+        await readDraft(ctx, ['Ada'], 'OTHER');
+        const draftIds = () => runWithoutRls({ reason: 'test' }, async (db) => (await db.storyFact.findMany({ where: { bookId, sourceKind: 'SCENE_TEXT' }, select: { id: true } })).map((f) => f.id));
+        const [first] = await draftIds();
+        await cloneFact(first, 2);
+        const run = await (async () => {
+            expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+            return runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, select: { id: true } }));
+        })();
+        // The author's explanation of a contradiction, as a fact of its own about the same key and sea.
+        const proposalId = await runInWorkspaceContext(ctx, async (db) => {
+            await FactProposalRepository.raise(db, ctx.workspaceId, [{ bookId, factId: hides, newerFactId: age, reason: 'CONTRADICTED', basis: 'DEEP', kind: 'OTHER', checkRunId: run.id }]);
+            return (await FactProposalRepository.listForBook(db, ctx.workspaceId, bookId, 'PENDING', 1))[0].id;
+        });
+        const said = 'Ada lent the brass key to a captain at sea and had it back';
+        await decideFactProposal(ctx, bookId, proposalId, { decision: 'KEEP_BOTH', explanation: said });
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+
+        const older = new Set(await draftIds());
+        const drops = 'Ada drops the brass key into the sea';
+        await scene(ctx, bookId, drops);
+        await readDraft(ctx, ['Ada'], 'OTHER');
+        const [fresh, ...none] = (await draftIds()).filter((id) => !older.has(id));
+        expect([older.size, none]).toEqual([3, []]);
+
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        // Four places: the new draft fact, and the one fact it may be held against. The three draft siblings and the
+        // explanation share more words with it, and would take every place left.
+        expect(seen).toHaveLength(1);
+        expect([has(seen[0], drops), has(seen[0], selectionSentences('Ada').hides)]).toEqual([true, true]);
+        const { subjects, pairs } = await explained(bookId);
+        expect(subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 1, pairsOmitted: 0, reasons: [] })]);
+        expect(pairs.map((p) => [p.newFactId, p.oldFactId])).toEqual([[fresh, bible]]);
+    });
+});
+
+describe('the pair rows of a night', () => {
+    it('are shared between its calls: each of two entries that together pass the bound is explained, every new fact with a pair', async () => {
+        const { ctx, bookId } = await book('Two imports');
+        for (const name of ['Ada', 'Bo']) {
+            const id = await oversized(ctx, bookId, name);
+            await throwsTheKey(ctx, bookId, id, name);
+            // Two hundred facts, 38 of them (under a fifth) about throwing the key: 741 pairs one call holds.
+            await cloneFact(await factOf(bookId, id, 'AGE'), 151);
+            await cloneFact(await factOf(bookId, id, 'EVENT'), 37);
+        }
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { callsPerNight: 2, factsPerCall: 100, nightlyCapMicroUsd: 1_000_000_000, worstCase: () => 1, checker: recording(seen) })).toEqual(['OK']);
+        expect(seen.map((c) => c.length)).toEqual([100, 100]);
+        const { subjects, pairs } = await explained(bookId);
+        expect(subjects.map((s) => [s.pairsShown > SELECTION_PAIRS_PER_RUN_MAX, s.pairsCut])).toEqual([[true, true], [true, true]]);
+        for (const s of subjects) {
+            const own = pairs.filter((p) => p.subjectKey === s.subjectKey);
+            expect(own).toHaveLength(SELECTION_PAIRS_PER_RUN_MAX / 2);
+            // Each of the 38 has an older fact beside it (the hidden key is the oldest), and none is left out of the list.
+            expect(new Set(own.map((p) => p.newFactId)).size).toBe(38);
+        }
+        const page = (await getContinuityPage(ctx, bookId)).selection;
+        expect(page.truncated).toBe(false);
+        expect(page.subjects.map((s) => s.pairs.length)).toEqual([SELECTION_PAIRS_PER_RUN_MAX / 2, SELECTION_PAIRS_PER_RUN_MAX / 2]);
     });
 });
 
@@ -228,6 +306,10 @@ describe('what the read returns', () => {
         expect(await runNight(ctx, { ...wide, checker: recording([]), draftFactsRead: 10 })).toEqual(['OK']);
         expect(await metrics()).toMatchObject({ draftFactsRead: 10, draftReadCut: true });
         expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', factsCut: false, draftFactsCut: true, complete: false });
+
+        // The author turns the reading of the draft off: that run's cut says nothing of a check that no longer reads it.
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: false });
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'OK', draftFactsCut: false, complete: true });
     });
 
     it('the newest fact survives a read past its bound (the production order, not the benchmark’s copy of it)', async () => {

@@ -109,7 +109,7 @@ it('explains each subject: counts, reasons in words, pairs side by side or cut, 
     expect(within(pairs[1]).getByTestId('selection-pair-status')).toHaveTextContent('Cut for length');
     expect(pairs[1]).toHaveTextContent('This fact is no longer in the book.');
     expect(pairs[1].querySelector('script')).toBeNull();
-    expect(subject.textContent).toContain('Only the first pairs of this night are listed here.');
+    expect(subject.textContent).toContain('Only some of these pairs are listed here.');
     expect(screen.getByTestId('continuity-selection-truncated')).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 });

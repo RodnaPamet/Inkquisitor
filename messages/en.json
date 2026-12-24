@@ -1940,7 +1940,7 @@
             "shown": "Checked side by side",
             "cut": "Cut for length",
             "unavailable": "This fact is no longer in the book.",
-            "pairsCut": "Only the first pairs of this night are listed here.",
+            "pairsCut": "Only some of these pairs are listed here.",
             "truncated": "More was checked together than this page lists.",
             "dismiss": "Dismiss",
             "dismissLabel": "Dismiss the explanation for {subject}",

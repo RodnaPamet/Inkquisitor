@@ -205,7 +205,10 @@ export function joinWitnessPairs(facts: readonly SelectableFact[], changedSince:
 export interface HistorySelection<F extends SelectableFact> {
     /** The call's facts, in the order the call shows them. */
     readonly facts: F[];
-    /** Every witness pair whose two facts the selection holds, each new fact's strongest first. */
+    /**
+     * Every witness pair whose two facts the selection holds, in the order a bounded list keeps them: the pairs it placed,
+     * then the others, each round-robin over the new facts (every one's strongest before any one's second).
+     */
     readonly pairs: readonly WitnessPair[];
     /** The facts given a place as a new fact's witness (the rest of the call is new facts and filler). */
     readonly witnessIds: ReadonlySet<string>;
@@ -229,6 +232,20 @@ export interface HistorySelectionInput<F extends SelectableFact> extends Witness
     readonly exclude?: ReadonlySet<string>;
 }
 
+/** Every list's first, then every list's second … */
+function roundRobin<T>(lists: ReadonlyArray<readonly T[]>): T[] {
+    const out: T[] = [];
+    for (let i = 0, more = true; more; i++) {
+        more = false;
+        for (const l of lists) {
+            if (i >= l.length) continue;
+            out.push(l[i]);
+            more = true;
+        }
+    }
+    return out;
+}
+
 export function selectHistory<F extends SelectableFact>(input: HistorySelectionInput<F>): HistorySelection<F> {
     const { facts, maxFacts } = input;
     if (facts.length <= maxFacts) return { facts: [...facts].sort(newestFirst), pairs: [], witnessIds: new Set(), pairsOmitted: 0, omitted: 0, reasons: [] };
@@ -246,6 +263,11 @@ export function selectHistory<F extends SelectableFact>(input: HistorySelectionI
     const probe = witnessIndex(facts, words, input.clock, input);
     const open = (p: WitnessPair) => !input.exclude?.has(`${p.newId}|${p.oldId}`);
 
+    const strongestFirst = (list: readonly WitnessPair[]): WitnessPair[] => {
+        const ranked = list.map((p) => ({ p, s: strength(p) }));
+        return ranked.sort((a, b) => b.s - a.s || newestFirst(byId.get(a.p.oldId)!, byId.get(b.p.oldId)!)).map((x) => x.p);
+    };
+
     // Every new fact's pairs, probed one fact at a time and kept only for the facts kept: a first pass over a subject of
     // thousands of facts finds far more pairs than one call can use.
     let related = 0;
@@ -261,8 +283,7 @@ export function selectHistory<F extends SelectableFact>(input: HistorySelectionI
         if (list.length === 0) without.push(n);
         else if (withWitness.length < newCap) {
             withWitness.push(n);
-            const ranked = list.map((p) => ({ p, s: strength(p) }));
-            perNew.set(n.id, ranked.sort((a, b) => b.s - a.s || newestFirst(byId.get(a.p.oldId)!, byId.get(b.p.oldId)!)).map((x) => x.p));
+            perNew.set(n.id, strongestFirst(list));
         }
     }
     const kept = [...withWitness, ...without].slice(0, newCap).sort(newestFirst);
@@ -302,7 +323,9 @@ export function selectHistory<F extends SelectableFact>(input: HistorySelectionI
     const late = (f: F) => f.createdAt > (input.changedThrough ?? Number.POSITIVE_INFINITY);
     for (const f of [...fresh, ...newest.filter((x) => !late(x)), ...newest.filter(late)]) push(f);
 
-    const pairs = out.filter((f) => freshIds.has(f.id)).flatMap((n) => (perNew.get(n.id) ?? probe(n).filter(open)).filter((p) => shown.has(p.oldId)));
+    const together = out.filter((f) => freshIds.has(f.id)).map((n) => (perNew.get(n.id) ?? strongestFirst(probe(n).filter(open))).filter((p) => shown.has(p.oldId)));
+    const wasPlaced = (p: WitnessPair) => witnessesOf.get(p.newId)?.includes(p.oldId) ?? false;
+    const pairs = [...roundRobin(together.map((l) => l.filter(wasPlaced))), ...roundRobin(together.map((l) => l.filter((p) => !wasPlaced(p))))];
     const reasons: Array<'NEW_FACTS_CUT' | 'NO_WITNESS'> = [];
     if (fresh.some((f) => !shown.has(f.id))) reasons.push('NEW_FACTS_CUT');
     if (related === 0) reasons.push('NO_WITNESS');

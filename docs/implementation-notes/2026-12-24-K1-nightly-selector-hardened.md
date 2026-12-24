@@ -37,7 +37,7 @@ explanation, so it was treated worse than one of 101.
 **The draft read** (`listLiveDraftForBook`) ranked by entry id and bounded each entry afterwards, so past 2,000 draft
 facts the same later entries were read on no night. Each entry's newest 30 are now ranked in the query, then the book's
 newest are taken. When even that is cut, the run records `draftReadCut`, the page says so, and the check is not
-complete.
+complete, for as long as the author has the check read the draft.
 
 **A paid call keeps what it did.** The explanation is written with the call's page and cursor, in one transaction, so a
 worker lost before the run finishes loses neither. An unexpected error used to write back the cursor the night started
@@ -79,7 +79,7 @@ How far to trust these:
 | `src/app-layer/usecases/continuity-check.ts` | What is new, comparable and excluded; the cursor; the explanation with its call |
 | `src/app-layer/repositories/continuity.repository.ts` | The draft read ranked by entry; `holds` |
 | `src/app-layer/repositories/fact-layer.repository.ts` | `proposedAmong` |
-| `src/app-layer/usecases/continuity.ts`, `src/components/continuity/ContinuityPage.tsx`, `messages/en.json` | The cut draft read on the page; two reasons reworded so they stay true |
+| `src/app-layer/usecases/continuity.ts`, `src/components/continuity/ContinuityPage.tsx`, `messages/en.json` | The cut draft read on the page; three sentences reworded so they stay true |
 | `src/lib/continuity/evals/selection/many-new.ts`, `arms.ts`, `semantic.ts`, `scripts/continuity-selection.ts` | The measurement at many new facts; the arms follow the selector |
 | `src/lib/continuity/reach-witness.ts` | The port test's join, kept equal to the selector's |
 | `tests/integration/continuity-selector-hardening.test.ts` | What a night hands the selector and keeps, against PostgreSQL |
@@ -97,7 +97,14 @@ How far to trust these:
 - **The proposals are read after a first plan, and only when it chose an entry's facts.** Planning is pure and cheap, so
   a night with no such entry makes no extra read, and the read names at most two entries.
 - **An open draft mismatch excludes its pair; a settled one does not**, because the draft reading may raise it again.
-- **No cap on pairs held together, only on rows stored.** The count is what the call held; the rows stay at 600 a run.
+- **No cap on pairs held together, only on rows stored, and each call has its own part of them.** The count is what
+  the call held. The rows stay at 600 a run, 300 for each of the night's two calls. After an import one call can hold
+  more than 600 pairs (at 150 new facts most of the development cases do, though their filler is denser than most
+  prose), and first come, first served would leave the night's second entry a card with no pairs and a dismissal keyed
+  on none, which would then hide later nights that checked other facts. The selector lists the pairs it placed first
+  and goes round the new facts, so a cut list still has a row for every new fact with a pair. A part is fixed, not
+  shared out by how many calls a night makes, so the same pairs give the same dismissal key whatever else that night
+  checked.
 
 ## Risk assessment
 
