@@ -6,16 +6,19 @@
 > **Updated 18 December 2026 (round 5):** the owner answered every open point (the last section). The decision stands
 > and is now his: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
 >
-> **Updated 24 December 2026:** the decision stands. This page is a dated record, not the current status: for that, read
-> each repository's own roadmap ([Inkquisitor](ROADMAP.md),
+> **Updated 24 December 2026:** the decision stands, and rests on the two contracts being different, not on how small the
+> code is. One question waits for the owner: does Inkquisitor's selector stay live (the last section)? This page is a dated
+> record, not the current status: for that, read each repository's own roadmap ([Inkquisitor](ROADMAP.md),
 > [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
 > [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
 > the last section, "Status, 24 December 2026".
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
-"passed both fixture suites unchanged". Each operation is under 200 lines, and decision D6 favours copying them.
-The next step that could change this is named at the end.
+"passed both fixture suites unchanged". That is the whole reason. (Until 24 December this also said "each operation is under
+200 lines". Inkquisitor's selector was 227 lines on the day it was written and is 334 now; `reach` is 196.) Decision D6
+favours copying what two repositories need. What could change this is a second user that needs every witness ("The `reach`
+port test").
 
 ## What each experiment measured
 
@@ -81,15 +84,16 @@ test stays in Inkquisitor as the measurement, and production uses `joinWitnessPa
 
 ## Recommendation
 
-- **Keep each implementation local.** They are small and shaped by their domain: subjects and propositions; evidence,
-  controls and requirements; lots and links. Merge the three PRs on their own merits.
+- **Keep each implementation local.** Their contracts differ, because each is shaped by its domain: subjects and
+  propositions; evidence, controls and requirements; lots and links. Merge the three PRs on their own merits.
 - **`reach` has been ported and measured (above).** It matches Inkquisitor's join on membership and support and
   falls short on witnesses. It stays a copied module, recorded in Inkquisitor's carve manifest, which D6 allows. The
   owner decided on 18 December 2026 to keep it that way: no `witnesses: 'all'` mode and no D6 amendment. Reopening it
   needs a second user that needs every witness and a new owner decision.
-- **The bounded read is too small to share** (about 20 lines). Write it down as a convention instead: one past the cap,
-  a deterministic order, a named reason. The check should read the generated SQL, not the source (see the review's
-  correction on Prisma 7's implicit ordering).
+- **The bounded read is too small to share** (about 20 lines). It is a convention instead, written since 24 December 2026
+  as one rule in Inkquisitor's `CLAUDE.md` ("THE BOUNDED READ"): ask for one past the cap, in a deterministic order, and
+  name the reason when it cuts. The order is checked in the SQL Prisma sends, not in the source (see the review's
+  correction on Prisma 7's implicit ordering). Stating it in Inflect's and Agrent's own files is theirs to do.
 
 ## Owner decisions this leaves open
 
@@ -177,11 +181,15 @@ What happened after round 5, in one place. The figures are each repository's own
   linked with a step missing, and, since the second, those in flight whose revision no longer reconciles.
 - **Inflect, depth bound:** the two reports that carry the marker have pages, and say so when the walk stopped at its
   bound: a requirement's Traceability sheet and "Compare with another framework".
-- **Inkquisitor, I2 and I4.H:** similarity ranking was measured as a benchmark arm (production unchanged), and the
-  explanation can be dismissed and names each fact's source.
-- **A review of all three** found about 95 separate defects on 24 December, several of them claims that were not true.
-  Inkquisitor's are listed with their status in [ROADMAP.md](ROADMAP.md), "Review and hardening". The other two
-  repositories record their own; at this writing their fixes are not merged.
+- **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
+  rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30), and
+  it has not been run on the fresh holdout, which needs the embedding model.
+- **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
+- **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
+  Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
+  [ROADMAP.md](ROADMAP.md), "Review and hardening". The other two repositories record their own.
+- **An audit of the original plan** the same day found steps never done, and requirements replaced without the owner being
+  asked. Inkquisitor's are in [ROADMAP.md](ROADMAP.md), "What was replaced, and who agreed" and "Where it stands".
 
 None of it moves the library gate: no operation gained a second user that needs a shared contract.
 

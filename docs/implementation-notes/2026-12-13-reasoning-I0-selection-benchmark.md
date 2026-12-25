@@ -3,6 +3,10 @@
 > **Corrected 24 December 2026.** "Disjoint vocabularies" below holds for objects and places only. TRAIT, ABILITY and
 > PARAPHRASE have four distinct pairs each, shared with development, and one paraphrase pair does share a word ("eye").
 > The counts are in `docs/reasoning/ROADMAP.md`, "How independent the holdout is".
+>
+> **Not run, and not said at the time:** `npm run packs:evaluate -- --no-packs --continuity`. The deep check's prompt, its
+> set and its schema did not change, so the record committed then still held
+> (`tests/guards/evaluation-records-current.test.ts`).
 
 ## Design
 

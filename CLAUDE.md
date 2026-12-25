@@ -1291,7 +1291,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   zone). LISTS are bounded and
   honest: every `findMany` has a `take` (`find-many-bounded` guard); a capped
   read asks one more and says it was cut (`truncated`, `relationsTruncated`,
-  `nextCursor`); the board reads counts and filled fields by aggregate and the
+  `nextCursor`). THE BOUNDED READ is one rule: ask for one past the cap; order it
+  by something that says which rows a cut drops, with a tie-break that is unique;
+  name the reason when it cuts, and never call a cut read complete; and check the
+  order in the SQL Prisma sends, not in the source. The board reads counts and filled fields by aggregate and the
   first 25 entries a kind in one query (the filled fields per element through
   a `LATERAL … OFFSET 0` index probe: as a plain join, a book the planner's
   statistics did not know yet got a quadratic nested loop); the element list is a keyset page by

@@ -12,11 +12,21 @@ beside the new fact it matters to? The deep check is the model pass that judges 
 (`src/lib/continuity/rules.ts` header). When this was asked it saw a subject's NEWEST 100 facts (`night-plan.ts`), two
 calls a night.
 
-**Now** (24 December 2026): the fact read is newest-first by arrival, and an entry too large for one call is chosen by
-the typed selector, live since 18 December 2026 and corrected on 24 December. On a fresh holdout it shows 36 of 60
-seeded pairs against 0 for newest-first and 25 for plain word overlap, and loses 7 of the 30 pairs newest-first keeps
-("The fresh holdout", below). "Review and hardening" and "Completion", the last two sections, list what was found
-afterwards and what is still open.
+## Now (25 December 2026)
+
+- **What runs.** The nightly check reads a book's facts newest-first by arrival. An entry too large for one call is chosen by
+  the typed selector, in the code since 18 December and corrected on 24 December. The first app image that holds it was
+  published on 22 December; what any host runs is not recorded here.
+- **What it is worth.** On a fresh holdout it shows 36 of 60 seeded pairs, against 0 for newest-first and 25 for plain word
+  overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). In the one run with a real model, 25 of 40
+  seeded contradictions were found end to end, against 9.
+- **What is not known.** How often a real entry is too large; whether the check raises more false flags; what authors make of a
+  pair. No real book has been read.
+- **Is the plan complete? No.** Of the ten steps in the register, four pass (I0, I4, the fact-loss fix and the `reach` port),
+  the owner replaced one (I3), and five are blocked: I1 in part, I2, I5, the model run and the decision to stay live. The
+  last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
+
+Below, what was measured comes first, then what was found wrong and repaired, then what is left.
 
 ## State at I0, measured (13 December 2026, `7727f44e9b`)
 
@@ -119,7 +129,8 @@ arm — and before any candidate saw the holdout. The selector was written befor
 **Decision · PASS at the selection level, with its limits stated.** It shows many more seeded pairs at the same
 call count and facts sent, keeps every in-window pair and displaces about one window fact a case. What it does NOT
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
-it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale.
+it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale. The plan's other
+target, no more false flags on 60 clean cases, was never measured, so it is BLOCKED on a paid run, not passed.
 
 ### The fresh holdout (24 December 2026)
 
@@ -433,7 +444,10 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   two together: what each states, and the words both use. Both are worked out as the page is read; nothing is stored. A
   pair the model proposed, or one read from the draft, is worded as possible ("These may not both hold"), and says so when a fact has no time or the
   two cannot be put in order. A pair the fixed rules found keeps its definite heading, unless one of those lines stands under it.
-- **I5 pilot — prepared, not run.** Every gate is counted (facts sent, calls, proposals); timing is reported only.
+- **I5 pilot — prepared, not run.** Every gate is counted (facts sent, calls, proposals); timing is reported only. The plan put
+  two gates before any release: a pass over one consenting author's book, and thirty decisions by authors. The selector went
+  live before both, by the owner's decision, and both are still owed. The plan's last step, asking who learned what from
+  whom across characters, was to follow the pilot by a decision of its own. It has not been started.
 
 ### The pilot report (24 December 2026)
 
@@ -560,28 +574,70 @@ have the same ids ([Review.csv](Review.csv)); the designs are the three notes of
 | K3.10 | `DECISION.md` stopped at 18 December | Corrected: a dated status, and each repository's roadmap named as the current one | K3 |
 | K3.11 | `CLAUDE.md` said the explanation costs three statements at most | Corrected: a fixed number, whatever the facts | K3 |
 
+Each package was read by a second agent before it was merged, one that had not written it: 4 issues in K1, 2 in K2, 1 in K3,
+all repaired first. No person has read them. The readers' own records belong to the workflow that ran them and are not kept
+in this repository; the commits that repaired what they found are in the register.
+
 ## Completion (24 December 2026)
 
 An audit then asked whether each step of the original plan had been carried out, not only whether what was built works.
-KC1 did what was missing. The design and the files are in
+
+**KC1** did what was missing of I0 to I2. The design and the files are in
 `docs/implementation-notes/2026-12-24-KC1-selection-completion.md`; the results are in the sections above. One of the
 gaps was a defect in production: the read order ("Fact-loss fix").
 
-Still open, and why:
-
-| What | What it needs |
-|---|---|
-| Whether the model flags what the fresh sample shows | A paid Evals run (`selection_detection`, 101 deep calls) |
-| The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
-| The twelve pairs of the predicate relation, read by somebody who edits fiction | A person |
-| Seven of 30 recent pairs lost when many facts are new | The owner's decision, and another holdout |
-| A resolution shown with the facts it explains | The owner's decision |
-| Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
-| A reading of the pilot report on real books, and how common oversized entries are | Books live, and the owner's permission |
-| Authors who try the page, and say whether a pair and its reasons are clear | People: an editor and authors, chosen by the owner |
-
-KC2 did the rest of the page, the job's failures and the recovery
+**KC2** did the rest of the page, the job's failures and the recovery
 (`docs/implementation-notes/2026-12-24-KC2-page-recovery-and-pilot-report.md`): the sections "I4.1", "The pilot report",
 "Rolling the selector back" and "The recovery drill" above. Three defects it found: a selector that failed on one entry held
 that book's check for ever; a member removed, a book deleted or the draft reading turned off in the middle of a night was
 noticed only the night after; and a call answered just after its member had left was paid for and left no row in the ledger.
+
+Both were read by a second agent too, before they were merged (#198 and #199): 4 issues in KC1, 6 in KC2, all repaired first.
+
+## What was replaced, and who agreed
+
+The plan asked for some things that were done another way. The owner decided five of the changes. For the other four no
+decision of his is recorded, and this page did not say so until now.
+
+| The plan asked for | What was done instead | Who agreed |
+|---|---|---|
+| Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`) | **Nobody: the owner was not asked** |
+| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** |
+| Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | **Nobody: the owner was not asked.** It was the reviewer's change |
+| Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision recorded.** The sample was fixed before the run |
+| A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026 |
+| Every older fact compared with a new one | The newest 4,000 facts by arrival. In a modelled book of 10,000 facts, 60% are outside; look again in the pilot | The owner, 13 December 2026 |
+| Every witness of a pair out of a shared operation | The first shared word only, in a copied module | The owner, 18 December 2026 |
+| Semantic ranking, for production if it earns it | A benchmark arm. By the plan's own rule, not promoted | The owner, 22 December 2026 |
+| Turn the selector off for one workspace | A release that takes one argument away ("Rolling the selector back") | The owner, 18 December 2026 (no switch) |
+
+## Where it stands (25 December 2026)
+
+**Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
+on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
+recovery drill. The pilot report. Every defect in the table of "Review and hardening", but for what is listed next.
+
+**Can be done now**, by an engineer, asking nobody:
+
+| What | Why |
+|---|---|
+| A blank sheet of the pairs to label: the 397 unexpected ones and the 40 seeded ones of Evals run 50140881012, without the rubric's answers | Two readers could then start the day they are found |
+| Another holdout, frozen and unseen | Any change to the selector needs one: both sets are used |
+| The sample for a paid run over 60 clean cases: each holdout already holds 30 | The spending is the owner's to approve; the run can be ready before he is asked |
+
+**Blocked**, and by whom:
+
+| What | Waits for |
+|---|---|
+| Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
+| The four replacements above with no decision of the owner's | The owner: accept each, or ask for what the plan wanted |
+| Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout |
+| A resolution shown with the facts it explains | The owner's decision |
+| Whether the model flags what the fresh sample shows, on today's prompt | The owner's approval to spend: a paid Evals run (`selection_detection`, 101 deep calls) |
+| No more false flags on 60 clean cases; the 75 holdout cases and two arms no model has seen | The owner's approval to spend: a wider run, prepared first (above) |
+| The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
+| The embedding service's batch bound (K3.8) | The image of the host it will run on. Before the first deployment there |
+| Labels for the pairs the model proposed | People: two readers, who do not see each other's labels |
+| The twelve pairs of the predicate relation, read | A person who edits fiction |
+| Authors who try the page, and say whether a pair and its reasons are clear | People: an editor and authors, chosen by the owner |
+| A reading of the pilot report on real books, how common oversized entries are, and the thirty decisions | Books live, and the owner's permission |
