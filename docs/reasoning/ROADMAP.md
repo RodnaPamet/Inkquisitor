@@ -20,10 +20,11 @@ calls a night.
 - **What it is worth.** On a fresh holdout it shows 36 of 60 seeded pairs, against 0 for newest-first and 25 for plain word
   overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). In the one run with a real model, 25 of 40
   seeded contradictions were found end to end, against 9.
-- **What is not known.** How often a real entry is too large; whether the check raises more false flags; what authors make of a
-  pair. No real book has been read.
-- **Is the plan complete? No.** Of the ten steps in the register, four pass (I0, I4, the fact-loss fix and the `reach` port),
-  the owner replaced one (I3), one is open (I1: the owner has approved the paid run it lacks; it is ready, and not made yet), and four are
+- **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
+- **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
+  make of a pair. No real book has been read.
+- **Is the plan complete? No.** Of the ten steps in the register, five pass (I0, I1, I4, the fact-loss fix and the `reach` port),
+  the owner replaced one (I3), and four are
   blocked: I2, I5, the model run and the decision to stay live. The last two sections say what was replaced, and what each
   open thing waits for. The register is [Review.csv](Review.csv).
 
@@ -131,8 +132,8 @@ arm — and before any candidate saw the holdout. The selector was written befor
 call count and facts sent, keeps every in-window pair and displaces about one window fact a case. What it does NOT
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
 it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale. The plan's other
-target, no more false flags on 60 clean cases, was never measured, so it is not passed. The owner
-approved the paid run on 24 December 2026; it is ready and not made yet ("The run over 60 clean cases").
+target, no more false flags on 60 clean cases, was not measured then. It was on 25 December 2026, and is met on
+invented cases ("The run over 60 clean cases").
 
 ### The fresh holdout (24 December 2026)
 
@@ -321,10 +322,22 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
    true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
    well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. The paid
-   run the owner approved on 24 December is another one, below.
+   run the owner approved on 24 December was another one, below.
 
-   **The run over 60 clean cases: ready, not made.** What it asks, how it is judged and what it may cost were
-   written down on 25 December 2026, before any model saw it.
+   **The run over 60 clean cases (25 December 2026): PASS.** What it asks, how it is judged and what it may cost were
+   written down that day and merged before any model saw it. It was made once, on `8f8619d0`
+   ([Evals run 51847998987](https://github.com/RodnaPamet/Inkquisitor/actions/runs/51847998987)).
+
+   | | Newest first | Typed selector |
+   |---|---|---|
+   | Calls answered | 60 of 60 | 60 of 60 |
+   | Clear false alarms | 0 | 0 |
+   | The one questionable pair | not proposed | not proposed |
+
+   The difference is 0.00 (95% interval 0.00 to 0.00) over the 59 cases whose two calls hold different facts. The run used
+   703,298 tokens and cost $2.35, less than the estimate because the model had nothing to report. **Read it with its limits:**
+   up to 5% of such entries could still get a false flag, in either arm, and a model that never flags anything would pass
+   too. It says the selector adds no false flags on errands, not that the check is right about a real book.
 
    - **The cases.** The fresh holdout's 30 clean cases and 30 more from the same generator (`moreCleanCases`), digest
      `ac1df84e…`. A case is one entry of errands and nothing else. No two errands deny each other, so none of the 60 holds a
@@ -337,13 +350,13 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
      newest-first's, with a 95% interval over the cases. FAIL: the whole interval is above zero. PASS: it does not go above zero.
      INCONCLUSIVE: anything else, or fewer than 50 cases answered by both. Flags in the typed call alone make it a FAIL from the
      fourth case; one to three leave it open.
-   - **What a PASS will not say.** With no flag in 59 cases, up to 5% of such entries could still get one. A model that never
+   - **What a PASS does not say.** With no flag in 59 cases, up to 5% of such entries could still get one. A model that never
      flags anything passes too: nothing here is there to be found. And errands are easier to tell apart than a real character's facts.
    - **The price**, from the product's own table: about $11; at most $20 if no call has to be repaired. If every one did it would be $83,
      which the run cannot spend: its budget, $25 at most, is a hard stop, and a run stopped by it says INCOMPLETE and keeps
      what it has. A budget under $20.68 is refused before anything is sent.
-   - **To start it:** Actions, Evals, "Run workflow" on `main`; `selection_detection: CLEAN60`, `budget_usd: 25`, the rest as it is.
-     The sample runs alone. The verdict is in the job's log, and the record in its artifact.
+   - **How it was started:** Actions, Evals, "Run workflow" on `main`; `selection_detection: CLEAN60`, `budget_usd: 25`.
+     The sample runs alone. The verdict is in the job's log, and the record in its artifact, which GitHub keeps for 30 days.
 
    The cases are synthetic, one run, one model; this is a report, not a gate.
    The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
@@ -648,7 +661,7 @@ made without asking the owner, and this page did not say so until 24 December.
 | The plan asked for | What was done instead | Who agreed |
 |---|---|---|
 | Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`). The sheets for two readers are ready since 25 December | **Nobody: the owner was not asked** |
-| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run; the run is ready |
+| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run. Run on 25 December: no false flag in either arm |
 | Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | **Nobody: the owner was not asked.** It was the reviewer's change |
 | Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision recorded.** The sample was fixed before the run |
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026 |
@@ -661,11 +674,11 @@ made without asking the owner, and this page did not say so until 24 December.
 
 **What may be spent.** On 24 December 2026 the owner approved paid model runs of up to $50 in total, for this repository and
 Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor they
-named one: false alarms on 60 clean cases. Agrent's go first, and Inkquisitor's is ready and not made yet.
+named one: false alarms on 60 clean cases. It was made on 25 December and cost $2.35. Agrent's cost about $5.50.
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
-recovery drill. The pilot report. The run over 60 clean cases, prepared: its cases, its rule and its price. The blank sheets for
+recovery drill. The pilot report. The run over 60 clean cases. The blank sheets for
 the two readers and the fiction editor, with their instructions ("What the readers get"). Every defect in the table of "Review and hardening", but for what is listed next.
 
 **Can be done now**, by an engineer, asking nobody:
@@ -674,21 +687,15 @@ the two readers and the fiction editor, with their instructions ("What the reade
 |---|---|
 | Another holdout, frozen and unseen | Any change to the selector needs one: both sets are used |
 
-**Waiting for the run**, approved and ready:
-
-| What | To start it |
-|---|---|
-| The plan's "no more false flags", over 60 clean cases: 120 deep calls, about $11 and never more than $25 | Agrent's runs go first. Then `selection_detection: CLEAN60` in the Evals workflow, once, and its result written here whatever it shows ("The run over 60 clean cases") |
-
 **Blocked**, and by whom:
 
 | What | Waits for |
 |---|---|
 | Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
-| Three of the replacements above: the coded rubric, the counted work, and the arms and cases never put to a model | The owner: accept each, or ask for what the plan wanted. For the fourth, the clean cases, they have asked |
+| Three of the replacements above: the coded rubric, the counted work, and the arms and cases never put to a model | The owner: accept each, or ask for what the plan wanted. For the fourth, the clean cases, they asked, and it is done |
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout |
 | A resolution shown with the facts it explains | The owner's decision |
-| Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. Whether what is left of the $50 may pay for it, or more is approved, is theirs to say |
+| Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. About $42 of the $50 is left, and the run is priced at about $9. Whether it may pay for it is theirs to say |
 | The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
 | The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |

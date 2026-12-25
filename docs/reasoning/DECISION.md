@@ -203,7 +203,8 @@ the model against 9. The reviews since then have made that evidence weaker in fo
 1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
    and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
 2. **"151 unexpected pairs against 246" was noise.** It was read as fewer false alarms. It is one model's variation from
-   one run to the next, and no difference between the arms was shown.
+   one run to the next, and no difference between the arms was shown. (Since 25 December: on 60 invented entries with nothing
+   to find, neither raised a false flag. That is one run on one kind of entry; `ROADMAP.md`, "The run over 60 clean cases".)
 3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
    pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
    that newest-first keeps.
