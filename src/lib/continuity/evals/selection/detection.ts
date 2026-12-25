@@ -22,9 +22,11 @@
  * variation on one input. (Run 50140881012 predates both rules: its empty answers cannot be told from failures.)
  *
  *
- * TWO SAMPLES, told apart by the digest a record names. FIRST is of the first holdout, which selection had already used
+ * THREE SAMPLES, told apart by the digest a record names. FIRST is of the first holdout, which selection had already used
  * (I1): run 50140881012 answered it. FRESH is of the fresh holdout (`fresh-cases.ts`), picked by the same fixed rule,
- * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): the next run answers this one.
+ * with the nine cases whose pair only LOOKS contradictory (`supplementary-cases.ts`): no run has answered it.
+ * CLEAN60 is sixty cases that expect nothing, for one question: does TYPED raise more false flags than NEWEST_FIRST
+ * (`clean-false-alarms.ts`, where the statistic and the verdict are fixed)?
  *
  * WHAT IT COST AND WHEN IT SAID NOTHING are recorded with each answer since 2026-12-24: tokens, price, and the calls
  * answered with no contradiction at all (`abstained`). A record made before that reads as "not recorded", never as zero.
@@ -42,7 +44,7 @@ import { validateContinuityPairs } from '../../validate';
 import { ARM_SELECTORS } from './arms';
 import { callBlocks } from './call-lines';
 import { splitCases, type PositiveKind, type SelectionCase, type SelectionFact } from './cases';
-import { freshCases } from './fresh-cases';
+import { freshCases, moreCleanCases } from './fresh-cases';
 import { pairedComparison, pairText, type PairedComparison } from './paired';
 import { replayPass } from './pipeline';
 import { supplementaryCases } from './supplementary-cases';
@@ -71,8 +73,17 @@ export function freshDetectionSample(): SelectionCase[] {
     return [...sampleOf(freshCases()), ...supplementaryCases().filter((c) => c.family === 'EXPLAINED')];
 }
 
-export type DetectionSampleName = 'FIRST' | 'FRESH';
-export const DETECTION_SAMPLES: Readonly<Record<DetectionSampleName, () => SelectionCase[]>> = { FIRST: detectionSample, FRESH: freshDetectionSample };
+/**
+ * The fresh holdout's thirty CLEAN cases, all of them, and thirty more of its generator. NOT the first holdout's thirty: its
+ * filler contradicts itself (24 of those thirty calls hold a REAL contradiction, all thirty an arguable one), so a flag
+ * there proves nothing, and its arms' calls differ by three facts at most. Five of these are the FRESH sample's too.
+ */
+export function cleanDetectionSample(): SelectionCase[] {
+    return [...freshCases().filter((c) => c.family === 'CLEAN'), ...moreCleanCases()];
+}
+
+export type DetectionSampleName = 'FIRST' | 'FRESH' | 'CLEAN60';
+export const DETECTION_SAMPLES: Readonly<Record<DetectionSampleName, () => SelectionCase[]>> = { FIRST: detectionSample, FRESH: freshDetectionSample, CLEAN60: cleanDetectionSample };
 
 function sampleOf(cases: readonly SelectionCase[]): SelectionCase[] {
     const holdout = [...cases].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -96,6 +107,18 @@ export function targetCall(c: SelectionCase, arm: DetectionArm): SelectionFact[]
 
 /** A case's call is asked for by the run, the grader, the spend and the pairing: planned once. */
 const targetCalls = new WeakMap<SelectionCase, Map<DetectionArm, SelectionFact[] | null>>();
+
+/** Every different call a run over the sample makes: a case whose arms send the same one is asked once. */
+export function detectionCalls(sample: readonly SelectionCase[]): SelectionFact[][] {
+    return sample.flatMap((c) => {
+        const byFacts = new Map<string, SelectionFact[]>();
+        for (const arm of DETECTION_ARMS) {
+            const call = targetCall(c, arm);
+            if (call) byFacts.set(call.map((f) => f.id).join(' '), call);
+        }
+        return [...byFacts.values()];
+    });
+}
 
 function planTargetCall(c: SelectionCase, arm: DetectionArm): SelectionFact[] | null {
     const sel = ARM_SELECTORS[arm];
@@ -153,7 +176,8 @@ const RUN_ENDING: ReadonlySet<ExtractFailure> = new Set<ExtractFailure>(['KILL_S
 
 type RawAnswer = Omit<DetectionRecord['answers'][number], 'caseId' | 'arm'>;
 
-export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample()): Promise<DetectionRecord['answers']> {
+/** `progress` is told the answers so far after every case, so a run that is cut short keeps what it paid for. */
+export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample(), progress?: (soFar: DetectionRecord['answers']) => void): Promise<DetectionRecord['answers']> {
     const answers: DetectionRecord['answers'] = [];
     let ended = false;
     for (const c of sample) {
@@ -177,6 +201,7 @@ export async function detectionAnswers(checker: FactExtractor | 'reference', sam
             const answer = asked.get(call);
             if (answer) answers.push({ caseId: c.id, arm, ...answer });
         }
+        progress?.(answers);
         if (ended) break;
     }
     return answers;
@@ -363,15 +388,17 @@ export function checkDetectionRecord(raw: unknown): DetectionRecordCheck {
     return { ok: true, sample: name, arms: gradeDetection(r.answers, DETECTION_SAMPLES[name]()) };
 }
 
-export async function detectionRecord(checker: FactExtractor | null, checkerId: string | null, name: DetectionSampleName, ranAt: Date = new Date()): Promise<DetectionRecord> {
+export async function detectionRecord(checker: FactExtractor | null, checkerId: string | null, name: DetectionSampleName, ranAt: Date = new Date(), save?: (soFar: DetectionRecord) => void): Promise<DetectionRecord> {
     const sample = DETECTION_SAMPLES[name]();
-    return {
+    const record: DetectionRecord = {
         format: DETECTION_RECORD_FORMAT,
         sample: { hash: detectionSampleDigest(sample) },
         promptVersion: CONTINUITY_PROMPT_VERSION,
         promptHash: detectionPromptHash(),
         generator: checker ? { kind: 'model', id: checkerId ?? 'model' } : { kind: 'structural', id: REFERENCE_DETECTION_CHECKER_ID },
         ranAt: ranAt.toISOString(),
-        answers: await detectionAnswers(checker ?? 'reference', sample),
+        answers: [],
     };
+    const answers = await detectionAnswers(checker ?? 'reference', sample, save && ((soFar) => save({ ...record, answers: soFar })));
+    return { ...record, answers };
 }
