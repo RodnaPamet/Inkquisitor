@@ -23,7 +23,7 @@ calls a night.
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags; what authors make of a
   pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, four pass (I0, I4, the fact-loss fix and the `reach` port),
-  the owner replaced one (I3), one is open (I1: he has approved the paid run it lacks, and it is not made yet), and four are
+  the owner replaced one (I3), one is open (I1: the owner has approved the paid run it lacks, and it is not made yet), and four are
   blocked: I2, I5, the model run and the decision to stay live. The last two sections say what was replaced, and what each
   open thing waits for. The register is [Review.csv](Review.csv).
 
@@ -600,12 +600,12 @@ Both were read by a second agent too, before they were merged (#198 and #199): 4
 ## What was replaced, and who agreed
 
 The plan asked for some things that were done another way. The owner decided five of the changes. The other four were
-made without asking him, and this page did not say so until 24 December.
+made without asking the owner, and this page did not say so until 24 December.
 
 | The plan asked for | What was done instead | Who agreed |
 |---|---|---|
 | Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`) | **Nobody: the owner was not asked** |
-| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 he asked for the 60 cases to be run |
+| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run |
 | Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | **Nobody: the owner was not asked.** It was the reviewer's change |
 | Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision recorded.** The sample was fixed before the run |
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026 |
@@ -617,7 +617,7 @@ made without asking him, and this page did not say so until 24 December.
 ## Where it stands (25 December 2026)
 
 **What may be spent.** On 24 December 2026 the owner approved paid model runs of up to $50 in total, for this repository and
-Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor he
+Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor they
 named one: false alarms on 60 clean cases. Agrent's go first, and Inkquisitor's is not made yet.
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
@@ -637,10 +637,10 @@ recovery drill. The pilot report. Every defect in the table of "Review and harde
 | What | Waits for |
 |---|---|
 | Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
-| Three of the replacements above: the coded rubric, the counted work, and the arms and cases never put to a model | The owner: accept each, or ask for what the plan wanted. For the fourth, the clean cases, he has asked |
+| Three of the replacements above: the coded rubric, the counted work, and the arms and cases never put to a model | The owner: accept each, or ask for what the plan wanted. For the fourth, the clean cases, they have asked |
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout |
 | A resolution shown with the facts it explains | The owner's decision |
-| Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. Whether what is left of the $50 may pay for it, or more is approved, is his to say |
+| Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. Whether what is left of the $50 may pay for it, or more is approved, is theirs to say |
 | The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
 | The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
 | The embedding service's batch bound (K3.8) | The image of the host it will run on. Before the first deployment there |

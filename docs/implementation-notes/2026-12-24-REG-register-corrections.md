@@ -51,14 +51,14 @@ gone, no passed row without a reader, no blocked row without a reason. The old r
   19 December that succeeded. Its first attempt failed that morning; the attempt that published ran three days later. The
   row gives both, and says nothing about what a host runs.
 - **LIVE.H is BLOCKED although its defects are repaired.** The owner decided on figures that were weaker than they looked.
-  The question is his, in `DECISION.md`, and this package does not answer it.
-- **Four requirements were replaced without asking the owner.** For one, the 60 clean cases, he has since asked for the plan's
-  own measurement. The roadmap lists the other three as his to accept or refuse: the two readers, the timed gates, and the
+  The question is the owner's, in `DECISION.md`, and this package does not answer it.
+- **Four requirements were replaced without asking the owner.** For one, the 60 clean cases, the owner has since asked for the plan's
+  own measurement. The roadmap lists the other three as the owner's to accept or refuse: the two readers, the timed gates, and the
   arms and cases never put to a model.
-- **His approval to spend is recorded as he gave it, and no wider.** On 24 December 2026: up to $50 in total, shared with
+- **The owner's approval to spend is recorded as given, and no wider.** On 24 December 2026: up to $50 in total, shared with
   Agrent, each run once on the repaired code, published whatever it shows; for Inkquisitor, false alarms on 60 clean cases. The
-  plan he approved on 25 December repeats it. The prepared 101-call sample asks something else, so it stays his to name even if
-  the $50 would cover it. The first version of this package missed the approval and listed the 60 cases as blocked on him.
+  plan the owner approved on 25 December repeats it. The prepared 101-call sample asks something else, so it stays the owner's to name even if
+  the $50 would cover it. The first version of this package missed the approval and listed the 60 cases as blocked on the owner.
 - **The register's hashes are not checked by the test.** CI clones one commit and cannot resolve them. They were checked by
   hand, with each commit's checks, on 25 December 2026.
 - **The other repositories' records are theirs.** What `REVIEW.md` says of them is the audit's reading, and is marked so
