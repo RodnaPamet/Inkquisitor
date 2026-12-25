@@ -188,8 +188,9 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
         expect(mac.tei.image).toMatch(/^ghcr\.io\/huggingface\/text-embeddings-inference:cpu-arm64-[0-9.]+@sha256:[0-9a-f]{64}$/);
         expect(version(mac.tei.image)).toBe(version(services.tei.image));
-        // The base file's command restated whole (Compose replaces it), with only the batch-token bound added.
-        expect(mac.tei.command).toEqual([...services.tei.command!, '--max-batch-tokens', '8192']);
+        // The base file's command restated whole (Compose replaces it), with only the batch-token bound its own.
+        expect(services.tei.command!.slice(-2)).toEqual(['--max-batch-tokens', '3072']);
+        expect(mac.tei.command).toEqual([...services.tei.command!.slice(0, -1), '2560']);
         for (const name of ['web', 'worker', 'postgres', 'clamav']) {
             const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : ['mem_limit'];
             expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
@@ -205,6 +206,8 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
             const at = command.indexOf('--max-batch-tokens');
             const bound = at === -1 ? Infinity : Number(command[at + 1]); // no flag: TEI's own 16384
             expect([host, bound >= CHUNK_MAX_TOKENS * 1.1]).toEqual([host, true]);
+            // Above 3072 the service was killed at warm-up, or sat at its cap, on the amd64 build ("Memory", measured).
+            expect([host, bound <= 3072]).toEqual([host, true]);
         }
     });
 
