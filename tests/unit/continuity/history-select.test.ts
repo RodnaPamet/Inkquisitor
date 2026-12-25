@@ -269,6 +269,24 @@ describe('the pass’s new facts get their places first (2026-12-24)', () => {
         expect(s.reasons).toEqual(['NEW_FACTS_CUT']);
     });
 
+    it('a new fact past the share, held because there is room, has its pairs listed too: only a pair the call splits is left out', () => {
+        // Sixty new facts over thirty older ones: fifty take the new facts' places, and the other ten still fit.
+        const facts = [
+            ...Array.from({ length: 30 }, (_, n) => fact(`o${n}`, 100 + n, word(n))),
+            ...fillerFacts(40),
+            ...Array.from({ length: 60 }, (_, n) => fact(`n${String(n).padStart(2, '0')}`, 5_000 + n, word(n % 30))),
+        ];
+        const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });
+        const shown = new Set(s.facts.map((f) => f.id));
+        expect(s.facts.filter((f) => f.createdAt > 4_000)).toHaveLength(60);
+        const key = (p: { newId: string; oldId: string }) => `${p.newId}|${p.oldId}`;
+        const all = joinWitnessPairs(facts, 4_000);
+        const together = all.filter((p) => shown.has(p.newId) && shown.has(p.oldId));
+        expect(new Set(s.pairs.map(key))).toEqual(new Set(together.map(key)));
+        expect(new Set(s.pairs.map((p) => p.newId)).size).toBe(60);
+        expect([s.pairs.length, s.pairsOmitted]).toEqual([90, all.length - 90]);
+    });
+
     it('counts the pairs of a new fact that was cut, and never says none had a witness then', () => {
         const facts = crowd(120, 1, 0);
         const s = selectHistory({ facts, maxFacts: 100, changedSince: 4_000 });

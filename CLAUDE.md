@@ -2121,8 +2121,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   every fact of a passed-over subject being retried); two facts of one pass may
   be a pair; a fact past the target is filler only. Never a witness pair: two
   draft facts, a draft fact and one not the bible's, or a pair that already has a
-  proposal (`proposedAmong`, one read, for tonight's chosen subjects only). A new
-  fact the call lacks is `NEW_FACTS_CUT`; `metrics.selection` counts the witness
+  proposal (`proposedAmong`, one read, for tonight's chosen subjects only; an open
+  draft mismatch by its bible fact, scene and claim, since a scene read again stores
+  the same claim as another fact). A new fact the call lacks is `NEW_FACTS_CUT`;
+  `metrics.selection` counts the ANSWERED calls' witness
   pairs shown, never an id. THE READ (`listLiveForBook`, past 4,000 facts) keeps
   the newest by ARRIVAL, a source fact's being its confirmation (`arrivedAt`),
   never by `createdAt`: ordered so, one confirmed late was cut and then covered

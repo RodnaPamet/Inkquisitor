@@ -298,9 +298,10 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
 
    **246 against 151 is not a difference between the arms.** Every call in both arms holds exactly 100 facts, and the
    two arms' calls differ by at most three. In seven cases the calls are identical, and on those the model proposed 77
-   unexpected pairs the first time it was asked and 30 the second; one more case sent the same facts in another order
-   and got 40 against 0. Those eight account for 87 of the 95 pairs between the arms. It is one model's variation from
-   run to run. (This paragraph said until 24 December that the typed window "carries fewer filler facts"; it does not.)
+   unexpected pairs the first time it was asked and 30 the second; four more cases sent the same facts in another order:
+   one got 40 against 0, the other three none in either arm. Those eleven account for 87 of the 95 pairs between the
+   arms. It is one model's variation from run to run. (This paragraph said until 24 December that the typed window
+   "carries fewer filler facts"; it does not.)
    A call both arms share is now asked once and counted for both. Paired case by case, the detected pairs differ (16 to 0
    of 40: +0.40, 95% interval 0.25 to 0.55, or 0.22 to 0.60 by text) and the unexpected ones do not (−2.1 a case, −5.0 to
    +0.5). That interval holds the choice of cases alone, not the model's variation, so it is if anything too narrow.
@@ -487,10 +488,16 @@ shown, and how often something was cut (the read, an entry past one call, the ru
   useful, before the scene is fixed (`FIX_PENDING`) and after (`FIXED`). An open proposal counts for neither side, and nor does
   a draft mismatch that settled before anybody answered it, because the scene (`DRAFT_CHANGED`) or the entry (`BIBLE_GONE`)
   changed.
-- **A night that stopped part-way** is a night of its pass, whatever stopped it, if it made a call: its cost and proposals
-  are counted. Only a night that made none is counted as skipped.
+- **One answer counts once**, for the proposal the author answered. Setting a fact aside also closes every other open proposal
+  about that fact; nobody judged those, so they are listed as `SETTLED_WITH_ANOTHER` and count for neither side. The audit
+  trail says which proposal was answered. The thirty decisions the plan asks for are answers, counted the same way.
+- **A night that stopped part-way** is a night of its pass, with its cost and proposals. A night with no work (the book gone or
+  read-only, nobody to act for it, nothing new) that made no call is counted as skipped. A night stopped before its first call
+  for another reason, such as the night's share of the budget, is still a night the pass took, because the author waited for it.
+- **Witness pairs and cut entries** are counted only from nights that made a call. The pairs are those the answered calls held
+  together. Runs stored before 25 December hold what the night had planned, which can be more.
 - With `npm run continuity:selection` (the synthetic cases) it is the quality and budget report the release gate asks the
-  owner to be able to make himself.
+  owner to be able to make alone.
 
 **Blocked:** its first real reading, on books being live and on the owner's permission to read authors' figures. Nor can
 it say what the corrected I0 asked, how common oversized entries are, before then.
@@ -526,8 +533,12 @@ database, with books made by today's code: three explained entries, one contradi
 | An explained entry is deleted | Its explanation names no entry and shows no fact |
 
 One figure is stale after a return: the count of new facts no check held is the newer release's, and the older one does not
-reset it. It stays on the page, on the cautious side, until the next pass starts. Not run: the published image itself. The
-drill ran the release's source, because the machine has no container runtime.
+reset it. It stays on the page, on the cautious side, until the next pass starts. The drill ran
+the release's source, not an image.
+
+**There is no published image of `9724de05`**: its image build failed twice, so nothing was published. The last published
+image without the explanation is `7727f44e` (12 December). It also lacks the live selector, and nobody has drilled it. Going
+back to `9724de05` means building it first.
 
 
 ## The `reach` port test (library gate)
@@ -574,7 +585,7 @@ have the same ids ([Review.csv](Review.csv)); the designs are the three notes of
 | K1.6 | Pairs the check may not compare (two draft facts, a draft fact and anything not the bible's) used up the witness places | Fixed | K1 |
 | K1.7 | The draft read cut by entry id: past the bound the same later entries were read on no night, and were marked covered | Fixed: each entry's newest, then the book's newest; a cut read is said on the page | K1 |
 | K1.8 | In a pass over several nights, facts that arrived after its target took places from the pass's own facts | Fixed | K1 |
-| K1.9 | Pairs that already had a proposal took places from undecided ones | Fixed | K1 |
+| K1.9 | Pairs that already had a proposal took places from undecided ones | Fixed. A draft mismatch still did once its scene was read again: fixed on 25 December | K1 |
 | K1.10 | A worker lost after an answered call lost that call's explanation, so the page explained an older night | Fixed: written with the call | K1 |
 | K1.11 | An unexpected error after an answered call moved the cursor back to the start of the night, and the call was paid for again | Fixed | K1 |
 | K1.12 | The fact-loss fix was tested on the benchmark's copy of the read order: reverting production's left the tests green | Fixed: tested against PostgreSQL | K1 |
@@ -618,6 +629,12 @@ that book's check for ever; a member removed, a book deleted or the draft readin
 noticed only the night after; and a call answered just after its member had left was paid for and left no row in the ledger.
 
 Both were read by a second agent too, before they were merged (#198 and #199): 4 issues in KC1, 6 in KC2, all repaired first.
+
+**The final review (25 December 2026)** read it all once more and confirmed thirteen defects, none in what the selector
+chooses but one: an open draft mismatch took a witness's place again once its scene had been read again. The others were a
+sentence on the page, two figures of the pilot report, a missing test, and documents. They are repaired, and one is kept as a
+known limit: what a scene says is not new to the deep check when the scene is restored
+(`docs/implementation-notes/2026-12-25-final-review-repairs.md`).
 
 ## What was replaced, and who agreed
 

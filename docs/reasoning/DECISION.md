@@ -3,15 +3,15 @@
 > **Updated 13 December 2026 (round 2):** the `reach` port test has been run; its result is the section "The `reach`
 > port test" below, and the gate status is revised there. The decision stands.
 >
-> **Updated 18 December 2026 (round 5):** the owner answered every open point (the last section). The decision stands
-> and is now his: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
+> **Updated 18 December 2026 (round 5):** the owner answered every open point ("Owner decisions this leaves open"). The
+> decision stands and is now the owner's: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
 >
 > **Updated 24 December 2026:** the decision stands, and rests on the two contracts being different, not on how small the
 > code is. One question waits for the owner: does Inkquisitor's selector stay live (the last section)? This page is a dated
 > record, not the current status: for that, read each repository's own roadmap ([Inkquisitor](ROADMAP.md),
 > [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
 > [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
-> the last section, "Status, 24 December 2026".
+> in the section "Status, 24 December 2026".
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
@@ -174,8 +174,9 @@ What happened after round 5, in one place. The figures are each repository's own
   1.000 and 0.675 / 0.875 / 0.988 for keywords alone. It has run in production since 21 December
   ([#3734](https://github.com/RodnaPamet/agri-saas/pull/3734)). The holdout also checked the five-letter prefix; the
   owner kept it. Graded answers did not improve with vectors beyond the variation between runs.
-- **Agrent, release (A5), done** ([#3825](https://github.com/RodnaPamet/agri-saas/pull/3825)): the trace, the advisor and
-  the vectors each have a switch of their own. The vectors were released on recall, by the owner's decision; the
+- **Agrent, release (A5), done** ([#3825](https://github.com/RodnaPamet/agri-saas/pull/3825)): the trace and the vectors
+  each have a switch of their own. The advisor's was retired by the owner on 24 December 2026: its safety layer is permanent
+  ([#3919](https://github.com/RodnaPamet/agri-saas/pull/3919)). The vectors were released on recall, by the owner's decision; the
   original answer-quality gate was not met.
 - **Inflect, invoice evidence chain (F5):** both gates are built, for finance reviewers only: the entries handed off or
   linked with a step missing, and, since the second, those in flight whose revision no longer reconciles.
@@ -196,14 +197,14 @@ None of it moves the library gate: no operation gained a second user that needs 
 ## A question for the owner: the selector stays live? (24 December 2026)
 
 On 18 December the owner chose to make the typed selector the live plan outright, with no shadow period and no switch.
-The figures he was shown were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by
-the model against 9. The reviews since then have made that evidence weaker in four ways, and he has not been asked again:
+The figures shown then were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by
+the model against 9. The reviews since then have made that evidence weaker in four ways, and the owner has not been asked again:
 
 1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
    and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
 2. **"151 unexpected pairs against 246" was noise.** It was read as fewer false alarms. It is one model's variation from
    one run to the next, and no difference between the arms was shown.
-3. **No simpler method was in the comparison he saw.** On the fresh holdout the typed selector shows 36 of the 60 older
+3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
    pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
    that newest-first keeps.
 4. **There is no reading from a real book.** Nothing says how often an entry has more facts than one check holds. The report

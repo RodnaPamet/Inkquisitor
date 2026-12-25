@@ -45,6 +45,7 @@ function page(selection: PageData['selection']): PageData {
             coveredThrough: '2026-12-18T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            factsCutRead: 0,
             draftFactsCut: false,
             ruleGroupCut: 0,
             draftSubjectFactsCut: 0,

@@ -146,6 +146,10 @@ describe('the recorded run (Evals run 50140881012)', () => {
         const sample = detectionSample();
         for (const c of sample) expect([facts(c, 'NEWEST_FIRST').length, facts(c, 'TYPED').length]).toEqual([100, 100]);
         const sameFacts = sample.filter((c) => facts(c, 'NEWEST_FIRST').sort().join() === facts(c, 'TYPED').sort().join());
+        // Eleven cases: the same call in seven, the same facts in another order in four (one of them 40 pairs against 0).
+        expect(sameFacts).toHaveLength(11);
+        expect(sameFacts.filter((c) => facts(c, 'NEWEST_FIRST').join() === facts(c, 'TYPED').join())).toHaveLength(7);
+        expect(sameFacts.filter((c) => pairs.every((p) => p.caseId !== c.id)).map((c) => c.id)).toEqual(expect.arrayContaining(['holdout-positive-003', 'holdout-in_window-002', 'holdout-in_window-008']));
         expect(sample.reduce((n, c) => n + gap(c.id), 0)).toBe(95);
         expect(sameFacts.reduce((n, c) => n + gap(c.id), 0)).toBe(87);
     });

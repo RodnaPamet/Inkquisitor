@@ -532,7 +532,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     {nightly.passUnderWay ? <p className="text-sm text-content-muted">{t('nightly.passUnderWay')}</p> : null}
                     {nightly.factsCut ? (
                         <p className="text-sm text-content-muted" data-testid="continuity-nightly-cut">
-                            {t('nightly.factsCut', { read: nightly.factsRead, total: page.liveFacts })}
+                            {t('nightly.factsCut', { read: nightly.factsCutRead })}
                         </p>
                     ) : null}
                     {nightly.draftFactsCut ? (

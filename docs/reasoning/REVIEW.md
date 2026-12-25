@@ -80,7 +80,8 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
 (`vocabulary.ts:153-158`, `prompt.ts:36`).
 
 - **I1 The read cap loses the newest facts**, not the oldest (C4). The roadmap names the cap but not its direction.
-- **I2 The rule sweep's subject cap is silent** (C4) — a breach of the repository's rule 4 independent of this plan.
+- **I2 The rule sweep's subject cap is silent** (C4) — a breach of the repository's rule for bounded reads (a cut is named)
+  independent of this plan.
 - **I3 The halving path keeps the oldest half** (C4). Oversized subjects are sorted newest-first (`night-plan.ts:89`);
   subjects that fit are not, so the budget path inverts the planner's own intent.
 - **I4 Two clocks.** The read orders by `statedAt`; the planner by `arrivedAt` (`decidedAt` for source facts,
@@ -167,6 +168,7 @@ Found by the audit of the whole programme. Each is corrected above; this is what
 | Verdict | Two of the three first decisions, Inflect F1 and Agrent A4, are not feasible | The first decisions were I1, F1 and A1. A4 came later |
 | C1 | "Every gate reports a prevalence figure" | It is what a gate should do. No gate has a figure from real use |
 | C3 | The relation is a "reviewed" artefact | Inkquisitor's has no recorded reader |
+| Inkquisitor, I2 (25 December) | The silent cap breaks the repository's rule 4 | Rule 4 here is about author text. The rule is the one for bounded reads |
 | F6 | F3, F4 and F5 are blocked, with no CRM handoff | The handoff exists now, and F5 is part done. F3 and F4 stand |
 | A4 | The 80-question holdout is not feasible | It was built later; the English and no-source questions were not |
 

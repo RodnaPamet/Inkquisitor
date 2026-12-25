@@ -97,6 +97,7 @@ How far to trust these:
 - **The proposals are read after a first plan, and only when it chose an entry's facts.** Planning is pure and cheap, so
   a night with no such entry makes no extra read, and the read names at most two entries.
 - **An open draft mismatch excludes its pair; a settled one does not**, because the draft reading may raise it again.
+  (Until 25 December this held only until the scene was read again, when the same claim is stored as another fact.)
 - **No cap on pairs held together, only on rows stored, and each call has its own part of them.** The count is what
   the call held. The rows stay at 600 a run, 300 for each of the night's two calls. After an import one call can hold
   more than 600 pairs (at 150 new facts most of the development cases do, though their filler is denser than most
