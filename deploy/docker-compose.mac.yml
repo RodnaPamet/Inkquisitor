@@ -20,7 +20,7 @@
 #      embedding revision is unchanged and production never falls back to the stub. Its command is the base file's
 #      with one flag more (3).
 #   3. THE MEMORY BUDGET of a 16 GB Mac Mini (owner, 2026-12-11). OrbStack is given about 12 GB (docs/deployment.md,
-#      "Memory"); macOS keeps the rest. The limits below are CAPS, not reservations, and they sum to about 10.75 GB, so
+#      "Memory"); macOS keeps the rest. The limits below are CAPS, not reservations, and they sum to about 11 GB, so
 #      every container at its cap at once still leaves OrbStack's own Linux about 1 GB:
 #
 #        service      VM (base)  Mac     cut
@@ -31,14 +31,14 @@
 #        pgbouncer    128m       128m    —
 #        redis        512m       512m    —
 #        clamav       3072m      2560m   room for steady state plus most of a signature reload (see below)
-#        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
+#        tei          3072m      2304m   --max-batch-tokens 2560 (3072 on the VM)
 #        cloudflared  —          128m    —
 #
 #      What was cut has a cost the owner should know. ClamAV builds its new engine beside the old one when the
 #      signatures reload; if that peak passes 2560m the kernel kills clamd, the container restarts, and uploads are
-#      refused (strict scanning) for the minute it takes to load. TEI runs one input of up to 8192 tokens at a time;
-#      an element near that length may need more than 2 GB for attention, and TEI is then killed and restarted and the
-#      embedding is retried. The base file's figures are the VM's, which has the room.
+#      refused (strict scanning) for the minute it takes to load. TEI cuts one input to 2560 tokens;
+#      what a longer entry says after that is in no vector, and word search still finds it. The base file's figures are
+#      the VM's, which has the room.
 #
 # No other image needs an override: each is a multi-platform index with an arm64 build (apply.sh's preflight checks
 # every one against the host's architecture, and refuses one whose architectures it cannot read).
@@ -93,9 +93,9 @@ services:
         mem_limit: 2560m
 
     tei:
-        mem_limit: 2048m
+        mem_limit: 2304m
         image: ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10.1@sha256:87deff984691099dd5339bfb9dea0da0cd70536915fd4b7369cc6fdf01163f81
-        # The base file's command, restated whole (Compose replaces a command, never merges it), with one flag more.
+        # The base file's command, restated whole (Compose replaces a command, never merges it), with another bound at its end.
         command:
             - --model-id
             - nomic-ai/nomic-embed-text-v1.5
@@ -106,11 +106,11 @@ services:
             - --max-client-batch-size
             - '64'
             - --auto-truncate
-            # The model's own window (8192 tokens). It can go lower: with --auto-truncate TEI starts with a smaller bound
-            # and cuts a longer text to it. UNMEASURED at this cap: the amd64 build of this release was killed while it
-            # warmed up with 8192, at 2 GB and at 3 GB, and was ready with 1024 (docs/deployment.md, "Memory").
+            # What survived one run at this cap on the AMD64 build of the same release: peak 2.2 GB under load (25 December 2026). At
+            # 2048m the same bound was killed under load. THIS ARM64 BUILD HAS NOT BEEN MEASURED: watch it start before
+            # the first deployment (docs/deployment.md, "Memory").
             # FLOOR: a source passage is up to about 2000 tokens by our estimate, so a bound under that plus the prefix
             # and a margin silently leaves the end of many passages out of vector search. Settle it before anything is
             # embedded: the revision does not record it, and changing it later embeds nothing again.
             - --max-batch-tokens
-            - '8192'
+            - '2560'

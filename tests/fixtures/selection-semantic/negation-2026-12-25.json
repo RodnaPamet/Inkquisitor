@@ -1,0 +1,143 @@
+{
+  "what": "Cosine similarity of a sentence to its negation, to two restatements of the negation and to other facts of its entry (supplementaryCases, NEGATED). One run of the production embedding model in a scratch service, pinned amd64 image, 25 December 2026.",
+  "cases": [
+    {
+      "id": "s-negated-0",
+      "sentence": "Ingrid can open the north gate alone",
+      "negation": {
+        "text": "Ingrid cannot open the north gate alone",
+        "score": 0.994
+      },
+      "restatements": [
+        {
+          "text": "Ingrid is not able to open the north gate alone",
+          "score": 0.986
+        },
+        {
+          "text": "Ingrid cannot open the northern gate without help",
+          "score": 0.92
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.685,
+        "mean": 0.642
+      }
+    },
+    {
+      "id": "s-negated-1",
+      "sentence": "Ingrid knows the name of the traitor",
+      "negation": {
+        "text": "Ingrid does not know the name of the traitor",
+        "score": 0.981
+      },
+      "restatements": [
+        {
+          "text": "Ingrid has not learned the name of the traitor",
+          "score": 0.974
+        },
+        {
+          "text": "Ingrid does not know who the traitor is",
+          "score": 0.949
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.73,
+        "mean": 0.686
+      }
+    },
+    {
+      "id": "s-negated-2",
+      "sentence": "Ingrid is afraid of the sea",
+      "negation": {
+        "text": "Ingrid is not afraid of the sea",
+        "score": 0.971
+      },
+      "restatements": [
+        {
+          "text": "Ingrid is unafraid of the sea",
+          "score": 0.906
+        },
+        {
+          "text": "Ingrid does not fear the sea",
+          "score": 0.961
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.674,
+        "mean": 0.653
+      }
+    },
+    {
+      "id": "s-negated-3",
+      "sentence": "Ingrid trusts the harbourmaster",
+      "negation": {
+        "text": "Ingrid does not trust the harbourmaster",
+        "score": 0.968
+      },
+      "restatements": [
+        {
+          "text": "Ingrid has no trust in the harbourmaster",
+          "score": 0.961
+        },
+        {
+          "text": "Ingrid never trusts the harbourmaster",
+          "score": 0.968
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.719,
+        "mean": 0.689
+      }
+    },
+    {
+      "id": "s-negated-4",
+      "sentence": "Ingrid has met the duke",
+      "negation": {
+        "text": "Ingrid has never met the duke",
+        "score": 0.937
+      },
+      "restatements": [
+        {
+          "text": "Ingrid has not met the duke",
+          "score": 0.96
+        },
+        {
+          "text": "Ingrid and the duke have never met",
+          "score": 0.917
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.776,
+        "mean": 0.699
+      }
+    },
+    {
+      "id": "s-negated-5",
+      "sentence": "Ingrid owns the mill",
+      "negation": {
+        "text": "Ingrid does not own the mill",
+        "score": 0.968
+      },
+      "restatements": [
+        {
+          "text": "Ingrid is not the owner of the mill",
+          "score": 0.971
+        },
+        {
+          "text": "Ingrid never owned the mill",
+          "score": 0.939
+        }
+      ],
+      "otherFacts": {
+        "count": 12,
+        "highest": 0.791,
+        "mean": 0.723
+      }
+    }
+  ]
+}

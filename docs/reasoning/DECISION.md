@@ -184,7 +184,7 @@ What happened after round 5, in one place. The figures are each repository's own
   bound: a requirement's Traceability sheet and "Compare with another framework".
 - **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
   rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30), and
-  it has not been run on the fresh holdout, which needs the embedding model.
+  it has not been run on the fresh holdout, whose similarities are not made yet.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
@@ -203,7 +203,8 @@ the model against 9. The reviews since then have made that evidence weaker in fo
 1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
    and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
 2. **"151 unexpected pairs against 246" was noise.** It was read as fewer false alarms. It is one model's variation from
-   one run to the next, and no difference between the arms was shown.
+   one run to the next, and no difference between the arms was shown. (Since 25 December: on 60 invented entries with nothing
+   to find, neither raised a false flag. That is one run on one kind of entry; `ROADMAP.md`, "The run over 60 clean cases".)
 3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
    pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
    that newest-first keeps.

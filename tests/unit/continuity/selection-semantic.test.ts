@@ -156,7 +156,7 @@ describe('the vectors it may be given', () => {
 describe('what similarity may not decide', () => {
     it('ranks a sentence, its negation and its restatements alike, and still adds no pair and no contradiction', () => {
         // The worst a similarity can do: every fact about the negated thing scores as high as the contradiction itself.
-        // (The model's own scores for these cases are not made: they need the embedding service.)
+        // (The model's own scores for these cases, made once, are in negation-2026-12-25.json: 0.94 to 0.99.)
         const negated = supplementaryCases().filter((c) => c.kind === 'NEGATED');
         expect(negated).toHaveLength(6);
         for (const c of negated) {

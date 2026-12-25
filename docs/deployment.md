@@ -39,7 +39,7 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TLS | ends at Cloudflare | Caddy's own certificates |
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
-| Memory caps | about 10.75 GB in all (the Mac file; "Memory" below) | about 14 GB a project |
+| Memory caps | about 11 GB in all (the Mac file; "Memory" below) | about 14 GB a project |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
 | Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
 
@@ -183,7 +183,7 @@ anything does. The first apply, before anything runs, says it will check after t
 
 The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base
 file's limits sum to about 14 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them, to a
-total of about **10.75 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at
+total of **11 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at
 once (they do not; caps are not reservations):
 
 | Service | VM | Mac Mini | What was cut |
@@ -195,36 +195,44 @@ once (they do not; caps are not reservations):
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
 | clamav | 3072m | 2560m | steady state plus most of a signature reload |
-| tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (it can go lower: see below) |
+| tei | 3072m | 2304m | `--max-batch-tokens` 3072 → 2560 (see below) |
 | cloudflared | — | 128m | — |
 
 **What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
 passes 2.5 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused (scanning is
-strict). TEI handles one input of up to 8,192 tokens at a time, and a single bible entry near that length may need
-more than 2 GB for attention; TEI is then killed and restarted and that embedding is retried. If either happens more
+strict). TEI cuts one input to 2,560 tokens (3,072 on the VM); what a longer
+bible entry says after that is in no vector, and word search still finds it. If ClamAV is killed more
 than rarely, the next things to drop are: stop the exporter while no export is running (exports then wait), turn
 ClamAV's concurrent reload off with a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning
 pauses for the reload), or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
 (`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
 killed render rather than a named memory cap, on both hosts.
 
-**No record shows the embedding service starting at these caps. Check it before the first deployment on either host.** The
-only recorded run of this TEI release with this model (a scratch run of the amd64 build, 22 December 2026) was killed by
-the kernel while it warmed up with `--max-batch-tokens 8192`, at a 2 GB cap and again at 3 GB. With `1024` it was ready in 41
-seconds. The Mac Mini runs the arm64 build, which was not tried; the VM runs that amd64 build at 3 GB with TEI's larger
-default. `web` and `worker` wait for `tei` to be healthy, so if it is killed at warm-up neither starts. The way out is a
-smaller `--max-batch-tokens` in the compose file (`deploy/docker-compose.mac.yml`, or the base file for the VM), by pull
-request: with `--auto-truncate`, which both pass, TEI accepts one below the model's window and cuts a longer text to it,
-with no error. No value is given here because none has been measured on either host's image within its cap. Choosing one:
+**What the embedding service needs, measured on the amd64 build with this model** (scratch runs under Docker with no swap,
+25 December 2026). "Load" is one long text, then 64 short ones:
+
+| Cap | `--max-batch-tokens` | Warm-up | Peak under load |
+| --- | --- | --- | --- |
+| 3072m | none (TEI's 16384) | killed | — |
+| 2048m, 3072m and 7000m | 8192 | killed | — |
+| 3072m | 4096 | ready, at the cap | not tried |
+| **3072m** | **3072** | ready, 2.1 GB | **2.5 GB** |
+| 2560m | 2560 | ready, 1.7 GB | 2.2 GB |
+| **2304m** | **2560** | ready, 1.6 GB | **2.2 GB** |
+| 2048m | 3072 | ready, 1.9 GB | 1.9 GB |
+| 2048m | 2560 | ready, 1.8 GB | killed |
+| 2048m | 2048 | ready, 1.4 GB | not tried |
+
+The bold rows are what the two files now set. One run each, so a margin under 200 MB means little: at 2048m one bound passed
+and a smaller one did not. The Mac's own row has less than that to spare, so it is a starting point and not a proven value. **The Mac Mini runs the arm64 build, which has not been measured.** `web` and `worker` wait for
+`tei` to be healthy, so if it is killed at warm-up neither starts: watch it start before the first deployment there. If it
+is killed, raise its limit and lower another, by pull request. When choosing a bound:
 
 - **Keep it above a whole source passage.** An uploaded source is cut into passages of about 1,000 to 2,000 tokens,
   estimated at four characters a token (`CHUNK_MIN_TOKENS`, `CHUNK_MAX_TOKENS`), and the model may count more, for names
-  above all. A bound under 2,000 plus the `search_document: ` prefix and a margin leaves the end of many passages out of
-  their vectors: vector search then never finds what is said there, in any uploaded source, and only the interview's
-  word match still can. Try the values above that size first.
-- **`1024` is a last resort**, though it is the only bound seen starting: it drops up to about half of a full passage. A
-  test refuses a bound under a passage's size (`tests/unit/deploy/compose-prod.test.ts`), so taking it means changing that
-  test on purpose.
+  above all. With `--auto-truncate`, which both files pass, TEI cuts a longer text to the bound with no error, so the end
+  of many passages would be in no vector, in any uploaded source, and only the interview's word match would find it. A test
+  refuses a bound under a passage's size (`tests/unit/deploy/compose-prod.test.ts`).
 - **Settle it before anything is embedded.** The embedding revision names the model, its dimensions and its prefixes, not
   this bound. Lowered later, it puts cut and whole vectors side by side under one revision; raised later, it embeds nothing
   again, and neither does `embeddings-admin.mjs restart`, which looks only for rows with no vector.

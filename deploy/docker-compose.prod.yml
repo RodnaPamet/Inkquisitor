@@ -403,9 +403,13 @@ services:
             # The embedding seam's own batch bound (MAX_EMBED_BATCH, src/lib/ai/embeddings/types.ts).
             - --max-client-batch-size
             - '64'
-            # Text past the model's window is truncated rather than refused, with no error (the seam clips nothing). A
-            # --max-batch-tokens added here truncates too: keep it above a source passage (docs/deployment.md, "Memory").
+            # Text past the bound below is cut to it, with no error (the seam clips nothing).
             - --auto-truncate
+            # What fits the 3 GB limit: measured on this image, 25 December 2026, peak 2.5 GB under load. With TEI's own
+            # default, and with the model's window (8192), the kernel killed it while it warmed up, so nothing started.
+            # Keep it above a source passage, and settle it before anything is embedded (docs/deployment.md, "Memory").
+            - --max-batch-tokens
+            - '3072'
         volumes:
             - tei-data:/data
         read_only: true
