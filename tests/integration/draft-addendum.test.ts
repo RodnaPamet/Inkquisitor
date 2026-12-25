@@ -20,6 +20,8 @@ import { createElement } from '@/app-layer/usecases/bible-elements';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText, updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
 import { getContinuityPage, getContinuitySettings, saveContinuitySettings } from '@/app-layer/usecases/continuity';
+import { readPilotReport } from '@/app-layer/usecases/continuity-report';
+import { decideDraftMismatch, getSceneDraftNotes } from '@/app-layer/usecases/draft-mismatches';
 import { executeContinuityDispatch } from '@/app-layer/usecases/continuity-dispatch';
 import { executeContinuityCheck, type ContinuityCheckDeps } from '@/app-layer/usecases/continuity-check';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
@@ -181,13 +183,16 @@ describe('A — the deep check reads the draft only when the author asks (a per-
         expect(run.deepProposals).toBe(0);
         const page = await getContinuityPage(f.ctx, f.bookId);
         expect(page.settings).toEqual({ deepReadsDraft: true });
-        expect(page.draft.mismatches.items.map((m) => [m.sceneId, m.foundBy])).toEqual([[f.sceneId, 'DEEP_CHECK']]);
+        expect(page.draft.mismatches.items.map((m) => [m.sceneId, m.foundBy, m.timeDoubt])).toEqual([[f.sceneId, 'DEEP_CHECK', 'NO_TIME']]);
 
         // The rules never find that pair, and their silence settles nothing: a details-only save re-compares it and it stays.
         const scene = await runWithoutRls({ reason: 'test' }, (db) => db.manuscriptScene.findUniqueOrThrow({ where: { id: f.sceneId }, select: { revision: true } }));
         await updateSceneMeta(f.ctx, f.bookId, f.sceneId, { baseRevision: scene.revision, storyTime: 'The first night' });
         expect(await readNight(f.ctx, { reader: roleReader('Mara') })).toEqual(['OK']);
         expect((await deepMismatches(f.bookId)).map((m) => m.status)).toEqual(['PENDING']);
+        // The draft's side stands at its scene's time (I4.1): the bible's alone says no time now, on the page and in the editor.
+        expect((await getContinuityPage(f.ctx, f.bookId)).draft.mismatches.items.map((m) => m.timeDoubt)).toEqual(['ONE_TIME']);
+        expect((await getSceneDraftNotes(f.ctx, f.bookId, f.sceneId)).mismatches.map((m) => m.timeDoubt)).toEqual(['ONE_TIME']);
 
         // The scene stops making the claim: the next read settles it FIXED, and it moves to "Recently resolved".
         const now = await runWithoutRls({ reason: 'test' }, (db) => db.manuscriptScene.findUniqueOrThrow({ where: { id: f.sceneId }, select: { revision: true } }));
@@ -197,6 +202,25 @@ describe('A — the deep check reads the draft only when the author asks (a per-
         const after = await getContinuityPage(f.ctx, f.bookId);
         expect(after.draft.mismatches.items).toEqual([]);
         expect(after.draft.recentlyResolved.items.map((m) => [m.sceneId, m.status, m.settled?.reason, m.foundBy])).toEqual([[f.sceneId, 'FIXED', 'DRAFT_CHANGED', 'DEEP_CHECK']]);
+        // The pilot report: nobody answered it, so it is neither useful nor useless.
+        expect((await readPilotReport({ workspaceId: f.ctx.workspaceId })).totals).toMatchObject({ proposals: { DRAFT_CHANGED: 1 }, usefulShare: null });
+    });
+
+    it('the pilot report counts "Fix the draft" as an answer, that the contradiction is real, before and after the scene is fixed', async () => {
+        const f = await fixture();
+        expect(await readNight(f.ctx, { reader: roleReader('Mara') })).toEqual(['OK']);
+        await saveContinuitySettings(f.ctx, f.bookId, { deepReadsDraft: true });
+        const checker = recordingChecker([], (facts, draft) => [{ first: numberOf(facts[0]), second: numberOf(draft.find((l) => l.includes('lighthouse stair'))!), kind: 'OTHER' }]);
+        expect((await checkNight(f.ctx, { checker })).map((r) => r.outcome)).toEqual(['OK']);
+        const [m] = await deepMismatches(f.bookId);
+        const totals = async () => (await readPilotReport({ workspaceId: f.ctx.workspaceId })).totals;
+        expect(await totals()).toMatchObject({ proposals: { PENDING: 1 }, usefulShare: null });
+        await decideDraftMismatch(f.ctx, f.bookId, m.id, { decision: 'FIX_DRAFT' });
+        expect(await totals()).toMatchObject({ proposals: { FIX_PENDING: 1 }, usefulShare: 1 });
+        await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>The stair was dark that night.</p>', baseRevision: 1 });
+        expect(await readNight(f.ctx, { reader: roleReader('Mara') })).toEqual(['OK']);
+        expect((await deepMismatches(f.bookId)).map((x) => x.status)).toEqual(['FIXED']);
+        expect(await totals()).toMatchObject({ proposals: { FIXED: 1 }, usefulShare: 1 });
     });
 
     it('the setting is the author’s: a reader reads it and cannot change it, and a change is audited with ids and the value only', async () => {

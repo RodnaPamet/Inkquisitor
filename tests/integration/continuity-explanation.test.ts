@@ -48,6 +48,9 @@ beforeAll(async () => {
     adaId = (await seedSelection(owner, bookId, 'Ada')).elementId;
 }, 120_000);
 
+/** The fixture's facts say nothing about when they hold. */
+const NEVER = { storyTimeFrom: null, storyTimeTo: null, at: null };
+
 describe('the run keeps why an oversized subject\'s facts were checked together', () => {
     it('stores one subject row and its witness pair, of this run only, with the counts of the call as made', async () => {
         const runId = await latestRunId(bookId);
@@ -78,9 +81,11 @@ describe('the run keeps why an oversized subject\'s facts were checked together'
                 pairs: [
                     {
                         // I4.H: each fact names its source — here the bible entry both were read from.
-                        newFact: { id: await factId(bookId, `${THROWS}.`), statement: `${THROWS}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' } },
-                        oldFact: { id: await factId(bookId, `${HIDES}.`), statement: `${HIDES}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' } },
+                        newFact: { id: await factId(bookId, `${THROWS}.`), statement: `${THROWS}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' }, moment: NEVER },
+                        oldFact: { id: await factId(bookId, `${HIDES}.`), statement: `${HIDES}.`, source: { kind: 'ELEMENT', elementId: adaId, name: 'Ada' }, moment: NEVER },
                         shown: true,
+                        // KC2 (I4.1): recomputed from the two statements; the name they share says nothing.
+                        why: { predicates: ['EVENT', 'POSSESSION'], words: ['brass', 'key'] },
                     },
                 ],
             }),

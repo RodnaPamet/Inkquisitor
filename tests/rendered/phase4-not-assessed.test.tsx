@@ -42,6 +42,8 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
             passUnderWay: false,
             factsCut: false,
             draftFactsCut: false,
+            ruleGroupCut: 0,
+            draftSubjectFactsCut: 0,
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,

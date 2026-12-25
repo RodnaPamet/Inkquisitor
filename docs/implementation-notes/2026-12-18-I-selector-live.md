@@ -40,8 +40,9 @@ night's calls still holds together after the budget fitting. Metrics are stored,
 - **Outright, not behind a switch.** The owner chose to make the selector live rather than turn the shadow on first.
   There is therefore no production reading of how often a subject is past one call; the evidence is the selection
   benchmark (holdout 44/60 against 0/60) and the model-level run (25 of 40 seeded contradictions found against 9).
-  Rolling back is reverting the commit: `planNight` without the hook is the newest-first cut, which the night-plan
-  unit tests still hold.
+  Rolling back is `planNight` without the hook: the newest-first cut, which the night-plan unit tests still hold.
+  (Corrected 24 December 2026: this said "reverting the commit", which conflicts with the work built on it since. See
+  `docs/reasoning/ROADMAP.md`, "Rolling the selector back".)
 - **A count of pairs shown, not of pairs found.** The selector reports the pairs it placed; a budget halving after it
   may still cut a witness. Counting only pairs one call holds together keeps the figure true of what the model saw.
 - **The selection evals are untouched.** The benchmark and the detection evaluation replay both arms directly through
@@ -49,4 +50,5 @@ night's calls still holds together after the budget fitting. Metrics are stored,
 - **A selector that throws now ends the night**, as any planning error does: the run's outcome is `INTERNAL`, the
   pass keeps its cursor, and the next night tries again. The shadow's catch-and-log existed because the shadow must
   never stop a night it did not plan; the live plan has no second path to fall back on, and a silent fallback to
-  newest-first would hide a defect.
+  newest-first would hide a defect. (Changed 24 December 2026, KC2: a throw repeats, so ending every night on it held the
+  book's check for ever. It now counts as a failed night of that entry, which is passed over after three.)

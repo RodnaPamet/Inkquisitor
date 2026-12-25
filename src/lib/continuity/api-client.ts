@@ -7,9 +7,10 @@
 import { bibleFetch } from '@/lib/bible/api-client';
 import type { ContinuityPage, ContinuitySettingsView, DecideLaterView, SelectionFactView, SelectionSubjectView, StaleFlagView, ThreadProposalView, ThreadView } from '@/app-layer/usecases/continuity';
 import type { FactProposalDecision } from '@/lib/facts/vocabulary';
+import type { FactMoment, PairWhy } from './pair-view';
 import type { ThreadKind } from './vocabulary';
 
-export type { ContinuityPage, ContinuitySettingsView, DecideLaterView, SelectionFactView, SelectionSubjectView, StaleFlagView, ThreadProposalView, ThreadView };
+export type { ContinuityPage, ContinuitySettingsView, DecideLaterView, FactMoment, PairWhy, SelectionFactView, SelectionSubjectView, StaleFlagView, ThreadProposalView, ThreadView };
 
 const enc = encodeURIComponent;
 const book = (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}`;

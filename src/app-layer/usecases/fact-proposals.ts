@@ -34,7 +34,8 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { BibleVersionReadRepository, FactProposalRepository, type FactProposalRow } from '@/app-layer/repositories/fact-layer.repository';
-import { BibleFactRepository, SourceRepository, StoryFactRepository } from '@/app-layer/repositories/source.repository';
+import { placedElementsOf } from '@/app-layer/repositories/continuity.repository';
+import { BibleFactRepository, type BibleFactRow, SourceRepository, StoryFactRepository } from '@/app-layer/repositories/source.repository';
 import { getRelationType } from '@/lib/bible/templates';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -44,7 +45,8 @@ import { FactProposalDecisionInput } from '@/app-layer/schemas/sources';
 import { ValidationError } from '@/lib/errors/types';
 import { sanitiseExplanationForStorage } from '@/lib/continuity/storage';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
-import type { ContradictionKind } from '@/lib/continuity/vocabulary';
+import { CLOCK_ELEMENTS_MAX, type ContradictionKind } from '@/lib/continuity/vocabulary';
+import { storyMoments, timeDoubtOf, type StoryMoments, type StoryPlace, type TimeDoubt } from '@/lib/continuity/pair-view';
 import { requireBook } from './bible-common';
 import { requireWritableBook } from './book-writability';
 
@@ -57,9 +59,12 @@ export interface ProposalFactView {
     storyTimeFrom: string | null;
     storyTimeTo: string | null;
     live: boolean;
+    /** I4.1 (KC2): its place in a story order (a plot beat's or a timeline event's), as the checks read it; null: none. */
+    at: StoryPlace | null;
+    /** Where it was read from. The ids are links' (KC2): null once the entry or the relation is gone. */
     origin:
-        | { kind: 'ELEMENT'; elementName: string | null; versionNumber: number | null }
-        | { kind: 'RELATION'; label: string | null }
+        | { kind: 'ELEMENT'; elementId: string | null; elementName: string | null; versionNumber: number | null }
+        | { kind: 'RELATION'; elementId: string | null; label: string | null }
         | { kind: 'SOURCE'; filename: string | null; version: number | null }
         /** Phase 4.2: the author's own explanation of a contradiction they resolved as both true. */
         | { kind: 'AUTHOR' };
@@ -71,6 +76,8 @@ export interface FactProposalView {
     basis: FactProposalBasis;
     /** Phase 4.2: what cannot both hold (a contradiction), or null. */
     kind: ContradictionKind | null;
+    /** I4.1 (KC2): why the two facts' times cannot settle whether they clash, or null when they do (or there is one fact). */
+    timeDoubt: TimeDoubt | null;
     createdAt: string;
     older: ProposalFactView;
     newer: ProposalFactView | null;
@@ -82,7 +89,9 @@ export interface FactProposalsPage {
     truncated: boolean;
 }
 
-export async function views(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly FactProposalRow[]): Promise<FactProposalView[]> {
+export async function views(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly FactProposalRow[], given?: StoryMoments): Promise<FactProposalView[]> {
+    const moments = given ?? storyMoments(await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1));
+    const clockFactOf = (f: BibleFactRow) => ({ storyTimeFrom: f.storyTimeFrom, storyTimeTo: f.storyTimeTo, ownerElementId: f.sourceKind === 'BIBLE_VERSION' ? f.elementId : null });
     const ids = [...new Set(rows.flatMap((r) => [r.factId, ...(r.newerFactId ? [r.newerFactId] : [])]))];
     const facts = new Map((await BibleFactRepository.listAnyByIds(db, ctx.workspaceId, ids)).map((f) => [f.id, f] as const));
     const elementIds = [...new Set([...facts.values()].map((f) => f.elementId).filter((x): x is string => !!x))];
@@ -96,24 +105,26 @@ export async function views(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
         const f = facts.get(id);
         if (!f) return null;
         let origin: ProposalFactView['origin'];
-        if (f.sourceKind === 'BIBLE_VERSION') origin = { kind: 'ELEMENT', elementName: f.elementId ? (elements.get(f.elementId) ?? null) : null, versionNumber: f.bibleVersionId ? (versions.get(f.bibleVersionId) ?? null) : null };
+        if (f.sourceKind === 'BIBLE_VERSION') origin = { kind: 'ELEMENT', elementId: f.elementId && elements.has(f.elementId) ? f.elementId : null, elementName: f.elementId ? (elements.get(f.elementId) ?? null) : null, versionNumber: f.bibleVersionId ? (versions.get(f.bibleVersionId) ?? null) : null };
         else if (f.sourceKind === 'RELATION_VERSION') {
             const r = f.relationId ? relations.get(f.relationId) : undefined;
             const type = r ? getRelationType(r.from.kind as BibleKind, r.type) : undefined;
-            origin = { kind: 'RELATION', label: r ? `${r.from.name} — ${type?.label ?? r.type} — ${r.to.name}` : null };
+            origin = { kind: 'RELATION', elementId: r?.fromElementId ?? null, label: r ? `${r.from.name} — ${type?.label ?? r.type} — ${r.to.name}` : null };
         } else if (f.sourceKind === 'AUTHOR_RESOLUTION') {
             origin = { kind: 'AUTHOR' };
         } else {
             const s = f.sourceId ? sources.get(f.sourceId) : undefined;
             origin = { kind: 'SOURCE', filename: s?.filename ?? null, version: s?.version ?? null };
         }
-        return { id: f.id, subjectName: f.subjectName, predicate: f.predicate, statement: f.statement, quote: f.quote, storyTimeFrom: f.storyTimeFrom, storyTimeTo: f.storyTimeTo, live: f.supersededAt === null, origin };
+        return { id: f.id, subjectName: f.subjectName, predicate: f.predicate, statement: f.statement, quote: f.quote, storyTimeFrom: f.storyTimeFrom, storyTimeTo: f.storyTimeTo, live: f.supersededAt === null, at: moments.momentOf(clockFactOf(f)).at, origin };
     };
     const out: FactProposalView[] = [];
     for (const r of rows) {
         const older = view(r.factId);
         if (!older) continue;
-        out.push({ id: r.id, reason: r.reason as FactProposalReason, basis: r.basis as FactProposalBasis, kind: (r.kind as ContradictionKind | null) ?? null, createdAt: r.createdAt.toISOString(), older, newer: r.newerFactId ? view(r.newerFactId) : null });
+        const [a, b] = [facts.get(r.factId), r.newerFactId ? facts.get(r.newerFactId) : undefined];
+        const timeDoubt = a && b ? timeDoubtOf(clockFactOf(a), clockFactOf(b), moments.clock) : null;
+        out.push({ id: r.id, reason: r.reason as FactProposalReason, basis: r.basis as FactProposalBasis, kind: (r.kind as ContradictionKind | null) ?? null, timeDoubt, createdAt: r.createdAt.toISOString(), older, newer: r.newerFactId ? view(r.newerFactId) : null });
     }
     return out;
 }

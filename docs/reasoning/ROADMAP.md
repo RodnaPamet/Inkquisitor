@@ -421,8 +421,75 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   as such. It is the same read as the statements (`ContinuityFactRepository.liveStatements`, its relations selected),
   so the page's statement count does not grow with the book; names only, no field value, quote or note. See
   `docs/implementation-notes/2026-12-22-I4H-fact-sources.md`.
-- **I5 pilot** — as in the original plan, with every gate counted (facts sent, calls, proposals) and timing reported
-  only.
+- **I4.H the scenarios the plan named (24 December 2026).** *A translated explanation:* the interface has one language,
+  English, so there is no second wording to check. What the author wrote need not be English, and goes through the selector
+  and the page unchanged (tested in Bulgarian, from the fact to the card). *An unreliable narrator:* a character states
+  one thing and the book shows another, on purpose. The author answers "Both are true" and says why; the pair is not
+  raised again, on that night or the next, and the explanation reaches the next check as a fact of its own (tested). *A
+  source that has gone:* a deleted file, an entry or a scene reads as such. *By keyboard, on a phone:* a browser test opens
+  the pairs, follows a source, dismisses and brings back by keys alone, with axe and at 360 px.
+- **I4.1 when, and why (24 December 2026).** Every fact of a pair says when in the story it holds: its own words for the
+  time, else the beat or the event it is tied to, else its scene's time. Each explained pair says why the check read the
+  two together: what each states, and the words both use. Both are worked out as the page is read; nothing is stored. A
+  pair the model proposed, or one read from the draft, is worded as possible ("These may not both hold"), and says so when a fact has no time or the
+  two cannot be put in order. A pair the fixed rules found keeps its definite heading, unless one of those lines stands under it.
+- **I5 pilot — prepared, not run.** Every gate is counted (facts sent, calls, proposals); timing is reported only.
+
+### The pilot report (24 December 2026)
+
+`npm run continuity:report -- --all` (or `--workspace <id>`, and `--json`; `node dist/continuity-report.mjs` in a web
+container) reads the finished runs and prints, for each book and pass and for each size of book: the nights a pass took,
+its cost and calls, the deep check's proposals by what the author decided, the explanations dismissed, the witness pairs
+shown, and how often something was cut (the read, an entry past one call, the rules' group, the draft's own bound).
+
+- **Counts only.** A book is a number in the report. No id, name or word of the author's is read out, and no encrypted
+  column is selected. It writes nothing.
+- **Nothing over nothing.** With no decision or no finished pass a figure reads "not assessed".
+- **"Useful"** is the share of DECIDED proposals not answered "Not a contradiction". "Fix the draft" is an answer, and counts as
+  useful, before the scene is fixed (`FIX_PENDING`) and after (`FIXED`). An open proposal counts for neither side, and nor does
+  a draft mismatch that settled before anybody answered it, because the scene (`DRAFT_CHANGED`) or the entry (`BIBLE_GONE`)
+  changed.
+- **A night that stopped part-way** is a night of its pass, whatever stopped it, if it made a call: its cost and proposals
+  are counted. Only a night that made none is counted as skipped.
+- With `npm run continuity:selection` (the synthetic cases) it is the quality and budget report the release gate asks the
+  owner to be able to make himself.
+
+**Blocked:** its first real reading, on books being live and on the owner's permission to read authors' figures. Nor can
+it say what the corrected I0 asked, how common oversized entries are, before then.
+
+### Rolling the selector back
+
+There is no switch, by the owner's decision, and reverting the commit that made the selector live (`4aa06e17`) does not
+work: later work stands on the same lines, so the revert conflicts, and it would bring the shadow mode back.
+
+**The rollback is one argument.** In `src/app-layer/usecases/continuity-check.ts`, the call of `planNight` passes
+`selectOversized`. Without it, `planNight` cuts an oversized entry to its newest facts, as it did before 18 December. Take
+the argument away, release, and nothing stored needs undoing. The job takes the same step for a test
+(`typedSelector: false`), and the tests against PostgreSQL hold what follows:
+
+- a night then plans newest-first, and the explanation card says nothing false: it goes on showing the last night the selector
+  explained, with that night's date, and the counts of facts not checked stay right;
+- in the middle of a pass it resumes at the stored cursor: no entry is skipped, none is paid for twice, and the author's
+  decisions stand;
+- a selector that fails is not a reason to roll back in a hurry. The night ends and is counted; after three such nights in a
+  row the entry is passed over, said on the page, and tried again in the next pass.
+
+### The recovery drill (24 December 2026)
+
+The release before the explanation (`9724de05`) was run against a database with every migration of today, on a scratch
+database, with books made by today's code: three explained entries, one contradiction decided, one explanation dismissed.
+
+| Step | Result |
+|---|---|
+| The previous release opens the page | It opens, with no explanation on it. The two open contradictions are listed, the decided one is not |
+| It decides a contradiction, and runs a night over a new entry | Both work; the night ends OK |
+| Its own continuity, fact and draft suites, on this schema | 96 tests in 8 suites pass |
+| Today's release again, on the same rows | The decisions made by both releases stand. The two explanations are back, the dismissed one still dismissed |
+| An explained entry is deleted | Its explanation names no entry and shows no fact |
+
+One figure is stale after a return: the count of new facts no check held is the newer release's, and the older one does not
+reset it. It stays on the page, on the cautious side, until the next pass starts. Not run: the published image itself. The
+drill ran the release's source, because the machine has no container runtime.
 
 
 ## The `reach` port test (library gate)
@@ -509,3 +576,12 @@ Still open, and why:
 | The twelve pairs of the predicate relation, read by somebody who edits fiction | A person |
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, and another holdout |
 | A resolution shown with the facts it explains | The owner's decision |
+| Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
+| A reading of the pilot report on real books, and how common oversized entries are | Books live, and the owner's permission |
+| Authors who try the page, and say whether a pair and its reasons are clear | People: an editor and authors, chosen by the owner |
+
+KC2 did the rest of the page, the job's failures and the recovery
+(`docs/implementation-notes/2026-12-24-KC2-page-recovery-and-pilot-report.md`): the sections "I4.1", "The pilot report",
+"Rolling the selector back" and "The recovery drill" above. Three defects it found: a selector that failed on one entry held
+that book's check for ever; a member removed, a book deleted or the draft reading turned off in the middle of a night was
+noticed only the night after; and a call answered just after its member had left was paid for and left no row in the ledger.

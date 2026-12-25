@@ -46,7 +46,7 @@ npm run build             # next build --webpack
 npm run build:check       # the build, failing on any warning, a Node-only proxy bundle or server env in a client chunk (CI's Build)
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
-npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs
+npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
@@ -61,6 +61,7 @@ npm run packs:evaluate -- --no-packs --sources     # source fact extraction's se
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
 npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity check's set (4.2): its structural record beside it
 npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it); no model, writes nothing
+npm run continuity:report -- --all   # the nightly check's pilot report: by book (an ordinal), pass and size, the nights, cost, decisions, dismissals and cuts; counts only, read-only (-- --workspace <id>; --json; docs/reasoning/ROADMAP.md)
 npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set or (--fresh) the fresh one; benchmark only (docs/reasoning/ROADMAP.md)
 npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap ranking's and the rounds summary's sets (4.3): their structural records
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
@@ -767,7 +768,7 @@ deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS 
 deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
 deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
 deploy/backup/{backup,restore-drill}.sh, deploy/backup/systemd/ → the nightly encrypted dump off-site; the scratch-restore drill
-scripts/restore-verify.ts, scripts/embeddings-admin.ts, scripts/embedding-calibration.ts → bundled into dist/ (build-worker)
+scripts/restore-verify.ts, scripts/embeddings-admin.ts, scripts/embedding-calibration.ts, scripts/continuity-report.ts → bundled into dist/ (build-worker)
 .github/workflows/{app-images,vm-check,vm-apply}.yml → images by commit; the VM's read and write sides
 src/lib/launch/compose-env.ts → the container's environment: the env file overlaid with the compose file's own (the checklist)
 src/app-layer/usecases/embedding-backfill.ts, repositories/embedding-backfill.repository.ts → `embedding-backfill` (every 10 min), retirement
@@ -1565,7 +1566,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   override must be `ZDR_ELIGIBLE` (no Fable, no unknown model); the settings
   as configured are listed in `docs/sub-processors.md`. MODEL CALLS: a failed
   call's guard flag rides on its error (`reviewRequired`, `guardRuleIds`); a
-  record is settled by `settleRecord` (again, then `safeCallRecord`); a repair
+  record is settled by `settleRecord` (again, then `safeCallRecord`, which names
+  no book: a member who left while the model answered may write no row about one,
+  and the workspace has paid); a repair
   turn states fixed sentences per issue code, never Zod's message, and never
   edits a turn that carries thinking. Money columns are BIGINT. RESEARCH: a
   non-text fetch (a PDF) stops the gather request (`NON_TEXT_FETCH`) and each
@@ -2093,6 +2096,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   inside the ENFORCED per-call budget (cut, halved, else `CALL_OVER_BUDGET`),
   each charged to `chargeModelCalls`; the cursor is saved in each answered
   call's transaction, and no stop or error, INTERNAL included, rewinds it.
+  WHO AND WHAT STANDS is read again before each call and after each answer
+  (`standingOf`: the book live and writable, a member who may act, the draft
+  setting): a night whose book or last editor went stops by name, a member who
+  left mid-night is replaced, and the draft turned off mid-night leaves the next
+  call bible facts alone and drops a draft pair already answered
+  (`refusals.DRAFT_READING_OFF`). A SELECTOR THAT THROWS counts a failed night of
+  the entry it failed on (`continuity.selection_failed`, ids and a code; the
+  entries before it are still checked), passed over after three. ITS ROLLBACK is
+  the `selectOversized` argument taken away, never a revert
+  (`docs/reasoning/ROADMAP.md`, "Rolling the selector back"; a test takes the
+  same step with `typedSelector: false`).
   THE SELECTION (hardened 2026-12-24): the pass's NEW facts get their places
   first (`NEW_FACT_SHARE` of a full call, 50, however the call is halved, less
   `WITNESS_RESERVE` of it; past that the ones with a witness first), THEN their
@@ -2451,7 +2465,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   its STATEMENT until the scene is restored); an entry's pairs are collapsed on
   the page, its counts and reasons never; a FIXED number of statements, the same at any fact count
   (`continuity-load.test.ts`). Each fact names its source (`ExplanationFactSource`: the entry, the relation's two ends,
-  the file, the scene or the author's own resolution), names only, a scene in Recently deleted never linked. Both tables are
+  the file, the scene or the author's own resolution), names only, a scene in Recently deleted never linked. WHEN AND WHY
+  (KC2, `src/lib/continuity/pair-view.ts`, pure): a fact's `moment` (its own story time, else its beat or event, else its
+  scene's) and a pair's `why` (what each states, at most `PAIR_WORDS_MAX` words both use) are worked out as the page is
+  read and STORED NOWHERE, so the tables stay ids and counts. A pair carries `timeDoubt` when a fact has no time or the two
+  cannot be ordered; one not found by a RULE, one with a `timeDoubt` and every draft mismatch is worded as possible
+  (`possibleKind`). The nightly card also counts the facts past
+  the rules' group and the draft's bound (`ruleGroupCut`, `draftSubjectFactsCut`, from the last night that compared), and
+  is complete over neither. Both tables are
   workspace- and book-scoped (FORCE RLS, `workspace_isolation`,
   `superuser_bypass`, RESTRICTIVE `book_scope`); `app_user` holds no UPDATE.
   DISMISSABLE since I4.H (owner decision 2026-12-18): `bible.edit` dismisses one

@@ -99,6 +99,18 @@ export const ContinuityRunRepository = {
     async lastFinished(db: Db, workspaceId: string, bookId: string): Promise<ContinuityRunRow | null> {
         return db.continuityRun.findFirst({ where: { workspaceId, bookId, finishedAt: { not: null } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: RUN_SELECT });
     },
+    /**
+     * KC2: the newest finished run that READ the book's facts and compared them (its rule sweep ran: `rulePairsCompared`
+     * is written with it, `factsRead` before it). A night skipped or lost compared nothing, so what the last one left
+     * out still stands and the page must go on saying so.
+     */
+    async lastCompared(db: Db, workspaceId: string, bookId: string): Promise<Pick<ContinuityRunRow, 'id' | 'metrics'> | null> {
+        return db.continuityRun.findFirst({
+            where: { workspaceId, bookId, finishedAt: { not: null }, factsRead: { gt: 0 } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            select: { id: true, metrics: true },
+        });
+    },
     /** QUEUED → RUNNING, conditionally; the claim's identity is `startedAt`. */
     async claim(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
         const r = await db.continuityRun.updateMany({ where: { workspaceId, id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: at } });
@@ -313,6 +325,44 @@ export const ContinuityDiscovery = {
 // ─── The book's continuity settings (D35 addendum A) ───────────────
 
 const SETTINGS_SELECT = { deepReadsDraft: true, deepReadsDraftSince: true, updatedAt: true } as const satisfies Prisma.ContinuitySettingsSelect;
+/**
+ * The pilot report's reads (reasoning roadmap I5.1; `continuity-report.ts`): outside row-level security, counts and
+ * codes only — never a statement, a name or a title. Live books of live workspaces, never the sample book.
+ */
+export const ContinuityReportReads = {
+    async finishedRuns(db: Db, workspaceId: string | null, take: number) {
+        return db.continuityRun.findMany({
+            where: { finishedAt: { not: null }, ...(workspaceId ? { workspaceId } : {}), book: { deletedAt: null, sample: false, workspace: { deletedAt: null } } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, bookId: true, outcome: true, createdAt: true, factsRead: true, subjectsCovered: true, callsMade: true, costMicroUsd: true, metrics: true },
+        });
+    },
+    /**
+     * What the deep check raised (its contradictions, and the draft mismatches it found), by run and status. A draft
+     * mismatch is INVALIDATED only because its bible fact went, never by the author, so it is counted as BIBLE_GONE; one
+     * FIXED with nobody who decided it settled before anybody answered, so it is counted as DRAFT_CHANGED (a FIXED one the
+     * author answered keeps its status; an account deleted since takes its name off the row, and that answer with it).
+     */
+    async proposalsByRun(db: Db, runIds: readonly string[]): Promise<Array<{ runId: string; status: string; count: number }>> {
+        if (runIds.length === 0) return [];
+        const byItself: Prisma.StoryFactProposalWhereInput = { basis: 'DRAFT', status: 'FIXED', decidedById: null };
+        const grouped = (where: Prisma.StoryFactProposalWhereInput) =>
+            db.storyFactProposal.groupBy({ by: ['checkRunId', 'basis', 'status'], where: { checkRunId: { in: [...runIds] }, basis: { in: ['DEEP', 'DRAFT'] }, AND: where }, _count: { _all: true } });
+        const rows = await grouped({ NOT: byItself });
+        const settled = await grouped(byItself);
+        return [
+            ...rows.map((r) => ({ runId: r.checkRunId!, status: r.basis === 'DRAFT' && r.status === 'INVALIDATED' ? 'BIBLE_GONE' : r.status, count: r._count._all })),
+            ...settled.map((r) => ({ runId: r.checkRunId!, status: 'DRAFT_CHANGED', count: r._count._all })),
+        ];
+    },
+    async dismissalsByBook(db: Db, bookIds: readonly string[]): Promise<Map<string, number>> {
+        if (bookIds.length === 0) return new Map();
+        const rows = await db.continuityExplanationDismissal.groupBy({ by: ['bookId'], where: { bookId: { in: [...bookIds] } }, _count: { _all: true } });
+        return new Map(rows.map((r) => [r.bookId, r._count._all] as const));
+    },
+};
+
 export type ContinuitySettingsRow = Prisma.ContinuitySettingsGetPayload<{ select: typeof SETTINGS_SELECT }>;
 
 export const ContinuitySettingsRepository = {
@@ -370,7 +420,14 @@ export type ExplanationFactSource =
 export interface LiveExplanationFact {
     /** Null: read from a scene in Recently deleted, whose text is withheld until the scene is restored. */
     statement: string | null;
+    subjectName: string;
+    predicate: string;
     source: ExplanationFactSource;
+    /** KC2: what it says about when it holds; the entry it was read from, which may stand in a story order; and its scene's own time. */
+    storyTimeFrom: string | null;
+    storyTimeTo: string | null;
+    ownerElementId: string | null;
+    scene: { storyTime: string | null; beatElementIds: string[] } | null;
 }
 
 /** One fact row's source, from the relations its read selected (pure; exported for its unit test). */
@@ -489,14 +546,35 @@ export const ContinuityFactRepository = {
             select: {
                 id: true,
                 statement: true,
+                subjectName: true,
+                predicate: true,
+                storyTimeFrom: true,
+                storyTimeTo: true,
                 sourceKind: true,
                 element: { select: { id: true, name: true } },
                 relation: { select: { fromElementId: true, from: { select: { name: true } }, to: { select: { name: true } } } },
                 source: { select: { filename: true, library: { select: { scope: true } } } },
-                scene: { select: { id: true, title: true, deletedAt: true } },
+                scene: { select: { id: true, title: true, deletedAt: true, storyTime: true, beatLinks: { select: { beatElementId: true }, take: 13 } } },
             },
         });
-        return new Map(rows.map((r) => [r.id, { statement: r.sourceKind === 'SCENE_TEXT' && r.scene?.deletedAt ? null : r.statement, source: explanationSourceOf(r) }] as const));
+        return new Map(
+            rows.map((r) => {
+                const withheld = r.sourceKind === 'SCENE_TEXT' && !!r.scene?.deletedAt;
+                return [
+                    r.id,
+                    {
+                        statement: withheld ? null : r.statement,
+                        subjectName: r.subjectName,
+                        predicate: r.predicate,
+                        source: explanationSourceOf(r),
+                        storyTimeFrom: withheld ? null : r.storyTimeFrom,
+                        storyTimeTo: withheld ? null : r.storyTimeTo,
+                        ownerElementId: r.sourceKind === 'BIBLE_VERSION' ? (r.element?.id ?? null) : null,
+                        scene: r.scene && !withheld ? { storyTime: r.scene.storyTime, beatElementIds: r.scene.beatLinks.map((b) => b.beatElementId) } : null,
+                    },
+                ] as const;
+            }),
+        );
     },
     /** A proposal's explanation (the fact the author wrote resolving it). */
     async explanationsFor(db: Db, workspaceId: string, proposalIds: readonly string[]): Promise<Map<string, { id: string; statement: string }>> {
