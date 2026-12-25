@@ -496,6 +496,8 @@ shown, and how often something was cut (the read, an entry past one call, the ru
   for another reason, such as the night's share of the budget, is still a night the pass took, because the author waited for it.
 - **Witness pairs and cut entries** are counted only from nights that made a call. The pairs are those the answered calls held
   together. Runs stored before 25 December hold what the night had planned, which can be more.
+  The cut entries are what the night planned, calls it did not get to included. An entry planned again on a later night is
+  counted again, so the figure can be more than what the pass left out.
 - With `npm run continuity:selection` (the synthetic cases) it is the quality and budget report the release gate asks the
   owner to be able to make alone.
 
