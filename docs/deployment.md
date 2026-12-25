@@ -224,7 +224,7 @@ killed render rather than a named memory cap, on both hosts.
 | 2048m | 2048 | ready, 1.4 GB | not tried |
 
 The bold rows are what the two files now set. One run each, so a margin under 200 MB means little: at 2048m one bound passed
-and a smaller one did not. **The Mac Mini runs the arm64 build, which has not been measured.** `web` and `worker` wait for
+and a smaller one did not. The Mac's own row has less than that to spare, so it is a starting point and not a proven value. **The Mac Mini runs the arm64 build, which has not been measured.** `web` and `worker` wait for
 `tei` to be healthy, so if it is killed at warm-up neither starts: watch it start before the first deployment there. If it
 is killed, raise its limit and lower another, by pull request. When choosing a bound:
 

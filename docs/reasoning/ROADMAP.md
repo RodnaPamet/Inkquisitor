@@ -335,9 +335,9 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    | The one questionable pair | not proposed | not proposed |
 
    The difference is 0.00 (95% interval 0.00 to 0.00) over the 59 cases whose two calls hold different facts. The run used
-   703,298 tokens and cost $2.35, less than the estimate because the model had nothing to report. **Read it with its limits:**
+   703,298 tokens and cost $2.35, less than the estimate, which counts every call's whole output budget. **Read it with its limits:**
    up to 5% of such entries could still get a false flag, in either arm, and a model that never flags anything would pass
-   too. It says the selector adds no false flags on errands, not that the check is right about a real book.
+   too. It shows no sign that the selector adds false flags on errands, and does not say that the check is right about a real book.
 
    - **The cases.** The fresh holdout's 30 clean cases and 30 more from the same generator (`moreCleanCases`), digest
      `ac1df84e…`. A case is one entry of errands and nothing else. No two errands deny each other, so none of the 60 holds a
@@ -398,7 +398,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   120 cases, or as many embeddings, in 405 requests, if none were stored. Against the typed selector it is 16 more pairs
   for 4,885 more facts displaced, about 305 a pair.
 
-  **On the fresh holdout it has not been run.** The run is under way (25 December 2026). `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
+  **It has not been run on the fresh holdout.** `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
   committed ones can be made again. **They can:** on 25 December 2026, against the pinned amd64 image and model revision, all 38,994
   scores came out equal to the committed ones. (It embeds the same 5,474 statements the
   committed fixture names, 229,448 characters in 86 requests.) For the fresh set, `… --fresh --out <file>` makes them
@@ -409,7 +409,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   **Without usable vectors the arm is the typed selector, fact for fact** (tested over the 120 holdout cases): another
   model, size, prefix or revision, no row, a short row, or one older fact with no vector. A sentence and its negation
   given one score each as high as the other changes no pair and no contradiction. How close the real model puts them, measured
-  on 25 December 2026 over the six negated cases: 0.94 to 0.99, as close as a sentence that says the same in other words
+  on 25 December 2026 over the six negated cases (`tests/fixtures/selection-semantic/negation-2026-12-25.json`): 0.94 to 0.99, as close as a sentence that says the same in other words
   (0.91 to 0.99), against 0.64 to 0.72 on average for twelve other facts of the entry. So similarity finds what two sentences are
   about and cannot tell that they deny each other: it can choose what the check reads, never what contradicts.
 
@@ -697,7 +697,7 @@ the two readers and the fiction editor, with their instructions ("What the reade
 | A resolution shown with the facts it explains | The owner's decision |
 | Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. About $42 of the $50 is left, and the run is priced at about $9. Whether it may pay for it is theirs to say |
 | The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
-| The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
+| The semantic arm on the fresh holdout | Its similarities, made with the production model |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
 | The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |

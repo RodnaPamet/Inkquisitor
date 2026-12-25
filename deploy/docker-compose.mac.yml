@@ -106,7 +106,7 @@ services:
             - --max-client-batch-size
             - '64'
             - --auto-truncate
-            # What fits this cap on the AMD64 build of the same release: peak 2.2 GB under load (25 December 2026). At
+            # What survived one run at this cap on the AMD64 build of the same release: peak 2.2 GB under load (25 December 2026). At
             # 2048m the same bound was killed under load. THIS ARM64 BUILD HAS NOT BEEN MEASURED: watch it start before
             # the first deployment (docs/deployment.md, "Memory").
             # FLOOR: a source passage is up to about 2000 tokens by our estimate, so a bound under that plus the prefix

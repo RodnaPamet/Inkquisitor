@@ -184,7 +184,7 @@ What happened after round 5, in one place. The figures are each repository's own
   bound: a requirement's Traceability sheet and "Compare with another framework".
 - **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
   rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30), and
-  it has not been run on the fresh holdout, which needs the embedding model.
+  it has not been run on the fresh holdout, whose similarities are not made yet.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
