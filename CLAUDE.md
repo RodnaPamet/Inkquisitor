@@ -60,6 +60,8 @@ npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
 npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity check's set (4.2): its structural record beside it
+npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it); no model, writes nothing
+npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set or (--fresh) the fresh one; benchmark only (docs/reasoning/ROADMAP.md)
 npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap ranking's and the rounds summary's sets (4.3): their structural records
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
@@ -2102,9 +2104,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   draft facts, a draft fact and one not the bible's, or a pair that already has a
   proposal (`proposedAmong`, one read, for tonight's chosen subjects only). A new
   fact the call lacks is `NEW_FACTS_CUT`; `metrics.selection` counts the witness
-  pairs shown, never an id. The frozen benchmark has ONE new fact a target, so a
-  change to the selector is also measured at many (`many-new.ts`, `npm run
-  continuity:selection`).
+  pairs shown, never an id. THE READ (`listLiveForBook`, past 4,000 facts) keeps
+  the newest by ARRIVAL, a source fact's being its confirmation (`arrivedAt`),
+  never by `createdAt`: ordered so, one confirmed late was cut and then covered
+  unread. A CHANGE TO THE SELECTOR is measured with `npm run
+  continuity:selection` (its many-new-facts rows too) and judged on a holdout no
+  arm has seen: both frozen sets are used (the first three times,
+  `fresh-cases.ts` once), so make another, commit its digest first and run every
+  arm once. A frozen set is never edited (its digest is pinned); what its arms
+  scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
+  imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before
   its claim, never the claim itself (a fact stamped before it may commit after
   the read); the rest are the next pass's.

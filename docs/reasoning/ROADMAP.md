@@ -12,9 +12,11 @@ beside the new fact it matters to? The deep check is the model pass that judges 
 (`src/lib/continuity/rules.ts` header). When this was asked it saw a subject's NEWEST 100 facts (`night-plan.ts`), two
 calls a night.
 
-**Now** (24 December 2026): the fact read is newest-first, and an entry too large for one call is chosen by the typed
-selector, live since 18 December 2026 and corrected on 24 December. "Review and hardening", the last section, lists
-what the review found and what became of it.
+**Now** (24 December 2026): the fact read is newest-first by arrival, and an entry too large for one call is chosen by
+the typed selector, live since 18 December 2026 and corrected on 24 December. On a fresh holdout it shows 36 of 60
+seeded pairs against 0 for newest-first and 25 for plain word overlap, and loses 7 of the 30 pairs newest-first keeps
+("The fresh holdout", below). "Review and hardening" and "Completion", the last two sections, list what was found
+afterwards and what is still open.
 
 ## State at I0, measured (13 December 2026, `7727f44e9b`)
 
@@ -33,7 +35,12 @@ sweep, `planNight` night after night — over seeded fictional books, model-free
 | budget halving (`night-plan.ts:109-114`) | a subject that fits by count but not by budget keeps the front of its list — its **oldest** half — and drops the new facts | `HALVED_OLDEST` |
 
 Two clocks: the read orders by `statedAt`, the planner by `arrivedAt` (`decidedAt` for a source fact,
-`continuity-check.ts:222`). The replay uses both.
+`continuity-check.ts:222`). The replay used both for that revision's order only. The case set gave a fact one arrival
+and no writing time, so it could not show a source fact read long ago and confirmed late; `cases.ts` has carried both
+since 24 December, and the case that needs them (`s-late-source`) found a loss in production ("Fact-loss fix", below).
+
+Every pass of this case set also ends in one night, inside its budget, in the benchmark's own units. What a longer
+pass and the production price do is in "Nights, price and planning", below.
 
 **Baseline** (case set v1, digest `2012cc37…`; v2 adds a TRAIT family and leaves these figures unchanged): development 0/30 POSITIVE pairs and 15/15 IN_WINDOW pairs recovered, all 30
 losses `SUBJECT_CUT`; holdout 0/60 and 30/30, all 60 `SUBJECT_CUT`. POSITIVE cases are built so newest-first cannot
@@ -65,15 +72,26 @@ the planner can recover them.
 (`PREDICATE_RELATION`) ∧ a shared proposition word (content words minus the subject's background words) ∧ story
 positions not provably incomparable. Fill order: the new facts, then their witnesses (pairs kept together, so a budget
 halving keeps them), then the newest filler. "Exact" means the join over that relation: the indexed join equals an
-exhaustive enumeration on 200 seeded books. The relation itself is a reviewed table, not a discovery.
+exhaustive enumeration on 200 seeded books. The relation itself is a table somebody wrote, not a discovery
+("The predicate relation", below).
 
-Three frozen arms; the holdout run once (case set v2, digest `e5fca7b4…`):
+Three arms were frozen and run together once on 13 December 2026 (case set v2, digest `e5fca7b4…`). The two
+word-overlap arms, the cheap baseline this plan's I2.1 asked for, were left out and nobody said so; they were added on
+24 December, on a holdout already used:
 
 | Arm | Dev POSITIVE | Dev IN_WINDOW kept | Holdout POSITIVE | Holdout IN_WINDOW kept | Holdout facts displaced from the window |
 |---|---|---|---|---|---|
 | Newest-first (shipped) | 0/30 | 15/15 | 0/60 | 30/30 | 0 |
 | Same predicate | 5/30 | 14/15 | 10/60 | 30/30 | 2,506 |
-| Typed selector | 22/30 | 15/15 | **44/60** | 30/30 | 141 |
+| Word overlap | 30/30 | 15/15 | 55/60 | 30/30 | 4,674 |
+| Word overlap, the entry's name left out | 22/30 | 15/15 | 44/60 | 30/30 | 288 |
+| Typed selector | 22/30 | 15/15 | 44/60 | 30/30 | 141 |
+
+Case by case, with 95% bootstrap intervals over books (a development statistic: one generator wrote every case, and
+the interval says only how much a figure owes to which cases were drawn), the typed selector's holdout pairs are ahead
+of the same-predicate arm's by 34 to 0 (+0.57, 0.45 to 0.68; 0.38 to 0.78 when cases of one text are resampled
+together), even with the nameless overlap on every case, and behind plain overlap by 0 to 11 (−0.18, −0.28 to −0.08).
+So on this set the predicate relation earned nothing over a word test, except in what it left in the call.
 
 By kind on the holdout, the typed selector recovers SECRET, LOCATION, POSSESSION and TRAIT 10/10 each, ABILITY 2/10
 (irregular verbs: "cannot swim" / "swam") and PARAPHRASE 2/10 (both are the one paraphrase whose two statements share a
@@ -92,7 +110,7 @@ are shared, so for half of the kinds the holdout mostly repeats development sent
 | PARAPHRASE | 10 | 4 | 6 |
 
 The selector was not tuned on the development run, so this did not raise its figures. It does mean that TRAIT, ABILITY
-and PARAPHRASE are four texts each, not ten cases. The set is frozen; the next one must split those pools.
+and PARAPHRASE are four texts each, not ten cases. The set is frozen; the next one splits those pools (below).
 
 Case set v2 added the
 TRAIT family after the development run showed every positive crossed predicates — a bias against the same-predicate
@@ -103,10 +121,92 @@ call count and facts sent, keeps every in-window pair and displaces about one wi
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
 it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale.
 
+### The fresh holdout (24 December 2026)
+
+`fresh-cases.ts`, digest `c82ffbf7…`: 120 new books, 60 different pairs of statements (ten a kind) with no content word
+in common with the first set, entries of 130, 400, 700 and 1,500 older facts, 1, 6, 25 or 60 new facts each, passes of
+two and three nights, and every "sold, then used" pair placed in story order. Its digest and all five arms were
+committed before any arm was run on it; it was then run once. Nothing was tuned on it, and the breakdowns below were
+read from that run.
+
+| Arm | Pairs shown | In-window pairs kept | Facts displaced | Typed selector ahead by (95%, over books) |
+|---|---|---|---|---|
+| Newest-first | 0/60 | 30/30 | 0 | 36 to 0: +0.60 (0.47 to 0.72) |
+| Same predicate | 12/60 | 18/30 | 2,851 | 28 to 4: +0.40 (0.25 to 0.55) |
+| Word overlap | 25/60 | 13/30 | 6,276 | 21 to 10: +0.18 (0.00 to 0.35) |
+| Word overlap, the entry's name left out | 18/60 | 13/30 | 5,009 | 21 to 3: +0.30 (0.17 to 0.43) |
+| **Typed selector (live)** | **36/60** | 23/30 | 3,271 | |
+
+By kind the typed selector shows SECRET 7, LOCATION 10, POSSESSION 8, ABILITY 4, TRAIT 7 and PARAPHRASE 0 of ten. It joins
+two facts only over a shared word, and 42 of the 60 pairs share one (the entry's name apart), so 42 is what it had to work
+with. That is no ceiling for the arms that need no shared word: 7 of plain overlap's 25 pairs share none, and 4 of the
+same-predicate arm's 12. Plain overlap reaches them through the entry's name, which every fact of it shares, and by
+ranking short statements high; with the name left out it shows none of them.
+
+What it says, both ways:
+
+- **The larger the entry and the more that is new, the more the relation is worth.** At 1,500 older facts the typed
+  selector shows 10 of 12 pairs and plain overlap 3; with one new fact overlap still leads, 14 of 15 against 7.
+- **It loses in-window pairs, which the first set could not show.** Seven of 30, all in entries with 25 or 60 new facts:
+  the older half of the pair was recent, and its place went to another fact's witnesses. Newest-first keeps all thirty.
+  In all, the typed selector shows 59 of the 90 pairs and newest-first 30. **Open, the owner's decision:** whether to
+  keep part of a call for the newest older facts. It must not be tuned on this set.
+
+**Why this method was kept.** The plan's rule keeps the simplest arm that recovers at least 6 more of 60 pairs than
+newest-first and raises no more false flags, and the existing one on a tie. Counting pairs, the same-predicate arm and
+both overlap arms qualified on the first holdout, and this page did not say so. (False flags are the model's, and no
+simpler arm has been put to it.) The same-predicate arm lost an in-window pair
+in development and displaced 2,506 facts to show 10 pairs. Plain overlap showed the most pairs there and displaced 4,674.
+On the fresh set the typed selector shows more pairs than any of them, keeps more in-window pairs than any of them, and
+displaces about half of what overlap does; only its lead over plain overlap is not certain (the interval reaches zero).
+It is also the one already live. Replacing it with a simpler one would be the owner's decision.
+
+**The predicate relation.** Twelve pairs of predicates that can bear on each other (`RELATED_PAIRS`,
+`history-select.ts`), written by one engineer from the deep check's contradiction kinds before the first run. It has
+decided the live selection since 18 December. This page and the code called it "reviewed"; no reviewer was ever
+recorded, and none exists. **Open:** somebody who edits fiction reads the twelve pairs, and their name and the date are
+written here.
+
+### Scenarios the plan named (24 December 2026)
+
+`supplementary-cases.ts`, digest `fe1bee9a…`: cases written to try a known limit, not a holdout; the arms were run on them
+as they were written.
+
+| Scenario | Newest-first | Same predicate | Word overlap | Typed selector |
+|---|---|---|---|---|
+| A character renamed between the two facts | 0/6 | 1/6 | 5/6 | 5/6 |
+| A sentence and its negation, among restatements | 0/6 | 6/6 | 6/6 | 6/6 |
+| A pair that only looks contradictory: shown, and with the fact that explains it | 0 | 1, 0 with it | 9, 9 with it | 6, 4 with it |
+
+The two apparent contradictions the typed selector shows without their explanation are both explained by the author's
+own resolution. Such a fact has the predicate OTHER, which the relation joins to nothing else, so only chance brings it
+along. A pair that already has a proposal is never offered again, which covers a resolution written for that very pair.
+**Open:** whether a resolution should always travel with the facts it explains.
+
+### Nights, price and planning (24 December 2026)
+
+`npm run continuity:selection` prints each night's cursor, the facts left out and each call's worst case at the
+production price.
+
+- **Three nights.** Six entries of 120 facts, two calls a night: the cursor moves two entries a night and each entry is
+  called once, with the selector and without it. Taking the selector away in the middle of a pass, or putting it back,
+  resumes at the stored cursor and pays for no entry twice (tested against PostgreSQL).
+- **Over the budget.** An entry whose ten facts are over the budget is passed over, and the next one is checked.
+- **The real price.** A full call of a hundred of the benchmark's short facts has a worst case of about $0.67 to $0.70
+  of the $0.75 allowed. When the statements average 123 characters it no longer fits, and the call is halved. So
+  halvings are ordinary nights in a book of longer facts, not an edge. The development and fresh figures above are the same
+  at the production price as in the benchmark's own units.
+- **Planning**, one entry of 4,000 facts, counted: newest-first reads arrivals 7,998 times. The typed selector reads them
+  28,351 times with one new fact and 263,138 with sixty, reads each statement once, and judges 533 and 31,984 pairs of
+  facts. When all 4,000 are new it judges 1.1 million, of 8 million possible. The counts are held by a test.
+- **Timed, once, on a shared machine, never a gate:** thirty plans of the whole development set after five to warm up.
+  Newest-first took 1.0 ms at the median and 8.4 at the 95th percentile, the typed selector 41.6 and 49.3; the heap grew by
+  6 and 8 MiB. The plan's "no more than 10% extra planning time" is therefore not met, and is not used: planning is under a
+  millisecond an entry, before a call that takes many seconds.
+
 ### Fact-loss fix (owner decision 2026-12-13: keep the newest 4,000 by arrival) — measured
 
-The fact read is ordered newest-first by arrival (`createdAt`, a source fact's lower bound for `decidedAt`), each
-subject's facts reach the planner newest-first (draft facts among them by arrival), and the rule sweep's group cut is
+The fact read is ordered newest-first by arrival, each subject's facts reach the planner newest-first (draft facts among them by arrival), and the rule sweep's group cut is
 recorded (`ruleGroupCut`). The planner and the rules are unchanged: the order they are given is the fix.
 
 | Boundary case | Before (cause · new facts lost) | After (cause · new facts lost) |
@@ -121,6 +221,12 @@ with many new facts; see "Many new facts" below.) The boundary PAIRS are still l
 the owner chose over reading every due subject in full; a changed subject's old history past the bound is not checked
 against the new fact. Integration: the continuity load test's statement count is unchanged (36 at 1,000 and 2,000
 facts).
+
+**It did lose one kind of new fact, until 24 December 2026.** The read was ordered by `createdAt`, when a row was
+written, though a source fact is new when the author CONFIRMS it. In a book past 4,000 facts, a source fact read early and
+confirmed late was the first to be cut, and the pass then marked it covered. No night would have checked it. This page
+said no new fact was lost to a bound. The read is now ordered by arrival, the same moment the check calls a fact new by
+(tested against PostgreSQL).
 
 ### Owner decisions before I2
 
@@ -182,12 +288,26 @@ facts).
    unexpected pairs the first time it was asked and 30 the second; one more case sent the same facts in another order
    and got 40 against 0. Those eight account for 87 of the 95 pairs between the arms. It is one model's variation from
    run to run. (This paragraph said until 24 December that the typed window "carries fewer filler facts"; it does not.)
-   A call both arms share is now asked once and counted for both.
+   A call both arms share is now asked once and counted for both. Paired case by case, the detected pairs differ (16 to 0
+   of 40: +0.40, 95% interval 0.25 to 0.55, or 0.22 to 0.60 by text) and the unexpected ones do not (−2.1 a case, −5.0 to
+   +0.5). That interval holds the choice of cases alone, not the model's variation, so it is if anything too narrow.
 
    **What it left out.** The rubric also finds the contradictions the filler planted that the model did NOT propose.
    Counting each once per case, of 41 distinct REAL ones per arm the model proposed 16 (NEWEST_FIRST) and 15 (TYPED),
    and of the ARGUABLE ones 68 of 443 and 34 of 445. The prompt asks for few, certain pairs, and some silences may be
    failed calls; still, "no clear false alarm" describes what the check says, not how much it finds in a full call.
+
+   **What it cost is not known.** The run's tokens and price were in a throwaway workspace's ledger and were not kept. Since
+   24 December each answer records its own, a failed one's too, and the report prints them for each arm and for the run
+   (a shared call once), with the calls in which the model proposed nothing: 12 for NEWEST_FIRST and 7 for TYPED here.
+
+   **The next run is prepared, not made.** The Evals input `selection_detection` now asks the FRESH holdout's sample,
+   picked by the same fixed rule (30 POSITIVE, 10 IN_WINDOW, 5 CLEAN) with nine pairs that only look contradictory: 54 cases,
+   101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
+   so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
+   true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
+   well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. It needs a
+   paid run and the owner's word.
 
    The cases are synthetic, one run, one model; this is a report, not a gate.
    The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
@@ -207,21 +327,45 @@ facts).
   |---|---|---|---|---|---|
   | Development | TYPED | 22 / 30 | 15 / 15 | 2 / 5 | 84 |
   | Development | SEMANTIC | 30 / 30 | 15 / 15 | 5 / 5 | 2,665 |
-  | Holdout (one run) | TYPED | 44 / 60 | 30 / 30 | 2 / 10 | 141 |
-  | Holdout (one run) | SEMANTIC | 60 / 60 | 30 / 30 | 10 / 10 | 5,026 |
+  | Development | word overlap | 30 / 30 | 15 / 15 | 5 / 5 | 2,372 |
+  | Holdout (reused) | TYPED | 44 / 60 | 30 / 30 | 2 / 10 | 141 |
+  | Holdout (reused) | SEMANTIC | 60 / 60 | 30 / 30 | 10 / 10 | 5,026 |
+  | Holdout (reused) | word overlap | 55 / 60 | 30 / 30 | 5 / 10 | 4,674 |
   | Holdout | control (similarities shuffled, 20 seeds) | 51–56 / 60 | 25–29 / 30 | 4–9 / 10 | 5,044–5,177 |
 
-  In these cases leaving newest-first recovers most of the gain on its own; similarity adds the rest and is the only
-  order that keeps every in-window pair. That reading of the control does not carry to a larger entry. The holdout's
+  The holdout had already been used for the first arms and for the detection sample when this arm ran on it.
+
+  In these cases leaving newest-first recovers most of the gain on its own, and similarity adds the rest. (This page
+  called similarity the only order that keeps every in-window pair. Word overlap keeps them too; it had not been run.)
+  That reading of the control does not carry to a larger entry. The holdout's
   target entries hold 106 to 270 facts, so filling about 99 places at random includes any one older fact 37 to 94% of
   the time; at 386 facts it would be 26%, and at 1,472 facts 7% (the largest entries modelled at 2,000 and 10,000 facts
-  a book, above). A reopened I2 needs entries of 400, 700 and 1,500 facts in a new frozen set.
+  a book, above).
+
+  **I2.3's rule, applied on 24 December 2026: not promoted.** The plan drops semantic ranking unless it recovers at least 3
+  more pairs in 60 than the best simpler selector on development, at equal or lower cost. That selector is word overlap,
+  and the gain over it is 0 of 30. On the reused holdout the gain is 5 of 60 (+0.08, 95% interval 0.02 to 0.17), for 352
+  more facts displaced, and for reading every stored vector of the entry: 22,359 vectors and 22,239 comparisons over the
+  120 cases, or as many embeddings, in 405 requests, if none were stored. Against the typed selector it is 16 more pairs
+  for 4,885 more facts displaced, about 305 a pair.
+
+  **On the fresh holdout it has not been run.** That needs the embedding model, which the machine this was built on could
+  not reach. `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
+  committed ones can be made again; neither has been done with the real model. (It embeds the same 5,474 statements the
+  committed fixture names, 229,448 characters in 86 requests.) For the fresh set, `… --fresh --out <file>` makes them
+  (110,210 statements, 6.7 million characters, 1,723 requests) and `npm run continuity:selection -- --fresh --scores <file>`
+  prints the arm beside the others. Both were tried end to end with a stand-in service, whose figures mean nothing and are
+  not kept.
+
+  **Without usable vectors the arm is the typed selector, fact for fact** (tested over the 120 holdout cases): another
+  model, size, prefix or revision, no row, a short row, or one older fact with no vector. A sentence and its negation
+  given one score each as high as the other changes no pair and no contradiction; how close the real model puts them is
+  not measured.
 
   The cost is older context: the arm displaces far more of the facts newest-first would
   have sent, which this benchmark does not grade. The cases are synthetic, so a seeded witness may be closer to its new
-  fact than real prose would be. No model call was made. Making it the live order would need the gate's production
-  scenarios first (opposite negation, a changed embedding revision, missing vectors, a provider outage) and an owner
-  decision. See `docs/implementation-notes/2026-12-22-I2-semantic-arm.md`.
+  fact than real prose would be. No model call was made. Making it the live order would need the fresh holdout first, and an
+  owner decision against the rule above. See `docs/implementation-notes/2026-12-22-I2-semantic-arm.md`.
 - **I3 shadow mode — superseded: the selector is LIVE (owner decision 2026-12-18).** The shadow switch
   (`CONTINUITY_SELECTOR_SHADOW`, `shadow-plan.ts`, `metrics.shadow`) is removed. The nightly check passes
   `selectHistory` to `planNight` as `selectOversized`, so an oversized subject's call holds the pass's new facts, the
@@ -292,6 +436,7 @@ as reach: one call per new fact, two layers (new fact → `predicate|word` → o
 - **Cuts:** a cut never adds a pair and always says `truncated`.
 - **Witnesses: the gap.** reach keeps one witness per node. 111 pairs share more than one word; 124 of their 781
   words are not in reach's result, and `selectHistory` ranks on each word's rarity.
+- Computed again on 24 December 2026, after the selector's fixes: the same totals, now held by a test.
 
 Verdict, in `DECISION.md`: met for membership and support, not met for witnesses. Production keeps `joinWitnessPairs`.
 
@@ -338,12 +483,29 @@ have the same ids ([Review.csv](Review.csv)); the designs are the three notes of
 | K2.8 | The explanation showed words read from a scene the author had since deleted | Fixed: withheld until the scene is restored | K2 |
 | K3.1 | "151 unexpected pairs against 246" was published as an effect of selection, with a false cause | Corrected; a call both arms share is asked once, so the harness cannot repeat it | K3 |
 | K3.2 | A failed model call was recorded as "no contradictions": a miss, and a clean answer | Fixed for later runs. Open: whether run 50140881012 holds any cannot be known | K3 |
-| K3.3 | The report hid that no POSSESSION pair was detected, and blamed selection for the lower rate | Fixed: reported by kind and family. Open: whether that undated pair is a contradiction, for the next case set | K3 |
+| K3.3 | The report hid that no POSSESSION pair was detected, and blamed selection for the lower rate | Fixed: reported by kind and family. The fresh set puts such pairs in story order. Open: no model has been asked about them | K3 |
 | K3.4 | "No clear false alarm" was reported without saying how many planted contradictions the model had left out | Fixed: counted beside it (16 and 15 of 41) | K3 |
-| K3.5 | The holdout was called disjoint from development; for three of six kinds it is not | Corrected, the counts held by a test. Open: the pools are split in the next case set | K3 |
-| K3.6 | The I2 control's "most of the gain" depends on the size of the fixtures' entries, unsaid | Corrected, the sizes held by a test. Open: larger entries, if I2 is reopened | K3 |
+| K3.5 | The holdout was called disjoint from development; for three of six kinds it is not | Corrected, the counts held by a test. The fresh holdout shares no content word with it | K3 |
+| K3.6 | The I2 control's "most of the gain" depends on the size of the fixtures' entries, unsaid | Corrected, the sizes held by a test. The fresh holdout has entries of up to 1,500 facts; the semantic arm has not been run on it | K3 |
 | K3.7 | The detection figures belong to an earlier prompt, and nothing said so | Corrected; a test fails when a newer record lands. Open: not re-measured | K3 |
 | K3.8 | The deployment files say the embedding service refuses a batch bound under 8,192; it had started with 1,024, and been killed with 8,192, in I2's own run | Corrected. Open: no value has been measured on either host's image within its memory cap, so none was changed; do it before the first deployment there, and before anything is embedded. A bound must stay above a source passage (about 2,000 estimated tokens, the prefix and a margin), or the end of many passages is silently left out of vector search; `1024` is a last resort | K3 |
 | K3.9 | This page still described the pipeline before the fixes in the present tense | Corrected | K3 |
 | K3.10 | `DECISION.md` stopped at 18 December | Corrected: a dated status, and each repository's roadmap named as the current one | K3 |
 | K3.11 | `CLAUDE.md` said the explanation costs three statements at most | Corrected: a fixed number, whatever the facts | K3 |
+
+## Completion (24 December 2026)
+
+An audit then asked whether each step of the original plan had been carried out, not only whether what was built works.
+KC1 did what was missing. The design and the files are in
+`docs/implementation-notes/2026-12-24-KC1-selection-completion.md`; the results are in the sections above. One of the
+gaps was a defect in production: the read order ("Fact-loss fix").
+
+Still open, and why:
+
+| What | What it needs |
+|---|---|
+| Whether the model flags what the fresh sample shows | A paid Evals run (`selection_detection`, 101 deep calls) |
+| The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
+| The twelve pairs of the predicate relation, read by somebody who edits fiction | A person |
+| Seven of 30 recent pairs lost when many facts are new | The owner's decision, and another holdout |
+| A resolution shown with the facts it explains | The owner's decision |

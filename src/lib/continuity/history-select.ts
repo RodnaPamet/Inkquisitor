@@ -19,7 +19,7 @@
  *
  *   • it arrived before it — an earlier pass's fact, or an earlier one of this pass (two facts of one import can
  *     contradict each other, and a first pass has nothing but new facts);
- *   • its predicate is RELATED to the new fact's (`PREDICATE_RELATION`, a reviewed table, below);
+ *   • its predicate is RELATED to the new fact's (`PREDICATE_RELATION`, a named table, below);
  *   • the two statements share at least one PROPOSITION word: a content word (`contentTokens`, the engine's) that
  *     is not background for this subject — a word in more than `BACKGROUND_SHARE` of the subject's facts (its own
  *     name, chiefly) says nothing about which facts belong together (in a subject of a handful of facts every
@@ -70,7 +70,8 @@ export const WITNESSES_PER_FACT_MAX = 6;
  * Which predicates can bear on each other (symmetric; every predicate is related to itself). Written for I1 from the
  * deep check's contradiction kinds (VALUE, WHEREABOUTS, KNOWLEDGE, TIMELINE): an EVENT can contradict what a subject
  * knows, can do, owns, where it is or what happened before; a BACKSTORY can contradict a place, an age or knowledge.
- * Widening it is a reviewed change, measured by the selection benchmark.
+ * It is one engineer's reading of the predicates, never checked by anyone who edits fiction (docs/reasoning/ROADMAP.md,
+ * "The predicate relation"). Widening it is a change measured by the selection benchmark.
  */
 const RELATED_PAIRS: ReadonlyArray<readonly [FactPredicate, FactPredicate]> = [
     ['EVENT', 'KNOWLEDGE'],

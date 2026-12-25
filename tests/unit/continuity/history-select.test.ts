@@ -4,10 +4,12 @@
  * places before any witness does (2026-12-24), what the pass or the check does not allow is no witness, and the planner
  * without the hook is the newest-first plan production ran before the selector. Counted, never timed.
  */
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { enumerateWitnessPairs, joinWitnessPairs, predicatesRelated, selectHistory, type SelectableFact } from '@/lib/continuity/history-select';
 import { planNight, type PlannedFact } from '@/lib/continuity/night-plan';
 import { storyClock } from '@/lib/continuity/story-clock';
-import { ARM_NAMES, runArm } from '@/lib/continuity/evals/selection/arms';
+import { ARM_NAMES, runArm, runArms } from '@/lib/continuity/evals/selection/arms';
 import { splitCases } from '@/lib/continuity/evals/selection/cases';
 
 function mulberry32(seed: number): () => number {
@@ -150,6 +152,48 @@ const fact = (id: string, createdAt: number, topic: string, predicate = 'EVENT')
 /** Letters only: the engine's content words hold no digit. */
 const word = (n: number): string => `w${String(n).padStart(4, '0').replace(/\d/g, (d) => 'abcdefghij'[Number(d)])}`;
 const fillerFacts = (count: number, at = 0): SelectableFact[] => Array.from({ length: count }, (_, i) => fact(`z${String(i).padStart(4, '0')}`, at + i, word(5_000 + i), 'WANT'));
+
+describe('the roadmap’s own example (example.json, committed unchanged)', () => {
+    const example = JSON.parse(readFileSync(path.join(__dirname, '../../fixtures/reasoning/mira-example.json'), 'utf8')) as {
+        facts: Array<{ id: string; subject: string; beat: number; claim: string; createdOrder: number }>;
+    };
+    const ACTS = ['mended a sail', 'counted the barrels', 'slept past noon', 'fed the harbour cats', 'lit the stove', 'wrote to an aunt', 'swept the yard', 'peeled the apples'];
+    const beat = (n: number) => `The ${['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'][n - 1]} beat`;
+    const clock = storyClock(Array.from({ length: 12 }, (_, i) => ({ id: `beat${i + 1}`, kind: 'PLOT_BEAT' as const, name: beat(i + 1), orderRank: `a${String.fromCharCode(97 + i)}` })));
+    const seeded = (id: string, subject: string): SelectableFact => {
+        const f = example.facts.find((x) => x.id === id)!;
+        return { id: `${subject}-${id}`, predicate: id === 'old' ? 'KNOWLEDGE' : 'EVENT', statement: `${subject} ${f.claim}`, createdAt: f.createdOrder, storyTimeFrom: beat(f.beat), storyTimeTo: null };
+    };
+    // "Insert 128 unrelated live facts for Mira at creation positions 2 through 129."
+    const unrelated = Array.from({ length: 128 }, (_, i): SelectableFact => ({ id: `u${String(i).padStart(3, '0')}`, predicate: i % 2 ? 'TRAIT' : 'EVENT', statement: `Mira ${ACTS[i % ACTS.length]} on day ${i}`, createdAt: i + 2, storyTimeFrom: beat((i % 12) + 1), storyTimeTo: null }));
+    /** The night's call for Mira, the second character's facts in the same pass. */
+    const night = (mira: readonly SelectableFact[], other: readonly SelectableFact[]) => {
+        const subjects = [{ key: 'CHARACTER:mira', facts: mira }, { key: 'CHARACTER:odo', facts: other }].filter((s) => s.facts.length > 0);
+        const plan = planNight({ subjects, cursor: null, maxCalls: 2, maxFacts: 100, minFacts: 10, budget: 1, worst: () => 0, selectOversized: (facts, maxFacts) => selectHistory({ facts, maxFacts, changedSince: 129, clock }).facts });
+        return plan.calls.find((c) => c.subjectKeys.includes('CHARACTER:mira'))!;
+    };
+
+    it('shows what she learned at beat 9 beside her using it at beat 4, and the newest-first call does not', () => {
+        const mira = [seeded('old', 'Mira'), ...unrelated, seeded('new', 'Mira')];
+        expect(mira).toHaveLength(130);
+        const call = night(mira, []);
+        expect(call.facts).toHaveLength(100);
+        expect(call.facts.slice(0, 2).map((f) => f.id)).toEqual(['Mira-new', 'Mira-old']);
+        const newestFirst = [...mira].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100).map((f) => f.id);
+        expect(newestFirst).not.toContain('Mira-old');
+        // For review, and nothing else: the pair is two ids and the word that joins them, no verdict and no edit.
+        expect(selectHistory({ facts: mira, maxFacts: 100, changedSince: 129, clock }).pairs).toEqual([{ newId: 'Mira-new', oldId: 'Mira-old', words: ['code'] }]);
+    });
+
+    it('never fills a missing fact from another character, whatever that character learned', () => {
+        const odo = [seeded('old', 'Odo'), ...unrelated.map((f) => ({ ...f, id: `odo-${f.id}`, statement: f.statement.replace('Mira', 'Odo') })), { ...seeded('new', 'Odo'), statement: 'Odo mentioned the code' }];
+        const call = night([...unrelated, seeded('new', 'Mira')], odo);
+        expect(call.subjectKeys).toEqual(['CHARACTER:mira']);
+        expect(call.facts.map((f) => f.id)).toContain('Mira-new');
+        expect(call.facts.filter((f) => f.id.startsWith('Odo') || f.id.startsWith('odo'))).toEqual([]);
+        expect(call.facts.map((f) => f.statement).join(' ')).not.toContain('first learned the code');
+    });
+});
 
 describe('the pass’s new facts get their places first (2026-12-24)', () => {
     /** `fresh` new facts, each with `each` older facts of its own that share its topic, among `rest` that share nothing. */
@@ -339,23 +383,26 @@ describe('planNight with and without the hook', () => {
     });
 });
 
-describe('the frozen arms (development and the one holdout run)', () => {
+describe('the arms on the first set (its holdout used three times: these arms, the detection sample, the semantic arm)', () => {
     it('reproduce the recorded results', () => {
         const row = (split: 'dev' | 'holdout') =>
             Object.fromEntries(
-                ARM_NAMES.map((a) => {
-                    const r = runArm(a, splitCases(split));
-                    return [a, { positive: r.byFamily.POSITIVE.recovered, inWindow: r.byFamily.IN_WINDOW.recovered, displaced: r.displaced, factsSent: r.factsSent }];
+                runArms(ARM_NAMES, splitCases(split)).map((r) => {
+                    return [r.arm, { positive: r.byFamily.POSITIVE.recovered, inWindow: r.byFamily.IN_WINDOW.recovered, displaced: r.displaced, factsSent: r.factsSent }];
                 }),
             );
         expect(row('dev')).toEqual({
             NEWEST_FIRST: { positive: 0, inWindow: 15, displaced: 0, factsSent: 6_759 },
             SAME_PREDICATE: { positive: 5, inWindow: 14, displaced: 1_359, factsSent: 6_759 },
+            OVERLAP: { positive: 30, inWindow: 15, displaced: 2_372, factsSent: 6_759 },
+            OVERLAP_UNNAMED: { positive: 22, inWindow: 15, displaced: 148, factsSent: 6_759 },
             TYPED: { positive: 22, inWindow: 15, displaced: 84, factsSent: 6_759 },
         });
         expect(row('holdout')).toEqual({
             NEWEST_FIRST: { positive: 0, inWindow: 30, displaced: 0, factsSent: 13_753 },
             SAME_PREDICATE: { positive: 10, inWindow: 30, displaced: 2_506, factsSent: 13_753 },
+            OVERLAP: { positive: 55, inWindow: 30, displaced: 4_674, factsSent: 13_753 },
+            OVERLAP_UNNAMED: { positive: 44, inWindow: 30, displaced: 288, factsSent: 13_753 },
             TYPED: { positive: 44, inWindow: 30, displaced: 141, factsSent: 13_753 },
         });
     });

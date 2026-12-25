@@ -1,7 +1,7 @@
 /**
  * The library gate's port test (reasoning roadmap; docs/reasoning/DECISION.md): inflect-compliance's `reach`, copied
  * unchanged, states Inkquisitor's witness join. Measured against `joinWitnessPairs` (itself held to the exhaustive
- * enumeration) on the 200 seeded books and on every oversized subject of the 180-case selection benchmark:
+ * enumeration) on the 200 seeded books and on every oversized subject of the first set of the selection benchmark (186 cases):
  *
  *   - the (new, older) pair set is identical, and reach's `support` is the number of shared words;
  *   - a cut read is reported (`truncated`) and never adds a pair (no false-complete answer);
@@ -51,6 +51,7 @@ interface Comparison {
     pairs: number;
     wordsInJoin: number;
     wordsInWitness: number;
+    pairsOfSeveralWords: number;
     newFacts: number;
     reads: number;
 }
@@ -73,6 +74,7 @@ async function compare(facts: readonly SelectableFact[], since: number, clock?: 
         pairs: joined.length,
         wordsInJoin: joined.reduce((n, p) => n + p.words.length, 0),
         wordsInWitness: reached.pairs.length,
+        pairsOfSeveralWords: joined.filter((p) => p.words.length > 1).length,
         newFacts,
         reads: reached.reads,
     };
@@ -109,8 +111,8 @@ describe('the witness join stated as reach (the port test)', () => {
         expect((await compare(facts, 5, clock)).pairs).toBe(0);
     });
 
-    it('returns the join’s pairs and support on every oversized subject of the 180 benchmark cases', async () => {
-        const totals = { subjects: 0, pairs: 0, wordsInJoin: 0, wordsInWitness: 0, newFacts: 0, reads: 0 };
+    it('returns the join’s pairs and support on every oversized subject of the 186 benchmark cases, to the published totals', async () => {
+        const totals = { subjects: 0, facts: 0, pairs: 0, wordsInJoin: 0, wordsInWitness: 0, pairsOfSeveralWords: 0, newFacts: 0, reads: 0 };
         for (const c of allSelectionCases()) {
             const bySubject = new Map<string, SelectableFact[]>();
             for (const f of c.facts) {
@@ -122,6 +124,8 @@ describe('the witness join stated as reach (the port test)', () => {
                 if (facts.length <= CONTINUITY_FACTS_PER_CALL_MAX) continue;
                 const r = await compare(facts, c.coveredThrough);
                 totals.subjects++;
+                totals.facts += facts.length;
+                totals.pairsOfSeveralWords += r.pairsOfSeveralWords;
                 totals.pairs += r.pairs;
                 totals.wordsInJoin += r.wordsInJoin;
                 totals.wordsInWitness += r.wordsInWitness;
@@ -129,12 +133,10 @@ describe('the witness join stated as reach (the port test)', () => {
                 totals.reads += r.reads;
             }
         }
-        // The population is real: oversized subjects exist, and they hold pairs.
-        expect(totals.subjects).toBeGreaterThan(100);
-        expect(totals.pairs).toBeGreaterThan(totals.subjects);
-        // THE GAP, measured: reach keeps one word a pair, the join every shared word.
-        expect(totals.wordsInWitness).toBe(totals.pairs);
-        expect(totals.wordsInJoin).toBeGreaterThan(totals.wordsInWitness);
+        // The figures docs/reasoning/DECISION.md publishes: a change here is a change there. THE GAP: reach keeps one word a
+        // pair, the join every shared word.
+        expect(allSelectionCases()).toHaveLength(186);
+        expect(totals).toEqual({ subjects: 202, facts: 38_558, pairs: 657, wordsInJoin: 781, wordsInWitness: 657, pairsOfSeveralWords: 111, newFacts: 182, reads: 364 });
     });
 
     it('a cut read says so and never adds a pair (a lower bound, never a false-complete answer)', async () => {

@@ -146,7 +146,7 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
 import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
@@ -243,7 +243,7 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
  * report, never a gate: it never changes the run's exit status.
  */
 async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, file: string): Promise<string> {
-    const record = await detectionRecord(checker, modelId);
+    const record = await detectionRecord(checker, modelId, 'FRESH');
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkDetectionRecord(record);
@@ -251,16 +251,25 @@ async function runSelectionDetection(checker: FactExtractor | null, modelId: str
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
-    const labels = falseAlarmReport(labelPairs(unexpectedPairs(record.answers)));
-    const recall = plantedRecall(record.answers);
+    // It is the FIRST set's rubric, keyed on that set's filler. The fresh set's unexpected pairs stay unlabelled, in two
+    // counts: two errands can always both be true, an errand may contradict a planted fact (`unexpectedWithPlanted`).
+    const first = check.sample === 'FIRST';
+    const labels = first ? falseAlarmReport(labelPairs(unexpectedPairs(record.answers))) : [];
+    const recall = first ? plantedRecall(record.answers) : [];
+    const spent = (x: DetectionSpend | null) => (x ? `${x.tokensUsed} tokens, $${(x.costMicroUsd / 1_000_000).toFixed(4)} in ${x.calls} calls` : 'not recorded');
+    const sample = DETECTION_SAMPLES[check.sample]();
+    const paired = pairedDetection(record.answers, sample);
+    const ci = (c: typeof paired.detected) => (c.difference === null || c.interval === null ? 'not assessed' : `${c.difference.toFixed(2)} [${c.interval[0].toFixed(2)}, ${c.interval[1].toFixed(2)}] over ${c.cases} cases`);
     const groups = (g: Readonly<Record<string, ShownDetected>>) => Object.entries(g).map(([name, x]) => `${name} ${x.detected}/${x.shown}`).join(', ');
     const arms = check.arms.map((a) => {
-        const l = labels.find((x) => x.arm === a.arm)!.byLabel;
-        const p = recall.find((x) => x.arm === a.arm)!.byLabel;
+        const l = labels.find((x) => x.arm === a.arm)?.byLabel;
+        const p = recall.find((x) => x.arm === a.arm)?.byLabel;
+        const labelled = l && p ? ` (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}` : ` (${a.falseAlarms - a.unexpectedWithPlanted} of two errands, clear false alarms; ${a.unexpectedWithPlanted} with a planted fact, unlabelled: an errand may contradict one)`;
+        const e = a.explained;
         const failed = a.failed > 0 ? `, ${a.failed} FAILED (${Object.entries(a.failures).map(([code, n]) => `${code}×${n}`).join(', ')})` : '';
-        return `${a.arm}: ${a.calls} calls answered${failed}, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}: ${groups(a.byFamily)}; ${groups(a.byKind)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}, ${a.refusals} refused items`;
+        return `${a.arm}: ${a.calls} calls answered${failed}, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}: ${groups(a.byFamily)}; ${groups(a.byKind)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases${labelled}, explained pairs proposed ${e.proposed}/${e.shown} (${e.withExplanation} shown with the explanation), ${a.refusals} refused items, ${a.abstained} calls with no pair proposed, spend ${spent(a.spend)}`;
     });
-    return `${check.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}${arms.join('; ')}`;
+    return `${check.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample ${check.sample}; ${arms.join('; ')}; TYPED minus NEWEST_FIRST, 95% interval over books (a development statistic): pairs detected ${ci(paired.detected)}, unexpected pairs a case ${ci(paired.unexpected)}; the run: ${spent(detectionSpend(record.answers, sample))}`;
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
