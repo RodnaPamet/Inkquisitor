@@ -385,9 +385,9 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
   120 cases, or as many embeddings, in 405 requests, if none were stored. Against the typed selector it is 16 more pairs
   for 4,885 more facts displaced, about 305 a pair.
 
-  **On the fresh holdout it has not been run.** That needs the embedding model, which the machine this was built on could
-  not reach. `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
-  committed ones can be made again; neither has been done with the real model. (It embeds the same 5,474 statements the
+  **On the fresh holdout it has not been run.** The run is under way (25 December 2026). `npm run continuity:embeddings` makes the similarities against a TEI, and with `--check` says whether the
+  committed ones can be made again. **They can:** on 25 December 2026, against the pinned amd64 image and model revision, all 38,994
+  scores came out equal to the committed ones. (It embeds the same 5,474 statements the
   committed fixture names, 229,448 characters in 86 requests.) For the fresh set, `… --fresh --out <file>` makes them
   (110,210 statements, 6.7 million characters, 1,723 requests) and `npm run continuity:selection -- --fresh --scores <file>`
   prints the arm beside the others. Both were tried end to end with a stand-in service, whose figures mean nothing and are
@@ -395,8 +395,10 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
 
   **Without usable vectors the arm is the typed selector, fact for fact** (tested over the 120 holdout cases): another
   model, size, prefix or revision, no row, a short row, or one older fact with no vector. A sentence and its negation
-  given one score each as high as the other changes no pair and no contradiction; how close the real model puts them is
-  not measured.
+  given one score each as high as the other changes no pair and no contradiction. How close the real model puts them, measured
+  on 25 December 2026 over the six negated cases: 0.94 to 0.99, as close as a sentence that says the same in other words
+  (0.91 to 0.99), against 0.64 to 0.72 on average for twelve other facts of the entry. So similarity finds what two sentences are
+  about and cannot tell that they deny each other: it can choose what the check reads, never what contradicts.
 
   The cost is older context: the arm displaces far more of the facts newest-first would
   have sent, which this benchmark does not grade. The cases are synthetic, so a seeded witness may be closer to its new
