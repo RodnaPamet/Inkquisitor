@@ -71,6 +71,11 @@ Mismatches that settled by themselves in the last 30 days are listed as recently
 The nightly reading of the draft does not change the draft. Under **Settings** on this page, **The nightly deep check reads the draft
 too** lets the overnight check hold the scenes' claims against the bible as well; it is off unless you turn it on.
 
+One limit: if you delete a scene and restore it later, the overnight check does not treat what the scene says as new. If the
+check finished while the scene was deleted, it may not compare those claims with the bible, even when the card says every new fact
+was checked. What the nightly reading compares by its fixed rules is not affected. To have the overnight check look at the claims
+as new, change the scene's text and save it.
+
 ## The nightly check
 
 **Nightly check** says when the book was last checked and how much it covered. A large book is checked over several

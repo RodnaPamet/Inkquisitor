@@ -26,6 +26,7 @@ import { createBook } from '@/app-layer/usecases/books';
 import { getContinuityPage, saveContinuitySettings } from '@/app-layer/usecases/continuity';
 import { executeContinuityCheck, type ContinuityCheckDeps } from '@/app-layer/usecases/continuity-check';
 import { executeContinuityDispatch } from '@/app-layer/usecases/continuity-dispatch';
+import { decideDraftMismatch } from '@/app-layer/usecases/draft-mismatches';
 import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
@@ -207,6 +208,40 @@ describe('what is never paired', () => {
         const { subjects, pairs } = await explained(bookId);
         expect(subjects).toEqual([expect.objectContaining({ newFacts: 1, pairsShown: 0, pairsOmitted: 0, reasons: [] })]);
         expect(pairs).toEqual([]);
+    });
+
+    it.each(['left open', 'answered "Both are true"'])('a draft mismatch %s, once its scene is edited and read again: the same claim is another fact, and still no pair', async (answer) => {
+        const { ctx, bookId } = await book('Read again');
+        const t = selectionSentences('Ada');
+        const adaId = await oversized(ctx, bookId, 'Ada');
+        expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+        const sceneId = await scene(ctx, bookId, t.throws);
+        await readDraft(ctx, ['Ada']);
+        await saveContinuitySettings(ctx, bookId, { deepReadsDraft: true });
+        const numbered = (call: readonly string[], sentence: string) => Number(/^(\d+)\./.exec(call.find((l) => l.includes(sentence))!)![1]);
+        const finds: ContinuityCheckDeps['checker'] = () => ({ extract: async (r) => ({ ...ANSWERED, output: { contradictions: [{ first: numbered(lines(r.data), t.hides), second: numbered(lines(r.data), t.throws), kind: 'OTHER' }] } }) });
+        expect(await runNight(ctx, { ...PAGE, checker: finds })).toEqual(['OK']);
+        const draftFact = () => runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findFirstOrThrow({ where: { bookId, sourceKind: 'SCENE_TEXT', supersededAt: null }, select: { id: true } }));
+        const mismatches = () => runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findMany({ where: { bookId, basis: 'DRAFT' }, select: { id: true, newerFactId: true } }));
+        const [raised, ...none] = await mismatches();
+        expect([raised.newerFactId, none]).toEqual([(await draftFact()).id, []]);
+        if (answer !== 'left open') await decideDraftMismatch(ctx, bookId, raised.id, { decision: 'BOTH_TRUE', explanation: 'She finds another.' });
+
+        await saveSceneText(ctx, bookId, sceneId, { html: `<p>${t.throws}. The wind rose.</p>`, baseRevision: 1 });
+        await readDraft(ctx, ['Ada']);
+        expect((await draftFact()).id).not.toBe(raised.newerFactId);
+        const read = jest.spyOn(FactProposalRepository, 'proposedAmong');
+        const seen: string[][] = [];
+        expect(await runNight(ctx, { ...PAGE, checker: recording(seen) })).toEqual(['OK']);
+        // Still one read for the night, whatever it is asked about.
+        expect(read).toHaveBeenCalledTimes(1);
+        read.mockRestore();
+        // The claim is still sent; the bible fact it was already held against takes no place as its witness.
+        expect(has(seen[0], t.throws)).toBe(true);
+        const { subjects, pairs } = await explained(bookId);
+        expect(subjects).toEqual([expect.objectContaining({ subjectKey: `CHARACTER:${adaId}`, pairsShown: 0, pairsOmitted: 0 })]);
+        expect(pairs).toEqual([]);
+        expect(await mismatches()).toEqual([raised]);
     });
 });
 
@@ -446,6 +481,21 @@ describe('what the read returns', () => {
         expect([has(seen[0], t.throws), has(seen[0], t.hides)]).toEqual([true, true]);
         expect((await explained(bookId)).subjects).toEqual([expect.objectContaining({ newFacts: 1, factsSent: 10, factsOmitted: 10, pairsShown: 1, reasons: [] })]);
     });
+});
+
+it('a night stopped before its first call stores no pair as shown, and the next night, which sends the pair, stores it', async () => {
+    const { ctx, bookId } = await book('Capped');
+    const adaId = await oversized(ctx, bookId, 'Ada');
+    expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+    await throwsTheKey(ctx, bookId, adaId, 'Ada');
+    const shown = async () => {
+        const run = await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.findFirstOrThrow({ where: { bookId }, orderBy: { createdAt: 'desc' }, select: { callsMade: true, metrics: true } }));
+        return [run.callsMade, (run.metrics as Record<string, unknown>).selection];
+    };
+    expect(await runNight(ctx, { ...PAGE, nightlyCapMicroUsd: 0, checker: recording([]) })).toEqual(['NIGHTLY_CAP']);
+    expect(await shown()).toEqual([0, { witnessPairsShown: 0 }]);
+    expect(await runNight(ctx, { ...PAGE, checker: recording([]) })).toEqual(['OK']);
+    expect(await shown()).toEqual([1, { witnessPairsShown: 1 }]);
 });
 
 describe('a paid call keeps what it did', () => {

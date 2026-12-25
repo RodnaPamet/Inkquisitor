@@ -59,6 +59,7 @@ function mount(items: FactProposalView[], nightly: Partial<PageData['nightly']> 
             coveredThrough: '2026-12-24T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            factsCutRead: 0,
             draftFactsCut: false,
             ruleGroupCut: 0,
             draftSubjectFactsCut: 0,

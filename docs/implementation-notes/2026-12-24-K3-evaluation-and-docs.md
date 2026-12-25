@@ -27,7 +27,7 @@ was applied only to what the model had proposed.
 |---|---|---|
 | In-window pairs, which both arms show: detected | 9 of 10 | 9 of 10 |
 | POSSESSION pairs detected | not shown | 0 of 5 |
-| Unexpected pairs, where both arms sent the same facts (8 cases) | 117 | 30 |
+| Unexpected pairs, where both arms sent the same facts (11 cases) | 117 | 30 |
 | Unexpected pairs, everywhere else | 129 | 121 |
 | Distinct planted REAL contradictions proposed | 16 of 41 | 15 of 41 |
 | Distinct planted ARGUABLE ones proposed | 68 of 443 | 34 of 445 |

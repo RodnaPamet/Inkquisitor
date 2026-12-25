@@ -185,7 +185,7 @@ interface Metrics {
     ruleGroupCut?: number;
     /**
      * Reasoning roadmap I (owner decision 2026-12-18): an oversized subject's facts are chosen by the typed selector
-     * (`selectHistory`). A COUNT only, never an id: the witness pairs the night's calls show together.
+     * (`selectHistory`). A COUNT only, never an id: the witness pairs the night's ANSWERED calls showed together.
      */
     selection?: { witnessPairsShown: number };
     /** Subjects of a page the guard refused: passed over in this pass, never retried behind it. */
@@ -797,12 +797,16 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             // answer, so it takes no witness's place. One read, for the chosen subjects only; none chosen, none made.
             const chosenIds = next.calls.flatMap((c) => heldOf(c)?.factIds ?? []);
             if (chosenIds.length > 0) {
-                const proposed = await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds));
+                const drafts = chosenIds.flatMap((id) => {
+                    const side = draftOf.get(id);
+                    return side ? [{ id, sceneId: side.sceneId, claimKey: side.claimKey }] : [];
+                });
+                const proposed = await runInWorkspaceContext(ctx, (db) => FactProposalRepository.proposedAmong(db, ctx.workspaceId, chosenIds, drafts));
                 if (proposed.size > 0) next = planWithout(proposed, subjects, maxNow);
             }
             metrics.subjectFactsCut = answered.cut + next.cut;
             counts.subjectsRemaining = next.remaining + next.covered;
-            metrics.selection = { witnessPairsShown: answered.pairs + next.calls.reduce((n, c) => n + (heldOf(c)?.selection.pairs.length ?? 0), 0) };
+            metrics.selection = { witnessPairsShown: answered.pairs };
             return next;
         };
         /** The night's first subject can go in no call: the page fails (counted, and passed over after enough nights in a row). */
@@ -970,6 +974,7 @@ export async function executeContinuityCheck(payload: { workspaceId: string; run
             counts.subjectsRemaining -= call.subjectKeys.length;
             if (only) answered.cut += only.facts.length - call.facts.length;
             answered.pairs += chosen?.selection.pairs.length ?? 0;
+            metrics.selection = { witnessPairsShown: answered.pairs };
             cursor = callCursor;
         }
         if (plan.remaining > 0 || plan.overBudget) {

@@ -41,6 +41,7 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
             coveredThrough: '2026-11-26T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            factsCutRead: 0,
             draftFactsCut: false,
             ruleGroupCut: 0,
             draftSubjectFactsCut: 0,
@@ -91,11 +92,13 @@ describe('the Continuity page', () => {
     });
 
     it('a pass over a cut set of facts names the cut and never says every fact was checked (#62 item 1)', () => {
-        mountContinuity(continuity({ liveFacts: 4_100 }, { factsRead: 4_000, factsCut: true, complete: false }));
+        // The last run was lost and read nothing; the sentence is about the run that was cut.
+        mountContinuity(continuity({ liveFacts: 4_100 }, { factsRead: 0, factsCut: true, factsCutRead: 4_000, complete: false }));
         expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('the pass finished, but not every fact was checked');
         expect(screen.getByTestId('continuity-nightly')).not.toHaveTextContent(/every (new )?fact checked/);
-        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4000');
-        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4100');
+        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('only the newest 4000 were read');
+        // The header's count is of other facts (it leaves out a source's), so it is not set against this one.
+        expect(screen.getByTestId('continuity-nightly-cut')).not.toHaveTextContent('4100');
     });
 
     it('a cut read of the draft’s facts is said too, and never every fact checked (2026-12-24)', () => {

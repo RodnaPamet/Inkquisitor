@@ -79,7 +79,8 @@ operator's script, reached by no route.
 - **A night stopped part-way is not a skipped one.** Since a night may stop for a lost book after a paid call, the report
   goes by whether a call was made, not by the outcome alone.
 - **The report's books are ordinals.** Whoever reads it to judge the selector needs no way back to an author.
-- **The recovery drill ran the previous release's source, not its image.** The machine has no container runtime. The schema,
+- **The recovery drill ran the previous release's source, not its image.** (Corrected 25 December: that release has no published
+  image, its build failed.) The machine has no container runtime. The schema,
   the generated client and the code were that release's own.
 
 ## Risk assessment

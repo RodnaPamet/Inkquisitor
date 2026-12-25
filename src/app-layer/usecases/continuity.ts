@@ -216,6 +216,8 @@ export interface ContinuityPage {
          * rest were not checked, so no pass over this book is ever reported complete while it holds more.
          */
         factsCut: boolean;
+        /** How many facts that cut read returned: that run's own figure, never a later run's that read none. */
+        factsCutRead: number;
         /** The last finished run's read of the draft's facts was cut (only while the author has the deep check read the draft): never complete either. */
         draftFactsCut: boolean;
         /**
@@ -459,6 +461,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         // D35 addendum A: the same of the draft's facts, while the author has the deep check read them: with that turned
         // off, a run that once cut them says nothing about a check that no longer reads the draft.
         const draftFactsCut = settings?.deepReadsDraft === true && lastMetrics.draftReadCut === true;
+        const factsCutRead = factsCut ? (compared?.factsRead ?? 0) : 0;
         const ruleGroupCut = countOf(lastMetrics.ruleGroupCut);
         const draftSubjectFactsCut = settings?.deepReadsDraft === true ? countOf(lastMetrics.draftFactsCut) : 0;
         return {
@@ -508,6 +511,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 coveredThrough: check?.coveredThrough?.toISOString() ?? null,
                 passUnderWay: !!check?.passTarget,
                 factsCut,
+                factsCutRead,
                 draftFactsCut,
                 ruleGroupCut,
                 draftSubjectFactsCut,

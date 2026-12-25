@@ -228,7 +228,7 @@ describe('dropping a promise on purpose (the Continuity page)', () => {
         threadProposals: { items: [], pending: 0, truncated: false },
         decideLater: { items: [], truncated: false },
         stale: { items: [], truncated: false },
-        nightly: { lastRunAt: null, outcome: null, subjectsCovered: 0, subjectsRemaining: 0, factsRead: 0, coveredThrough: null, passUnderWay: false, factsCut: false, draftFactsCut: false, ruleGroupCut: 0, draftSubjectFactsCut: 0, parkedSubjects: 0, passedOverOutstanding: 0, passedOverCut: false, newFactsUnchecked: 0, complete: false },
+        nightly: { lastRunAt: null, outcome: null, subjectsCovered: 0, subjectsRemaining: 0, factsRead: 0, coveredThrough: null, passUnderWay: false, factsCut: false, factsCutRead: 0, draftFactsCut: false, ruleGroupCut: 0, draftSubjectFactsCut: 0, parkedSubjects: 0, passedOverOutstanding: 0, passedOverCut: false, newFactsUnchecked: 0, complete: false },
         backfill: { total: 0, read: 0, notRead: 0, waiting: 0 },
         draft: {
             reading: { scenesWithText: 0, scenesRead: 0, scenesWaiting: 0, scenesPassedOver: 0, lastRunAt: null, lastOutcome: null },

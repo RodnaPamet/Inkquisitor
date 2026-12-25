@@ -69,7 +69,7 @@ export interface PassReport {
     cuts: {
         /** The book held more live facts than one night reads. */
         read: boolean;
-        /** Facts of entries that did not fit one call, as planned over the pass's nights. */
+        /** Facts of entries that did not fit one call, as planned over the pass's nights that made a call. */
         entryFacts: number;
         /** Facts past the rules' group for one entry (the most any night counted). */
         ruleFacts: number;
@@ -111,11 +111,11 @@ const add = (into: Record<string, number>, from: Readonly<Record<string, number>
 const bandOf = (facts: number): SizeBand | null => (facts <= 0 ? null : SIZE_BANDS.find((b) => facts <= b.max)!.label);
 
 /**
- * Statuses that are no answer about the contradiction: still open, or a draft mismatch that settled by itself (the text or
- * the entry changed before anybody answered). "Fix the draft" IS an answer, that the contradiction is real: FIX_PENDING, and
- * FIXED once the scene no longer says it.
+ * Statuses that are no answer about the contradiction: still open, closed because another answer set one of its facts
+ * aside, or a draft mismatch that settled by itself (the text or the entry changed before anybody answered). "Fix the
+ * draft" IS an answer, that the contradiction is real: FIX_PENDING, and FIXED once the scene no longer says it.
  */
-const UNDECIDED = new Set(['PENDING', 'DRAFT_CHANGED', 'BIBLE_GONE']);
+const UNDECIDED = new Set(['PENDING', 'SETTLED_WITH_ANOTHER', 'DRAFT_CHANGED', 'BIBLE_GONE']);
 function usefulShare(proposals: Readonly<Record<string, number>>): number | null {
     const decided = Object.entries(proposals).filter(([s]) => !UNDECIDED.has(s));
     const total = decided.reduce((n, [, c]) => n + c, 0);
@@ -147,9 +147,13 @@ export function pilotReport(input: ReportInput): PilotReport {
             pass.entriesChecked += r.subjectsCovered;
             pass.calls += r.callsMade;
             pass.costMicroUsd += r.costMicroUsd;
-            pass.witnessPairs += num(m.selection?.witnessPairsShown);
+            // The cut (and, in runs stored before 25 December 2026, the pairs) is the night's PLAN: one stopped before its
+            // first call sent none of it, and the next night plans the same entry again.
+            if (r.callsMade > 0) {
+                pass.witnessPairs += num(m.selection?.witnessPairsShown);
+                pass.cuts.entryFacts += num(m.subjectFactsCut);
+            }
             pass.cuts.read ||= m.factsCut === true;
-            pass.cuts.entryFacts += num(m.subjectFactsCut);
             pass.cuts.ruleFacts = Math.max(pass.cuts.ruleFacts, num(m.ruleGroupCut));
             pass.cuts.draftFacts = Math.max(pass.cuts.draftFacts, num(m.draftFactsCut));
             add(pass.proposals, byRun.get(r.runId) ?? {});

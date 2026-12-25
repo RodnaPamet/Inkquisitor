@@ -104,11 +104,11 @@ export const ContinuityRunRepository = {
      * is written with it, `factsRead` before it). A night skipped or lost compared nothing, so what the last one left
      * out still stands and the page must go on saying so.
      */
-    async lastCompared(db: Db, workspaceId: string, bookId: string): Promise<Pick<ContinuityRunRow, 'id' | 'metrics'> | null> {
+    async lastCompared(db: Db, workspaceId: string, bookId: string): Promise<Pick<ContinuityRunRow, 'id' | 'factsRead' | 'metrics'> | null> {
         return db.continuityRun.findFirst({
             where: { workspaceId, bookId, finishedAt: { not: null }, factsRead: { gt: 0 } },
             orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-            select: { id: true, metrics: true },
+            select: { id: true, factsRead: true, metrics: true },
         });
     },
     /** QUEUED → RUNNING, conditionally; the claim's identity is `startedAt`. */
@@ -339,22 +339,30 @@ export const ContinuityReportReads = {
         });
     },
     /**
-     * What the deep check raised (its contradictions, and the draft mismatches it found), by run and status. A draft
-     * mismatch is INVALIDATED only because its bible fact went, never by the author, so it is counted as BIBLE_GONE; one
-     * FIXED with nobody who decided it settled before anybody answered, so it is counted as DRAFT_CHANGED (a FIXED one the
-     * author answered keeps its status; an account deleted since takes its name off the row, and that answer with it).
+     * What the deep check raised (its contradictions, and the draft mismatches it found), by run and status. ONE ANSWER
+     * COUNTS ONCE, for the proposal the author answered: its decision wrote an audit row naming it. Setting a fact aside
+     * also closes every other open proposal about that fact, with the same person and time on the row; nobody judged
+     * those, so they are counted as SETTLED_WITH_ANOTHER. A draft mismatch nobody answered settled by itself: BIBLE_GONE
+     * when its bible fact went, DRAFT_CHANGED when the scene stopped saying it.
      */
     async proposalsByRun(db: Db, runIds: readonly string[]): Promise<Array<{ runId: string; status: string; count: number }>> {
         if (runIds.length === 0) return [];
-        const byItself: Prisma.StoryFactProposalWhereInput = { basis: 'DRAFT', status: 'FIXED', decidedById: null };
-        const grouped = (where: Prisma.StoryFactProposalWhereInput) =>
-            db.storyFactProposal.groupBy({ by: ['checkRunId', 'basis', 'status'], where: { checkRunId: { in: [...runIds] }, basis: { in: ['DEEP', 'DRAFT'] }, AND: where }, _count: { _all: true } });
-        const rows = await grouped({ NOT: byItself });
-        const settled = await grouped(byItself);
-        return [
-            ...rows.map((r) => ({ runId: r.checkRunId!, status: r.basis === 'DRAFT' && r.status === 'INVALIDATED' ? 'BIBLE_GONE' : r.status, count: r._count._all })),
-            ...settled.map((r) => ({ runId: r.checkRunId!, status: 'DRAFT_CHANGED', count: r._count._all })),
-        ];
+        const runs = [...runIds];
+        const rows = await db.$queryRaw<Array<{ runId: string; basis: string; status: string; answered: boolean; count: number }>>(Prisma.sql`
+            SELECT p."checkRunId" AS "runId", p."basis", p."status",
+                   p."id" IN (SELECT a."entityId" FROM "AuditLog" a
+                              WHERE a."workspaceId" IN (SELECT r."workspaceId" FROM "ContinuityRun" r WHERE r."id" = ANY(${runs}::text[]))
+                                AND a."action" IN ('STORY_FACT_PROPOSAL_DECIDED', 'DRAFT_MISMATCH_DECIDED') AND a."entityId" IS NOT NULL) AS "answered",
+                   count(*)::int AS "count"
+            FROM "StoryFactProposal" p
+            WHERE p."checkRunId" = ANY(${runs}::text[]) AND p."basis" IN ('DEEP', 'DRAFT')
+            GROUP BY 1, 2, 3, 4`);
+        const counted = (r: (typeof rows)[number]): string => {
+            if (r.basis === 'DEEP') return r.status !== 'PENDING' && !r.answered ? 'SETTLED_WITH_ANOTHER' : r.status;
+            if (r.status === 'INVALIDATED') return 'BIBLE_GONE';
+            return r.status === 'FIXED' && !r.answered ? 'DRAFT_CHANGED' : r.status;
+        };
+        return rows.map((r) => ({ runId: r.runId, status: counted(r), count: r.count }));
     },
     async dismissalsByBook(db: Db, bookIds: readonly string[]): Promise<Map<string, number>> {
         if (bookIds.length === 0) return new Map();

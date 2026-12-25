@@ -13,7 +13,7 @@ import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { pilotReportLines } from '@/lib/continuity/pilot-report';
 import type { FactExtractor } from '@/lib/sources/extractor';
 import { runNight } from '../helpers/continuity';
-import { extractPending } from '../helpers/facts';
+import { cloneFact, extractPending } from '../helpers/facts';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(120_000);
@@ -64,5 +64,29 @@ describe('the pilot report over real rows', () => {
 
         await deleteBook(ctx, bookId);
         expect((await readPilotReport({ workspaceId: ctx.workspaceId })).totals.books).toBe(0);
+    });
+
+    it('one answer counts once: setting a fact aside closes its other open pairs, which nobody judged', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const { id: bookId } = await createBook(ctx, { title: 'One answer' });
+        await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Ada', summary: `${SAID.map((x) => x.sentence).join('. ')}.` });
+        await extractPending(ctx, bookId, extractor);
+        await cloneFact((await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findFirstOrThrow({ where: { bookId }, select: { id: true } }))).id, 2);
+        // The first fact shown is in three pairs; the second and the third make a fourth.
+        const contradictions = [[1, 2], [1, 3], [1, 4], [2, 3]].map(([first, second]) => ({ first, second, kind: 'OTHER' }));
+        await runNight(ctx, { ...PAGE, checker: () => ({ extract: async () => ({ ok: true, output: { contradictions } as never, tokensUsed: 1, costMicroUsd: 700, callIds: [] }) }) });
+        const open = await runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findMany({ where: { bookId, basis: 'DEEP' }, select: { id: true, factId: true, newerFactId: true } }));
+        expect(open).toHaveLength(4);
+        const inPairs = (id: string) => open.filter((p) => p.factId === id || p.newerFactId === id);
+        const shared = open.flatMap((p) => [p.factId, p.newerFactId!]).find((id) => inPairs(id).length === 3)!;
+
+        // Two answers: the fourth pair is no contradiction, and one of the three sets the shared fact aside.
+        await decideFactProposal(ctx, bookId, open.find((p) => !inPairs(shared).includes(p))!.id, { decision: 'REJECT' });
+        const [answered] = inPairs(shared);
+        await decideFactProposal(ctx, bookId, answered.id, { decision: answered.factId === shared ? 'INVALIDATE' : 'INVALIDATE_NEWER' });
+        const status = answered.factId === shared ? 'INVALIDATED' : 'INVALIDATED_NEWER';
+        const { totals } = await readPilotReport({ workspaceId: ctx.workspaceId });
+        expect(totals.proposals).toEqual({ REJECTED: 1, [status]: 1, SETTLED_WITH_ANOTHER: 2 });
+        expect(totals.usefulShare).toBe(0.5);
     });
 });

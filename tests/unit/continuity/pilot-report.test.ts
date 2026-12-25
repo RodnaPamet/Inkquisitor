@@ -27,9 +27,17 @@ describe('the pilot report', () => {
         expect(r.bands).toEqual([expect.objectContaining({ band: '401-1500', passes: 2, finished: 1, medianNights: 3, medianCostMicroUsd: 300, cutShare: { read: 0.5, entry: 0.5, rules: 0.5, draft: 0.5 } })]);
     });
 
+    it('counts the pairs and the cut entries of nights that made a call: a night stopped before its first sent none of its plan', () => {
+        const planned = { subjectFactsCut: 200, selection: { witnessPairsShown: 40 } };
+        const capped = () => run('a', 'NIGHTLY_CAP', 300, { callsMade: 0, costMicroUsd: 0, metrics: planned });
+        const [pass] = report([capped(), capped(), run('a', 'OK', 300, { metrics: planned })]).books[0].passes;
+        // The two capped nights are still nights the pass took: the author waited for them.
+        expect(pass).toMatchObject({ nights: 3, calls: 1, witnessPairs: 40, cuts: { entryFacts: 200 }, stops: { NIGHTLY_CAP: 2 } });
+    });
+
     it('usefulness is over DECIDED proposals only: open ones and settled ones are neither useful nor useless', () => {
         const a = run('a', 'OK', 50);
-        const r = report([a], [{ runId: a.runId, status: 'PENDING', count: 5 }, { runId: a.runId, status: 'KEPT', count: 1 }, { runId: a.runId, status: 'INVALIDATED', count: 2 }, { runId: a.runId, status: 'REJECTED', count: 1 }, { runId: a.runId, status: 'BIBLE_GONE', count: 4 }], new Map([['a', 2]]));
+        const r = report([a], [{ runId: a.runId, status: 'PENDING', count: 5 }, { runId: a.runId, status: 'KEPT', count: 1 }, { runId: a.runId, status: 'INVALIDATED', count: 2 }, { runId: a.runId, status: 'REJECTED', count: 1 }, { runId: a.runId, status: 'BIBLE_GONE', count: 4 }, { runId: a.runId, status: 'SETTLED_WITH_ANOTHER', count: 7 }], new Map([['a', 2]]));
         expect(r.totals.usefulShare).toBe(0.75);
         expect(r.totals.dismissals).toBe(2);
     });
