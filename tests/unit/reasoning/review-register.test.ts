@@ -62,7 +62,7 @@ describe('the review register', () => {
         expect(failing((r) => /^(PASS|FIXED|CORRECTED)\b/.test(r.Decision) && (r.Reviewer.trim() === '' || /^none recorded/i.test(r.Reviewer)))).toEqual([]);
     });
 
-    it('says what a blocked row waits for', () => {
-        expect(failing((r) => /^BLOCKED\b/.test(r.Decision) && !/^BLOCKED \([^)]+\)/.test(r.Decision))).toEqual([]);
+    it('says what a blocked or an open row waits for', () => {
+        expect(failing((r) => /^(BLOCKED|OPEN)\b/.test(r.Decision) && !/^(BLOCKED|OPEN) \([^)]+\)/.test(r.Decision))).toEqual([]);
     });
 });

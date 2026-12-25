@@ -23,8 +23,9 @@ calls a night.
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags; what authors make of a
   pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, four pass (I0, I4, the fact-loss fix and the `reach` port),
-  the owner replaced one (I3), and five are blocked: I1 in part, I2, I5, the model run and the decision to stay live. The
-  last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
+  the owner replaced one (I3), one is open (I1: he has approved the paid run it lacks, and it is not made yet), and four are
+  blocked: I2, I5, the model run and the decision to stay live. The last two sections say what was replaced, and what each
+  open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
 
@@ -130,7 +131,8 @@ arm — and before any candidate saw the holdout. The selector was written befor
 call count and facts sent, keeps every in-window pair and displaces about one window fact a case. What it does NOT
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
 it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale. The plan's other
-target, no more false flags on 60 clean cases, was never measured, so it is BLOCKED on a paid run, not passed.
+target, no more false flags on 60 clean cases, was never measured, so it is not passed. The owner
+approved the paid run on 24 December 2026; it is not made yet ("Where it stands").
 
 ### The fresh holdout (24 December 2026)
 
@@ -317,8 +319,8 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
    so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
    true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
-   well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. It needs a
-   paid run and the owner's word.
+   well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. The paid
+   run the owner approved on 24 December is another one, over 60 clean cases ("Where it stands").
 
    The cases are synthetic, one run, one model; this is a report, not a gate.
    The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
@@ -526,7 +528,8 @@ Verdict, in `DECISION.md`: met for membership and support, not met for witnesses
 No manuscript edits, no automatic canon changes, no model call on author data, no change to the deterministic rule
 sweep. The experiment never changes `CONTINUITY_PROMPT`. Another change did, on 18 December 2026 (5.3.0 to 5.3.1: a fact
 that carries instructions is never paired), with a new D11 record of its own; the detection run above predates it.
-Fixtures are invented; nothing is timed.
+Fixtures are invented, and no gate rests on a time: planning time was measured once and is only reported ("Nights, price and
+planning").
 
 ## Review and hardening (24 December 2026)
 
@@ -596,13 +599,13 @@ Both were read by a second agent too, before they were merged (#198 and #199): 4
 
 ## What was replaced, and who agreed
 
-The plan asked for some things that were done another way. The owner decided five of the changes. For the other four no
-decision of his is recorded, and this page did not say so until now.
+The plan asked for some things that were done another way. The owner decided five of the changes. The other four were
+made without asking him, and this page did not say so until 24 December.
 
 | The plan asked for | What was done instead | Who agreed |
 |---|---|---|
 | Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`) | **Nobody: the owner was not asked** |
-| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** |
+| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 he asked for the 60 cases to be run |
 | Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | **Nobody: the owner was not asked.** It was the reviewer's change |
 | Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision recorded.** The sample was fixed before the run |
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026 |
@@ -612,6 +615,10 @@ decision of his is recorded, and this page did not say so until now.
 | Turn the selector off for one workspace | A release that takes one argument away ("Rolling the selector back") | The owner, 18 December 2026 (no switch) |
 
 ## Where it stands (25 December 2026)
+
+**What may be spent.** On 24 December 2026 the owner approved paid model runs of up to $50 in total, for this repository and
+Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor he
+named one: false alarms on 60 clean cases. Agrent's go first, and Inkquisitor's is not made yet.
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
@@ -623,18 +630,18 @@ recovery drill. The pilot report. Every defect in the table of "Review and harde
 |---|---|
 | A blank sheet of the pairs to label: the 397 unexpected ones and the 40 seeded ones of Evals run 50140881012, without the rubric's answers | Two readers could then start the day they are found |
 | Another holdout, frozen and unseen | Any change to the selector needs one: both sets are used |
-| The sample for a paid run over 60 clean cases: each holdout already holds 30 | The spending is the owner's to approve; the run can be ready before he is asked |
+| The paid run over 60 clean cases. Prepare its sample first (each holdout holds 30), then run it once in the Evals workflow: at most 120 calls, about $17 at the first run's estimate, within what is left of the $50 | The owner approved it on 24 December 2026. It measures the plan's "no more false flags" |
 
 **Blocked**, and by whom:
 
 | What | Waits for |
 |---|---|
 | Whether the selector stays live, knowing what its evidence did not show ([DECISION.md](DECISION.md), last section) | The owner's answer |
-| The four replacements above with no decision of the owner's | The owner: accept each, or ask for what the plan wanted |
+| Three of the replacements above: the coded rubric, the counted work, and the arms and cases never put to a model | The owner: accept each, or ask for what the plan wanted. For the fourth, the clean cases, he has asked |
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout |
 | A resolution shown with the facts it explains | The owner's decision |
-| Whether the model flags what the fresh sample shows, on today's prompt | The owner's approval to spend: a paid Evals run (`selection_detection`, 101 deep calls) |
-| No more false flags on 60 clean cases; the 75 holdout cases and two arms no model has seen | The owner's approval to spend: a wider run, prepared first (above) |
+| Whether the model flags what the fresh sample shows, on today's prompt: a paid Evals run (`selection_detection`, 101 deep calls) | The owner did not name this run. Whether what is left of the $50 may pay for it, or more is approved, is his to say |
+| The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
 | The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
 | The embedding service's batch bound (K3.8) | The image of the host it will run on. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels |
