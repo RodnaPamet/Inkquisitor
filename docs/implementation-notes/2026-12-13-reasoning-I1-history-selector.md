@@ -1,5 +1,9 @@
 # 2026-12-13 — reasoning I1: an exact typed history selector, measured
 
+> **Added 24 December 2026. Not run, and not said at the time:** `npm run packs:evaluate -- --no-packs --continuity`. The
+> selector changes neither the deep check's prompt, its set nor its schema, so the record committed then still held
+> (`tests/guards/evaluation-records-current.test.ts`). The selector has been the live plan since 18 December 2026.
+
 ## Design
 
 `src/lib/continuity/history-select.ts` picks the facts of an oversized subject for its deep call:
