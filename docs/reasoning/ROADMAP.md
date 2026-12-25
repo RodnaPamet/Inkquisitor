@@ -23,7 +23,7 @@ calls a night.
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags; what authors make of a
   pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, four pass (I0, I4, the fact-loss fix and the `reach` port),
-  the owner replaced one (I3), one is open (I1: the owner has approved the paid run it lacks, and it is not made yet), and four are
+  the owner replaced one (I3), one is open (I1: the owner has approved the paid run it lacks; it is ready, and not made yet), and four are
   blocked: I2, I5, the model run and the decision to stay live. The last two sections say what was replaced, and what each
   open thing waits for. The register is [Review.csv](Review.csv).
 
@@ -132,7 +132,7 @@ call count and facts sent, keeps every in-window pair and displaces about one wi
 show: how often a real subject is past the window (the prevalence table is modelled), whether the model flags a pair
 it is shown (a paid Evals gate), and anything about facts the 4,000-fact read never returns, which dominate at scale. The plan's other
 target, no more false flags on 60 clean cases, was never measured, so it is not passed. The owner
-approved the paid run on 24 December 2026; it is not made yet ("Where it stands").
+approved the paid run on 24 December 2026; it is ready and not made yet ("The run over 60 clean cases").
 
 ### The fresh holdout (24 December 2026)
 
@@ -178,7 +178,7 @@ It is also the one already live. Replacing it with a simpler one would be the ow
 `history-select.ts`), written by one engineer from the deep check's contradiction kinds before the first run. It has
 decided the live selection since 18 December. This page and the code called it "reviewed"; no reviewer was ever
 recorded, and none exists. **Open:** somebody who edits fiction reads the twelve pairs, and their name and the date are
-written here.
+written here. The sheet to send them is ready: `labelling/kinds-of-note.csv`, with `labelling/instructions-kinds.md`.
 
 ### Scenarios the plan named (24 December 2026)
 
@@ -314,13 +314,35 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    24 December each answer records its own, a failed one's too, and the report prints them for each arm and for the run
    (a shared call once), with the calls in which the model proposed nothing: 12 for NEWEST_FIRST and 7 for TYPED here.
 
-   **The next run is prepared, not made.** The Evals input `selection_detection` now asks the FRESH holdout's sample,
+   **The run over the fresh sample is prepared, not made.** The Evals input `selection_detection: FRESH` asks the FRESH holdout's sample,
    picked by the same fixed rule (30 POSITIVE, 10 IN_WINDOW, 5 CLEAN) with nine pairs that only look contradictory: 54 cases,
    101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
    so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
    true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
    well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. The paid
-   run the owner approved on 24 December is another one, over 60 clean cases ("Where it stands").
+   run the owner approved on 24 December is another one, below.
+
+   **The run over 60 clean cases: ready, not made.** What it asks, how it is judged and what it may cost were
+   written down on 25 December 2026, before any model saw it.
+
+   - **The cases.** The fresh holdout's 30 clean cases and 30 more from the same generator (`moreCleanCases`), digest
+     `ac1df84e…`. A case is one entry of errands and nothing else. No two errands deny each other, so none of the 60 holds a
+     real contradiction; one holds a pair a reader could question, in both arms' calls, and that pair is counted apart. The first
+     holdout's 30 clean cases were not used. The coded rubric finds a real contradiction in 24 of them and an arguable one in all
+     30, planted by accident by the filler, so a flag there would not be a false one; and its two arms differ by three facts at most.
+   - **What is compared.** In 59 of the 60 the two arms send different facts (30 of them at the median). The sixtieth sends the same
+     facts in another order and is left out of the comparison. No two calls are identical, so there are 120.
+   - **The rule** (`clean-false-alarms.ts`). For each case, the clear false alarms in the typed selector's call less those in
+     newest-first's, with a 95% interval over the cases. FAIL: the whole interval is above zero. PASS: it does not go above zero.
+     INCONCLUSIVE: anything else, or fewer than 50 cases answered by both. Flags in the typed call alone make it a FAIL from the
+     fourth case; one to three leave it open.
+   - **What a PASS will not say.** With no flag in 59 cases, up to 5% of such entries could still get one. A model that never
+     flags anything passes too: nothing here is there to be found. And errands are easier to tell apart than a real character's facts.
+   - **The price**, from the product's own table: about $11; at most $20 if no call has to be repaired. If every one did it would be $83,
+     which the run cannot spend: its budget, $25 at most, is a hard stop, and a run stopped by it says INCOMPLETE and keeps
+     what it has. A budget under $20.68 is refused before anything is sent.
+   - **To start it:** Actions, Evals, "Run workflow" on `main`; `selection_detection: CLEAN60`, `budget_usd: 25`, the rest as it is.
+     The sample runs alone. The verdict is in the job's log, and the record in its artifact.
 
    The cases are synthetic, one run, one model; this is a report, not a gate.
    The selector stayed in shadow until the owner decided, on 18 December 2026, to make it the live plan (below).
@@ -604,8 +626,8 @@ made without asking the owner, and this page did not say so until 24 December.
 
 | The plan asked for | What was done instead | Who agreed |
 |---|---|---|
-| Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`) | **Nobody: the owner was not asked** |
-| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run |
+| Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`). The sheets for two readers are ready since 25 December | **Nobody: the owner was not asked** |
+| No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run; the run is ready |
 | Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | **Nobody: the owner was not asked.** It was the reviewer's change |
 | Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision recorded.** The sample was fixed before the run |
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026 |
@@ -618,19 +640,24 @@ made without asking the owner, and this page did not say so until 24 December.
 
 **What may be spent.** On 24 December 2026 the owner approved paid model runs of up to $50 in total, for this repository and
 Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor they
-named one: false alarms on 60 clean cases. Agrent's go first, and Inkquisitor's is not made yet.
+named one: false alarms on 60 clean cases. Agrent's go first, and Inkquisitor's is ready and not made yet.
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
-recovery drill. The pilot report. Every defect in the table of "Review and hardening", but for what is listed next.
+recovery drill. The pilot report. The run over 60 clean cases, prepared: its cases, its rule and its price. The blank sheets for
+the two readers and the fiction editor, with their instructions ("What the readers get"). Every defect in the table of "Review and hardening", but for what is listed next.
 
 **Can be done now**, by an engineer, asking nobody:
 
 | What | Why |
 |---|---|
-| A blank sheet of the pairs to label: the 397 unexpected ones and the 40 seeded ones of Evals run 50140881012, without the rubric's answers | Two readers could then start the day they are found |
 | Another holdout, frozen and unseen | Any change to the selector needs one: both sets are used |
-| The paid run over 60 clean cases. Prepare its sample first (each holdout holds 30), then run it once in the Evals workflow: at most 120 calls, about $17 at the first run's estimate, within what is left of the $50 | The owner approved it on 24 December 2026. It measures the plan's "no more false flags" |
+
+**Waiting for the run**, approved and ready:
+
+| What | To start it |
+|---|---|
+| The plan's "no more false flags", over 60 clean cases: 120 deep calls, about $11 and never more than $25 | Agrent's runs go first. Then `selection_detection: CLEAN60` in the Evals workflow, once, and its result written here whatever it shows ("The run over 60 clean cases") |
 
 **Blocked**, and by whom:
 
@@ -644,7 +671,18 @@ recovery drill. The pilot report. Every defect in the table of "Review and harde
 | The 75 holdout cases and two arms no model has seen | The same, and a wider run prepared first |
 | The semantic arm on the fresh holdout; the committed similarities made again; the real scores of a sentence and its negation | An embedding service with the production model |
 | The embedding service's batch bound (K3.8) | The image of the host it will run on. Before the first deployment there |
-| Labels for the pairs the model proposed | People: two readers, who do not see each other's labels |
-| The twelve pairs of the predicate relation, read | A person who edits fiction |
+| Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
+| The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |
 | Authors who try the page, and say whether a pair and its reasons are clear | People: an editor and authors, chosen by the owner |
 | A reading of the pilot report on real books, how common oversized entries are, and the thirty decisions | Books live, and the owner's permission |
+
+**What the readers get.** [labelling/](labelling/) holds two sheets, one for each reader, with the same 135 pairs of notes in two orders,
+and one page of instructions. The 397 pairs the run proposed unasked and the 40 it was meant to find come to 135 once each pair
+of notes is counted once: 97 unasked and 38 planted. A sheet says nothing of where a pair came from, which version of the check
+raised it, or what the coded rubric calls it. It cannot hide everything: the planted pairs are worded less alike than the rest.
+Send each person their own sheet and the page, not a link to this folder.
+**The key is not there.** It is `tests/fixtures/selection-detection/labelling-key.json`, and no reader should open it, or this
+page, before both have finished. When the sheets are back, `npm run continuity:labels -- score --a <file> --b <file>` gives
+Cohen's kappa and the pairs to settle, and then the settled labels beside the rubric's.
+The fiction editor's sheet asks about the twelve pairs of kinds; nothing in it is a decoy, so it can show which of ours are wrong,
+and only the editor's own additions can show what is missing.

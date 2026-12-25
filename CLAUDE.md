@@ -60,6 +60,8 @@ npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
 npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity check's set (4.2): its structural record beside it
+npm run packs:evaluate -- --no-packs --selection-detection=CLEAN60   # the reasoning roadmap's detection report on one sample (FRESH when none is named), its calls and cost printed first; no model without `--generator model`; a report, never a gate (docs/reasoning/ROADMAP.md)
+npm run continuity:labels -- check   # the pairs two readers label, and the fiction editor's sheet (docs/reasoning/labelling/): make | check | score --a --b [--settled] [--out] | kinds --sheet; no model
 npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it); no model, writes nothing
 npm run continuity:report -- --all   # the nightly check's pilot report: by book (an ordinal), pass and size, the nights, cost, decisions, dismissals and cuts; counts only, read-only (-- --workspace <id>; --json; docs/reasoning/ROADMAP.md)
 npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set or (--fresh) the fresh one; benchmark only (docs/reasoning/ROADMAP.md)
@@ -111,7 +113,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but one: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -2128,7 +2130,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
   arm has seen: both frozen sets are used (the first three times,
   `fresh-cases.ts` once), so make another, commit its digest first and run every
-  arm once. A frozen set is never edited (its digest is pinned); what its arms
+  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run: a change to the
+  rule is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before

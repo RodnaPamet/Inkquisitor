@@ -169,11 +169,9 @@ describe('the fresh sample: what the next run answers', () => {
     it('is picked by the first sample’s rule from the fresh holdout, with the nine explained cases, and pinned by digest', async () => {
         expect(sample.map((c) => c.family).reduce<Record<string, number>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})).toEqual({ POSITIVE: 30, IN_WINDOW: 10, CLEAN: 5, EXPLAINED: 9 });
         expect(detectionSampleDigest(sample)).toBe('sha256:63fdf59719649a11d74432b80ae84ea300568f66b2879b5a58a605793276e878');
-        // The Evals input says how many calls that is.
         const { checker, asked } = checkerOf(silent);
         expect(await detectionAnswers(checker, sample)).toHaveLength(108);
-        expect(asked()).toBe(101);
-        expect(readFileSync(path.join(__dirname, '../../../.github/workflows/evals.yml'), 'utf8')).toMatch(/selection-detection report on its fresh sample \(101 deep calls:/);
+        expect(asked()).toBe(101); // the Evals input states it: tests/unit/evals-workflow.test.ts
     });
 
     it('tells the model where each POSSESSION fact stands in the story, so a thing used after it was sold can be seen', () => {

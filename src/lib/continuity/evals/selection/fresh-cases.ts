@@ -159,7 +159,7 @@ export const FRESH_ENTRY_SIZES: readonly number[] = [130, 400, 700, 1_500];
 export const FRESH_NEW_COUNTS: readonly number[] = [1, 6, 25, 60];
 const SEED = 0x20261224;
 
-function shuffled<T>(r: Rng, xs: readonly T[]): T[] {
+export function shuffled<T>(r: Rng, xs: readonly T[]): T[] {
     const out = [...xs];
     for (let i = out.length - 1; i > 0; i--) {
         const j = Math.floor(r() * (i + 1));
@@ -255,6 +255,41 @@ export function freshCases(): SelectionCase[] {
     }
     for (let i = 0; i < 30; i++) out.push(buildFresh('CLEAN', i, null, ...clean[i], SEED + 2_001 + i));
     return out;
+}
+
+/**
+ * THIRTY MORE CLEAN CASES (2026-12-24), for the paid run over 60: this set holds 30. Same generator, its own seed, ids going
+ * on from 030, so no case above moves. Every target has 6, 25 or 60 new facts and never one: with one the arms' calls may
+ * hold the same facts, and such a case can show no difference between them.
+ */
+export function moreCleanCases(): SelectionCase[] {
+    const grid = FRESH_ENTRY_SIZES.flatMap((s) => FRESH_NEW_COUNTS.filter((k) => k > 1).map((k) => [s, k] as const));
+    const shape = shuffled(mulberry32(SEED + 3_000), Array.from({ length: 30 }, (_, i) => grid[i % grid.length]));
+    return shape.map(([size, fresh], i) => buildFresh('CLEAN', 30 + i, null, size, fresh, SEED + 3_001 + i));
+}
+
+/** What an errand names, read back from its statement: which errand (its place in `ERRANDS`), who, where and what. */
+export interface Errand {
+    readonly kind: ErrandKind;
+    readonly person: string;
+    readonly town: string;
+    /** Null: the errand names no goods. */
+    readonly goods: string | null;
+}
+
+const ERRAND_KINDS = ['BOUGHT', 'REPAIRED', 'DELIVERED', 'ASKED_PRICE', 'PAWNED', 'FRIENDLY', 'OWES', 'KNOWS_PRICE', 'OWNS', 'HOPES_FOR', 'POLITE', 'JUDGES'] as const;
+export type ErrandKind = (typeof ERRAND_KINDS)[number];
+
+const oneOf = (xs: readonly string[], name: string): string => `(?<${name}>${xs.join('|')})`;
+const ERRAND_PATTERNS = ERRANDS.map(([, text], i) => ({ kind: ERRAND_KINDS[i], re: new RegExp(`^\\S+ ${text(oneOf(PEOPLE, 'person'), oneOf(TOWNS, 'town'), oneOf(GOODS, 'goods'))}$`) }));
+
+/** The errand a statement is, or null: a planted fact, or another set's filler. */
+export function errandOf(statement: string): Errand | null {
+    for (const { kind, re } of ERRAND_PATTERNS) {
+        const g = statement.match(re)?.groups;
+        if (g) return { kind, person: g.person, town: g.town, goods: g.goods ?? null };
+    }
+    return null;
 }
 
 /** SHA-256 over the cases' canonical JSON, one case at a time (the whole set is tens of megabytes). */
