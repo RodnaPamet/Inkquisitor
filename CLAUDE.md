@@ -52,6 +52,7 @@ bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, check
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
+node scripts/check-lock.js   # what npm ci would run (lock and package.json), checked with nothing installed: CI runs it before every install
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
@@ -115,7 +116,17 @@ every command the lock links into
 `node_modules/.bin` by entry and target (`LOCK_BINS`), and each repository script a step runs before a gate of its job
 by its SHA-256 (`STEP_SCRIPTS`); no `.npmrc`, `binding.gyp` or path under `node_modules` is tracked. So any change to
 a CI step, input or variable, a lock change that adds, moves or drops a command or adds or drops a `hasInstallScript`,
-and an edit to a step's script is an edit to that test too, in the same diff, after reading what it runs. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
+and an edit to a step's script is an edit to that test too, in the same diff, after reading what it runs. THE LOCK IS
+CHECKED BEFORE IT IS INSTALLED (owner decision 15): the checks of what `npm ci` runs (the gate and lifecycle scripts,
+`LOCK_INSTALL_SCRIPTS`, `LOCK_BINS`, `LOCK_ALIASES`, the entry members npm writes, the held key list
+`tests/fixtures/npm/package-lock-keys.json`, the repository packages the lock links) live in ONE dependency-free
+CommonJS module, `scripts/check-lock.js` (node: built-ins and git only), which every installing job of `ci.yml` runs as
+a held gate step, `node scripts/check-lock.js`, after setting up Node and before `npm ci` (the Docker job too, whose
+image builds install inside the Dockerfiles). The Jest test requires the same functions from it, so a lock check is
+written once, there. A new job, or a step, that installs (a `run:` that installs, or an image whose Dockerfile does)
+before that check fails `installsBeforeLockCheck`; a dependency change that moves the held tables also moves the
+script's `STEP_SCRIPTS` hash. The docs site's own `site/package-lock.json` (docs-site.yml, not a required check,
+contents: read) is not held. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
 `evals.yml` and `injection-redteam.yml`, which hold a model key, pin EVERY action by commit SHA (its release in a
 comment), as the publishing workflows do. `release.yml` tags and publishes a GitHub
 Release from conventional commits with GITHUB_TOKEN alone; `docs-site.yml`
@@ -976,10 +987,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   shared windows' memory fallback have no such bound, only the sweep of stale
   keys on a caller's turn. The read tier
   keys a workspace's own budget only for a slug the session's membership claim
-  itself names, as its slug or as its alias (`readBudgetSlug` in `src/proxy.ts`,
-  over `claimedSlugs`; never through a capped claim's deferral), and keys it on
-  that claim's OWN slug, so a renamed workspace's alias spends its workspace's
-  one budget, never a second one beside it; every
+  itself names, as its slug or as its alias (`readBudgetWorkspaceId` in
+  `src/proxy.ts`, over `claimedSlugs`; never through a capped claim's deferral),
+  and keys it on that claim's WORKSPACE ID, never a slug (`ReadTier.budgetWorkspaceId`,
+  null unless the proxy maps one), so a renamed workspace has one budget at both
+  slugs, under a cookie from before the rename or after it; every
   other read is charged to the address's no-workspace bucket. Every tier keys on ONE client address,
   `clientIpFrom` (`src/lib/http/client-ip.ts`): the X-Forwarded-For entry
   `TRUSTED_PROXY_HOPS` (default 1: Caddy) positions from the right, never the
@@ -1172,8 +1184,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   as its ALIAS (`WorkspaceSlugAlias`: one a workspace, app_user reads only,
   cascades, never neutral-shaped by CHECK): the session's claim carries it
   (`MembershipClaim.previousSlug`), the edge gate and the read tier admit it
-  (`claimedSlugs`; the read tier keys it on its workspace's own slug, so the
-  alias spends that workspace's one budget), and
+  (`claimedSlugs`; the read tier keys it on the claim's workspace id, so both
+  slugs spend that workspace's one budget), and
   `MembershipRepository.findForGate` resolves it (never for a neutral slug), so
   a context carries the new slug, and so does every address built from one but
   the entry redirects'. Those (`/`, `/login`, `/signup`, `/w/<slug>`) address the
@@ -1185,7 +1197,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the rename claims only the old slug, and its gate refuses the new one), else,
   and for claims that cannot be read, the new slug. The workspace layout,
   reached at the alias, reads the claims again and moves the page to the same
-  place at the new slug (`WorkspaceAddressMoved`). Never add a writer of the
+  place at the new slug (`WorkspaceAddressMoved`) only once the session update
+  succeeded and a read at the new slug (the unread-count route) answered OK;
+  otherwise it stays at the alias, tries again after `MOVE_RETRY_DELAYS_MS`
+  (2 s, then 8 s), and then stays. Never add a writer of the
   alias table; retiring the aliases is a later migration and the owner's call.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
@@ -2684,10 +2699,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   and questions are model text held to the whole canon, which for a member's
   run holds the series sources), its kind and its other citations as they are.
   That is decided from a marker STORED on each FACT and PASSAGE citation when
-  the weak point is written (`series`, true or false, `citationForStorage`, from
-  the cited row's library read in the persist's own statement), so it holds
-  after the series source, and with it the cited fact or passage, is removed;
-  the live row stays a second reading, which only adds a withholding. A weak
+  the weak point is written (`series`, true or false, `citationsForStorage`),
+  taken from the canon the model was SHOWN (the input's `seriesRefs`), never only
+  from the row at persist, so it holds after the series source, and with it the
+  cited fact or passage, is removed, also while the call runs (a series citation
+  whose row went meanwhile is kept, marked); the live row stays a second
+  reading, which only adds a withholding. BY WHAT IT CITES ONLY (owner decision
+  13, 2026-12-23): a weak point citing only the book's own rows is shown in
+  full, whatever its model-written words draw on, as an interview question
+  worded from a series fact is, and the collaboration guide says so; never add
+  a check of the words. A weak point's citations are cut to
+  `CITES_PER_WEAK_POINT_MAX` with the series rows kept first (`keptCitations`
+  in `src/lib/stress-test/validate.ts`). A weak
   point written before the markers existed is read from the live row alone, and
   once a fact or passage it cites is gone, where it came from cannot be told, so
   it is withheld too (POSSIBLY_SERIES: the weak point carries
@@ -4428,13 +4451,26 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   it reads `./x.js` / `./x.jsx` as the TypeScript source (as tsc, esbuild and
   tsx do), a bare `src/…` under tsconfig's `baseUrl` and `@inkquisitor/ui/`,
   and takes an existence test so a guard's in-memory plants resolve too; no
-  tracked output file sits beside its source. No JavaScript module (`.js`,
-  `.jsx`, `.mjs`, `.cjs`, any case) sits under `src/` or `packages/ui/src/`, the
-  trees `@/` and `@inkquisitor/ui/` name: `tests/guards/no-javascript-under-src.test.ts`
-  refuses one by its path, whatever it holds, because tsconfig's `allowJs` lets
-  one type-check and be bundled while the guards that read only `.ts` / `.tsx`
-  (the D3 and dials guards' populations) never see it; scripts that run as plain
-  Node modules (`scripts/*.mjs`, the parse workers) are outside both trees.
+  tracked output file sits beside its source. No module but a `.ts` or a `.tsx`
+  (no `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts`, any case) sits under `src/`
+  or `packages/ui/src/`, the trees `@/` and `@inkquisitor/ui/` name:
+  `tests/guards/no-javascript-under-src.test.ts` refuses one by its path, whatever
+  it holds, because tsconfig's `allowJs` lets one type-check and be bundled. A
+  guard that asks which modules hold something (a model call, a writer taken, an
+  exemption imported: the D3, dials and cross-origin guards) takes its population
+  from `codeModuleFiles()` in `tests/helpers/repo-files.ts`, every code module git
+  lists in every tree and of every code extension, since the bundlers follow a
+  relative import into `scripts/` or a root module; scripts that run as plain
+  Node modules (`scripts/*.mjs`, the parse workers, `scripts/check-lock.js`) are
+  outside both trees.
+- WHAT A STRUCTURAL GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23):
+  honest mistakes, the ordinary code an honest contributor or an assistant might
+  write. A deliberate author with commit access, who could as well edit the
+  guard, is caught by review and the merge rules, not by the guard: each guard
+  the audit tightened says so in its header, and the shapes the reviews built to
+  get past them are listed in issue #194. Do not tighten a guard against a
+  contrived construct nobody would write by accident; a form ORDINARY code takes
+  that slips past one is a gap to close, with a planted case.
 - Write tests that fail when the behaviour regresses, not tests that pin the
   shape of a diff.
 - No test's verdict rests on a wall clock it does not control: count the work

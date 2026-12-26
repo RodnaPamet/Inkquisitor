@@ -100,15 +100,21 @@ The final review read the merged change again by area, and each area's finding b
 - **exports**: a freeform leaf is charged the passes it really takes; a stored bundle's bio strip reads the central
   directory first and runs paced under an export slot; a map share link names the relation-note cut; a cover-gone
   rebuild is written once per original;
-- **interviews and research**: the egress index is built in pieces with one segmenter pass a text; a co-author's close
-  leaves a series source question unanswered; the linear-time tests count work instead of timing it;
-- **facts**: a stress test's citation of, and a weak point resting on, a series source are withheld from readers
-  without the series library, from a marker stored on each citation when the weak point is written, so the
-  withholding outlives the series source's removal (an older weak point citing a fact or passage that is gone is
-  withheld as possibly series); blank-filler thread titles are refused;
+- **interviews and research**: the egress index is built in pieces with one segmenter pass a text, and a run with no
+  separator is cut at a hard bound (`INDEX_PIECE_CHARS`) with `HARD_CUT_WINDOW_CHARS` either side read again whole, so
+  a 400,000-character unpunctuated scene indexes without a `RangeError` and a quotation across the cut is still found;
+  a co-author's close leaves a series source question unanswered; the linear-time tests count work instead of timing
+  it;
+- **facts**: a stress test's citation of, and a weak point citing, a series source are withheld from readers without
+  the series library, from a marker stored on each citation when the weak point is written and taken from the canon
+  the model was shown, so the withholding outlives the series source's removal, also during the run (an older weak
+  point citing a fact or passage that is gone is withheld as possibly series); the withholding goes by citation only
+  (decision 13), and series citations are kept first when a weak point's citations are cut; blank-filler thread titles
+  are refused;
 - **collaboration**: every name-derived workspace slug is renamed to a neutral one and kept as an alias (A-118); the
-  entry redirects address a workspace at a slug the session's own cookie admits, and an alias spends its workspace's
-  one read budget;
+  entry redirects address a workspace at a slug the session's own cookie admits; the read tier keys a workspace's
+  budget on the claim's workspace id, so both slugs spend one budget under any cookie; a page reached at the alias moves
+  to the new slug only once a read there is admitted;
 - **manuscript**: a buffered draft on offer survives an Accept, a restored version and text typed before the offer;
 - **jobs**: a long or nightly job for a deleted workspace does nothing; a new queue ships in two deploys;
 - **database**: `SourceChunk`'s share CHECK is validated off the exclusive lock, and every SECURITY DEFINER function is
@@ -121,7 +127,12 @@ The final review read the merged change again by area, and each area's finding b
   upstream census, `COMMENT_PATH`); the cross-origin exemption is a symbol, `CROSS_ORIGIN_ALLOWED`, which only an
   import can hold, and the guard censuses the modules that import it; no JavaScript module sits under `src/` or
   `packages/ui/src/`; the egress index's classification is shared with an integration test that plants every indexed
-  column.
+  column. The lock checks then moved into `scripts/check-lock.js`, which every installing CI job runs before `npm ci`
+  (decision 15), and each guard the reviews tightened says what it defends against (decision 14); the shapes the
+  reviews built past them are issue #194.
+
+The fixes for these residuals went through the same find, fix and adversarial check, and stopped at three owner
+decisions (13 to 15) where the next round would have been a choice rather than a fix.
 
 ## Files
 
@@ -187,6 +198,18 @@ The owner's decisions, all of 2026-12-22:
 12. **The committed memory limits stand**: the VM's web 2240m; the Mac Mini's web 2112m, worker 1088m and ClamAV
    2176m, larger than decision 4's "about" figures and sized for a 150,000-word Word manuscript. The launch checklist's
    memory gate passes on both hosts.
+13. **Stress-test weak points and the series library: by citation only.** A weak point is withheld from a reader
+   without `series.view` (an editor or beta-reader collaborator, D46 answer 12) when it cites a series fact or passage,
+   from the stored marker. A word-overlap check that tried to catch a weak point restating a series fact while citing
+   only the book was measured, hid half of a book's own weak points, missed paraphrase and inflection and told editors
+   something false, and was dropped. Model-written wording, in weak points and in interview questions, may draw on
+   series sources, and the collaboration guide says so.
+14. **Structural guards defend against honest mistakes.** A guard catches the ordinary code an honest contributor or
+   an assistant might write. A deliberate author with commit access, who could as well edit the guard, is caught by
+   review and the merge rules. The guards stay as they stand; the deliberate-evasion shapes found are issue #194.
+15. **CI checks the lock before installing.** `node scripts/check-lock.js`, with nothing installed, runs before every
+   install in every required job (the Docker job's image builds included), so a lock or package.json edit cannot run an
+   install script, a native build or a stub command before the check that would refuse it.
 
 The main trade-offs:
 
