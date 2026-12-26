@@ -25,14 +25,15 @@
  * `POSSIBLE_INSTRUCTION`, shown as such. The caller checks again, at persist, that every cited row still exists
  * (CITATION_GONE).
  *
- * D46 answer 12: a kept weak point whose words DRAW ON the series rows the call was shown (`drawsOnSeriesText`, given
- * the shown text with and without them) is marked `seriesText`, which the caller stores as the flag `SERIES_TEXT`:
- * its label and questions are withheld from a reader kept from the series library whatever it cites. Never a refusal:
- * a member reads it as it is.
+ * D46 answer 12 (owner decision 13): a weak point is withheld from a reader kept from the series library by what it
+ * CITES, so its citations are cut to `CITES_PER_WEAK_POINT_MAX` with the rows the call was shown from the series library
+ * (`seriesRefs`) kept FIRST, then the rest in the model's order, and stored in the model's order. A series row cited
+ * past the bound is therefore never dropped while a row of the book's own is kept: dropping it would store the weak
+ * point as resting on the book alone and show its words to such a reader. Its words are never judged for it.
  */
 import { plainLine } from '@/lib/bible/text';
 import { addressesTheProduct } from '@/lib/enrichment/validate';
-import { contentTokens, normaliseText } from '@/lib/interview/text';
+import { normaliseText } from '@/lib/interview/text';
 import { copiesInjected } from '@/lib/sources/validate';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import type { ShownRef } from './input';
@@ -61,8 +62,6 @@ export interface WeakPointDraft {
     readonly citations: readonly ShownRef[];
     /** D14: POSSIBLE_INSTRUCTION. */
     readonly flags: readonly string[];
-    /** D46 answer 12: its words draw on the series rows the call was shown (`drawsOnSeriesText`). */
-    readonly seriesText: boolean;
 }
 
 export interface WeakPointValidation {
@@ -121,42 +120,25 @@ export function inventedNames(text: string, material: string): string[] {
     return out;
 }
 
-/** A text's content tokens (stop words dropped, light stems), a trailing possessive apostrophe dropped. */
-function seriesCheckTokens(text: string): string[] {
-    return contentTokens(text).map((t) => t.replace(/['’]$/, '')).filter((t) => t !== '');
-}
-
 /**
- * D46 answer 12: do these words (a weak point's label and questions) draw on the SERIES rows the call was shown? The
- * words are held to the whole shown canon above, which for a member's run holds the series facts and passages the book
- * draws on, so a weak point may restate a series fact while citing only an element. They draw on the series rows when,
- * held to the canon WITHOUT them (`own`), a check above would fail (a name, or a quoted run, only the series rows hold),
- * or when they use a word that the series rows hold and the rest of the canon does not (`series`, content tokens: stop
- * words dropped, light stems). A word the shown canon does not hold at all says nothing either way. A restatement in
- * other words, or only in words the rest of the canon also holds, is not caught. A word only the series rows hold marks
- * the weak point even where it is there by chance: the reader kept from the series library is then shown less, never
- * more.
+ * The citations a weak point keeps: at most `CITES_PER_WEAK_POINT_MAX`, the series library's rows (`seriesRefs`, as
+ * `TYPE:id`) chosen first and then the others in the model's order, returned in the model's order (the header).
  */
-export function drawsOnSeriesText(parts: readonly string[], own: string, series: string, seriesOnly: ReadonlySet<string> = seriesOnlyTokens(own, series)): boolean {
-    if (series === '') return false;
-    if (parts.some((t) => inventsName(t, own) || rewritesText(t, own))) return true;
-    return parts.some((t) => seriesCheckTokens(t).some((w) => seriesOnly.has(w)));
+export function keptCitations(refs: readonly ShownRef[], seriesRefs: ReadonlySet<string>): ShownRef[] {
+    if (refs.length <= CITES_PER_WEAK_POINT_MAX) return [...refs];
+    const isSeries = refs.map((r) => seriesRefs.has(`${r.type}:${r.id}`));
+    const keep = new Set<number>();
+    for (const pass of [true, false]) {
+        refs.forEach((_, i) => {
+            if (keep.size < CITES_PER_WEAK_POINT_MAX && isSeries[i] === pass) keep.add(i);
+        });
+    }
+    return refs.filter((_, i) => keep.has(i));
 }
 
-/** The content tokens the series rows hold and the rest of the shown canon does not. */
-export function seriesOnlyTokens(own: string, series: string): Set<string> {
-    if (series === '') return new Set();
-    const ownTokens = new Set(seriesCheckTokens(own));
-    return new Set(seriesCheckTokens(series).filter((w) => !ownTokens.has(w)));
-}
-
-/**
- * `own` and `series` (optional): the shown text without the series rows and the series rows' text alone (the input's
- * `ownText` and `seriesText`), for `drawsOnSeriesText`. Absent, or no series row shown, nothing is marked.
- */
-export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<string, ShownRef>; text: string; own?: string; series?: string }): WeakPointValidation {
+/** `seriesRefs`: the shown rows that came from the series library (the input's `seriesRefs`), kept first at the cut. */
+export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<string, ShownRef>; text: string; seriesRefs: ReadonlySet<string> }): WeakPointValidation {
     const { items, malformed } = parseStressTestOutput(raw);
-    const series = input.own !== undefined && input.series !== undefined && input.series !== '' ? { own: input.own, text: input.series, only: seriesOnlyTokens(input.own, input.series) } : null;
     const refusals: Partial<Record<WeakPointRefusal, number>> = {};
     const refuse = (code: WeakPointRefusal, n = 1) => (refusals[code] = (refusals[code] ?? 0) + n);
     if (malformed > 0) refuse('INVALID_ITEM', malformed);
@@ -187,23 +169,18 @@ export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<str
         const tags = [...new Set(item.cites.map((c) => c.trim().toUpperCase()))];
         if (tags.length === 0) return refuse('NO_CITATION');
         // EVERY tag is resolved, the ones past the kept bound too: an unknown tag anywhere refuses the whole weak point.
-        const citations: ShownRef[] = [];
+        // Then the bound, series rows first (the header): a series row the model cited last is still stored.
+        const resolved: ShownRef[] = [];
         for (const tag of tags) {
             const ref = TAG.test(tag) ? input.shown.get(tag) : undefined;
             if (!ref) return refuse('UNKNOWN_CITATION');
-            if (citations.length < CITES_PER_WEAK_POINT_MAX) citations.push(ref);
+            resolved.push(ref);
         }
+        const citations = keptCitations(resolved, input.seriesRefs);
         const key = `${item.kind}:${normaliseText(title)}`;
         if (seen.has(key)) return refuse('DUPLICATE');
         seen.add(key);
-        out.push({
-            kind: item.kind,
-            title,
-            questions,
-            citations,
-            flags: [title, ...questions].some(addressesTheProduct) ? ['POSSIBLE_INSTRUCTION'] : [],
-            seriesText: series !== null && drawsOnSeriesText([title, ...questions], series.own, series.text, series.only),
-        });
+        out.push({ kind: item.kind, title, questions, citations, flags: [title, ...questions].some(addressesTheProduct) ? ['POSSIBLE_INSTRUCTION'] : [] });
     });
     return { weakPoints: out, refusals, drafted: items.length + malformed };
 }

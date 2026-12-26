@@ -193,7 +193,7 @@ describe('the stub’s book-level answers (Phase 4.3), each kept whole by the pr
             40_000,
         );
         const out = stubStressTestAnswer(body('OPEN', Object.fromEntries(input.blocks.map((b) => [b.label, b.text]))));
-        const v = validateWeakPoints(out, { shown: input.shown, text: shownText(input) });
+        const v = validateWeakPoints(out, { shown: input.shown, text: shownText(input), seriesRefs: input.seriesRefs });
         expect(v.refusals).toEqual({});
         expect(v.weakPoints.map((w) => w.citations.map((c) => c.id))).toEqual([['e-1'], ['e-2']]);
         expect(stubStressTestAnswer(body('OPEN', { 'targets.1': '{}' }))).toBeNull();

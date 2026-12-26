@@ -49,6 +49,7 @@ import { saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { closePresenceStore } from '@/lib/collaboration/presence-store';
 import { getStressTest, getStressTestPage } from '@/app-layer/usecases/stress-tests';
+import { CITES_PER_WEAK_POINT_MAX } from '@/lib/stress-test/vocabulary';
 import { runStressTest, scriptedTester } from '../helpers/interrogation';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
@@ -607,15 +608,15 @@ describe('the series library (D46 answer 12)', () => {
     it('a weak point written before its citations recorded their library is read from its cited rows while they stand, and withheld once one is gone', async () => {
         const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress before');
         const { testId } = await citationsOf(owner);
-        // As every weak point written before the markers: its citations carry type and id alone, and no flag says its
-        // words drew on the series library (the owning role may rewrite a row app_user cannot).
+        // As every weak point written before the marker: its citations carry type and id alone (the owning role may
+        // rewrite a row app_user cannot).
         const stripped = await prisma.$executeRawUnsafe(
-            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)), "flags" = array_remove("flags", 'SERIES_TEXT') WHERE "stressTestId" = $1`,
+            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)) WHERE "stressTestId" = $1`,
             testId,
         );
         expect(stripped).toBe(2);
-        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true, flags: true } });
-        expect(JSON.stringify(rows)).not.toMatch(/series/i);
+        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
+        expect(JSON.stringify(rows)).not.toContain('series');
         const readers = new Map<string, WorkspaceRequestContext>();
         for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
 
@@ -739,47 +740,53 @@ describe('the series library (D46 answer 12)', () => {
         expect((await r.view(r.owner)).points).toEqual([LEAVE, NEXT, ROAD]);
     }, 90_000);
 
-    it('a weak point whose words restate a series fact it does not cite is kept from an editor collaborator and a beta reader; one in words of its own is not', async () => {
+    it('a weak point citing a series fact past the citations it keeps is still kept from an editor collaborator and a beta reader', async () => {
+        // Owner decision 13: a weak point is withheld by what it CITES. One citing eight of the book's own elements and
+        // then the series fact keeps the series fact when its citations are cut to CITES_PER_WEAK_POINT_MAX (series rows
+        // first), so its words never reach a reader kept from the series library.
         const owner = workspaceCtx(await createAccount());
-        const bookId = (await createBook(owner, { title: 'Series canon only' })).id;
-        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        const bookId = (await createBook(owner, { title: 'Series fact cited ninth' })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A clerk.' });
+        for (let i = 2; i <= CITES_PER_WEAK_POINT_MAX + 1; i++) await createElement(owner, bookId, { kind: 'CHARACTER', name: `Porter ${i}`, summary: 'A porter.' });
         const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'series-qvzk.txt');
         await setSeriesOptIn(owner, bookId, seriesSourceId, true);
         for (const f of (await listBookFacts(owner, bookId)).facts) await decideFact(owner, f.id, 'CONFIRM');
+        const shownTags: { elements: string[]; seriesFact?: string } = { elements: [] };
         const tester = scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
-            const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
-            expect(blocks.find((b) => b.label === 'facts')?.text).toContain('leave the guild');
-            return {
-                weakPoints: [
-                    // Cites only the element; its words are the series fact's.
-                    { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [maraTag] },
-                    { kind: 'OTHER', title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], cites: [maraTag] },
-                ],
-            };
+            shownTags.elements = [...blocks.find((b) => b.label === 'elements')!.text.matchAll(/^(E\d+)\./gm)].map((m) => m[1]);
+            shownTags.seriesFact = /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes('leave the guild')) ?? '')?.[1];
+            const cites = [...shownTags.elements.slice(0, CITES_PER_WEAK_POINT_MAX), shownTags.seriesFact];
+            return { weakPoints: [{ kind: 'OTHER', title: 'Is Mara leaving the guild', questions: ['Why is Mara leaving the guild?'], cites }] };
         });
         expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(shownTags.elements).toHaveLength(CITES_PER_WEAK_POINT_MAX + 1);
+        expect(shownTags.seriesFact).toMatch(/^F\d+$/);
+
         const page = async (ctx: WorkspaceRequestContext) => {
             const p = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
-            return { p, wire: JSON.stringify(p), points: p.tests[0].weakPoints.map((w) => ({ title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld, flags: w.flags })) };
+            const w = p.tests[0].weakPoints[0];
+            return { testId: p.tests[0].id, wire: JSON.stringify(p), point: { title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld }, cites: w.citations.map((c) => [c.type, c.seriesSourceWithheld]) };
         };
-        // The judgement is stored on the weak point (its words drew on a series row the call was shown).
-        const testId = (await page(owner)).p.tests[0].id;
-        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, orderBy: { position: 'asc' }, select: { flags: true, citations: true } });
-        expect(stored).toEqual([
-            { flags: ['SERIES_TEXT'], citations: [{ type: 'ELEMENT', id: expect.any(String) }] },
-            { flags: [], citations: [{ type: 'ELEMENT', id: expect.any(String) }] },
-        ]);
+        // Stored: the series fact, marked series, and the first seven elements, in the model's order (the eighth went).
+        const { testId } = await page(owner);
+        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
+        expect(stored).toHaveLength(1);
+        const citations = stored[0].citations as Array<{ type: string; series?: boolean }>;
+        expect(citations).toHaveLength(CITES_PER_WEAK_POINT_MAX);
+        expect(citations.map((c) => [c.type, c.series])).toEqual([...Array.from({ length: CITES_PER_WEAK_POINT_MAX - 1 }, () => ['ELEMENT', undefined]), ['FACT', true]]);
+
+        const expectedCites = [...Array.from({ length: CITES_PER_WEAK_POINT_MAX - 1 }, () => ['ELEMENT', undefined]), ['FACT', true]];
         for (const kind of ['EDITOR', 'BETA_READER'] as const) {
             const ctx = await inviteAndAccept(owner, kind, [bookId]);
-            const { wire, points, p } = await page(ctx);
-            expect({ kind, points }).toEqual({ kind, points: [{ ...HIDDEN, flags: [] }, { ...NEXT, flags: [] }] });
-            expect({ kind, cites: p.tests[0].weakPoints[0].citations.map((c) => [c.type, c.label]) }).toEqual({ kind, cites: [['ELEMENT', 'Mara']] });
+            const { wire, point, cites } = await page(ctx);
+            expect({ kind, point }).toEqual({ kind, point: { title: '', questions: [], seriesSourceWithheld: true } });
+            expect({ kind, cites }).toEqual({ kind, cites: expectedCites });
+            expect(wire).not.toContain('leaving the guild');
             expect(wire).not.toContain('leave the guild');
-            expect(wire).not.toContain('for good');
         }
-        // A member, and a co-author, read both in full; the mark is never shown as a flag.
+        // A member, and a co-author, read it in full.
         for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
-            expect((await page(ctx)).points).toEqual([{ ...LEAVE, flags: [] }, { ...NEXT, flags: [] }]);
+            expect((await page(ctx)).point).toEqual({ title: 'Is Mara leaving the guild', questions: ['Why is Mara leaving the guild?'], seriesSourceWithheld: undefined });
         }
     }, 90_000);
 });

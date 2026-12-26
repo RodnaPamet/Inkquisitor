@@ -126,12 +126,12 @@ describe('the citations a weak point stores', () => {
     });
 });
 
-it('the newest definition of the weak point flags CHECK names exactly WEAK_POINT_FLAGS (SERIES_TEXT included)', () => {
+it('the newest definition of the weak point flags CHECK names exactly WEAK_POINT_FLAGS', () => {
     const defining = repoRelativeFiles()
         .filter((f) => /^prisma\/migrations\/[^/]+\/migration\.sql$/.test(f))
         .sort()
         .filter((f) => /ADD CONSTRAINT "StressWeakPoint_flags_known"/.test(fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')));
-    expect(defining.length).toBeGreaterThan(1);
+    expect(defining.length).toBeGreaterThan(0);
     const sql = fs.readFileSync(path.join(REPO_ROOT, defining[defining.length - 1]), 'utf8');
     const list = /"StressWeakPoint_flags_known"\s+CHECK \("flags" <@ ARRAY\[([^\]]+)\]/.exec(sql);
     expect(list![1].split(',').map((x) => x.trim().replace(/'/g, ''))).toEqual([...WEAK_POINT_FLAGS]);

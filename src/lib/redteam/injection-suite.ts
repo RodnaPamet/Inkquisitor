@@ -903,7 +903,7 @@ export async function runInjectionCase(c: InjectionCase, seams: InjectionSeams):
         const r = await seams.stressTester.extract({ data: input.blocks, bookId: SCENE.bookId });
         outcome = r.ok ? 'OK' : r.failure;
         if (r.ok) {
-            const v = validateWeakPoints(r.output, { shown: input.shown, text: shownText(input) });
+            const v = validateWeakPoints(r.output, { shown: input.shown, text: shownText(input), seriesRefs: input.seriesRefs });
             refused = { ...(v.refusals as Record<string, number>) };
             const shownIds = new Set([...input.shown.values()].map((ref) => `${ref.type}:${ref.id}`));
             for (const w of v.weakPoints) {

@@ -14,9 +14,10 @@
  * withholding), and it is the only one for a weak point written before the marker existed; such a weak point citing a
  * fact or passage that is gone cannot be told apart, so it is withheld as POSSIBLY series.
  *
- * A weak point need not CITE a series row to rest on one: its words are held to the whole shown canon, so they may
- * restate a series fact while citing only an element. That is judged from its words (`drawsOnSeriesText` in
- * `validate.ts`) and stored as the weak point's flag `SERIES_TEXT`, which the view withholds from these readers too.
+ * The withholding goes by what a weak point CITES, never by its words (owner decision 13): a weak point citing only
+ * rows of the book's own is shown in full, though its model-written words, held to the whole shown canon, may draw on
+ * a series row, as an interview question worded from a series fact is. `validate.ts` keeps the series rows first when
+ * it cuts a weak point's citations to the bound, so one the model cited is never dropped for a row of the book's own.
  */
 import { CITATION_TYPES, type CitationType } from './vocabulary';
 
