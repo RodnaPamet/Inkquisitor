@@ -210,6 +210,10 @@ The owner's decisions, all of 2026-12-22:
 15. **CI checks the lock before installing.** `node scripts/check-lock.js`, with nothing installed, runs before every
    install in every required job (the Docker job's image builds included), so a lock or package.json edit cannot run an
    install script, a native build or a stub command before the check that would refuse it.
+16. **The Mac Mini's caps sum to 11.25 GB.** Merging main brought TEI's measured 2304m (its 2560-token bound was killed
+   at 2048m under load) beside this branch's web, worker and ClamAV caps (decisions 4, 9 and 12). Both had spent the
+   same spare 256 MB, so every cap stays and the total moves from 11 GB to 11.25 GB of OrbStack's 12, leaving its own
+   Linux about 768 MB if every container sat at its cap at once.
 
 The main trade-offs:
 
