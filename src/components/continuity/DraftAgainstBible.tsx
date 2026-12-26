@@ -13,7 +13,9 @@
  *     longer says it, or the bible entry's fact went), each saying what changed; no notification is sent. An empty
  *     list says only that nothing settled lately, never that the draft agrees with the bible (rule 6).
  *
- * A mismatch the nightly deep check found (addendum A: the author let it read the draft) says so.
+ * A mismatch the nightly deep check found (addendum A: the author let it read the draft) says so. Every one is worded as
+ * possible (I4.1, KC2): the draft's side is a model's reading of a sentence, whoever compared it. When the two times cannot
+ * settle it, a line says why.
  *
  * `canEdit` is `bible.edit`, passed down; a reader reads. Every text renders as text. Refusals are worded from their
  * `details.reason`.
@@ -61,6 +63,12 @@ function SceneRef({ workspaceSlug, bookId, sceneId, title }: { workspaceSlug: st
             {title ?? t('untitledScene')}
         </Link>
     );
+}
+
+/** What a mismatch may be, in words: always a possibility, never "these cannot both hold" (the header). */
+function useMismatchHeading() {
+    const t = useTranslations('continuity.contradictions');
+    return (m: DraftMismatchView) => (t.has(`possibleKind.${m.kind}`) ? t(`possibleKind.${m.kind}`) : t('possibleKind.OTHER'));
 }
 
 function UpdateBibleSheet({ workspaceSlug, bookId, prefill, onClose, run }: { workspaceSlug: string; bookId: string; prefill: DraftUpdatePrefillView; onClose: () => void; run: DraftAgainstBibleProps['run'] }) {
@@ -121,7 +129,7 @@ function MismatchCard({ workspaceSlug, bookId, m, canEdit, run, onUpdate }: { wo
             setBusy(false);
         }
     };
-    const heading = tk.has(`kind.${m.kind}`) ? tk(`kind.${m.kind}`) : tk('kind.OTHER');
+    const heading = useMismatchHeading()(m);
     return (
         <Card className="space-y-default p-default" data-testid="draft-mismatch" data-status={m.status} aria-label={heading}>
             <div className="flex flex-wrap items-baseline justify-between gap-tight">
@@ -135,6 +143,11 @@ function MismatchCard({ workspaceSlug, bookId, m, canEdit, run, onUpdate }: { wo
                     <StatusBadge variant={m.status === 'PENDING' ? 'warning' : 'info'}>{t(`status.${m.status}`)}</StatusBadge>
                 </span>
             </div>
+            {m.timeDoubt ? (
+                <p className="text-sm text-content-muted" data-testid="draft-time-doubt">
+                    {tk(`timeDoubt.${m.timeDoubt}`)}
+                </p>
+            ) : null}
             <div className="grid gap-default md:grid-cols-2">
                 <div className="space-y-tight">
                     <p className="text-xs font-semibold uppercase tracking-wide text-content-muted">{t('draftSays')}</p>
@@ -206,8 +219,7 @@ function MismatchCard({ workspaceSlug, bookId, m, canEdit, run, onUpdate }: { wo
 /** D35 addendum C: one mismatch that settled by itself — the scene, the bible entry, and how it settled. */
 function ResolvedRow({ workspaceSlug, bookId, m }: { workspaceSlug: string; bookId: string; m: DraftMismatchView }) {
     const t = useTranslations('continuity.draft');
-    const tk = useTranslations('continuity.contradictions');
-    const heading = tk.has(`kind.${m.kind}`) ? tk(`kind.${m.kind}`) : tk('kind.OTHER');
+    const heading = useMismatchHeading()(m);
     return (
         <li className="space-y-tight py-default" data-testid="draft-resolved" data-reason={m.settled?.reason ?? ''}>
             <p className="text-sm text-content-emphasis">

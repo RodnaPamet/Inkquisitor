@@ -62,6 +62,16 @@ async function proposedPairsAmong(db: Db, workspaceId: string, factIds: readonly
     return new Set(rows.map((r) => `${r.factId}|${r.newerFactId}`));
 }
 
+/** `older|newer` keys, each in both orders. */
+function bothOrders(keys: ReadonlySet<string>): Set<string> {
+    const out = new Set<string>();
+    for (const key of keys) {
+        const [a, b] = key.split('|');
+        out.add(`${a}|${b}`).add(`${b}|${a}`);
+    }
+    return out;
+}
+
 /** When an extraction is due (the dispatcher's window): discovery and the mark ask the same predicate. */
 export interface ExtractionDueWindow {
     now: Date;
@@ -338,14 +348,35 @@ export const FactProposalRepository = {
         const r = await db.storyFactProposal.createMany({ data: fresh.map((x) => ({ workspaceId, ...x })), skipDuplicates: true });
         return r.count;
     },
+    /**
+     * The pairs among these facts that the nightly deep check could not propose again, as `a|b` keys in both orders: a
+     * proposal between two of the bible's own facts, decided or not (one a pair, ever), and a draft mismatch still open
+     * by `StoryFactProposal_one_open_draft`'s own key and statuses (a settled one may be raised again). That key is the
+     * bible fact, the scene and the claim, never the draft fact's id: an edited scene is read again, and the same claim is
+     * then another fact. So the caller names each draft fact among these (`drafts`). One statement.
+     */
+    async proposedAmong(db: Db, workspaceId: string, factIds: readonly string[], drafts: ReadonlyArray<{ id: string; sceneId: string; claimKey: string }>): Promise<Set<string>> {
+        const ids = [...new Set(factIds)];
+        if (ids.length < 2) return new Set();
+        const rows = await db.storyFactProposal.findMany({
+            where: {
+                workspaceId,
+                factId: { in: ids },
+                OR: [
+                    { basis: { not: 'DRAFT' }, newerFactId: { in: ids } },
+                    ...(drafts.length > 0 ? [{ basis: 'DRAFT', status: { in: ['PENDING', 'FIX_PENDING', 'KEPT', 'BIBLE_UPDATED'] }, draftClaimKey: { in: drafts.map((d) => d.claimKey) } }] : []),
+                ],
+            },
+            take: ids.length * (ids.length - 1 + drafts.length),
+            select: { factId: true, newerFactId: true, basis: true, sceneId: true, draftClaimKey: true },
+        });
+        return bothOrders(
+            new Set(rows.flatMap((r) => (r.basis === 'DRAFT' ? drafts.filter((d) => d.sceneId === r.sceneId && d.claimKey === r.draftClaimKey).map((d) => d.id) : [r.newerFactId!]).map((newer) => `${r.factId}|${newer}`))),
+        );
+    },
     /** Phase 4.2: the unordered pairs among these that the book already holds a proposal for (decided or not). */
     async heldPairs(db: Db, workspaceId: string, pairs: ReadonlyArray<{ a: string; b: string }>): Promise<Set<string>> {
-        const out = new Set<string>();
-        for (const key of await proposedPairsAmong(db, workspaceId, pairs.flatMap((p) => [p.a, p.b]))) {
-            const [a, b] = key.split('|');
-            out.add(`${a}|${b}`).add(`${b}|${a}`);
-        }
-        return out;
+        return bothOrders(await proposedPairsAmong(db, workspaceId, pairs.flatMap((p) => [p.a, p.b])));
     },
     /** Phase 4.2: a book's pending proposals of one reason (the Continuity page's contradictions, its no-longer-stated facts). */
     async listPendingByReason(db: Db, workspaceId: string, bookId: string, reason: 'CONTRADICTED' | 'NO_LONGER_STATED', take: number): Promise<FactProposalRow[]> {

@@ -32,6 +32,12 @@ describe('the command line', () => {
         expect(parseEvalArgs(['--generator=model', '--out=x', '--no-packs'])).toMatchObject({ generator: 'model', packs: [], out: 'x' });
     });
 
+    it('names one selection-detection sample, FRESH when none is named, and asks for none unasked', () => {
+        const sample = (...argv: string[]) => parseEvalArgs(['--no-packs', ...argv]).selectionDetection;
+        expect([sample(), sample('--selection-detection'), sample('--selection-detection=CLEAN60')]).toEqual([undefined, 'FRESH', 'CLEAN60']);
+        for (const wrong of ['--selection-detection=', '--selection-detection=clean60', '--selection-detection=constructor']) expect(() => sample(wrong)).toThrow(/--selection-detection/);
+    });
+
     it('a model run must name --out: its records never land in the source tree', () => {
         expect(() => parseEvalArgs(['--generator', 'model'])).toThrow(/--out/);
     });
@@ -89,6 +95,19 @@ describe('a model run’s budget is one month’s ceiling, so the run is held to
     it('the script holds the model generator to its month', () => {
         const script = fs.readFileSync(path.resolve(__dirname, '../../../scripts/evaluate-packs.ts'), 'utf8');
         expect(script).toMatch(/withinRunMonth\(model\.generator, new Date\(\)\)/);
+        expect(script).toMatch(/checkerWithinRunMonth\(model\.continuityChecker, new Date\(\)\)/);
+    });
+
+    it('a selection-detection call of the next month is refused unsent, as the ceiling is', async () => {
+        const { checkerWithinRunMonth } = await import('@/lib/interview/evals/run-evaluations');
+        let [sent, clock] = [0, new Date('2026-12-31T23:59:58Z')];
+        const answer = { ok: true as const, output: { contradictions: [] }, tokensUsed: 1, costMicroUsd: 1, callIds: [] };
+        const held = checkerWithinRunMonth({ extract: async () => (sent++, answer) }, new Date('2026-12-31T23:00:00Z'), () => clock);
+        const ask = () => held.extract({} as Parameters<typeof held.extract>[0]);
+        expect(await ask()).toEqual(answer);
+        clock = new Date('2027-01-01T00:00:01Z');
+        expect(await ask()).toMatchObject({ ok: false, failure: 'WORKSPACE_CEILING', errorCode: 'RUN_CROSSED_MONTH', costMicroUsd: 0 });
+        expect(sent).toBe(1);
     });
 });
 

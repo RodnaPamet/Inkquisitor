@@ -18,11 +18,11 @@
 #   2. TEI's arm64 build. Text Embeddings Inference publishes arm64 as its own tag, not inside the amd64 tag's index:
 #      the same release (1.10.1), entrypoint, flags and model (nomic-embed-text-v1.5 at TEI_MODEL_REVISION), so the
 #      embedding revision is unchanged and production never falls back to the stub. Its command is the base file's
-#      with one flag more (3).
+#      with its own batch-token bound (3).
 #   3. THE MEMORY BUDGET of a 16 GB Mac Mini (owner, 2026-12-11; the web container raised by owner decision 4,
-#      2026-12-22). OrbStack is given about 12 GB (docs/deployment.md, "Memory"); macOS keeps the rest. The limits below
-#      are CAPS, not reservations, and they sum to 11 GB, so every container at its cap at once still leaves OrbStack's
-#      own Linux about 1 GB:
+#      2026-12-22; the total raised to 11.25 GB by owner decision 16, 2026-12-26). OrbStack is given about 12 GB
+#      (docs/deployment.md, "Memory"); macOS keeps the rest. The limits below are CAPS, not reservations, and they sum to
+#      11.25 GB, so every container at its cap at once still leaves OrbStack's own Linux about 768 MB:
 #
 #        service      VM (base)  Mac     cut
 #        web          2240m      2112m   V8 heap 1024 → 896 MB; the source readers at their worst beside it (below)
@@ -32,14 +32,16 @@
 #        pgbouncer    128m       128m    —
 #        redis        512m       512m    —
 #        clamav       3072m      2176m   one engine at a time: its signature reload is not concurrent (4)
-#        tei          3072m      2048m   --max-batch-tokens 8192 (TEI's default 16384, halved; the model's window)
+#        tei          3072m      2304m   --max-batch-tokens 2560 (3072 on the VM)
 #        cloudflared  —          128m    —
 #
 #      The web container reads source uploads in its own process: its heap (896), Node's memory outside it (256) and
 #      the readers at their worst (952: the uploads in flight, at most two at 20 MB each held twice and the 8 MB kept
 #      for small ones, and one DOCX worker at its bound) are 2,104 MB, which the launch checklist's web-memory gate
 #      holds under 2112m (src/lib/launch/web-memory-budget.ts). The 832 MB that took came off the worker (192) and
-#      ClamAV (384), and the 256 MB of the cap that was spare.
+#      ClamAV (384), and the 256 MB of the cap that was spare. TEI then needed 256 MB more than its 2048m (measured on
+#      the amd64 build, 25 December 2026: at 2048m its 2560-token bound was killed under load; at 2304m it peaked at
+#      2.2 GB), so the total is 11.25 GB, not 11 (owner decision 16).
 #
 #      THIS IS MORE THAN OWNER DECISION 4 NAMED, AND THE OWNER HAS TO CONFIRM IT. The decision said about 1952m for
 #      the web, about 420 MB of it from the worker and ClamAV; it also said the Word reader keeps the 512 / 768 MB
@@ -55,10 +57,9 @@
 #      that freshclam's test load of new signatures adds to that, and recommends 3 to 4 GiB.
 #
 #      What was cut has a cost the owner should know. 2176m is BELOW that documented concurrent reload peak, which is
-#      why the reload is not concurrent here (4). The worker's heap is 768 MB: a job past it fails and is retried. TEI runs one
-#      input of up to 8192 tokens at a time; an element near that length may need more than 2 GB for attention, and TEI
-#      is then killed and restarted and the embedding is retried. The base file's figures are the VM's, which has the
-#      room.
+#      why the reload is not concurrent here (4). The worker's heap is 768 MB: a job past it fails and is retried. TEI cuts
+#      one input to 2560 tokens; what a longer entry says after that is in no vector, and word search still finds it.
+#      The base file's figures are the VM's, which has the room.
 #   4. CLAMAV'S SIGNATURE RELOAD IS NOT CONCURRENT (owner decision 9, 2026-12-22). deploy/clamav/clamd.conf, bound
 #      read-only over the image's own (from the stable copy under <root>/<env>/mounts, as every bound file is), is the
 #      image's settings and `ConcurrentDatabaseReload no`: clamd frees its engine before it loads the new signatures, so
@@ -126,9 +127,9 @@ services:
             - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/deploy/clamav/clamd.conf:/etc/clamav/clamd.conf:ro
 
     tei:
-        mem_limit: 2048m
+        mem_limit: 2304m
         image: ghcr.io/huggingface/text-embeddings-inference:cpu-arm64-1.10.1@sha256:87deff984691099dd5339bfb9dea0da0cd70536915fd4b7369cc6fdf01163f81
-        # The base file's command, restated whole (Compose replaces a command, never merges it), with one flag more.
+        # The base file's command, restated whole (Compose replaces a command, never merges it), with another bound at its end.
         command:
             - --model-id
             - nomic-ai/nomic-embed-text-v1.5
@@ -139,6 +140,11 @@ services:
             - --max-client-batch-size
             - '64'
             - --auto-truncate
-            # TEI refuses a batch-token bound below the model's own window (8192 tokens), so this is as low as it goes.
+            # What survived one run at this cap on the AMD64 build of the same release: peak 2.2 GB under load (25 December 2026). At
+            # 2048m the same bound was killed under load. THIS ARM64 BUILD HAS NOT BEEN MEASURED: watch it start before
+            # the first deployment (docs/deployment.md, "Memory").
+            # FLOOR: a source passage is up to about 2000 tokens by our estimate, so a bound under that plus the prefix
+            # and a margin silently leaves the end of many passages out of vector search. Settle it before anything is
+            # embedded: the revision does not record it, and changing it later embeds nothing again.
             - --max-batch-tokens
-            - '8192'
+            - '2560'

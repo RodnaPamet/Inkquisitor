@@ -1919,12 +1919,16 @@
             "lastRun": "Last run {when}: {outcome}",
             "covered": "{covered} subjects checked, {remaining} left for later nights, {facts} facts read.",
             "passUnderWay": "A check of a large change is under way; it continues tomorrow night.",
-            "factsCut": "This book holds more facts than one night’s check reads: only {read} of {total} were checked, so the check is not complete.",
+            "factsCut": "This book holds more facts than one night’s check reads: only the newest {read} were read, so the check is not complete.",
+            "draftFactsCut": "Your draft states more facts than one night’s check reads: the oldest were not checked against the bible, so the check is not complete.",
+            "ruleGroupCut": "{count, plural, one {# older fact was} other {# older facts were}} not compared by the fixed rules: an entry holds more facts than they compare in one night, so the check is not complete.",
+            "draftSubjectFactsCut": "{count, plural, one {# older fact} other {# older facts}} from your manuscript may not have been checked against the bible: your draft says more about an entry than its check reads, so the check is not complete.",
             "parked": "{count, plural, one {# subject was} other {# subjects were}} passed over (too large for one check, never answered in a usable way night after night, refused by the safety check, or declined by the AI); the check is not complete.",
             "outstanding": "{count, plural, one {# subject passed over is still to be checked; the next pass tries it again} other {# subjects passed over are still to be checked; the next pass tries them again}}, and until then the check is not complete.",
             "outstandingCut": "More subjects were passed over than can be remembered; the next pass checks every subject again, and until then the check is not complete.",
+            "newFactsUnchecked": "{count, plural, one {# fact} other {# facts}} may not have been checked: an entry had more facts to check than its check had room for, so the check is not complete.",
             "outcome": {
-                "OK": "every fact checked",
+                "OK": "every new fact checked",
                 "OK_INCOMPLETE": "the pass finished, but not every fact was checked",
                 "PAGED": "part checked, the rest goes on tomorrow",
                 "NO_FACTS": "no facts to check",
@@ -1952,24 +1956,33 @@
             "intro": "From the check of {when}. When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
             "introUndated": "When an entry holds more facts than one check can read, the check reads its new facts and, beside each, the older facts it could contradict, then the newest of the rest.",
             "subjectGone": "An entry no longer in the bible",
-            "facts": "New facts: {fresh}. Facts checked: {sent}; left out: {omitted}.",
+            "facts": "Facts counted as new: {fresh}. Facts checked: {sent}; left out: {omitted}.",
             "pairsCount": "Pairs checked side by side: {shown}; found but not checked side by side: {omitted}.",
             "reasons": {
-                "NEW_FACTS_CUT": "More facts were new than one check holds: only the newest of them were checked this time.",
-                "NO_WITNESS": "No older fact shared a topic with the new ones, so the rest of the check was the newest of the older facts."
+                "NEW_FACTS_CUT": "This check could not hold every fact that counted as new, so some of them were left out.",
+                "NO_WITNESS": "No earlier fact shared a topic with a new one, so the rest of the check was the newest of the older facts."
             },
             "pairsLabel": "Facts checked together for {subject}",
+            "pairsToggle": "{count, plural, one {# pair of facts} other {# pairs of facts}}",
+            "pairsToggleLabel": "{count, plural, one {# pair of facts} other {# pairs of facts}} for {subject}",
             "newFact": "New",
             "oldFact": "Older",
             "shown": "Checked side by side",
             "cut": "Cut for length",
             "unavailable": "This fact is no longer in the book.",
-            "pairsCut": "Only the first pairs of this night are listed here.",
+            "withheld": "The text is hidden because its scene was deleted; it shows again if the scene is restored.",
+            "pairsCut": "Only some of these pairs are listed here.",
+            "why": {
+                "same": "Paired because both speak of the same thing about this entry: {what}.",
+                "related": "Paired because one can bear on the other: {first} and {second}.",
+                "words": "Both mention {words}."
+            },
             "truncated": "More was checked together than this page lists.",
             "dismiss": "Dismiss",
             "dismissLabel": "Dismiss the explanation for {subject}",
-            "dismissed": "Explanation dismissed. It shows again when a later night checks other facts together.",
-            "dismissedCount": "{count, plural, one {# explanation dismissed: it shows again when a later night checks other facts together.} other {# explanations dismissed: each shows again when a later night checks other facts together.}}",
+            "dismissed": "Explanation dismissed. It shows again when the pairs it lists, or its reasons, change.",
+            "dismissedNoPairs": "Explanation dismissed. It lists no pairs, so it stays hidden until a night lists some for this entry or gives another reason.",
+            "dismissedCount": "{count, plural, one {# explanation dismissed: it shows again when the pairs it lists, or its reasons, change.} other {# explanations dismissed: each shows again when the pairs it lists, or its reasons, change.}}",
             "showDismissed": "Show them again",
             "shownAgain": "Dismissed explanations are shown again.",
             "source": {
@@ -1991,7 +2004,11 @@
             "originRelation": "From your bible: {relation}",
             "originSource": "From {file} (version {version})",
             "originAuthor": "Your explanation",
-            "originUnknown": "From an entry that is no longer in the book"
+            "originUnknown": "From an entry that is no longer in the book",
+            "place": {
+                "PLOT_BEAT": "at plot beat {position}: {element}",
+                "TIMELINE_EVENT": "at timeline event {position}: {element}"
+            }
         },
         "contradictions": {
             "title": "Contradictions",
@@ -2005,6 +2022,18 @@
                 "KNOWLEDGE": "Who knows what, and when",
                 "TIMELINE": "An impossible order",
                 "OTHER": "These cannot both hold"
+            },
+            "possibleKind": {
+                "VALUE": "Possibly a detail that differs at the same time",
+                "WHEREABOUTS": "Possibly in two places at once",
+                "KNOWLEDGE": "Possibly a slip in who knows what, and when",
+                "TIMELINE": "Possibly an impossible order",
+                "OTHER": "These may not both hold"
+            },
+            "timeDoubt": {
+                "NO_TIME": "Neither fact says when in the story it holds, so both may be true at different times.",
+                "ONE_TIME": "Only one of these facts says when in the story it holds, so both may be true at different times.",
+                "NOT_COMPARABLE": "The times these two facts give cannot be put in one order, so they may not meet at all."
             },
             "basis": {
                 "RULE": "Found by a rule",
@@ -2141,6 +2170,7 @@
             "QUOTE_GONE": "The scene no longer says the sentence this link cites. Reject it, or wait for tonight's reading of the scene as it now stands.",
             "DROP_REASON_REQUIRED": "Say why this thread is dropped.",
             "DROP_REASON_NOT_DROPPED": "Only a dropped thread says why it was dropped.",
+            "EXPLANATION_CHANGED": "A later night has replaced that explanation. Read the new one, then dismiss it if you like.",
             "EXPLANATION_NOT_FOUND": "That explanation is no longer on the page. Reload to see the latest night.",
             "EXPLANATION_INVALID": "That explanation is not valid."
         },

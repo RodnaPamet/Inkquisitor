@@ -1,0 +1,8 @@
+{
+  "run": 51847998987,
+  "commit": "8f8619d0",
+  "ranOn": "2026-12-25",
+  "sample": "CLEAN60",
+  "printed": "Selection detection (a report, never a gate): sample CLEAN60: PASS, no sign that TYPED raises more false flags than NEWEST_FIRST; 59 cases compared of the 59 whose two calls hold different facts, of 60; TYPED minus NEWEST_FIRST, clear false alarms a case: 0.00, 95% interval over cases 0.00 to 0.00; flagged by TYPED alone in 0 cases, by NEWEST_FIRST alone in 0; NEWEST_FIRST: 60 calls answered, 0 clear false alarms in 0 cases (the share of such cases could still be up to 5%), 0 of 1 questionable pairs proposed; TYPED: 60 calls answered, 0 clear false alarms in 0 cases (the share of such cases could still be up to 5%), 0 of 1 questionable pairs proposed; the run: 703298 tokens, $2.3540 in 120 calls.",
+  "note": "What the job printed. Neither arm raised a clear false alarm or proposed the questionable pair. The whole record, every answer, is the run's artifact, which GitHub keeps for 30 days."
+}

@@ -41,7 +41,7 @@ import { seedStoryMap } from '../helpers/canvas';
 import { seedSourceLibrary } from '../helpers/sources';
 import { seedFactLayer } from '../helpers/facts';
 import { seedContinuity, seedSelection } from '../helpers/continuity';
-import { dismissContinuityExplanation } from '@/app-layer/usecases/continuity';
+import { dismissContinuityExplanation, getContinuityPage } from '@/app-layer/usecases/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChecks } from '../helpers/manuscript';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
@@ -321,7 +321,8 @@ beforeAll(async () => {
     // I4.H: and that subject's explanation dismissed (a dismissal row).
     for (const [acct, book] of [[a, aBook], [b, bBook]] as const) {
         const { elementId } = await seedSelection(workspaceCtx(acct), book.bookId, 'Selma');
-        await dismissContinuityExplanation(workspaceCtx(acct), book.bookId, { subjectKey: `CHARACTER:${elementId}` });
+        const explained = (await getContinuityPage(workspaceCtx(acct), book.bookId)).selection.subjects.find((s) => s.elementId === elementId)!;
+        await dismissContinuityExplanation(workspaceCtx(acct), book.bookId, { subjectKey: explained.subjectKey, contentKey: explained.contentKey });
     }
     // Book-level interrogation (4.3): a stress test and its weak point, a gap hunt, a compaction.
     await seedInterrogation(workspaceCtx(a), aBook.bookId, aInterview.sessionId, 'rls-a');

@@ -13,6 +13,7 @@ import { parse } from 'yaml';
 import { EXPORT_MAX_BYTES } from '@/lib/export/options';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
 import { SHUTDOWN_HTTP_DRAIN_MS, SHUTDOWN_TOTAL_CEILING_MS } from '@/lib/observability/shutdown-budget';
+import { CHUNK_MAX_TOKENS } from '@/lib/sources/vocabulary';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
 const FILE = path.join(REPO_ROOT, 'deploy/docker-compose.prod.yml');
@@ -203,8 +204,9 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
         expect(mac.tei.image).toMatch(/^ghcr\.io\/huggingface\/text-embeddings-inference:cpu-arm64-[0-9.]+@sha256:[0-9a-f]{64}$/);
         expect(version(mac.tei.image)).toBe(version(services.tei.image));
-        // The base file's command restated whole (Compose replaces it), with only the batch-token bound added.
-        expect(mac.tei.command).toEqual([...services.tei.command!, '--max-batch-tokens', '8192']);
+        // The base file's command restated whole (Compose replaces it), with only the batch-token bound its own.
+        expect(services.tei.command!.slice(-2)).toEqual(['--max-batch-tokens', '3072']);
+        expect(mac.tei.command).toEqual([...services.tei.command!.slice(0, -1), '2560']);
         for (const name of ['web', 'worker', 'postgres', 'clamav']) {
             const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : name === 'clamav' ? ['mem_limit', 'volumes'] : ['mem_limit'];
             expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
@@ -213,6 +215,18 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=768' });
         // ClamAV's one addition is its clamd.conf, bound read-only over the image's (tests/unit/deploy/clamd-conf.test.ts).
         expect((mac.clamav as { volumes?: string[] }).volumes).toEqual([expect.stringMatching(/^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\/deploy\/clamav\/clamd\.conf:\/etc\/clamav\/clamd\.conf:ro$/)]);
+    });
+
+    it('bounds the embedding service above a whole source passage on both hosts, or its end is in no vector', () => {
+        // With --auto-truncate a smaller bound cuts the text with no error, and no revision records it
+        // (docs/deployment.md, "Memory"). A tenth over our estimate is for the prefix and the model's own count.
+        for (const [host, command] of [['vm', services.tei.command!], ['mac', mac.tei.command!]] as const) {
+            const at = command.indexOf('--max-batch-tokens');
+            const bound = at === -1 ? Infinity : Number(command[at + 1]); // no flag: TEI's own 16384
+            expect([host, bound >= CHUNK_MAX_TOKENS * 1.1]).toEqual([host, true]);
+            // Above 3072 the service was killed at warm-up, or sat at its cap, on the amd64 build ("Memory", measured).
+            expect([host, bound <= 3072]).toEqual([host, true]);
+        }
     });
 
     it('fits a 16 GB Mac Mini: every limit on the Mac sums under the 12 GB OrbStack is given, with room for its own Linux', () => {
@@ -224,7 +238,8 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const onMac = Object.keys(services).filter((n) => n !== 'caddy' && n !== 'migrate');
         let total = mb(mac.cloudflared.mem_limit);
         for (const n of onMac) total += mb(mac[n]?.mem_limit ?? services[n].mem_limit);
-        expect(total).toBeLessThanOrEqual(11 * 1024);
+        // 11.25 GB of caps (owner decision 16, 2026-12-26): OrbStack's own Linux keeps about 768 MB of its 12 GB.
+        expect(total).toBeLessThanOrEqual(11.25 * 1024);
         // Each V8 heap stays below its container's limit.
         for (const n of ['web', 'worker']) {
             const heap = Number(/--max-old-space-size=(\d+)/.exec(mac[n].environment!.NODE_OPTIONS)?.[1]);

@@ -12,6 +12,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
+import { DETECTION_SAMPLES } from '@/lib/continuity/evals/selection/detection';
+import { detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { EVAL_RUN_BUDGET_MAX_USD } from '@/lib/interview/evals/run-evaluations';
 
 const file = path.resolve(__dirname, '../../.github/workflows/evals.yml');
@@ -28,9 +30,9 @@ interface Step {
 }
 interface Workflow {
     name: string;
-    on: Record<string, { inputs?: Record<string, { default?: unknown; type?: string }> }>;
+    on: Record<string, { inputs?: Record<string, { default?: unknown; type?: string; description?: string; options?: string[] }> }>;
     permissions: Record<string, string>;
-    jobs: Record<string, { name: string; permissions?: unknown; steps: Step[]; env?: Record<string, string> }>;
+    jobs: Record<string, { name: string; permissions?: unknown; 'timeout-minutes'?: number; steps: Step[]; env?: Record<string, string> }>;
 }
 
 const wf = parse(text) as Workflow;
@@ -84,12 +86,37 @@ describe('.github/workflows/evals.yml', () => {
         expect(run.run).toMatch(/if \[ "\$CONTINUITY" = "true" \]; then extra="\$extra --continuity"; fi/);
     });
 
-    it('runs the selection-detection report (reasoning roadmap) on the same model path, never as a gate', () => {
-        expect(wf.on.workflow_dispatch.inputs!.selection_detection.type).toBe('boolean');
-        expect(wf.on.workflow_dispatch.inputs!.selection_detection.default).toBe(false);
-        const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
-        expect(run.env).toMatchObject({ SELECTION_DETECTION: '${{ inputs.selection_detection }}' });
-        expect(run.run).toMatch(/if \[ "\$SELECTION_DETECTION" = "true" \]; then extra="\$extra --selection-detection"; fi/);
+    // The run step's own script with `npm` replaced by an echo of what it was given.
+    const commandFor = (env: Record<string, string>): string => {
+        const script = job.steps.find((s) => s.run?.includes('packs:evaluate'))!.run!;
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-run-'));
+        try {
+            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', ...env } as unknown as NodeJS.ProcessEnv });
+            expect([r.status, r.stderr]).toEqual([0, '']);
+            return r.stdout.trim().replace(/ +/g, ' ');
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    };
+
+    it('runs one selection-detection sample (reasoning roadmap) ALONE: no pack set and neither judge spends beside it', () => {
+        const input = wf.on.workflow_dispatch.inputs!.selection_detection;
+        expect(input).toMatchObject({ type: 'choice', default: 'none', options: ['none', 'FRESH', 'CLEAN60'] });
+        expect(commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'CLEAN60' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --no-packs --selection-detection=CLEAN60');
+        // Not chosen, a run is what it was.
+        expect(commandFor({ PACK_ARGS: '--packs all', SELECTION_DETECTION: 'none', CONTINUITY: 'true' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge --packs all --continuity');
+    });
+
+    it('states each sample’s calls and price as the product prices them, and gives a sample’s calls the time they take', () => {
+        const usd = (microUsd: number) => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
+        const said = wf.on.workflow_dispatch.inputs!.selection_detection.description!;
+        const [fresh, clean] = [detectionCost(DETECTION_SAMPLES.FRESH()), detectionCost(DETECTION_SAMPLES.CLEAN60())];
+        expect(said).toContain(`${fresh.calls} calls, about ${usd(fresh.expected)}`);
+        expect(said).toContain(`${clean.calls} calls, about ${usd(clean.expected)}, at most ${usd(clean.firstAttempts)} if none is repaired`);
+        // The most a run may be given holds every call unrepaired and the last call's reservation.
+        for (const cost of [fresh, clean]) expect(cost.needed).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
+        // Two minutes a call.
+        expect(job['timeout-minutes']).toBeGreaterThanOrEqual(2 * clean.calls);
     });
 
     it('runs the submission materials’ set (Phase 6.3) on the same model path, its record uploaded with the others', () => {
@@ -121,7 +148,9 @@ describe('.github/workflows/evals.yml', () => {
 
     it('runs the judge over the ungraded behaviours on every model run, its report uploaded (Phase 2.H)', () => {
         const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
-        expect(run.run).toMatch(/npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge /);
+        // Every run but a selection-detection sample's, which is budgeted on its own (above).
+        expect(run.run).toMatch(/npm run packs:evaluate -- --generator model --out evals-out \$judges /);
+        expect(commandFor({ PACK_ARGS: '--packs all', SELECTION_DETECTION: 'none' })).toContain('--judge --prose-judge');
         const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
         expect(String(upload.with!.path)).toContain('evals-out/judge-report.json');
         // Phase 5.H-b: the prose-usefulness judge's report, beside it (a report, never committed).
@@ -189,16 +218,22 @@ describe('.github/workflows/evals.yml', () => {
         const check = job.steps.find((s) => s.id === 'inputs')!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-wf-'));
         try {
-            const run = (packs: string) => {
+            const run = (packs: string, sample = 'none', others = 'false') => {
                 const out = path.join(dir, 'out');
                 fs.writeFileSync(out, '');
-                const r = spawnSync('bash', ['-c', check.run!], { env: { PATH: process.env.PATH, PACKS: packs, BUDGET: '5', GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
+                const r = spawnSync('bash', ['-c', check.run!], { env: { PATH: process.env.PATH, PACKS: packs, BUDGET: '5', SAMPLE: sample, OTHER_SETS: others, GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv, encoding: 'utf8' });
                 return { status: r.status, out: fs.readFileSync(out, 'utf8') };
             };
             expect(run('all')).toEqual({ status: 0, out: 'args=--packs all\n' });
             expect(run('none')).toEqual({ status: 0, out: 'args=--no-packs\n' });
             expect(run('craft-character,persona-socratic')).toEqual({ status: 0, out: 'args=--packs craft-character,persona-socratic\n' });
             for (const bad of ['--out', '-x', 'all,--coverage', 'craft-character --out /tmp', 'a;b', '$(id)', '']) expect([bad, run(bad).status]).toEqual([bad, 1]);
+            // A sample runs alone: the form's default packs are not run, another set is refused, and so is a name it does not know.
+            expect(run('all', 'CLEAN60')).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            expect(run('all', 'CLEAN60', 'true')).toEqual({ status: 1, out: '' });
+            expect(run('all', 'true').status).toBe(1);
+            const others = check.env!.OTHER_SETS;
+            for (const [name, i] of Object.entries(wf.on.workflow_dispatch.inputs!)) if (i.type === 'boolean') expect(others).toContain(`inputs.${name}`);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

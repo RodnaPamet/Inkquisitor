@@ -43,7 +43,8 @@ still hold.
 - **Unknown is said, never guessed.** A fact whose source row is gone (a cascade normally takes the fact with it, so this
   is a guard, not an expected path) or whose kind is new reads "no longer in the book" rather than a default.
 - **A deleted scene is not linked.** Its facts are kept for its restore, but its editor answers 404, so the link would
-  lead nowhere.
+  lead nowhere. Since 24 December 2026 (K2) the fact's statement is withheld too until the scene is restored: this note
+  had not considered that it still showed the deleted scene's words. The scene's name stays.
 - **The relation links to its declaring end.** A relation has no page of its own; its fields are edited from either end's
   element page, and the declaring end is the one the bible stores it under.
 - **Prefix and link, not rich text.** The line is a translated prefix and a `Link`, not one `t.rich` sentence: the

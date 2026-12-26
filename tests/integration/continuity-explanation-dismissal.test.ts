@@ -34,6 +34,13 @@ const storedSelection = (bookId: string) =>
 const auditActions = (workspaceId: string, bookId: string) =>
     runWithoutRls({ reason: 'test' }, (db) => db.auditLog.findMany({ where: { workspaceId, entityId: bookId, action: { startsWith: 'CONTINUITY_EXPLANATION' } }, orderBy: { createdAt: 'asc' }, select: { action: true, detailsJson: true } }));
 
+/** What a dismissal names: the subject's explanation as the page shows it now. */
+const shown = async (ctx: WorkspaceRequestContext, id: string, key: string) => {
+    const s = (await getContinuityPage(ctx, id)).selection.subjects.find((x) => x.subjectKey === key);
+    if (!s) throw new Error('the page explains no such subject');
+    return { subjectKey: s.subjectKey, contentKey: s.contentKey };
+};
+
 /**
  * A later run that explains the SAME pairs: a new run whose finish stores the same subject and pairs (the repository's
  * replace, as the run's finish calls it), so every earlier row — the dismissed explanation's rows — is gone.
@@ -55,6 +62,8 @@ let owner: WorkspaceRequestContext;
 let bookId: string;
 let adaId: string;
 let subjectKey: string;
+/** The first explanation, as the author read it. */
+let firstRead: { subjectKey: string; contentKey: string };
 
 beforeAll(async () => {
     owner = workspaceCtx(await createAccount({ workspaceName: 'Dismissed' }));
@@ -68,14 +77,15 @@ describe('the author dismisses an explanation', () => {
         const before = await getContinuityPage(owner, bookId);
         expect(before.selection.subjects.map((s) => s.subjectKey)).toEqual([subjectKey]);
         expect(before.selection.dismissed).toBe(0);
+        firstRead = await shown(owner, bookId, subjectKey);
 
-        expect(await dismissContinuityExplanation(owner, bookId, { subjectKey })).toEqual({ subjectKey, dismissed: true });
+        expect(await dismissContinuityExplanation(owner, bookId, firstRead)).toEqual({ subjectKey, dismissed: true });
         const page = await getContinuityPage(owner, bookId);
         expect(page.selection.subjects).toEqual([]);
         expect(page.selection.dismissed).toBe(1);
         expect(page.selection.checkedAt).toBe(before.selection.checkedAt);
 
-        await dismissContinuityExplanation(owner, bookId, { subjectKey });
+        await dismissContinuityExplanation(owner, bookId, firstRead);
         expect(await dismissalRows(bookId)).toHaveLength(1);
         expect((await auditActions(owner.workspaceId, bookId)).map((a) => a.action)).toEqual(['CONTINUITY_EXPLANATION_DISMISSED']);
     });
@@ -125,8 +135,17 @@ describe('the author dismisses an explanation', () => {
         expect(await dismissalRows(bookId)).toHaveLength(1);
     });
 
+    it('a page left open since before that night cannot dismiss the explanation it never showed: 409, nothing written', async () => {
+        const now = await shown(owner, bookId, subjectKey);
+        expect(now.contentKey).not.toBe(firstRead.contentKey);
+        await expect(dismissContinuityExplanation(owner, bookId, firstRead)).rejects.toMatchObject({ status: 409, details: { reason: 'EXPLANATION_CHANGED' } });
+        expect(await dismissalRows(bookId)).toHaveLength(1);
+        expect(await auditActions(owner.workspaceId, bookId)).toHaveLength(1);
+        expect(await shown(owner, bookId, subjectKey)).toEqual(now);
+    });
+
     it('showing the dismissed ones again clears the book\'s dismissals (audited once, a clear of none writes nothing)', async () => {
-        await dismissContinuityExplanation(owner, bookId, { subjectKey });
+        await dismissContinuityExplanation(owner, bookId, await shown(owner, bookId, subjectKey));
         expect((await getContinuityPage(owner, bookId)).selection.dismissed).toBe(1);
         expect(await clearContinuityExplanationDismissals(owner, bookId)).toEqual({ cleared: 2 });
         const page = await getContinuityPage(owner, bookId);
@@ -141,9 +160,11 @@ describe('the author dismisses an explanation', () => {
     });
 
     it('a subject with no stored explanation is 404, a malformed key 400, and nothing is written', async () => {
-        await expect(dismissContinuityExplanation(owner, bookId, { subjectKey: 'CHARACTER:noSuchElement' })).rejects.toMatchObject({ status: 404, details: { reason: 'EXPLANATION_NOT_FOUND' } });
-        await expect(dismissContinuityExplanation(owner, bookId, { subjectKey: 'Ada hides the key' })).rejects.toMatchObject({ status: 400, details: { reason: 'EXPLANATION_INVALID' } });
-        await expect(dismissContinuityExplanation(owner, bookId, { subjectKey, extra: 1 })).rejects.toMatchObject({ status: 400 });
+        await expect(dismissContinuityExplanation(owner, bookId, { ...firstRead, subjectKey: 'CHARACTER:noSuchElement' })).rejects.toMatchObject({ status: 404, details: { reason: 'EXPLANATION_NOT_FOUND' } });
+        await expect(dismissContinuityExplanation(owner, bookId, { ...firstRead, subjectKey: 'Ada hides the key' })).rejects.toMatchObject({ status: 400, details: { reason: 'EXPLANATION_INVALID' } });
+        await expect(dismissContinuityExplanation(owner, bookId, { ...(await shown(owner, bookId, subjectKey)), extra: 1 })).rejects.toMatchObject({ status: 400 });
+        // The explanation read must be named: without its key nothing says which one the author saw.
+        await expect(dismissContinuityExplanation(owner, bookId, { subjectKey })).rejects.toMatchObject({ status: 400, details: { reason: 'EXPLANATION_INVALID' } });
         expect(await dismissalRows(bookId)).toHaveLength(0);
     });
 
@@ -163,16 +184,17 @@ describe('who may dismiss, and who sees a dismissal', () => {
         const reader = await createBareUser();
         await addMember(owner.workspaceId, reader.id, 'READER');
         const readerCtx = workspaceCtx({ userId: reader.id, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, 'READER');
-        await expect(dismissContinuityExplanation(readerCtx, bookId, { subjectKey })).rejects.toMatchObject({ status: 403 });
+        await expect(dismissContinuityExplanation(readerCtx, bookId, await shown(readerCtx, bookId, subjectKey))).rejects.toMatchObject({ status: 403 });
         await expect(clearContinuityExplanationDismissals(readerCtx, bookId)).rejects.toMatchObject({ status: 403 });
         expect(await dismissalRows(bookId)).toHaveLength(0);
         expect((await getContinuityPage(readerCtx, bookId)).selection.subjects.map((s) => s.subjectKey)).toEqual([subjectKey]);
     });
 
     it('another workspace can neither dismiss this book\'s explanation nor read a dismissal of it', async () => {
-        await dismissContinuityExplanation(owner, bookId, { subjectKey });
+        const read = await shown(owner, bookId, subjectKey);
+        await dismissContinuityExplanation(owner, bookId, read);
         const stranger = workspaceCtx(await createAccount({ workspaceName: 'Stranger' }));
-        await expect(dismissContinuityExplanation(stranger, bookId, { subjectKey })).rejects.toMatchObject({ status: 404 });
+        await expect(dismissContinuityExplanation(stranger, bookId, read)).rejects.toMatchObject({ status: 404 });
         await expect(clearContinuityExplanationDismissals(stranger, bookId)).rejects.toMatchObject({ status: 404 });
         const seen = await runInWorkspaceContext(stranger, async (db) => (await db.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "ContinuityExplanationDismissal"`)[0].n);
         expect(seen).toBe(0);
@@ -188,7 +210,7 @@ describe('who may dismiss, and who sees a dismissal', () => {
         const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: account.userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
         const coAuthor = memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
 
-        await expect(dismissContinuityExplanation(coAuthor, bookId, { subjectKey })).rejects.toMatchObject({ status: 404 });
+        await expect(dismissContinuityExplanation(coAuthor, bookId, firstRead)).rejects.toMatchObject({ status: 404 });
         await expect(clearContinuityExplanationDismissals(coAuthor, bookId)).rejects.toMatchObject({ status: 404 });
         const count = (ctx: WorkspaceRequestContext) => runInWorkspaceContext(ctx, async (db) => (await db.$queryRaw<Array<{ n: number }>>`SELECT count(*)::int AS n FROM "ContinuityExplanationDismissal"`)[0].n);
         expect(await count(coAuthor)).toBe(0);

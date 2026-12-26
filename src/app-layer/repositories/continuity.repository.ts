@@ -19,7 +19,7 @@ type Db = PrismaTx;
 
 // ─── The nightly check ─────────────────────────────────────────────
 
-const CHECK_SELECT = { id: true, bookId: true, coveredThrough: true, passTarget: true, passCursor: true, lastRunAt: true, lastOutcome: true, pageFailures: true, parkedSubjects: true, passedOver: true, passedOverCut: true } as const satisfies Prisma.ContinuityCheckSelect;
+const CHECK_SELECT = { id: true, bookId: true, coveredThrough: true, passTarget: true, passCursor: true, lastRunAt: true, lastOutcome: true, pageFailures: true, parkedSubjects: true, passedOver: true, passedOverCut: true, newFactsUnchecked: true } as const satisfies Prisma.ContinuityCheckSelect;
 export type ContinuityCheckRow = Prisma.ContinuityCheckGetPayload<{ select: typeof CHECK_SELECT }>;
 
 export const ContinuityCheckRepository = {
@@ -44,6 +44,8 @@ export const ContinuityCheckRepository = {
             /** 4.H-b (D32): the subjects passed over and outstanding, and whether more were than the list holds. */
             passedOver?: string[];
             passedOverCut?: boolean;
+            /** K2: facts new to the pass that no answered call held, so far. */
+            newFactsUnchecked?: number;
         },
     ): Promise<void> {
         await db.continuityCheck.updateMany({ where: { workspaceId, bookId }, data });
@@ -97,6 +99,18 @@ export const ContinuityRunRepository = {
     async lastFinished(db: Db, workspaceId: string, bookId: string): Promise<ContinuityRunRow | null> {
         return db.continuityRun.findFirst({ where: { workspaceId, bookId, finishedAt: { not: null } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], select: RUN_SELECT });
     },
+    /**
+     * KC2: the newest finished run that READ the book's facts and compared them (its rule sweep ran: `rulePairsCompared`
+     * is written with it, `factsRead` before it). A night skipped or lost compared nothing, so what the last one left
+     * out still stands and the page must go on saying so.
+     */
+    async lastCompared(db: Db, workspaceId: string, bookId: string): Promise<Pick<ContinuityRunRow, 'id' | 'factsRead' | 'metrics'> | null> {
+        return db.continuityRun.findFirst({
+            where: { workspaceId, bookId, finishedAt: { not: null }, factsRead: { gt: 0 } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            select: { id: true, factsRead: true, metrics: true },
+        });
+    },
     /** QUEUED → RUNNING, conditionally; the claim's identity is `startedAt`. */
     async claim(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
         const r = await db.continuityRun.updateMany({ where: { workspaceId, id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: at } });
@@ -140,6 +154,10 @@ export const ContinuityRunRepository = {
         });
         return r.count;
     },
+    /** Is the run still RUNNING under this claim (its worker has not been given up for lost)? */
+    async holds(db: Db, workspaceId: string, id: string, claim: Date): Promise<boolean> {
+        return (await db.continuityRun.findFirst({ where: { workspaceId, id, status: 'RUNNING', startedAt: claim }, select: { id: true } })) !== null;
+    },
     /** What a call cost, counted in its own transaction whatever becomes of the run. */
     async addCost(db: Db, workspaceId: string, id: string, costMicroUsd: number): Promise<void> {
         if (costMicroUsd <= 0) return;
@@ -149,7 +167,7 @@ export const ContinuityRunRepository = {
 
 // ─── Why the deep calls held what they did (reasoning roadmap I4) ──
 
-/** One oversized subject's selection, as the run's finish stores it: ids, codes and counts only. */
+/** The selection of one subject that did not go whole, as its answered call stores it: ids, codes and counts only. */
 export interface SelectionSubjectInsert {
     subjectKey: string;
     newFacts: number;
@@ -176,9 +194,9 @@ export type SelectionPairRow = Prisma.ContinuitySelectionPairGetPayload<{ select
 
 export const ContinuitySelectionRepository = {
     /**
-     * The run's selection replaces the book's: every EARLIER run's rows are deleted, then this run's written (none, for
-     * a run whose answered calls held no oversized subject). Called by the run's finish, in its transaction, only for a
-     * run that made a deep call the model answered.
+     * The run's selection replaces the book's: every EARLIER run's rows are deleted, then these of this run's written
+     * (none, for an answered call that held no oversized subject). Called by each deep call the model answered, in the
+     * transaction that saves its page, so a run's rows add up call by call and are lost with no later crash.
      */
     async replace(db: Db, workspaceId: string, bookId: string, runId: string, data: { subjects: readonly SelectionSubjectInsert[]; pairs: readonly SelectionPairInsert[]; at: Date }): Promise<void> {
         await db.continuitySelectionPair.deleteMany({ where: { workspaceId, bookId, runId: { not: runId } } });
@@ -307,6 +325,52 @@ export const ContinuityDiscovery = {
 // ─── The book's continuity settings (D35 addendum A) ───────────────
 
 const SETTINGS_SELECT = { deepReadsDraft: true, deepReadsDraftSince: true, updatedAt: true } as const satisfies Prisma.ContinuitySettingsSelect;
+/**
+ * The pilot report's reads (reasoning roadmap I5.1; `continuity-report.ts`): outside row-level security, counts and
+ * codes only — never a statement, a name or a title. Live books of live workspaces, never the sample book.
+ */
+export const ContinuityReportReads = {
+    async finishedRuns(db: Db, workspaceId: string | null, take: number) {
+        return db.continuityRun.findMany({
+            where: { finishedAt: { not: null }, ...(workspaceId ? { workspaceId } : {}), book: { deletedAt: null, sample: false, workspace: { deletedAt: null } } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take,
+            select: { id: true, bookId: true, outcome: true, createdAt: true, factsRead: true, subjectsCovered: true, callsMade: true, costMicroUsd: true, metrics: true },
+        });
+    },
+    /**
+     * What the deep check raised (its contradictions, and the draft mismatches it found), by run and status. ONE ANSWER
+     * COUNTS ONCE, for the proposal the author answered: its decision wrote an audit row naming it. Setting a fact aside
+     * also closes every other open proposal about that fact, with the same person and time on the row; nobody judged
+     * those, so they are counted as SETTLED_WITH_ANOTHER. A draft mismatch nobody answered settled by itself: BIBLE_GONE
+     * when its bible fact went, DRAFT_CHANGED when the scene stopped saying it.
+     */
+    async proposalsByRun(db: Db, runIds: readonly string[]): Promise<Array<{ runId: string; status: string; count: number }>> {
+        if (runIds.length === 0) return [];
+        const runs = [...runIds];
+        const rows = await db.$queryRaw<Array<{ runId: string; basis: string; status: string; answered: boolean; count: number }>>(Prisma.sql`
+            SELECT p."checkRunId" AS "runId", p."basis", p."status",
+                   p."id" IN (SELECT a."entityId" FROM "AuditLog" a
+                              WHERE a."workspaceId" IN (SELECT r."workspaceId" FROM "ContinuityRun" r WHERE r."id" = ANY(${runs}::text[]))
+                                AND a."action" IN ('STORY_FACT_PROPOSAL_DECIDED', 'DRAFT_MISMATCH_DECIDED') AND a."entityId" IS NOT NULL) AS "answered",
+                   count(*)::int AS "count"
+            FROM "StoryFactProposal" p
+            WHERE p."checkRunId" = ANY(${runs}::text[]) AND p."basis" IN ('DEEP', 'DRAFT')
+            GROUP BY 1, 2, 3, 4`);
+        const counted = (r: (typeof rows)[number]): string => {
+            if (r.basis === 'DEEP') return r.status !== 'PENDING' && !r.answered ? 'SETTLED_WITH_ANOTHER' : r.status;
+            if (r.status === 'INVALIDATED') return 'BIBLE_GONE';
+            return r.status === 'FIXED' && !r.answered ? 'DRAFT_CHANGED' : r.status;
+        };
+        return rows.map((r) => ({ runId: r.runId, status: counted(r), count: r.count }));
+    },
+    async dismissalsByBook(db: Db, bookIds: readonly string[]): Promise<Map<string, number>> {
+        if (bookIds.length === 0) return new Map();
+        const rows = await db.continuityExplanationDismissal.groupBy({ by: ['bookId'], where: { bookId: { in: [...bookIds] } }, _count: { _all: true } });
+        return new Map(rows.map((r) => [r.bookId, r._count._all] as const));
+    },
+};
+
 export type ContinuitySettingsRow = Prisma.ContinuitySettingsGetPayload<{ select: typeof SETTINGS_SELECT }>;
 
 export const ContinuitySettingsRepository = {
@@ -362,8 +426,16 @@ export type ExplanationFactSource =
     | { kind: 'UNKNOWN' };
 
 export interface LiveExplanationFact {
-    statement: string;
+    /** Null: read from a scene in Recently deleted, whose text is withheld until the scene is restored. */
+    statement: string | null;
+    subjectName: string;
+    predicate: string;
     source: ExplanationFactSource;
+    /** KC2: what it says about when it holds; the entry it was read from, which may stand in a story order; and its scene's own time. */
+    storyTimeFrom: string | null;
+    storyTimeTo: string | null;
+    ownerElementId: string | null;
+    scene: { storyTime: string | null; beatElementIds: string[] } | null;
 }
 
 /** One fact row's source, from the relations its read selected (pure; exported for its unit test). */
@@ -382,7 +454,8 @@ export function explanationSourceOf(r: {
         case 'SOURCE_CHUNK':
             return r.source ? { kind: 'SOURCE', filename: r.source.filename, series: r.source.library.scope === 'SERIES' } : { kind: 'UNKNOWN' };
         case 'SCENE_TEXT':
-            // A scene in Recently deleted keeps its facts for its restore: named, but not linked (its editor is a 404).
+            // A scene in Recently deleted keeps its facts for its restore: named, but not linked (its editor is a 404), and
+            // its words withheld (`liveStatements`).
             return r.scene ? { kind: 'SCENE', sceneId: r.scene.deletedAt ? null : r.scene.id, title: r.scene.title } : { kind: 'UNKNOWN' };
         case 'AUTHOR_RESOLUTION':
             return { kind: 'RESOLUTION' };
@@ -398,41 +471,62 @@ export const ContinuityFactRepository = {
      * invalidation by one of them, 4.1's rule). Linked subjects only (a rule never crosses subjects, and a page is a
      * subject's facts). Bounded; one more is asked so a cut is known.
      *
-     * NEWEST FIRST (reasoning roadmap, 2026-12-13): a cut drops the book's OLDEST facts, never a changed one. It was
-     * ordered by subject, then `statedAt` ascending, so a cut dropped whole later subjects by id and the NEWEST facts
-     * of the subject at the boundary — the facts a pass exists to check (`npm run continuity:selection`, case
-     * `b-read-cap`). `createdAt` is a source fact's lower bound for its arrival (`decidedAt`), so a decided source
-     * fact may sort a little older than it reached the check.
+     * NEWEST ARRIVAL FIRST (reasoning roadmap, 2026-12-13 and 2026-12-24): a cut drops the book's OLDEST facts, never a
+     * changed one. A fact ARRIVES when it is written, and a source fact when the author confirms it — the same moment
+     * the check calls it new by (`arrivedAt`). Ordered by `createdAt` alone, a source fact read early and confirmed
+     * last week was the first one cut, and the pass then covered it unread (`npm run continuity:selection`,
+     * `BY_CREATION`, case `s-late-source`; before that the order was by subject, case `b-read-cap`). Ties go by id, so
+     * the read is the same whatever order the rows were stored in. The first statement returns ids only; the second
+     * reads the rows through Prisma, which decrypts them.
      */
     async listLiveForBook(db: Db, workspaceId: string, bookId: string, bookSourceIds: readonly string[], take: number): Promise<CheckFactRow[]> {
-        return db.storyFact.findMany({
-            where: {
-                workspaceId,
-                supersededAt: null,
-                subjectElementId: { not: null },
-                OR: [
-                    { bookId, sourceKind: { in: ['BIBLE_VERSION', 'RELATION_VERSION', 'AUTHOR_RESOLUTION'] } },
-                    ...(bookSourceIds.length > 0 ? [{ sourceId: { in: [...bookSourceIds] }, sourceKind: 'SOURCE_CHUNK' as const, status: 'CONFIRMED' as const }] : []),
-                ],
-            },
-            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-            take,
-            select: CHECK_FACT_SELECT,
-        });
+        const ranked = await db.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT f."id" FROM "StoryFact" f
+            WHERE f."workspaceId" = ${workspaceId} AND f."supersededAt" IS NULL AND f."subjectElementId" IS NOT NULL
+              AND ((f."bookId" = ${bookId} AND f."sourceKind"::text IN ('BIBLE_VERSION', 'RELATION_VERSION', 'AUTHOR_RESOLUTION'))
+                OR (f."sourceId" = ANY(${[...bookSourceIds]}::text[]) AND f."sourceKind"::text = 'SOURCE_CHUNK' AND f."status"::text = 'CONFIRMED'))
+            ORDER BY CASE WHEN f."sourceKind"::text = 'SOURCE_CHUNK' THEN COALESCE(f."decidedAt", f."createdAt") ELSE f."createdAt" END DESC, f."id" COLLATE "C"
+            LIMIT ${take}`);
+        if (ranked.length === 0) return [];
+        const rows = await db.storyFact.findMany({ where: { workspaceId, id: { in: ranked.map((r) => r.id) } }, take: ranked.length, select: CHECK_FACT_SELECT });
+        const byId = new Map(rows.map((r) => [r.id, r] as const));
+        return ranked.flatMap((r) => byId.get(r.id) ?? []);
     },
     /**
      * D35 addendum A: a book's live DRAFT facts (SCENE_TEXT) the deep check reads beside its bible facts when the author
-     * turned that on — linked subjects only, keyed claims only, a subject's newest first. Bounded; one more is asked so a
-     * cut is known.
+     * turned that on — linked subjects only, keyed claims only.
+     *
+     * EACH SUBJECT'S NEWEST `perSubject`, ranked in the query, then NEWEST FIRST over the book, at most `take` (the
+     * caller asks one more, so a cut is known): no subject's draft facts take another's room, and a cut drops the book's
+     * oldest, never a whole subject by its id. It was ordered by subject id and bounded per subject afterwards, so past
+     * the bound the same later subjects were read on no night, and the pass marked their facts covered. The first
+     * statement returns ids only; the second reads the rows through Prisma, which decrypts them.
+     * `pastSubjectBound` counts the facts the per-subject bound left out, over the subjects read.
      */
-    async listLiveDraftForBook(db: Db, workspaceId: string, bookId: string, take: number): Promise<CheckDraftFactRow[]> {
-        return db.storyFact.findMany({
-            // 5.H-a: a deleted scene's draft facts are kept for its restore, and read by nothing meanwhile.
-            where: { workspaceId, bookId, sourceKind: 'SCENE_TEXT', supersededAt: null, subjectElementId: { not: null }, sceneId: { not: null }, dedupeKey: { not: null }, scene: { is: { deletedAt: null } } },
-            orderBy: [{ subjectElementId: 'asc' }, { createdAt: 'desc' }, { id: 'asc' }],
-            take,
+    async listLiveDraftForBook(db: Db, workspaceId: string, bookId: string, bounds: { perSubject: number; take: number }): Promise<{ rows: CheckDraftFactRow[]; pastSubjectBound: number }> {
+        const ranked = await db.$queryRaw<Array<{ id: string; subjectElementId: string; held: number }>>(Prisma.sql`
+            SELECT "id", "subjectElementId", "held" FROM (
+                SELECT f."id", f."subjectElementId", f."createdAt",
+                       row_number() OVER (PARTITION BY f."subjectElementId" ORDER BY f."createdAt" DESC, f."id") AS rn,
+                       (count(*) OVER (PARTITION BY f."subjectElementId"))::int AS "held"
+                FROM "StoryFact" f
+                -- 5.H-a: a deleted scene's draft facts are kept for its restore, and read by nothing meanwhile.
+                JOIN "ManuscriptScene" s ON s."workspaceId" = f."workspaceId" AND s."id" = f."sceneId" AND s."deletedAt" IS NULL
+                WHERE f."workspaceId" = ${workspaceId} AND f."bookId" = ${bookId} AND f."sourceKind"::text = 'SCENE_TEXT'
+                  AND f."supersededAt" IS NULL AND f."subjectElementId" IS NOT NULL AND f."dedupeKey" IS NOT NULL
+            ) ranked
+            WHERE rn <= ${bounds.perSubject}
+            ORDER BY "createdAt" DESC, "id"
+            LIMIT ${bounds.take}`);
+        if (ranked.length === 0) return { rows: [], pastSubjectBound: 0 };
+        const rows = await db.storyFact.findMany({
+            where: { workspaceId, bookId, id: { in: ranked.map((r) => r.id) } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+            take: ranked.length,
             select: CHECK_DRAFT_FACT_SELECT,
         });
+        const held = new Map(ranked.map((r) => [r.subjectElementId, r.held] as const));
+        return { rows, pastSubjectBound: [...held.values()].reduce((n, h) => n + Math.max(0, h - bounds.perSubject), 0) };
     },
     /** How many live bible facts a book holds (the Continuity page: zero is "not assessed", rule 6). */
     async countLiveBibleFacts(db: Db, workspaceId: string, bookId: string): Promise<number> {
@@ -448,7 +542,9 @@ export const ContinuityFactRepository = {
      * Reasoning roadmap I4 / I4.H: the explanation's facts as they stand now, each with where it comes from — the bible
      * entry or relation it was read from, the source file, the scene, or the author's own resolution. One read with its
      * relations (a fixed number of statements whatever the population), bounded by the ids asked; a superseded or gone
-     * fact is absent. Names and titles only: no field value, quote or note.
+     * fact is absent. Names and titles only: no field value, quote or note. A fact read from a scene in Recently deleted
+     * keeps its source and loses its statement until the scene is restored (5.H-a: a deleted scene's words are read by
+     * nothing meanwhile).
      */
     async liveStatements(db: Db, workspaceId: string, ids: readonly string[]): Promise<Map<string, LiveExplanationFact>> {
         if (ids.length === 0) return new Map();
@@ -458,14 +554,35 @@ export const ContinuityFactRepository = {
             select: {
                 id: true,
                 statement: true,
+                subjectName: true,
+                predicate: true,
+                storyTimeFrom: true,
+                storyTimeTo: true,
                 sourceKind: true,
                 element: { select: { id: true, name: true } },
                 relation: { select: { fromElementId: true, from: { select: { name: true } }, to: { select: { name: true } } } },
                 source: { select: { filename: true, library: { select: { scope: true } } } },
-                scene: { select: { id: true, title: true, deletedAt: true } },
+                scene: { select: { id: true, title: true, deletedAt: true, storyTime: true, beatLinks: { select: { beatElementId: true }, take: 13 } } },
             },
         });
-        return new Map(rows.map((r) => [r.id, { statement: r.statement, source: explanationSourceOf(r) }] as const));
+        return new Map(
+            rows.map((r) => {
+                const withheld = r.sourceKind === 'SCENE_TEXT' && !!r.scene?.deletedAt;
+                return [
+                    r.id,
+                    {
+                        statement: withheld ? null : r.statement,
+                        subjectName: r.subjectName,
+                        predicate: r.predicate,
+                        source: explanationSourceOf(r),
+                        storyTimeFrom: withheld ? null : r.storyTimeFrom,
+                        storyTimeTo: withheld ? null : r.storyTimeTo,
+                        ownerElementId: r.sourceKind === 'BIBLE_VERSION' ? (r.element?.id ?? null) : null,
+                        scene: r.scene && !withheld ? { storyTime: r.scene.storyTime, beatElementIds: r.scene.beatLinks.map((b) => b.beatElementId) } : null,
+                    },
+                ] as const;
+            }),
+        );
     },
     /** A proposal's explanation (the fact the author wrote resolving it). */
     async explanationsFor(db: Db, workspaceId: string, proposalIds: readonly string[]): Promise<Map<string, { id: string; statement: string }>> {

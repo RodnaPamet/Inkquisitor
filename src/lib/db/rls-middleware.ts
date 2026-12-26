@@ -300,6 +300,12 @@ export type RlsBypassReason =
      * in the pass's own workspace context.
      */
     | 'notification-recipients'
+    /**
+     * The deep check's pilot report (reasoning roadmap I5.1; `scripts/continuity-report.ts`, the operator's): finished
+     * runs' counts, codes and cost, proposals counted by run and status, explanations dismissed counted by book.
+     * Read-only; no encrypted column is selected, and no id or word leaves it.
+     */
+    | 'continuity-report'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -332,6 +338,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'embedding-backfill-discovery',
     'question-rekey-discovery',
     'notification-recipients',
+    'continuity-report',
     'test',
 ]);
 

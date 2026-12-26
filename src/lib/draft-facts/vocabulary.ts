@@ -9,6 +9,7 @@
  * choices. It also proposes which threads the scene plants or pays off.
  */
 import type { FieldDef } from '@/lib/bible/template-schema';
+import type { TimeDoubt } from '@/lib/continuity/pair-view';
 
 /** A draft note's id in the scene editor (`draft:<mismatchId>`), distinct from every prose finding's. */
 export const DRAFT_NOTE_PREFIX = 'draft:';
@@ -157,6 +158,8 @@ export interface DraftMismatchView {
     explanation: string | null;
     /** Who found it: the draft reading's rules, or (D35 addendum A) the nightly deep check reading the draft. */
     foundBy: 'RULES' | 'DEEP_CHECK';
+    /** I4.1 (KC2): why the two facts' times cannot settle whether they clash (the draft's: its own, else its scene's), or null when they do. */
+    timeDoubt: TimeDoubt | null;
     /** D35 addendum C: when and how it settled by itself (FIXED, or INVALIDATED because its bible fact went); null while open or decided. */
     settled: { at: string; reason: DraftSettleReason } | null;
 }

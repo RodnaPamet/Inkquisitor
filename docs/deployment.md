@@ -39,7 +39,7 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TLS | ends at Cloudflare | Caddy's own certificates |
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
-| Memory caps | 11 GB in all (the Mac file; "Memory" below) | about 14.3 GB a project |
+| Memory caps | 11.25 GB in all (the Mac file; "Memory" below; owner decision 16) | about 14.3 GB a project |
 | ClamAV's `clamd.conf` | `deploy/clamav/clamd.conf`, bound read-only: the signature reload is not concurrent (owner decision 9; "Memory") | the image's own: the concurrent reload |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
 | Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
@@ -192,10 +192,11 @@ anything does. The first apply, before anything runs, says it will check after t
 
 ### Memory
 
-The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base file's
-limits sum to about 14.3 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them (web, worker,
-Postgres, ClamAV and TEI) and adds the tunnel's, to a total of **11 GB** of caps, leaving about 1 GB for OrbStack's own
-Linux if every container sat at its cap at once (they do not; caps are not reservations):
+The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base
+file's limits sum to about 14.3 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them (web,
+worker, Postgres, ClamAV and TEI) and adds the tunnel's, to a total of **11.25 GB** of caps (owner decision 16,
+2026-12-26), leaving about 768 MB for OrbStack's own Linux if every container sat at its cap at once (they do not;
+caps are not reservations):
 
 | Service | VM | Mac Mini | What was cut |
 | --- | --- | --- | --- |
@@ -206,7 +207,7 @@ Linux if every container sat at its cap at once (they do not; caps are not reser
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
 | clamav | 3072m | 2176m | one engine at a time: its signature reload is not concurrent (below) |
-| tei | 3072m | 2048m | `--max-batch-tokens 8192`, half TEI's default and the model's own window (TEI refuses lower) |
+| tei | 3072m | 2304m | `--max-batch-tokens` 3072 → 2560 (below) |
 | cloudflared | — | 128m | — |
 
 **What this costs, plainly.** ClamAV's own documentation ("Docker", "Memory (RAM) Requirements") puts its engine at
@@ -222,10 +223,11 @@ unavailable; try again shortly" (scanning is strict), so a sender tries again a 
 scanned in that minute fails the same way (`SCAN_UNAVAILABLE`) and is built again from the Exports page. The VM keeps
 ClamAV's default, the concurrent reload, within its 3072m. The worker's heap is 768 MB (a prose check of 120,000
 characters, the most one job reads, was measured holding about 30 MB of heap while it ran): a job that needs more fails
-and is retried. TEI handles one input of up to 8,192 tokens at a time, and a single bible entry near that length may
-need more than 2 GB for attention; TEI is then killed and restarted and that embedding is retried. If either happens
-more than rarely, the next things to drop are: stop the exporter while no export is running (exports then wait), or move
-to a larger machine.
+and is retried. TEI cuts one input to 2,560 tokens (3,072 on the VM); what a longer bible entry says after that is in
+no vector, and word search still finds it. If the worker or ClamAV is killed more than rarely, the next things to drop
+are: stop the exporter while no export is running (exports then wait), or move to a larger machine. TEI's 2304m is
+256 MB more than the 2048m this budget first gave it, measured necessary (below), so the caps sum to 11.25 GB rather
+than 11 (owner decision 16).
 
 **What the reload that is not concurrent leaves open.** freshclam still test-loads each signature database it
 downloads, in its own process inside the same container, before it replaces the old one (`TestDatabases`, on in the
@@ -315,6 +317,35 @@ are admitted (`withSourceUpload`) and counted in it; these are not:
   (`bible.edit`, `books.export`), after the database's membership check; how many at once is bounded only by the
   memberships, the mutation tier (60 a minute per address and signed-in person) and the connections the edge passes.
 - The concept-note import, a JSON body of at most 2 MiB, read the same way.
+
+**What the embedding service needs, measured on the amd64 build with this model** (scratch runs under Docker with no swap,
+25 December 2026). "Load" is one long text, then 64 short ones:
+
+| Cap | `--max-batch-tokens` | Warm-up | Peak under load |
+| --- | --- | --- | --- |
+| 3072m | none (TEI's 16384) | killed | — |
+| 2048m, 3072m and 7000m | 8192 | killed | — |
+| 3072m | 4096 | ready, at the cap | not tried |
+| **3072m** | **3072** | ready, 2.1 GB | **2.5 GB** |
+| 2560m | 2560 | ready, 1.7 GB | 2.2 GB |
+| **2304m** | **2560** | ready, 1.6 GB | **2.2 GB** |
+| 2048m | 3072 | ready, 1.9 GB | 1.9 GB |
+| 2048m | 2560 | ready, 1.8 GB | killed |
+| 2048m | 2048 | ready, 1.4 GB | not tried |
+
+The bold rows are what the two files now set. One run each, so a margin under 200 MB means little: at 2048m one bound passed
+and a smaller one did not. The Mac's own row has less than that to spare, so it is a starting point and not a proven value. **The Mac Mini runs the arm64 build, which has not been measured.** `web` and `worker` wait for
+`tei` to be healthy, so if it is killed at warm-up neither starts: watch it start before the first deployment there. If it
+is killed, raise its limit and lower another, by pull request. When choosing a bound:
+
+- **Keep it above a whole source passage.** An uploaded source is cut into passages of about 1,000 to 2,000 tokens,
+  estimated at four characters a token (`CHUNK_MIN_TOKENS`, `CHUNK_MAX_TOKENS`), and the model may count more, for names
+  above all. With `--auto-truncate`, which both files pass, TEI cuts a longer text to the bound with no error, so the end
+  of many passages would be in no vector, in any uploaded source, and only the interview's word match would find it. A test
+  refuses a bound under a passage's size (`tests/unit/deploy/compose-prod.test.ts`).
+- **Settle it before anything is embedded.** The embedding revision names the model, its dimensions and its prefixes, not
+  this bound. Lowered later, it puts cut and whole vectors side by side under one revision; raised later, it embeds nothing
+  again, and neither does `embeddings-admin.mjs restart`, which looks only for rows with no vector.
 
 ### Deploying on the Mac Mini
 

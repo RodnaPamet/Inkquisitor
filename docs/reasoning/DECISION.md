@@ -3,13 +3,22 @@
 > **Updated 13 December 2026 (round 2):** the `reach` port test has been run; its result is the section "The `reach`
 > port test" below, and the gate status is revised there. The decision stands.
 >
-> **Updated 18 December 2026 (round 5):** the owner answered every open point (the last section). The decision stands
-> and is now his: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
+> **Updated 18 December 2026 (round 5):** the owner answered every open point ("Owner decisions this leaves open"). The
+> decision stands and is now the owner's: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
+>
+> **Updated 24 December 2026:** the decision stands, and rests on the two contracts being different, not on how small the
+> code is. One question waits for the owner: does Inkquisitor's selector stay live (the last section)? This page is a dated
+> record, not the current status: for that, read each repository's own roadmap ([Inkquisitor](ROADMAP.md),
+> [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
+> [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
+> in the section "Status, 24 December 2026".
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
-"passed both fixture suites unchanged". Each operation is under 200 lines, and decision D6 favours copying them.
-The next step that could change this is named at the end.
+"passed both fixture suites unchanged". That is the whole reason. (Until 24 December this also said "each operation is under
+200 lines". Inkquisitor's selector was 227 lines on the day it was written and is 334 now; `reach` is 196.) Decision D6
+favours copying what two repositories need. What could change this is a second user that needs every witness ("The `reach`
+port test").
 
 ## What each experiment measured
 
@@ -75,15 +84,16 @@ test stays in Inkquisitor as the measurement, and production uses `joinWitnessPa
 
 ## Recommendation
 
-- **Keep each implementation local.** They are small and shaped by their domain: subjects and propositions; evidence,
-  controls and requirements; lots and links. Merge the three PRs on their own merits.
+- **Keep each implementation local.** Their contracts differ, because each is shaped by its domain: subjects and
+  propositions; evidence, controls and requirements; lots and links. Merge the three PRs on their own merits.
 - **`reach` has been ported and measured (above).** It matches Inkquisitor's join on membership and support and
   falls short on witnesses. It stays a copied module, recorded in Inkquisitor's carve manifest, which D6 allows. The
   owner decided on 18 December 2026 to keep it that way: no `witnesses: 'all'` mode and no D6 amendment. Reopening it
   needs a second user that needs every witness and a new owner decision.
-- **The bounded read is too small to share** (about 20 lines). Write it down as a convention instead: one past the cap,
-  a deterministic order, a named reason. The check should read the generated SQL, not the source (see the review's
-  correction on Prisma 7's implicit ordering).
+- **The bounded read is too small to share** (about 20 lines). It is a convention instead, written since 24 December 2026
+  as one rule in Inkquisitor's `CLAUDE.md` ("THE BOUNDED READ"): ask for one past the cap, in a deterministic order, and
+  name the reason when it cuts. The order is checked in the SQL Prisma sends, not in the source (see the review's
+  correction on Prisma 7's implicit ordering). Stating it in Inflect's and Agrent's own files is theirs to do.
 
 ## Owner decisions this leaves open
 
@@ -97,7 +107,9 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
    [#142](https://github.com/RodnaPamet/Inkquisitor/pull/142), `CONTINUITY_SELECTOR_SHADOW`], and a model-level
    evaluation. [Run on 17 December 2026 (Evals run 50140881012, the deep tier, 45 holdout cases per arm): the typed
    selector shows 32 of 40 seeded pairs and the model flags 25 of them; newest-first shows 10 and the model flags 9.
-   Unexpected pairs proposed: 151 against 246. Labelled in
+   Unexpected pairs proposed: 151 against 246 (corrected 24 December 2026: not a difference between the arms; 87 of
+   those 95 pairs come from cases where both sent the same facts, and a failed call was recorded as an empty answer;
+   prompt continuity-deep.5.3.0, not re-measured on the live 5.3.1). Labelled in
    [#161](https://github.com/RodnaPamet/Inkquisitor/pull/161) by a rubric fixed before the pairs were counted, none
    is a clear false alarm: 29 and 37 are real contradictions the filler planted by construction, the other 122 and
    209 are arguable (cloak colours over time, two markets on one named day), and none is compatible. The arguable
@@ -106,7 +118,10 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
    shadow and no kill switch. Since [#166](https://github.com/RodnaPamet/Inkquisitor/pull/166), merged, the nightly
    check's plan IS the typed selection: `CONTINUITY_SELECTOR_SHADOW` and the shadow comparison are removed, and each run
    records how many witness pairs its plan showed (`metrics.selection.witnessPairsShown`). The prompt, its record and
-   the spend caps are unchanged. Rollback is a revert.]
+   the spend caps are unchanged. (Corrected 24 December 2026: this said "Rollback is a revert". Reverting that commit
+   conflicts with what was built on it since. The rollback is one argument taken away: `ROADMAP.md`, "Rolling the
+   selector back".) What the evidence for going live did not show, and the question it leaves the owner, is the last
+   section.]
 3. **Inflect:** whether an "evidence gap" is a statement the product makes beside coverage, and which definition of
    "current" it uses. [#6369 merged as an experiment; the product decision is open. The 2,000-edge read's clock, order
    and dropped cut flag are fixed in [#6381](https://github.com/RodnaPamet/inflect-compliance/pull/6381), merged. The
@@ -147,3 +162,60 @@ Status after round 4 (17 December 2026) in brackets; round 5 (18 December 2026, 
 5. **Cross-repo:** [The port has been run (above). The gate stands: met for membership and support, not met for
    witnesses.] Whether to extend `reach` with every witness, and whether D6 allows a package. [Round 5: decided, no. The owner
    chose on 18 December 2026 to keep copied modules: no every-witness mode, no D6 amendment, no shared package.]
+
+## Status, 24 December 2026
+
+What happened after round 5, in one place. The figures are each repository's own; its roadmap is the source.
+
+- **Agrent, retrieval (A4), done.** Two sentences above are out of date. The failed embedding call is gone
+  ([#3577](https://github.com/RodnaPamet/agri-saas/pull/3577)): with no embedder configured, the question goes straight
+  to the keyword branch. And the hybrid figure is measured: with the self-hosted embedder, recall@1/3/5 is
+  0.864 / 1.000 / 1.000 on the 44 questions and 0.800 / 1.000 / 1.000 on an 80-question holdout, against 0.659 / 0.955 /
+  1.000 and 0.675 / 0.875 / 0.988 for keywords alone. It has run in production since 21 December
+  ([#3734](https://github.com/RodnaPamet/agri-saas/pull/3734)). The holdout also checked the five-letter prefix; the
+  owner kept it. Graded answers did not improve with vectors beyond the variation between runs.
+- **Agrent, release (A5), done** ([#3825](https://github.com/RodnaPamet/agri-saas/pull/3825)): the trace and the vectors
+  each have a switch of their own. The advisor's was retired by the owner on 24 December 2026: its safety layer is permanent
+  ([#3919](https://github.com/RodnaPamet/agri-saas/pull/3919)). The vectors were released on recall, by the owner's decision; the
+  original answer-quality gate was not met.
+- **Inflect, invoice evidence chain (F5):** both gates are built, for finance reviewers only: the entries handed off or
+  linked with a step missing, and, since the second, those in flight whose revision no longer reconciles.
+- **Inflect, depth bound:** the two reports that carry the marker have pages, and say so when the walk stopped at its
+  bound: a requirement's Traceability sheet and "Compare with another framework".
+- **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
+  rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30), and
+  it has not been run on the fresh holdout, whose similarities are not made yet.
+- **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
+- **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
+  Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
+  [ROADMAP.md](ROADMAP.md), "Review and hardening". The other two repositories record their own.
+- **An audit of the original plan** the same day found steps never done, and requirements replaced without the owner being
+  asked. Inkquisitor's are in [ROADMAP.md](ROADMAP.md), "What was replaced, and who agreed" and "Where it stands".
+
+None of it moves the library gate: no operation gained a second user that needs a shared contract.
+
+## A question for the owner: the selector stays live? (24 December 2026)
+
+On 18 December the owner chose to make the typed selector the live plan outright, with no shadow period and no switch.
+The figures shown then were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by
+the model against 9. The reviews since then have made that evidence weaker in four ways, and the owner has not been asked again:
+
+1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
+   and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
+2. **"151 unexpected pairs against 246" was noise.** It was read as fewer false alarms. It is one model's variation from
+   one run to the next, and no difference between the arms was shown. (Since 25 December: on 60 invented entries with nothing
+   to find, neither raised a false flag. That is one run on one kind of entry; `ROADMAP.md`, "The run over 60 clean cases".)
+3. **No simpler method was in the comparison the owner saw.** On the fresh holdout the typed selector shows 36 of the 60 older
+   pairs, plain word overlap 25 (a lead that is not certain) and newest-first none. It also loses seven of 30 recent pairs
+   that newest-first keeps.
+4. **There is no reading from a real book.** Nothing says how often an entry has more facts than one check holds. The report
+   that would say it is built (`npm run continuity:report`, counts only) and has nothing to read before books are live.
+
+What has not weakened: the selector sends no more calls and no more facts, costs the same, and changes neither the bible
+nor the manuscript; and it can be taken away in the middle of a pass without skipping an entry or paying for one twice
+(tested against PostgreSQL).
+
+**The question.** (a) Stay live as it is, with the rollback a one-line release. (b) Stay live behind a switch the operator
+can turn off without a release. (c) Go back to newest-first until the report has read real books.
+**Recommended: (a).** The one part that was unsafe is fixed, and going back would show fewer contradictions today.
+**Blocked on:** the owner's answer. Nothing was changed while waiting for it.

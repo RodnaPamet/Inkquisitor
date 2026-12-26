@@ -26,7 +26,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
-import { ContinuityFactRepository } from '@/app-layer/repositories/continuity.repository';
+import { ContinuityFactRepository, placedElementsOf, StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import {
     DraftFactRepository,
     DraftMismatchRepository,
@@ -38,12 +38,14 @@ import {
 } from '@/app-layer/repositories/draft-facts.repository';
 import { BibleVersionReadRepository } from '@/app-layer/repositories/fact-layer.repository';
 import { BibleFactRepository, StoryFactRepository } from '@/app-layer/repositories/source.repository';
-import { StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import { DraftMismatchDecisionInput, DraftUpdateBibleInput } from '@/app-layer/schemas/draft';
 import { parseSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef } from '@/lib/bible/templates';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { sanitiseExplanationForStorage } from '@/lib/continuity/storage';
+import { storyMoments, timeDoubtOf, type StoryMoments } from '@/lib/continuity/pair-view';
+import { CLOCK_ELEMENTS_MAX } from '@/lib/continuity/vocabulary';
+import { asDraftRuleFact, sceneBeat } from '@/lib/draft-facts/compare';
 import { draftTextKey } from '@/lib/draft-facts/keys';
 import { draftPrefill } from '@/lib/draft-facts/prefill';
 import {
@@ -73,8 +75,9 @@ function isSettleReason(x: string | null): x is DraftSettleReason {
 const UPDATABLE_TYPES: ReadonlySet<string> = new Set(['text', 'richtext', 'list', 'choice']);
 
 /** A mismatch's sides, as one list's views read them (bounded by the rows given). */
-export async function draftMismatchViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly DraftMismatchRow[]): Promise<DraftMismatchView[]> {
+export async function draftMismatchViews(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly DraftMismatchRow[], given?: StoryMoments): Promise<DraftMismatchView[]> {
     if (rows.length === 0) return [];
+    const { clock } = given ?? storyMoments(await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1));
     const bibleFacts = new Map((await BibleFactRepository.listAnyByIds(db, ctx.workspaceId, [...new Set(rows.map((r) => r.factId))])).map((f) => [f.id, f] as const));
     const anchors = new Map((await DraftFactRepository.byIds(db, ctx.workspaceId, [...new Set(rows.map((r) => r.newerFactId).filter((x): x is string => !!x))])).map((f) => [f.id, f] as const));
     // A mismatch carried over a re-read is shown where its claim now stands (the scene's live draft fact of that claim).
@@ -88,7 +91,7 @@ export async function draftMismatchViews(db: PrismaTx, ctx: WorkspaceRequestCont
     const elementIds = [...new Set([...bibleFacts.values()].map((f) => f.elementId).filter((x): x is string => !!x))];
     const names = new Map((await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, elementIds)).map((e) => [e.id, e.name] as const));
     const versions = await BibleVersionReadRepository.elementVersionNumbers(db, ctx.workspaceId, [...bibleFacts.values()].map((f) => f.bibleVersionId).filter((x): x is string => !!x));
-    const scenes = new Map((await scenesInOrder(db, ctx.workspaceId, bookId, [...new Set(rows.map((r) => r.sceneId).filter((x): x is string => !!x))])).map((s) => [s.id, s] as const));
+    const scenes = new Map((await SceneDraftReadRepository.sceneTimes(db, ctx.workspaceId, bookId, [...new Set(rows.map((r) => r.sceneId).filter((x): x is string => !!x))])).map((s) => [s.id, s] as const));
     const explanations = await ContinuityFactRepository.explanationsFor(db, ctx.workspaceId, rows.filter((r) => r.status === 'KEPT').map((r) => r.id));
     const out: DraftMismatchView[] = [];
     for (const r of rows) {
@@ -96,13 +99,17 @@ export async function draftMismatchViews(db: PrismaTx, ctx: WorkspaceRequestCont
         const anchor = r.newerFactId ? anchors.get(r.newerFactId) : undefined;
         if (!b || !anchor || !r.sceneId) continue;
         const d: DraftFactRow = currentOf.get(`${r.sceneId}|${r.draftClaimKey}`) ?? anchor;
+        const scene = scenes.get(r.sceneId);
+        // The two facts' times as the comparison reads them: the draft's own, else its scene's, at the scene's one beat.
+        const drafted = asDraftRuleFact(d, { beatElementId: sceneBeat(scene?.beatLinks.map((x) => x.beatElementId) ?? [], clock), storyTime: scene?.storyTime ?? null });
+        const stated = { storyTimeFrom: b.storyTimeFrom, storyTimeTo: b.storyTimeTo, ownerElementId: b.sourceKind === 'BIBLE_VERSION' ? b.elementId : null };
         out.push({
             id: r.id,
             status: r.status as DraftMismatchStatus,
             kind: r.kind ?? 'OTHER',
             createdAt: r.createdAt.toISOString(),
             sceneId: r.sceneId,
-            sceneTitle: scenes.get(r.sceneId)?.title ?? null,
+            sceneTitle: scene?.title ?? null,
             draft: { statement: d.statement, quote: d.quote, subjectName: d.subjectName, predicate: d.predicate, start: d.quoteStart, end: d.quoteEnd, live: d.supersededAt === null },
             bible: {
                 statement: b.statement,
@@ -117,6 +124,7 @@ export async function draftMismatchViews(db: PrismaTx, ctx: WorkspaceRequestCont
             canUpdateBible: r.status === 'PENDING' && b.sourceKind === 'BIBLE_VERSION' && b.supersededAt === null,
             explanation: explanations.get(r.id)?.statement ?? null,
             foundBy: r.checkRunId ? 'DEEP_CHECK' : 'RULES',
+            timeDoubt: timeDoubtOf(stated, drafted, clock),
             settled: r.settledAt && isSettleReason(r.settleReason) ? { at: r.settledAt.toISOString(), reason: r.settleReason } : null,
         });
     }

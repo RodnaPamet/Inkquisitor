@@ -41,7 +41,8 @@ export const ContinuitySettingsInput = z.object({ deepReadsDraft: z.boolean() })
 
 /**
  * Reasoning roadmap I4.H: dismiss one subject's explanation ("Why these facts were checked together"). The subject is
- * its order key (`KIND:elementId`), the shape the explanation's rows hold (CHECK); nothing else is named.
+ * its order key (`KIND:elementId`), the shape the explanation's rows hold (CHECK); the content key is the one the page
+ * gave the explanation the author read, so a dismissal never reaches one a night has written since.
  */
 export const ContinuityExplanationDismissInput = z
     .object({
@@ -49,5 +50,6 @@ export const ContinuityExplanationDismissInput = z
             .string()
             .max(120)
             .regex(/^[A-Z][A-Z_]*:[A-Za-z0-9_-]{1,64}$/),
+        contentKey: z.string().regex(/^[0-9a-f]{64}$/),
     })
     .strict();

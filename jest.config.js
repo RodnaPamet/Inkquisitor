@@ -46,8 +46,12 @@ const NODE_ESM_ALLOW_LIST = [
     'dom-serializer',
     'domelementtype',
     'entities',
-    // css-what 8 is ESM-only (the override for GHSA-4x64-245j-54h4; epub-gen-memory's css-select requires it).
+    // The EPUB writer's selector cluster: epub-gen-memory declares css-select 4 and domutils 2, which have no patched release
+    // (GHSA-42h4-gpjh-8xhf and five more; css-what's GHSA-4x64-245j-54h4), so package.json overrides them to ESM-only majors.
+    'css-select',
     'css-what',
+    'nth-check',
+    'boolbase',
     '@tldraw/assets',
     'retext[^/]*',
     'unified',

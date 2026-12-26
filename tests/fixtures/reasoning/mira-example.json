@@ -1,0 +1,21 @@
+{
+  "case": "I-history",
+  "facts": [
+    {
+      "id": "old",
+      "subject": "Mira",
+      "beat": 9,
+      "claim": "first learned the code",
+      "createdOrder": 1
+    },
+    {
+      "id": "new",
+      "subject": "Mira",
+      "beat": 4,
+      "claim": "used the code",
+      "createdOrder": 130
+    }
+  ],
+  "expand": "Insert 128 unrelated live facts for Mira at creation positions 2 through 129. Use one comparable beat order.",
+  "expected": "Select old and new together for review. No automatic contradiction or edit. A different subject must never supply the missing fact."
+}

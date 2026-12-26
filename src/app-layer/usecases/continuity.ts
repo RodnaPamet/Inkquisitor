@@ -53,6 +53,8 @@ import {
     ContinuitySettingsRepository,
     decideLaterAnswersOf,
     type ExplanationFactSource,
+    type LiveExplanationFact,
+    placedElementsOf,
     StaleFlagRepository,
     StoryThreadProposalRepository,
     StoryThreadRepository,
@@ -65,7 +67,9 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { ContinuityTextNotStorableError, sanitiseThreadForStorage } from '@/lib/continuity/storage';
 import { explanationContentKey } from '@/lib/continuity/explanation-key';
-import { CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { pairWhy, storyMoments, type FactMoment, type PairWhy, type StoryMoments } from '@/lib/continuity/pair-view';
+import { sceneBeat } from '@/lib/draft-facts/compare';
+import { CLOCK_ELEMENTS_MAX, CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
 import { requireBook } from './bible-common';
 import { isSeriesSourceQuestion, storedTextOf, withholdsSeriesSources } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
@@ -161,14 +165,19 @@ export interface StaleFlagView {
 /** Reasoning roadmap I4: one fact of a witness pair as it stands now, or null when it is no longer live. */
 export interface SelectionFactView {
     id: string;
-    statement: string;
+    /** Null: the fact was read from a scene in Recently deleted; its text is withheld until the scene is restored. */
+    statement: string | null;
     /** I4.H: where the fact comes from (the bible entry, relation, source file, scene, or the author's resolution). */
     source: ExplanationFactSource;
+    /** I4.1 (KC2): when it holds, as the check read it — a draft fact through its scene. */
+    moment: FactMoment;
 }
 
 /** Reasoning roadmap I4: an oversized subject's call, explained — counts, reasons as codes, and its witness pairs. */
 export interface SelectionSubjectView {
     subjectKey: string;
+    /** I4.H: the keyed hash of what is explained; a dismissal names it, so it reaches the explanation the author read. */
+    contentKey: string;
     /** The entry the subject is, and its name now (null: no longer in the bible). */
     elementId: string;
     elementName: string | null;
@@ -178,9 +187,10 @@ export interface SelectionSubjectView {
     pairsShown: number;
     pairsOmitted: number;
     reasons: SelectionReason[];
-    /** The run stored only the first `SELECTION_PAIRS_PER_RUN_MAX` pairs: this subject's list is partial. */
+    /** The run stored only a call's part of `SELECTION_PAIRS_PER_RUN_MAX`: this subject's list is partial. */
     pairsCut: boolean;
-    pairs: Array<{ newFact: SelectionFactView | null; oldFact: SelectionFactView | null; shown: boolean }>;
+    /** `why` (I4.1, KC2): recomputed from the two statements as they stand; null when either is gone or withheld. */
+    pairs: Array<{ newFact: SelectionFactView | null; oldFact: SelectionFactView | null; shown: boolean; why: PairWhy | null }>;
 }
 
 export interface ContinuityPage {
@@ -212,6 +222,18 @@ export interface ContinuityPage {
          * rest were not checked, so no pass over this book is ever reported complete while it holds more.
          */
         factsCut: boolean;
+        /** How many facts that cut read returned: that run's own figure, never a later run's that read none. */
+        factsCutRead: number;
+        /** The last finished run's read of the draft's facts was cut (only while the author has the deep check read the draft): never complete either. */
+        draftFactsCut: boolean;
+        /**
+         * KC2: older facts of an entry with more comparable facts than the rule sweep holds against each other: no rule
+         * compared them, so the check is never complete over one. From the last run that compared anything (a night
+         * skipped since says nothing about them).
+         */
+        ruleGroupCut: number;
+        /** KC2: the same of what the manuscript says of one entry, past the newest the deep check reads (only while it reads the draft). */
+        draftSubjectFactsCut: number;
         /** 4.H-a (#62 item 3): subjects of the pass (or the last complete one) passed over unchecked: a page that failed night after night, or one the guard refused. */
         parkedSubjects: number;
         /**
@@ -220,7 +242,16 @@ export interface ContinuityPage {
          */
         passedOverOutstanding: number;
         passedOverCut: boolean;
-        /** Every live fact checked: a complete pass, nothing cut, nothing passed over or outstanding (rule 6: never claimed otherwise). */
+        /**
+         * K2: facts new to the pass (or the last complete one) that no check held, their entry having more than one check
+         * reads. An entry retried after being passed over counts as new as a whole, so some may be facts checked before.
+         */
+        newFactsUnchecked: number;
+        /**
+         * Every fact new to the last pass was checked: a complete pass, nothing cut, no new fact left out, nothing passed
+         * over or outstanding (rule 6: never claimed otherwise). An oversized entry's OLDER facts, read by earlier passes,
+         * are not all read again, and the page does not say so.
+         */
         complete: boolean;
     };
     /**
@@ -392,9 +423,16 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         // Reasoning roadmap I4: each pair's two facts as they stand now, with their sources (I4.H; one read with its
         // relations; a gone or superseded fact reads null).
         const selectionStatements = await ContinuityFactRepository.liveStatements(db, ctx.workspaceId, [...new Set(selectionPairs.flatMap((p) => [p.newFactId, p.oldFactId]))]);
+        // I4.1 (KC2): the book's story orders, read once for both cards (when each fact holds, as the check read it).
+        const moments = storyMoments(await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1));
         const selectionFact = (id: string): SelectionFactView | null => {
             const fact = selectionStatements.get(id);
-            return fact === undefined ? null : { id, statement: fact.statement, source: fact.source };
+            return fact === undefined ? null : { id, statement: fact.statement, source: fact.source, moment: explainedMoment(fact, moments) };
+        };
+        const whyOf = (newId: string, oldId: string): PairWhy | null => {
+            const [n, o] = [selectionStatements.get(newId), selectionStatements.get(oldId)];
+            if (!n || !o || n.statement === null || o.statement === null) return null;
+            return pairWhy({ ...n, statement: n.statement }, { ...o, statement: o.statement });
         };
         const known = new Set<string>(SELECTION_REASONS);
         // I4.H: a subject the author dismissed stays hidden while its explanation keys as it did (same pairs, same
@@ -403,9 +441,10 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             explanationContentKey(ctx.workspaceId, { pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey), reasons: r.reasons });
         const selectionKeys = selectionShown.map((r) => ({ subjectKey: r.subjectKey, contentKey: contentKeyOf(r) }));
         const dismissedKeys = await ContinuityExplanationDismissalRepository.dismissedOf(db, ctx.workspaceId, bookId, selectionKeys);
-        const selectionVisible = selectionShown.filter((_r, i) => !dismissedKeys.has(`${selectionKeys[i].subjectKey}\u0000${selectionKeys[i].contentKey}`));
-        const selectionSubjects: SelectionSubjectView[] = selectionVisible.map((r) => ({
+        const selectionVisible = selectionShown.flatMap((r, i) => (dismissedKeys.has(`${r.subjectKey}\u0000${selectionKeys[i].contentKey}`) ? [] : [{ r, contentKey: selectionKeys[i].contentKey }]));
+        const selectionSubjects: SelectionSubjectView[] = selectionVisible.map(({ r, contentKey }) => ({
             subjectKey: r.subjectKey,
+            contentKey,
             elementId: selectionElementOf(r.subjectKey),
             elementName: names.get(selectionElementOf(r.subjectKey)) ?? null,
             newFacts: r.newFacts,
@@ -415,7 +454,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
             pairsOmitted: r.pairsOmitted,
             reasons: r.reasons.filter((x): x is SelectionReason => known.has(x)),
             pairsCut: r.pairsCut,
-            pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey).map((p) => ({ newFact: selectionFact(p.newFactId), oldFact: selectionFact(p.oldFactId), shown: p.shown })),
+            pairs: selectionPairs.filter((p) => p.subjectKey === r.subjectKey).map((p) => ({ newFact: selectionFact(p.newFactId), oldFact: selectionFact(p.oldFactId), shown: p.shown, why: whyOf(p.newFactId, p.oldFactId) })),
         }));
         const resolvedRows = await DraftMismatchRepository.recentlySettled(db, ctx.workspaceId, bookId, RECENTLY_RESOLVED_DAYS, RECENTLY_RESOLVED_MAX + 1);
         const settings = await ContinuitySettingsRepository.find(db, ctx.workspaceId, bookId);
@@ -426,12 +465,22 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const last = await ContinuityRunRepository.lastFinished(db, ctx.workspaceId, bookId);
         const backfill = await FactBackfillRepository.progressForBook(db, ctx.workspaceId, bookId);
         // 4.H-a (#62 item 1): a run that read a cut set of facts says so (its metrics), and so does the page.
-        const factsCut = !!last && typeof last.metrics === 'object' && last.metrics !== null && (last.metrics as { factsCut?: unknown }).factsCut === true;
+        // KC2: from the last run that compared the book's facts, so a night skipped or lost since never clears them.
+        const compared = await ContinuityRunRepository.lastCompared(db, ctx.workspaceId, bookId);
+        const lastMetrics = (last?.outcome !== 'NO_FACTS' && typeof compared?.metrics === 'object' && compared.metrics !== null ? compared.metrics : {}) as { factsCut?: unknown; draftReadCut?: unknown; ruleGroupCut?: unknown; draftFactsCut?: unknown };
+        const countOf = (v: unknown): number => (typeof v === 'number' && v > 0 ? v : 0);
+        const factsCut = lastMetrics.factsCut === true;
+        // D35 addendum A: the same of the draft's facts, while the author has the deep check read them: with that turned
+        // off, a run that once cut them says nothing about a check that no longer reads the draft.
+        const draftFactsCut = settings?.deepReadsDraft === true && lastMetrics.draftReadCut === true;
+        const factsCutRead = factsCut ? (compared?.factsRead ?? 0) : 0;
+        const ruleGroupCut = countOf(lastMetrics.ruleGroupCut);
+        const draftSubjectFactsCut = settings?.deepReadsDraft === true ? countOf(lastMetrics.draftFactsCut) : 0;
         return {
             assessed: liveFacts > 0,
             liveFacts,
-            contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX)), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
-            noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX)), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
+            contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
+            noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
             threads: { items: threadsShown.map((t) => threadView(t, names, linksOf(t.id, t))), truncated: threadRows.length > CONTINUITY_LIST_MAX, linksCut },
             threadProposals: {
                 items: proposalsShown.map((p) => ({
@@ -474,16 +523,25 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 coveredThrough: check?.coveredThrough?.toISOString() ?? null,
                 passUnderWay: !!check?.passTarget,
                 factsCut,
+                factsCutRead,
+                draftFactsCut,
+                ruleGroupCut,
+                draftSubjectFactsCut,
                 parkedSubjects: check?.parkedSubjects ?? 0,
                 passedOverOutstanding: check?.passedOver.length ?? 0,
                 passedOverCut: check?.passedOverCut ?? false,
+                newFactsUnchecked: check?.newFactsUnchecked ?? 0,
                 complete:
                     !!check?.coveredThrough &&
                     !check.passTarget &&
                     !factsCut &&
+                    !draftFactsCut &&
+                    ruleGroupCut === 0 &&
+                    draftSubjectFactsCut === 0 &&
                     (check.parkedSubjects ?? 0) === 0 &&
                     check.passedOver.length === 0 &&
                     !check.passedOverCut &&
+                    check.newFactsUnchecked === 0 &&
                     liveFacts > 0,
             },
             backfill: { total: backfill.queued + backfill.waiting, read: backfill.read, notRead: backfill.notRead, waiting: backfill.queued + backfill.waiting - backfill.read - backfill.notRead },
@@ -497,7 +555,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     lastOutcome: (lastRead?.outcome as DraftReadOutcome | null) ?? null,
                 },
                 mismatches: {
-                    items: await draftMismatchViews(db, ctx, bookId, mismatchRows.slice(0, DRAFT_LIST_MAX)),
+                    items: await draftMismatchViews(db, ctx, bookId, mismatchRows.slice(0, DRAFT_LIST_MAX), moments),
                     open: await DraftMismatchRepository.countForBook(db, ctx.workspaceId, bookId, OPEN_DRAFT_STATUSES),
                     truncated: mismatchRows.length > DRAFT_LIST_MAX,
                 },
@@ -507,7 +565,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                     truncated: linkProposalRows.length > DRAFT_LIST_MAX,
                 },
                 recentlyResolved: {
-                    items: await draftMismatchViews(db, ctx, bookId, resolvedRows.slice(0, RECENTLY_RESOLVED_MAX)),
+                    items: await draftMismatchViews(db, ctx, bookId, resolvedRows.slice(0, RECENTLY_RESOLVED_MAX), moments),
                     days: RECENTLY_RESOLVED_DAYS,
                     truncated: resolvedRows.length > RECENTLY_RESOLVED_MAX,
                 },
@@ -520,6 +578,16 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
                 dismissed: selectionShown.length - selectionVisible.length,
             },
         };
+    });
+}
+
+/** When an explained fact holds, as the check read it: a draft fact by its own time else its scene's, at the scene's one placed beat. */
+function explainedMoment(fact: LiveExplanationFact, moments: StoryMoments): FactMoment {
+    const own = [fact.storyTimeFrom, fact.storyTimeTo].some((t) => t !== null && t.trim() !== '');
+    return moments.momentOf({
+        storyTimeFrom: own ? fact.storyTimeFrom : (fact.scene?.storyTime ?? null),
+        storyTimeTo: own ? fact.storyTimeTo : null,
+        ownerElementId: fact.scene ? sceneBeat(fact.scene.beatElementIds, moments.clock) : fact.ownerElementId,
     });
 }
 
@@ -680,7 +748,9 @@ export async function dismissStaleFlag(ctx: WorkspaceRequestContext, bookId: str
  * page (`bible.edit`). The dismissal names the subject and the keyed hash of its explanation AS IT STANDS — its stored
  * witness pairs and reason codes (`explanationContentKey`) — never a row of it, which the next answered run replaces:
  * so it holds while later nights explain the same pairs and stops holding when they change. A subject with no stored
- * explanation is 404 EXPLANATION_NOT_FOUND. A repeat writes nothing. Audited with ids and a count only. Audit last.
+ * explanation is 404 EXPLANATION_NOT_FOUND. The request names the key of the explanation the author READ: when a night
+ * has replaced it since, 409 EXPLANATION_CHANGED and nothing is written, so an unread one is never hidden. A repeat writes
+ * nothing. Audited with ids and a count only. Audit last.
  */
 export async function dismissContinuityExplanation(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<{ subjectKey: string; dismissed: true }> {
     await assertPermission(ctx, 'bible.edit');
@@ -694,6 +764,7 @@ export async function dismissContinuityExplanation(ctx: WorkspaceRequestContext,
         if (!subject) throw new NotFoundError('Explanation not found.', { reason: 'EXPLANATION_NOT_FOUND' });
         const pairs = await ContinuitySelectionRepository.pairsForSubject(db, ctx.workspaceId, bookId, subject.runId, subjectKey, SELECTION_PAIRS_PER_RUN_MAX);
         const contentKey = explanationContentKey(ctx.workspaceId, { pairs, reasons: subject.reasons });
+        if (contentKey !== parsed.data.contentKey) throw new ConflictError('That explanation changed since you read it.', { reason: 'EXPLANATION_CHANGED' });
         const written = await ContinuityExplanationDismissalRepository.dismiss(db, ctx.workspaceId, bookId, { subjectKey, contentKey, dismissedById: ctx.userId, max: EXPLANATION_DISMISSALS_PER_BOOK_MAX });
         if (written) {
             await logEvent(ctx, { action: 'CONTINUITY_EXPLANATION_DISMISSED', entityType: 'Book', entityId: bookId, details: { bookId, runId: subject.runId, elementId: subjectKey.slice(subjectKey.indexOf(':') + 1), pairs: pairs.length } }, { db });

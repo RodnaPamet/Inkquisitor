@@ -40,10 +40,13 @@
  *   --materials              also run the submission materials' set (Phase 6.3):
  *                            one record for the nine material prompts, beside the
  *                            set (src/lib/materials/evals/), or DIR/materials/ under --out.
- *   --selection-detection    also run the reasoning roadmap's selection-detection report: the
+ *   --selection-detection[=SAMPLE]
+ *                            also run the reasoning roadmap's selection-detection report: the
  *                            deep check over the call each arm (newest-first, typed selector)
- *                            shows, for 45 holdout cases; DIR/selection-detection/ under --out,
- *                            else evals-out/. A report, never a gate.
+ *                            shows, for the cases of SAMPLE (`DETECTION_SAMPLES`; FRESH when none
+ *                            is named, CLEAN60 the false flags on sixty clean cases);
+ *                            DIR/selection-detection/ under --out, else evals-out/. A report,
+ *                            never a gate.
  *   --bible-facts            also run bible fact extraction's set (Phase 4.1):
  *                            its record beside it (src/lib/facts/evals/), or
  *                            DIR/bible-facts/ under --out.
@@ -81,7 +84,9 @@ import { PACK_RECORD_FILE, type PackRegistry } from '../packs';
 import { checkPackRecord, evalCasesOf, evaluatePack, type CaseGrade, type RecordKind } from '../pack-evaluation';
 import { judgeItemsOfPackRecord, judgeReport, type Judge, type JudgeReport } from '@/lib/evals/judge';
 import { loadCoverageEval, runCoverageEvaluation, type CoverageReport } from './coverage';
+import { DETECTION_SAMPLES, type DetectionSampleName } from '@/lib/continuity/evals/selection/detection';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
+import type { FactExtractor } from '@/lib/sources/extractor';
 import { checkReconcileRecord, evaluateReconcile, type ReconcileRecordKind } from '@/lib/enrichment/evals/evaluation';
 import { checkRephraseRecord, evaluateRephrase, type RephraseRecordKind } from './rephrase-evaluation';
 
@@ -106,8 +111,8 @@ export interface EvalArgs {
     materials?: boolean;
     /** Phase 4.2: the deep continuity check's set. */
     continuity?: boolean;
-    /** Reasoning roadmap: the selection-detection report (does the deep check flag what the typed selector shows). */
-    selectionDetection?: boolean;
+    /** Reasoning roadmap: the selection-detection report (does the deep check flag what the typed selector shows), and on which sample. */
+    selectionDetection?: DetectionSampleName;
     /** Phase 4.3: the book-level interrogation sets (the stress test, the gap ranking, the rounds summary). */
     bookLevel?: boolean;
     /** Phase 4.4: the interview tie-break's set. */
@@ -139,7 +144,13 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         else if (a === '--draft-read') args.draftRead = true;
         else if (a === '--materials') args.materials = true;
         else if (a === '--continuity') args.continuity = true;
-        else if (a === '--selection-detection') args.selectionDetection = true;
+        else if (a === '--selection-detection') args.selectionDetection = 'FRESH';
+        else if (a.startsWith('--selection-detection=')) {
+            const v = value();
+            const name = (Object.keys(DETECTION_SAMPLES) as DetectionSampleName[]).find((n) => n === v);
+            if (!name) throw new Error(`--selection-detection is ${Object.keys(DETECTION_SAMPLES).join(', ')}`);
+            args.selectionDetection = name;
+        }
         else if (a === '--book-level') args.bookLevel = true;
         else if (a === '--question-order') args.questionOrder = true;
         else if (a === '--rephrase') args.rephrase = true;
@@ -299,6 +310,17 @@ export function reconcilerWithinRunMonth(reconciler: Reconciler, startedAt: Date
         async reconcile(request, signal) {
             if (spendPeriod(now()) !== month) return { output: null, tokensUsed: 0, failure: { outcome: 'WORKSPACE_CEILING', errorCode: 'RUN_CROSSED_MONTH' } };
             return reconciler.reconcile(request, signal);
+        },
+    };
+}
+
+/** And the selection-detection run's: a later month's call is refused unsent, which ends that run. */
+export function checkerWithinRunMonth(checker: FactExtractor, startedAt: Date, now: () => Date = () => new Date()): FactExtractor {
+    const month = spendPeriod(startedAt);
+    return {
+        async extract(request, signal) {
+            if (spendPeriod(now()) !== month) return { ok: false, failure: 'WORKSPACE_CEILING', errorCode: 'RUN_CROSSED_MONTH', tokensUsed: 0, costMicroUsd: 0, callIds: [] };
+            return checker.extract(request, signal);
         },
     };
 }

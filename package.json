@@ -34,6 +34,9 @@
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
     "continuity:selection": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-selection.ts --",
+    "continuity:report": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-report.ts",
+    "continuity:embeddings": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-embeddings.ts",
+    "continuity:labels": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/selection-labels.ts",
     "legal:sub-processors": "tsx scripts/render-sub-processors.ts",
     "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",
@@ -191,7 +194,9 @@
       "@tiptap/react": "$@tiptap/react"
     },
     "cross-spawn": "7.1.2",
+    "css-select": "7.0.0",
     "css-what": "8.1.0",
+    "domutils": "4.1.2",
     "prisma": {
       "mysql2": "3.26.1"
     }

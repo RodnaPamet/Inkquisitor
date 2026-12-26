@@ -58,6 +58,10 @@
 #     `pack-evaluation-records`. The workflow pushes and commits NOTHING
 #     (`contents: read`): a person reviews the records and lands them in a pull
 #     request, beside the packs (docs/implementation-notes/2026-11-19-2.3-dials-and-packs.md, "Evals").
+#   - ONE SAMPLE, ALONE. `selection_detection` (the reasoning roadmap's report:
+#     evals-out/selection-detection/, never committed over a record) names a
+#     sample, and then the job runs that and nothing else: no pack set, neither
+#     judge, and another set switched on beside it is refused.
 #   - THE ORGANISATION KEY. The repository's key is organisation-level, which
 #     Anthropic refuses without an `anthropic-workspace-id` header: the
 #     repository variable ANTHROPIC_WORKSPACE_ID is passed through when set
@@ -125,10 +129,11 @@ on:
         default: false
         type: boolean
       selection_detection:
-        description: "Also run the reasoning roadmap's selection-detection report (90 deep calls: does the deep check flag the pairs the typed selector shows; a report, never a gate)"
+        description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21. CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired. Needs budget_usd 25"
         required: false
-        default: false
-        type: boolean
+        default: none
+        type: choice
+        options: [none, FRESH, CLEAN60]
       budget_usd:
         description: "Hard spend budget for the run, US dollars (at most 25)"
         required: true
@@ -149,7 +154,8 @@ jobs:
   evals:
     name: Evals (real model)
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # 120 deep calls, one at a time (the CLEAN60 sample): a run cut off here has been paid for.
+    timeout-minutes: 240
     env:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_evals?schema=public
       DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_evals?schema=public
@@ -175,10 +181,19 @@ jobs:
         env:
           PACKS: ${{ inputs.packs }}
           BUDGET: ${{ inputs.budget_usd }}
+          SAMPLE: ${{ inputs.selection_detection }}
+          OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$BUDGET" | grep -Eq '^[0-9]+(\.[0-9]{1,2})?$'; then echo "::error::budget_usd must be a number of US dollars"; exit 1; fi
           if ! node -e 'const b=Number(process.argv[1]); process.exit(b > 0 && b <= 25 ? 0 : 1)' "$BUDGET"; then echo "::error::budget_usd must be more than 0 and at most 25"; exit 1; fi
+          # A selection-detection sample is approved and budgeted on its own, so nothing else may spend beside it.
+          if ! printf '%s' "$SAMPLE" | grep -Eq '^(none|FRESH|CLEAN60)$'; then echo "::error::selection_detection must be none, FRESH or CLEAN60"; exit 1; fi
+          if [ "$SAMPLE" != "none" ]; then
+            if [ "$OTHER_SETS" = "true" ]; then echo "::error::a selection-detection sample runs alone: switch the other sets off"; exit 1; fi
+            echo "args=--no-packs" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # A name starts with a letter: an input beginning with `-` would reach the runner as an option.
           if ! printf '%s' "$PACKS" | grep -Eq '^(all|none|[a-z][a-z_-]*(,[a-z][a-z_-]*)*)$'; then echo "::error::packs must be all, none, or comma-separated pack names"; exit 1; fi
           if [ "$PACKS" = "none" ]; then echo "args=--no-packs" >> "$GITHUB_OUTPUT"; else echo "args=--packs $PACKS" >> "$GITHUB_OUTPUT"; fi
@@ -244,15 +259,17 @@ jobs:
           if [ "$CONTINUITY" = "true" ]; then extra="$extra --continuity"; fi
           if [ "$BOOK_LEVEL" = "true" ]; then extra="$extra --book-level --question-order"; fi
           if [ "$MATERIALS" = "true" ]; then extra="$extra --materials"; fi
-          if [ "$SELECTION_DETECTION" = "true" ]; then extra="$extra --selection-detection"; fi
-          # shellcheck disable=SC2086
           # --judge: the model judge over the ungraded behaviours of the pack
           # records written (Phase 2.H): a report beside them, never a gate.
           # --prose-judge: the model judge over the 500 sampled prose-check
           # findings (public-domain text) against the usefulness rubric
           # (Phase 5.H-b): a report of where it disagrees with the rubric,
           # never a gate and never committed.
-          npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge $PACK_ARGS $extra | tee evals-summary.md
+          # A selection-detection sample runs without either: nothing else spends its budget.
+          judges="--judge --prose-judge"
+          if [ "$SELECTION_DETECTION" != "none" ]; then judges=""; extra="--selection-detection=$SELECTION_DETECTION"; fi
+          # shellcheck disable=SC2086
+          npm run packs:evaluate -- --generator model --out evals-out $judges $PACK_ARGS $extra | tee evals-summary.md
           status=${PIPESTATUS[0]}
           tee -a "$GITHUB_STEP_SUMMARY" < evals-summary.md > /dev/null || true
           exit "$status"

@@ -12,12 +12,18 @@
  *              and a NEW trigger fact about the same proposition (arrived in the pass). Newest-first cannot show
  *              them together BY CONSTRUCTION — so the count recovered on POSITIVE cases is never the result alone:
  *              it is read beside `prevalence.ts` (how often a subject is that large) and beside the PARAPHRASE
- *              sub-family, whose pair shares no content word and which a lexical selector must miss.
+ *              sub-family, whose pairs a lexical selector should miss (three of the four pairs share no content
+ *              word; the fourth shares "eye", so TYPED finds it).
  *   IN_WINDOW  the relevant older fact is inside the newest window: every arm must keep the pair (a regression check).
  *   CLEAN      no relevant older fact: measures what a selector displaces from the newest window for nothing.
  *
- * Splits are by BOOK and by VOCABULARY: the development and holdout books draw their objects and places from
- * disjoint halves of the pools, so a relation tuned on development words cannot have seen a holdout word.
+ * Splits are by BOOK, and by vocabulary for OBJECTS AND PLACES ONLY: the two splits draw those from disjoint halves of
+ * the pools, so every SECRET, LOCATION and POSSESSION pair of the holdout is new to a relation tuned on development.
+ * The other pools (secrets' own words, skills, traits, paraphrases, filler) are SHARED. TRAIT, ABILITY and PARAPHRASE
+ * have FOUR distinct pairs each, and of their ten holdout cases ten, eight and six repeat a development pair under
+ * another name: read each of those three as four texts, not as ten independent cases. This set stays as it is, because its
+ * digest pins the recorded runs; `fresh-cases.ts` is the holdout that splits every pool, and `supplementary-cases.ts`
+ * the scenarios neither set holds (renames, explained pairs, negations, long passes).
  *
  * BOUNDARY cases exercise the shipped pipeline's limits one at a time (99 / 100 / 101 facts, the 4,000-fact read,
  * the rule sweep's 400-fact group, the budget halving), each with the omission cause it must record.
@@ -29,9 +35,11 @@
 import { createHash } from 'node:crypto';
 import type { FactPredicate } from '@/lib/sources/vocabulary';
 
-export type SelectionSplit = 'dev' | 'holdout' | 'boundary';
-export type SelectionFamily = 'POSITIVE' | 'IN_WINDOW' | 'CLEAN';
+export type SelectionSplit = 'dev' | 'holdout' | 'boundary' | 'fresh' | 'supplementary';
+export type SelectionFamily = 'POSITIVE' | 'IN_WINDOW' | 'CLEAN' | 'EXPLAINED';
 export type PositiveKind = 'SECRET' | 'LOCATION' | 'POSSESSION' | 'ABILITY' | 'TRAIT' | 'PARAPHRASE';
+/** What a supplementary case is about (`supplementary-cases.ts`). */
+export type SupplementaryKind = 'RENAMED' | 'NEGATED' | 'AUTHOR_RESOLUTION' | 'FLASHBACK' | 'EARLIER_SOURCE';
 
 export interface SelectionFact {
     readonly id: string;
@@ -47,13 +55,17 @@ export interface SelectionFact {
     readonly draft: boolean;
     readonly storyTimeFrom: string | null;
     readonly storyTimeTo: string | null;
+    /** When its row was written, where that is not when it arrived (a source fact confirmed later). Absent: as it arrived. */
+    readonly createdAt?: number;
+    /** Its place in the story order, as the call words it. Absent: none. */
+    readonly at?: { readonly element: string; readonly position: number; readonly order: string };
 }
 
 export interface SelectionCase {
     readonly id: string;
     readonly split: SelectionSplit;
     readonly family: SelectionFamily;
-    readonly kind: PositiveKind | null;
+    readonly kind: PositiveKind | SupplementaryKind | null;
     /** What a boundary case exercises (null for dev / holdout cases). */
     readonly boundary: string | null;
     readonly target: string;
@@ -66,10 +78,12 @@ export interface SelectionCase {
     readonly expect: ReadonlyArray<{ readonly a: string; readonly b: string }>;
     /** The cause a boundary case must record for each expected pair the shipped pipeline loses, or null. */
     readonly expectCause: string | null;
+    /** Pairs that look contradictory and are not, each with the fact that says why (never in `expect`). */
+    readonly explained?: ReadonlyArray<{ readonly a: string; readonly b: string; readonly by: string }>;
 }
 
 /** mulberry32: a small seeded generator (the same numbers on every platform). */
-function mulberry32(seed: number): () => number {
+export function mulberry32(seed: number): () => number {
     let a = seed >>> 0;
     return () => {
         a = (a + 0x6d2b79f5) >>> 0;
@@ -80,7 +94,7 @@ function mulberry32(seed: number): () => number {
     };
 }
 
-type Rng = () => number;
+export type Rng = () => number;
 const pick = <T>(r: Rng, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)];
 const int = (r: Rng, lo: number, hi: number): number => lo + Math.floor(r() * (hi - lo + 1));
 
@@ -231,7 +245,7 @@ function buildCase(split: 'dev' | 'holdout', family: SelectionFamily, kind: Posi
     return { id, split, family, kind: family === 'POSITIVE' ? k : null, boundary: null, target, facts: b.facts, coveredThrough: COVERED, budget: null, expect, expectCause: null };
 }
 
-/** The development and holdout sets: by book, with disjoint vocabularies. Half of each split is POSITIVE. */
+/** The development and holdout sets: by book, objects and places disjoint (the header says what is not). Half of each split is POSITIVE. */
 export function splitCases(split: 'dev' | 'holdout'): SelectionCase[] {
     const n = split === 'dev' ? 60 : 120;
     const base = split === 'dev' ? 10_000 : 90_000;

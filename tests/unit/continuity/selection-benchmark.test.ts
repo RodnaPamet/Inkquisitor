@@ -1,9 +1,13 @@
 /**
- * The deep check's selection benchmark (reasoning roadmap I0): the case set is frozen (its digest pinned), the shipped
- * pipeline's baseline reproduces exactly, every boundary records the cause it was built to exercise, and the replay is
- * deterministic whatever order equal-timestamp facts arrive in. Counted, never timed.
+ * The deep check's selection benchmark (reasoning roadmap I0): the case set is frozen (its digest pinned), the baseline
+ * of the newest-first plan reproduces exactly, every boundary records the cause it was built to exercise, the replay is
+ * deterministic whatever order equal-timestamp facts arrive in, and THE LIVE PLAN (the typed selector) loses no new fact
+ * it has a place for, at one new fact a subject and at many (2026-12-24). Counted, never timed.
  */
-import { allSelectionCases, boundaryCases, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
+import { selectHistory } from '@/lib/continuity/history-select';
+import { ARM_SELECTORS } from '@/lib/continuity/evals/selection/arms';
+import { MANY_NEW_COUNTS, manyNewRow, withNewFacts, withOneHalving } from '@/lib/continuity/evals/selection/many-new';
+import { allSelectionCases, boundaryCases, mulberry32, selectionCasesDigest, splitCases, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
 import { scoreCase, summarise } from '@/lib/continuity/evals/selection/benchmark';
 import { readOrder, replayPass, SHIPPED_LIMITS } from '@/lib/continuity/evals/selection/pipeline';
 import { shapePrevalence, subjectSizes } from '@/lib/continuity/evals/selection/prevalence';
@@ -20,7 +24,7 @@ describe('the case set', () => {
         expect(selectionCasesDigest()).toBe(FROZEN_DIGEST);
     });
 
-    it('splits by book and by vocabulary: no development object or place word occurs in a holdout case', () => {
+    it('splits by book, and by vocabulary for objects and places: no such development word occurs in a holdout case', () => {
         const words = (cs: SelectionCase[]) => new Set(cs.flatMap((c) => c.facts.flatMap((f) => f.statement.toLowerCase().split(/[^\p{L}]+/u))));
         const dev = words(splitCases('dev'));
         const holdout = words(splitCases('holdout'));
@@ -29,6 +33,25 @@ describe('the case set', () => {
         }
         const ids = new Set(splitCases('dev').map((c) => c.id));
         expect(splitCases('holdout').some((c) => ids.has(c.id))).toBe(false);
+    });
+
+    it('shares its other pools: three kinds have four distinct pairs each, most already seen in development', () => {
+        // The limit the case set's header and docs/reasoning/ROADMAP.md state. The names are what differ.
+        const pairs = (split: 'dev' | 'holdout', kind: string) =>
+            splitCases(split)
+                .filter((c) => c.family === 'POSITIVE' && c.kind === kind)
+                .map((c) => c.expect.flatMap((e) => [e.a, e.b]).map((id) => c.facts.find((f) => f.id === id)!.statement.replace(/^\S+ /, '')).join(' / '));
+        const row = (kind: string) => {
+            const seen = new Set(pairs('dev', kind));
+            const holdout = pairs('holdout', kind);
+            return { cases: holdout.length, distinct: new Set(holdout).size, seenInDevelopment: holdout.filter((p) => seen.has(p)).length };
+        };
+        expect(row('TRAIT')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 10 });
+        expect(row('ABILITY')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 8 });
+        expect(row('PARAPHRASE')).toEqual({ cases: 10, distinct: 4, seenInDevelopment: 6 });
+        expect(row('SECRET')).toEqual({ cases: 10, distinct: 8, seenInDevelopment: 0 });
+        expect(row('LOCATION')).toEqual({ cases: 10, distinct: 10, seenInDevelopment: 0 });
+        expect(row('POSSESSION')).toEqual({ cases: 10, distinct: 6, seenInDevelopment: 0 });
     });
 
     it('holds half POSITIVE cases in each split, every positive old fact outside the newest 100', () => {
@@ -45,7 +68,7 @@ describe('the case set', () => {
     });
 });
 
-describe('the shipped baseline', () => {
+describe('the previous newest-first baseline (production until 2026-12-18)', () => {
     it('reproduces exactly on rerun', () => {
         const run = () => summarise(splitCases('dev').map((c) => scoreCase(c)));
         expect(run()).toEqual(run());
@@ -124,12 +147,95 @@ describe('the shipped baseline', () => {
         expect(replayPass(reversed).calls).toEqual(replayPass(flat).calls);
     });
 
+    it.each([['b-99', 'NEWEST_FIRST'], ['b-100', 'NEWEST_FIRST'], ['b-101', 'NEWEST_FIRST'], ['b-99', 'TYPED'], ['b-100', 'TYPED'], ['b-101', 'TYPED']] as const)(
+        'at %s facts, all stamped together but the new one, ten shuffles plan the same calls (%s)',
+        (id, arm) => {
+            const c = boundaryCases().find((x) => x.id === id)!;
+            // The pair's old half included: which of the hundred equal facts goes is decided by the id alone.
+            const flat = c.facts.map((f) => ({ ...f, statedAt: 7, arrivedAt: f.arrivedAt > c.coveredThrough ? c.coveredThrough + 1 : 7 }));
+            const plan = (facts: typeof flat) => replayPass({ ...c, facts }, { selectOversized: ARM_SELECTORS[arm] });
+            const first = plan(flat);
+            expect(first.calls.flat()).toHaveLength(Math.min(100, flat.length));
+            const orders = new Set<string>();
+            for (let seed = 1; seed <= 10; seed++) {
+                const r = mulberry32(seed);
+                const shuffled = [...flat];
+                for (let i = shuffled.length - 1; i > 0; i--) {
+                    const j = Math.floor(r() * (i + 1));
+                    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+                }
+                orders.add(shuffled.map((f) => f.id).join());
+                expect(plan(shuffled).calls).toEqual(first.calls);
+            }
+            expect(orders.size).toBe(10);
+        },
+    );
+
     it('cannot score a pair outside the loaded set as recovered', () => {
         const c = boundaryCases().find((x) => x.id === 'b-read-cap')!;
         const all = new Set(replayPass(c).calls.flat());
         // Under the current order the read drops the OLD fact; the pair is lost all the same.
         expect(all.has(c.expect[0].a)).toBe(false);
         expect(scoreCase(c).recovered).toBe(0);
+    });
+});
+
+describe('the live plan: the typed selector', () => {
+    const typed = (c: SelectionCase) => replayPass(c, { selectOversized: ARM_SELECTORS.TYPED });
+
+    it('loses no new fact to the window or a halving, over the boundary, development and holdout cases', () => {
+        const lost = (cases: SelectionCase[]) => cases.filter((c) => typed(c).newFactsLost.unshown > 0).map((c) => c.id);
+        expect(lost(allSelectionCases())).toEqual([]);
+    });
+
+    it('keeps the pair the newest-first halving lost: a halving selects again', () => {
+        const c = boundaryCases().find((x) => x.id === 'b-halved')!;
+        expect(scoreCase(c, typed(c))).toMatchObject({ recovered: 1, causes: [] });
+        expect(scoreCase(c).recovered).toBe(0);
+    });
+});
+
+/** `[new facts sent, targets that lost one, seeded pairs shown]` at each of `MANY_NEW_COUNTS`. */
+type Row = Record<number, [number, number, number]>;
+
+describe('many new facts on one subject (many-new.ts)', () => {
+    const rows = (arm: 'NEWEST_FIRST' | 'TYPED', split: 'dev' | 'holdout', halved = false): Row =>
+        Object.fromEntries(
+            MANY_NEW_COUNTS.map((k) => {
+                const r = manyNewRow(arm, k, halved ? splitCases(split).map((c) => withOneHalving(c, SHIPPED_LIMITS.maxFacts)) : splitCases(split));
+                return [k, [r.newFactsSent, r.casesLosing, r.pairsShown]];
+            }),
+        );
+
+    it('gives each target the new facts it says (all of them, for a target smaller than that)', () => {
+        const asked = (split: 'dev' | 'holdout') => MANY_NEW_COUNTS.map((k) => manyNewRow('NEWEST_FIRST', k, splitCases(split)).newFacts);
+        expect(asked('dev')).toEqual([60, 600, 1_800, 3_600, 8_716]);
+        expect(asked('holdout')).toEqual([120, 1_200, 3_600, 7_200, 17_494]);
+    });
+
+    it('reproduces the recorded figures: every new fact up to the share of a call, and more pairs than newest-first at every count', () => {
+        expect(rows('NEWEST_FIRST', 'dev')).toEqual({ 1: [60, 0, 15], 10: [600, 0, 15], 30: [1_800, 0, 15], 60: [3_600, 0, 15], 150: [6_000, 60, 15] });
+        expect(rows('TYPED', 'dev')).toEqual({ 1: [60, 0, 37], 10: [600, 0, 37], 30: [1_800, 0, 36], 60: [3_426, 57, 34], 150: [5_608, 60, 34] });
+        expect(rows('NEWEST_FIRST', 'holdout')).toEqual({ 1: [120, 0, 30], 10: [1_200, 0, 30], 30: [3_600, 0, 30], 60: [7_200, 0, 30], 150: [12_000, 120, 30] });
+        expect(rows('TYPED', 'holdout')).toEqual({ 1: [120, 0, 74], 10: [1_200, 0, 74], 30: [3_600, 0, 71], 60: [6_868, 109, 67], 150: [11_277, 120, 67] });
+    });
+
+    it('and in a call the budget halved', () => {
+        expect(rows('TYPED', 'dev', true)).toEqual({ 1: [60, 0, 37], 10: [600, 0, 34], 30: [1_800, 0, 36], 60: [2_776, 60, 34], 150: [2_954, 60, 34] });
+        expect(rows('TYPED', 'holdout', true)).toEqual({ 1: [120, 0, 74], 10: [1_200, 0, 68], 30: [3_600, 0, 71], 60: [5_567, 120, 67], 150: [5_928, 120, 67] });
+    });
+
+    it('a target of 50 new facts loses none, and one that loses a fact says so', () => {
+        expect(manyNewRow('TYPED', 50, splitCases('holdout'))).toMatchObject({ newFacts: 6_000, newFactsSent: 6_000, casesLosing: 0 });
+        const cut = splitCases('holdout').map((c) => {
+            const w = withNewFacts(c, 60);
+            const target = w.facts.filter((f) => f.subjectId === w.target);
+            const s = selectHistory({ facts: target.map((f) => ({ ...f, createdAt: f.arrivedAt })), maxFacts: SHIPPED_LIMITS.maxFacts, changedSince: w.coveredThrough });
+            const shown = new Set(s.facts.map((f) => f.id));
+            return [s.reasons.includes('NEW_FACTS_CUT'), target.some((f) => f.arrivedAt > w.coveredThrough && !shown.has(f.id))];
+        });
+        expect(cut.filter(([said]) => said)).toHaveLength(109);
+        for (const [said, lost] of cut) expect(said).toBe(lost);
     });
 });
 

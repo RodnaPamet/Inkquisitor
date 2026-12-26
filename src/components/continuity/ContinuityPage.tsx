@@ -56,6 +56,7 @@ import type { FactProposalDecision } from '@/lib/facts/vocabulary';
 import { CODE_SETUP_DEFAULTS, interviewSetupQuery } from '@/lib/interview/setup';
 import type { FactProposalView, ProposalFactView } from '@/lib/sources/api-client';
 import { DraftAgainstBible } from './DraftAgainstBible';
+import { useFactWhen } from './FactWhen';
 import { SelectionExplanation } from './SelectionExplanation';
 
 export interface ContinuityPageProps {
@@ -73,8 +74,16 @@ function useReasonText() {
     };
 }
 
-function FactLine({ fact, label }: { fact: ProposalFactView; label: string }) {
+/** Where a fact's origin opens (I4.1's "correct current sources"), or null: gone, or the author's own words. A file opens the book's Sources page. */
+function originHref(origin: ProposalFactView['origin'], workspaceSlug: string, bookId: string): string | null {
+    if (origin.kind === 'ELEMENT' || origin.kind === 'RELATION') return origin.elementId ? APP_ROUTES.bibleElement(workspaceSlug, bookId, origin.elementId) : null;
+    return origin.kind === 'SOURCE' && origin.filename ? APP_ROUTES.bookSources(workspaceSlug, bookId) : null;
+}
+
+function FactLine({ fact, label, workspaceSlug, bookId }: { fact: ProposalFactView; label: string; workspaceSlug: string; bookId: string }) {
     const t = useTranslations('continuity.facts');
+    const when = useFactWhen()(fact);
+    const href = originHref(fact.origin, workspaceSlug, bookId);
     const origin =
         fact.origin.kind === 'ELEMENT'
             ? fact.origin.elementName
@@ -97,15 +106,23 @@ function FactLine({ fact, label }: { fact: ProposalFactView; label: string }) {
             <p className="text-sm text-content-emphasis">{fact.statement}</p>
             <p className="text-xs text-content-muted">
                 {fact.subjectName}
-                {fact.storyTimeFrom || fact.storyTimeTo ? ` · ${t('when', { from: fact.storyTimeFrom ?? '', to: fact.storyTimeTo ?? '' })}` : ''}
+                {when ? ` · ${when}` : ''}
             </p>
             <blockquote className="border-l-2 border-border-subtle pl-default text-sm text-content-default">{fact.quote}</blockquote>
-            <p className="text-xs text-content-muted">{origin}</p>
+            <p className="min-w-0 break-words text-xs text-content-muted" data-testid="continuity-fact-origin">
+                {href ? (
+                    <Link href={href} className="underline">
+                        {origin}
+                    </Link>
+                ) : (
+                    origin
+                )}
+            </p>
         </div>
     );
 }
 
-function ContradictionCard({ proposal, canEdit, onDecide }: { proposal: FactProposalView; canEdit: boolean; onDecide: (p: FactProposalView, d: FactProposalDecision, explanation?: string) => Promise<boolean> }) {
+function ContradictionCard({ proposal, canEdit, workspaceSlug, bookId, onDecide }: { proposal: FactProposalView; canEdit: boolean; workspaceSlug: string; bookId: string; onDecide: (p: FactProposalView, d: FactProposalDecision, explanation?: string) => Promise<boolean> }) {
     const t = useTranslations('continuity.contradictions');
     const [busy, setBusy] = useState(false);
     const [explaining, setExplaining] = useState(false);
@@ -119,16 +136,24 @@ function ContradictionCard({ proposal, canEdit, onDecide }: { proposal: FactProp
             setBusy(false);
         }
     };
-    const heading = proposal.newer ? t(`kind.${proposal.kind ?? 'OTHER'}`) : t('noLongerStated');
+    // A rule's finding at times that settle it is a plain difference. The model's is its reading of two sentences, and a
+    // rule's over a fact with no stated time may be two moments: both are worded as possible (I4.1).
+    const plain = proposal.basis === 'RULE' && proposal.timeDoubt === null;
+    const heading = proposal.newer ? t(`${plain ? 'kind' : 'possibleKind'}.${proposal.kind ?? 'OTHER'}`) : t('noLongerStated');
     return (
         <Card className="space-y-default p-default" data-testid="continuity-contradiction" aria-label={heading}>
             <div className="flex flex-wrap items-baseline justify-between gap-tight">
                 <h3 className="text-sm font-semibold text-content-emphasis">{heading}</h3>
                 <span className="text-xs text-content-muted">{t(`basis.${proposal.basis}`)}</span>
             </div>
+            {proposal.timeDoubt ? (
+                <p className="text-sm text-content-muted" data-testid="contradiction-time-doubt">
+                    {t(`timeDoubt.${proposal.timeDoubt}`)}
+                </p>
+            ) : null}
             <div className="grid gap-default md:grid-cols-2">
-                <FactLine fact={proposal.older} label={t('older')} />
-                {proposal.newer ? <FactLine fact={proposal.newer} label={t('newer')} /> : null}
+                <FactLine fact={proposal.older} label={t('older')} workspaceSlug={workspaceSlug} bookId={bookId} />
+                {proposal.newer ? <FactLine fact={proposal.newer} label={t('newer')} workspaceSlug={workspaceSlug} bookId={bookId} /> : null}
             </div>
             {canEdit ? (
                 <div className="flex flex-wrap gap-tight">
@@ -470,7 +495,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
     };
 
     const nightly = page.nightly;
-    /** The last run's outcome in words; a pass that finished over a cut or passed-over set is never "every fact checked" (4.H-a). */
+    /** The last run's outcome in words; a pass that finished over a cut or passed-over set, or left a new fact out, is never "every new fact checked" (4.H-a, K2). */
     const nightlyOutcomeText = (n: typeof nightly): string => {
         if (n.outcome === 'OK' && !n.complete) return t('nightly.outcome.OK_INCOMPLETE');
         return t.has(`nightly.outcome.${n.outcome}`) ? t(`nightly.outcome.${n.outcome}`) : (n.outcome ?? '');
@@ -507,7 +532,27 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     {nightly.passUnderWay ? <p className="text-sm text-content-muted">{t('nightly.passUnderWay')}</p> : null}
                     {nightly.factsCut ? (
                         <p className="text-sm text-content-muted" data-testid="continuity-nightly-cut">
-                            {t('nightly.factsCut', { read: nightly.factsRead, total: page.liveFacts })}
+                            {t('nightly.factsCut', { read: nightly.factsCutRead })}
+                        </p>
+                    ) : null}
+                    {nightly.draftFactsCut ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-draft-cut">
+                            {t('nightly.draftFactsCut')}
+                        </p>
+                    ) : null}
+                    {nightly.ruleGroupCut > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-rule-cut">
+                            {t('nightly.ruleGroupCut', { count: nightly.ruleGroupCut })}
+                        </p>
+                    ) : null}
+                    {nightly.draftSubjectFactsCut > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-draft-subject-cut">
+                            {t('nightly.draftSubjectFactsCut', { count: nightly.draftSubjectFactsCut })}
+                        </p>
+                    ) : null}
+                    {nightly.newFactsUnchecked > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="continuity-nightly-new-unchecked">
+                            {t('nightly.newFactsUnchecked', { count: nightly.newFactsUnchecked })}
                         </p>
                     ) : null}
                     {nightly.parkedSubjects > 0 ? (
@@ -531,7 +576,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                         workspaceSlug={workspaceSlug}
                         bookId={book.id}
                         canEdit={canEdit}
-                        onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub.subjectKey), t('selection.dismissed'))}
+                        onDismiss={(sub) => void run(() => continuityApi.dismissExplanation(workspaceSlug, book.id, sub), sub.pairs.length > 0 ? t('selection.dismissed') : t('selection.dismissedNoPairs'))}
                         onShowDismissed={() => void run(() => continuityApi.clearExplanationDismissals(workspaceSlug, book.id), t('selection.shownAgain'))}
                     />
                 </Card>
@@ -570,7 +615,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                         <p className="text-sm text-content-muted">{t('contradictions.none')}</p>
                     ) : (
                         page.contradictions.items.map((p) => (
-                            <ContradictionCard key={p.id} proposal={p} canEdit={canEdit} onDecide={(pp, d, ex) => run(() => continuityApi.decideContradiction(workspaceSlug, book.id, pp.id, d, ex), t('contradictions.decided'))} />
+                            <ContradictionCard key={p.id} proposal={p} canEdit={canEdit} workspaceSlug={workspaceSlug} bookId={book.id} onDecide={(pp, d, ex) => run(() => continuityApi.decideContradiction(workspaceSlug, book.id, pp.id, d, ex), t('contradictions.decided'))} />
                         ))
                     )}
                     {page.contradictions.truncated ? <p className="text-sm text-content-muted">{t('truncated', { shown: page.contradictions.items.length })}</p> : null}
@@ -584,7 +629,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                             {t('contradictions.noLongerStatedTitle')}
                         </h2>
                         {page.noLongerStated.items.map((p) => (
-                            <ContradictionCard key={p.id} proposal={p} canEdit={canEdit} onDecide={(pp, d, ex) => run(() => continuityApi.decideContradiction(workspaceSlug, book.id, pp.id, d, ex), t('contradictions.decided'))} />
+                            <ContradictionCard key={p.id} proposal={p} canEdit={canEdit} workspaceSlug={workspaceSlug} bookId={book.id} onDecide={(pp, d, ex) => run(() => continuityApi.decideContradiction(workspaceSlug, book.id, pp.id, d, ex), t('contradictions.decided'))} />
                         ))}
                     </section>
                 ) : null}

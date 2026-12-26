@@ -1,5 +1,8 @@
 # Adversarial review of the Tensor Logic roadmaps (13 December 2026)
 
+> **Corrected in place on 24 December 2026.** An audit checked this review as the review had checked the plan, and found
+> sentences in it that were not true. The text below is the corrected one; what each sentence said before is the last section.
+
 Checked against the code, not against the roadmap's own wording. Every finding names the file and line it
 rests on. Revisions read:
 
@@ -13,31 +16,38 @@ rests on. Revisions read:
 
 The plan's instinct is right — start from offline fixtures, keep domain policy local, keep the old path behind a
 switch, extract nothing until two pilots pass — but its measurements would not have told anyone whether anything
-helped. The headline benchmarks are built so the baseline fails by construction; the timing gates contradict all three
-repositories' "count the work, never time it" rule; and the single most important common defect in the three
-codebases — a **silent cap on a read** — is missed in every repository while the plan reaches
-for tensor joins that each codebase already performs as an ordinary semi-join or breadth-first walk. Two of the three
-"first decisions" (Inflect F1 as written, Agrent A4) are not feasible against the current schema and wiring. The
-corrected roadmaps keep the structure and change the measurements and the scope of the first experiments.
+helped. The headline benchmarks are built so the baseline fails by construction; the timing gates sit on graphs of tens of
+nodes, where a time is mostly noise; and the most important common defect in the three codebases, a **cap on a read whose
+cut nobody is told about**, is only partly seen, while the plan reaches for tensor joins that each codebase already
+performs as an ordinary semi-join or breadth-first walk. The plan does name some caps: Inkquisitor's 4,000-fact read,
+Inflect's 2,000 edges, and Agrent's trace depth, the whole of its A1. It misses the direction of Inkquisitor's read, the
+400-fact rule group, Agrent's 500 links a level and the depth of Inflect's mapping walk. Its first decisions were I1, F1
+and A1. F1 is not feasible as written against the current schema, and nor is a later step, Agrent's A4. The corrected
+roadmaps keep the structure and change the measurements and the scope of the first experiments.
 
 ## Cross-cutting findings
 
 **C1. The benchmarks are circular.** Inkquisitor's positives are defined as "one old fact outside the newest 100 and
 one new trigger". Newest-first scores 0 of 60 on them by definition, so "at least 6 extra out of 60" cannot fail and
 measures the fixture generator. Agrent's "12-level" cases and Inflect's "last-support loss" cases have the same shape.
-*Correction:* every gate reports a **prevalence** figure — how often the failure condition occurs on realistic book,
+*Correction:* every gate should report a **prevalence** figure — how often the failure condition occurs on realistic book,
 tenant or farm shapes — beside the count recovered on seeded cases, and the benefit is stated as conditional on it.
+**None has a real one yet** (24 December 2026): Inkquisitor's is modelled, Inflect's is a share of its own invented
+tenants, and Agrent's is unknown. A real figure needs real use.
 
-**C2. Timed gates contradict the repositories.** "Five warmups, 30 runs, p95 −20%" on graphs of tens of nodes is
-measurement noise, and each CLAUDE.md forbids a verdict resting on a wall clock. *Correction:* gates use counted work —
-queries, comparisons, facts sent, model calls — and timing is reported, never gated.
+**C2. Timed gates on tiny graphs measure noise.** "Five warmups, 30 runs, p95 −20%" on graphs of tens of nodes says more
+about the machine than about the method. Only Inkquisitor's CLAUDE.md forbids a verdict resting on a wall clock it does not
+control, and it still keeps load gates in time (a p95 under 300 ms). *Correction:* gates use counted work — queries,
+comparisons, facts sent, model calls — and timing is reported, never gated. This replaced the plan's timed gates, and no
+owner decision to do so is recorded. Inkquisitor has reported its planning time since 24 December 2026 (#198).
 
 **C3. "Exact" is overclaimed.** The join is exact only once the relation it joins on is fixed. Inkquisitor's "related
 predicate" is a table nobody has written (the Mira example joins an `EVENT` fact to a `KNOWLEDGE` fact;
 `src/lib/sources/vocabulary.ts:73-93` has 19 predicates and no relation between them). *Correction:* the relation is a
-named, reviewed artefact with its own provenance, and "exact" is claimed for the join over it only.
+named artefact with its own provenance and a named reader, and "exact" is claimed for the join over it only. (Inkquisitor's
+was written by one engineer; nobody who edits fiction has read it yet: [ROADMAP.md](ROADMAP.md), "The predicate relation".)
 
-**C4. Every repository has a silent cap the plan misses.** This is the strongest reusable theme found:
+**C4. Every repository has a cap whose cut the plan does not see, or sees in part.** This is the strongest reusable theme found:
 
 | Repository | Cap | Defect |
 |---|---|---|
@@ -70,7 +80,8 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
 (`vocabulary.ts:153-158`, `prompt.ts:36`).
 
 - **I1 The read cap loses the newest facts**, not the oldest (C4). The roadmap names the cap but not its direction.
-- **I2 The rule sweep's subject cap is silent** (C4) — a breach of the repository's rule 4 independent of this plan.
+- **I2 The rule sweep's subject cap is silent** (C4) — a breach of the repository's rule for bounded reads (a cut is named)
+  independent of this plan.
 - **I3 The halving path keeps the oldest half** (C4). Oversized subjects are sorted newest-first (`night-plan.ts:89`);
   subjects that fit are not, so the budget path inverts the planner's own intent.
 - **I4 Two clocks.** The read orders by `statedAt`; the planner by `arrivedAt` (`decidedAt` for source facts,
@@ -101,8 +112,10 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
   projection must share ONE read between them. The mapping BFS has no truncation marker; inherited coverage is one hop, the BFS multi-hop.
 - **F5 Overlap.** The expiry monitor, retention notifications, the readiness report's `missingEvidence` and control
   health already cover evidence-level expiry. The new value is the control-level "last support" join and its witness.
-- **F6 F3–F5 are blocked.** No ERP books, VAT ledger, payroll (D1/D6), SAF-T, CRM handoff or audit snapshot receiver
-  exist; `src/lib/modules/{crm,erp}` hold manifests and preview fixtures only.
+- **F6 F3 and F4 are blocked; F5 is not any more.** On 13 December no ERP books, VAT ledger, payroll (D1/D6), SAF-T, CRM
+  handoff or audit snapshot receiver existed; `src/lib/modules/{crm,erp}` held manifests and preview fixtures only. The CRM
+  handoff has been built since, and two of F5's gates read it. The reason still held for F3 and F4 on 24 December 2026
+  (the audit's reading of inflect-compliance `5209ce82`, not checked again here).
 - **F7 No generic feature flag.** An opt-in switch needs a column or an env allowlist.
 
 ## Agrent
@@ -116,7 +129,10 @@ Confirmed: two deep calls a night, 100 facts a call, 10-fact minimum, 4,000-fact
 - **A4 The advice experiment measures code production does not run.** `askAdvisor` is not routed (`/knowledge/ask`
   uses `askKnowledgeBase`), its classifier and disclaimer are English-only, the evaluation baselines score answers
   against themselves (all 1.0), no Bulgarian question or source label exists, and the corpus is about 22 Bulgarian
-  documents. An 80-question Bulgarian holdout with recall@k is not feasible as written.
+  documents. So an 80-question Bulgarian holdout with recall@k could not be run as written on 13 December. It was built
+  afterwards (agri-saas [#3589](https://github.com/RodnaPamet/agri-saas/pull/3589),
+  [#3596](https://github.com/RodnaPamet/agri-saas/pull/3596)): 80 questions, all in Bulgarian. The plan's English
+  questions, and those no source answers, were not in it.
 
 ## What changed in the roadmaps
 
@@ -140,3 +156,20 @@ Agrent experiment logged the SQL Prisma 7 generates: a `take` read with no order
 the cut is deterministic. The defect that stands is that the Agrent cut is **silent**. The Inflect read is the same
 shape on the same Prisma major and was not separately measured; its cap is reported (`truncated`), so its remaining
 defect is the hard-coded clock. A cap's nondeterminism is a claim to check against the generated SQL, not the source.
+
+## Corrections (24 December 2026)
+
+Found by the audit of the whole programme. Each is corrected above; this is what the text said before.
+
+| Where | It said | Why that was wrong |
+|---|---|---|
+| Verdict, C2 | Timed gates contradict a rule in all three repositories' CLAUDE.md | Only Inkquisitor has the rule, and it keeps load gates in time. The other reason, noise, stands |
+| Verdict, C4 | The silent cap is "missed in every repository" | The plan names Inkquisitor's 4,000-fact read, Inflect's 2,000 edges and Agrent's trace depth |
+| Verdict | Two of the three first decisions, Inflect F1 and Agrent A4, are not feasible | The first decisions were I1, F1 and A1. A4 came later |
+| C1 | "Every gate reports a prevalence figure" | It is what a gate should do. No gate has a figure from real use |
+| C3 | The relation is a "reviewed" artefact | Inkquisitor's has no recorded reader |
+| Inkquisitor, I2 (25 December) | The silent cap breaks the repository's rule 4 | Rule 4 here is about author text. The rule is the one for bounded reads |
+| F6 | F3, F4 and F5 are blocked, with no CRM handoff | The handoff exists now, and F5 is part done. F3 and F4 stand |
+| A4 | The 80-question holdout is not feasible | It was built later; the English and no-source questions were not |
+
+This is Inkquisitor's copy. Inflect and Agrent each keep their own, and correcting those is theirs to do.

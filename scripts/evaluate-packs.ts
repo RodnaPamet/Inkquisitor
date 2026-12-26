@@ -45,13 +45,19 @@
  *       evaluation-record.json). Re-run after editing the set, the continuity
  *       prompt or its output schema.
  *
- *   npm run packs:evaluate -- --selection-detection [--no-packs]
- *       also the reasoning roadmap's selection-detection report: does the deep
- *       check flag the pairs the typed selector shows (45 holdout cases, two
- *       arms). Structural: the reference checker, proving the harness; under
- *       `--generator model`, 90 deep calls (the Evals workflow's
- *       `selection_detection` input). Written under --out (default
- *       evals-out/); a report, never a gate, never committed.
+ *   npm run packs:evaluate -- --selection-detection[=FRESH|CLEAN60|FIRST] [--no-packs]
+ *       also the reasoning roadmap's selection-detection report, on one sample:
+ *       does the deep check flag the pairs the typed selector shows (FRESH, the
+ *       default), or does the selector raise more false flags over sixty cases
+ *       that hold no contradiction (CLEAN60; what passes and what fails was
+ *       fixed before the run: clean-false-alarms.ts). Structural: the reference
+ *       checker, proving the harness; under `--generator model`, deep calls
+ *       whose number and cost are printed first (the Evals workflow's
+ *       `selection_detection` input). A model run is refused a budget its
+ *       calls could not fit, before anything is sent. A call the model never
+ *       answered is reported as failed, and the report as INCOMPLETE. Written
+ *       under --out (default evals-out/) after every case; a report, never a
+ *       gate, never committed.
  *
  *   npm run packs:evaluate -- --question-order [--no-packs]
  *       also the interview tie-break's set (Phase 4.4, D30 item 4): its record
@@ -107,6 +113,7 @@ import * as path from 'node:path';
 import { getPacks, PACKS_DIR } from '../src/lib/interview/packs';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '../src/lib/interview/evals/structural-generator';
 import {
+    checkerWithinRunMonth,
     metered,
     modelRunBudgetUsd,
     parseEvalArgs,
@@ -144,8 +151,10 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord } from '../src/lib/continuity/evals/selection/detection';
-import { falseAlarmReport, labelPairs, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
+import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
+import { cleanReport, type CleanVerdict } from '../src/lib/continuity/evals/selection/clean-false-alarms';
+import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
 import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
 import { checkStressTestRecord, modelStressTestAnswers, STRESS_TEST_RECORD_FORMAT, stressTestPromptHash, structuralStressTestRecord } from '../src/lib/stress-test/evals/evaluation';
@@ -240,22 +249,55 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
  * The reasoning roadmap's selection-detection report: the record (raw answers) written to `file`, then replayed. A
  * report, never a gate: it never changes the run's exit status.
  */
-async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, file: string): Promise<string> {
-    const record = await detectionRecord(checker, modelId);
+async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string): Promise<string> {
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+    const save = (r: DetectionRecord) => writeFileSync(file, JSON.stringify(r, null, 2) + '\n');
+    // Written after every case: a run that is cut short has been paid for.
+    const record = await detectionRecord(checker, modelId, name, new Date(), save);
+    save(record);
     const check = checkDetectionRecord(record);
     if (!check.ok) return `${check.reason}: ${check.detail}`;
+    if (check.sample === 'CLEAN60') return cleanLine(record);
     const pct = (x: number | null) => (x === null ? 'not assessed' : `${(x * 100).toFixed(0)}%`);
     // The unexpected pairs labelled by the fixed rubric (false-alarms.ts): REAL contradictions the filler planted,
     // ARGUABLE ones, and COMPATIBLE pairs — the only clear false alarms — so "unexpected" is read as a bound.
-    const labels = falseAlarmReport(labelPairs(unexpectedPairs(record.answers)));
-    return check.arms
-        .map((a) => {
-            const l = labels.find((x) => x.arm === a.arm)!.byLabel;
-            return `${a.arm}: ${a.calls} calls, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), ${a.refusals} refused items`;
-        })
-        .join('; ');
+    // It is the FIRST set's rubric, keyed on that set's filler. The fresh set's unexpected pairs stay unlabelled, in two
+    // counts: two errands can always both be true, an errand may contradict a planted fact (`unexpectedWithPlanted`).
+    const first = check.sample === 'FIRST';
+    const labels = first ? falseAlarmReport(labelPairs(unexpectedPairs(record.answers))) : [];
+    const recall = first ? plantedRecall(record.answers) : [];
+    const spent = (x: DetectionSpend | null) => (x ? `${x.tokensUsed} tokens, $${(x.costMicroUsd / 1_000_000).toFixed(4)} in ${x.calls} calls` : 'not recorded');
+    const sample = DETECTION_SAMPLES[check.sample]();
+    const paired = pairedDetection(record.answers, sample);
+    const ci = (c: typeof paired.detected) => (c.difference === null || c.interval === null ? 'not assessed' : `${c.difference.toFixed(2)} [${c.interval[0].toFixed(2)}, ${c.interval[1].toFixed(2)}] over ${c.cases} cases`);
+    const groups = (g: Readonly<Record<string, ShownDetected>>) => Object.entries(g).map(([name, x]) => `${name} ${x.detected}/${x.shown}`).join(', ');
+    const arms = check.arms.map((a) => {
+        const l = labels.find((x) => x.arm === a.arm)?.byLabel;
+        const p = recall.find((x) => x.arm === a.arm)?.byLabel;
+        const labelled = l && p ? ` (real ${l.REAL}, arguable ${l.ARGUABLE}, compatible ${l.COMPATIBLE}, unlabelled ${l.HAND}), distinct planted contradictions proposed: real ${p.REAL.proposed}/${p.REAL.present}, arguable ${p.ARGUABLE.proposed}/${p.ARGUABLE.present}` : ` (${a.falseAlarms - a.unexpectedWithPlanted} of two errands, clear false alarms; ${a.unexpectedWithPlanted} with a planted fact, unlabelled: an errand may contradict one)`;
+        const e = a.explained;
+        const failed = a.failed > 0 ? `, ${a.failed} FAILED (${Object.entries(a.failures).map(([code, n]) => `${code}×${n}`).join(', ')})` : '';
+        return `${a.arm}: ${a.calls} calls answered${failed}, ${a.shown}/${a.expected} pairs shown, ${a.detected} detected (${pct(a.detectionRate)}: ${groups(a.byFamily)}; ${groups(a.byKind)}), ${a.falseAlarms} unexpected pairs in ${a.falseAlarmCases.length} cases${labelled}, explained pairs proposed ${e.proposed}/${e.shown} (${e.withExplanation} shown with the explanation), ${a.refusals} refused items, ${a.abstained} calls with no pair proposed, spend ${spent(a.spend)}`;
+    });
+    return `${check.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample ${check.sample}; ${arms.join('; ')}; TYPED minus NEWEST_FIRST, 95% interval over books (a development statistic): pairs detected ${ci(paired.detected)}, unexpected pairs a case ${ci(paired.unexpected)}; the run: ${spent(detectionSpend(record.answers, sample))}`;
+}
+
+const CLEAN_VERDICTS: Readonly<Record<CleanVerdict, string>> = {
+    PASS: 'PASS, no sign that TYPED raises more false flags than NEWEST_FIRST',
+    FAIL: 'FAIL, TYPED raises more false flags than NEWEST_FIRST',
+    INCONCLUSIVE: 'INCONCLUSIVE, whether TYPED raises more false flags was not settled',
+};
+
+/** Micro-dollars as dollars, rounded up. */
+const usd = (microUsd: number): string => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
+
+/** The CLEAN60 sample's report: the verdict by the rule fixed before the run, and what it rests on. */
+function cleanLine(record: DetectionRecord): string {
+    const r = cleanReport(record.answers);
+    const spend = detectionSpend(record.answers, DETECTION_SAMPLES.CLEAN60());
+    const { difference, interval } = r.clear;
+    const arms = r.arms.map((a) => `${a.arm}: ${a.answered} calls answered${a.failed > 0 ? `, ${a.failed} NOT` : ''}, ${a.clear} clear false alarms in ${a.clearCases} cases (the share of such cases could still be up to ${(a.highestShare * 100).toFixed(0)}%), ${a.arguable} of ${a.arguableHeld} questionable pairs proposed`);
+    return `${r.arms.some((a) => a.failed > 0) ? 'INCOMPLETE, some calls gave no answer: ' : ''}sample CLEAN60: ${record.generator.kind === 'model' ? CLEAN_VERDICTS[r.verdict] : 'NO VERDICT, no model was asked'}; ${r.compared} cases compared of the ${r.differing} whose two calls hold different facts, of ${r.cases}; TYPED minus NEWEST_FIRST, clear false alarms a case: ${difference === null || interval === null ? 'not assessed' : `${difference.toFixed(2)}, 95% interval over cases ${interval[0].toFixed(2)} to ${interval[1].toFixed(2)}`}; flagged by TYPED alone in ${r.clear.onlyA} cases, by NEWEST_FIRST alone in ${r.clear.onlyB}; ${arms.join('; ')}; the run: ${spend ? `${spend.tokensUsed} tokens, $${(spend.costMicroUsd / 1_000_000).toFixed(4)} in ${spend.calls} calls` : 'its spend not recorded'}`;
 }
 
 /** Where the structural materials record is written (beside the set), relative to the repository. */
@@ -395,8 +437,9 @@ function fail(message: string, code: number): never {
 /** The wired model generator in a throwaway workspace, and what it closes. */
 /**
  * Every failed model call a fact-shaped evaluation made, by feature and code.
- * A set's runner answers a failed call with an empty output, which fails its
- * case as a missed answer; this says when the model was never heard from.
+ * A set's runner answers a failed call with an empty output, graded as the
+ * model's own (the selection-detection report leaves the call out instead);
+ * this says when the model was never heard from.
  */
 const failedCalls = new Map<string, number>();
 
@@ -417,10 +460,10 @@ function notingFailures(feature: string, extractor: FactExtractor): FactExtracto
 /** The failed-call counts as one line, or null when every call answered. */
 function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     if (counts.size === 0) return null;
-    return `Failed model calls (each fails its case): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
+    return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
-async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(neededMicroUsd: number): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -430,6 +473,7 @@ async function modelGenerator(): Promise<{ generator: QuestionGenerator; reconci
             return fail(err instanceof Error ? err.message : String(err), 2);
         }
     })();
+    if (budget * 1_000_000 < neededMicroUsd) fail(`a budget of $${budget} does not hold this selection-detection run: it needs ${usd(neededMicroUsd)}. Nothing was sent`, 2);
     const [{ provisionAccountWithWorkspace }, { defaultQuestionGenerator }, { memberContext }, { modelForTier }, { QUESTION_PROMPT }, { prisma }, { defaultReconciler }, { RECONCILE_PROMPT }, { defaultResearcher }] =
         await Promise.all([
             import('../src/app-layer/usecases/sign-up'),
@@ -522,7 +566,9 @@ async function main(): Promise<void> {
         return fail(err instanceof Error ? err.message : String(err), 2);
     }
 
-    const model = args.generator === 'model' ? await modelGenerator() : null;
+    const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection]()) : null;
+    if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
+    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? 0) : null;
     const spent = { microUsd: 0, calls: 0 };
     // A model run's budget is a monthly ceiling: its calls are held to the month the run started in.
     const generator = metered(model ? withinRunMonth(model.generator, new Date()) : structuralGenerator(), spent);
@@ -578,7 +624,7 @@ async function main(): Promise<void> {
             continuity = await runContinuityEvaluation(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, file);
         }
         const selectionDetection = args.selectionDetection
-            ? await runSelectionDetection(model?.continuityChecker ?? null, model?.continuityCheckerId ?? null, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'))
+            ? await runSelectionDetection(model ? checkerWithinRunMonth(model.continuityChecker, new Date()) : null, model?.continuityCheckerId ?? null, args.selectionDetection, path.join(path.resolve(args.out ?? 'evals-out'), 'selection-detection', 'evaluation-record.json'))
             : null;
         const bookLevel = args.bookLevel ? await runBookLevelEvaluations(model, args.out ? path.resolve(args.out) : null) : null;
         let questionOrder = null;

@@ -37,6 +37,7 @@ const MISMATCH: DraftMismatchView = {
     canUpdateBible: true,
     explanation: null,
     foundBy: 'RULES',
+    timeDoubt: null,
     settled: null,
 };
 
@@ -162,6 +163,19 @@ describe('Draft vs bible', () => {
         mount(draft({ mismatches: { items: [{ ...MISMATCH, foundBy: 'DEEP_CHECK' }], open: 1, truncated: false } }));
         expect(within(screen.getByTestId('draft-mismatch')).getByTestId('draft-found-by-deep')).toHaveTextContent('Found by the nightly deep check');
         expect(screen.queryAllByTestId('draft-found-by-deep')).toHaveLength(1);
+    });
+
+    it.each(['RULES', 'DEEP_CHECK'] as const)('a mismatch found by %s is worded as possible, and says when its times cannot settle it (I4.1)', (foundBy) => {
+        mockFetch({});
+        const { unmount } = mount(draft({ mismatches: { items: [{ ...MISMATCH, foundBy, kind: 'WHEREABOUTS' }], open: 1, truncated: false } }));
+        expect(within(screen.getByTestId('draft-mismatch')).getByRole('heading', { name: 'Possibly in two places at once' })).toBeInTheDocument();
+        expect(screen.queryByTestId('draft-time-doubt')).toBeNull();
+        unmount();
+        mount(draft({ mismatches: { items: [{ ...MISMATCH, foundBy, kind: 'OTHER', timeDoubt: 'ONE_TIME' }], open: 1, truncated: false }, recentlyResolved: { items: [{ ...MISMATCH, id: 'r1', kind: 'OTHER', status: 'FIXED', settled: { at: '2026-11-26T03:10:00.000Z', reason: 'DRAFT_CHANGED' } }], days: 30, truncated: false } }));
+        expect(within(screen.getByTestId('draft-mismatch')).getByRole('heading', { name: 'These may not both hold' })).toBeInTheDocument();
+        expect(screen.getByTestId('draft-time-doubt')).toHaveTextContent('Only one of these facts says when in the story it holds');
+        expect(screen.getByTestId('draft-resolved')).toHaveTextContent('These may not both hold');
+        expect(screen.queryByText(/cannot both hold/)).toBeNull();
     });
 
     it('"Recently resolved" lists what settled by itself — the scene, the bible entry and how — and, empty, says only that nothing settled lately (D35 addendum C)', () => {

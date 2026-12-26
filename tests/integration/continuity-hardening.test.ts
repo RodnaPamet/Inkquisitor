@@ -225,7 +225,11 @@ describe('a pass over a cut set of facts (#62 item 1)', () => {
         await cloneFact(fact.id, CONTINUITY_FACTS_READ_MAX, { predicate: 'OTHER' });
         expect(await runNight(ctx, { checker: quiet })).toEqual(['OK']);
         const page = await getContinuityPage(ctx, bookId);
-        expect(page.nightly).toMatchObject({ outcome: 'OK', factsCut: true, complete: false, factsRead: CONTINUITY_FACTS_READ_MAX });
+        expect(page.nightly).toMatchObject({ outcome: 'OK', factsCut: true, factsCutRead: CONTINUITY_FACTS_READ_MAX, complete: false, factsRead: CONTINUITY_FACTS_READ_MAX });
+
+        // A later night is skipped, or its worker lost: it read nothing, and the cut night's own figure still stands.
+        await runWithoutRls({ reason: 'test' }, (db) => db.continuityRun.create({ data: { workspaceId: ctx.workspaceId, bookId, status: 'STOPPED', outcome: 'CLAIM_EXPIRED', nightKey: nextTestNight(), finishedAt: new Date() } }));
+        expect((await getContinuityPage(ctx, bookId)).nightly).toMatchObject({ outcome: 'CLAIM_EXPIRED', factsRead: 0, factsCut: true, factsCutRead: CONTINUITY_FACTS_READ_MAX, complete: false });
     }, 60_000);
 });
 

@@ -1,7 +1,7 @@
 /**
  * ZERO IS NEVER COMPLETE (Phase 4.H-a, roadmap 4.H item 7; rule 6), on the two
  * pages a fact set is read on: an empty fact set reads "not assessed", never a
- * clean bill; and the Continuity page never says "every fact checked" of a pass
+ * clean bill; and the Continuity page never says "every new fact checked" of a pass
  * that read a cut set of facts or passed subjects over (#62 items 1 and 3).
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -41,9 +41,14 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
             coveredThrough: '2026-11-26T02:15:00.000Z',
             passUnderWay: false,
             factsCut: false,
+            factsCutRead: 0,
+            draftFactsCut: false,
+            ruleGroupCut: 0,
+            draftSubjectFactsCut: 0,
             parkedSubjects: 0,
             passedOverOutstanding: 0,
             passedOverCut: false,
+            newFactsUnchecked: 0,
             complete: true,
             ...nightly,
         },
@@ -75,21 +80,45 @@ describe('the Continuity page', () => {
     it('a book whose fact set is empty reads "not assessed", never a clean bill', () => {
         mountContinuity(continuity({ assessed: false, liveFacts: 0 }, { lastRunAt: null, outcome: null, coveredThrough: null, complete: false, factsRead: 0, subjectsCovered: 0 }));
         expect(screen.getByTestId('continuity-status')).toHaveTextContent('Not assessed yet');
-        expect(screen.queryByText(/every fact checked/)).toBeNull();
+        expect(screen.queryByText(/every (new )?fact checked/)).toBeNull();
     });
 
-    it('a complete pass, nothing cut or passed over, says every fact was checked', () => {
+    it('a complete pass, nothing cut or passed over, says every NEW fact was checked, no more (K2)', () => {
         mountContinuity(continuity());
-        expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('every fact checked');
+        // An oversized entry's older facts are not all read again each pass, so the page does not claim they were.
+        expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('every new fact checked');
+        expect(screen.queryByTestId('continuity-nightly-new-unchecked')).toBeNull();
         expect(screen.queryByTestId('continuity-nightly-cut')).toBeNull();
     });
 
     it('a pass over a cut set of facts names the cut and never says every fact was checked (#62 item 1)', () => {
-        mountContinuity(continuity({ liveFacts: 4_100 }, { factsRead: 4_000, factsCut: true, complete: false }));
+        // The last run was lost and read nothing; the sentence is about the run that was cut.
+        mountContinuity(continuity({ liveFacts: 4_100 }, { factsRead: 0, factsCut: true, factsCutRead: 4_000, complete: false }));
         expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('the pass finished, but not every fact was checked');
-        expect(screen.getByTestId('continuity-nightly')).not.toHaveTextContent('every fact checked');
-        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4000');
-        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('4100');
+        expect(screen.getByTestId('continuity-nightly')).not.toHaveTextContent(/every (new )?fact checked/);
+        expect(screen.getByTestId('continuity-nightly-cut')).toHaveTextContent('only the newest 4000 were read');
+        // The header's count is of other facts (it leaves out a source's), so it is not set against this one.
+        expect(screen.getByTestId('continuity-nightly-cut')).not.toHaveTextContent('4100');
+    });
+
+    it('a cut read of the draft’s facts is said too, and never every fact checked (2026-12-24)', () => {
+        mountContinuity(continuity({}, { draftFactsCut: true, complete: false }));
+        expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('not every fact was checked');
+        expect(screen.getByTestId('continuity-nightly-draft-cut')).toHaveTextContent('the oldest were not checked against the bible');
+        expect(screen.queryByTestId('continuity-nightly-cut')).toBeNull();
+    });
+
+    it('new facts no check held are counted, and the pass is never complete over them (K2)', () => {
+        mountContinuity(continuity({}, { newFactsUnchecked: 7, complete: false }));
+        expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('not every fact was checked');
+        expect(screen.getByTestId('continuity-nightly')).not.toHaveTextContent(/every (new )?fact checked/);
+        // Beside the outcome, not in an entry's explanation, which the author may dismiss.
+        expect(screen.queryByTestId('continuity-selection')).toBeNull();
+        expect(screen.getByTestId('continuity-nightly-new-unchecked')).toHaveTextContent('so the check is not complete');
+        // An entry passed over before counts as new as a whole when it is retried, so some of those counted may be old facts an
+        // earlier pass read: neither "new" nor "not checked" is known of each of them, and neither is said.
+        expect(screen.getByTestId('continuity-nightly-new-unchecked')).toHaveTextContent('may not have been checked: an entry had more facts to check than its check had room for');
+        expect(screen.getByTestId('continuity-nightly-new-unchecked')).not.toHaveTextContent(/new fact/);
     });
 
     it('subjects passed over and still outstanding are counted, and the check is never complete while they are (D32)', () => {
