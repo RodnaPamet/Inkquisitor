@@ -46,6 +46,8 @@ const NOT_RULE_PACKAGES: Readonly<Record<string, string>> = {
  */
 const RECORDED_CLOSURE: Readonly<Record<number, string>> = {
     4: 'sha256:8921529bad54babae51f07ada3605611e8658a461acfa7799d61d6664d97effb',
+    // main's domutils advisory fix moved htmlparser2's domutils, dom-serializer and entities; no rule file changed.
+    5: 'sha256:973fc89e15c95b2f75cfca6eb5815fd9e8dd0b240be66c2bbcb7f5bb7526fa7c',
 };
 
 /** Each version and the hash it records. */
@@ -57,6 +59,8 @@ const RECORDED: Readonly<Record<number, string>> = {
     3: 'sha256:33dee81219b17c65a0ff5e41be4eba30846697fd6a6b91dc5bdc7242ad94c0e4',
     // 6.H-a (#83): a cut check keeps what it found before its split and names the next batch.
     4: 'sha256:834b3851cf671ccab9e58ba8bfc91c85fd8ec437a6a30ef27588fc6eeb16b1d3',
+    // The lockfile moved htmlparser2's dependencies (RECORDED_CLOSURE); no rule changed but the version's own comment.
+    5: 'sha256:7bc9e677f9bdb7f16ccd162dbc7581a65e52e7e3811c1f2a0fb97e0f8fbf03d1',
 };
 
 /** The source files `file` imports at run time (relative or `@/`), resolved to repository paths. */
