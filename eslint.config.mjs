@@ -67,7 +67,7 @@ const config = [
         // The rule plugin, the docs stager and the CodeQL gate are CommonJS
         // (see eslint-rules/README.md), and their tests require them the
         // same way.
-        files: ['eslint-rules/**/*.{js,ts}', 'site/scripts/**/*.js', 'scripts/**/*.js', 'tests/unit/sarif-gate.test.ts'],
+        files: ['eslint-rules/**/*.{js,ts}', 'site/scripts/**/*.js', 'scripts/**/*.js', 'tests/unit/sarif-gate.test.ts', 'tests/unit/ci-workflow.test.ts'],
         rules: { '@typescript-eslint/no-require-imports': 'off' },
     },
     {

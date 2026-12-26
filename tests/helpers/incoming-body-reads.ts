@@ -16,6 +16,12 @@
  * incoming-body-scan.mjs lists, anywhere in src/ or a module it imports but the reader itself, is refused, by the
  * TypeScript checker over the real program, with no allowlist; a form it does not list is a gap to close in the scan,
  * never a covered case.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest mistakes, the ordinary code an honest
+ * contributor or an assistant might write. A deliberate author with commit access, who could as well edit this guard,
+ * is caught by review and the merge rules, not here: the shapes the audit's reviews built to get past it are listed in
+ * issue #194, and the guard is not tightened against them. A form ordinary code takes that slips past it is a gap to
+ * close.
  */
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';

@@ -16,6 +16,12 @@
  * `.mjs`, `.cjs`, `.mts` or `.cts` (any case) there is refused by its path, whatever it holds. Code outside those trees
  * (scripts/, eslint-rules/, the root's configurations) is not refused here: a module there that src/ imports is in the
  * D3 and dials populations, and a route that imports one is in the cross-origin census.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest mistakes, the ordinary code an honest
+ * contributor or an assistant might write. A deliberate author with commit access, who could as well edit this guard,
+ * is caught by review and the merge rules, not here: the shapes the audit's reviews built to get past it are listed in
+ * issue #194, and the guard is not tightened against them. A form ordinary code takes that slips past it is a gap to
+ * close.
  */
 import { repoRelativeFiles } from '../helpers/repo-files';
 

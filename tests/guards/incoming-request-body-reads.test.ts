@@ -17,6 +17,12 @@
  * descriptor of `Request.prototype`), and the other
  * ways to reach a request's body; they are compiled in the same program as the tree,
  * so what the scan makes of them is what it would make of them committed.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest mistakes, the ordinary code an honest
+ * contributor or an assistant might write. A deliberate author with commit access, who could as well edit this guard,
+ * is caught by review and the merge rules, not here: the shapes the audit's reviews built to get past it are listed in
+ * issue #194, and the guard is not tightened against them. A form ordinary code takes that slips past it is a gap to
+ * close.
  */
 import { BODY_READER_FILE, bodyScanFiles, incomingBodyReadProblems, incomingBodyReads, type IncomingBodyScan } from '../helpers/incoming-body-reads';
 import { repoRelativeFiles } from '../helpers/repo-files';

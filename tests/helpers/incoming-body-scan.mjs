@@ -46,6 +46,12 @@
  *
  * It refuses to answer (exit 1) when the global `Request` or `Response` type cannot be resolved: a scan that could not
  * see the type would find nothing and report the tree clean.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest mistakes, the ordinary code an honest
+ * contributor or an assistant might write. A deliberate author with commit access, who could as well edit this guard,
+ * is caught by review and the merge rules, not here: the shapes the audit's reviews built to get past it are listed in
+ * issue #194, and the guard is not tightened against them. A form ordinary code takes that slips past it is a gap to
+ * close.
  */
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';

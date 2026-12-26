@@ -69,6 +69,11 @@ env:
   # commits nothing, so it is switched off for every job.
   HUSKY: '0'
 
+# Every job that installs runs `node scripts/check-lock.js` FIRST, with nothing
+# installed (owner decision 15): `npm ci` runs the install scripts, lifecycle
+# scripts and linked commands package.json and package-lock.json name, so they
+# are held before it runs, never only by a test that runs after it.
+
 jobs:
   lint:
     name: Lint
@@ -80,6 +85,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       - run: npm run lint
       # Every tracked shell script, at warning and above (7.4 review: an
@@ -98,6 +104,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       # `npm ci` runs the postinstall `prisma generate`, so the Prisma client
       # types exist before tsc reads them.
       - run: npm ci
@@ -158,6 +165,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # Phase 6.2 (D39): the exports' integration tests run EPUBCheck (Java, the
       # pinned release, its checksum verified) and Paged.js in headless Chromium
@@ -210,6 +218,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # Next's build cache, keyed on the lockfile and the sources.
       - uses: actions/cache@v4
@@ -250,6 +259,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # BLOCKING on moderate and above in the production dependency tree:
       # a finding there is shipped code. Never lower the level to get a PR
@@ -311,6 +321,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # The image builds run `npm ci` inside the Dockerfiles, so the lock is
+      # checked first here too (owner decision 15).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-lock.js
       - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: |
@@ -436,6 +452,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # The headless-shell build that matches the pinned @playwright/test
       # (what headless Chromium runs). No --with-deps: that apt-installs
