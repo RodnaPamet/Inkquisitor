@@ -12,10 +12,20 @@
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { REPO_ROOT } from '../../helpers/repo-files';
+
+/** A file's inode, read through a descriptor, so a test that later writes the file never stats the path first. */
+function inodeOf(file: string): number {
+    const fd = openSync(file, 'r');
+    try {
+        return fstatSync(fd).ino;
+    } finally {
+        closeSync(fd);
+    }
+}
 
 const read = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
 const DEPLOY_SET = read('deploy/deploy-set.txt')
@@ -527,12 +537,12 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         const release = path.join(f.root, 'releases', f.commit);
         for (const rel of ['prisma/init-roles.sh', 'deploy/caddy/Caddyfile']) expect(readFileSync(path.join(mounts, rel), 'utf8')).toBe(readFileSync(path.join(release, rel), 'utf8'));
         const caddy = path.join(mounts, 'deploy/caddy/Caddyfile');
-        const inode = statSync(caddy).ino;
+        const inode = inodeOf(caddy);
         const second = f.nextCommit(); // changes the Caddyfile
         expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
         expect(readFileSync(caddy, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', second, 'deploy/caddy/Caddyfile'), 'utf8'));
         // Written into the same file: a container bound to the directory sees it.
-        expect(statSync(caddy).ino).toBe(inode);
+        expect(inodeOf(caddy)).toBe(inode);
         // The drift check reads the copies too: one edited by hand is drift.
         expect(f.run('deploy/check-drift.sh').status).toBe(0);
         writeFileSync(caddy, 'edited by hand\n');
@@ -565,7 +575,7 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect(f.run('deploy/apply.sh', { CONFIRM: '1' }).status).toBe(0);
         const conf = path.join(f.root, 'production', 'mounts', 'deploy/clamav/clamd.conf');
         expect(readFileSync(conf, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', f.commit, 'deploy/clamav/clamd.conf'), 'utf8'));
-        const inode = statSync(conf).ino;
+        const inode = inodeOf(conf);
         expect(recreations()).toEqual([]);
         // A release that changes another file leaves ClamAV alone.
         f.nextCommit();
@@ -578,7 +588,7 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         expect([applied.status, applied.stderr]).toEqual([0, '']);
         expect(applied.stdout).toContain('clamav: recreated with the changed clamd.conf');
         expect(readFileSync(conf, 'utf8')).toBe(readFileSync(path.join(f.root, 'releases', changed, 'deploy/clamav/clamd.conf'), 'utf8'));
-        expect(statSync(conf).ino).toBe(inode);
+        expect(inodeOf(conf)).toBe(inode);
         const calls = f.calls();
         const roll = calls.findIndex((c) => / up -d .*--remove-orphans$/.test(c));
         expect(recreations()).toHaveLength(1);

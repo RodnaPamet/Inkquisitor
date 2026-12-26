@@ -77,10 +77,13 @@ describe('counted work', () => {
         const patterns = [
             /a*?b/,
             /(?:ab|a)c/,
-            /(a*)*b/,
+            // Nested quantifiers with a capture, and a capture that can match empty inside a star: the engine paths an
+            // ambiguous nested star would exercise, without being one.
+            /(a*b)*c/,
+            /(a|)*b/,
             /(?:a|)*b/,
             /x{2,3}?y/,
-            /^ab|cd$/m,
+            /^(?:ab|cd)$/m,
             /\bfoo\b/i,
             /(?<!\\)(\\*)\\n/g,
             /(?=ab)a|b(?!a)/,
