@@ -158,7 +158,7 @@ decisions (13 to 15) where the next round would have been a choice rather than a
 
 ## Decisions
 
-The owner's decisions, all of 2026-12-22:
+The owner's decisions: 1 to 12 of 2026-12-22, 13 to 15 of 2026-12-23, and 16 of 2026-12-26.
 
 1. **Comments.** The workspace OWNER may delete any comment, audited and through the undo toast. A thread holds at
    most 200 comments (409 `THREAD_FULL`) and a book at most 500 threads (409 `BOOK_THREADS_FULL`). Edits stay the
