@@ -89,9 +89,33 @@ export type CommentSubjectType = (typeof COMMENT_SUBJECT_TYPES)[number];
 export const COMMENT_BODY_MAX = 4000;
 /** Threads a subject's panel reads at once (newest activity first; one more read to say it was cut). */
 export const THREADS_PER_SUBJECT_MAX = 50;
+/**
+ * The comments a thread holds: a reply to a thread that holds this many is refused (409 `THREAD_FULL`, start a new
+ * thread; the audit's A-7), and a thread shows at most its newest this many (one written before the cap may hold more).
+ */
 export const COMMENTS_PER_THREAD_MAX = 200;
+/**
+ * The comment threads a book holds (owner decision 2026-12-22, round 2): a new thread on a book that holds this many is
+ * refused (409 `BOOK_THREADS_FULL`), counted under the book's own thread lock so two starting at once never pass it.
+ * Every thread of the book counts, a recently deleted scene's too (they come back with its restore, and go with its
+ * purge); a thread goes when its last comment is deleted, which makes room.
+ */
+export const COMMENT_THREADS_PER_BOOK_MAX = 500;
 /** Threads listed on the book's comments page. */
 export const THREADS_PER_BOOK_LIST_MAX = 100;
+/**
+ * Who deleted a comment, as its COMMENT_DELETED audit row records it (a code, never a name): its WRITER, or the
+ * workspace's OWNER deleting somebody else's (owner decision 2026-12-22, round 2: `comments.moderate`).
+ */
+export const COMMENT_DELETED_AS = ['WRITER', 'OWNER'] as const;
+export type CommentDeletedAs = (typeof COMMENT_DELETED_AS)[number];
+/**
+ * The comments ONE listing reads and decrypts, across all its threads (a subject's panel, the book's comments page; the
+ * audit's A-7: a page of full threads was 20,100 rows, seconds of blocked event loop). Shared fairly
+ * (`commentShares`): every thread is shown whole while they fit, and past it the longest are cut to their newest, each
+ * saying so. One more a thread is read to say it was cut, so a listing reads at most this plus its thread count.
+ */
+export const COMMENTS_PER_LISTING_MAX = 1000;
 
 // ─── Editor questions ──────────────────────────────────────────────────────
 
@@ -119,10 +143,19 @@ export const SHARE_ELEMENTS_MAX = 500;
  * element of one of these kinds is left out with it.
  */
 export const SHARE_HIDDEN_KINDS = ['RESEARCH', 'STYLE'] as const;
-/** Relations a shared bible lists (one more read to say it was cut). */
+/** Relations a shared bible lists, and a shared map's relation notes (one more read to say it was cut: a map may draw 1,500). */
 export const SHARE_RELATIONS_MAX = 1000;
 /** Sticky notes a shared map lists when its link includes them (one more read to say it was cut). */
 export const SHARE_STICKY_NOTES_MAX = 200;
+/**
+ * The stored bytes of fields one opening of a link decrypts at most (audit A-115), the elements' and, for a link with
+ * relation notes, the relations' each: measured before a field is read (`octet_length`, nothing decrypted), and past
+ * it the rest is cut and said to be (`truncated`, `relationsTruncated`, `relationNotesTruncated`; the first element
+ * or relation is shown whatever its size). The link is public, and a field may hold 100,000 characters: 500
+ * elements' fields with no bound was the whole bible in memory. A summary and a note are bounded by their rows
+ * (5,000 and 2,000 characters) and are not counted.
+ */
+export const SHARE_FIELD_BYTES_MAX = 4 * 1024 * 1024;
 export const SHARE_REFUSALS = ['SHARE_NOT_FOUND', 'SHARE_EXPIRED', 'SHARE_REVOKED', 'SHARE_GONE'] as const;
 export type ShareRefusal = (typeof SHARE_REFUSALS)[number];
 

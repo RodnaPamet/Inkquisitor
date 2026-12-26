@@ -13,6 +13,10 @@ export const IMPORT_REASONS = [
     'UPLOAD_INFECTED',
     'SCAN_UNAVAILABLE',
     'BODY_TOO_LARGE',
+    // A body that ended before its declared length (cut on its way: readBoundedBytes).
+    'BODY_INCOMPLETE',
+    // A body that fell behind its pace (readBoundedBytes with a pace: an admitted upload's; the import names none today).
+    'UPLOAD_TOO_SLOW',
     'BODY_REQUIRED',
     'NOT_A_ZIP_UPLOAD',
     'SLUG_TAKEN',
@@ -43,6 +47,7 @@ export const IMPORT_REASONS = [
     'BOOK_FILE_MISSING',
     'UNEXPECTED_ENTRY',
     'TOO_MANY_ELEMENTS',
+    'TOO_MANY_RELATIONS',
     'BUNDLE_EMPTY',
     'ELEMENT_INVALID',
     'UNKNOWN_KEY',

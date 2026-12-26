@@ -49,6 +49,7 @@ import {
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { openPageCursor, sealPageCursor } from '@/lib/bible/page-cursor';
 import { slugify } from '@/lib/bible/slug';
 import { getFieldDef, getRelationType } from '@/lib/bible/templates';
 import {
@@ -185,18 +186,17 @@ function listItemView(r: ElementListRow, filled: ReadonlyMap<string, number>): E
     };
 }
 
-/** A page cursor: the last row's name and id, opaque to the client. */
-function encodeCursor(row: { name: string; id: string }): string {
-    return Buffer.from(JSON.stringify([row.name, row.id]), 'utf8').toString('base64url');
+/**
+ * A page cursor: the last row's name and id, SEALED for this workspace and book (audit A-117: the name is author
+ * text, and the cursor travels in a request URL), so the client holds it as noise.
+ */
+function encodeCursor(ctx: WorkspaceRequestContext, bookId: string, row: { name: string; id: string }): string {
+    return sealPageCursor(ctx.workspaceId, bookId, row);
 }
 
-function decodeCursor(cursor: string): { name: string; id: string } {
-    try {
-        const value: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
-        if (Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && typeof value[1] === 'string') return { name: value[0], id: value[1] };
-    } catch {
-        // fall through
-    }
+function decodeCursor(ctx: WorkspaceRequestContext, bookId: string, cursor: string): { name: string; id: string } {
+    const place = openPageCursor(ctx.workspaceId, bookId, cursor);
+    if (place) return place;
     throw new ValidationError('That page cursor is not one this list gave.', { reason: 'CURSOR_INVALID' });
 }
 
@@ -228,7 +228,7 @@ async function elementPage(
     const filled = await filledCounts(db, ctx, shown);
     return {
         elements: shown.map((r) => listItemView(r, filled)),
-        nextCursor: rows.length > options.take ? encodeCursor(shown[shown.length - 1]) : null,
+        nextCursor: rows.length > options.take ? encodeCursor(ctx, bookId, shown[shown.length - 1]) : null,
     };
 }
 
@@ -242,14 +242,16 @@ export interface ElementPageView {
  * One page of the book's elements, by name (Phase 1.H, #18: the list used to
  * stop silently at 500). Filtered by one kind (`kind`, the board's "show
  * more") or several (`kinds`, the relation picker) and by a name fragment
- * (`q`); `after` is the previous page's `nextCursor`.
+ * (`q`); `after` is the previous page's `nextCursor`. A name fragment is
+ * author text, so it reaches this only from a request BODY (the POST
+ * `…/elements/page` route; audit A-117), never from a URL.
  */
 export async function listElements(ctx: WorkspaceRequestContext, bookId: string, query: unknown = {}): Promise<ElementPageView> {
     await assertPermission(ctx, 'bible.view');
     const parsed = ElementListQuery.parse(query);
     const kinds = parsed.kinds ?? (parsed.kind ? [parsed.kind] : undefined);
     const q = parsed.q?.trim() || undefined;
-    const after = parsed.after ? decodeCursor(parsed.after) : undefined;
+    const after = parsed.after ? decodeCursor(ctx, bookId, parsed.after) : undefined;
     return runInWorkspaceContext(ctx, async (db) => {
         await requireBook(db, ctx, bookId);
         return elementPage(db, ctx, bookId, { kinds, q, after, take: parsed.take ?? ELEMENT_PAGE_DEFAULT });
@@ -296,7 +298,7 @@ export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string)
                 entryCount,
                 filledFieldCount: filled.get(kind) ?? 0,
                 entries: shown.map((r) => listItemView(r, filledById)),
-                nextCursor: entryCount > shown.length && shown.length > 0 ? encodeCursor(shown[shown.length - 1]) : null,
+                nextCursor: entryCount > shown.length && shown.length > 0 ? encodeCursor(ctx, bookId, shown[shown.length - 1]) : null,
             };
         });
     });

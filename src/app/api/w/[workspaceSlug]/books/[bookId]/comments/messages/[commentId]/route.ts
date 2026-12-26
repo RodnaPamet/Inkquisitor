@@ -1,7 +1,8 @@
 /**
  * PATCH  /api/w/:ws/books/:bookId/comments/messages/:commentId { body } — edit one's own comment (`comments.write`).
- * DELETE /api/w/:ws/books/:bookId/comments/messages/:commentId — delete one's own comment (a thread left empty goes too).
- * Phase 7.3, D46.
+ * DELETE /api/w/:ws/books/:bookId/comments/messages/:commentId — delete one's own comment, or (the workspace OWNER,
+ * `comments.moderate`, asked by the usecase) anyone's; a thread left empty goes too. Phase 7.3, D46; owner decision
+ * 2026-12-22.
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';

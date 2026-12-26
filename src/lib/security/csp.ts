@@ -9,7 +9,9 @@
  *       response the proxy returns, including its own 401s, 403s, 429s and
  *       redirects.
  *   next.config.mjs → the same headers, with `STATIC_ASSET_CSP`, on the
- *     static assets the proxy does not run for (`/_next/static`).
+ *     static assets the proxy does not run for (`/_next/static`), and with
+ *     `UPLOAD_ROUTE_CSP` on the upload routes it does not run for either
+ *     (owner decision 10: Next would copy their bodies before the route ran).
  *
  * THE POLICY. script-src carries no 'unsafe-inline' in any environment: a
  * per-request nonce plus 'strict-dynamic', so a script runs only when the
@@ -118,10 +120,20 @@ export function buildCspHeader(nonce: string, isDev = false): string {
 export const STATIC_ASSET_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
 
 /**
+ * The policy an UPLOAD route's response carries (owner decision 10; set by next.config.mjs, beside
+ * `SECURITY_HEADERS` and HSTS): the routes that read a large body, which the proxy does not run for, so that Next never
+ * copies their bodies before the route runs (src/proxy.ts). Their answers are JSON, or Next's own empty 405 and the
+ * 404 page for a spelling no route serves: nothing a browser renders there needs a script, a style or anything else,
+ * so the policy needs no nonce and admits nothing. The same directives as the static assets', named apart because the
+ * reason differs, and so that one can change without the other.
+ */
+export const UPLOAD_ROUTE_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+/**
  * The headers every response carries, besides the policy. next.config.mjs
- * repeats this list for the static assets (it cannot import a TypeScript
- * module at run time); tests/e2e/security-headers.spec.ts checks both copies
- * against this one on real responses.
+ * repeats this list for the static assets and the upload routes (it cannot
+ * import a TypeScript module at run time); tests/e2e/security-headers.spec.ts
+ * checks both copies against this one on real responses.
  *
  * COOP same-origin and COEP require-corp together make every page
  * cross-origin isolated (the first DAST finding, ZAP 90004, 2026-12-12).

@@ -298,3 +298,17 @@ describe('dismissing an explanation (I4.H)', () => {
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });
+
+it('a decide-later series source question withheld from a reader says so in place of its words (D46 answer 12)', async () => {
+    const data = page({ checkedAt: null, subjects: [], truncated: false, dismissed: 0 });
+    data.decideLater.items = [
+        { answerId: 'a_1', sessionId: 's_1', elementId: 'el_ada', elementName: 'Ada', pair: null, fieldKeys: ['want'], question: '', seriesSourceWithheld: true, answeredAt: '2026-12-18T02:30:00.000Z' },
+        { answerId: 'a_2', sessionId: 's_1', elementId: 'el_ada', elementName: 'Ada', pair: null, fieldKeys: ['fear'], question: 'What does Ada fear most?', answeredAt: '2026-12-18T02:31:00.000Z' },
+    ];
+    const { container } = mount(data, false);
+    const [withheld, plain] = screen.getAllByTestId('continuity-decide-later');
+    expect(within(withheld).getByTestId('decide-later-series-withheld')).toHaveTextContent('The series library is not shared with you, so its wording is not shown.');
+    expect(within(plain).queryByTestId('decide-later-series-withheld')).toBeNull();
+    expect(plain).toHaveTextContent('What does Ada fear most?');
+    expect(await axe(container)).toHaveNoViolations();
+});

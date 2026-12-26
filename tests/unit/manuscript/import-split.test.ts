@@ -3,7 +3,10 @@
  * split itself — and its cost, which is linear in the document (counted work, never a clock).
  */
 import type { DocBlock } from '@/lib/sources/document';
-import { defaultPlan, outlineOf, planProblem, planProblems, planSummary, splitManuscript, type ImportOutline, type ImportPlan } from '@/lib/manuscript/import-split';
+import { defaultPlan, longHeadingsOf, outlineOf, planProblem, planProblems, planSummary, splitManuscript, type ImportOutline, type ImportPlan } from '@/lib/manuscript/import-split';
+import { encodePlan } from '@/lib/manuscript/api-client';
+import { IMPORT_HEADINGS_SHOWN, IMPORT_OVERRIDES_MAX, IMPORT_PLAN_HEADER_MAX, IMPORT_ROLES } from '@/lib/manuscript/vocabulary';
+import { ImportPlanInput } from '@/app-layer/schemas/manuscript';
 
 const h = (level: number, text: string): DocBlock => ({ kind: 'heading', level, text });
 const p = (text: string): DocBlock => ({ kind: 'para', text });
@@ -67,13 +70,56 @@ describe('the outline and the proposed plan', () => {
         const o = outlineOf(BOOK);
         const base = defaultPlan(o);
         expect(planProblems({ ...base, levels: { part: 1, chapter: 1, scene: 9 }, overrides: [[99, 'scene']] }, o).problems).toEqual(['LEVELS_NOT_DISTINCT', 'LEVEL_UNUSED', 'OVERRIDE_OUT_OF_RANGE']);
-        // The server marks a heading too long for a title; the proposed plan keeps it as text, and a plan making it a title is refused.
+        // The server marks a heading too long for a title: it is TEXT unless overridden (A-51), so the proposed plan
+        // overrides nothing, an override saying so is harmless, and an override making it a title is refused.
         const marked: ImportOutline = { ...o, headings: o.headings.map((hd) => (hd.index === 1 ? { ...hd, titleTooLong: true } : hd)) };
         const proposed = defaultPlan(marked);
-        expect(proposed.overrides).toEqual([[1, 'text']]);
+        expect(proposed.overrides).toEqual([]);
         expect(planProblems(proposed, marked)).toEqual({ problems: [], longHeadings: [] });
-        expect(planProblems({ ...proposed, overrides: [] }, marked)).toEqual({ problems: ['HEADING_TOO_LONG'], longHeadings: [1] });
-        expect(planProblems({ ...proposed, overrides: [[1, 'chapter']] }, marked).problems).toEqual(['HEADING_TOO_LONG']);
+        expect(planProblems({ ...proposed, overrides: [[1, 'text']] }, marked)).toEqual({ problems: [], longHeadings: [] });
+        expect(planProblems({ ...proposed, overrides: [[1, 'chapter']] }, marked)).toEqual({ problems: ['HEADING_TOO_LONG'], longHeadings: [1] });
+    });
+});
+
+describe('every plan the preview can show fits the header it is confirmed in (A-51)', () => {
+    /** A chapter heading, then `n` paragraphs styled as level-2 headings: each too long to be a title. */
+    function longHeadingsBook(n: number): { blocks: DocBlock[]; outline: ImportOutline } {
+        const blocks: DocBlock[] = [h(1, 'Chapter One')];
+        for (let i = 0; i < n; i++) blocks.push(h(2, `A paragraph styled as a heading, number ${i}`), p('Words under it.'));
+        const read = outlineOf(blocks);
+        return { blocks, outline: { ...read, headings: read.headings.map((hd) => ({ ...hd, titleTooLong: hd.level === 2 })) } };
+    }
+    const token = 'x'.repeat(200);
+
+    it('proposes no override for headings too long to be titles, however many: they are text by default', () => {
+        const { blocks, outline } = longHeadingsBook(700);
+        const plan = defaultPlan(outline);
+        expect(plan.overrides).toEqual([]);
+        expect(planProblems(plan, outline)).toEqual({ problems: [], longHeadings: [] });
+        expect(encodePlan({ ...plan, token, issuedAt: Number.MAX_SAFE_INTEGER }).length).toBeLessThanOrEqual(IMPORT_PLAN_HEADER_MAX);
+        // The split keeps each as text in the chapter's one scene, exactly as the browser's summary says.
+        const r = splitManuscript(blocks, plan, longHeadingsOf(outline));
+        expect(r.counts).toMatchObject({ chapters: 1, scenes: 1 });
+        expect(r.parts[0].chapters[0].scenes[0].paragraphs).toHaveLength(1_400);
+        const summary = planSummary(outline, plan);
+        expect([summary.chapters, summary.scenes]).toEqual([r.counts.chapters, r.counts.scenes]);
+    });
+
+    it('the most overrides a plan may carry, at their longest, fit the header and its schema; one more is refused by name', () => {
+        // Every heading the adjust step lists can be overridden.
+        expect(IMPORT_OVERRIDES_MAX).toBeGreaterThanOrEqual(IMPORT_HEADINGS_SHOWN);
+        const longestRole = [...IMPORT_ROLES].sort((a, b) => b.length - a.length)[0];
+        const worst: ImportPlan = {
+            levels: { part: null, chapter: null, scene: null },
+            sceneBreaks: false,
+            overrides: Array.from({ length: IMPORT_OVERRIDES_MAX }, (_, i) => [1_000_000 - i, longestRole] as const),
+        };
+        const encoded = encodePlan({ ...worst, token, issuedAt: Number.MAX_SAFE_INTEGER });
+        expect(encoded.length).toBeLessThanOrEqual(IMPORT_PLAN_HEADER_MAX);
+        expect(ImportPlanInput.safeParse({ ...worst, token, issuedAt: Number.MAX_SAFE_INTEGER }).success).toBe(true);
+        const { outline } = longHeadingsBook(IMPORT_OVERRIDES_MAX + 1);
+        const tooMany: ImportPlan = { ...defaultPlan(outline), overrides: outline.headings.slice(0, IMPORT_OVERRIDES_MAX + 1).map((hd) => [hd.index, 'text'] as const) };
+        expect(planProblems(tooMany, outline).problems).toEqual(['TOO_MANY_OVERRIDES']);
     });
 });
 

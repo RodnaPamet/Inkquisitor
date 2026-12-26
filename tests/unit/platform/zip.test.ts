@@ -6,6 +6,12 @@
  * an unsafe or duplicate name, encryption, an unknown method, ZIP64, and
  * corruption.
  */
+/** The inflater, passed through but watched: the lying entry's test counts what it was asked to produce (A-106). */
+jest.mock('node:zlib', () => {
+    const actual = jest.requireActual<typeof import('node:zlib')>('node:zlib');
+    return { ...actual, inflateRawSync: jest.fn((buf: zlib.InputType, options?: zlib.ZlibOptions) => actual.inflateRawSync(buf, options)) };
+});
+import * as zlib from 'node:zlib';
 import { constants as zlibConstants, crc32, deflateRawSync } from 'node:zlib';
 import { fixedZipTime, isSafeEntryName, readZip, writeZip, ZipRefusal, type ZipLimits } from '@/lib/archive/zip';
 import { craftZip, type CraftedEntry } from '../../helpers/zip-craft';
@@ -66,6 +72,17 @@ describe('writeZip', () => {
         expect(zip.byteLength).toBeLessThan(512 * 1024 + 1024);
     });
 
+    it('with `store`, stores every entry (no DEFLATE on the caller’s thread), deterministically, and readZip reads it back', () => {
+        const repetitive = new Map<string, string>([['big.md', 'a'.repeat(512 * 1024)], ['small.md', 'b'.repeat(1024)]]);
+        const zip = writeZip(repetitive, { store: true });
+        // Every byte of both entries is in the archive as it is: nothing was compressed.
+        expect(zip.byteLength).toBeGreaterThan(512 * 1024 + 1024);
+        expect(zip.byteLength).toBeLessThan(512 * 1024 + 1024 + 1024);
+        expect(Buffer.from(writeZip(repetitive, { store: true })).equals(Buffer.from(zip))).toBe(true);
+        const back = readZip(zip, LIMITS);
+        for (const [name, content] of repetitive) expect(new TextDecoder().decode(back.get(name)!)).toBe(content);
+    });
+
     it('writes entries in name order, and readZip reads every one back exactly', () => {
         const zip = writeZip(files());
         const back = readZip(zip, LIMITS);
@@ -123,9 +140,16 @@ describe('readZip refuses', () => {
         const block = deflateRawSync(Buffer.alloc(1024 * 1024), { finishFlush: zlibConstants.Z_FULL_FLUSH });
         const bomb = Buffer.concat([...Array<Buffer>(2048).fill(block), Buffer.from([0x03, 0x00])]);
         const archive = craftZip([{ name: 'liar.md', body: bomb, size: 100, crc: 0 }]);
-        const started = Date.now();
+        // Counted, never timed (audit A-106): the inflater is bound to the claim, so it produces at most 100 bytes.
+        const inflate = jest.mocked(zlib.inflateRawSync);
+        inflate.mockClear();
         expect(refusal(archive)).toEqual({ reason: 'ENTRY_CORRUPT', entry: 'liar.md' });
-        expect(Date.now() - started).toBeLessThan(1_000);
+        expect(inflate.mock.calls.map(([, options]) => options?.maxOutputLength)).toEqual([100]);
+        expect(inflate.mock.results).toHaveLength(1);
+        for (const r of inflate.mock.results) {
+            if (r.type === 'return') expect((r.value as Buffer).length).toBeLessThanOrEqual(100);
+            else expect((r.value as NodeJS.ErrnoException).code).toBe('ERR_BUFFER_TOO_LARGE');
+        }
     });
 
     it('reads what desktop tools write: a data descriptor (flag bit 3) and an archive comment', () => {

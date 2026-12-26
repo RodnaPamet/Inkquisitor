@@ -86,6 +86,7 @@ import { FactProposalRepository } from '@/app-layer/repositories/fact-layer.repo
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { BibleFactRepository } from '@/app-layer/repositories/source.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { continuityCallWorstCase } from '@/lib/continuity/cost';
 import { defaultContinuityChecker, NIGHTLY_SHARE_REFUSED, type ContinuityChecker } from '@/lib/continuity/model-seam';
@@ -437,18 +438,20 @@ export function boundSelection(explained: ReadonlyArray<{ subject: SelectionSubj
 }
 
 /** Run one night's check (the job's body). */
-export async function executeContinuityCheck(payload: { workspaceId: string; runId: string }, deps: ContinuityCheckDeps = {}): Promise<{ ran: boolean; outcome: ContinuityOutcome | null }> {
+export async function executeContinuityCheck(payload: { workspaceId: string; runId: string }, deps: ContinuityCheckDeps = {}): Promise<{ ran: boolean; outcome: ContinuityOutcome | null } | DeletedWorkspaceSkip> {
     const now = deps.now ?? (() => new Date());
     const scope = jobScope(payload.workspaceId);
     const counts: Counts = { factsRead: 0, ruleProposals: 0, deepProposals: 0, subjectsCovered: 0, subjectsRemaining: 0, callsMade: 0 };
     const metrics: Metrics = { factsCut: false, clockKnown: false, rulePairsCompared: 0, staleCleared: 0, refusals: {}, callIds: [], subjectFactsCut: 0 };
 
-    // 1. LOOK
+    // 1. LOOK. A deleted workspace first (jobs-1): its run is neither claimed nor ended, and nothing is read or sent.
     const looked = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await ContinuityRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         return { run, ...(await standingOf(db, payload.workspaceId, run.bookId, scope.requestId)) };
     });
+    if (looked === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('continuity-check', payload);
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
     // 4.H-a (#62 item 3): the pass's failed-page count and its passed-over subjects, as every save of the check writes them;

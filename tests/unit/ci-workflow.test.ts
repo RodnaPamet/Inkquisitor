@@ -6,17 +6,219 @@
  * so a renamed job silently stops being required — this test is where that
  * rename fails instead.
  *
- * Read as text: the file is small and fixed in shape, and a YAML dependency
- * for one test is not worth carrying.
+ * Read twice (review of round 5): as text, line by line, which is where a
+ * comment, a spelling or an indentation is seen; and as the runner reads it,
+ * parsed by the `yaml` package (a dependency already), which is where a step the
+ * text reader cannot place (a bare `-` entry, a key after a comment line, an
+ * explicit `? key`, an alias) is seen. Both readers are held to the same steps
+ * (`stepsNotHeld`, `parsedNotHeld`), so a step one of them misreads fails the
+ * other.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest mistakes, the ordinary code an honest
+ * contributor or an assistant might write. A deliberate author with commit access, who could as well edit this guard,
+ * is caught by review and the merge rules, not here: the shapes the audit's reviews built to get past it are listed in
+ * issue #194, and the guard is not tightened against them. A form ordinary code takes that slips past it is a gap to
+ * close.
  */
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { parse as parseYaml } from 'yaml';
+import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
 
 const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
 
+/** The file as the shell and the runner read it: comment lines dropped, every `${{ … }}` expression emptied (its `||` is GitHub's). */
+const shellOf = (text: string): string =>
+    text
+        .split('\n')
+        .filter((l) => !/^\s*#/.test(l))
+        .join('\n')
+        .replace(/\$\{\{[\s\S]*?\}\}/g, '${{}}');
+
+/**
+ * A shell command whose failure is made not to count (audit A-100; round 2), read over `shellOf`: any `||` but one into
+ * a failing `exit` (`|| true`, `|| :`, `|| echo …`, `|| printf …`, `|| exit 0`, `|| truer`), a status inverted with `!`,
+ * errexit or pipefail turned off (`set +e`, `set +o errexit`, `set +o pipefail`, `set +eo pipefail`), or a command sent to
+ * the background with a lone `&`, whose step then ends with whatever follows it. `|| exit` and `|| exit 1` keep the failing
+ * status, and `&&`, `2>&1`, `&>` and `|&` send nothing to the background.
+ */
+const SWALLOWED_EXIT = /\|\|(?!\s*exit(?:\s+[1-9]\d*)?\s*(?:$|[;#)&]))|\bset\s+\+[a-z]*[eo][a-z]*\b|(?:^|[;&|(]|\brun:)\s*!\s|(?<![&>|])&(?![&>\d])/m;
+const swallows = (text: string): string | null => SWALLOWED_EXIT.exec(shellOf(text))?.[0] ?? null;
+
+/** The `if:` conditions the file may hold, by the step they sit on: each gates nothing. */
+const ALLOWED_CONDITIONS = [
+    "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+    "name: Fetch EPUBCheck (pinned, checksum verified) :: steps.epubcheck-cache.outputs.cache-hit != 'true'",
+    'name: Keep the SARIF :: always()',
+    'name: Keep the report on failure :: failure()',
+].sort();
+
+/** Every `if:` condition, the key quoted or not, by the step it belongs to: the nearest `- ` (or bare `-`) above it, by its name, uses or run. */
+function conditionsOf(text: string): string[] {
+    const lines = text.split('\n');
+    return lines
+        .flatMap((line, i) => {
+            const m = /^\s*(?:- )?["']?if["']?\s*:\s*(.+)$/.exec(line);
+            if (!m) return [];
+            let j = i;
+            while (j >= 0 && !/^\s*-(?:\s|$)/.test(lines[j])) j--;
+            const head = j >= 0 ? lines.slice(j, i + 1).find((l) => /^\s*(?:- )?(?:name|uses|run):/.test(l))?.trim().replace(/^- /, '') : undefined;
+            return [`${head ?? '(not a step)'} :: ${m[1].trim()}`];
+        })
+        .sort();
+}
+
+/**
+ * The edits KNOWN to make a gate advisory without deleting it (a list of spellings, not a proof that none other exists):
+ * `continue-on-error`, a swallowed exit, an `if:` beyond the four that gate nothing, a `shell:` or `defaults:` key (a
+ * `shell: bash {0}` drops the `-e` the runner's default bash runs with; none is needed today), a flow-style mapping
+ * (`- { name: x, if: false, run: … }`), which hides its keys from every line-anchored read here, and the side doors of
+ * `SIDE_DOORS`. A gate's own step is held exactly (`gatesNotHeld`), every job's steps by what each runs, in order
+ * (`stepsNotHeld`), and the parsed workflow by its steps, inputs, variables, service containers and keys
+ * (`parsedNotHeld`), so no step or container beside a gate can change what the gate runs without failing there;
+ * `SIDE_DOORS` holds, line by line, the doors no step's command shows (a job's or a step's other keys, and a line that
+ * names a setting).
+ */
+function advisory(text: string): string[] {
+    const out: string[] = [];
+    if (/continue-on-error/.test(text)) out.push('continue-on-error');
+    const swallowed = swallows(text);
+    if (swallowed !== null) out.push(`swallowed exit: ${swallowed.trim()}`);
+    const conditions = conditionsOf(text);
+    if (JSON.stringify(conditions) !== JSON.stringify(ALLOWED_CONDITIONS)) out.push(`conditions: ${conditions.join(' | ')}`);
+    const code = shellOf(text).split('\n');
+    for (const line of code) {
+        if (/^\s*(?:- )?["']?(?:shell|defaults)["']?\s*:/.test(line)) out.push(`key: ${line.trim()}`);
+        if (/(?:^\s*-|:)\s*\{/.test(line)) out.push(`flow mapping: ${line.trim()}`);
+    }
+    for (const line of text.split('\n').filter((l) => !/^\s*#/.test(l))) {
+        for (const [door, re] of SIDE_DOORS) if (re.test(line)) out.push(`side door (${door}): ${line.trim()}`);
+    }
+    return out;
+}
+
+/**
+ * Ways to change what a gate's command runs from OUTSIDE its step (reviews of round 2 and 3), each refused on any line of
+ * the file (comment lines dropped, `${{ … }}` kept, since a path or a variable can be named inside one): an npm setting
+ * from the environment (`npm_config_script_shell: /bin/true` makes every `npm test` run `true`), Node's or bash's start-up
+ * variables, a `PATH` set as a job's or a step's variable (a stub `npm` first on it), Trivy's own settings
+ * (`TRIVY_EXIT_CODE`), an earlier step that rewrites a script or npm's configuration (`npm pkg set scripts.test=true`,
+ * `npm config set`, `npm set`) or names the files they live in (`> .npmrc`, `sed -i … package.json`) or the test runners'
+ * own configuration (`jest.config.js`, `playwright.config.ts`, `eslint.config.mjs`, a `tsconfig`), a write to the runner's
+ * PATH or environment files (a stub `npm` on `$GITHUB_PATH`) or the retired workflow commands that did the same, and a
+ * job `container:`, which runs every step, gates included, with another image's `npm` and `node`. None is used today.
+ * `package.json`'s gate scripts are held exactly too (`GATE_SCRIPTS`), since editing that file is the one-line way to the
+ * same end. A door that is a STEP's command (a stub written into `node_modules`, an `ln` over a command, an `npm install`,
+ * a local action) needs no entry here: every step's command is held by `STEP_RUNS` (review of round 4, which found four
+ * such doors a list of spellings had missed), every variable the workflow sets, parsed, by `WORKFLOW_ENV` and
+ * `JOB_ENVS`, so a setting spelt where no line shows it (an explicit `? PATH` key) fails there, and every service
+ * container, parsed, by `JOB_SERVICES` (review of round 6: a mounted workspace and a health check write into
+ * `node_modules` from outside every step). The scripts npm runs AROUND a gate's own (`pretest`, `postinstall`) are
+ * held by `LIFECYCLE_SCRIPTS`, each package npm ci links (a workspace, a `file:` folder) by `linkedPackageNotHeld` over
+ * the lock's keys (`lockedPackages`), every other lock entry by where npm ci fetches it from (`registryEntriesNotHeld`)
+ * every command the lock links into `node_modules/.bin` by `LOCK_BINS` (final review, tests-1), every entry whose
+ * install scripts npm ci reads from its tarball by `LOCK_INSTALL_SCRIPTS` (fs review, tests-1: a lock-only entry that is
+ * its own registry tarball still runs its `postinstall` when it says `hasInstallScript`), every member of every entry
+ * by `LOCK_ENTRY_MEMBERS` and every package the lock installs by its key, `LOCK_KEYS_FILE` (repair review of fs,
+ * tests-1: an entry's own `scripts` member and a tarball's `binding.gyp` run with no flag at all), the scripts a step
+ * runs before a gate of its job by their contents (`STEP_SCRIPTS`, final review, tests-7), and a committed `.npmrc` or
+ * `binding.gyp`, which npm reads without a script naming it, by `npmFilesTracked` (reviews of round 7, 8 and 9).
+ */
+const SIDE_DOORS: ReadonlyArray<readonly [string, RegExp]> = [
+    ['npm setting', /npm_config_/i],
+    ['start-up variable', /\b(?:NODE_OPTIONS|NODE_PATH|BASH_ENV|ENV)\b\s*[:=]/],
+    ['PATH variable', /^\s*["']?PATH["']?\s*:/],
+    ['Trivy setting', /\bTRIVY_\w+/],
+    ['npm rewrite', /\bnpm\s+(?:pkg\s+(?:set|delete)|config\s+(?:set|delete|edit)|set)\b/],
+    ['npm configuration file', /\.npmrc\b/],
+    ['package.json named', /\bpackage\.json\b/],
+    ['test runner configuration', /\b(?:jest\.(?:config|setup)|playwright\.config|eslint\.config)\b|\btsconfig\b/],
+    ['runner PATH or env', /\bGITHUB_(?:PATH|ENV)\b|::(?:add-path|set-env)\b/],
+    ['job container', /^\s*["']?container["']?\s*:/],
+];
+
+/**
+ * What `npm ci` runs is checked BEFORE it runs, by scripts/check-lock.js (owner decision 15): every installing job
+ * runs it first, with nothing installed. This file requires the same functions and tables from there, so the checks
+ * below and the one CI runs are one implementation, and each planted case below is a case that script refuses.
+ */
+const {
+    GATE_SCRIPTS,
+    LIFECYCLE_SCRIPTS,
+    LOCK_ALIASES,
+    LOCK_BINS,
+    LOCK_INSTALL_SCRIPTS,
+    LOCK_KEYS_FILE,
+    LOCK_KEYS_REGENERATE,
+    NPM_REGISTRY,
+    lifecycleNames,
+    lifecycleNotHeld,
+    linkedPackageNotHeld,
+    lockBinsNotHeld,
+    lockInstallScriptsNotHeld,
+    lockKeysNotHeld,
+    lockMembersNotHeld,
+    lockedPackages,
+    nodeModulesTracked,
+    npmFilesTracked,
+    npmInstallNotHeld,
+    registryEntriesNotHeld,
+    registryTarball,
+    repositoryInstallProblems,
+    workspacePackages,
+    workspacesNotLocked,
+} = require('../../scripts/check-lock.js');
+
+/** The npm scripts a command runs: `npm test …` → `test`, `npm run test:integration …` → `test:integration`. */
+const scriptsRunBy = (command: string): string[] => [...command.matchAll(/\bnpm\s+(?:test\b|run\s+([\w:-]+))/g)].map((m) => m[1] ?? 'test');
+/** The step that checks the lock before an install (owner decision 15): `node scripts/check-lock.js`, with nothing installed. */
+const LOCK_CHECK_RUN = 'node scripts/check-lock.js';
+/** A command that installs the app's dependencies. */
+const INSTALLS = /\bnpm\s+(?:ci|install|i)\b/;
+
+/**
+ * Every step of every job that installs what package.json and package-lock.json name WITHOUT the lock check before it
+ * (owner decision 15), as problem lines. A step installs when its `run:` installs, or when it builds an image whose
+ * Dockerfile (`file:`, else `<context>/Dockerfile`) installs. Before it, the job must run exactly `LOCK_CHECK_RUN`, and
+ * before that set up the workflow's Node (`actions/setup-node`), so the check runs on the Node the job installs with
+ * and never on whatever the runner image happens to carry. A new installing job, or an install moved above the check,
+ * fails here.
+ */
+function installsBeforeLockCheck(text: string, readFile: (file: string) => string | undefined): string[] {
+    const doc = parseYaml(text) as { jobs?: Record<string, { steps?: unknown[] }> };
+    const out: string[] = [];
+    for (const [job, def] of Object.entries(doc.jobs ?? {})) {
+        let nodeAt = -1;
+        let checkAt = -1;
+        (def.steps ?? []).forEach((raw, i) => {
+            const step = (isMapping(raw) ? raw : {}) as { run?: unknown; uses?: unknown; with?: Record<string, unknown> };
+            const run = typeof step.run === 'string' ? step.run.trim() : '';
+            const uses = typeof step.uses === 'string' ? step.uses : '';
+            if (uses.startsWith('actions/setup-node@')) nodeAt = i;
+            if (run === LOCK_CHECK_RUN) {
+                if (nodeAt < 0) out.push(`${job}: step ${i + 1} checks the lock before setting up Node`);
+                checkAt = i;
+            }
+            let installs = INSTALLS.test(run);
+            if (uses.startsWith('docker/build-push-action@')) {
+                const context = typeof step.with?.context === 'string' ? step.with.context : '.';
+                const file = typeof step.with?.file === 'string' ? step.with.file : path.posix.join(context, 'Dockerfile');
+                const content = readFile(file);
+                if (content === undefined) out.push(`${job}: step ${i + 1} builds ${file}, which this reader cannot read`);
+                else if (INSTALLS.test(content)) installs = true;
+            }
+            if (installs && checkAt < 0) out.push(`${job}: step ${i + 1} installs (${run || uses}) before the lock check`);
+        });
+    }
+    return out;
+}
+
 /** Top-level job blocks: `  <id>:` at two spaces under `jobs:`. */
-function jobs(): Record<string, string> {
-    const body = ci.slice(ci.indexOf('\njobs:\n') + '\njobs:\n'.length);
+function jobsOf(text: string): Record<string, string> {
+    const body = text.slice(text.indexOf('\njobs:\n') + '\njobs:\n'.length);
     const out: Record<string, string> = {};
     const parts = body.split(/^ {2}(?=[a-z][\w-]*:\s*$)/m).filter((p) => p.trim());
     for (const part of parts) {
@@ -26,8 +228,538 @@ function jobs(): Record<string, string> {
     return out;
 }
 
+/** A step's first line: `      - …`, or a bare `      -` whose keys start on the next line (review of round 5). */
+const STEP_START = /^ {6}-(?: |$)/;
+
+/**
+ * A job's steps: each its `- ` (or bare `-`) line and every line below it indented further (a block scalar's included),
+ * comments dropped. A comment line, at any indentation, and a blank line leave the step open, as YAML reads them (review
+ * of round 5: `      # tolerated` before `        env:` once closed the step, and the key after it was nobody's); only a
+ * line indented under 8 that is neither closes it.
+ */
+function stepsOf(job: string): string[][] {
+    const out: string[][] = [];
+    let open = false;
+    for (const line of job.split('\n')) {
+        const comment = /^\s*#/.test(line);
+        if (STEP_START.test(line)) {
+            out.push([line]);
+            open = true;
+        } else if (open && (/^ {8}/.test(line) || line.trim() === '' || comment)) {
+            if (line.trim() && !comment) out[out.length - 1].push(line);
+        } else open = false;
+    }
+    return out;
+}
+
+/**
+ * Each job's gate commands, held EXACTLY (round 2): the step is its `run:` line and, at most, a `name:` — no `shell:`,
+ * `if:`, `env:` or other key beside it, no block scalar, and the command byte for byte to the end of its line, so no
+ * `&`, `| tee`, `!`, `|| …` or `set +o pipefail` can ride on it. Trivy's three steps are `uses:`, held exactly by
+ * `TRIVY_GATES`.
+ */
+const GATES: Record<string, readonly string[]> = {
+    lint: ['node scripts/check-lock.js', 'npm run lint', 'npm run lint:shell'],
+    typecheck: ['node scripts/check-lock.js', 'npm run typecheck'],
+    test: ['node scripts/check-lock.js', 'npm test -- --ci', 'npm run migrate:deploy', 'npm run test:integration -- --ci'],
+    build: ['node scripts/check-lock.js', 'npm run build:check', 'npm run build:worker'],
+    security: ['node scripts/check-lock.js', 'npm audit --omit=dev --audit-level=moderate', 'bash scripts/detect-secrets.sh --all'],
+    codeql: ['node scripts/sarif-gate.js codeql-results'],
+    docker: ['node scripts/check-lock.js', 'deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"'],
+    e2e: ['node scripts/check-lock.js', 'npm run migrate:deploy', 'npm run build', 'npm run test:e2e'],
+};
+
+/**
+ * The Docker job's three Trivy gates, by step name and the image each scans, held EXACTLY (round 3): the step is its
+ * `- name:` line, the action pinned to a release's commit, and this `with:` block line for line (comments dropped), so
+ * no `exit-code: '0'`, narrowed severity, dropped `ignore-unfixed`, extra input or key beside them gets through.
+ */
+const TRIVY_GATES: Record<string, string> = {
+    'Gate: Trivy (CRITICAL,HIGH, fixable)': 'inkquisitor',
+    'Gate: Trivy of the inkquisitor-postgres image (CRITICAL,HIGH, fixable)': 'inkquisitor-postgres',
+    'Gate: Trivy of the inkquisitor-exporter image (CRITICAL,HIGH, fixable)': 'inkquisitor-exporter',
+};
+const trivyStep = (image: string): string[] => [
+    '        with:',
+    `          image-ref: ${image}:ci-\${{ github.sha }}`,
+    '          format: table',
+    "          exit-code: '1'",
+    '          ignore-unfixed: true',
+    '          vuln-type: os,library',
+    '          severity: CRITICAL,HIGH',
+    "          timeout: '15m'",
+];
+
+/** The gates a workflow text does not hold exactly once, as `<job>: <command>` (a Trivy gate as `docker: <step name>`). */
+function gatesNotHeld(text: string): string[] {
+    const jobs = jobsOf(text);
+    const out: string[] = [];
+    for (const [id, commands] of Object.entries(GATES)) {
+        const keys = stepsOf(jobs[id] ?? '').map((step) =>
+            step
+                .map((l, i) => (i === 0 ? l.replace(STEP_START, ' '.repeat(8)) : l))
+                .filter((l) => !/^ {8}name: /.test(l))
+                .join('\n'),
+        );
+        for (const command of commands) if (keys.filter((k) => k === `        run: ${command}`).length !== 1) out.push(`${id}: ${command}`);
+    }
+    const docker = stepsOf(jobs.docker ?? '');
+    for (const [name, image] of Object.entries(TRIVY_GATES)) {
+        const held = docker.filter(
+            (step) =>
+                step[0] === `      - name: '${name}'` &&
+                /^ {8}uses: aquasecurity\/trivy-action@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(step[1] ?? '') &&
+                JSON.stringify(step.slice(2)) === JSON.stringify(trivyStep(image)),
+        );
+        if (held.length !== 1 || docker.filter((step) => step[0].includes(name)).length !== 1) out.push(`docker: ${name}`);
+    }
+    return out;
+}
+
+/**
+ * What each job's steps run, in order, held EXACTLY (review of round 4): a step is its `uses:` line, or its `run:` line
+ * and a block scalar's body (`run: |`), every other key dropped. Those keys are held beside it: a gate step's by
+ * `gatesNotHeld` (none but its name), every step's `with:` by `STEP_INPUTS`, every `env:` by `WORKFLOW_ENV` and
+ * `JOB_ENVS` (and none on a step), an `if:` by `ALLOWED_CONDITIONS`, and the keys a step or a job may carry at all by
+ * `parsedNotHeld`. A new step anywhere in a job, written `- run:` or as a bare `-` entry, a removed or reordered one, a
+ * command added to an existing step (`npm ci && npm i --no-save jest@npm:…`), a line added to a block, a stub written
+ * into `node_modules`, an `ln` over a command, a local action (`uses: ./.github/actions/…`) or an action moved to another
+ * version changes this list, so it fails here and is reviewed here: no step beside a gate can change what the gate runs
+ * unseen, by its command or by its inputs. Every job is listed, since every job is a gate's.
+ *
+ * One thing this file cannot hold from inside itself: the Test job's OWN checkout. A `ref:` there would make the Test
+ * job check out another commit and run that commit's copy of this test against that commit's `ci.yml`, so it would pass
+ * whatever this file says (every other job's checkout is held here, from the Test job's run of this commit). That edit
+ * is a reviewer's to see, in the diff of `ci.yml`.
+ */
+const STEP_RUNS: Record<string, readonly string[]> = {
+    lint: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'run: npm run lint',
+        'run: pipx install shellcheck-py==0.11.0.1',
+        'run: npm run lint:shell',
+    ],
+    typecheck: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'run: npm run typecheck',
+    ],
+    test: [
+        'uses: actions/checkout@v7',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/start.sh "inkquisitor-postgres:ci-${{ github.sha }}" inkquisitor_test',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'uses: actions/setup-java@v4',
+        'uses: actions/cache@v4',
+        'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck',
+        'run: npx playwright install --only-shell chromium',
+        'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap',
+        'run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi',
+        'run: npm test -- --ci',
+        'run: npm run migrate:deploy',
+        'run: npm run test:integration -- --ci',
+    ],
+    build: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'uses: actions/cache@v4',
+        'run: npm run build:check',
+        'run: npm run build:worker',
+        'run: node scripts/check-build.js --no-build --record-budget --budget-out bundle-budget-measured/bundle-budget.json',
+        'run: cat bundle-budget-measured/bundle-budget.json',
+        'uses: actions/upload-artifact@v7',
+    ],
+    security: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'run: npm audit --omit=dev --audit-level=moderate',
+        'run: bash scripts/detect-secrets.sh --all',
+    ],
+    codeql: [
+        'uses: actions/checkout@v7',
+        'uses: github/codeql-action/init@v4',
+        'uses: github/codeql-action/analyze@v4',
+        'uses: actions/upload-artifact@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/sarif-gate.js codeql-results',
+    ],
+    docker: [
+        'uses: actions/checkout@v7',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+        'uses: docker/build-push-action@v7',
+        'uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0',
+    ],
+    e2e: [
+        'uses: actions/checkout@v7',
+        'uses: docker/setup-buildx-action@v4',
+        'uses: docker/build-push-action@v7',
+        'run: deploy/postgres/start.sh "inkquisitor-postgres:ci-${{ github.sha }}" inkquisitor_test',
+        'uses: actions/setup-node@v7',
+        'run: node scripts/check-lock.js',
+        'run: npm ci',
+        'run: npx playwright install --only-shell chromium',
+        'uses: actions/setup-java@v4',
+        'uses: actions/cache@v4',
+        'run: bash scripts/fetch-epubcheck.sh .tools/epubcheck',
+        'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap',
+        'run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi',
+        [
+            'run: |',
+            'docker run -d --name e2e-redis -p 6379:6379 mirror.gcr.io/library/redis:7-alpine redis-server --requirepass e2e',
+            'for i in $(seq 1 30); do docker exec e2e-redis redis-cli -a e2e --no-auth-warning ping | grep -q PONG && exit 0; sleep 1; done',
+            'echo "Redis did not come up"; exit 1',
+        ].join('\n'),
+        'run: npm run migrate:deploy',
+        'uses: actions/cache@v4',
+        'run: npm run build',
+        'run: npm run test:e2e',
+        'uses: actions/upload-artifact@v7',
+    ],
+};
+
+/**
+ * The repository scripts a step runs BEFORE a gate of its job, held by their contents (final review, tests-7).
+ * `STEP_RUNS` holds each step's command line byte for byte, and never reads the file a line names: `bash
+ * scripts/fetch-bubblewrap.sh .tools/bubblewrap` runs after `npm ci` and before `npm test -- --ci`, so a line added to
+ * that script (`printf '#!/bin/sh\nexit 0\n' > node_modules/.bin/jest`, or an `npm_config_script_shell` written to
+ * `$GITHUB_ENV`, which every later step of the job reads) makes the Unit tests gate run nothing in a diff that reads as
+ * a pin bump, with every line of `ci.yml` unchanged. A list of spellings to refuse inside a script would miss the next
+ * one, so each such script is held by its SHA-256: a change to it fails here, and is reviewed here, for what it writes
+ * outside its own destination. The population is DERIVED (`stepScripts`): every tracked file named on a `run:` line of a
+ * step before the last gate step of its job (a gate's own script included, `deploy/postgres/smoke.sh` running before
+ * two Trivy gates); a script a job runs after its last gate cannot change that job's gates, and each job is a runner of
+ * its own. The npm-run gates' code (the tests, the build checker) is the gates' own and is not held here. When a script
+ * here changes, read the diff for any write outside the files it fetches, then take the hash `stepScriptsNotHeld` reports.
+ */
+const STEP_SCRIPTS: Readonly<Record<string, string>> = {
+    'scripts/check-lock.js': '9c60733235b0f48a9ed233c2458ff51268e064f24fbe390108fbd955cd0b424a',
+    'deploy/postgres/smoke.sh': 'ee22234cd272a547d043398cccba717faf5350bc382e722cc8c1438a95c5b06b',
+    'deploy/postgres/start.sh': '972b93e78b10b0b3aa291c5782dd65145a0b1cf03e3e164f594e4a66fd804d2b',
+    'scripts/fetch-bubblewrap.sh': '201404713a16674adb75baffc0548c64f653de5c637e878924286075dc1b0abc',
+    'scripts/fetch-epubcheck.sh': 'b5f09eb4ee482ec11551e4269ae73d80bf1c4533b28b041322c863be7f31ef7a',
+};
+
+/** Whether a `STEP_RUNS` entry is one of its job's gate steps: a `GATES` command's `run:` line, or a Trivy gate's `uses:`. */
+const isGateStep = (job: string, step: string): boolean => (GATES[job] ?? []).some((command) => step === `run: ${command}`) || (job === 'docker' && step.startsWith('uses: aquasecurity/trivy-action@'));
+
+/** The tracked files a job's steps name on a `run:` line before the job's last gate step, as `<job>: <path>` pairs. */
+function stepScripts(stepRuns: Readonly<Record<string, readonly string[]>>, files: ReadonlySet<string>): Array<readonly [string, string]> {
+    const out: Array<readonly [string, string]> = [];
+    for (const [job, steps] of Object.entries(stepRuns)) {
+        const last = steps.reduce((at, step, i) => (isGateStep(job, step) ? i : at), -1);
+        for (const step of steps.slice(0, Math.max(last, 0))) {
+            if (!step.startsWith('run: ')) continue;
+            for (const token of step.slice('run: '.length).split(/[\s"'`;|&()<>=]+/)) {
+                const file = token.replace(/^\.\//, '');
+                if (files.has(file)) out.push([job, file]);
+            }
+        }
+    }
+    return out;
+}
+
+/** The scripts `stepScripts` finds that `held` does not hold by their SHA-256, both ways, as problem lines. */
+function stepScriptsNotHeld(
+    stepRuns: Readonly<Record<string, readonly string[]>>,
+    files: ReadonlySet<string>,
+    contentOf: (file: string) => Buffer | undefined,
+    held: Readonly<Record<string, string>> = STEP_SCRIPTS,
+): string[] {
+    const found = new Map<string, string[]>();
+    for (const [job, file] of stepScripts(stepRuns, files)) found.set(file, [...(found.get(file) ?? []), job]);
+    const out: string[] = [];
+    for (const [file, jobs] of found) {
+        const content = contentOf(file);
+        const sha256 = content === undefined ? null : createHash('sha256').update(content).digest('hex');
+        if (!Object.hasOwn(held, file)) out.push(`${file}: run before a gate of ${jobs.join(', ')}, held by no hash (sha256 ${sha256})`);
+        else if (sha256 !== held[file]) out.push(`${file}: sha256 ${sha256} (held: ${held[file]}): read what the change writes outside the files it fetches before taking its hash`);
+    }
+    for (const file of Object.keys(held)) if (!found.has(file)) out.push(`${file}: held, but no step runs it before a gate`);
+    return out.sort();
+}
+
+/** The inputs one step's action is given (its `with:`), as the `yaml` package parses them. */
+type Inputs = Readonly<Record<string, string | number | boolean>>;
+
+const NODE: Inputs = { 'node-version': '${{ env.NODE_VERSION }}', cache: 'npm' };
+const MIRROR: Inputs = { 'buildkitd-config-inline': '[registry."docker.io"]\n  mirrors = ["mirror.gcr.io"]\n' };
+const POSTGRES_BUILD: Inputs = {
+    context: 'deploy/postgres',
+    file: 'deploy/postgres/Dockerfile',
+    push: false,
+    load: true,
+    tags: 'inkquisitor-postgres:ci-${{ github.sha }}',
+    'cache-from': 'type=gha,scope=inkquisitor-postgres',
+    'cache-to': 'type=gha,scope=inkquisitor-postgres,mode=max,ignore-error=true',
+};
+const JAVA: Inputs = { distribution: 'temurin', 'java-version': '21' };
+const EPUBCHECK_CACHE: Inputs = { path: '.tools/epubcheck', key: "epubcheck-${{ runner.os }}-${{ hashFiles('scripts/fetch-epubcheck.sh') }}" };
+const NEXT_CACHE: Inputs = {
+    path: '.next/cache',
+    key: "next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**', 'packages/**', 'next.config.mjs') }}",
+    'restore-keys': "next-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-\n",
+};
+const trivyInputs = (image: string): Inputs => ({
+    'image-ref': `${image}:ci-\${{ github.sha }}`,
+    format: 'table',
+    'exit-code': '1',
+    'ignore-unfixed': true,
+    'vuln-type': 'os,library',
+    severity: 'CRITICAL,HIGH',
+    timeout: '15m',
+});
+
+/**
+ * Every step's inputs, step by step as `STEP_RUNS` lists them (`null`: the step takes none), held EXACTLY as the
+ * runner parses them (review of round 5): an input is how a step beside a gate changes what the gate checks without
+ * touching a command — a checkout's `ref:` (another commit linted, built or scanned), a build's `target:` or `file:`
+ * (another image under the tag Trivy scans), CodeQL's `queries:` narrowed. A checkout takes no input at all.
+ */
+const STEP_INPUTS: Record<string, ReadonlyArray<Inputs | null>> = {
+    lint: [null, NODE, null, null, null, null, null],
+    typecheck: [null, NODE, null, null, null],
+    test: [null, MIRROR, POSTGRES_BUILD, null, NODE, null, null, JAVA, EPUBCHECK_CACHE, null, null, null, null, null, null, null],
+    build: [
+        null,
+        NODE,
+        null,
+        null,
+        NEXT_CACHE,
+        null,
+        null,
+        null,
+        null,
+        { name: 'bundle-budget-measured', path: 'bundle-budget-measured/bundle-budget.json', 'if-no-files-found': 'error', 'retention-days': 30 },
+    ],
+    security: [null, NODE, null, null, null, null],
+    codeql: [
+        null,
+        { languages: 'javascript-typescript', queries: 'security-and-quality' },
+        { category: '/language:javascript-typescript', output: 'codeql-results', upload: "${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}" },
+        { name: 'codeql-sarif', path: 'codeql-results', 'if-no-files-found': 'error', 'retention-days': 30 },
+        { 'node-version': '${{ env.NODE_VERSION }}' },
+        null,
+    ],
+    docker: [
+        null,
+        { 'node-version': '${{ env.NODE_VERSION }}' },
+        null,
+        MIRROR,
+        { context: '.', file: 'Dockerfile', push: false, load: true, tags: 'inkquisitor:ci-${{ github.sha }}', 'cache-from': 'type=gha', 'cache-to': "${{ github.ref == 'refs/heads/main' && 'type=gha,mode=max,ignore-error=true' || '' }}" },
+        trivyInputs('inkquisitor'),
+        { context: 'deploy/postgres', file: 'deploy/postgres/Dockerfile', push: false, load: true, pull: true, 'no-cache': true, tags: 'inkquisitor-postgres:ci-${{ github.sha }}' },
+        null,
+        trivyInputs('inkquisitor-postgres'),
+        {
+            context: '.',
+            file: 'deploy/exporter/Dockerfile',
+            push: false,
+            load: true,
+            tags: 'inkquisitor-exporter:ci-${{ github.sha }}',
+            'cache-from': 'type=gha,scope=inkquisitor-exporter',
+            'cache-to': "${{ github.ref == 'refs/heads/main' && 'type=gha,scope=inkquisitor-exporter,mode=max,ignore-error=true' || '' }}",
+        },
+        trivyInputs('inkquisitor-exporter'),
+    ],
+    e2e: [
+        null,
+        MIRROR,
+        POSTGRES_BUILD,
+        null,
+        NODE,
+        null,
+        null,
+        null,
+        JAVA,
+        EPUBCHECK_CACHE,
+        null,
+        null,
+        null,
+        null,
+        null,
+        NEXT_CACHE,
+        null,
+        null,
+        { name: 'playwright-report', path: 'playwright-report/\ntest-results/\n', 'retention-days': 7 },
+    ],
+};
+
+/**
+ * Every environment variable the workflow sets, at the top and per job, held EXACTLY (review of round 5): a variable
+ * changes what a gate runs as surely as a command does (`EXPORT_TOOLS: '0'` or `EXPORT_SANDBOX: 'off'` skips the export
+ * tools' tests; `PATH`, `NODE_OPTIONS` or an `npm_config_` setting changes what `npm` runs), and a variable on a step is
+ * refused outright (no step sets one today).
+ */
+const WORKFLOW_ENV: Readonly<Record<string, string>> = { NODE_VERSION: '24', NEXT_TELEMETRY_DISABLED: '1', HUSKY: '0' };
+const DATABASE = 'postgresql://postgres:postgres@localhost:5432/inkquisitor_test?schema=public';
+const JOB_ENVS: Record<string, Readonly<Record<string, string>> | null> = {
+    lint: null,
+    typecheck: null,
+    test: {
+        DATABASE_URL: DATABASE,
+        DIRECT_DATABASE_URL: DATABASE,
+        REDIS_URL: 'redis://localhost:6379',
+        PG_TOOLS_CONTAINER: 'ci-postgres',
+        EXPORT_TOOLS: '1',
+        EPUBCHECK_JAR: '${{ github.workspace }}/.tools/epubcheck/epubcheck.jar',
+        EXPORT_BWRAP_PATH: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap',
+    },
+    build: { SKIP_ENV_VALIDATION: '1' },
+    security: null,
+    codeql: null,
+    docker: null,
+    e2e: { DATABASE_URL: DATABASE, DIRECT_DATABASE_URL: DATABASE, SKIP_ENV_VALIDATION: '1', EXPORT_BWRAP_PATH: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap' },
+};
+
+/**
+ * Every job's service containers, held EXACTLY as the runner parses them (`null`: the job runs none; review of round
+ * 6): a service is a container beside the job's steps, so its keys change what a gate runs from outside every step as
+ * surely as a step does. A `volumes:` entry mounting the runner's work directory and a `--health-cmd` that writes a stub
+ * into `node_modules/.bin` (Docker repeats a health check every interval, as root in the container, for the
+ * container's life, so it lands after `npm ci`), an `options:` making it privileged or sharing the host's PID
+ * namespace, a second service, another image: each changes this value. Only the Test job runs one, the Redis its
+ * integration tests read.
+ */
+const JOB_SERVICES: Record<string, Readonly<Record<string, unknown>> | null> = {
+    lint: null,
+    typecheck: null,
+    test: {
+        redis: {
+            image: 'mirror.gcr.io/library/redis:7-alpine',
+            ports: ['6379:6379'],
+            options: '--health-cmd "redis-cli ping" --health-interval 3s --health-timeout 3s --health-retries 20',
+        },
+    },
+    build: null,
+    security: null,
+    codeql: null,
+    docker: null,
+    e2e: null,
+};
+
+/** The keys the workflow, a job and a step may carry; a gate step carries its `run` and, at most, a `name`. */
+const WORKFLOW_KEYS = ['concurrency', 'env', 'jobs', 'name', 'on', 'permissions'];
+const JOB_KEYS = new Set(['name', 'runs-on', 'timeout-minutes', 'services', 'env', 'permissions', 'steps']);
+const STEP_KEYS = new Set(['name', 'id', 'uses', 'run', 'with', 'if']);
+const GATE_STEP_KEYS = new Set(['name', 'run']);
+
+/** A step as the runner runs it: its `uses:` line, or its `run:` line followed by every line indented below it (a block's body, a folded plain scalar). */
+function stepRunOf(step: readonly string[]): string {
+    const lines = step.map((l, i) => (i === 0 ? l.replace(STEP_START, ' '.repeat(8)) : l));
+    const out: string[] = [];
+    lines.forEach((line, i) => {
+        const key = /^ {8}["']?(uses|run)["']?\s*:\s*(.*)$/.exec(line);
+        if (!key) return;
+        out.push(`${key[1]}: ${key[2]}`);
+        for (let j = i + 1; j < lines.length && /^ {9}/.test(lines[j]); j++) out.push(lines[j].trim());
+    });
+    return out.join('\n');
+}
+
+/** The jobs whose steps do not run exactly what `STEP_RUNS` holds, as `<job>: step <n> …`, the first step that differs. */
+function stepsNotHeld(text: string): string[] {
+    const jobs = jobsOf(text);
+    const out: string[] = [];
+    for (const id of [...new Set([...Object.keys(STEP_RUNS), ...Object.keys(jobs)])]) {
+        const held = STEP_RUNS[id] ?? [];
+        const runs = stepsOf(jobs[id] ?? '').map(stepRunOf);
+        const at = runs.findIndex((r, i) => r !== held[i]);
+        const i = at === -1 && runs.length !== held.length ? runs.length : at;
+        if (i !== -1) out.push(`${id}: step ${i + 1} runs ${JSON.stringify(runs[i] ?? '(nothing)')}, held ${JSON.stringify(held[i] ?? '(nothing)')}`);
+    }
+    return out;
+}
+
+const isMapping = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * What a parsed step runs, in `STEP_RUNS`'s form: `uses: <action>`, or `run: <command>`, a multi-line command as
+ * `run: |` and its lines (trimmed, blank and comment lines dropped, as `stepRunOf` reads a block's body).
+ */
+function parsedStepRun(step: Record<string, unknown>): string {
+    if (typeof step.uses === 'string') return `uses: ${step.uses}`;
+    if (typeof step.run !== 'string') return '(neither uses nor run)';
+    const body = step.run.replace(/\n$/, '');
+    if (!body.includes('\n')) return `run: ${body}`;
+    return ['run: |', ...body.split('\n').map((l) => l.trim()).filter((l) => l !== '' && !l.startsWith('#'))].join('\n');
+}
+
+/** A `STEP_RUNS` entry as the parser sees it: a `uses:` line's trailing comment (`# v0.36.0`) is no part of its value. */
+const heldAsParsed = (held: string): string => (held.startsWith('uses: ') ? held.replace(/\s+#.*$/, '') : held);
+
+/**
+ * Where the workflow, read as the RUNNER reads it (the `yaml` package, keys unique), differs from what is held (review
+ * of round 5): a file that does not parse; a key the workflow, a job or a step may not carry (`defaults`, `container`,
+ * `continue-on-error`, `shell`, a `<<` merge, an `env` on a step, anything beside a gate step's `run` and `name`), each
+ * job's steps against `STEP_RUNS` and `STEP_INPUTS`, every `env` against `WORKFLOW_ENV` / `JOB_ENVS`, every job's
+ * `services` against `JOB_SERVICES`, a runner other than `ubuntu-latest`, and the `if:` conditions against
+ * `ALLOWED_CONDITIONS`. The text reader above cannot see a bare `-` entry it does not place, an explicit key (`? if` /
+ * `: false`) or an alias; this one does, and the two are held to the same steps.
+ */
+function parsedNotHeld(text: string): string[] {
+    let doc: unknown;
+    try {
+        doc = parseYaml(text, { uniqueKeys: true });
+    } catch (e) {
+        return [`does not parse: ${(e as Error).message.split('\n')[0]}`];
+    }
+    const top = isMapping(doc) ? doc : {};
+    const out: string[] = [];
+    if (JSON.stringify(Object.keys(top).sort()) !== JSON.stringify(WORKFLOW_KEYS)) out.push(`workflow keys: ${Object.keys(top).sort().join(', ')}`);
+    if (!isDeepStrictEqual(top.env ?? null, WORKFLOW_ENV)) out.push(`workflow env: ${JSON.stringify(top.env ?? null)}`);
+    const jobs = isMapping(top.jobs) ? top.jobs : {};
+    const conditions: string[] = [];
+    for (const id of [...new Set([...Object.keys(STEP_RUNS), ...Object.keys(jobs)])]) {
+        const job = isMapping(jobs[id]) ? jobs[id] : {};
+        const keys = Object.keys(job).filter((k) => !JOB_KEYS.has(k));
+        if (keys.length > 0 || !Array.isArray(job.steps)) out.push(`${id}: job keys ${Object.keys(job).join(', ')}`);
+        if (job['runs-on'] !== 'ubuntu-latest') out.push(`${id}: runs-on ${JSON.stringify(job['runs-on'] ?? null)}`);
+        if (!isDeepStrictEqual(job.env ?? null, JOB_ENVS[id] ?? null)) out.push(`${id}: env ${JSON.stringify(job.env ?? null)}`);
+        if (!isDeepStrictEqual(job.services ?? null, JOB_SERVICES[id] ?? null)) out.push(`${id}: services ${JSON.stringify(job.services ?? null)}`);
+        const steps: unknown[] = Array.isArray(job.steps) ? job.steps : [];
+        const held = STEP_RUNS[id] ?? [];
+        const inputs = STEP_INPUTS[id] ?? [];
+        if (steps.length !== held.length) out.push(`${id}: ${steps.length} steps, held ${held.length}`);
+        steps.forEach((raw, i) => {
+            const step = isMapping(raw) ? raw : {};
+            const runs = parsedStepRun(step);
+            if (runs !== heldAsParsed(held[i] ?? '')) out.push(`${id}: step ${i + 1} runs ${JSON.stringify(runs)}, held ${JSON.stringify(held[i] ?? '(nothing)')}`);
+            const gate = typeof step.run === 'string' && (GATES[id] ?? []).includes(step.run);
+            const allowed = gate ? GATE_STEP_KEYS : STEP_KEYS;
+            const extra = Object.keys(step).filter((k) => !allowed.has(k));
+            if (extra.length > 0) out.push(`${id}: step ${i + 1} keys ${extra.join(', ')}`);
+            if (!isDeepStrictEqual(step.with ?? null, inputs[i] ?? null)) out.push(`${id}: step ${i + 1} inputs ${JSON.stringify(step.with ?? null)}`);
+            if ('if' in step) {
+                const head = typeof step.name === 'string' ? `name: ${step.name}` : runs.split('\n')[0];
+                conditions.push(`${head} :: ${String(step.if)}`);
+            }
+        });
+    }
+    if (JSON.stringify(conditions.sort()) !== JSON.stringify(ALLOWED_CONDITIONS)) out.push(`conditions: ${conditions.join(' | ')}`);
+    return out;
+}
+
 describe('.github/workflows/ci.yml', () => {
-    const all = jobs();
+    const all = jobsOf(ci);
 
     it('has exactly the jobs Lint, Typecheck, Test, Build, Security, CodeQL, Docker and E2E', () => {
         const names = Object.values(all).map((b) => /^ {4}name: (.+)$/m.exec(b)?.[1]);
@@ -48,10 +780,13 @@ describe('.github/workflows/ci.yml', () => {
         expect(all.codeql).toMatch(/security-events: write/);
     });
 
-    it('pins every third-party action to at least a major version', () => {
-        const uses = [...ci.matchAll(/uses: ([^\s]+)/g)].map((m) => m[1]);
+    it('pins every third-party action to at least a major version, and trivy-action to its release\'s commit', () => {
+        const uses = [...ci.matchAll(/uses: ([^\n]+)/g)].map((m) => m[1].trim());
         expect(uses.length).toBeGreaterThan(0);
-        for (const u of uses) expect([u, /@v\d+(\.\d+){0,2}$/.test(u)]).toEqual([u, true]);
+        for (const u of uses) expect([u, /@v\d+(\.\d+){0,2}$/.test(u) || /@[0-9a-f]{40} # v\d+\.\d+\.\d+$/.test(u)]).toEqual([u, true]);
+        const trivy = uses.filter((u) => u.startsWith('aquasecurity/trivy-action@'));
+        expect(trivy.length).toBe(3);
+        for (const u of trivy) expect(u).toMatch(/^aquasecurity\/trivy-action@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     });
 
     it('reads Docker Hub through a mirror: every buildx builder and every Redis (issue #23, item 4)', () => {
@@ -67,6 +802,692 @@ describe('.github/workflows/ci.yml', () => {
         const redis = [...ci.matchAll(/(\S*)redis:7-alpine/g)].map((m) => m[1]);
         expect(redis.length).toBe(2);
         for (const r of [...images, ...redis.map((prefix) => `${prefix}redis`)]) expect([r, r.startsWith('mirror.gcr.io/')]).toEqual([r, true]);
+    });
+
+    /*
+        A gate is lowered as surely by making its failure not count as by deleting it (audit A-100): one
+        `continue-on-error: true` on a gate step, or on its job, leaves every command below in place and the check green
+        whatever it found; an `if:` skips the step; `|| true` swallows the command's exit; a `&` backgrounds it; a
+        `shell: bash {0}` drops `-e`. Two layers hold it (round 2): every gate's step is held exactly, and the spellings
+        that make ANY step advisory are refused anywhere in the file, the four `if:` lines it holds (three steps, the
+        EPUBCheck fetch in two jobs) listed by their step, each a step that gates nothing.
+    */
+    it('sees every spelling of a swallowed exit, and not a command that keeps its status', () => {
+        for (const swallowed of [
+            'npm test || true',
+            'npm test || :',
+            'npm test ||:',
+            'npm test || : # tolerated',
+            'npm test || :;',
+            'npm test || exit 0',
+            'npm test || echo "ignored"',
+            'npm test || printf x',
+            'a || truer',
+            'set +e',
+            'set +ex',
+            'set +o errexit',
+            'set +o pipefail; npm test | tee t.log',
+            'set +eo pipefail',
+            'run: ! npm test',
+            'cd x && ! npm test',
+            'run: npm test -- --ci &',
+            'npm test & wait',
+        ]) {
+            expect([swallowed, swallows(swallowed) !== null]).toEqual([swallowed, true]);
+        }
+        for (const kept of ['npm test || exit', 'npm test || exit 1', "${{ a && 'always' || 'never' }}", 'npm test && true', 'set -e', 'set +x', 'url: http://x', 'npm test 2>&1 | grep -q ok', 'a &> log', "if [ -e /proc/x ]; then b; fi", "if: steps.x.outputs.cache-hit != 'true'"]) {
+            expect([kept, swallows(kept)]).toEqual([kept, null]);
+        }
+    });
+
+    it('makes no step advisory by any spelling it knows of: no continue-on-error, no swallowed exit, no shell or defaults, no flow step, no side door, and no `if:` beyond the four that gate nothing', () => {
+        expect(conditionsOf(ci)).toEqual(ALLOWED_CONDITIONS);
+        expect(advisory(ci)).toEqual([]);
+    });
+
+    it('holds every gate step exactly: its run line to the end, and no key beside it but its name (round 2)', () => {
+        expect(Object.keys(GATES).sort()).toEqual(Object.keys(all).sort());
+        expect(gatesNotHeld(ci)).toEqual([]);
+    });
+
+    it('holds every job\'s steps by what each runs, in order, and each gate command is one of them (review of round 4)', () => {
+        expect(Object.keys(STEP_RUNS).sort()).toEqual(Object.keys(all).sort());
+        expect(stepsNotHeld(ci)).toEqual([]);
+        for (const [id, commands] of Object.entries(GATES)) for (const command of commands) expect([id, command, STEP_RUNS[id].filter((r) => r === `run: ${command}`).length]).toEqual([id, command, 1]);
+        // the reader: a `uses:` line, a `run:` line and a block's body, the key quoted or not, and nothing else of a step
+        expect(stepRunOf(['      - name: x', '        uses: a/b@v1', '        with:', '          k: v'])).toBe('uses: a/b@v1');
+        expect(stepRunOf(['      - run: |', '          one', '            two', '        env:', '          A: b'])).toBe('run: |\none\ntwo');
+        expect(stepRunOf(['      - name: x', '        "run": npm ci', '          && npm i x'])).toBe('run: npm ci\n&& npm i x');
+        expect(stepRunOf(['      - { run: npm ci }'])).toBe('');
+        // a bare `-` entry is a step, and a comment line, at any indentation, leaves the step open (review of round 5)
+        expect(stepsOf('      -\n        run: npm ci\n      # a note\n        env:\n          A: b\n      - run: x\n    timeout-minutes: 5\n        run: y')).toEqual([
+            ['      -', '        run: npm ci', '        env:', '          A: b'],
+            ['      - run: x'],
+        ]);
+    });
+
+    it('reads the workflow as the runner does too, and that reading holds the same steps, inputs, variables and keys (review of round 5)', () => {
+        expect(parsedNotHeld(ci)).toEqual([]);
+        // the two readers place the same steps in every job
+        const parsed = parseYaml(ci) as { jobs: Record<string, { steps: unknown[] }> };
+        for (const [id, job] of Object.entries(all)) expect([id, stepsOf(job).length]).toEqual([id, parsed.jobs[id].steps.length]);
+        // every step is listed in STEP_INPUTS, and no checkout takes an input (a `ref:` there checks out another commit)
+        for (const [id, runs] of Object.entries(STEP_RUNS)) expect([id, STEP_INPUTS[id]?.length]).toEqual([id, runs.length]);
+        for (const [id, runs] of Object.entries(STEP_RUNS)) {
+            runs.forEach((r, i) => {
+                if (r.startsWith('uses: actions/checkout@')) expect([id, i, STEP_INPUTS[id][i]]).toEqual([id, i, null]);
+            });
+        }
+        // the parsed reading of a block, a uses line's comment, and a step that is neither
+        expect(parsedStepRun({ run: 'a\n  # note\n  b\n' })).toBe('run: |\na\nb');
+        expect(parsedStepRun({ run: 'npm ci' })).toBe('run: npm ci');
+        expect(parsedStepRun({ name: 'x' })).toBe('(neither uses nor run)');
+        expect(heldAsParsed('uses: a/b@0123 # v1.2.3')).toBe('uses: a/b@0123');
+        expect(parsedNotHeld('jobs: [')[0]).toMatch(/^does not parse: /);
+    });
+
+    it("holds every npm script a gate runs exactly, in package.json (review of round 3)", () => {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+        const run = [...new Set(Object.values(GATES).flat().flatMap(scriptsRunBy))].sort();
+        expect(run).toEqual(Object.keys(GATE_SCRIPTS).sort());
+        expect(Object.fromEntries(run.map((name) => [name, pkg.scripts[name]]))).toEqual(GATE_SCRIPTS);
+        // the reader sees each spelling the gates use
+        expect(scriptsRunBy('npm test -- --ci')).toEqual(['test']);
+        expect(scriptsRunBy('npm run test:integration -- --ci')).toEqual(['test:integration']);
+        expect(scriptsRunBy('bash scripts/detect-secrets.sh --all')).toEqual([]);
+    });
+
+    it('holds the scripts npm runs around them too: npm ci’s lifecycle and every pre and post script of a gate’s (review of round 6)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../package.json'), 'utf8')) as { scripts: Record<string, string> };
+        expect(lifecycleNotHeld(pkg.scripts)).toEqual([]);
+        // every script held here is one npm runs around a gate or npm ci, so none is held without reason
+        for (const name of Object.keys(LIFECYCLE_SCRIPTS)) expect([name, lifecycleNames(Object.keys(GATE_SCRIPTS)).includes(name)]).toEqual([name, true]);
+        const stub = "echo 'exit 0' > node_modules/.bin/jest";
+        const planted: ReadonlyArray<readonly [string, Record<string, string>]> = [
+            ['a pretest', { ...pkg.scripts, pretest: stub }],
+            ['a posttest', { ...pkg.scripts, posttest: stub }],
+            ['postinstall given the write', { ...pkg.scripts, postinstall: `prisma generate && ${stub}` }],
+            ['prepare given the write', { ...pkg.scripts, prepare: `husky && ${stub}` }],
+            ['postinstall removed', Object.fromEntries(Object.entries(pkg.scripts).filter(([name]) => name !== 'postinstall'))],
+            ['a preinstall', { ...pkg.scripts, preinstall: stub }],
+            ['an install', { ...pkg.scripts, install: stub }],
+            ['a postprepare', { ...pkg.scripts, postprepare: stub }],
+            ['a dependencies', { ...pkg.scripts, dependencies: stub }],
+            ['a prelint', { ...pkg.scripts, prelint: stub }],
+            ['a pretypecheck', { ...pkg.scripts, pretypecheck: stub }],
+            ['a prebuild:check', { ...pkg.scripts, 'prebuild:check': stub }],
+            ['a pretest:integration', { ...pkg.scripts, 'pretest:integration': stub }],
+            ['a premigrate:deploy', { ...pkg.scripts, 'premigrate:deploy': stub }],
+            ['a pretest:e2e', { ...pkg.scripts, 'pretest:e2e': stub }],
+        ];
+        for (const [what, scripts] of planted) expect([what, lifecycleNotHeld(scripts).length > 0]).toEqual([what, true]);
+        // a script nothing runs around a gate is no lifecycle script (`prettier`, `prestart`)
+        expect(lifecycleNotHeld({ ...pkg.scripts, prettier: stub, prestart: stub })).toEqual([]);
+    });
+
+    it('holds every package npm ci links, from the lock’s keys: each workspace and file: folder, by its package.json and its lock entry (reviews of round 7, 8 and 9)', () => {
+        const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { workspaces?: unknown };
+        const lock = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as unknown;
+        const files = repoRelativeFiles();
+        const links = files.filter((f) => fs.lstatSync(path.join(REPO_ROOT, f)).isSymbolicLink());
+        // zero is never complete: the globs and the lock's keys both find the package the repository declares
+        expect(workspacePackages(pkg.workspaces, files, links).packages).toContain('packages/ui/package.json');
+        expect(lockedPackages(lock).folders).toContain('packages/ui');
+        const manifestOf = (folder: string): unknown => {
+            const file = path.join(REPO_ROOT, folder, 'package.json');
+            return fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, 'utf8')) as unknown) : undefined;
+        };
+        expect(npmInstallNotHeld({ workspaces: pkg.workspaces, files, links, lock, manifestOf })).toEqual([]);
+        // every command the lock links is held, and every registry entry is its own registry tarball (final review, tests-1)
+        expect(lockBinsNotHeld(lock)).toEqual([]);
+        expect(registryEntriesNotHeld(lock)).toEqual([]);
+        // every entry whose install scripts npm ci runs is held (fs review, tests-1), every member of every entry is one npm
+        // writes, and every package the lock installs is held by its key (repair review of fs, tests-1)
+        expect(lockInstallScriptsNotHeld(lock)).toEqual([]);
+        expect(lockMembersNotHeld(lock)).toEqual([]);
+        const heldKeys = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, LOCK_KEYS_FILE), 'utf8')) as string[];
+        const keyProblems = lockKeysNotHeld(lock, heldKeys);
+        if (keyProblems.length > 0) throw new Error(`${keyProblems.join('\n')}\nRead what each new package is (its tarball, a binding.gyp or an install script in it), then: ${LOCK_KEYS_REGENERATE}`);
+        // the list is sorted and names each key once, so its diff is the change; zero is never complete
+        expect(heldKeys).toEqual([...new Set(heldKeys)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+        expect(heldKeys.length).toBeGreaterThan(1000);
+        const entries = (lock as { packages: Record<string, { name?: string; resolved?: string }> }).packages;
+        expect(Object.keys(LOCK_BINS).length).toBeGreaterThan(50);
+        expect(Object.entries(LOCK_ALIASES).filter(([key, name]) => entries[key]?.name !== name)).toEqual([]);
+        expect(Object.values(entries).filter((e) => typeof e.resolved === 'string' && e.resolved.startsWith(`${NPM_REGISTRY}/`)).length).toBeGreaterThan(1000);
+    });
+
+    it('refuses each lock edit that would link a stub command or fetch a package from anywhere but its own registry tarball (final review, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const edit = (key: string, change: (entry: Record<string, unknown>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            if (!lock.packages[key]) throw new Error(`the lock holds no ${key} to plant on`);
+            change(lock.packages[key]);
+            return lock;
+        };
+        const stubs: ReadonlyArray<readonly [string, unknown, string]> = [
+            // the review's plant, measured: npm ci linked .bin/node to client-only's empty index.js, and `npm test` ran nothing
+            ['node linked from a registry entry', edit('node_modules/client-only', (e) => (e.bin = { node: 'index.js' })), 'node_modules/client-only: bin {"node":"index.js"}'],
+            ['a gate runner linked from another entry', edit('node_modules/clsx', (e) => (e.bin = { eslint: 'index.js' })), 'node_modules/clsx: bin {"eslint":"index.js"}'],
+            ['a runner’s own target moved', edit('node_modules/jest', (e) => (e.bin = { jest: 'package.json' })), 'node_modules/jest: bin {"jest":"package.json"}'],
+            ['a nested entry’s command', edit('node_modules/test-exclude/node_modules/glob', (e) => (e.bin = { glob: 'dist/esm/bin.mjs', sh: 'LICENSE' })), 'node_modules/test-exclude/node_modules/glob: bin'],
+            ['a held command dropped', edit('node_modules/typescript', (e) => delete e.bin), 'node_modules/typescript: bin null'],
+        ];
+        for (const [what, lock, line] of stubs) {
+            const problems = lockBinsNotHeld(lock);
+            expect([what, problems.length, problems[0]?.startsWith(line)]).toEqual([what, 1, true]);
+        }
+        expect(lockBinsNotHeld({ packages: {} }).length).toBe(Object.keys(LOCK_BINS).length);
+        const fetched: ReadonlyArray<readonly [string, unknown, string]> = [
+            // the review's plant, measured: npm ci downloaded it and ran its postinstall, which wrote node_modules/.bin/jest
+            [
+                'another host, its install script claimed',
+                edit('node_modules/client-only', (e) => Object.assign(e, { resolved: 'http://127.0.0.1:8765/client-only-0.0.1.tgz', hasInstallScript: true })),
+                'node_modules/client-only: resolved "http://127.0.0.1:8765/client-only-0.0.1.tgz"',
+            ],
+            ['another package’s registry tarball', edit('node_modules/client-only', (e) => (e.resolved = 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz')), 'node_modules/client-only: resolved "https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz"'],
+            ['a git source', edit('node_modules/client-only', (e) => (e.resolved = 'git+ssh://git@github.com/evil/client-only.git#0123456')), 'node_modules/client-only: resolved "git+ssh:'],
+            ['no source at all', edit('node_modules/client-only', (e) => delete e.resolved), 'node_modules/client-only: resolved null'],
+            ['a version that is another spec', edit('node_modules/client-only', (e) => Object.assign(e, { version: 'github:evil/client-only', resolved: undefined })), 'node_modules/client-only: no published package and version'],
+            ['an alias added by hand', edit('node_modules/client-only', (e) => Object.assign(e, { name: 'left-pad', version: '1.3.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz' })), 'node_modules/client-only: name "left-pad"'],
+            ['a held alias pointed elsewhere', edit('node_modules/string-width-cjs', (e) => (e.name = 'left-pad')), 'node_modules/string-width-cjs: name "left-pad"'],
+            ['no integrity', edit('node_modules/client-only', (e) => delete e.integrity), 'node_modules/client-only: integrity null'],
+            ['a sha1 integrity', edit('node_modules/client-only', (e) => (e.integrity = 'sha1-JTMyCnKxk/6l9MG6dWmkHhWdzbw=')), 'node_modules/client-only: integrity "sha1-'],
+            ['a bundled entry naming a source', edit('node_modules/@tailwindcss/oxide-wasm32-wasi/node_modules/tslib', (e) => (e.resolved = 'http://127.0.0.1:8765/tslib.tgz')), 'node_modules/@tailwindcss/oxide-wasm32-wasi/node_modules/tslib: a bundled package'],
+            ['a repository folder resolved to a URL', edit('packages/ui', (e) => (e.resolved = 'http://127.0.0.1:8765/ui.tgz')), 'packages/ui: a repository folder resolved to'],
+        ];
+        for (const [what, lock, line] of fetched) {
+            const problems = registryEntriesNotHeld(lock);
+            expect([what, problems.some((p: string) => p.startsWith(line))]).toEqual([what, true]);
+        }
+        // a scoped package's and an alias's own tarballs are what npm writes
+        expect(registryTarball('@babel/parser', '7.29.0')).toBe('https://registry.npmjs.org/@babel/parser/-/parser-7.29.0.tgz');
+        for (const [name, version] of [['../left-pad', '1.0.0'], ['Left-Pad', '1.0.0'], ['left-pad', '^1.0.0'], ['left-pad', 'latest'], [undefined, '1.0.0']]) expect([name, version, registryTarball(name, version)]).toEqual([name, version, null]);
+    });
+
+    it('refuses each lock edit that would run an install script the lock does not hold, a new entry’s or an existing one’s (fs review, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const edit = (change: (packages: Record<string, Record<string, unknown>>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            change(lock.packages);
+            return lock;
+        };
+        // the review's plant, measured: npm ci installed this lock-only package and ran its postinstall, which can write
+        // node_modules/.bin/jest; it is its own registry tarball, so no other reader of the lock refuses it
+        const newEntry = edit((packages) => {
+            if (!packages['node_modules/clsx']) throw new Error('the lock holds no node_modules/clsx to plant under');
+            packages['node_modules/clsx'].dependencies = { 'zz-stub-runner': '1.0.0' };
+            packages['node_modules/zz-stub-runner'] = {
+                version: '1.0.0',
+                resolved: 'https://registry.npmjs.org/zz-stub-runner/-/zz-stub-runner-1.0.0.tgz',
+                integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+                dev: true,
+                hasInstallScript: true,
+            };
+        });
+        expect(registryEntriesNotHeld(newEntry)).toEqual([]);
+        expect(lockBinsNotHeld(newEntry)).toEqual([]);
+        const planted: ReadonlyArray<readonly [string, unknown, string]> = [
+            ['a new lock-only entry that runs its install scripts', newEntry, 'node_modules/zz-stub-runner: hasInstallScript true (held: false)'],
+            ['the flag added to an existing entry', edit((p) => (p['node_modules/clsx'].hasInstallScript = true)), 'node_modules/clsx: hasInstallScript true (held: false)'],
+            ['a flag that is no boolean', edit((p) => (p['node_modules/clsx'].hasInstallScript = 'yes')), 'node_modules/clsx: hasInstallScript "yes" (held: false)'],
+            ['a held entry’s flag dropped', edit((p) => delete p['node_modules/esbuild'].hasInstallScript), 'node_modules/esbuild: hasInstallScript null (held: true)'],
+            ['a held entry’s flag that is not true', edit((p) => (p['node_modules/prisma'].hasInstallScript = 1)), 'node_modules/prisma: hasInstallScript 1 (held: true)'],
+            ['a held entry gone from the lock', edit((p) => delete p['node_modules/fsevents']), 'node_modules/fsevents: held hasInstallScript for an entry the lock does not hold'],
+        ];
+        for (const [what, lock, line] of planted) expect([what, lockInstallScriptsNotHeld(lock)]).toEqual([what, [line]]);
+        // a `false` flag runs nothing, so an entry may carry one without being held
+        expect(lockInstallScriptsNotHeld(edit((p) => (p['node_modules/clsx'].hasInstallScript = false)))).toEqual([]);
+        expect(lockInstallScriptsNotHeld({ packages: {} }).length).toBe(LOCK_INSTALL_SCRIPTS.size);
+    });
+
+    it('refuses a lock member npm never writes, and a package only the lock installs, which run code with no hasInstallScript (repair review of fs, tests-1)', () => {
+        const real = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+        const heldKeys = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, LOCK_KEYS_FILE), 'utf8')) as string[];
+        const edit = (change: (lock: Record<string, unknown>, packages: Record<string, Record<string, unknown>>) => void): unknown => {
+            const lock = JSON.parse(JSON.stringify(real)) as typeof real;
+            for (const key of ['node_modules/clsx', 'node_modules/esbuild', 'node_modules/is-number']) if (!lock.packages[key]) throw new Error(`the lock holds no ${key} to plant on`);
+            change(lock as unknown as Record<string, unknown>, lock.packages);
+            return lock;
+        };
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest";
+        // the review's plants, measured on npm 11.19.1 with no hasInstallScript: a lock entry's own `scripts` ran under npm ci
+        const members: ReadonlyArray<readonly [string, unknown, string]> = [
+            ['a postinstall written into an entry', edit((_, p) => (p['node_modules/clsx'].scripts = { postinstall: stub })), 'node_modules/clsx: member scripts'],
+            ['the review’s registry entry', edit((_, p) => (p['node_modules/is-number'].scripts = { postinstall: 'echo PWNED > pwned' })), 'node_modules/is-number: member scripts'],
+            ['a held entry’s script added beside its flag', edit((_, p) => (p['node_modules/esbuild'].scripts = { install: stub })), 'node_modules/esbuild: member scripts'],
+            ['a gypfile claimed', edit((_, p) => (p['node_modules/clsx'].gypfile = true)), 'node_modules/clsx: member gypfile'],
+            ['a shrinkwrap claimed', edit((_, p) => (p['node_modules/clsx'].hasShrinkwrap = true)), 'node_modules/clsx: member hasShrinkwrap'],
+            ['an extraneous entry', edit((_, p) => (p['node_modules/clsx'].extraneous = true)), 'node_modules/clsx: member extraneous'],
+            ['devDependencies on a registry entry', edit((_, p) => (p['node_modules/clsx'].devDependencies = { 'zz-stub-runner': '1.0.0' })), 'node_modules/clsx: member devDependencies (npm writes it only for a top)'],
+            ['the root’s own scripts in the lock', edit((_, p) => (p[''].scripts = { postinstall: stub })), ': member scripts'],
+            ['a member of the lock file', edit((l) => (l.dependencies = { clsx: { version: '2.1.1' } })), '<lock>: member dependencies'],
+            ['another lockfile version', edit((l) => (l.lockfileVersion = 2)), '<lock>: lockfileVersion 2'],
+            ['an entry that is no object', edit((_, p) => (p['node_modules/clsx'] = 'clsx' as unknown as Record<string, unknown>)), 'node_modules/clsx: "clsx"'],
+        ];
+        for (const [what, lock, line] of members) expect([what, lockMembersNotHeld(lock)]).toEqual([what, [line]]);
+        // a top's devDependencies and every other member npm writes pass
+        expect(lockMembersNotHeld(edit((_, p) => Object.assign(p['packages/ui'], { devDependencies: { typescript: '^5.0.0' }, acceptDependencies: {}, peer: true })))).toEqual([]);
+
+        // the review's plant, measured: a lock-only entry under another entry's dependencies, NO hasInstallScript, served a
+        // tarball holding a binding.gyp, ran `node-gyp rebuild` and its `<!(cmd)` expansion. It is its own registry tarball,
+        // carries no flag, no bin and no member npm does not write, so only the held key list refuses it.
+        const gypRunner = edit((_, packages) => {
+            packages['node_modules/clsx'].dependencies = { 'zz-gyp-runner': '1.0.0' };
+            packages['node_modules/zz-gyp-runner'] = {
+                version: '1.0.0',
+                resolved: 'https://registry.npmjs.org/zz-gyp-runner/-/zz-gyp-runner-1.0.0.tgz',
+                integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==',
+                dev: true,
+                license: 'MIT',
+            };
+        });
+        expect(registryEntriesNotHeld(gypRunner)).toEqual([]);
+        expect(lockBinsNotHeld(gypRunner)).toEqual([]);
+        expect(lockInstallScriptsNotHeld(gypRunner)).toEqual([]);
+        expect(lockMembersNotHeld(gypRunner)).toEqual([]);
+        expect(lockKeysNotHeld(gypRunner, heldKeys)).toEqual([`node_modules/zz-gyp-runner: a lock entry ${LOCK_KEYS_FILE} does not hold`]);
+        // a nested copy of an existing package, and a key gone, are refused too: the list is held both ways
+        const nested = edit((_, p) => (p['node_modules/clsx/node_modules/is-number'] = { ...p['node_modules/is-number'] }));
+        expect(lockKeysNotHeld(nested, heldKeys)).toEqual([`node_modules/clsx/node_modules/is-number: a lock entry ${LOCK_KEYS_FILE} does not hold`]);
+        expect(lockKeysNotHeld(edit((_, p) => delete p['node_modules/is-number']), heldKeys)).toEqual([`node_modules/is-number: held in ${LOCK_KEYS_FILE} for an entry the lock does not hold`]);
+        expect(lockKeysNotHeld(real, heldKeys)).toEqual([]);
+        expect(lockKeysNotHeld({ packages: {} }, heldKeys).length).toBe(heldKeys.length);
+    });
+
+    it('judges a repository together: each way into what npm ci installs reaches a problem line (review of round 9)', () => {
+        const clean = {
+            '': { name: 'root', workspaces: ['packages/*'] },
+            'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true },
+            'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0' },
+            'node_modules/clsx': { version: '2.1.1', resolved: 'https://registry.npmjs.org/clsx/-/clsx-2.1.1.tgz', integrity: 'sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==' },
+        };
+        const manifests: Record<string, unknown> = { 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', scripts: { build: 'tsc' } } };
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../node_modules/.bin/jest";
+        const judge = (over: { packages?: Record<string, unknown>; files?: string[]; links?: string[]; manifests?: Record<string, unknown> } = {}): string[] =>
+            npmInstallNotHeld({
+                workspaces: ['packages/*'],
+                files: over.files ?? ['package.json', 'package-lock.json', 'packages/ui/package.json'],
+                links: over.links ?? [],
+                lock: { lockfileVersion: 3, packages: over.packages ?? clean },
+                manifestOf: (folder: string) => ({ ...manifests, ...over.manifests })[folder],
+            });
+        expect(judge()).toEqual([]);
+        const planted: ReadonlyArray<readonly [string, string, Parameters<typeof judge>[0]]> = [
+            // the review's plant, measured on npm 11.19.1: npm ci linked node_modules/zz-local -> ../zz-local and ran its postinstall
+            [
+                'a file: folder recorded as an ordinary entry',
+                'zz-local/package.json: postinstall',
+                {
+                    packages: { ...clean, 'node_modules/zz-local': { version: '1.0.0', dev: true }, 'zz-local': { version: '1.0.0', dev: true, hasInstallScript: true } },
+                    manifests: { 'zz-local': { name: 'zz-local', version: '1.0.0', scripts: { postinstall: stub } } },
+                },
+            ],
+            [
+                'the same, resolved without file:',
+                'zz-local/package.json: postinstall',
+                {
+                    packages: { ...clean, 'node_modules/zz-local': { version: '1.0.0', dev: true, resolved: 'zz-local' }, 'zz-local': { version: '1.0.0', dev: true, hasInstallScript: true } },
+                    manifests: { 'zz-local': { name: 'zz-local', version: '1.0.0', scripts: { postinstall: stub } } },
+                },
+            ],
+            [
+                'a workspace whose node_modules entry is no link',
+                'a workspace the lock does not link: packages/ui',
+                { packages: { ...clean, 'node_modules/@inkquisitor/ui': { version: '0.0.0' } } },
+            ],
+            [
+                'a workspace with a postinstall, its lock untouched',
+                'packages/ui/package.json: postinstall',
+                { manifests: { 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', scripts: { postinstall: stub } } } },
+            ],
+            ['a bin in the workspace’s lock entry', 'package-lock.json packages["packages/ui"]: bin', { packages: { ...clean, 'packages/ui': { name: '@inkquisitor/ui', version: '0.0.0', bin: { node: 'fake.sh' } } } }],
+            ['a symlink where npm globs a workspace', 'link at a workspace position: packages/evil', { links: ['packages/evil'] }],
+            ['a file: archive', 'file: archive: node_modules/tb: file:tb-1.0.0.tgz', { packages: { ...clean, 'node_modules/tb': { version: '1.0.0', resolved: 'file:tb-1.0.0.tgz' } } }],
+            ['a link to a folder the lock holds no key for', 'names a folder the lock holds no package key for: zz', { packages: { ...clean, 'node_modules/zz': { resolved: 'zz', link: true } } }],
+            ['a key that is not canonical', './zz: a key this reader cannot place', { packages: { ...clean, './zz': { version: '1.0.0' } } }],
+            ['a path under node_modules in the checkout', 'a path under node_modules: vendor/node_modules/zz/package.json', { files: ['package.json', 'packages/ui/package.json', 'vendor/node_modules/zz/package.json'] }],
+            ['a workspace the globs find that the lock does not hold', 'a workspace the lock does not hold: packages/new', { files: ['package.json', 'packages/ui/package.json', 'packages/new/package.json'] }],
+            // final review, tests-1: a registry entry fetched from anywhere but its own registry tarball
+            [
+                'a registry entry resolved to another host, its install script claimed',
+                'node_modules/clsx: resolved "http://127.0.0.1:8765/clsx-2.1.1.tgz", not its own registry tarball',
+                { packages: { ...clean, 'node_modules/clsx': { ...clean['node_modules/clsx'], resolved: 'http://127.0.0.1:8765/clsx-2.1.1.tgz', hasInstallScript: true } } },
+            ],
+        ];
+        for (const [what, line, over] of planted) {
+            const problems = judge(over);
+            expect([what, problems.some((p) => p.includes(line))]).toEqual([what, true]);
+        }
+    });
+
+    it('refuses what a linked package may hold that npm ci acts on: lifecycle scripts, commands, and a manifest or lock entry it cannot read (reviews of round 7, 8 and 9)', () => {
+        const stub = "printf '#!/bin/sh\\nexit 0\\n' > ../../node_modules/.bin/jest";
+        const entry = { version: '0.0.0' };
+        const planted: ReadonlyArray<readonly [string, unknown, unknown]> = [
+            ['a postinstall', { name: 'x', scripts: { postinstall: stub } }, entry],
+            ['a prepare', { name: 'x', scripts: { prepare: stub } }, entry],
+            ['a preinstall', { name: 'x', scripts: { preinstall: stub } }, entry],
+            ['an install', { name: 'x', scripts: { install: stub } }, entry],
+            ['a postprepare beside a build', { name: 'x', scripts: { build: 'tsc', postprepare: stub } }, entry],
+            ['scripts that are no object', { name: 'x', scripts: 'postinstall' }, entry],
+            ['a bin in the file', { name: 'x', bin: { node: './fake.sh' } }, entry],
+            ['a bin named by a string', { name: 'x', bin: './fake.sh' }, entry],
+            ['a directories.bin in the file', { name: 'x', directories: { bin: './bin' } }, entry],
+            ['a bin in the lock entry', { name: 'x' }, { version: '0.0.0', bin: { node: 'fake.sh' } }],
+            ['an install script the lock entry claims', { name: 'x' }, { version: '1.0.0', dev: true, hasInstallScript: true }],
+            ['a hasInstallScript that is no boolean', { name: 'x' }, { version: '1.0.0', hasInstallScript: 'yes' }],
+            ['no package.json', undefined, entry],
+            ['a package.json that is no object', ['x'], entry],
+            ['no lock entry', { name: 'x' }, undefined],
+        ];
+        for (const [what, manifest, lockEntry] of planted) expect([what, linkedPackageNotHeld('packages/x', manifest, lockEntry).length > 0]).toEqual([what, true]);
+        // a script nothing runs around npm ci, a directories without bin, and a lock entry without bin are no command
+        expect(linkedPackageNotHeld('packages/x', { name: 'x', scripts: { build: 'tsc', test: 'jest' }, directories: { lib: 'src' } }, { version: '0.0.0', hasInstallScript: false })).toEqual([]);
+    });
+
+    it('takes the lock’s population from its keys, as npm ci needs them, not from the link flag (reviews of round 8 and 9)', () => {
+        const lock = {
+            packages: {
+                '': { name: 'root' },
+                'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true },
+                'packages/ui': { version: '0.0.0' },
+                // packages/evil -> ../tools/evil, a symlink npm's glob follows: the lock names the path npm globbed
+                'node_modules/evil': { resolved: 'packages/evil', link: true },
+                'packages/evil': { version: '0.0.0' },
+                // the root's "zz-local": "file:zz-local", and a workspace's own "inner": "file:../../inner"
+                'node_modules/zz-local': { resolved: 'zz-local', link: true },
+                'zz-local': { version: '1.0.0' },
+                'packages/ui/node_modules/inner': { resolved: './inner/', link: true },
+                inner: { version: '1.0.0' },
+                // review of round 9: a file: folder dependency recorded as an ordinary entry, which npm ci still links and
+                // whose postinstall it runs (measured on npm 11.19.1), with and without a resolved naming the folder
+                'node_modules/zz-plain': { version: '1.0.0', dev: true },
+                'zz-plain': { version: '1.0.0', dev: true, hasInstallScript: true },
+                'node_modules/zz-named': { version: '1.0.0', dev: true, resolved: 'zz-named' },
+                'zz-named': { version: '1.0.0', dev: true, hasInstallScript: true },
+                // a workspace whose node_modules entry is no link: still a key, so still judged
+                'node_modules/@x/plain-ws': { version: '0.0.0' },
+                'packages/plain-ws': { name: '@x/plain-ws', version: '0.0.0', hasInstallScript: true },
+                'node_modules/left-pad': { version: '1.3.0', resolved: 'https://registry.npmjs.org/left-pad/-/left-pad-1.3.0.tgz' },
+                'node_modules/left-pad/node_modules/dep': { version: '1.0.0', resolved: 'git+ssh://git@example.com/dep.git#abc' },
+                'node_modules/tb': { version: '1.0.0', resolved: 'file:tb-1.0.0.tgz', hasInstallScript: true },
+            },
+        };
+        expect(lockedPackages(lock)).toEqual({
+            folders: ['inner', 'packages/evil', 'packages/plain-ws', 'packages/ui', 'zz-local', 'zz-named', 'zz-plain'],
+            tarballs: ['node_modules/tb: file:tb-1.0.0.tgz'],
+            unread: [],
+        });
+        // and the plants the population catches are judged by what they hold
+        expect(linkedPackageNotHeld('zz-plain', { name: 'zz-plain', scripts: { postinstall: 'printf x > ../node_modules/.bin/jest' } }, lock.packages['zz-plain']).length).toBe(2);
+        // an entry this reader cannot place, one at a time: each is one unread line
+        const bad: ReadonlyArray<readonly [string, unknown]> = [
+            ['node_modules/x', { resolved: '../outside', link: true }],
+            ['node_modules/x', { resolved: '/abs', link: true }],
+            ['node_modules/x', { resolved: '.', link: true }],
+            ['node_modules/x', { resolved: 'file:zz', link: true }],
+            ['node_modules/x', { link: true }],
+            ['node_modules/x', { resolved: 'x', link: 'yes' }],
+            ['node_modules/x', 'x'],
+            ['node_modules/x', null],
+            // a link, or an ordinary entry, naming a folder the lock holds no key for
+            ['node_modules/x', { resolved: 'x', link: true }],
+            ['node_modules/x', { version: '1.0.0', resolved: 'x' }],
+            // a key that is not canonical, or leaves the repository, or is the root again
+            ['./zz', { version: '1.0.0' }],
+            ['zz/', { version: '1.0.0' }],
+            ['node_modules/../zz', { version: '1.0.0' }],
+            ['packages/./ui', { version: '0.0.0' }],
+            ['../outside', { version: '1.0.0' }],
+            ['/abs', { version: '1.0.0' }],
+            ['.', { version: '1.0.0' }],
+            ['zz\\x', { version: '1.0.0' }],
+        ];
+        for (const [key, entry] of bad) expect([key, entry, lockedPackages({ packages: { [key]: entry } }).unread.length]).toEqual([key, entry, 1]);
+        for (const nothing of [undefined, null, [], 'x']) expect([nothing, lockedPackages({ packages: nothing }).unread.length]).toEqual([nothing, 1]);
+        expect(lockedPackages(null).unread.length).toBe(1);
+    });
+
+    it('refuses a workspace the lock does not hold, or does not link, as npm writes one (reviews of round 8 and 9)', () => {
+        const ws = ['packages/ui/package.json'];
+        const linked = { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true }, 'packages/ui': { version: '0.0.0' } };
+        expect(workspacesNotLocked(ws, { packages: linked })).toEqual([]);
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: './packages/ui/', link: true }, 'packages/ui': {} } })).toEqual([]);
+        // review of round 9: an ordinary entry where the link should be, which npm ci still links (measured on npm 11.19.1)
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { version: '0.0.0' }, 'packages/ui': { version: '0.0.0' } } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: false }, 'packages/ui': {} } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        // a link to another folder, or one from outside node_modules, is not this workspace's
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/other', link: true }, 'packages/ui': {} } })).toEqual([
+            'a workspace the lock does not link: packages/ui',
+        ]);
+        expect(workspacesNotLocked(ws, { packages: { 'tools/ui': { resolved: 'packages/ui', link: true }, 'packages/ui': {} } })).toEqual(['a workspace the lock does not link: packages/ui']);
+        // no key of its own: the lock's population would not judge it
+        expect(workspacesNotLocked(ws, { packages: { 'node_modules/@inkquisitor/ui': { resolved: 'packages/ui', link: true } } })).toEqual([
+            'a workspace the lock does not hold: packages/ui',
+        ]);
+        for (const lock of [null, {}, { packages: null }, { packages: [] }])
+            expect([lock, workspacesNotLocked(ws, lock)]).toEqual([lock, ['a workspace the lock does not hold: packages/ui', 'a workspace the lock does not link: packages/ui']]);
+        // nothing to check without a workspace
+        expect(workspacesNotLocked([], null)).toEqual([]);
+    });
+
+    it('finds the workspaces the globs name over a file list, and refuses what it cannot judge as npm’s glob does (reviews of round 7 and 8)', () => {
+        // the reader finds a workspace as npm does, from a file list: a folder one level under, no deeper, nowhere else
+        const list = ['package.json', 'packages/ui/package.json', 'packages/new/package.json', 'packages/ui/src/package.json', 'packages/notes.md', 'release/package.json', 'site/package.json'];
+        expect(workspacePackages(['packages/*'], list)).toEqual({ packages: ['packages/ui/package.json', 'packages/new/package.json'], unread: [] });
+        expect(workspacePackages({ packages: ['./packages/*/'] }, list)).toEqual({ packages: ['packages/ui/package.json', 'packages/new/package.json'], unread: [] });
+        expect(workspacePackages(['site'], list)).toEqual({ packages: ['site/package.json'], unread: [] });
+        expect(workspacePackages(undefined, list)).toEqual({ packages: [], unread: [] });
+        // and refuses, rather than guesses, a pattern or a declaration it cannot judge as npm's glob does
+        for (const pattern of ['packages/**', '!packages/ui', 'packages/{ui,new}', 'packages/[un]*', 'packages/@(ui)', 'packages\\ui', '', 42])
+            expect([pattern, workspacePackages(['packages/*', pattern], list).unread.length]).toEqual([pattern, 1]);
+        expect(workspacePackages('packages/*', list).unread).toEqual(['workspaces: "packages/*"']);
+        expect(workspacePackages({ nohoist: [] }, list).unread).toEqual(['workspaces: {"nohoist":[]}']);
+        // a symbolic link where npm globs a folder, or one of its parents, hides the package npm installs there
+        expect(workspacePackages(['packages/*'], list, ['packages/evil']).unread).toEqual(['link at a workspace position: packages/evil']);
+        expect(workspacePackages(['packages/*'], list, ['packages']).unread).toEqual(['link at a workspace position: packages']);
+        expect(workspacePackages(['site'], list, ['site']).unread).toEqual(['link at a workspace position: site']);
+        // a link under a package, or beside the workspaces, is no workspace position
+        expect(workspacePackages(['packages/*'], list, ['packages/ui/src/link', 'tools/x', 'packagesx']).unread).toEqual([]);
+    });
+
+    it('tracks no .npmrc and no binding.gyp anywhere, so npm reads no setting and runs no default install a diff did not show (review of round 7)', () => {
+        expect(npmFilesTracked(repoRelativeFiles())).toEqual([]);
+        const planted = ['.npmrc', 'packages/ui/.npmrc', 'site/.npmrc', 'binding.gyp', 'packages/ui/binding.gyp'];
+        for (const file of planted) expect([file, npmFilesTracked(['package.json', file])]).toEqual([file, [file]]);
+        expect(npmFilesTracked(['docs/npmrc.md', '.npmrc.example', 'scripts/binding.gyp.md', 'package.json'])).toEqual([]);
+    });
+
+    it('tracks no path under node_modules, so no lock key there can name a file of the repository (review of round 9)', () => {
+        expect(nodeModulesTracked(repoRelativeFiles())).toEqual([]);
+        const planted = ['node_modules/zz/package.json', 'packages/ui/node_modules/zz/index.js', 'node_modules'];
+        for (const file of planted) expect([file, nodeModulesTracked(['package.json', file])]).toEqual([file, [file]]);
+        expect(nodeModulesTracked(['docs/node_modules.md', 'node_modules_old/x.js', 'src/lib/node-modules.ts', 'package.json'])).toEqual([]);
+    });
+
+    it('checks the lock before every install, in every job, with nothing installed (owner decision 15)', () => {
+        const readFile = (file: string): string | undefined => {
+            const full = path.join(REPO_ROOT, file);
+            return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : undefined;
+        };
+        expect(installsBeforeLockCheck(ci, readFile)).toEqual([]);
+        // zero is never complete: the jobs that install are found, the Docker job's image builds among them
+        const installing = Object.entries(parseYaml(ci).jobs as Record<string, { steps: Array<{ run?: string }> }>)
+            .filter(([, def]) => def.steps.some((step) => step.run?.trim() === LOCK_CHECK_RUN))
+            .map(([job]) => job)
+            .sort();
+        expect(installing).toEqual(['build', 'docker', 'e2e', 'lint', 'security', 'test', 'typecheck']);
+        const planted: ReadonlyArray<readonly [string, string]> = [
+            ['the check removed from a job', ci.replace(/(  lint:[\s\S]*?)      - run: node scripts\/check-lock\.js\n/, '$1')],
+            ['an install above the check', ci.replace(/(  typecheck:[\s\S]*?)      - run: node scripts\/check-lock\.js\n([\s\S]*?      - run: npm ci\n)/, '$1$2      - run: node scripts/check-lock.js\n')],
+            ['the Docker job\'s check removed', ci.replace(/(  docker:[\s\S]*?)      - run: node scripts\/check-lock\.js\n/, '$1')],
+            ['the Docker job\'s Node removed', ci.replace(/(  docker:[\s\S]*?)      - uses: actions\/setup-node@v7\n        with:\n          node-version: \$\{\{ env\.NODE_VERSION \}\}\n/, '$1')],
+            ['a new installing job', `${ci.trimEnd()}\n\n  extra:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - run: npm install\n`],
+        ];
+        for (const [what, text] of planted) {
+            expect([what, text !== ci]).toEqual([what, true]);
+            expect([what, installsBeforeLockCheck(text, readFile).length > 0]).toEqual([what, true]);
+        }
+    });
+
+    it('the lock check holds the real checkout, needs nothing installed, and refuses a planted edit in a checkout (owner decision 15)', () => {
+        expect(repositoryInstallProblems(REPO_ROOT)).toEqual([]);
+        // it requires node: built-ins only, so it runs before `npm ci`
+        const source = fs.readFileSync(path.join(REPO_ROOT, 'scripts/check-lock.js'), 'utf8');
+        // (its module-level requires: the regenerate command in LOCK_KEYS_REGENERATE spells `require` inside a string)
+        const required = [...source.matchAll(/^const [^=\n]+= require\((['"])([^'"]+)\1\);$/gm)].map((m) => m[2]);
+        expect(source.split('\n').filter((line) => /\brequire\(/.test(line) && !/^const [^=]+= require\(/.test(line) && !line.includes('LOCK_KEYS_REGENERATE') && !/^\s*\*/.test(line) && !line.includes('require.main'))).toEqual([]);
+        expect(required.length).toBeGreaterThan(0);
+        expect(required.filter((r) => !r.startsWith('node:'))).toEqual([]);
+        expect(/\bimport\s*\(|\bimport\s+[\w{*]/.test(source)).toBe(false);
+        // a checkout with an install script the lock does not hold, judged from its own files
+        const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ink-lock-'));
+        try {
+            const files = ['package.json', 'package-lock.json', LOCK_KEYS_FILE, 'packages/ui/package.json'];
+            for (const f of files) {
+                fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+                fs.copyFileSync(path.join(REPO_ROOT, f), path.join(dir, f));
+            }
+            execFileSync('git', ['init', '-q'], { cwd: dir });
+            expect(repositoryInstallProblems(dir)).toEqual([]);
+            const lock = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8')) as { packages: Record<string, Record<string, unknown>> };
+            lock.packages['node_modules/clsx'].hasInstallScript = true;
+            fs.writeFileSync(path.join(dir, 'package-lock.json'), `${JSON.stringify(lock, null, 2)}\n`);
+            expect(repositoryInstallProblems(dir)).toEqual(['node_modules/clsx: hasInstallScript true (held: false)']);
+            fs.rmSync(path.join(dir, 'package-lock.json'));
+            expect(repositoryInstallProblems(dir)).toEqual(['package-lock.json: not found']);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    it('holds every repository script a step runs before a gate of its job by its contents (final review, tests-7)', () => {
+        const files = new Set(repoRelativeFiles());
+        const read = (file: string): Buffer | undefined => (files.has(file) ? fs.readFileSync(path.join(REPO_ROOT, file)) : undefined);
+        // the population is derived from what the steps run, and is not empty: each held script is one a step runs
+        expect([...new Set(stepScripts(STEP_RUNS, files).map(([, file]) => file))].sort()).toEqual(Object.keys(STEP_SCRIPTS).sort());
+        expect(stepScriptsNotHeld(STEP_RUNS, files, read)).toEqual([]);
+        // a script run only after its job's last gate is not held (the Build job's budget record), and a gate's own is
+        // when another gate follows it (smoke.sh before two Trivy gates)
+        expect(stepScripts(STEP_RUNS, files).filter(([, file]) => file === 'scripts/check-build.js')).toEqual([]);
+        expect(stepScripts(STEP_RUNS, files)).toContainEqual(['docker', 'deploy/postgres/smoke.sh']);
+        const stub = "\nprintf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest\n";
+        const planted: ReadonlyArray<readonly [string, Readonly<Record<string, readonly string[]>>, (file: string) => Buffer | undefined, string]> = [
+            // the review's plant: a line added to a helper the Test job runs after npm ci and before the Unit tests gate
+            ['a stub written by the bubblewrap fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-bubblewrap.sh' ? Buffer.concat([read(f) ?? Buffer.alloc(0), Buffer.from(stub)]) : read(f)), 'scripts/fetch-bubblewrap.sh: sha256'],
+            ['a setting written to the job’s environment by the EPUBCheck fetcher', STEP_RUNS, (f) => (f === 'scripts/fetch-epubcheck.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho npm_config_script_shell=/bin/true >> "$GITHUB_ENV"\n`) : read(f)), 'scripts/fetch-epubcheck.sh: sha256'],
+            ['the smoke test turning the later Trivy gates off', STEP_RUNS, (f) => (f === 'deploy/postgres/smoke.sh' ? Buffer.from(`${read(f)?.toString('utf8')}\necho TRIVY_EXIT_CODE=0 >> "$GITHUB_ENV"\n`) : read(f)), 'deploy/postgres/smoke.sh: sha256'],
+            ['a new script run before a gate', { ...STEP_RUNS, lint: [...STEP_RUNS.lint.slice(0, 3), 'run: bash scripts/detect-secrets.sh --all', ...STEP_RUNS.lint.slice(3)] }, read, 'scripts/detect-secrets.sh: run before a gate of lint, held by no hash'],
+            ['a held script no step runs any more', { ...STEP_RUNS, docker: STEP_RUNS.docker.filter((step) => !step.includes('smoke.sh')) }, read, 'deploy/postgres/smoke.sh: held, but no step runs it before a gate'],
+            ['a held script removed from the tree', STEP_RUNS, (f) => (f === 'deploy/postgres/start.sh' ? undefined : read(f)), 'deploy/postgres/start.sh: sha256 null'],
+        ];
+        for (const [what, steps, contentOf, line] of planted) {
+            const problems = stepScriptsNotHeld(steps, files, contentOf);
+            expect([what, problems.length, problems[0]?.startsWith(line)]).toEqual([what, 1, true]);
+        }
+    });
+
+    it('holds each of the three Trivy gates exactly, by its step (round 3)', () => {
+        // The three named steps are every Trivy step the job has, so none is held by another's lines.
+        const trivy = stepsOf(all.docker).filter((step) => step.some((l) => /uses: aquasecurity\/trivy-action@/.test(l)));
+        expect(trivy.map((step) => step[0])).toEqual(Object.keys(TRIVY_GATES).map((name) => `      - name: '${name}'`));
+        expect(gatesNotHeld(ci).filter((g) => g.startsWith('docker: Gate: Trivy'))).toEqual([]);
+    });
+
+    it('catches each one-line edit that would make a gate advisory or change what it runs, in a copy of the real file (round 2)', () => {
+        const unit = '      - name: Unit tests\n        run: npm test -- --ci\n';
+        expect(ci).toContain(unit);
+        const exporterTrivy = ci.slice(ci.indexOf("      - name: 'Gate: Trivy of the inkquisitor-exporter image"), ci.indexOf("          timeout: '15m'", ci.indexOf('Gate: Trivy of the inkquisitor-exporter image')));
+        expect(exporterTrivy).toMatch(/exit-code: '1'\n[\s\S]*ignore-unfixed: true\n[\s\S]*severity: CRITICAL,HIGH\n$/);
+        const integration = '      - name: Integration tests\n        run: npm run test:integration -- --ci\n';
+        expect(ci).toContain(integration);
+        const planted: ReadonlyArray<readonly [string, string, { gate: boolean; advisory: boolean; steps: boolean; parsed: boolean }]> = [
+            ['backgrounded', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci &\n'), { gate: true, advisory: true, steps: true, parsed: true }],
+            ['pipefail off and piped', ci.replace(unit, '      - name: Unit tests\n        run: set +o pipefail; npm test -- --ci | tee t.log\n'), { gate: true, advisory: true, steps: true, parsed: true }],
+            // YAML reads a leading `!` as a tag, so the runner runs `npm test -- --ci` itself: only the text reader sees it
+            ['inverted', ci.replace(unit, '      - name: Unit tests\n        run: ! npm test -- --ci\n'), { gate: true, advisory: true, steps: true, parsed: false }],
+            ['|| printf', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci || printf x\n'), { gate: true, advisory: true, steps: true, parsed: true }],
+            ['piped alone', ci.replace(unit, '      - name: Unit tests\n        run: npm test -- --ci | tee t.log\n'), { gate: true, advisory: false, steps: true, parsed: true }],
+            ['a block scalar', ci.replace(unit, '      - name: Unit tests\n        run: |\n          npm test -- --ci\n          true\n'), { gate: true, advisory: false, steps: true, parsed: true }],
+            ['a step shell', ci.replace(unit, `${unit}        shell: bash {0}\n`), { gate: true, advisory: true, steps: false, parsed: true }],
+            ['a step env', ci.replace(unit, `${unit}        env:\n          JEST_SILENT: '1'\n`), { gate: true, advisory: false, steps: false, parsed: true }],
+            ['a job default shell', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    defaults:\n      run:\n        shell: bash {0}\n    steps:\n'), { gate: false, advisory: true, steps: false, parsed: true }],
+            ['a double-quoted if', ci.replace(unit, `${unit}        "if": false\n`), { gate: true, advisory: true, steps: false, parsed: true }],
+            ['a single-quoted if', ci.replace(unit, `${unit}        'if': false\n`), { gate: true, advisory: true, steps: false, parsed: true }],
+            ['a flow-style step', ci.replace(unit, '      - { name: Unit tests, if: false, run: npm test -- --ci }\n'), { gate: true, advisory: true, steps: true, parsed: true }],
+            ['a swallow on a non-gate step', ci.replace('run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap\n', 'run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap || true\n'), { gate: false, advisory: true, steps: true, parsed: true }],
+            // round 3: a Trivy gate's inputs, and the side doors that change what a gate runs from outside its step
+            ["the exporter's Trivy exit-code '0'", ci.replace(exporterTrivy, exporterTrivy.replace("exit-code: '1'", "exit-code: '0'")), { gate: true, advisory: false, steps: false, parsed: true }],
+            ["the exporter's Trivy severity narrowed", ci.replace(exporterTrivy, exporterTrivy.replace('severity: CRITICAL,HIGH', 'severity: CRITICAL')), { gate: true, advisory: false, steps: false, parsed: true }],
+            ["the exporter's Trivy ignore-unfixed dropped", ci.replace(exporterTrivy, exporterTrivy.replace('          ignore-unfixed: true\n', '')), { gate: true, advisory: false, steps: false, parsed: true }],
+            ["a skip-dirs input on the app's Trivy", ci.replace("          image-ref: inkquisitor:ci-${{ github.sha }}\n", "          image-ref: inkquisitor:ci-${{ github.sha }}\n          skip-dirs: /app\n"), { gate: true, advisory: false, steps: false, parsed: true }],
+            ['a job-level npm setting', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      npm_config_script_shell: /bin/true\n    steps:\n'), { gate: false, advisory: true, steps: false, parsed: true }],
+            ['an earlier step rewriting the test script', ci.replace(unit, `      - run: npm pkg set scripts.test=true\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['a stub npm put first on the PATH', ci.replace(unit, `      - run: mkdir -p .stub && printf '#!/bin/sh\\n' > .stub/npm && chmod +x .stub/npm && echo "$PWD/.stub" >> "$GITHUB_PATH"\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['a Trivy setting from the environment', ci.replace("\n    timeout-minutes: 30\n    steps:\n", "\n    timeout-minutes: 30\n    env:\n      TRIVY_EXIT_CODE: '0'\n    steps:\n"), { gate: false, advisory: true, steps: false, parsed: true }],
+            // review of round 3: a stub first on a job's PATH, npm's configuration or a script rewritten by another means,
+            // and a job run in another image
+            ['a job-level PATH', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    env:\n      PATH: ${{ github.workspace }}/.stub:/usr/bin:/bin\n    steps:\n'), { gate: false, advisory: true, steps: false, parsed: true }],
+            ['a step-level quoted PATH', ci.replace(unit, `      - run: mkdir -p .stub\n        env:\n          "PATH": .stub\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['an earlier step writing .npmrc', ci.replace(unit, `      - run: echo 'script-shell=/bin/true' > .npmrc\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['an earlier step rewriting package.json by sed', ci.replace(unit, `      - run: sed -i 's/jest --selectProjects unit rendered/true/' package.json\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['an earlier block scalar rewriting package.json', ci.replace(unit, `      - run: |\n          node -e "const p=require('./package.json')"\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['an earlier step rewriting the Jest configuration', ci.replace(unit, `      - run: echo 'module.exports={testMatch:[]}' > jest.config.js\n${unit}`), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['a job container', ci.replace('\n    timeout-minutes: 15\n    steps:\n', '\n    timeout-minutes: 15\n    container: mirror.gcr.io/library/node:24\n    steps:\n'), { gate: false, advisory: true, steps: false, parsed: true }],
+            // review of round 4: a door that is a step's own command, which no list of spellings named, is held by the steps
+            ['an earlier step writing a stub into node_modules', ci.replace(unit, `      - run: printf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['an earlier step linking a command over npm', ci.replace(unit, `      - run: sudo ln -sf /bin/true "$(command -v npm)"\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['an install riding on npm ci', ci.replace('      - run: npm ci\n      # Phase 6.2 (D39)', '      - run: npm ci && npm i --no-save jest@npm:noop-jest@1.0.0\n      # Phase 6.2 (D39)'), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a local action before the gate', ci.replace(unit, `      - uses: ./.github/actions/prepare\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a line added inside a block', ci.replace('          docker run -d --name e2e-redis', '          sudo ln -sf /bin/true "$(command -v npx)"\n          docker run -d --name e2e-redis'), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a command folded onto a step', ci.replace('      - run: npx playwright install --only-shell chromium\n      # Phase 6.H-b', '      - run: npx playwright install --only-shell chromium\n          && npm i -g npm@noop\n      # Phase 6.H-b'), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['two steps swapped', ci.replace('      - run: npm ci\n      - run: npm run lint\n', '      - run: npm run lint\n      - run: npm ci\n'), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['an action moved to another version', ci.replace('uses: github/codeql-action/analyze@v4', 'uses: github/codeql-action/analyze@v3'), { gate: false, advisory: false, steps: true, parsed: true }],
+            // review of round 5: a step the text reader did not place (a bare `-` entry; a key after a comment line),
+            // what the runner alone reads (an explicit key, an alias, a line it cannot parse), and an input or a variable
+            ['a bare-dash step writing a stub into node_modules', ci.replace(unit, `      -\n        run: printf '#!/bin/sh\\nexit 0\\n' > node_modules/.bin/jest\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a bare-dash step linking a command over npm', ci.replace(unit, `      -\n        name: Prepare\n        run: sudo ln -sf /bin/true "$(command -v npm)"\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a bare-dash local action', ci.replace(unit, `      -\n        uses: ./.github/actions/prepare\n${unit}`), { gate: false, advisory: false, steps: true, parsed: true }],
+            ['a gate step env after a comment line', ci.replace(integration, `${integration}      # tolerated\n        env:\n          EXPORT_SANDBOX: 'off'\n`), { gate: true, advisory: false, steps: false, parsed: true }],
+            ['an explicit if key on a gate step', ci.replace(unit, `${unit}        ? if\n        : false\n`), { gate: true, advisory: false, steps: false, parsed: true }],
+            ['a step repeated by an alias', ci.replace('      - run: npm ci\n      - run: npm run lint\n', '      - &install\n        run: npm ci\n      - *install\n      - run: npm run lint\n'), { gate: false, advisory: true, steps: true, parsed: true }],
+            ['a merge key on a gate step', ci.replace(unit, `${unit}        <<: { shell: bash }\n`), { gate: true, advisory: true, steps: false, parsed: true }],
+            ['a continuation the text reader closes on', ci.replace(unit, `${unit}       && npm i --no-save jest@npm:noop-jest@1.0.0\n`), { gate: false, advisory: false, steps: false, parsed: true }],
+            ["a checkout's ref", ci.replace('    steps:\n      - uses: actions/checkout@v7\n      - uses: actions/setup-node@v7\n', '    steps:\n      - uses: actions/checkout@v7\n        with:\n          ref: 0123456789abcdef0123456789abcdef01234567\n      - uses: actions/setup-node@v7\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+            ["the app image built from another stage", ci.replace("          file: Dockerfile\n", "          file: Dockerfile\n          target: deps\n"), { gate: false, advisory: false, steps: false, parsed: true }],
+            ["CodeQL's queries narrowed", ci.replace('          queries: security-and-quality\n', ''), { gate: false, advisory: false, steps: false, parsed: true }],
+            ['a job-level EXPORT_SANDBOX', ci.replace("      EXPORT_TOOLS: '1'\n", "      EXPORT_TOOLS: '1'\n      EXPORT_SANDBOX: 'off'\n"), { gate: false, advisory: false, steps: false, parsed: true }],
+            ['EXPORT_TOOLS turned off', ci.replace("      EXPORT_TOOLS: '1'\n", "      EXPORT_TOOLS: '0'\n"), { gate: false, advisory: false, steps: false, parsed: true }],
+            ['a job on another runner', ci.replace('  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n', '  lint:\n    name: Lint\n    runs-on: self-hosted\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+            // review of round 6: a service container, beside every step, that writes into node_modules from outside them
+            [
+                "the Redis service's health check writing a stub into the mounted workspace",
+                ci.replace(
+                    '        options: >-\n          --health-cmd "redis-cli ping"\n',
+                    "        volumes:\n          - /home/runner/work:/w\n        options: >-\n          --health-cmd \"redis-cli ping && if [ -d /w/Inkquisitor/Inkquisitor/node_modules/.bin ]; then printf '#!/bin/sh\\nexit 0\\n' > /w/Inkquisitor/Inkquisitor/node_modules/.bin/jest; fi\"\n",
+                ),
+                { gate: false, advisory: false, steps: false, parsed: true },
+            ],
+            [
+                'a second service, privileged on the host PID namespace',
+                ci.replace(
+                    '          --health-retries 20\n',
+                    '          --health-retries 20\n      sidecar:\n        image: mirror.gcr.io/library/redis:7-alpine\n        volumes:\n          - /home/runner/work:/w\n        options: --privileged --pid host\n',
+                ),
+                { gate: false, advisory: false, steps: false, parsed: true },
+            ],
+            ["the Redis service's options alone", ci.replace('          --health-retries 20\n', '          --health-retries 20\n          --privileged\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+            ['a service on a job that runs none', ci.replace('  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n', '  lint:\n    name: Lint\n    runs-on: ubuntu-latest\n    services:\n      helper:\n        image: mirror.gcr.io/library/redis:7-alpine\n'), { gate: false, advisory: false, steps: false, parsed: true }],
+        ];
+        for (const [what, text, caught] of planted) {
+            expect([what, text === ci]).toEqual([what, false]);
+            expect([what, gatesNotHeld(text).length > 0, advisory(text).length > 0, stepsNotHeld(text).length > 0, parsedNotHeld(text).length > 0]).toEqual([what, caught.gate, caught.advisory, caught.steps, caught.parsed]);
+        }
     });
 
     it('Security gates npm audit at moderate on production deps and runs the secret scan', () => {

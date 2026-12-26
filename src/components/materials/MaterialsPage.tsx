@@ -282,11 +282,20 @@ export function MaterialsPage({ workspaceSlug, book, initial, planAccess = null 
                     <h2 id="material-bio-title" className="text-base font-semibold text-content-emphasis">
                         {t('kinds.AUTHOR_BIO.title')}
                     </h2>
-                    <p className="text-sm text-content-muted">{t('bio.reused')}</p>
-                    {view.bio.latest ? <DraftView version={view.bio.latest} kind="AUTHOR_BIO" /> : <p className="text-sm text-content-muted">{t('bio.none')}</p>}
-                    <Link href={APP_ROUTES.authorBio(workspaceSlug)} className={buttonVariants({ variant: 'secondary' })} id="material-bio-open">
-                        {view.bio.canEdit ? t('bio.edit') : t('bio.open')}
-                    </Link>
+                    {view.bio.shared ? (
+                        <>
+                            <p className="text-sm text-content-muted">{t('bio.reused')}</p>
+                            {view.bio.latest ? <DraftView version={view.bio.latest} kind="AUTHOR_BIO" /> : <p className="text-sm text-content-muted">{t('bio.none')}</p>}
+                            <Link href={APP_ROUTES.authorBio(workspaceSlug)} className={buttonVariants({ variant: 'secondary' })} id="material-bio-open">
+                                {view.bio.canEdit ? t('bio.edit') : t('bio.open')}
+                            </Link>
+                        </>
+                    ) : (
+                        // A-76: a collaborator may not read the bio; the card says whose it is, never whether there is one.
+                        <p className="text-sm text-content-muted" id="material-bio-not-shared">
+                            {t('bio.notShared')}
+                        </p>
+                    )}
                 </Card>
             </div>
         </EntityDetailLayout>

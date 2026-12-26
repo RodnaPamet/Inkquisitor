@@ -528,4 +528,27 @@ describe('an old revision is counted and retired, never the one in use (7.4)', (
         expect(await refusal(repo.deleteRevision(DB, A, REV, { keep: REV }))).toBe('REVISION_IN_USE');
         expect(await repo.listKeys(DB, A, REV)).toHaveLength(3);
     });
+
+    it('deletes, covered or not, the rows of the model and books the caller says are rebuilt elsewhere (A-69), and no others', async () => {
+        await repo.upsert(DB, A, [
+            { ...DOC1[0], sourceId: 'q-shelved', bookId: 'book-deleted', embeddingRevision: OLD },
+            { ...DOC1[0], sourceId: 'q-elsewhere', bookId: 'book-2', embeddingRevision: OLD },
+        ]);
+        const r = await repo.deleteRevision(DB, A, OLD, { keep: REV, rebuiltElsewhere: { sourceModel: 'Question', bookIds: ['book-deleted'] } });
+        expect(r).toEqual({ deleted: 3, remaining: 1 });
+        expect((await repo.listKeys(DB, A, OLD)).map((k) => k.sourceId)).toEqual(['q-elsewhere']);
+        expect(await refusal(repo.deleteRevision(DB, A, OLD, { keep: REV, rebuiltElsewhere: { sourceModel: 'FixtureNote', bookIds: ['b'] } }))).toBe('UNREGISTERED_SOURCE_MODEL');
+    });
+
+    it('reads back the content hash each row was embedded from, chunk 0 of the rows that hold one under the revision (A-68)', async () => {
+        expect(await repo.presentSourceHashes(DB, A, REV, 'Question', ['q1', 'q2', 'q-none'])).toEqual(
+            expect.arrayContaining([
+                { sourceId: 'q1', contentHash: hash('q1#0') },
+                { sourceId: 'q2', contentHash: hash('q2#0') },
+            ]),
+        );
+        expect(await repo.presentSourceHashes(DB, A, REV, 'Question', ['q1', 'q2', 'q-none'])).toHaveLength(2);
+        expect(await repo.presentSourceHashes(DB, B, REV, 'Question', ['q1'])).toEqual([]);
+        expect(await refusal(repo.presentSourceHashes(DB, A, REV, 'FixtureNote', ['q1']))).toBe('UNREGISTERED_SOURCE_MODEL');
+    });
 });

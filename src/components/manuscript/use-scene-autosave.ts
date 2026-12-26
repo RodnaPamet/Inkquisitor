@@ -38,7 +38,10 @@
  * server confirmed carried it; then it is deleted. A save that lands while newer
  * text waits re-keeps that text over the new revision, so the buffer never holds
  * text based on a revision its own save moved past. Taking the server's text
- * (`rebase`: a reload, a restored version) deletes it. `adopt` puts a buffered
+ * (`rebase`: a reload, a restored version) deletes it — except a draft an
+ * earlier visit left that is still ON OFFER: the author has not answered for it,
+ * so it stays on this device until they restore or discard it (a restored
+ * version shown meanwhile is never a reason to lose it). `adopt` puts a buffered
  * draft back after a crash or a closed tab: over the server's revision it is
  * saved like any edit; over an older one it is HELD as a conflict, for the
  * author to reload theirs or keep it (5.1's flow), never sent unasked.
@@ -47,13 +50,18 @@
  * visit left (`offered`) is read before any edit of this visit is kept, so a
  * keystroke typed while IndexedDB opens is never read back as an unsaved draft
  * (which froze a brand-new scene behind a restore offer) and never overwrites
- * the older draft before it is offered (D37: never silently).
+ * the older draft before it is offered (D37: never silently). Nor after: while
+ * that draft is on offer the buffer keeps nothing of this visit and a confirmed
+ * save deletes nothing (`offerOpen`, read inside the queue), so a keystroke
+ * typed before the read answered is saved to the server and the draft stays
+ * on this device until the author restores or discards it. The editor is never
+ * held on the buffer: a browser whose IndexedDB never answers still types.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BibleApiError, bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API, sendCheckpointOnLeave, type SceneTextResult } from '@/lib/manuscript/api-client';
 import { SCENE_IDLE_CHECKPOINT_MS } from '@/lib/manuscript/vocabulary';
-import { indexedDbDraftBuffer, type DraftBufferStore } from '@/lib/manuscript/draft-buffer';
+import { indexedDbDraftBuffer, sameSceneText, type DraftBufferStore } from '@/lib/manuscript/draft-buffer';
 
 export type SceneSaveState = 'idle' | 'pending' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -90,14 +98,29 @@ export interface SceneAutosave {
     /** The revision the scene is at elsewhere, while a conflict is held. */
     conflictRevision: number | null;
     revision: number;
+    /**
+     * The revision the next save names, read when called (A-53): a closure's `revision` is the one its render saw, and
+     * a flush awaited inside that closure moves the real one past it.
+     */
+    currentRevision: () => number;
     edit: (html: string) => void;
-    /** Send what is unsaved now (Retry). */
-    flush: () => Promise<void>;
+    /**
+     * Send what is unsaved now (Retry). Resolves true only when nothing typed is left unsaved: no text waiting (a save
+     * that failed puts its text back), no conflict held. A caller about to replace the text (a restore) stops on false.
+     */
+    flush: () => Promise<boolean>;
     /** Re-base the held edit on the scene's current revision and save over it (the author chose to keep theirs). */
     keepMine: () => void;
-    /** A restore or a reload set a new base (the editor now holds that revision's text). */
+    /**
+     * A restore or a reload set a new base (the editor now holds that revision's text). The local buffer's entry is
+     * deleted, unless it holds an earlier visit's draft still on offer (`offered`), which waits for the author's answer.
+     */
     rebase: (revision: number) => void;
-    /** Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns. */
+    /**
+     * Send what is unsaved, then let `work` save something else of the scene (its details) at the revision it returns.
+     * The text loop is HELD while `work` runs (A-54): an edit typed meanwhile is saved after it, over the revision it
+     * produced, never beside it over the same one (which the second to land would lose as a conflict).
+     */
     alongside: <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>) => Promise<T>;
     /**
      * 5.H-b (D37): put a buffered draft back as the author's unsaved text: typed over `baseRevision`, the scene now at
@@ -127,6 +150,8 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const conflict = useRef(false);
     const mounted = useRef(true);
     const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+    /** While above zero a details save (`alongside`) is in flight: no text save is sent until it lands (A-54). */
+    const held = useRef(0);
     const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
     /** The author paused (idle) or is leaving: the next save asks for a version. */
     const checkpointDue = useRef(false);
@@ -143,6 +168,12 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const buffer = useRef<DraftBufferStore | null>(null);
     const bufferChain = useRef<Promise<void>>(Promise.resolve());
     const [offered, setOffered] = useState<OfferedDraft | null>(null);
+    /**
+     * An earlier visit's draft is on offer and unanswered. A ref, set where the open read sets the offer and cleared with
+     * it, because the buffer's queue reads it: a delete queued behind the open read must see the offer that read made,
+     * before React has rendered it.
+     */
+    const offerOpen = useRef(false);
     const initialText = useRef(opts.initialText);
     useEffect(() => {
         const b = userId ? (bufferOpt !== undefined ? bufferOpt : indexedDbDraftBuffer()) : null;
@@ -156,34 +187,62 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                 await b.deleteOtherUsers(userId);
                 const d = await b.get(userId, sceneId);
                 if (!d) return;
-                if (d.html === initialText.current) {
+                // The editor's HTML against the sanitiser's: compared as content, not as bytes (A-56).
+                if (initialText.current !== undefined && sameSceneText(d.html, initialText.current)) {
                     await b.delete(userId, sceneId);
                     return;
                 }
-                if (live) setOffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
+                if (!live) return;
+                offerOpen.current = true;
+                setOffered({ html: d.html, baseRevision: d.baseRevision, savedAt: d.savedAt });
             })
             .catch(() => undefined);
         return () => {
             live = false;
         };
     }, [userId, bufferOpt, enabled, sceneId]);
-    const clearOffer = useCallback(() => setOffered(null), []);
+    const clearOffer = useCallback(() => {
+        offerOpen.current = false;
+        setOffered(null);
+    }, []);
     const bufferOp = useCallback((work: (b: DraftBufferStore, user: string) => Promise<void>) => {
         const b = buffer.current;
         if (!b || !userId) return;
         bufferChain.current = bufferChain.current.then(() => work(b, userId)).catch(() => undefined);
     }, [userId]);
+    /**
+     * Keep this visit's text, unless an earlier visit's draft is on offer when the queue reaches it: that draft holds the
+     * one entry until the author answers for it. Text typed before the open read answered (the editor never waits on the
+     * buffer) is still saved; it is never kept over the draft the read then offers.
+     */
     const keepLocally = useCallback(
-        (html: string, baseRevision: number) => bufferOp((b, user) => b.put({ userId: user, sceneId, html, baseRevision, savedAt: Date.now() })),
+        (html: string, baseRevision: number) =>
+            bufferOp(async (b, user) => {
+                if (!offerOpen.current) await b.put({ userId: user, sceneId, html, baseRevision, savedAt: Date.now() });
+            }),
         [bufferOp, sceneId],
     );
+    /** Delete the entry whatever it holds: the author discarded the draft on offer. */
     const forgetLocally = useCallback(() => bufferOp((b, user) => b.delete(user, sceneId)), [bufferOp, sceneId]);
+    /**
+     * As `forgetLocally`, but a draft still on offer when the queue reaches it is kept: the author has not answered for
+     * it. A confirmed save and a new base (a reload, a restored version) delete only through this.
+     */
+    const forgetUnlessOffered = useCallback(
+        () =>
+            bufferOp(async (b, user) => {
+                if (!offerOpen.current) await b.delete(user, sceneId);
+            }),
+        [bufferOp, sceneId],
+    );
 
     const textUrl = MANUSCRIPT_API.text(workspaceSlug, bookId, sceneId);
     const checkpointUrl = MANUSCRIPT_API.checkpoint(workspaceSlug, bookId, sceneId);
 
     const run = useCallback((): Promise<void> => {
         if (inFlight.current) return inFlight.current;
+        // A details save is in flight: it moves the revision, and `alongside` sends what waits once it lands.
+        if (held.current > 0) return Promise.resolve();
         const loop = async () => {
             while (pending.current !== null && !conflict.current) {
                 const html = pending.current;
@@ -195,8 +254,9 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
                     const result = await bibleFetch<SceneTextResult>(textUrl, { method: 'PUT', body: { html, baseRevision: revisionRef.current, checkpoint } });
                     revisionRef.current = result.revision;
                     savedSinceCheckpoint.current = !checkpoint;
-                    // D37: the server holds this text. Newer text waiting is kept over the new revision; none, and the buffer goes.
-                    if (pending.current === null) forgetLocally();
+                    // D37: the server holds this text. Newer text waiting is kept over the new revision; none, and the buffer goes
+                    // (an earlier visit's draft on offer stays: this save never carried it).
+                    if (pending.current === null) forgetUnlessOffered();
                     else keepLocally(pending.current, result.revision);
                     if (mounted.current) {
                         setRevision(result.revision);
@@ -228,7 +288,7 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         });
         inFlight.current = p;
         return p;
-    }, [textUrl, forgetLocally, keepLocally]);
+    }, [textUrl, forgetUnlessOffered, keepLocally]);
 
     /** The author paused, or is leaving: version what is unsaved, or (nothing unsaved) what was saved. */
     const checkpointNow = useCallback(
@@ -270,7 +330,10 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
     const flush = useCallback(async () => {
         if (debounce.current) clearTimeout(debounce.current);
         await run();
+        return pending.current === null && !conflict.current;
     }, [run]);
+
+    const currentRevision = useCallback(() => revisionRef.current, []);
 
     const keepMine = useCallback(() => {
         if (!conflict.current) return;
@@ -288,10 +351,11 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
             setRevision(next);
             setConflictRevision(null);
             setState('idle');
-            // The author took the server's text: nothing of theirs is unsaved now.
-            forgetLocally();
+            // The author took the server's text: nothing of THIS visit is unsaved now. An earlier visit's draft still on
+            // offer is not: it stays on this device until the author restores or discards it.
+            forgetUnlessOffered();
         },
-        [forgetLocally],
+        [forgetUnlessOffered],
     );
 
     const adopt = useCallback(
@@ -318,11 +382,17 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         async <T extends { revision: number }>(work: (baseRevision: number) => Promise<T>): Promise<T> => {
             if (debounce.current) clearTimeout(debounce.current);
             await run();
-            const result = await work(revisionRef.current);
-            // The details save moved the revision; text typed meanwhile is saved on top of it.
-            revisionRef.current = result.revision;
-            if (mounted.current) setRevision(result.revision);
-            return result;
+            held.current += 1;
+            try {
+                const result = await work(revisionRef.current);
+                // The details save moved the revision; text typed meanwhile is saved on top of it.
+                revisionRef.current = result.revision;
+                if (mounted.current) setRevision(result.revision);
+                return result;
+            } finally {
+                held.current -= 1;
+                if (held.current === 0 && pending.current !== null && !conflict.current) void run();
+            }
         },
         [run],
     );
@@ -357,5 +427,5 @@ export function useSceneAutosave(opts: UseSceneAutosaveOptions): SceneAutosave {
         };
     }, [checkpointNow]);
 
-    return { state, errorReason, conflictRevision, revision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally, offered, clearOffer };
+    return { state, errorReason, conflictRevision, revision, currentRevision, edit, flush, keepMine, rebase, alongside, adopt, discardBuffered: forgetLocally, offered, clearOffer };
 }

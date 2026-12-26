@@ -28,6 +28,33 @@ of its own when the tunnel has no connection; the monitor does not need to tell 
 (`docs/operations/incident-response.md`). There is **no staging** and **no backup**, so there are no staging monitors
 and no heartbeats: set up only the production pair and Sentry. A heartbeat is added when backups are switched on.
 
+**ClamAV's daily reload on the Mac Mini** is not a monitored signal: `readyz` does not ask ClamAV, and the reload is
+expected. Its signature reload is not concurrent there (owner decision 9; `docs/deployment.md`, "Memory"), so clamd
+scans nothing for about a minute each day while it loads the new signatures. An upload sent in that minute waits for
+its scan, and one whose scan gets no answer for 30 seconds is refused ("The virus scan is unavailable; try again
+shortly", a 503 `SCAN_UNAVAILABLE`, which Sentry receives as a 5xx); an export scanned in it fails `SCAN_UNAVAILABLE`.
+A few of those once a day are that minute. Many, or any outside it, mean ClamAV is down or restarting: look at
+`docker ps` (the clamav container's health) and its log.
+
+**A clamd the kernel killed is not restarted.** The image starts clamd and freshclam in the background and then waits
+on nothing (its `/init` ends in `exec tail -f /dev/null`), and nothing in the container watches either process. So when
+the kernel's out-of-memory killer takes clamd (the cap's risk on the Mac Mini: freshclam's test load beside clamd's
+engine, `docs/deployment.md`, "Memory"), the container keeps running and only turns unhealthy, and
+`restart: unless-stopped` does nothing, because the container never exits. Every upload is then refused
+`SCAN_UNAVAILABLE` until somebody runs `docker restart inkquisitor-production-clamav-1` (on the VM, the environment's
+own container), after which scanning resumes once clamd has loaded its signatures. The container's own record says
+whether this was the cause: `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.events` counts the
+processes the kernel killed in it (`oom_kill`, above 0 since the container started), and on the VM the kernel's log
+names the process in an "Out of memory: Killed process" line. A freshclam killed the same way leaves scanning on but
+stops the signature updates (its log ends); the same restart brings it back.
+
+**The worker's health check sees its short jobs only.** The worker process runs three job workers, each on a Redis
+connection of its own: the main one (every short job), the long one (reading a source, a research run, a stress test)
+and the nightly one (the continuity check and the draft reading). Only the main one refreshes the heartbeat the
+container's health check reads (`dist/worker-healthcheck.mjs`), so a healthy worker container proves the short queue
+drains and says nothing of the other two: a long or nightly queue that stops moving is seen as rows that end
+CLAIM_EXPIRED (a source, a research run, a stress test) or a night's run still queued, never as an unhealthy container.
+
 ## The uptime provider
 
 D47 names a hosted free tier: **Better Stack** (Uptime) or **UptimeRobot**. Either provides HTTP monitors, heartbeat

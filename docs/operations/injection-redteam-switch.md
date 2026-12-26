@@ -33,14 +33,15 @@ variable from inside the app, and chose who may: the **OWNERs of one named works
    R=~/inkquisitor; C=$(cat "$R/production/current-commit")
    cd "$R/production/current/deploy"
    DEPLOY_ENVIRONMENT=production INKQUISITOR_IMAGE_TAG="sha-$C" INKQUISITOR_ENV_FILE="$R/env/production.env" \
-     INKQUISITOR_TUNNEL_ENV_FILE="$R/env/cloudflared.env" \
+     INKQUISITOR_TUNNEL_ENV_FILE="$R/env/cloudflared.env" INKQUISITOR_MOUNTS_DIR="$R/production/mounts" \
      docker compose --project-name inkquisitor-production --project-directory . --env-file "$R/env/production.env" \
        --file docker-compose.prod.yml --file docker-compose.mac.yml \
        exec -T postgres psql -U postgres -d inkquisitor -tAc "SELECT id FROM \"Workspace\" WHERE slug = '<your-slug>'"
    ```
 
    On the VM the same, with `R=/opt/inkquisitor`, `--profile edge` and without the `docker-compose.mac.yml` file.
-   It prints the id alone; an empty answer means the slug is wrong.
+   It prints the id alone; an empty answer means the slug is wrong. (A workspace made before its slug was renamed to a
+   neutral `workspace-<6 hex>` answers to the new slug, the one its address shows now; the old one is only an alias.)
 3. **Set both variables** in the production env file (`deploy/env/production.env.example` lists them):
    `OPERATOR_WORKSPACE_ID=<the id>` and `GITHUB_OPERATIONS_TOKEN=<the token>`, then apply as usual
    (`docs/deployment.md`).

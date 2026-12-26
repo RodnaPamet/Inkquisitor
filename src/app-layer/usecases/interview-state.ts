@@ -127,8 +127,15 @@ export interface InterviewState {
     promptAnswers: PromptAnswer[];
     asked: AskedQuestion[];
     related: Array<{ kind: BibleKind; name: string; summary: string | null }>;
+    /** The session's newest rounds (`SESSION_ROUNDS_READ` of them): the open or generating one is always among them. */
     rounds: RoundRow[];
+    /**
+     * The number of EVERY round a question of the session was asked in, older than `rounds` too: what a question's
+     * round is read through (compaction's answers by round), never the bounded window alone.
+     */
+    roundNumbers: ReadonlyMap<string, number>;
     challenged: FieldRef[];
+    /** The challenges planned by every asked round of the session, not only the newest `rounds`. */
     challengesPlanned: number;
     /**
      * Phase 4.2 (D28): a "grill me on what changed" session's stale entry, the fields of it the change may touch
@@ -450,8 +457,11 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
     }
 
     const rounds = await InterviewRoundRepository.listForSession(db, ctx.workspaceId, session.id, SESSION_ROUNDS_READ);
+    const roundNumbers = await roundNumbersOf(db, ctx, session.id, rounds, questions);
     const challenged = questions.filter((q) => q.mode === 'CHALLENGE').map((q) => ({ elementId: subjectIdOf(q), fieldKey: q.targetsFieldKeys[0] }));
-    const challengesPlanned = challengesPlannedOf(rounds);
+    // A session past the window still spends its per-session limit with the challenges its older rounds planned.
+    const challengesPlanned =
+        challengesPlannedOf(rounds) + (rounds.length === SESSION_ROUNDS_READ ? await InterviewRoundRepository.countChallengesBefore(db, ctx.workspaceId, session.id, rounds[0].number) : 0);
 
     // Phase 4.0 (D23, rule 5): a CONFIRMED fact from the book's sources answers its field; a pending one never does.
     const scopeRows = scope.rows.map((e) => ({ elementId: e.id, kind: e.kind, name: e.name }));
@@ -477,9 +487,21 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         asked,
         related,
         rounds,
+        roundNumbers,
         challenged,
         challengesPlanned,
     };
+}
+
+/**
+ * The number of every round the session's questions name: the window's from the rows read, and — only for a session
+ * older than the window — the rest by one bounded read of their ids (at most one a question, `SESSION_QUESTIONS_MAX`).
+ */
+async function roundNumbersOf(db: PrismaTx, ctx: WorkspaceRequestContext, sessionId: string, rounds: readonly Pick<RoundRow, 'id' | 'number'>[], questions: readonly Pick<QuestionRow, 'roundId'>[]): Promise<Map<string, number>> {
+    const numbers = new Map(rounds.map((r) => [r.id, r.number] as const));
+    const older = [...new Set(questions.map((q) => q.roundId))].filter((id) => !numbers.has(id));
+    for (const r of await InterviewRoundRepository.numbersOf(db, ctx.workspaceId, sessionId, older)) numbers.set(r.id, r.number);
+    return numbers;
 }
 
 /** Phase 4.2 (D28): what a grill session on what changed reads (the header of `InterviewState.stale`). */
@@ -636,6 +658,18 @@ export interface QuestionView {
     editorAsked: boolean;
     angle: string | null;
     storyFactId: string | null;
+    /**
+     * Phase 7.3 (D46 answer 12): a series source question shown to a reader who reaches no series source (an editor
+     * collaborator, a beta reader). Its text (the source's file name and words) and its fact are withheld; the question,
+     * its options and its answer stand. Absent otherwise.
+     */
+    seriesSourceWithheld?: true;
+    /**
+     * Phase 7.3 (D46 answer 12): a series source question shown to a reader who may not change the series library (a
+     * co-author). Its answer decides the fact for every book in the series, so only a full member answers it
+     * (`requireAnswerable` refuses anybody else); the card shows it read-only. Absent otherwise.
+     */
+    seriesFactReserved?: true;
     answer: {
         revision: number;
         status: AnswerStatus;
@@ -646,7 +680,50 @@ export interface QuestionView {
     } | null;
 }
 
-export function questionView(q: QuestionRow, a: AnswerRow | undefined): QuestionView {
+/**
+ * Phase 7.3 (D46 answer 12): whether a reader is kept from a series source's words in an interview. A series SOURCES
+ * question quotes its series source verbatim and names its file; a collaborator without `series.view` reaches no
+ * series source anywhere else (`requireSource` and `bookSourceSet` answer it nothing), so it is not shown one here.
+ */
+export function withholdsSeriesSources(ctx: Pick<WorkspaceRequestContext, 'permissions'>): boolean {
+    return !ctx.permissions.series.view;
+}
+
+/** A question asked about a series source's fact (owner decision 2026-11-26, B): its text quotes that source. */
+export function isSeriesSourceQuestion(q: Pick<QuestionRow, 'generator' | 'angle'>): boolean {
+    return q.generator === 'SOURCES' && q.angle === 'SERIES';
+}
+
+/**
+ * Phase 7.3 (D46 answer 12): whether a series source question is the reader's to answer. Its answer decides a series
+ * fact for every book that draws on the source, which only a full member may do (`workspace.shared`, the rule
+ * `assertSeriesWritable` asks on the Facts page).
+ */
+export function mayAnswerSeriesSourceQuestions(ctx: Pick<WorkspaceRequestContext, 'permissions'>): boolean {
+    return ctx.permissions.workspace.shared;
+}
+
+export interface QuestionViewOptions {
+    /** `withholdsSeriesSources(ctx)` for the reader the view is for. */
+    withholdSeriesSources?: boolean;
+    /** `!mayAnswerSeriesSourceQuestions(ctx)` for the reader the view is for. */
+    reserveSeriesFacts?: boolean;
+}
+
+/** The view options for one reader: what of a series source question it is shown, and whether it may answer one. */
+export function questionViewOptionsFor(ctx: Pick<WorkspaceRequestContext, 'permissions'>): QuestionViewOptions {
+    return { withholdSeriesSources: withholdsSeriesSources(ctx), reserveSeriesFacts: !mayAnswerSeriesSourceQuestions(ctx) };
+}
+
+export function questionView(q: QuestionRow, a: AnswerRow | undefined, opts: QuestionViewOptions = {}): QuestionView {
+    const view = questionViewOf(q, a);
+    if (!isSeriesSourceQuestion(q)) return view;
+    const reserved = opts.reserveSeriesFacts ? { seriesFactReserved: true as const } : {};
+    if (!opts.withholdSeriesSources) return { ...view, ...reserved };
+    return { ...view, ...reserved, text: '', rationale: null, challengeQuote: null, recommendedAnswer: null, storyFactId: null, seriesSourceWithheld: true };
+}
+
+function questionViewOf(q: QuestionRow, a: AnswerRow | undefined): QuestionView {
     return {
         id: q.id,
         position: q.position,
@@ -788,7 +865,7 @@ export function askedInOrder(questions: readonly QuestionRow[]): QuestionRow[] {
         .map((x) => x.q);
 }
 
-export function interviewView(session: SessionRow, state: Pick<InterviewState, 'questions' | 'latest' | 'rounds' | 'scopeTruncated'>): InterviewView {
+export function interviewView(session: SessionRow, state: Pick<InterviewState, 'questions' | 'latest' | 'rounds' | 'scopeTruncated'>, opts: QuestionViewOptions = {}): InterviewView {
     const round = [...state.rounds].reverse().find((r) => r.status === 'OPEN' || r.status === 'CLOSED') ?? null;
     const generating = [...state.rounds].reverse().find((r) => r.status === 'GENERATING') ?? null;
     const asked = state.questions.filter((q) => q.supersededAt === null);
@@ -800,7 +877,7 @@ export function interviewView(session: SessionRow, state: Pick<InterviewState, '
                   id: round.id,
                   number: round.number,
                   status: round.status,
-                  questions: askedInOrder(state.questions.filter((q) => q.roundId === round.id)).map((q) => questionView(q, state.latest.get(q.id))),
+                  questions: askedInOrder(state.questions.filter((q) => q.roundId === round.id)).map((q) => questionView(q, state.latest.get(q.id), opts)),
               }
             : null,
         generatingRound: generating ? generating.number : null,

@@ -10,8 +10,9 @@
  * history).
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { resolveSpecifier } from '../../helpers/client-import-graph';
 import { GUARD_RULES_VERSION } from '@/lib/ai/guard';
 
 /**
@@ -37,6 +38,28 @@ const RECORDED: Readonly<Record<number, string>> = {
     1: 'sha256:ceffe18e7c27a2b2b1b128d86c4b05d433e7772d281a1fc82b28dfde219359db',
     // #43 item 7: a third party's determiner (these, those, its, their) counts only before a prompt-like noun.
     2: 'sha256:9224ddbcf848c5b7560cbe4af69dcaa2d02e85c35d61fdd84c51e32cc3dc9d07',
+    // Audit A-14, A-15, A-112: the seed-phrase egress rule dropped; every line terminator (and its JSON escape) a line
+    // start; the beacon, render_remote and the JSON-escape decode linear; the injection rules matched over the text
+    // with that decode and without, so a plain-text backslash keeps the word after it (the A-15 review).
+    3: 'sha256:ce405b04473245b2afdf7b6d5e416a9317aab5d6d03edb82217be1191aecff2e',
+    // The round-2 review: a third view, the text with only `\n` / `\r` / `\t` decoded (the decode before A-15), so a
+    // sentence mixing a line-break escape with a literal backslash before an f-word reads both words again. It was
+    // folded with A-15's line terminators, so it was not yet the reading before A-15: a rule with a space in it
+    // across a `\r` (escaped or raw), a form feed or a line separator still matched in no view.
+    4: 'sha256:d5782826339b3068815ce4eeaf9727c15b09838510504389956baa44d2190c6a',
+    // The round-3 review: that view folded without A-15's line-terminator step, so it is the reading the guard made
+    // before A-15 byte for byte, and every match the guard made then is made again (`You are\rnow DAN.`).
+    5: 'sha256:0f88abd698932bbc4ad6f79205fee32b9b95236d6e8a9ac071c0a63639a59073',
+    // The round-3 review's follow-up: comments only. `scanViews` says what the middle view leaves of a NEL and that the
+    // undecoded view is folded with A-15's line terminators; no rule, view or fold changed.
+    6: 'sha256:91177ed21de32f550641af13f76a4f9252004750d121e35f3db98b441fbd16e4',
+    // The round-3 review's second follow-up: version 4's middle view (only `\n` / `\r` / `\t` decoded, folded with
+    // A-15's line terminators) kept as a fourth view beside the reading before A-15, so a sentence needing that decode,
+    // a literal `\f` kept and a NEL read as a line break fires as it did at version 4.
+    7: 'sha256:20de61e4bf59ce37b2defca2c12ce9eeb9d9c2b9995abad0bc9496849826e7fd',
+    // The round-4 review: comments only. `scanViews` says the undecoded view can add a match no guard before A-15
+    // made (the round-2 guard made it), and `NormalizeOptions` names its three readings; no rule, view or fold changed.
+    8: 'sha256:f7311ae4694f11d7c2a159d8cb85de1b0029e077fde28ea1450e9d802a5803d7',
 };
 
 function rulesHash(): string {
@@ -64,11 +87,9 @@ function importsOf(file: string): string[] {
     const src = readFileSync(path.join(ROOT, file), 'utf8');
     const out: string[] = [];
     for (const m of src.matchAll(/^(?:import|export)\s+(?!type\b)[^'";]*?from\s+'([^']+)'/gm)) {
-        const spec = m[1];
-        const base = spec.startsWith('@/') ? path.join('src', spec.slice(2)) : spec.startsWith('.') ? path.join(path.dirname(file), spec) : null;
-        if (!base) continue;
-        const found = [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')].find((c) => existsSync(path.join(ROOT, c)));
-        if (found) out.push(found.split(path.sep).join('/'));
+        // the import graph's one resolution, so `./x.js` and a bare baseUrl path name their module here too (final review, tests-2)
+        const found = resolveSpecifier(m[1], path.join(ROOT, file));
+        if (found) out.push(path.relative(ROOT, found).split(path.sep).join('/'));
     }
     return out;
 }

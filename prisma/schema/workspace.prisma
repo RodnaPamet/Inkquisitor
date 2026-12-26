@@ -76,11 +76,29 @@ model Workspace {
   /// Issue #110: in-app notifications and each person's choices about them.
   notifications     Notification[]
   notificationPreferences NotificationPreference[]
+  /// collab-1 (A-118): the name-derived slug this workspace had before migration 20261226050000 gave it a neutral one.
+  slugAlias         WorkspaceSlugAlias?
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])
   @@index([deletedById])
   @@index([purgeAccountOfId])
+}
+
+/// collab-1 (audit A-118): the slug a workspace was provisioned with before A-118, when a slug was built from the
+/// person's name (`ada-quill-s-workspace`). Migration 20261226050000 gave every such workspace a neutral slug
+/// (`workspace-<6 hex>`) and kept the old one here, so an old link, bookmark or Stripe return address still reaches
+/// it: the gate admits the session's claim of it (`MembershipClaim.previousSlug`), `findForGate` resolves it, and the
+/// workspace layout moves the browser to the new address. At most one a workspace; never neutral-shaped (CHECK
+/// `WorkspaceSlugAlias_not_neutral`), and every slug is (trigger `workspace_slug_neutral`), so an alias never names
+/// another workspace. Written only by that migration's `workspace_slug_neutralise`, as the owning role; app_user
+/// may only read its own workspace's. It goes with its workspace (cascade).
+model WorkspaceSlugAlias {
+  slug        String   @id
+  workspaceId String   @unique
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// A person's role in a workspace. One per (workspace, user).

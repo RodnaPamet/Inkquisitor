@@ -193,7 +193,7 @@ describe('the stub’s book-level answers (Phase 4.3), each kept whole by the pr
             40_000,
         );
         const out = stubStressTestAnswer(body('OPEN', Object.fromEntries(input.blocks.map((b) => [b.label, b.text]))));
-        const v = validateWeakPoints(out, { shown: input.shown, text: shownText(input) });
+        const v = validateWeakPoints(out, { shown: input.shown, text: shownText(input), seriesRefs: input.seriesRefs });
         expect(v.refusals).toEqual({});
         expect(v.weakPoints.map((w) => w.citations.map((c) => c.id))).toEqual([['e-1'], ['e-2']]);
         expect(stubStressTestAnswer(body('OPEN', { 'targets.1': '{}' }))).toBeNull();
@@ -258,7 +258,7 @@ describe('the stub\'s latency (Phase 7.H-b: the load test holds streams as long 
     });
 
     it('the env module leaves the value\'s form to the one parser (no second rule that could disagree)', () => {
-        const envSource = fs.readFileSync(path.join(__dirname, '../../../src/env.ts'), 'utf8');
+        const envSource = fs.readFileSync(path.join(__dirname, '../../../src/env-schema.ts'), 'utf8');
         expect(envSource).toMatch(/^\s*AI_MODEL_STUB_LATENCY_MS: z\.string\(\)\.optional\(\),$/m);
         expect(parseStubLatencyMs(undefined)).toBeUndefined();
         expect(parseStubLatencyMs('')).toBeUndefined();

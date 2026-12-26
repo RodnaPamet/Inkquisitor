@@ -35,7 +35,14 @@
  *
  * A COLLABORATOR'S EMAILS (Phase 7.3, D46 answer 10) are scoped to the books granted to them: the reminder's topic and
  * element name come only from those books, and the weekly note counts only their rows there. A full member's are
- * unchanged. The idle clock is the member's own saves wherever they are (dates only, nothing named).
+ * unchanged. The idle clock is the member's own saves wherever they are (dates only, nothing named), read in the job's
+ * own scope by the dispatcher and the send alike, so the two date an idle stretch the same way. A collaborator whose
+ * workspace's plan no longer includes collaborators is refused everything, reads included (D46): the dispatcher claims
+ * nothing for them, and the send asks again (`memberMayStillAct`) for a row claimed before the downgrade.
+ *
+ * THE AUDIT TRAIL says what happened, never more: LIFECYCLE_EMAIL_SEND_STARTED when the row is settled SENT (before the
+ * send, so a crash after it is still on the trail), then LIFECYCLE_EMAIL_SENT once the provider took it, or
+ * LIFECYCLE_EMAIL_NOT_DELIVERED (its reason, as the ledger records it) in the same transaction as the ledger's correction.
  *
  * `EMAILS=off` dispatches and sends nothing.
  */
@@ -68,6 +75,7 @@ import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { nextTopic } from '@/lib/onboarding/next-topic';
 import { emailsOn } from './account-email';
+import { memberMayStillAct } from './entitlements';
 
 /** Workspaces visited at most a tick. */
 export const LIFECYCLE_WORKSPACES_PER_TICK = 200;
@@ -184,9 +192,20 @@ export async function dispatchWorkspace(workspaceId: string, now: Date): Promise
     const weekSettled = now.getTime() >= week.to.getTime() + LIFECYCLE_WEEK_SETTLE_MS;
     const result = await runInWorkspaceContext(scope, async (db) => {
         const claimed: string[] = [];
-        // The ledger first: a week already holding a row for a member (an email, or nothing to report) is not counted again.
-        const weekClaimed = await LifecycleEmailRepository.claimedFor(db, workspaceId, members.filter((m) => receives(recipients.get(m.userId))).map((m) => m.userId), week.periodKey);
+        // A collaborator whose workspace's plan no longer includes collaborators is refused everything, reads included
+        // (D46): nothing is claimed for them. `memberMayStillAct` is asked once a kind a page (a full member costs no
+        // query); the send asks it again for a row claimed before a downgrade.
+        const mayActByKind = new Map<string | null, boolean>();
+        const served: typeof members = [];
         for (const member of members) {
+            if (!receives(recipients.get(member.userId))) continue;
+            const kind = member.collaboratorKind;
+            if (!mayActByKind.has(kind)) mayActByKind.set(kind, await memberMayStillAct(db, { workspaceId, collaboratorKind: kind }));
+            if (mayActByKind.get(kind)) served.push(member);
+        }
+        // The ledger first: a week already holding a row for a member (an email, or nothing to report) is not counted again.
+        const weekClaimed = await LifecycleEmailRepository.claimedFor(db, workspaceId, served.map((m) => m.userId), week.periodKey);
+        for (const member of served) {
             const r = recipients.get(member.userId);
             if (!receives(r)) continue;
             if (r.categories.has('WEEKLY_PROGRESS') && !weekClaimed.has(`${member.userId}\u0000WEEKLY_PROGRESS`)) {
@@ -325,8 +344,18 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
     if (!contact.subscribed) return skip('UNSUBSCRIBED');
 
     const links = unsubscribeLinks(row.userId, category);
-    const member = await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.membership(db, workspaceId, row.userId));
-    if (!member) return skip('NOT_A_MEMBER');
+    // The membership as it stands, read in the job's own scope with the idle clock (dates only): the dispatcher read the
+    // clock in this scope when it claimed the row, so the send dates the stretch as the claim did — never narrowed to a
+    // collaborator's current grants, which would date it by an older save and skip a reminder that is due.
+    const standing = await runInWorkspaceContext(scope, async (db) => {
+        const member = await LifecycleEmailRepository.membership(db, workspaceId, row.userId);
+        // A collaborator whose workspace's plan dropped collaborators since the claim is refused everything, reads
+        // included (D46): treated as gone, as every job that acts for a member treats it.
+        if (!member || !(await memberMayStillAct(db, { workspaceId, collaboratorKind: member.collaboratorKind }))) return null;
+        return { member, clock: category === 'SESSION_REMINDER' ? await lastActivity(db, workspaceId, member) : null };
+    });
+    if (!standing) return skip('NOT_A_MEMBER');
+    const { member, clock } = standing;
     // What the email reads (a topic's element name, the week's counts) is read AS THE MEMBER, in their own book scope
     // (issue #111): a collaborator's reminder can only name an element of a book it was granted, whatever the query.
     const asMember = memberScope({ requestId: scope.requestId, userId: row.userId, workspaceId }, member);
@@ -337,32 +366,42 @@ export async function runLifecycleEmail(payload: { workspaceId: string; emailId:
             const progress = await LifecycleEmailRepository.progress(db, workspaceId, row.userId, range.from, range.to, lifecycleBookScope(member));
             return hasProgress(progress) ? weeklyProgressEmail(contact.email, { progress, links }) : 'NO_ACTIVITY';
         }
-        const { last, saved } = await lastActivity(db, workspaceId, member);
         // They saved something since this was queued (or the stretch is another one): no reminder for a stretch that ended.
-        if (idlePeriodKey(last) !== row.periodKey || !reminderDue(last, now)) return 'ACTIVE_AGAIN';
-        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(last, now), since: saved ? 'SAVED' : 'JOINED', topic: await topicOf(db, workspaceId, lifecycleBookScope(member)), links });
+        if (!clock || idlePeriodKey(clock.last) !== row.periodKey || !reminderDue(clock.last, now)) return 'ACTIVE_AGAIN';
+        return sessionReminderEmail(contact.email, { idleDays: wholeDaysBetween(clock.last, now), since: clock.saved ? 'SAVED' : 'JOINED', topic: await topicOf(db, workspaceId, lifecycleBookScope(member)), links });
     });
     if (typeof built === 'string') return skip(built);
 
-    // The claim: SENT before the send, so nothing is ever sent twice.
+    const audited = { category, periodKey: row.periodKey, userId: row.userId };
+    // The claim: SENT before the send, so nothing is ever sent twice. The trail records that the send STARTED, not that
+    // it was sent: what the provider then did is recorded below.
     const mine = await runInWorkspaceContext(scope, async (db) => {
         if (!(await LifecycleEmailRepository.settle(db, workspaceId, row.id, { status: 'SENT' }, now))) return false;
-        await logEvent(scope, { action: 'LIFECYCLE_EMAIL_SENT', entityType: 'LifecycleEmail', entityId: row.id, details: { category, periodKey: row.periodKey, userId: row.userId } }, { db, actorType: 'SYSTEM' });
+        await logEvent(scope, { action: 'LIFECYCLE_EMAIL_SEND_STARTED', entityType: 'LifecycleEmail', entityId: row.id, details: audited }, { db, actorType: 'SYSTEM' });
         return true;
     });
     if (!mine) return 'ALREADY_SETTLED';
+    // A send that reached nobody after all: the ledger is corrected and the trail says so, in one transaction, so neither
+    // ever says SENT for a dropped email.
+    const notDelivered = (outcome: { status: 'FAILED'; reason: 'SEND_FAILED' } | { status: 'SKIPPED'; reason: 'NOT_DELIVERED' }) =>
+        runInWorkspaceContext(scope, async (db) => {
+            await LifecycleEmailRepository.unsend(db, workspaceId, row.id, outcome, now);
+            await logEvent(scope, { action: 'LIFECYCLE_EMAIL_NOT_DELIVERED', entityType: 'LifecycleEmail', entityId: row.id, details: { ...audited, reason: outcome.reason } }, { db, actorType: 'SYSTEM' });
+        });
+    let delivery: EmailDelivery;
     try {
-        const { delivered } = await (deps.send ?? sendEmail)(built);
-        if (!delivered) {
-            // The console sink: nobody received it. Recorded, so the ledger never says SENT for a dropped email.
-            await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.unsend(db, workspaceId, row.id, { status: 'SKIPPED', reason: 'NOT_DELIVERED' }, now));
-            return 'NOT_DELIVERED';
-        }
+        delivery = await (deps.send ?? sendEmail)(built);
     } catch (err) {
-        await runInWorkspaceContext(scope, (db) => LifecycleEmailRepository.unsend(db, workspaceId, row.id, { status: 'FAILED', reason: 'SEND_FAILED' }, now));
         logger.warn('lifecycle-email.send_failed', { component: 'lifecycle-email', workspaceId, emailId: row.id, category, ...safeErrorMeta(err) });
+        await notDelivered({ status: 'FAILED', reason: 'SEND_FAILED' });
         return 'SEND_FAILED';
     }
+    if (!delivery.delivered) {
+        // The console sink: nobody received it.
+        await notDelivered({ status: 'SKIPPED', reason: 'NOT_DELIVERED' });
+        return 'NOT_DELIVERED';
+    }
+    await logEvent(scope, { action: 'LIFECYCLE_EMAIL_SENT', entityType: 'LifecycleEmail', entityId: row.id, details: audited }, { actorType: 'SYSTEM' });
     logger.info('lifecycle-email.sent', { component: 'lifecycle-email', workspaceId, emailId: row.id, category });
     return 'SENT';
 }

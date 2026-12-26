@@ -125,6 +125,15 @@ model SourceChunk {
   endOffset     Int
   /// Its length in tokens, estimated from its characters (the cost estimate's input).
   tokenEstimate Int
+  /// A-43: its own share of its extraction request, priced once at upload (`chunkShareMeter`): the bytes its passage and
+  /// headings take in the request's body (neutralised, JSON-escaped, the heading block's markup counted in) and the
+  /// characters the expected figure counts. A dispatch prices the source from these, never by decrypting and
+  /// re-neutralising every passage. All three or none (CHECK); NULL for a chunk stored before A-43 (priced from its text).
+  requestBytes  Int?
+  requestChars  Int?
+  /// The pricing that computed the share (`CHUNK_SHARE_VERSION`, the A-43 review): a share under another version is no
+  /// measure under this code, and the dispatch prices that chunk from its text.
+  requestShareVersion Int?
   /// When its facts were extracted (the job's cursor); NULL until then.
   extractedAt   DateTime?
   /// Phase 4.1 (#57 item 2): why the chunk can never be read (it is marked read so the rest completes): REPEATS_PROMPT,

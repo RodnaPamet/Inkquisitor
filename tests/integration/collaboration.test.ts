@@ -13,6 +13,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { memberContext } from '@/app-layer/member-context';
 import { createBook, deleteBook, getBook, listBooks } from '@/app-layer/usecases/books';
@@ -32,17 +33,24 @@ import { seedMaterials } from '../helpers/materials';
 import { createShareLink, listShareLinks, openShareLink, revokeShareLink, shareTokenHash } from '@/app-layer/usecases/share-links';
 import { recordPresence } from '@/app-layer/usecases/presence';
 import { listMembers } from '@/app-layer/usecases/members';
-import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, uploadSource } from '@/app-layer/usecases/source-library';
-import { decideFact, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { dispatchIngestion, listBookSources, listSeriesSources, removeSource, setSeriesOptIn, uploadSource } from '@/app-layer/usecases/source-library';
+import { bulkConfirmFacts, decideFact, listBookFacts, listSeriesFacts } from '@/app-layer/usecases/source-facts';
+import { signViewToken } from '@/lib/sources/view-token';
+import { answerQuestion, decideLater, recordAnswer, skipQuestion } from '@/app-layer/usecases/interview-answers';
+import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { getSource } from '@/app-layer/usecases/source-library';
 import { CLEAN_SCAN, ingestText } from '../helpers/sources';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
-import { getAuthorBio } from '@/app-layer/usecases/materials';
-import { closeRound, getInterview, nextRound, startInterview } from '@/app-layer/usecases/interviews';
+import { getAuthorBio, getMaterialsPage } from '@/app-layer/usecases/materials';
+import { closeRound, getInterview, nextRound, startInterview, stopInterview } from '@/app-layer/usecases/interviews';
+import { getContinuityPage } from '@/app-layer/usecases/continuity';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
 import { saveStoryMap } from '@/app-layer/usecases/story-maps';
 import { COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { closePresenceStore } from '@/lib/collaboration/presence-store';
+import { getStressTest, getStressTestPage } from '@/app-layer/usecases/stress-tests';
+import { CITES_PER_WEAK_POINT_MAX } from '@/lib/stress-test/vocabulary';
+import { runStressTest, scriptedTester } from '../helpers/interrogation';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
@@ -214,6 +222,10 @@ describe('a collaborator reaches its books and nothing else', () => {
         for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) reach.set(kind, await inviteAndAccept(owner, kind, [bookA]));
     });
 
+    it('a member sees the workspace bio on the Materials page (A-76)', async () => {
+        expect((await getMaterialsPage(owner, bookA)).bio).toMatchObject({ shared: true });
+    });
+
     it.each(['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const)('%s: lists, reads and searches book A only', async (kind) => {
         const ctx = reach.get(kind)!;
         expect((await listBooks(ctx)).books.map((b) => b.id)).toEqual([bookA]);
@@ -230,6 +242,8 @@ describe('a collaborator reaches its books and nothing else', () => {
         expect(await statusOf(listMembers(ctx))).toBe(403);
         expect(await statusOf(listSeriesSources(ctx))).toBe(kind === 'CO_AUTHOR' ? 200 : 403);
         expect(await statusOf(getAuthorBio(ctx))).toBe(403);
+        // A-76: the book's Materials page shows no bio, and says it is not theirs, not that there is none.
+        expect((await getMaterialsPage(ctx, bookA)).bio).toMatchObject({ latest: null, shared: false });
         expect(await statusOf(startWorkspaceExport(ctx, { passphrase: 'a long enough passphrase' }))).toBe(403);
         expect(await statusOf(createBook(ctx, { title: 'Mine' }))).toBe(403);
         // The workspace's usage, plan and interview defaults are its members' (the 7.3 review).
@@ -310,6 +324,471 @@ describe('the series library (D46 answer 12)', () => {
             expect((await listBookSources(ctx, bookId)).series).toEqual([]);
         }
     });
+
+    it('a co-author never decides a series fact its book draws on: not in bulk, not from an interview it starts, answers or closes', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series decisions' })).id;
+        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara' })).id;
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'book-one.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        const statusOfFact = (id: string) => prisma.storyFact.findUniqueOrThrow({ where: { id }, select: { status: true, decidedById: true, decidedByAnswerId: true } });
+
+        // The co-author's view of the book reads the series fact, and neither offers it nor gives it the decision.
+        const page = await listBookFacts(co, bookId);
+        const fact = page.facts.find((f) => f.provenance.scope === 'SERIES' && f.predicate === 'WANT')!;
+        expect(fact).toMatchObject({ status: 'PENDING', decidable: false });
+        expect(page.offered.ids).not.toContain(fact.id);
+        expect((await listBookFacts(owner, bookId)).facts.find((f) => f.id === fact.id)).toMatchObject({ decidable: true });
+        // A bulk confirm naming it under a token that did offer it (issued before the view stopped offering it) confirms nothing.
+        const view = { kind: 'book' as const, bookId };
+        const issuedAt = Date.now();
+        const token = signViewToken({ workspaceId: co.workspaceId, userId: co.userId, view, offeredIds: [fact.id], issuedAt });
+        expect(await bulkConfirmFacts(co, { view, offeredIds: [fact.id], issuedAt, token, factIds: [fact.id] })).toEqual({ confirmed: 0, skipped: 1 });
+        expect(await statusOfFact(fact.id)).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        // An interview the co-author starts asks it nothing about the series fact: its answer could decide nothing.
+        const coView = await startInterview(co, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, deps);
+        expect(coView.round!.questions.filter((q) => q.storyFactId === fact.id)).toEqual([]);
+        await stopInterview(co, bookId, coView.session.id);
+
+        // The owner's interview asks it. The co-author reads it, read-only, and may not answer, skip or set it aside:
+        // each is the audited 403 the Facts page gives, and writes no answer.
+        const ownerView = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, deps);
+        const sessionId = ownerView.session.id;
+        const q = ownerView.round!.questions.find((x) => x.storyFactId === fact.id)!;
+        expect(q).toMatchObject({ generator: 'SOURCES', angle: 'SERIES' });
+        expect(q.seriesFactReserved).toBeUndefined();
+        expect((await getInterview(co, bookId, sessionId)).round!.questions.find((x) => x.id === q.id)).toMatchObject({ text: q.text, seriesFactReserved: true });
+        await answerQuestion(owner, bookId, sessionId, q.id, { choice: SOURCE_NO });
+        const denials = () => prisma.auditLog.count({ where: { workspaceId: owner.workspaceId, actorUserId: co.userId, action: 'AUTHZ_DENIED' } });
+        const deniedBefore = await denials();
+        expect(await statusOf(answerQuestion(co, bookId, sessionId, q.id, { choice: SOURCE_YES }))).toBe(403);
+        expect(await statusOf(skipQuestion(co, bookId, sessionId, q.id))).toBe(403);
+        expect(await statusOf(decideLater(co, bookId, sessionId, q.id))).toBe(403);
+        expect(await denials()).toBe(deniedBefore + 3);
+        const answers = await prisma.answer.findMany({ where: { questionId: q.id }, select: { id: true, answeredById: true, revision: true }, take: 5 });
+        expect(answers).toEqual([{ id: expect.any(String), answeredById: owner.userId, revision: 1 }]);
+
+        // The co-author closes the round: the owner's answer decides the fact, recorded as the owner's decision. A
+        // full member's answer is not lost because a co-author closed the round.
+        await closeRound(co, bookId, sessionId, String(ownerView.round!.number), { skipUnanswered: true });
+        expect(await statusOfFact(fact.id)).toEqual({ status: 'REJECTED', decidedById: owner.userId, decidedByAnswerId: answers[0].id });
+        const decided = await prisma.auditLog.findFirstOrThrow({ where: { action: 'STORY_FACT_DECIDED', entityId: fact.id }, select: { actorUserId: true, detailsJson: true } });
+        expect(decided).toMatchObject({ actorUserId: co.userId, detailsJson: { status: 'REJECTED', fromAnswerId: answers[0].id, decidedById: owner.userId } });
+    }, 60_000);
+
+    describe('a series fact is decided only from a full member\'s answer, read as their membership stands at the close', () => {
+        async function seriesInterview(title: string) {
+            const owner = workspaceCtx(await createAccount());
+            const bookId = (await createBook(owner, { title })).id;
+            const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara' })).id;
+            const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'book-one.txt');
+            await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+            const view = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+            const q = view.round!.questions.find((x) => x.generator === 'SOURCES' && x.angle === 'SERIES')!;
+            const fact = () => prisma.storyFact.findUniqueOrThrow({ where: { id: q.storyFactId! }, select: { status: true, decidedById: true, decidedByAnswerId: true } });
+            return { owner, bookId, sessionId: view.session.id, roundNumber: String(view.round!.number), q, fact };
+        }
+
+        it('a co-author\'s answer over the owner\'s (recorded before the answer-time refusal) decides nothing when the owner stops', async () => {
+            const { owner, bookId, sessionId, q, fact } = await seriesInterview('Series answers');
+            const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+            await answerQuestion(owner, bookId, sessionId, q.id, { choice: SOURCE_NO });
+            await runInWorkspaceContext(co, (db) => recordAnswer(db, co, sessionId, q.id, { status: 'ANSWERED', text: null, choice: SOURCE_YES, scale: null, acceptedRecommendation: false }));
+            await stopInterview(owner, bookId, sessionId);
+            expect(await fact()).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+            expect(await prisma.auditLog.count({ where: { action: 'STORY_FACT_DECIDED', entityId: q.storyFactId! } })).toBe(0);
+        }, 60_000);
+
+        it('a co-author who finishes the round leaves it unanswered, never skipped in their name, for a full member to decide', async () => {
+            const { owner, bookId, sessionId, roundNumber, q, fact } = await seriesInterview('Series close');
+            const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+            const questions = await prisma.question.findMany({ where: { sessionId, supersededAt: null }, select: { id: true }, take: 50 });
+            expect(questions.length).toBeGreaterThan(1);
+            // The co-author's Finish round sends "skip the rest" (the reserved card reads open on their screen).
+            await closeRound(co, bookId, sessionId, roundNumber, { skipUnanswered: true });
+            expect(await prisma.answer.count({ where: { questionId: q.id } })).toBe(0);
+            // Every other unanswered question is skipped, as ever, in the co-author's name.
+            const others = questions.filter((x) => x.id !== q.id).map((x) => x.id);
+            const skipped = await prisma.answer.findMany({ where: { questionId: { in: others } }, select: { status: true, answeredById: true }, take: 50 });
+            expect(skipped).toHaveLength(others.length);
+            expect(skipped.every((a) => a.status === 'SKIPPED' && a.answeredById === co.userId)).toBe(true);
+            expect(await fact()).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+            const closed = await prisma.auditLog.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, action: 'INTERVIEW_ROUND_CLOSED' }, select: { detailsJson: true } });
+            expect(closed.detailsJson).toMatchObject({ skippedAtClose: others.length, seriesLeftUnanswered: 1 });
+            // The fact waits for a full member, who decides it on the Facts page.
+            await decideFact(owner, q.storyFactId!, 'CONFIRM');
+            expect(await fact()).toMatchObject({ status: 'CONFIRMED', decidedById: owner.userId });
+        }, 60_000);
+
+        it('an editor\'s answer decides it while they are a full member, and nothing once they have become a collaborator', async () => {
+            const { owner, bookId, sessionId, roundNumber, q, fact } = await seriesInterview('Series editor');
+            const editor = await createBareUser();
+            await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: editor.id, role: 'EDITOR' } });
+            await answerQuestion(await contextOf(owner, editor.id), bookId, sessionId, q.id, { choice: SOURCE_YES });
+            await prisma.workspaceMembership.update({ where: { workspaceId_userId: { workspaceId: owner.workspaceId, userId: editor.id } }, data: { collaboratorKind: 'CO_AUTHOR' } });
+            await closeRound(owner, bookId, sessionId, roundNumber, { skipUnanswered: true });
+            expect(await fact()).toEqual({ status: 'PENDING', decidedById: null, decidedByAnswerId: null });
+        }, 60_000);
+
+        it('an editor who is still a full member decides it, recorded as theirs, whoever closes', async () => {
+            const { owner, bookId, sessionId, roundNumber, q, fact } = await seriesInterview('Series editor stays');
+            const editor = await createBareUser();
+            await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: editor.id, role: 'EDITOR' } });
+            const answered = await answerQuestion(await contextOf(owner, editor.id), bookId, sessionId, q.id, { choice: SOURCE_YES });
+            expect(answered.answer).toMatchObject({ status: 'ANSWERED', choice: SOURCE_YES });
+            await closeRound(owner, bookId, sessionId, roundNumber, { skipUnanswered: true });
+            const answer = await prisma.answer.findFirstOrThrow({ where: { questionId: q.id }, select: { id: true } });
+            expect(await fact()).toEqual({ status: 'CONFIRMED', decidedById: editor.id, decidedByAnswerId: answer.id });
+        }, 60_000);
+    });
+
+    it('an interview\'s series source question keeps the source\'s words from an editor collaborator and a beta reader', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series transcript' })).id;
+        const mara = (await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara' })).id;
+        await ingestText(owner, { kind: 'book', bookId }, 'Mara never learned to swim in the bay.', 'draft-wqxz.txt');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'series-qvzk.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const started = await startInterview(owner, bookId, { scope: 'ELEMENT', elementId: mara, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
+        const series = started.round!.questions.find((q) => q.generator === 'SOURCES' && q.angle === 'SERIES')!;
+        const own = started.round!.questions.find((q) => q.generator === 'SOURCES' && q.angle !== 'SERIES')!;
+        expect(series.text).toContain('series-qvzk.txt');
+        expect(own.text).toContain('draft-wqxz.txt');
+        await answerQuestion(owner, bookId, started.session.id, series.id, { choice: SOURCE_YES });
+
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            readers.set(kind, ctx);
+            const view = await getInterview(ctx, bookId, started.session.id);
+            const shown = view.round!.questions.find((q) => q.id === series.id)!;
+            expect(shown).toMatchObject({ text: '', storyFactId: null, seriesSourceWithheld: true, generator: 'SOURCES', angle: 'SERIES', options: series.options });
+            expect(shown.answer).toMatchObject({ status: 'ANSWERED', choice: SOURCE_YES });
+            // The book's own source is the book's, and reads as it is.
+            expect(view.round!.questions.find((q) => q.id === own.id)).toMatchObject({ text: own.text });
+            const wire = JSON.stringify(view);
+            expect(wire).not.toContain('series-qvzk');
+            expect(wire).not.toContain('leave the guild');
+        }
+        // A co-author reads the series library, and the question as asked.
+        const co = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        expect((await getInterview(co, bookId, started.session.id)).round!.questions.find((q) => q.id === series.id)).toMatchObject({ text: series.text, storyFactId: series.storyFactId });
+        expect((await getInterview(owner, bookId, started.session.id)).round!.questions.find((q) => q.id === series.id)!.seriesSourceWithheld).toBeUndefined();
+
+        // Set aside to decide later, it is an open question on the Continuity page: worded for a reader who reaches the
+        // series library, withheld from one who does not.
+        await decideLater(owner, bookId, started.session.id, series.id);
+        const laterOf = async (ctx: WorkspaceRequestContext) => (await getContinuityPage(ctx, bookId)).decideLater.items.find((d) => d.sessionId === started.session.id && d.fieldKeys.length > 0 && (d.question === series.text || d.seriesSourceWithheld));
+        for (const ctx of [owner, co]) expect(await laterOf(ctx)).toMatchObject({ question: series.text });
+        expect((await laterOf(owner))!.seriesSourceWithheld).toBeUndefined();
+        for (const [kind, ctx] of readers) {
+            const page = await getContinuityPage(ctx, bookId);
+            expect({ kind, later: await laterOf(ctx) }).toMatchObject({ kind, later: { question: '', seriesSourceWithheld: true } });
+            const wire = JSON.stringify(page);
+            expect(wire).not.toContain('series-qvzk');
+            expect(wire).not.toContain('leave the guild');
+        }
+    }, 60_000);
+
+    /**
+     * A book drawing on its own source and a series source, both facts confirmed, and one stress test the OWNER ran: a
+     * weak point whose label and question restate the series fact and cite it and the series passage, and one citing
+     * the book's own fact and passage.
+     */
+    async function seriesStressTest(title: string) {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        const ownSourceId = await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, '# Chapter Zqxv\n\nMara wants to leave the guild for good.', 'series-qvzk.md');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        // The retriever shows the canon's CONFIRMED facts: the owner confirms both, the series one too (a member may).
+        for (const f of (await listBookFacts(owner, bookId)).facts) await decideFact(owner, f.id, 'CONFIRM');
+
+        const tags: Record<string, string | undefined> = {};
+        const tester = scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
+            const factTag = (marker: string) => /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes(marker)) ?? '')?.[1];
+            const passageTag = (marker: string) => /^(P\d+)\./.exec(blocks.find((b) => b.label.startsWith('passages.') && b.text.includes(marker))?.text ?? '')?.[1];
+            tags.seriesFact = factTag('leave the guild');
+            tags.ownFact = factTag('salt road');
+            tags.seriesPassage = passageTag('Zqxv');
+            tags.ownPassage = passageTag('Ownedq');
+            const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
+            return {
+                weakPoints: [
+                    // The model's label and question restate the series fact: the validator holds them to the canon, which holds it.
+                    { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [tags.seriesFact, tags.seriesPassage, maraTag].filter(Boolean) },
+                    { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], cites: [tags.ownFact, tags.ownPassage].filter(Boolean) },
+                ],
+            };
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(tags).toEqual({ seriesFact: expect.stringMatching(/^F\d+$/), ownFact: expect.stringMatching(/^F\d+$/), seriesPassage: expect.stringMatching(/^P\d+$/), ownPassage: expect.stringMatching(/^P\d+$/) });
+
+        const citationsOf = async (ctx: WorkspaceRequestContext) => {
+            const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            const test = page.tests[0];
+            expect(await getStressTest(ctx, bookId, test.id)).toEqual(test);
+            return {
+                testId: test.id,
+                wire: JSON.stringify(page),
+                cites: test.weakPoints.map((w) => w.citations.map((c) => [c.type, c.label, c.seriesSourceWithheld])),
+                points: test.weakPoints.map((w) => ({ kind: w.kind, title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld, seriesSourceUnrecorded: w.seriesSourceUnrecorded })),
+            };
+        };
+        return { owner, bookId, ownSourceId, seriesSourceId, citationsOf };
+    }
+
+    const SERIES_POINT = { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined, seriesSourceUnrecorded: undefined };
+    const ROAD_POINT = { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined, seriesSourceUnrecorded: undefined };
+    const WITHHELD_POINT = { kind: 'OTHER', title: '', questions: [], seriesSourceWithheld: true, seriesSourceUnrecorded: undefined };
+    const expectNoSeriesWords = (wire: string) => {
+        expect(wire).not.toContain('leave the guild');
+        expect(wire).not.toContain('for good');
+        expect(wire).not.toContain('Zqxv');
+    };
+
+    it('a stress test\'s weak point resting on a series fact or passage keeps its words, and theirs, from an editor collaborator and a beta reader, also once the series source is removed', async () => {
+        const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress');
+        // A member, and a co-author (who reads the series library), read every citation as it is.
+        const coAuthor = await inviteAndAccept(owner, 'CO_AUTHOR', [bookId]);
+        for (const ctx of [owner, coAuthor]) {
+            const { cites, points } = await citationsOf(ctx);
+            expect(points).toEqual([SERIES_POINT, ROAD_POINT]);
+            expect(cites).toEqual([
+                [['FACT', 'Mara: Mara wants to leave the guild for good.', undefined], ['PASSAGE', 'Chapter Zqxv', undefined], ['ELEMENT', 'Mara', undefined]],
+                [['FACT', expect.stringContaining('salt road'), undefined], ['PASSAGE', 'Chapter Ownedq', undefined]],
+            ]);
+        }
+        // An editor collaborator and a beta reader see that a series fact and passage are cited, never their words, nor
+        // the label and questions of the weak point resting on them; the book's own source reads as it is.
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites }).toEqual({
+                kind,
+                cites: [
+                    [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]],
+                    [['FACT', expect.stringContaining('salt road'), undefined], ['PASSAGE', 'Chapter Ownedq', undefined]],
+                ],
+            });
+            expectNoSeriesWords(wire);
+        }
+
+        // The series source is removed: its fact and chunk go with it. The weak point recorded where its citations came
+        // from, so it stays withheld from both, as resting on the series library; a member reads the citations as gone.
+        await removeSource(owner, seriesSourceId);
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        for (const ctx of [owner, coAuthor]) {
+            const { cites, points } = await citationsOf(ctx);
+            expect(points).toEqual([SERIES_POINT, ROAD_POINT]);
+            expect(cites[0]).toEqual([['FACT', null, undefined], ['PASSAGE', null, undefined], ['ELEMENT', 'Mara', undefined]]);
+        }
+
+        // The book's own source is removed too: its weak point recorded that it rested on the book's own library, so
+        // it still reads in full to both, its citations as gone.
+        await removeSource(owner, ownSourceId);
+        for (const [kind, ctx] of readers) {
+            const { cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[1] }).toEqual({ kind, cites: [['FACT', null, undefined], ['PASSAGE', null, undefined]] });
+        }
+    }, 90_000);
+
+    it('a weak point written before its citations recorded their library is read from its cited rows while they stand, and withheld once one is gone', async () => {
+        const { owner, bookId, ownSourceId, seriesSourceId, citationsOf } = await seriesStressTest('Series stress before');
+        const { testId } = await citationsOf(owner);
+        // As every weak point written before the marker: its citations carry type and id alone (the owning role may
+        // rewrite a row app_user cannot).
+        const stripped = await prisma.$executeRawUnsafe(
+            `UPDATE "StressWeakPoint" SET "citations" = (SELECT jsonb_agg(c - 'series' ORDER BY n) FROM jsonb_array_elements("citations") WITH ORDINALITY AS a(c, n)) WHERE "stressTestId" = $1`,
+            testId,
+        );
+        expect(stripped).toBe(2);
+        const rows = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
+        expect(JSON.stringify(rows)).not.toContain('series');
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+
+        // While the cited rows stand, they say which came from the series library.
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [WITHHELD_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, true], ['PASSAGE', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        // Once the series source is gone, nothing says where its fact and passage came from: the weak point is withheld
+        // as possibly resting on the series library, its gone citations read as gone.
+        await removeSource(owner, seriesSourceId);
+        const UNRECORDED_POINT = { ...WITHHELD_POINT, seriesSourceUnrecorded: true };
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await citationsOf(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [UNRECORDED_POINT, ROAD_POINT] });
+            expect({ kind, cites: cites[0] }).toEqual({ kind, cites: [['FACT', null, undefined], ['PASSAGE', null, undefined], ['ELEMENT', 'Mara', undefined]] });
+            expectNoSeriesWords(wire);
+        }
+        // So is one resting on the book's own source once that is gone: it cannot be told apart.
+        await removeSource(owner, ownSourceId);
+        for (const [kind, ctx] of readers) expect({ kind, points: (await citationsOf(ctx)).points }).toEqual({ kind, points: [UNRECORDED_POINT, UNRECORDED_POINT] });
+        // A member reads both in full.
+        expect((await citationsOf(owner)).points).toEqual([SERIES_POINT, ROAD_POINT]);
+    }, 90_000);
+
+    /**
+     * A stress test whose tester does `during` INSIDE the call, after the canon was read and before it answers (the
+     * window in which a member may remove a series source or reject a series fact), then answers three weak points: one
+     * whose words restate the series fact and that cites it and Mara; one in words of its own ("next step") that cites
+     * the series fact and Mara; and one citing the book's own fact.
+     */
+    async function stressTestDuring(title: string, during: (ids: { owner: WorkspaceRequestContext; seriesSourceId: string; seriesFactId: string }) => Promise<unknown>) {
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A guild clerk.' });
+        await ingestText(owner, { kind: 'book', bookId }, '# Chapter Ownedq\n\nMara wants the salt road reopened before winter.', 'draft-wqxz.md');
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, '# Chapter Zqxv\n\nMara wants to leave the guild for good.', 'series-qvzk.md');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        const facts = (await listBookFacts(owner, bookId)).facts;
+        for (const f of facts) await decideFact(owner, f.id, 'CONFIRM');
+        const seriesFactId = facts.find((f) => f.statement.includes('leave the guild'))!.id;
+        const tags: Record<string, string | undefined> = {};
+        const tester = () => ({
+            async extract(request: { data: ReadonlyArray<{ label: string; text: string }> }) {
+                const blocks = request.data;
+                const factTag = (marker: string) => /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes(marker)) ?? '')?.[1];
+                tags.seriesFact = factTag('leave the guild');
+                tags.ownFact = factTag('salt road');
+                const maraTag = /^(E\d+)\./m.exec(blocks.find((b) => b.label === 'elements')!.text)![1];
+                await during({ owner, seriesSourceId, seriesFactId });
+                const output = {
+                    weakPoints: [
+                        { kind: 'OTHER', title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], cites: [tags.seriesFact, maraTag] },
+                        { kind: 'OTHER', title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], cites: [tags.seriesFact, maraTag] },
+                        { kind: 'OTHER', title: 'The road', questions: ['Why must the road open before winter?'], cites: [tags.ownFact] },
+                    ],
+                };
+                return { ok: true as const, output, tokensUsed: 10, costMicroUsd: 1_000, callIds: [] };
+            },
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(tags).toEqual({ seriesFact: expect.stringMatching(/^F\d+$/), ownFact: expect.stringMatching(/^F\d+$/) });
+        const view = async (ctx: WorkspaceRequestContext) => {
+            const page = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            const test = page.tests[0];
+            return {
+                testId: test.id,
+                wire: JSON.stringify(page),
+                cites: test.weakPoints.map((w) => w.citations.map((c) => [c.type, c.label, c.seriesSourceWithheld])),
+                points: test.weakPoints.map((w) => ({ title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld })),
+            };
+        };
+        const readers = new Map<string, WorkspaceRequestContext>();
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) readers.set(kind, await inviteAndAccept(owner, kind, [bookId]));
+        return { owner, bookId, seriesFactId, readers, view };
+    }
+
+    const LEAVE = { title: 'Mara would leave the guild for good', questions: ['Why does Mara want to leave the guild for good?'], seriesSourceWithheld: undefined };
+    const NEXT = { title: 'Mara\'s next step', questions: ['What is the next step for Mara?'], seriesSourceWithheld: undefined };
+    const ROAD = { title: 'The road', questions: ['Why must the road open before winter?'], seriesSourceWithheld: undefined };
+    const HIDDEN = { title: '', questions: [], seriesSourceWithheld: true };
+    const expectNothingOfTheSeries = (wire: string) => {
+        expectNoSeriesWords(wire);
+        expect(wire).not.toContain('next step');
+    };
+
+    it('a series source removed while the stress test runs still keeps the weak points resting on it from an editor collaborator and a beta reader', async () => {
+        const { owner, readers, view } = await stressTestDuring('Removed mid-run', ({ owner: o, seriesSourceId }) => removeSource(o, seriesSourceId));
+        const { testId } = await view(owner);
+        // The series fact was gone when the weak points were written; its citation is KEPT, marked series, from the canon
+        // the model was shown (it reads as gone), never dropped so that the weak point reads as citing only Mara.
+        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, orderBy: { position: 'asc' }, select: { citations: true } });
+        expect(stored.map((r) => (r.citations as Array<{ type: string; series?: boolean }>).map((c) => [c.type, c.series]))).toEqual([
+            [['FACT', true], ['ELEMENT', undefined]],
+            [['FACT', true], ['ELEMENT', undefined]],
+            [['FACT', false]],
+        ]);
+        for (const [kind, ctx] of readers) {
+            const { wire, cites, points } = await view(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [HIDDEN, HIDDEN, ROAD] });
+            expect({ kind, cites: cites.slice(0, 2) }).toEqual({ kind, cites: [[['FACT', null, true], ['ELEMENT', 'Mara', undefined]], [['FACT', null, true], ['ELEMENT', 'Mara', undefined]]] });
+            expectNothingOfTheSeries(wire);
+        }
+        // A member reads them in full, the series fact as gone.
+        const mine = await view(owner);
+        expect(mine.points).toEqual([LEAVE, NEXT, ROAD]);
+        expect(mine.cites[1]).toEqual([['FACT', null, undefined], ['ELEMENT', 'Mara', undefined]]);
+    }, 90_000);
+
+    it('a series fact rejected while the stress test runs still keeps the weak points resting on it from an editor collaborator and a beta reader', async () => {
+        const r = await stressTestDuring('Rejected mid-run', ({ owner: o, seriesFactId }) => decideFact(o, seriesFactId, 'REJECT'));
+        expect((await prisma.storyFact.findUniqueOrThrow({ where: { id: r.seriesFactId }, select: { status: true } })).status).toBe('REJECTED');
+        for (const [kind, ctx] of r.readers) {
+            const { wire, cites, points } = await r.view(ctx);
+            expect({ kind, points }).toEqual({ kind, points: [HIDDEN, HIDDEN, ROAD] });
+            expect({ kind, cites: cites[1] }).toEqual({ kind, cites: [['FACT', null, true], ['ELEMENT', 'Mara', undefined]] });
+            expectNothingOfTheSeries(wire);
+        }
+        expect((await r.view(r.owner)).points).toEqual([LEAVE, NEXT, ROAD]);
+    }, 90_000);
+
+    it('a weak point citing a series fact past the citations it keeps is still kept from an editor collaborator and a beta reader', async () => {
+        // Owner decision 13: a weak point is withheld by what it CITES. One citing eight of the book's own elements and
+        // then the series fact keeps the series fact when its citations are cut to CITES_PER_WEAK_POINT_MAX (series rows
+        // first), so its words never reach a reader kept from the series library.
+        const owner = workspaceCtx(await createAccount());
+        const bookId = (await createBook(owner, { title: 'Series fact cited ninth' })).id;
+        await createElement(owner, bookId, { kind: 'CHARACTER', name: 'Mara', summary: 'A clerk.' });
+        for (let i = 2; i <= CITES_PER_WEAK_POINT_MAX + 1; i++) await createElement(owner, bookId, { kind: 'CHARACTER', name: `Porter ${i}`, summary: 'A porter.' });
+        const seriesSourceId = await ingestText(owner, { kind: 'series' }, 'Book one. Mara wants to leave the guild for good.', 'series-qvzk.txt');
+        await setSeriesOptIn(owner, bookId, seriesSourceId, true);
+        for (const f of (await listBookFacts(owner, bookId)).facts) await decideFact(owner, f.id, 'CONFIRM');
+        const shownTags: { elements: string[]; seriesFact?: string } = { elements: [] };
+        const tester = scriptedTester((blocks: ReadonlyArray<{ label: string; text: string }>) => {
+            shownTags.elements = [...blocks.find((b) => b.label === 'elements')!.text.matchAll(/^(E\d+)\./gm)].map((m) => m[1]);
+            shownTags.seriesFact = /^(F\d+)\./.exec(blocks.find((b) => b.label === 'facts')?.text.split('\n').find((l) => l.includes('leave the guild')) ?? '')?.[1];
+            const cites = [...shownTags.elements.slice(0, CITES_PER_WEAK_POINT_MAX), shownTags.seriesFact];
+            return { weakPoints: [{ kind: 'OTHER', title: 'Is Mara leaving the guild', questions: ['Why is Mara leaving the guild?'], cites }] };
+        });
+        expect((await runStressTest(owner, bookId, { tester })).outcome).toBe('OK');
+        expect(shownTags.elements).toHaveLength(CITES_PER_WEAK_POINT_MAX + 1);
+        expect(shownTags.seriesFact).toMatch(/^F\d+$/);
+
+        const page = async (ctx: WorkspaceRequestContext) => {
+            const p = await getStressTestPage(ctx, bookId, { gate: () => ({ mounted: true as const, recordKind: 'structural' as const }) });
+            const w = p.tests[0].weakPoints[0];
+            return { testId: p.tests[0].id, wire: JSON.stringify(p), point: { title: w.title, questions: w.questions, seriesSourceWithheld: w.seriesSourceWithheld }, cites: w.citations.map((c) => [c.type, c.seriesSourceWithheld]) };
+        };
+        // Stored: the series fact, marked series, and the first seven elements, in the model's order (the eighth went).
+        const { testId } = await page(owner);
+        const stored = await prisma.stressWeakPoint.findMany({ where: { stressTestId: testId }, select: { citations: true } });
+        expect(stored).toHaveLength(1);
+        const citations = stored[0].citations as Array<{ type: string; series?: boolean }>;
+        expect(citations).toHaveLength(CITES_PER_WEAK_POINT_MAX);
+        expect(citations.map((c) => [c.type, c.series])).toEqual([...Array.from({ length: CITES_PER_WEAK_POINT_MAX - 1 }, () => ['ELEMENT', undefined]), ['FACT', true]]);
+
+        const expectedCites = [...Array.from({ length: CITES_PER_WEAK_POINT_MAX - 1 }, () => ['ELEMENT', undefined]), ['FACT', true]];
+        for (const kind of ['EDITOR', 'BETA_READER'] as const) {
+            const ctx = await inviteAndAccept(owner, kind, [bookId]);
+            const { wire, point, cites } = await page(ctx);
+            expect({ kind, point }).toEqual({ kind, point: { title: '', questions: [], seriesSourceWithheld: true } });
+            expect({ kind, cites }).toEqual({ kind, cites: expectedCites });
+            expect(wire).not.toContain('leaving the guild');
+            expect(wire).not.toContain('leave the guild');
+        }
+        // A member, and a co-author, read it in full.
+        for (const ctx of [owner, await inviteAndAccept(owner, 'CO_AUTHOR', [bookId])]) {
+            expect((await page(ctx)).point).toEqual({ title: 'Is Mara leaving the guild', questions: ['Why is Mara leaving the guild?'], seriesSourceWithheld: undefined });
+        }
+    }, 90_000);
 });
 
 describe('the bible\'s bundle and PDF (D46 answer 11; review HIGH 1)', () => {

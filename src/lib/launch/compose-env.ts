@@ -25,12 +25,13 @@ export const COMPOSE_WEB_SERVICE = 'web';
 
 /**
  * Variables deploy/apply.sh sets on the command line, never in the env file. The checklist judges production, so
- * DEPLOY_ENVIRONMENT is `production`; the other two name an image tag and a path no gate reads.
+ * DEPLOY_ENVIRONMENT is `production`; the others name an image tag and paths no gate reads.
  */
 export const APPLY_TIME_VARIABLES: Readonly<Record<string, string>> = Object.freeze({
     DEPLOY_ENVIRONMENT: 'production',
     INKQUISITOR_IMAGE_TAG: 'launch-checklist',
     INKQUISITOR_ENV_FILE: 'launch-checklist.env',
+    INKQUISITOR_MOUNTS_DIR: 'launch-checklist-mounts',
 });
 
 export class ComposeEnvError extends Error {

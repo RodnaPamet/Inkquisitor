@@ -37,7 +37,7 @@ import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration
 import { InterviewRoundRepository, InterviewSessionRepository, QuestionRepository } from '@/app-layer/repositories/interview.repository';
 import { UsageRepository } from '@/app-layer/repositories/billing.repository';
 import { plainLine } from '@/lib/bible/text';
-import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_MAX, isCollaboratorKind } from '@/lib/collaboration/vocabulary';
+import { EDITOR_QUESTION_TEXT_MAX, EDITOR_QUESTIONS_COUNT_AGAINST_PLAN, EDITOR_QUESTIONS_PER_ROUND_MAX, EDITOR_QUEUE_MAX, isCollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { dedupeTokens } from '@/lib/interview/dedupe';
@@ -195,22 +195,43 @@ export async function queueEditorQuestion(ctx: WorkspaceRequestContext, bookId: 
     });
 }
 
+/** Somebody else's question, found inside the transaction: thrown out of it, and recorded and refused after it. */
+class NotOwnEditorQuestion extends Error {
+    constructor() {
+        super('not own editor question');
+        this.name = 'NotOwnEditorQuestion';
+    }
+}
+
 export async function withdrawEditorQuestion(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, id: string): Promise<{ id: string; status: string }> {
     await assertPermission(ctx, 'bible.view');
     await mayReadQueue(ctx);
-    return runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
-        await InterviewSessionRepository.lock(db, sessionId);
-        const session = await requireSession(db, ctx, bookId, sessionId);
-        const row = await EditorQuestionRepository.find(db, ctx.workspaceId, sessionId, id);
-        if (!row) throw new NotFoundError('Question not found.');
-        // Its writer withdraws it; so may the interview's author. Another collaborator may not, even one who edits.
-        if (row.askedById !== ctx.userId && !isSessionAuthor(ctx, session)) return denyPermission(ctx, 'bible.edit', {}, { site: 'editor-question-withdraw' });
-        if (row.status !== 'QUEUED') throw new ConflictError('That question is no longer queued.', { reason: 'EDITOR_QUESTION_NOT_QUEUED', status: row.status });
-        await EditorQuestionRepository.settle(db, ctx.workspaceId, id, 'WITHDRAWN', new Date());
-        await logEvent(ctx, { action: 'EDITOR_QUESTION_WITHDRAWN', entityType: 'EditorQuestion', entityId: id, details: { sessionId } }, { db });
-        return { id, status: 'WITHDRAWN' };
-    });
+    try {
+        return await runInWorkspaceContext(ctx, async (db) => {
+            await requireWritableBook(db, ctx, bookId);
+            await InterviewSessionRepository.lock(db, sessionId);
+            const session = await requireSession(db, ctx, bookId, sessionId);
+            const row = await EditorQuestionRepository.find(db, ctx.workspaceId, sessionId, id);
+            if (!row) throw new NotFoundError('Question not found.');
+            // Its writer withdraws it; so may the interview's author. Another collaborator may not, even one who edits.
+            if (row.askedById !== ctx.userId && !isSessionAuthor(ctx, session)) throw new NotOwnEditorQuestion();
+            if (row.status !== 'QUEUED') throw new ConflictError('That question is no longer queued.', { reason: 'EDITOR_QUESTION_NOT_QUEUED', status: row.status });
+            await EditorQuestionRepository.settle(db, ctx.workspaceId, id, 'WITHDRAWN', new Date());
+            await logEvent(ctx, { action: 'EDITOR_QUESTION_WITHDRAWN', entityType: 'EditorQuestion', entityId: id, details: { sessionId } }, { db });
+            return { id, status: 'WITHDRAWN' };
+        });
+    } catch (err) {
+        // The audit's A-120: the refusal is recorded once the transaction has rolled back (and let the session's lock
+        // go). The AUTHZ_DENIED row's own transaction must never wait for a second connection while this one is held.
+        if (err instanceof NotOwnEditorQuestion) return denyPermission(ctx, 'bible.edit', {}, { site: 'editor-question-withdraw' });
+        throw err;
+    }
+}
+
+/** The month's generated questions granted to an editor round (up to `wanted`), under the month row's lock. */
+async function meteredQuestions(db: PrismaTx, ctx: WorkspaceRequestContext, wanted: number): Promise<number> {
+    const allowance = await questionAllowance(db, ctx.workspaceId);
+    return (await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, wanted)).granted;
 }
 
 /**
@@ -268,11 +289,12 @@ export async function openEditorRound(db: PrismaTx, ctx: WorkspaceRequestContext
         askable.push(q);
     }
     if (askable.length === 0) return null;
-    // THE METER (Phase 7.1): the month takes what it can; the rest wait in the queue.
-    const allowance = await questionAllowance(db, ctx.workspaceId);
+    // THE METER (Phase 7.1): the month takes what it can; the rest wait in the queue. Whether an editor question counts
+    // against the plan at all is the owner's answer (D46 answer 9, `EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`), read here:
+    // when it does not, the round asks what the session has room for and reserves nothing of the month.
     const wanted = Math.min(askable.length, room);
-    const meter = await UsageRepository.reserveQuestions(db, ctx.workspaceId, allowance.periodStart, allowance.allowance, wanted);
-    const asked = askable.slice(0, Math.min(meter.granted, wanted));
+    const granted = EDITOR_QUESTIONS_COUNT_AGAINST_PLAN ? await meteredQuestions(db, ctx, wanted) : wanted;
+    const asked = askable.slice(0, Math.min(granted, wanted));
     if (asked.length === 0) return null;
     const roundNumber = nextRoundNumber(state);
     const round = await InterviewRoundRepository.create(db, ctx.workspaceId, {

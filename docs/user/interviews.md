@@ -21,6 +21,10 @@ You can start one from several places, each asking about something different:
 
 Each opens the same set of options. Every option has a sensible default; you can start straight away.
 
+An interview link you open from outside Inkquisitor (an email, a bookmark, another site) does not start the
+interview by itself: the page says the interview has not started and offers **Start interview**. Nothing is asked,
+and nothing of your AI allowance is used, until you choose it.
+
 - **Depth**: how far the questions go, from foundations only to consistency with related entries and edge cases. At
   the deeper settings a question may test what you already wrote, quoting it.
 - **Detail**: how specific a question is and how long an answer it invites, from a pick or a number to several

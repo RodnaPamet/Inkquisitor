@@ -13,6 +13,8 @@
  *   --write-doc         write docs/launch-reviews/launch-checklist.md from the checklist, and do nothing else.
  *
  * The launch record and the trademark brief are read AS COMMITTED at HEAD (`repo-facts.ts`), never the working copy.
+ * The packs and the D11 records are judged by production's own functions, which read the working tree, so the
+ * real-model-records gate fails while the working tree differs from HEAD where they live (`RECORD_GATE_INPUT_PATHS`).
  *
  * The npm script ends `tsx scripts/launch-checklist.ts --`: Node scans every argument after the script for
  * `--env-file` (a flag of its own, which it checks for existence before this file runs), and a `--` stops that scan,

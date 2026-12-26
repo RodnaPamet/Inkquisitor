@@ -72,9 +72,8 @@ export function chunkRequestInputBound(chunk: ChunkCostInput): number {
     return inputTokenBound(empty) + blocks.reduce((n, b) => n + jsonStringBytes(neutralizeAuthorText(b.text)), 0);
 }
 
-export function chunkCost(chunk: ChunkCostInput, model: string = modelForTier(EXTRACT_PROMPT.tier)): { expected: number; worst: number } {
-    const chars = EXTRACT_PROMPT.system.length + EXTRACT_PROMPT.task.length + chunk.headings.join(' › ').length + chunk.text.length + chunk.bookNames.join('\n').length;
-    const first = chunkRequestInputBound(chunk);
+/** A chunk's cost from its first request's input bound and the characters the expected figure counts. */
+function costOf(first: number, chars: number, model: string): { expected: number; worst: number } {
     const repair = first + EXTRACT_MAX_OUTPUT_TOKENS * ASSISTANT_TURN_BYTES_PER_TOKEN + REPAIR_TURN_BYTES;
     return {
         expected: costMicroUsd(model, { inputTokens: Math.ceil(chars / CHARS_PER_TOKEN), outputTokens: EXPECTED_OUTPUT_TOKENS, cacheReadTokens: 0, cacheWriteTokens: 0 }),
@@ -84,7 +83,67 @@ export function chunkCost(chunk: ChunkCostInput, model: string = modelForTier(EX
     };
 }
 
-/** A source's estimate: the sum over its chunks. */
+/** The prompt's own characters (the expected figure counts them in every chunk). */
+const PROMPT_CHARS = EXTRACT_PROMPT.system.length + EXTRACT_PROMPT.task.length;
+
+/** One chunk's cost over its real blocks (the job prices each chunk with this before its call). */
+export function chunkCost(chunk: ChunkCostInput, model: string = modelForTier(EXTRACT_PROMPT.tier)): { expected: number; worst: number } {
+    const chars = PROMPT_CHARS + chunk.headings.join(' › ').length + chunk.text.length + chunk.bookNames.join('\n').length;
+    return costOf(chunkRequestInputBound(chunk), chars, model);
+}
+
+/**
+ * A chunk's OWN share of its first request (A-43), computed once and stored with the chunk at upload: the bytes its
+ * passage and headings take in the request's body (neutralised, JSON-escaped, the heading block's own markup counted
+ * in) and the characters the expected figure counts. A source is then priced from these and its book's names, priced
+ * once (`sourceCostFromShares`), never by decrypting and re-neutralising every passage: that was about 7 ms a passage,
+ * ten seconds of the request's thread for a long source, and a dispatch refused ESTIMATE_CHANGED paid it every time.
+ * The two routes agree exactly (a unit test holds them equal), and the job still prices each chunk over its real
+ * blocks (`chunkCost`), so the budget it holds is the real request's.
+ */
+export interface ChunkRequestShare {
+    readonly bytes: number;
+    readonly chars: number;
+}
+
+/** No block of the chunk's own: what every chunk's request holds before its passage and headings. */
+const NO_OWN_BLOCKS: ChunkCostInput = { headings: [], text: '', bookNames: [] };
+
+/**
+ * A meter of chunks' shares: the requests with no text of the chunk's own (with and without a heading block) are built
+ * once for all of them, so each chunk costs only its own text's neutralising — what `chunkRequestInputBound` adds for it.
+ */
+export function chunkShareMeter(): (chunk: { readonly headings: readonly string[]; readonly text: string }) => ChunkRequestShare {
+    const none = chunkRequestInputBound(NO_OWN_BLOCKS);
+    // A heading block's own markup (its label and fence), with no heading text in it.
+    const headingMarkup = chunkRequestInputBound({ headings: [''], text: '', bookNames: [] }) - none;
+    return (chunk) => ({
+        bytes: (chunk.headings.length > 0 ? headingMarkup : 0) + extractBlocks({ headings: chunk.headings, text: chunk.text, bookNames: [] }).reduce((n, b) => n + jsonStringBytes(neutralizeAuthorText(b.text)), 0),
+        chars: chunk.headings.join(' › ').length + chunk.text.length,
+    });
+}
+
+/** One chunk's share (`chunkShareMeter`, for one). */
+export function chunkRequestShare(chunk: { readonly headings: readonly string[]; readonly text: string }): ChunkRequestShare {
+    return chunkShareMeter()(chunk);
+}
+
+/** A source's estimate from its chunks' stored shares: the book's names priced once, then a sum. */
+export function sourceCostFromShares(shares: Iterable<ChunkRequestShare>, bookNames: readonly string[], model: string = modelForTier(EXTRACT_PROMPT.tier)): { expected: number; worst: number } {
+    // The request with no block of the chunk's own: the prompt, the fence, the schema, and the book's names.
+    const base = chunkRequestInputBound({ headings: [], text: '', bookNames });
+    const baseChars = PROMPT_CHARS + bookNames.join('\n').length;
+    let expected = 0;
+    let worst = 0;
+    for (const share of shares) {
+        const one = costOf(base + share.bytes, baseChars + share.chars, model);
+        expected += one.expected;
+        worst += one.worst;
+    }
+    return { expected, worst };
+}
+
+/** A source's estimate over its chunks' real blocks: the sum over its chunks. */
 export function sourceCost(chunks: readonly ChunkCostInput[], model: string = modelForTier(EXTRACT_PROMPT.tier)): { expected: number; worst: number } {
     let expected = 0;
     let worst = 0;

@@ -4,8 +4,9 @@
  * (`src/app-layer/usecases/enrichment-reconcile.ts`) AND by the evaluation
  * (`./evals/`), so the evaluation measures exactly what the product does.
  *
- *   1. nothing ANSWERED in the round (or nothing left in scope): no call,
- *      outcome NOTHING_TO_RECONCILE — the run says so, nothing is proposed;
+ *   1. nothing ANSWERED in the round (or nothing left in scope — a field, or
+ *      a pair whose two elements stand): no call, outcome
+ *      NOTHING_TO_RECONCILE — the run says so, nothing is proposed;
  *   2. build the request (`buildReconcileRequest`): the template, the data;
  *   3. one call through the `Reconciler` — a failure is a named outcome and
  *      proposes nothing;
@@ -20,7 +21,7 @@ import type { FieldValue } from '@/lib/bible/field-values';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { getTemplate, relationFieldDefs, relationTypesFrom } from '@/lib/bible/templates';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
-import type { RelationSubject } from '@/lib/interview/subjects';
+import { pairOfSubject, type RelationSubject } from '@/lib/interview/subjects';
 import { materialOf } from '@/lib/text/reader-orders';
 import { buildReconcileRequest, storedForPrompt, type ReconcilePromptAnswer, type ReconcileRequest } from './prompt';
 import type { ReconcileCallResult, Reconciler } from './reconciler';
@@ -264,9 +265,20 @@ function metricsOf(input: ReconcileRoundInput, outcome: ReconcileOutcome, call: 
     };
 }
 
-/** Will the step over this round call the model? (Not when nothing in scope was answered: NOTHING_TO_RECONCILE.) */
+/**
+ * Will the step over this round call the model? (Not when nothing in scope was answered: NOTHING_TO_RECONCILE.) A
+ * PAIR's answer (Phase 4.4, D30 item 3) is in scope while both its elements are relation ends: it fills no field, but
+ * may become a NEW_RELATION between them, so a round of pair questions alone is reconciled too.
+ */
 export function reconcileWillCall(input: ReconcileRoundInput): boolean {
-    return input.elements.some((e) => e.scopeKeys.length > 0) && input.answers.some((a) => a.status === 'ANSWERED');
+    const answered = input.answers.filter((a) => a.status === 'ANSWERED');
+    if (answered.length === 0) return false;
+    if (input.elements.some((e) => e.scopeKeys.length > 0)) return true;
+    const ends = new Set((input.relationEnds ?? []).map((e) => e.elementId));
+    return answered.some((a) => {
+        const pair = pairOfSubject(a.elementId);
+        return pair !== null && ends.has(pair.firstElementId) && ends.has(pair.secondElementId);
+    });
 }
 
 /** The whole step over one round (the order in the header). */

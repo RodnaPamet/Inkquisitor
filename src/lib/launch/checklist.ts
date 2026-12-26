@@ -8,8 +8,9 @@
  *           variable is present and, for a few, which of its enumerated values it holds. A value is NEVER echoed: a
  *           reason names the variable and the rule, never what it holds. The product's own readings are reused
  *           (`retentionMode`, `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`,
- *           `productionConfigProblems`, `exporterConfigProblems`), so the checklist and the running product cannot
- *           disagree; a switch whose reader takes no env object is judged by the same enumeration `src/env.ts` declares.
+ *           `productionConfigProblems`, `exporterConfigProblems`, and `serverEnvRefusals` over the very schema
+ *           `src/env.ts` validates at load), so the checklist and the running product cannot disagree; a switch whose
+ *           reader takes no env object is judged by the same enumeration `src/env-schema.ts` declares.
  *   REPO    from the repository: every D11 record gate (`GATE_REPORTS`) and every interview pack judged by the very
  *           function production calls, under production's mode ('model'); and counsel's sign-off in the trademark brief
  *           as committed, its commit checked against git (in this history, and nothing counsel reviewed changed since).
@@ -32,11 +33,13 @@ import { resolveEmbeddingConfig } from '@/lib/ai/embeddings/config';
 import { embeddingRevisionOf } from '@/lib/ai/embeddings/revision';
 import { cosineThresholdsFor, cosineThresholdsConfigProblems } from '@/lib/interview/dedupe-thresholds';
 import { exporterConfigProblems, productionConfigProblems, type EnvRecord } from '@/lib/startup-checks';
+import { serverEnvRefusals } from '@/env-schema';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { daysBetween } from './dates';
 import { isRepoPathEvidence, type AnyGateRecord, type GateRecord, type ParsedLaunchRecord, type RecordGateId } from './record';
 import { judgeTrademarkReview, type ReviewProblem, type ReviewVerdict } from './review-docs';
+import { NODE_NON_HEAP_HEADROOM_MB, type HostWebMemory } from './web-memory-budget';
 
 export const GATE_KINDS = ['CONFIG', 'REPO', 'RECORD'] as const;
 export type GateKind = (typeof GATE_KINDS)[number];
@@ -110,6 +113,8 @@ export const REASON_TEXT = {
     AUTH_SECRET_WEAK: `AUTH_SECRET is missing, shorter than ${MIN_AUTH_SECRET_LENGTH} characters, or the development fallback.`,
     DEPLOY_FILE_MISSING: 'A file a release needs is not committed at HEAD (the deploy set, apply and drift scripts, or a VM workflow; the detail names it).',
     DEPLOY_COMPOSE_UNREADABLE: 'deploy/docker-compose.prod.yml at HEAD cannot be read the way the checklist reads it (the detail names the refusal).',
+    WEB_MEMORY_OVER_LIMIT: `The web container cannot hold the source readers at their worst beside its own heap: its stated V8 heap, ${NODE_NON_HEAP_HEADROOM_MB} MB of Node outside its heap and the readers at their worst (src/lib/launch/web-memory-budget.ts) pass its mem_limit, so a hostile upload can take the whole web tier past it and the kernel kills it (the detail names the host and the sum).`,
+    WEB_MEMORY_UNREADABLE: 'The web service\'s mem_limit or stated V8 heap cannot be read from the compose files at HEAD (the detail names what).',
     COMPOSE_VARIABLE_MISSING: 'A variable deploy/docker-compose.prod.yml requires is not set in the env file: Compose would refuse to start (the detail names it).',
     COMPOSE_PASSWORD_NOT_URL_SAFE: 'A database or Redis password is not URL-safe (letters, digits, - and _, at least 24): the compose file builds the connection URLs from it (the detail names it).',
     TEI_REVISION_NOT_A_COMMIT: 'TEI_MODEL_REVISION is not a 40-character commit hash of the model repository: TEI must load one fixed revision.',
@@ -125,7 +130,7 @@ export const REASON_TEXT = {
     NEXTAUTH_URL_LOOPBACK: 'NEXTAUTH_URL is a loopback address.',
     NEXTAUTH_URL_OTHER_ORIGIN: 'NEXTAUTH_URL and APP_URL name different origins.',
     NODE_ENV_NOT_PRODUCTION: 'NODE_ENV is set to something other than production.',
-    STARTUP_REFUSED: 'The production start-up checks would refuse this environment (each problem below).',
+    STARTUP_REFUSED: 'The production start-up checks, or the env schema every process validates at load, would refuse this environment (each problem below).',
     EXPORTER_REFUSED: 'The exporter\'s production start-up checks would refuse this environment over its image\'s own settings (each problem below).',
     RATE_LIMITS_OFF: 'RATE_LIMIT_ENABLED is not 1: every rate-limit tier would be off. Leave it unset or 1.',
     AV_SCAN_NOT_STRICT: 'AV_SCAN_MODE is not strict: an upload or export the virus scan cannot vouch for would be accepted. Leave it unset or strict.',
@@ -135,6 +140,7 @@ export const REASON_TEXT = {
     SMTP_HOST_MISSING: 'SMTP_HOST is not set: mail would go to the console sink and reach nobody.',
     SENTRY_DSN_MISSING: 'SENTRY_DSN is not set, or not a URL: errors would not be reported, and alerting on them has nothing to read.',
     // repo
+    RECORDS_NOT_AS_COMMITTED: 'The packs and evaluation records were judged from the working tree, which differs from HEAD where they live (or git could not say): what ships is HEAD. Commit or discard the changes, or run on a clean checkout.',
     PACKS_UNREADABLE: 'The interview packs could not be loaded.',
     NO_PACKS: 'No interview pack was found: zero is never complete.',
     PACK_NOT_MOUNTABLE: 'An interview pack would not mount in production: it has no real model\'s passing evaluation record (D11).',
@@ -190,10 +196,21 @@ export interface RepoFacts {
     trademarkCommit: TrademarkCommitStanding | null;
     /** The deployment files at HEAD (7.4): the deploy set's and the tooling's paths missing, and the compose file's reading. */
     deployment: { missing: string[]; composeProblem: string | null };
+    /**
+     * The paths where the packs and records live whose working copy differs from HEAD (`RECORD_GATE_INPUT_PATHS`), or
+     * null when git could not say: the pack and record judges read the working tree, so they speak for HEAD only when
+     * this is empty (audit A-94).
+     */
+    recordInputsUncommitted: string[] | null;
     /** Whether the public pages still carry the draft marker (`LEGAL_PAGES_DRAFT` as committed; Phase 7.4). */
     legalPagesDraft: boolean;
     /** Whether backups are in service (`BACKUPS_IN_SERVICE` as committed; D47: false while self-hosted). */
     backupsInService: boolean;
+    /**
+     * The web container's memory on each host with the source readers at their worst (`web-memory-budget.ts`, from the
+     * compose files as committed and this code's reader bounds), or what could not be read.
+     */
+    webMemory: { hosts: HostWebMemory[] } | { problem: string };
 }
 
 /** What git says of a reviewed commit (`repo-facts.ts`, `trademarkCommitStanding`). */
@@ -354,9 +371,16 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         source: 'D11; GATE_REPORTS (src/lib/evals/record-gate-reports.ts); the pack mount gate',
         whatYouDo:
             'Nothing by hand: once the Evals run\'s records are committed, this judges every interview pack and every model feature\'s D11 gate with the very function production calls, in production\'s mode.',
-        evidence: 'The committed evaluation records themselves; this gate reads them.',
+        evidence: 'The committed evaluation records themselves; this gate reads them, and only from a working tree that matches HEAD where they live.',
         judge: (repo) => {
             const reasons: Reason[] = [];
+            // The judges below read the working tree; their verdict is HEAD's only while it matches HEAD there (A-94).
+            const uncommitted = repo.recordInputsUncommitted;
+            if (uncommitted === null) reasons.push({ code: 'RECORDS_NOT_AS_COMMITTED', detail: 'git could not say whether the working tree matches HEAD' });
+            else if (uncommitted.length > 0) {
+                const shown = uncommitted.slice(0, 5).join(', ');
+                reasons.push({ code: 'RECORDS_NOT_AS_COMMITTED', detail: `${uncommitted.length} path(s) differ from HEAD: ${shown}${uncommitted.length > 5 ? ', …' : ''}` });
+            }
             let mounted = 0;
             let total = 0;
             if ('unreadable' in repo.packs) reasons.push({ code: 'PACKS_UNREADABLE', detail: repo.packs.unreadable });
@@ -403,6 +427,23 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         judge: (repo) => {
             const reasons: Reason[] = repo.deployment.missing.map((rel) => ({ code: 'DEPLOY_FILE_MISSING' as const, detail: rel }));
             if (repo.deployment.composeProblem !== null) reasons.push({ code: 'DEPLOY_COMPOSE_UNREADABLE', detail: repo.deployment.composeProblem });
+            return { reasons };
+        },
+    },
+    {
+        id: 'web-memory',
+        kind: 'REPO',
+        stage: 'operations',
+        title: 'The web container holds the source readers at their worst, beside its own heap, on every host',
+        source: 'A-40 and its review',
+        whatYouDo:
+            'An owner decision. A source upload is read in the web process, so its readers\' memory is the web container\'s: its stated V8 heap, Node\'s memory outside the heap and the readers at their worst (one read running, its upload and its worker or archive, and the reads allowed to wait) must fit under the web service\'s mem_limit, or one hostile upload can have the kernel kill the web tier. The readers\' bounds are sized to read a 150,000-word Word manuscript, so make the room in the deployment: raise the web mem_limit (on the Mac Mini within the 12 GB OrbStack is given, which may mean lowering another service), lower the web\'s V8 heap, or run the source readers in a container of their own with its own limit. This gate reads the compose files as committed and passes once the sum fits on both hosts.',
+        evidence: 'The committed compose files and the readers\' bounds; this gate computes the sum.',
+        judge: (repo) => {
+            if ('problem' in repo.webMemory) return { reasons: [{ code: 'WEB_MEMORY_UNREADABLE', detail: repo.webMemory.problem }] };
+            const reasons: Reason[] = repo.webMemory.hosts
+                .filter((h) => !h.fits)
+                .map((h) => ({ code: 'WEB_MEMORY_OVER_LIMIT' as const, detail: `${h.host}: ${h.heapMb} (heap) + ${h.headroomMb} (Node outside its heap) + ${h.parseMb} (the source readers) = ${h.usedMb} MB of ${h.limitMb} MB` }));
             return { reasons };
         },
     },
@@ -577,7 +618,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         stage: 'reviews',
         title: 'Load test at ten times launch traffic, streams included',
         source: '7.H item 3',
-        whatYouDo: 'Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, on the Mac Mini itself (the figures in that doc are a Linux VM\'s) BEFORE production takes traffic or in a maintenance window with production stopped, never beside the live service: the published web image of the launch commit in the scratch Compose project `scripts/load-test/docker-compose.load-test.yml` (PgBouncer, the Mac\'s 1,280 MB limit and 896 MB heap, a scratch database named in DATABASE_URL, no tunnel connector), with the stubbed model at a real model\'s latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.',
+        whatYouDo: 'Follow docs/operations/load-test.md: run `npm run load:http` with 100 authors (ten times the expected launch concurrency of about ten, owner decision 2026-12-11), streaming interview rounds included, on the Mac Mini itself (the figures in that doc are a Linux VM\'s) BEFORE production takes traffic or in a maintenance window with production stopped, never beside the live service: the published web image of the launch commit in the scratch Compose project `scripts/load-test/docker-compose.load-test.yml` (PgBouncer, the Mac\'s 2,112 MB limit and 896 MB heap, a scratch database named in DATABASE_URL, no tunnel connector), with the stubbed model at a real model\'s latency, and confirm stream capacity is enforced: every refusal named (429 STREAM_CAPACITY past it), every accepted stream completed, nothing failed or hung.',
         evidence: 'The load test\'s JSON report (`--out`) and its summary.',
         fields: '`ranAt`, `trafficMultiple` (≥ 10), `concurrentStreams`, `streamCapacityEnforced: true`',
         freshAt: (r) => [r.ranAt],
@@ -898,13 +939,23 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         kind: 'CONFIG',
         stage: 'launch-day',
         title: 'The production start-up checks accept the environment',
-        source: 'src/lib/startup-checks.ts',
-        whatYouDo: 'Fix whatever the web tier and the worker would refuse to start with (judged as NODE_ENV=production, the images\' own setting).',
+        source: 'src/lib/startup-checks.ts; src/env-schema.ts (the schema src/env.ts validates at load)',
+        whatYouDo:
+            'Fix whatever the web tier, the worker and the exporter would refuse to start with: the start-up checks, and the schema every process validates its environment against when it loads (judged as NODE_ENV=production, the images\' own setting).',
         evidence: 'The production env file.',
         judge: (env) => {
             const reasons: Reason[] = [];
             if (present(env.NODE_ENV) && env.NODE_ENV.trim() !== 'production') reasons.push({ code: 'NODE_ENV_NOT_PRODUCTION' });
-            for (const p of productionConfigProblems({ ...env, NODE_ENV: 'production', NEXT_PHASE: undefined })) reasons.push({ code: 'STARTUP_REFUSED', detail: p });
+            const asProduction: EnvRecord = { ...env, NODE_ENV: 'production', NEXT_PHASE: undefined };
+            const startup = productionConfigProblems(asProduction);
+            for (const p of startup) reasons.push({ code: 'STARTUP_REFUSED', detail: p });
+            // Every process also validates src/env.ts's schema at load (audit A-93): a variable it refuses stops the
+            // process before the start-up checks run. Named only (never its value), and only where the start-up
+            // checks have not already named it.
+            for (const name of serverEnvRefusals(asProduction)) {
+                if (startup.some((p) => new RegExp(`\\b${name}\\b`).test(p))) continue;
+                reasons.push({ code: 'STARTUP_REFUSED', detail: `${name} is refused by the env schema (src/env-schema.ts): every process would exit at load.` });
+            }
             return { reasons };
         },
     },

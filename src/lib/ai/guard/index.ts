@@ -33,7 +33,7 @@ import { scanEgress } from './egress-scanner';
 import { scanInjection, type GuardVerdict } from './injection-scanner';
 import { DEFAULT_GUARD_MODE, resolveEnforcement, type GuardAction, type GuardDirection, type GuardMode } from './policy';
 
-export { normalizeForScan } from './normalize';
+export { normalizeForScan, scanViews } from './normalize';
 export { scanInjection } from './injection-scanner';
 export type { GuardVerdict, ScanResult } from './injection-scanner';
 export { scanEgress } from './egress-scanner';

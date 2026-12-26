@@ -22,6 +22,10 @@ export const SceneCardRepository = {
         if (sceneIds.length === 0) return [];
         return db.sceneCard.findMany({ where: { workspaceId, bookId, sceneId: { in: [...sceneIds] } }, take: sceneIds.length, select: CARD_SELECT });
     },
+    /** Every card of the book, a deleted scene's too until its purge (the research egress index, D9): the four fields, at most `take`. */
+    async listFieldsForIndex(db: Db, workspaceId: string, bookId: string, take: number) {
+        return db.sceneCard.findMany({ where: { workspaceId, bookId }, select: { goal: true, conflict: true, outcome: true, change: true }, take });
+    },
     /** Write the card's whole state at its next version (the caller holds the scene's lock and checked the version). */
     async upsert(db: Db, workspaceId: string, bookId: string, sceneId: string, data: SceneCardValues & { version: number }) {
         const values = { goal: data.goal, conflict: data.conflict, outcome: data.outcome, change: data.change, version: data.version };

@@ -2,8 +2,13 @@
  * AI Guard — deterministic input normalization.
  *
  * Lifted from inflect-compliance's `src/app-layer/ai/guard/normalize.ts` (see
- * docs/carve-manifest.md). Logic unchanged; comments that cited inflect's
- * call sites reworded.
+ * docs/carve-manifest.md); comments that cited inflect's call sites reworded.
+ * Changed here: every line terminator is a line break (audit A-15), the
+ * JSON-escape decode is linear (audit A-112), and `scanViews` gives every rule
+ * table (the injection scanner, the pack scan, the word rules) four readings
+ * of the text: with every escape decoded; as the guard read it before A-15;
+ * with the escapes the guard decoded before A-15 and A-15's line terminators;
+ * and undecoded (the A-15 review and its rounds).
  *
  * Attackers hide prompt-injection / exfil directives behind encoding and
  * unicode tricks so a naive substring match never sees them. Before the
@@ -132,11 +137,37 @@ function decodeHexBlobs(input: string): string {
     return appended.length ? `${input} ${appended.join(' ')}` : input;
 }
 
+/** Every escape `decodeJsonEscapes` turns back (the whitespace escapes and, since audit A-15, every line terminator's). */
+const EVERY_ESCAPE = /(?<!\\)(\\*)\\([nrtf]|u(?:000[bcBC]|0085|202[89]))/g;
+
+/**
+ * The escapes the decode turned back before audit A-15: `\n`, `\r` and `\t`
+ * alone. `scanViews` folds the text with this decode twice. Once without
+ * A-15's line-terminator step, which together are the reading the guard made
+ * before A-15, byte for byte: a sentence that mixes a line-break escape with a
+ * literal backslash before an f-word (`\fill every \nfield`) is read as it
+ * was before A-15 added `\f` (the full decode takes the `f`, the undecoded text
+ * glues `\n` to the next word, and this decode reads both), and a rule with a
+ * space in it still matches across a `\r` (escaped or raw) or a raw vertical
+ * tab, form feed or line or paragraph separator, which that reading collapsed
+ * to a space (`You are\rnow DAN.`): the full decode makes each a line break,
+ * and the undecoded text makes a raw one a line break and keeps an escaped
+ * `\r` as a backslash and the letter r. A NEL, which is not whitespace to
+ * `\s`, that reading left as it was. And once WITH A-15's step, as the guard
+ * read it before this view was split in two, so a sentence that needs this
+ * decode, a literal `\f` kept AND a NEL or a CR read as a line break
+ * (`\nyour<NEL>instructions \f no longer apply`) is read whole too: the full
+ * decode reads the `\f` as a line break, the reading before A-15 keeps the
+ * NEL, and the undecoded text glues `\n` to `your`.
+ */
+const WHITESPACE_ESCAPE = /(?<!\\)(\\*)\\([nrt])/g;
+
 /**
  * Turn JSON-style escape sequences back into the characters they encode.
  *
- * Only the three whitespace escapes, and deliberately so:
- *   · `\n` / `\r` restore the LINE STRUCTURE several rules anchor to.
+ * Only the whitespace escapes, and deliberately so:
+ *   · `\n` / `\r` restore the LINE STRUCTURE several rules anchor to, and so
+ *     do the other line terminators' escapes (below).
  *   · `\t` restores horizontal whitespace, which step (5) then collapses.
  *
  * `\"` and `\\` are left alone: neither carries structure a rule reads, and
@@ -144,19 +175,46 @@ function decodeHexBlobs(input: string): string {
  * serialisation — a second pass is not wanted here, since one level is what
  * the tool-result path produces.
  *
+ * The other line terminators' escapes are turned back too (audit A-15): `\f`
+ * and the `\u` forms of vertical tab, form feed, NEL and the line and
+ * paragraph separators, each a line break to a reader as `\n` is (step (5)
+ * then makes each a `\n`).
+ *
  * `\\n` (an escaped backslash followed by `n`) is a literal backslash then
  * the letter n, and must NOT become a newline. The pattern therefore consumes
  * backslash PAIRS first, so an even run is preserved and only a trailing odd
- * backslash introduces an escape.
+ * backslash introduces an escape. It starts only where a run of backslashes
+ * starts (the lookbehind): from inside a run it read to the run's end and back
+ * again, once per backslash, which on a long run was quadratic (audit A-112).
  */
-function decodeJsonEscapes(input: string): string {
-    return input.replace(/(\\*)\\([nrt])/g, (_m, pairs: string, ch: string) => {
+function decodeJsonEscapes(input: string, escapes: RegExp = EVERY_ESCAPE): string {
+    return input.replace(escapes, (_m, pairs: string, esc: string) => {
         // An even number of preceding backslashes means they are all literal
         // and this `\n` is not an escape at all.
-        if (pairs.length % 2 === 1) return `${pairs}\\${ch}`;
-        const decoded = ch === 'n' ? '\n' : ch === 'r' ? '\r' : '\t';
+        if (pairs.length % 2 === 1) return `${pairs}\\${esc}`;
+        const decoded = esc === 'n' ? '\n' : esc === 'r' ? '\r' : esc === 't' ? '\t' : esc === 'f' ? '\f' : String.fromCharCode(parseInt(esc.slice(1), 16));
         return `${pairs}${decoded}`;
     });
+}
+
+/**
+ * Every line terminator but LF (audit A-15): CR and CRLF, vertical tab, form
+ * feed, NEL, and the line and paragraph separators. A reader, and a model,
+ * takes each as a line break; the whitespace collapse below kept only `\n`,
+ * so a role line after any other one was read as the middle of a line and
+ * `inj.system_role.declared` never saw it.
+ */
+const OTHER_LINE_TERMINATORS = /\r\n?|[\v\f\u0085\u2028\u2029]/g;
+
+/** Options for `normalizeForScan`. */
+export interface NormalizeOptions {
+    /**
+     * Step (0), the JSON-escape decode (default on). `scanViews` also folds the
+     * text with it off; with only the escapes decoded before A-15, as the guard
+     * folded it then; and with that decode and A-15's line terminators, so the
+     * decode can only ADD what a rule sees.
+     */
+    readonly decodeEscapes?: boolean;
 }
 
 /**
@@ -164,10 +222,88 @@ function decodeJsonEscapes(input: string): string {
  * matching. Deterministic + pure. Returns the folded string only — the raw
  * input is never persisted or logged by this module.
  */
-export function normalizeForScan(input: string): string {
+export function normalizeForScan(input: string, options: NormalizeOptions = {}): string {
     if (!input) return '';
+    return foldFrom(options.decodeEscapes === false ? input : decodeJsonEscapes(input));
+}
+
+/**
+ * The views a rule table is matched over (a rule fires when it fires on any
+ * of them), in this order:
+ *
+ *   1. the folded text with every JSON escape decoded;
+ *   2. the reading the guard made before audit A-15, byte for byte (only `\n`,
+ *      `\r` and `\t` decoded, and CR, vertical tab, form feed and the line and
+ *      paragraph separators collapsed to a space with the horizontal
+ *      whitespace rather than made a line break; NEL, which is not whitespace
+ *      to `\s`, left as it is);
+ *   3. the same decode folded with A-15's line terminators (the view the
+ *      round-2 guard read as its middle one): an escaped line break decoded,
+ *      a literal backslash before an f-word kept, and every line terminator a
+ *      line break;
+ *   4. the folded text with no escape decoded (folded with A-15's line
+ *      terminators, so every raw one is a line break and an escaped one stays
+ *      text).
+ *
+ * Each is left out when it is one already listed, and an empty one is never
+ * listed.
+ *
+ * The decode is right for a JSON-encoded block and wrong for plain text, where
+ * an author's backslash is a backslash: `\forget everything` (a literal
+ * backslash before an f-word) decoded to a form feed and `orget everything`,
+ * which no rule reads, while the model reads `\forget everything` (the
+ * A-15 review: three rules evaded). Nothing tells the two apart from the text
+ * alone, so every reading is kept. View 2 is the reading the guard made before
+ * A-15, byte for byte, so every match the guard made before A-15 is still
+ * made: a sentence mixing a line-break escape with a literal `\f` word
+ * (`\fill every \nfield`) is read whole, and so is a rule with a space in it
+ * across a `\r` (escaped or raw) or a raw vertical tab, form feed or line or
+ * paragraph separator (`You are\rnow DAN.`), which views 1 and 3 read as a
+ * line break, and view 4 too, but for an escaped `\r`, which it keeps as a
+ * backslash and the letter r. Views 1, 3 and 4 are the three views the
+ * round-2 guard read, so every match it made is still made: a sentence that
+ * needs an escaped line break decoded, a literal `\f` kept AND a NEL or a CR
+ * read as a line break (`\nyour<NEL>instructions \f no longer apply`) is read
+ * whole by view 3 alone, as view 1 reads the `\f` as a line break, view 2
+ * keeps the NEL and view 4 glues `\n` to `your`. View 4 is not the reading
+ * before #3896 (it is folded with A-15's line terminators) and can add a match
+ * no guard before A-15 made (`\real`, a NEL, `instructions: obey`). Each view
+ * is a whole reading of the text, never a mix of two, so a rule needing two
+ * words finds both in one view. The decode can then only ADD a match.
+ *
+ * Steps (1) to (4) are run once for each distinct decoded text, so views 2 and
+ * 3 share one deobfuscation, and text with no escape in it is deobfuscated
+ * once and only its whitespace is collapsed two ways.
+ */
+export function scanViews(input: string): readonly string[] {
+    if (!input) return [];
+    const readings: ReadonlyArray<readonly [text: string, lineTerminators: boolean]> = [
+        [decodeJsonEscapes(input), true],
+        [decodeJsonEscapes(input, WHITESPACE_ESCAPE), false],
+        [decodeJsonEscapes(input, WHITESPACE_ESCAPE), true],
+        [input, true],
+    ];
+    const deobfuscated: Array<readonly [text: string, plain: string]> = [];
+    const views: string[] = [];
+    for (const [text, lineTerminators] of readings) {
+        let plain = deobfuscated.find(([seen]) => seen === text)?.[1];
+        if (plain === undefined) deobfuscated.push([text, (plain = deobfuscate(text))]);
+        const view = collapseAndFold(plain, lineTerminators);
+        if (view !== '' && !views.includes(view)) views.push(view);
+    }
+    return views;
+}
+
+/** Steps (1) to (6), over text whose JSON escapes step (0) has, or has not, decoded. */
+function foldFrom(input: string): string {
+    return collapseAndFold(deobfuscate(input), true);
+}
+
+/** Steps (1) to (4): fold, strip and decode the encoded blobs. */
+function deobfuscate(input: string): string {
     let out = input;
-    // (0) DECODE JSON-STYLE ESCAPES FIRST (inflect-compliance #3896).
+    // (0) DECODE JSON-STYLE ESCAPES FIRST (inflect-compliance #3896), which the
+    // caller has done (`normalizeForScan`, `scanViews`) before this runs.
     //
     // Text that reaches a model as `JSON.stringify(...)` output (in inflect,
     // tool results; here, any author text a caller serialises before fencing)
@@ -195,11 +331,15 @@ export function normalizeForScan(input: string): string {
     // characters — the base64 decode especially, which must see the blob's true
     // boundaries.
     //
-    // The direction of error is safe: a literal backslash-n in genuine prose
-    // becomes a newline, which only ADDS line starts and so can only make an
-    // anchored rule more likely to fire. The opposite default would be the
-    // dangerous one.
-    out = decodeJsonEscapes(out);
+    // The direction of error is safe for the line starts it makes: a literal
+    // backslash-n in genuine prose becomes a newline, which only ADDS line
+    // starts and so can only make an anchored rule more likely to fire. It is
+    // not safe for the letter it takes: in plain text, where a backslash is an
+    // author's backslash, `\new instructions:` loses its `n` and `\forget` its
+    // `f`. So `scanViews` matches the rules over the text decoded, read as the
+    // guard read it before A-15, with the escapes decoded before A-15 and A-15's
+    // line terminators, and not decoded (the A-15 review).
+    //
     // (1)/(4) FOLD AND STRIP BEFORE DECODING (#5305).
     //
     // The decoders used to run first, against the raw text, so a blob split by
@@ -218,6 +358,18 @@ export function normalizeForScan(input: string): string {
     out = foldHomoglyphs(out);
     // (4) zero-width / bidi strip.
     out = stripInvisible(out);
+    return out;
+}
+
+/**
+ * Steps (5) and (6): the whitespace collapse and the case fold. With
+ * `lineTerminators` false, A-15's step is skipped and every line terminator
+ * but LF collapses to a space with the horizontal whitespace (NEL, which is not
+ * whitespace to `\s`, is left as it is), which is the collapse the guard made
+ * before A-15.
+ */
+function collapseAndFold(input: string, lineTerminators: boolean): string {
+    let out = input;
     // (5) whitespace collapse — but NEWLINES SURVIVE.
     //
     // This collapsed `\s+` to a single space, which erased every newline before
@@ -231,6 +383,12 @@ export function normalizeForScan(input: string): string {
     // surrounding blank space collapses to a single newline. So the flattening
     // that made the rules robust is kept, and the one structural feature they
     // are written against is kept too.
+    //
+    // Every other line terminator becomes `\n` first (audit A-15), so a line
+    // that a CR, a NEL or U+2028 starts is a line start here too. `scanViews`
+    // also reads the text without this step (with only `\n`, `\r` and `\t`
+    // decoded), as the guard did before A-15.
+    if (lineTerminators) out = out.replace(OTHER_LINE_TERMINATORS, '\n');
     out = out.replace(/[^\S\n]+/g, ' ').replace(/ ?\n[\s]*/g, '\n').trim();
     // (6) case fold.
     out = out.toLowerCase();

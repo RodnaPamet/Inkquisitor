@@ -9,6 +9,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import PDFDocument from 'pdfkit';
 import { breakLongRuns, renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { createPdfDocument, PALETTE, PALETTE_TOKENS } from '@/lib/pdf/pdfKitFactory';
 import { PDF_FONT } from '@/lib/pdf/fonts';
@@ -16,6 +17,10 @@ import { REPLACEMENT_CHARACTER } from '@/lib/pdf/text';
 import { sampleBundle } from '../../helpers/bible-bundle-fixture';
 import { pdfFonts, pdfText, pdfTextRuns } from '../../helpers/pdf-text';
 import { REPO_ROOT } from '../../helpers/repo-files';
+
+// Every verdict here is about bytes, text or a ratio of medians, never a wall clock: the timeout only has to outlast a
+// loaded machine laying out several PDFs of 100,000 characters (the sliced renderer is a little slower per render).
+jest.setTimeout(120_000);
 
 const META = { workspaceName: 'Mara’s desk', generatedAt: '2026-11-19T10:00:00.000Z' };
 
@@ -102,21 +107,25 @@ describe('a long unbroken run', () => {
         // every line, which took about six seconds for this one run.
         const run = 'abcdefghij'.repeat(10_000);
         const bundle = sampleBundle();
-        // Growth, not a wall-clock bound (a 2 s limit flaked under load, 2.H):
-        // a run four times as long must cost far less than the sixteen times a
-        // quadratic re-measure would. Same machine, same load, median of three.
-        const medianMs = async (text: string): Promise<number> => {
-            const runs: number[] = [];
-            for (let i = 0; i < 3; i += 1) {
-                const started = process.hrtime.bigint();
+        // Counted, never timed (audit A-106; a 2 s limit flaked under load, 2.H, and a ratio of medians still rested on
+        // the clock): the work of laying text out is measuring it, so count every character PDFKit is asked to measure
+        // (`widthOfString`, which its own line wrapper calls too). A run four times as long is measured about four
+        // times over (the rest of the bible's text is a constant beside it); the quadratic re-measure of the rest of an
+        // unbroken word after every line it fills would be about sixteen times.
+        const measured = async (text: string): Promise<number> => {
+            const width = jest.spyOn(PDFDocument.prototype, 'widthOfString');
+            try {
                 await renderBiblePdf({ ...bundle, elements: [{ ...bundle.elements[2], summary: text }] }, META);
-                runs.push(Number(process.hrtime.bigint() - started) / 1e6);
+                return width.mock.calls.reduce((n, [s]) => n + String(s).length, 0);
+            } finally {
+                width.mockRestore();
             }
-            return runs.sort((a, b) => a - b)[1];
         };
         const quarter = run.slice(0, run.length / 4);
-        await medianMs(quarter); // warm the font and the JIT
-        expect((await medianMs(run)) / (await medianMs(quarter))).toBeLessThan(8);
+        const quarterChars = await measured(quarter);
+        const runChars = await measured(run);
+        expect(quarterChars).toBeGreaterThan(quarter.length);
+        expect(runChars / quarterChars).toBeLessThan(4.5);
         const pdf = await renderBiblePdf({ ...bundle, elements: [{ ...bundle.elements[2], summary: run }] }, META);
         // Its lines, in drawing order (the page stamps between pages are other runs).
         const lines = pdfTextRuns(pdf).filter((r) => /^[a-j]+$/.test(r));

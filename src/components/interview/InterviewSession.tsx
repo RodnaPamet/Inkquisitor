@@ -70,7 +70,12 @@ export interface InterviewSessionProps {
     /** Field labels by kind (template product text). */
     fieldLabels: Partial<Record<BibleKind, Record<string, string>>>;
     kindLabels: Record<BibleKind, string>;
-    initial: { kind: 'existing'; interview: InterviewView } | { kind: 'start'; target: InterviewTarget; setup: InterviewSetup };
+    /**
+     * `autoStart` (audit A-82): the page starts the interview on mount only when it was reached from this site (the
+     * server read `Sec-Fetch-Site: same-origin`: an in-app link, the setup sheet). A link from anywhere else — another
+     * site, an email, a typed address — shows a Start button: a GET must not spend the author's model budget for them.
+     */
+    initial: { kind: 'existing'; interview: InterviewView } | { kind: 'start'; target: InterviewTarget; setup: InterviewSetup; autoStart: boolean };
     /**
      * Rounds whose reconcile failed or was refused when the page was read
      * (issue #39 item 6), with the outcome: their answers wait, proposing
@@ -160,14 +165,20 @@ export function InterviewSession(props: InterviewSessionProps) {
 
     // ── The start (from the setup sheet): once, cancelled only when the page truly goes away ──
     const started = useRef(false);
+    // A start reached from elsewhere waits for the author's click (A-82).
+    const [awaitingStart, setAwaitingStart] = useState(initial.kind === 'start' && !initial.autoStart);
+    const startInterview = useCallback(() => {
+        if (initial.kind !== 'start' || started.current) return;
+        started.current = true;
+        setAwaitingStart(false);
+        void runStream(INTERVIEW_API.startStream(workspaceSlug, book.id), startRequestBody(initial.target, initial.setup), null);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const pendingCancel = useRef<ReturnType<typeof setTimeout> | null>(null);
     useEffect(() => {
         if (pendingCancel.current) clearTimeout(pendingCancel.current);
         pendingCancel.current = null;
-        if (initial.kind === 'start' && !started.current) {
-            started.current = true;
-            void runStream(INTERVIEW_API.startStream(workspaceSlug, book.id), startRequestBody(initial.target, initial.setup), null);
-        }
+        if (initial.kind === 'start' && initial.autoStart) startInterview();
         // Deferred: React's development double-mount runs this cleanup and the
         // effect again at once, and must not cancel the stream it just began.
         const cancel = stream.cancel;
@@ -261,7 +272,9 @@ export function InterviewSession(props: InterviewSessionProps) {
                 // Phase 3.3: new relations are proposed changes too (a relation's field changes count as ADD, UPDATE, REMOVE).
                 setNotice(t('reconciled', { count: p.ADD + p.UPDATE + p.REMOVE + p.NEW_ELEMENT + (p.NEW_RELATION ?? 0) }));
             }
-            noteReconcileRuns(reconcile ? [reconcile] : []);
+            // `null`: the automatic run failed before it could answer (its claim may never have landed). The round's
+            // answers wait, and the review page offers it again.
+            noteReconcileRuns(reconcile ? [reconcile] : reconcile === null ? [{ roundNumber: round.number, status: 'FAILED', outcome: null }] : []);
             // Straight on to the next round, unless the session ended.
             if (interview.session.status === 'ACTIVE') await runStream(INTERVIEW_API.nextRoundStream(ids.slug, ids.bookId, ids.sessionId), {}, ids.sessionId, true);
         } catch (err) {
@@ -448,6 +461,15 @@ export function InterviewSession(props: InterviewSessionProps) {
                     </div>
                 ) : null}
             </div>
+
+            {canEdit && awaitingStart ? (
+                <Card className="flex flex-wrap items-center gap-tight p-4" data-testid="interview-start">
+                    <p className="text-sm text-content-default">{t('startPrompt')}</p>
+                    <Button variant="primary" className="ml-auto" onClick={startInterview} id="interview-start">
+                        {t('start')}
+                    </Button>
+                </Card>
+            ) : null}
 
             {!view && !streaming && initial.kind === 'start' && (s.error || s.refusal) ? (
                 <Link href={APP_ROUTES.book(workspaceSlug, book.id)} className="text-sm text-content-emphasis underline">

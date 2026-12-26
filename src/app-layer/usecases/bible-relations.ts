@@ -93,6 +93,12 @@ export interface RelationCreate {
  * first version (Phase 3.3), then the audit row. A unique violation (the
  * symmetric pair index, or the exact triple) surfaces as P2002 for the caller
  * to answer 409 RELATION_EXISTS (`relationExists`).
+ *
+ * `deferAudit`: the audit row is NOT written but returned (`deferredAudit`), for
+ * a caller that still has a row to write (an accepted proposal's decision): it
+ * writes the row first and the audit row after it ("AUDIT LAST": the audit lock
+ * is held to commit, so a row written after it can deadlock with a writer that
+ * holds that row and waits to append its own audit row).
  */
 export async function createRelationInTx(
     db: PrismaTx,
@@ -100,7 +106,8 @@ export async function createRelationInTx(
     bookId: string,
     input: RelationCreate,
     meta: { source: BibleVersionSource; sourceAnswerIds?: readonly string[]; changeSummary?: string | null },
-): Promise<{ relation: CreatedRelationView; versionId: string; versionNumber: number }> {
+    options: { deferAudit?: boolean } = {},
+): Promise<{ relation: CreatedRelationView; versionId: string; versionNumber: number; deferredAudit: Parameters<typeof logEvent>[1] | null }> {
     if (input.fromElementId === input.toElementId) {
         throw new ValidationError('An element cannot be related to itself.', { reason: 'SELF_RELATION' });
     }
@@ -141,17 +148,15 @@ export async function createRelationInTx(
     await BibleRelationRepository.lock(db, created.id);
     if (input.fields && input.fields.length > 0) await writeRelationFieldValues(db, ctx, saved, input.fields);
     const version = await recordRelationVersion(db, ctx, saved, meta);
-    await logEvent(
-        ctx,
-        {
-            action: 'BIBLE_RELATION_CREATED',
-            entityType: 'BibleRelation',
-            entityId: created.id,
-            details: { bookId, fromElementId: from.id, toElementId: to.id, type: input.type, source: meta.source, versionNumber: version.versionNumber },
-        },
-        { db },
-    );
+    const audit: Parameters<typeof logEvent>[1] = {
+        action: 'BIBLE_RELATION_CREATED',
+        entityType: 'BibleRelation',
+        entityId: created.id,
+        details: { bookId, fromElementId: from.id, toElementId: to.id, type: input.type, source: meta.source, versionNumber: version.versionNumber },
+    };
+    if (!options.deferAudit) await logEvent(ctx, audit, { db });
     return {
+        deferredAudit: options.deferAudit ? audit : null,
         relation: {
             id: created.id,
             fromElementId: created.fromElementId,

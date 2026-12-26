@@ -7,7 +7,10 @@
  *   1. CLAIM    the source in its workspace; anything but QUEUED is left alone.
  *               The person who started it is read again from their CURRENT
  *               membership: one who left or may no longer edit the bible stops
- *               it REQUESTER_NOT_PERMITTED, nothing sent. So does a deployment
+ *               it REQUESTER_NOT_PERMITTED, nothing sent. A book library's source
+ *               whose book was deleted stops BOOK_DELETED, nothing sent (A-45: its
+ *               author can reach the source again only by restoring the book,
+ *               and resume it then). So does a deployment
  *               that can make no call (AI_UNAVAILABLE / KILL_SWITCH) or holds no
  *               evaluation record it accepts (NOT_EVALUATED, D11). QUEUED →
  *               RUNNING, conditionally.
@@ -28,7 +31,9 @@
  *               span verified, grounding, polarity, injection) and written in
  *               one short transaction with its cursor and the spend.
  *   4. FINISH   DONE `OK` when every chunk is read and embedded, else STOPPED
- *               `PARTIAL` (or the stop's reason); every chunk read but the
+ *               `PARTIAL` (or the stop's reason: the book is asked again before
+ *               every chunk's call, so a deletion mid-run sends nothing more,
+ *               BOOK_DELETED); every chunk read but the
  *               embedding failed is `PARTIAL` with `EMBEDDING_FAILED` (4.H-a),
  *               resumable to re-embed. Audited, counts and codes only.
  *
@@ -36,7 +41,9 @@
  * one element so (`nameKey`); a series fact is linked per book when it is
  * read. A fact of a CHANGED re-upload that quotes the same passage for the
  * same claim as a decided fact of the version it supersedes takes that
- * decision (`carriedFromFactId`). Nothing here writes the bible.
+ * decision (`carriedFromFactId`): every decided fact of that version is read,
+ * a page at a time (A-46), and a cut past what one source can hold is named
+ * (`carryCut`). Nothing here writes the bible.
  */
 import { isModelRefusal } from '@/lib/model-refusal';
 import { randomUUID } from 'node:crypto';
@@ -44,11 +51,13 @@ import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
-import { SourceChunkRepository, SourceRepository, StoryFactRepository, type SourceChunkRow, type SourceRow } from '@/app-layer/repositories/source.repository';
+import { SourceChunkRepository, SourceRepository, StoryFactRepository, type SourceChunkRow, type SourceRow, type StoryFactRow } from '@/app-layer/repositories/source.repository';
 import { getVectorRepository, type VectorRecord } from '@/app-layer/repositories/vector.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import { getEmbeddingProvider, MAX_EMBED_BATCH, vectorContentHash, type EmbeddingProvider } from '@/lib/ai/embeddings';
-import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { runInWorkspaceContext, jobScope, type PrismaTx, type WorkspaceScope } from '@/lib/db/rls-middleware';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { scopeReachesBook } from '@/lib/db/book-scope';
 import { nameKey } from '@/lib/enrichment/validate';
 import { RateLimitedError } from '@/lib/errors/types';
@@ -65,7 +74,8 @@ import { foldWithOrigins } from '@/lib/sources/quote';
 import { extractionGate, type ExtractionGateVerdict } from '@/lib/sources/record-gate';
 import { decodeHeadingPath, sanitiseFactForStorage } from '@/lib/sources/storage';
 import { validateFacts, type FactDraft } from '@/lib/sources/validate';
-import { effectiveSourceState, EMBEDDING_FAILED, SOURCE_CHUNK_MODEL, type SourceOutcome } from '@/lib/sources/vocabulary';
+import { CHUNKS_PER_SOURCE_MAX, effectiveSourceState, EMBEDDING_FAILED, SOURCE_CHUNK_MODEL, type SourceOutcome } from '@/lib/sources/vocabulary';
+import { FACTS_PER_CHUNK_MAX } from '@/lib/sources/schema';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
 import { bookNamesOf } from './source-library';
@@ -104,6 +114,8 @@ interface IngestMetrics {
     embedProviderFailed?: boolean;
     /** Chunks marked unreadable (#57 item 2: they repeat a sentence of the prompt). */
     unreadable: number;
+    /** A-46: the superseded version held more decided facts than `CARRY_READ_MAX`; those past it carried nothing. */
+    carryCut?: boolean;
     errorCode?: string;
 }
 
@@ -223,33 +235,59 @@ async function embedChunks(ctx: WorkspaceRequestContext, source: SourceRow, clai
     }
 }
 
+/** A superseded version's decided facts read for the carry, a page at a time (A-46: every one, never only the first page). */
+export const CARRY_PAGE = 2_000;
+/** At most what one source can hold (its chunks, each with its facts): past it the cut is named, never silent. */
+export const CARRY_READ_MAX = CHUNKS_PER_SOURCE_MAX * FACTS_PER_CHUNK_MAX;
+
+/** Every decided fact of the superseded version (`readGeneratorHistory`'s paging: one past the room says whether it was cut). */
+async function readCarried(db: PrismaTx, workspaceId: string, supersededId: string, bounds: { page: number; max: number } = { page: CARRY_PAGE, max: CARRY_READ_MAX }): Promise<{ rows: StoryFactRow[]; cut: boolean }> {
+    const rows: StoryFactRow[] = [];
+    let after: { chunkId: string; position: number; id: string } | undefined;
+    for (;;) {
+        const room = bounds.max - rows.length;
+        const take = Math.min(bounds.page, room + 1);
+        const page = await StoryFactRepository.listDecidedForSource(db, workspaceId, supersededId, take, after);
+        if (page.length > room) return { rows: [...rows, ...page.slice(0, room)], cut: true };
+        rows.push(...page);
+        if (page.length < take) return { rows, cut: false };
+        const last = page[page.length - 1];
+        after = { chunkId: last.chunkId, position: last.position, id: last.id };
+    }
+}
+
 /** Run one ingestion (the job's body). */
-export async function executeSourceIngest(payload: { workspaceId: string; sourceId: string }, deps: SourceIngestDeps = {}): Promise<{ ran: boolean; outcome: SourceOutcome | null }> {
+export async function executeSourceIngest(payload: { workspaceId: string; sourceId: string }, deps: SourceIngestDeps = {}): Promise<{ ran: boolean; outcome: SourceOutcome | null } | DeletedWorkspaceSkip> {
     const scope = jobScope(payload.workspaceId);
     const metrics: IngestMetrics = { chunksRead: 0, chunksFailed: 0, guardRefused: 0, factsKept: 0, factsCarried: 0, drafted: 0, refusals: {}, failures: {}, callIds: [], embedded: 0, embedFailed: false, unreadable: 0 };
 
-    // 1. The source, the requester's current standing, the deployment.
+    // 1. The source, the requester's current standing, the deployment. A deleted workspace first (jobs-1): its source is
+    // neither claimed nor ended, and no passage is embedded or sent.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const source = await SourceRepository.find(db, payload.workspaceId, payload.sourceId);
-        if (!source || source.status !== 'QUEUED') return { source: null, ctx: null };
+        if (!source || source.status !== 'QUEUED') return { source: null, ctx: null, bookDeleted: false };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = source.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, source.requestedById) : null;
-        if (!slug || !membership || !source.requestedById) return { source, ctx: null };
+        if (!slug || !membership || !source.requestedById) return { source, ctx: null, bookDeleted: false };
         // Phase 7.3 (D46): a collaborator's ingestion is held to its granted books, as its requests are.
         const ctx: WorkspaceRequestContext = memberContext({ requestId: scope.requestId, userId: source.requestedById, workspaceId: payload.workspaceId, workspaceSlug: slug }, membership);
         // And to the plan and its grants: a collaborator whose workspace no longer includes collaborators, or whose
         // grants no longer include the book whose library holds the source, no longer acts (REQUESTER_NOT_PERMITTED,
         // under the job's scope). A series library's source is no book's.
         const bookId = source.library.scope === 'BOOK' ? source.library.bookId : null;
-        if ((bookId !== null && !scopeReachesBook(ctx.bookScope, bookId)) || !(await memberMayStillAct(db, ctx))) return { source, ctx: null };
-        return { source, ctx };
+        if ((bookId !== null && !scopeReachesBook(ctx.bookScope, bookId)) || !(await memberMayStillAct(db, ctx))) return { source, ctx: null, bookDeleted: false };
+        // A-45: a book in the bin reads no more of its sources (as every other job about a book skips a deleted one).
+        return { source, ctx, bookDeleted: !(await bookStillLive(db, payload.workspaceId, source)) };
     });
+    if (claimed === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('source-ingest', payload);
     const source = claimed.source;
     if (!source) return { ran: false, outcome: null };
     const remainingOf = () => source.chunkCount - source.chunksDone;
     if (effectiveSourceState(source).outcome === 'CLAIM_EXPIRED') return { ran: true, outcome: await finish(claimed.ctx ?? scope, source, 'CLAIM_EXPIRED', { errorCode: 'CLAIM_EXPIRED' }, remainingOf()) };
     const ctx = claimed.ctx;
     if (!ctx || !ctx.permissions.bible.edit) return { ran: true, outcome: await finish(ctx ?? scope, source, 'REQUESTER_NOT_PERMITTED', {}, remainingOf()) };
+    if (claimed.bookDeleted) return { ran: true, outcome: await finish(ctx, source, 'BOOK_DELETED', {}, remainingOf()) };
     const unavailable = modelUnavailableReason();
     if (unavailable) return { ran: true, outcome: await finish(ctx, source, unavailable === 'AI_DISABLED' ? 'KILL_SWITCH' : 'AI_UNAVAILABLE', { errorCode: unavailable }, remainingOf()) };
     const verdict = (deps.gate ?? (() => extractionGate(deps.recordMode ?? deploymentPackRecordMode())))();
@@ -259,7 +297,7 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         const claim = await SourceRepository.claim(db, ctx.workspaceId, source.id, new Date());
         if (!claim) return null;
         const names = source.library.scope === 'BOOK' && source.library.bookId ? await bookNamesOf(db, ctx, source.library.bookId) : [];
-        const carried = source.supersedesId ? await StoryFactRepository.listDecidedForSource(db, ctx.workspaceId, source.supersedesId, 2_000) : [];
+        const carried = source.supersedesId ? await readCarried(db, ctx.workspaceId, source.supersedesId) : { rows: [], cut: false };
         return { claim, names, carried };
     });
     if (!read) return { ran: false, outcome: null };
@@ -271,7 +309,12 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         byNameKey.set(key, byNameKey.has(key) ? null : n.id);
     }
     const linkOf = (name: string | null): string | null => (name ? (byNameKey.get(nameKey(name)) ?? null) : null);
-    const carriedBy = carriedByClaim(read.carried);
+    const carriedBy = carriedByClaim(read.carried.rows);
+    if (read.carried.cut) {
+        // A-46: never silent. Past the ceiling (more decided facts than one source can hold) the rest are not carried.
+        metrics.carryCut = true;
+        logger.warn('sources.carry_cut', { component: 'sources', sourceId: source.id, carried: read.carried.rows.length });
+    }
 
     try {
         // 2. Embed what has no vector yet (every pass: a resume retries a failed first pass, #57 item 1).
@@ -290,6 +333,10 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
                 after = chunk.position;
                 if (chunk.extractedAt) continue;
                 if (deps.signal?.aborted) return { ran: true, outcome: await finish(ctx, source, 'ABORTED', metrics, await pendingOf(ctx, source.id), claim) };
+                // A-45: the book deleted since the last chunk: nothing more is sent (and charged) for a book in the bin.
+                if (!(await runInWorkspaceContext(ctx, (db) => bookStillLive(db, ctx.workspaceId, source)))) {
+                    return { ran: true, outcome: await finish(ctx, source, 'BOOK_DELETED', metrics, await pendingOf(ctx, source.id), claim) };
+                }
                 const headings = decodeHeadingPath(chunk.headingPath);
                 const blocks = { text: chunk.text, headings, bookNames };
                 // The same blocks the call sends: its worst case (a repair included) must still fit what is left of the budget.
@@ -344,6 +391,12 @@ export async function executeSourceIngest(payload: { workspaceId: string; source
         logger.error('sources.ingest_failed', { component: 'sources', sourceId: source.id, error: err instanceof Error ? err.name : 'unknown' });
         return { ran: true, outcome: await finish(ctx, source, 'INTERNAL', { ...metrics, errorCode: 'INTERNAL' }, remainingOf(), claim) };
     }
+}
+
+/** Whether a source's book is still live (a series source belongs to no book, and always is). */
+async function bookStillLive(db: PrismaTx, workspaceId: string, source: Pick<SourceRow, 'library'>): Promise<boolean> {
+    if (source.library.scope !== 'BOOK') return true;
+    return !!source.library.bookId && !!(await BookRepository.find(db, workspaceId, source.library.bookId));
 }
 
 async function pendingOf(ctx: WorkspaceRequestContext, sourceId: string): Promise<number> {

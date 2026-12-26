@@ -16,7 +16,7 @@ import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
 import { BUNDLE_FORMAT, EXPORT_ONLY_DIRECTORIES } from '@/lib/bible/bundle-format';
-import { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
+import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
 import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '@/lib/bible/field-values';
 import {
     BOOK_LABEL_MAX,
@@ -37,13 +37,17 @@ const slug = z.string().max(SLUG_MAX).regex(SLUG_PATTERN);
 
 // ─── Bounds ─────────────────────────────────────────────────────────
 
-export { BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX };
+export { BIBLE_PDF_MAX_LAID_OUT_CHARS, BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX };
 
 /** The most elements a bundle may carry, and an export may hold. */
 export const BUNDLE_MAX_ELEMENTS = 2_000;
-/** The most relations one element file may declare. */
-export const BUNDLE_MAX_RELATIONS_PER_ELEMENT = 200;
-/** The most relations a book's export may hold. */
+/**
+ * The most relations a book's export may hold, and a bundle's element files may declare between them (the import
+ * counts them across the files, `TOO_MANY_RELATIONS`). One element file may declare all of them: the export writes
+ * every relation an element stores in that element's file, and nothing caps the relations one element holds, so a
+ * cap per file narrower than this one refused the import of an export (audit A-116: a protagonist related to 201
+ * others), where every export must import back.
+ */
 export const BUNDLE_MAX_RELATIONS = 20_000;
 /** The zip reader's bounds for a bundle (src/lib/archive/zip.ts). */
 export const BUNDLE_ZIP_LIMITS = {
@@ -65,6 +69,66 @@ export const BUNDLE_ZIP_LIMITS = {
     /** Inflated over compressed, for an entry past the exempt size. */
     maxRatio: 100,
 } as const;
+/**
+ * The stored bytes of a book's bible an export reads at most (audit A-115), measured before one value is decrypted
+ * (`BibleElementRepository.storedBytesOfBook`): every element's name, label, summary and fields, every relation's
+ * note and fields. It bounds what an export holds decrypted in memory; it is NOT the bundle's size. The bundle's own
+ * bound is `BUNDLE_ZIP_LIMITS.maxTotalBytes` of files, checked file by file as the files are built (and refused at the
+ * file that passes it, before anything is zipped): a stored value is a base64 ciphertext, 4/3 of its text and an
+ * envelope more, and the bundle writes prose twice (the frontmatter, and the body people read) and rich text once with
+ * its markup and once without, so how many files a stored byte makes depends on what the bible is made of. A bible of
+ * prose past about two thirds of this is refused by the files' own bound; one dense with markup between this bound
+ * and about 4/3 of it would have made a bundle the import takes, and is refused here all the same: accepted, as the
+ * price of a bound that holds before anything is read (the full export then says the bundle is not included, and
+ * carries the whole bible as its tables).
+ */
+export const BIBLE_EXPORT_MAX_STORED_BYTES = BUNDLE_ZIP_LIMITS.maxTotalBytes;
+/**
+ * The stored bytes of a bible whose PDF is built at most (audit A-58, second round): 4/3 of the characters the PDF lays
+ * out at most (`BIBLE_PDF_MAX_LAID_OUT_CHARS`), since a stored value's ciphertext is 4/3 of its text and more. A bible
+ * past it holds more text than its PDF may print, and is refused before one value is decrypted, on the web tier and
+ * in the exporter (`BIBLE_TOO_LARGE`). One whose stored bytes are mostly markup, which the PDF does not print, is
+ * refused though its PDF would fit; its bundle carries it.
+ */
+export const BIBLE_PDF_MAX_STORED_BYTES = Math.ceil((BIBLE_PDF_MAX_LAID_OUT_CHARS * 4) / 3);
+/**
+ * The stored bytes of a bible a download builds WITHOUT the process's one bible build (audit A-58, third round;
+ * `src/lib/bible/build-gate.ts`): 256 KiB, about 40 elements with a full template each. The build gate bounds the heap
+ * a large build holds, and it is first come, first served across workspaces, so one account looping downloads of a
+ * slow bible kept every other workspace's downloads refused, a bible of a few entries the same as one of thousands. A
+ * bible within this and `BIBLE_BUILD_UNGATED_MAX_RELATIONS` holds at most about 3 MB of heap as its bundle is built
+ * (measured live, after a collection at every slice, 2026-12-22: 1 to 3 MB for 40 elements of 6,000 characters or
+ * 2,000 elements, each with 2,000 relations), so it is built under its export slot alone (`stream-capacity.ts`, which
+ * bounds how many run at once), measured by its read before anything is decrypted; one past it waits for the build.
+ */
+export const BIBLE_BUILD_UNGATED_MAX_STORED_BYTES = 256 * 1024;
+/**
+ * The relations a bible built without the bible build holds at most (audit A-58, third round): a relation with no
+ * note or fields stores no bytes, yet each is a line at both ends and an entry in a frontmatter, so 2,000 elements and
+ * the 20,000 relations a bundle may carry are a few hundred KiB stored and a build of many megabytes. Counted beside the
+ * stored bytes, the same two times.
+ */
+export const BIBLE_BUILD_UNGATED_MAX_RELATIONS = 2_000;
+/**
+ * The inflated bytes of a STORED bundle re-zipped without the author bio under its export slot alone (the final
+ * review's exports-2): 1 MiB. A viewer who may not read the bio is served a bundle built before A-57 without it, and
+ * the strip holds the archive, its files and the new archive at once, about three times this at most, as an ungated
+ * build holds its bundle; a larger one is stripped under the process's one bible build (`build-gate.ts`), or refused
+ * 429 `STREAM_CAPACITY` while it is taken. A stored bundle holding no bio is served as it is, nothing inflated.
+ */
+export const BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES = 1024 * 1024;
+/**
+ * The pages a bible PDF built without the bible build holds at most (audit A-58, third round): twenty. Measured live,
+ * after a collection at every page (2026-12-22, warm): a render holds about 6.7 MB before its first page of text (the
+ * document and its two embedded fonts) and 7 to 9 MB at twenty pages, short lines, dense prose or bare entries alike
+ * (10 to 12 MB at about 110 pages); the heap reads 20 to 55 MB higher between collections, garbage the next one frees.
+ * Up to `MAX_EXPORT_STREAMS_GLOBAL` (eight) such builds run at once beside the one bible build, so about 70 MB. A PDF's
+ * pages are not bounded by its stored bytes (a summary of one-character lines is a page every 47 lines, an entry with
+ * nothing but a name about a thirteenth of one), so the render counts the pages its lines need before its layout and
+ * sends a bible past this to the bible build unread (`laidOutAtLeast`); one whose wrapped prose passes it only in the
+ * layout is laid out again under the bible build, at most these twenty pages laid out twice.
+ */
+export const BIBLE_PDF_UNGATED_MAX_PAGES = 20;
 /** Refusals listed in one answer, at most; past it the report says it was cut. */
 export const BUNDLE_MAX_PROBLEMS = 100;
 
@@ -133,7 +197,7 @@ export const BundleElementFrontmatter = z
             .record(identifier, BundleFieldValue)
             .refine((f) => Object.keys(f).length <= FIELDS_PER_SAVE_MAX, { message: 'Too many fields.' })
             .optional(),
-        relations: z.array(BundleRelationEntry).max(BUNDLE_MAX_RELATIONS_PER_ELEMENT).optional(),
+        relations: z.array(BundleRelationEntry).max(BUNDLE_MAX_RELATIONS).optional(),
     })
     .strict();
 export type BundleElementFrontmatter = z.infer<typeof BundleElementFrontmatter>;

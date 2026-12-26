@@ -22,7 +22,8 @@ import { callStructured } from '@/app-layer/usecases/model-calls';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { closeRoundAndReconcile, reconcileRound, stopInterviewAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
-import { ReconcileRunRepository } from '@/app-layer/repositories/enrichment.repository';
+import { EnrichmentProposalRepository, ReconcileRunRepository } from '@/app-layer/repositories/enrichment.repository';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
 import { acceptProposal, bulkAcceptProposals, getSessionReview, rejectProposal } from '@/app-layer/usecases/enrichment-review';
 import { stubReconcileAnswer } from '@/lib/ai/model-stub';
@@ -181,6 +182,38 @@ describe('the author decides (rule 1)', () => {
         expect(versions).toHaveLength(2);
         expect(versions[1].source).toBe('INTERVIEW');
         expect(versions[1].sourceAnswerIds.length).toBe(rest.length);
+    });
+
+    it('two ADDs into one empty field are never offered in bulk: the rest are accepted together, those two one by one', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const { sessionId } = await seedReconciledRound(ctx, bookId, elementId);
+        const before = (await getSessionReview(ctx, bookId, sessionId)).fields;
+        expect(before.length).toBeGreaterThan(1);
+        expect(before.every((f) => f.bulkEligible)).toBe(true);
+        const first = before.find((f) => typeof f.proposedValue === 'string')!;
+        // A second ADD for the same still-empty field, as a re-run of a failed round or an editor's question about a
+        // field already proposed stores one.
+        const { roundId } = await prisma.enrichmentProposal.findUniqueOrThrow({ where: { id: first.id }, select: { roundId: true } });
+        const second = await runInWorkspaceContext(ctx, (db) =>
+            EnrichmentProposalRepository.create(
+                db,
+                ctx.workspaceId,
+                { bookId, sessionId, roundId, kind: 'FIELD', elementId, fieldKey: first.fieldKey, operation: 'ADD', proposedValue: JSON.stringify('Another plain and true sentence.'), baseVersion: 1, newKind: null, newName: null, newSummary: null, flags: [] },
+                first.citedAnswerIds,
+            ),
+        );
+        const review = await getSessionReview(ctx, bookId, sessionId);
+        const same = review.fields.filter((f) => f.fieldKey === first.fieldKey);
+        expect(same.map((f) => f.id).sort()).toEqual([first.id, second.id].sort());
+        expect(same.map((f) => f.bulkEligible)).toEqual([false, false]);
+        // Everything the page would send in bulk is accepted, never refused BULK_INELIGIBLE.
+        const eligible = review.fields.filter((f) => f.bulkEligible);
+        expect(eligible).toHaveLength(before.length - 1);
+        const decisions = await bulkAcceptProposals(ctx, bookId, sessionId, { items: eligible.map((f) => ({ proposalId: f.id, baseVersion: f.currentVersion })) });
+        expect(decisions).toHaveLength(eligible.length);
+        // The two are decided one by one: accepting one supersedes the other.
+        await acceptProposal(ctx, bookId, sessionId, second.id, { baseVersion: 2, reviewedCurrent: true });
+        expect((await prisma.enrichmentProposal.findUniqueOrThrow({ where: { id: first.id } })).status).toBe('SUPERSEDED');
     });
 
     it('a reader reads the review and decides nothing', async () => {
@@ -362,6 +395,30 @@ describe('when reconcile does not run', () => {
         // An open round is not reconciled.
         const s2 = await startInterview(ctx, bookId, { scope: 'ELEMENT', elementId, depth: 2, detail: 3 }, { generator: fakeGenerator(), embedder: stubQuestionEmbedder });
         expect((await refusal(reconcileRound(ctx, bookId, s2.session.id, String(s2.round!.number), { reconciler: stubReconciler() }))).details.reason).toBe('ROUND_NOT_CLOSED');
+    });
+
+    it('a close whose automatic run could not even be claimed leaves the round waiting, named and offered again (A-29)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        // The claim never lands: the run fails before its row is written (here, reading whether a call can be made).
+        const broken: Reconciler = {
+            unavailableReason: () => {
+                throw new Error('connection reset');
+            },
+            reconcile: async () => ({ output: null, tokensUsed: 0 }),
+        };
+        const { closed, sessionId } = await seedReconciledRound(ctx, bookId, elementId, { reconciler: broken });
+        expect(closed.reconcile).toBeNull();
+        expect(closed.interview.round!.status).toBe('CLOSED');
+        expect(await prisma.reconcileRun.count({ where: { sessionId } })).toBe(0);
+        const { reconcileRoundsNeedingAttention } = await import('@/app-layer/usecases/enrichment-review');
+        // The interview page names the round as waiting; the review page offers it again.
+        expect(await reconcileRoundsNeedingAttention(ctx, bookId, sessionId)).toEqual([{ roundNumber: 1, outcome: null, modelRefused: false }]);
+        expect((await getSessionReview(ctx, bookId, sessionId)).runs).toEqual([{ roundNumber: 1, status: 'NOT_RUN', outcome: null, reviewRequired: false, refusalReason: null, modelRefused: false }]);
+        // The re-run the review page offers creates the run; the round is no longer waiting.
+        const rerun = await reconcileRound(ctx, bookId, sessionId, '1', { reconciler: stubReconciler() });
+        expect(rerun).toMatchObject({ status: 'DONE', outcome: 'OK', attempts: 1 });
+        expect(await reconcileRoundsNeedingAttention(ctx, bookId, sessionId)).toEqual([]);
+        expect((await getSessionReview(ctx, bookId, sessionId)).runs).toMatchObject([{ roundNumber: 1, status: 'DONE', outcome: 'OK' }]);
     });
 
     it('a stop closes the open round and reconciles it', async () => {

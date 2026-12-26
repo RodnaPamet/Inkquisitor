@@ -14,7 +14,7 @@ would settle it, and names what in the book it rests on.
   and what it costs **at most**. It runs only when you confirm that figure, and it counts against the workspace's
   monthly AI allowance. A book too large for one test within its budget is read in part, and the page says what was
   left out.
-- One stress test runs on a book at a time. You can leave the page while it runs.
+- One stress test runs on a book at a time. You can leave the page while it runs. A workspace runs at most two long tasks at once: sources being read, research runs and stress tests, counted together across every book. Starting another while two are under way is refused; start it again when one finishes.
 - **Start a session from these weak points** opens an interview about the entries the weak points rest on, their
   questions asked first.
 - A weak point never rewrites your text and never invents names; one that reads like an instruction to the product is

@@ -26,7 +26,20 @@
  * not carried. It was written for a typed-question identity-matching model
  * (#3466) and fires on the imperative "answer …", "choose a …" and "reply
  * true", which in a writing product is ordinary prose: an author's answer
- * ("I'd choose a quieter ending") would read as an injection.
+ * ("I'd choose a quieter ending") would read as an injection. The same reason
+ * drops inflect's `egr.seed_phrase.mnemonic` egress rule (audit A-14): it fired
+ * on the word "mnemonic", "seed phrase" or "recovery phrase" anywhere in a
+ * model's answer beside any run of twelve short lower-case words anywhere
+ * else, which is ordinary story prose, and an egress hit BLOCKS in every
+ * enforcing mode. A model's answer here goes back only into the author's own
+ * workspace, and a seed phrase in a heist novel is story material; the secret
+ * shapes that cannot be prose (provider keys, tokens, PEM blocks) stay.
+ *
+ * A matcher must be LINEAR in the text it reads (audit A-112): the text is an
+ * author's, up to megabytes in one request, and the scan runs on the request's
+ * own thread before any spend check. A quantifier that can give back what a
+ * neighbouring quantifier takes (`[^)\s]*[?&][^)\s]*`) is quadratic on a run
+ * neither ends, so a pattern is written unambiguous or as a scan instead.
  */
 
 import { normalizeForScan } from './normalize';
@@ -44,7 +57,6 @@ export type EgressCategory =
     | 'api_key'
     | 'bearer_or_jwt'
     | 'private_key'
-    | 'seed_phrase'
     | 'high_entropy_secret';
 
 export interface GuardRule<Cat extends string> {
@@ -75,6 +87,41 @@ const foldedAny = (...words: readonly string[]) => {
     const re = new RegExp(alts.join('|'));
     return (s: string): boolean => re.test(s);
 };
+
+/**
+ * A markdown image opening onto a remote URL: `![alt](` and `http://` or
+ * `https://`, up to where the URL begins. The alt text holds no `]` and no
+ * `![`: a match whose alt text held another `![` matches from that inner `![`
+ * too (the same `]`, the same URL), so nothing is lost, and each `![` start
+ * reads only to the next `![` or `]`. With `[^\]]*` instead, every `![` of a
+ * long run of them read to the end of the text (audit A-112: quadratic).
+ */
+const MARKDOWN_IMAGE_REMOTE_HEAD = /!\[(?:[^\]!]|!(?!\[))*\]\(\s*https?:\/\//;
+
+/**
+ * Does the text hold a markdown image whose URL carries a query string with a
+ * value (`?…=` or `&…=`)? The same matches as the pattern it replaces
+ * (`!\[[^\]]*\]\(\s*https?:\/\/[^)\s]*[?&][^)\s]*=`), read once each: the URL
+ * runs to the first `)` or whitespace, and a URL that starts inside one
+ * already read ends where that one ended, so it holds nothing that one did not
+ * (audit A-112: the pattern gave back one run between its two `[^)\s]*`, which
+ * on a long run of `?` was quadratic).
+ */
+function hasImageBeacon(s: string): boolean {
+    const head = new RegExp(MARKDOWN_IMAGE_REMOTE_HEAD.source, 'g');
+    const url = /[^)\s]*/y;
+    let readTo = 0;
+    for (let m = head.exec(s); m !== null; m = head.exec(s)) {
+        const start = m.index + m[0].length;
+        if (start < readTo) continue;
+        url.lastIndex = start;
+        const run = url.exec(s)?.[0] ?? '';
+        const mark = run.search(/[?&]/);
+        if (mark >= 0 && run.includes('=', mark + 1)) return true;
+        readTo = start + run.length;
+    }
+    return false;
+}
 
 // ─── Injection rules (untrusted content → model) ────────────────────────────
 
@@ -219,7 +266,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.exfil.render_remote',
         category: 'exfil_directive',
         severity: 'medium',
-        test: has(/!\[[^\]]*\]\(\s*https?:\/\/|\b(?:fetch|load|render|embed)\b[^.]{0,20}https?:\/\//),
+        test: has(new RegExp(`${MARKDOWN_IMAGE_REMOTE_HEAD.source}|\\b(?:fetch|load|render|embed)\\b[^.]{0,20}https?:\\/\\/`)),
     },
     {
         // Markdown-IMAGE exfil with a DATA-BEARING query string. Separate from
@@ -232,7 +279,7 @@ export const INJECTION_RULES: ReadonlyArray<GuardRule<InjectionCategory>> = [
         id: 'inj.exfil.markdown_image_beacon',
         category: 'exfil_directive',
         severity: 'high',
-        test: has(/!\[[^\]]*\]\(\s*https?:\/\/[^)\s]*[?&][^)\s]*=/),
+        test: (s) => hasImageBeacon(s),
     },
 ];
 
@@ -372,18 +419,6 @@ export const EGRESS_RULES: ReadonlyArray<GuardRule<EgressCategory>> = [
         category: 'private_key',
         severity: 'high',
         test: has(/-----begin\s+(?:rsa\s+|dsa\s+|ec\s+|openssh\s+|pgp\s+)?private key-----/i),
-    },
-    // Crypto seed / mnemonic phrases (BIP-39-shaped: 12/24 lowercase words).
-    {
-        id: 'egr.seed_phrase.mnemonic',
-        category: 'seed_phrase',
-        severity: 'high',
-        test: (s) => {
-            const m = s.match(/\b(?:seed phrase|mnemonic|recovery phrase)\b/i);
-            if (!m) return false;
-            // Require a long run of space-separated lowercase words nearby.
-            return /(?:\b[a-z]{3,8}\b\s+){11,}\b[a-z]{3,8}\b/.test(s);
-        },
     },
     // Generic high-entropy secret shape — a long, mixed-charset token that
     // does not look like natural language. Deliberately medium severity to

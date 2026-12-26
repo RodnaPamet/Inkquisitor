@@ -6,7 +6,7 @@
  * required, encrypted, cleared on reopening, a reason-less dropped thread from before 6.1 not handled), the prose
  * checks' "reviewed" by the text the check read (a details-only save keeps a check standing), and isolation.
  */
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { createBook, deleteBook } from '@/app-layer/usecases/books';
 import { patchBook } from '../helpers/books';
@@ -28,7 +28,9 @@ import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { decideFactProposal } from '@/app-layer/usecases/fact-proposals';
 import { decideDraftMismatch } from '@/app-layer/usecases/draft-mismatches';
 import { saveMaterialAnswers } from '@/app-layer/usecases/materials';
-import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
+import { createInvite, redeemInvite } from '@/app-layer/usecases/invites';
+import { memberContext } from '@/app-layer/member-context';
 
 afterAll(() => prisma.$disconnect());
 
@@ -194,6 +196,37 @@ describe('submission materials on the checklist (6.H-a, #91)', () => {
         const w = await getBookReadiness(ctx, other.id);
         expect(itemOf(w, 'submission.author_bio', 'TRADITIONAL').status).toBe('DONE');
         expect(itemOf(w, 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'MISSING', measure: { kind: 'material', state: 'NONE' } });
+    });
+});
+
+describe('the author bio is a member’s to see (A-75)', () => {
+    it('a collaborator is told nothing of it: its item is not assessed by name, and it moves no other item', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const withLetter = await newBook(owner);
+        await seedMaterials(owner, withLetter.id, 'plover');
+        const bare = await newBook(owner);
+        const email = uniqueEmail('readiness-collaborator');
+        const account = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'EDITOR', bookIds: [withLetter.id, bare.id] }, { send: async () => ({ delivered: true }) });
+        await redeemInvite({ requestId: randomUUID(), userId: account.userId }, link.split('#t=')[1]);
+        const m = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: account.userId }, select: { role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+        const collaborator = memberContext({ requestId: randomUUID(), userId: account.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, m);
+
+        // The member sees the bio's version on every book; on the bare book it makes the others missing.
+        expect(itemOf(await getBookReadiness(owner, bare.id), 'submission.author_bio', 'TRADITIONAL')).toMatchObject({ status: 'DONE', measure: { kind: 'material', versionNumber: 1 } });
+        expect(itemOf(await getBookReadiness(owner, bare.id), 'submission.query_letter', 'TRADITIONAL').status).toBe('MISSING');
+
+        for (const book of [withLetter, bare]) {
+            const v = await getBookReadiness(collaborator, book.id);
+            for (const path of ['TRADITIONAL', 'SELF_PUBLISHING'] as const) {
+                const bio = itemOf(v, 'submission.author_bio', path);
+                expect(bio).toMatchObject({ status: 'NOT_ASSESSED', reason: 'BIO_NOT_SHARED' });
+                expect(bio.measure ?? null).toBeNull();
+            }
+        }
+        // The book with no material of its own: nothing drafted, as far as a collaborator can be told.
+        expect(itemOf(await getBookReadiness(collaborator, bare.id), 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'NOT_ASSESSED', reason: 'NO_MATERIALS' });
+        expect(itemOf(await getBookReadiness(collaborator, withLetter.id), 'submission.query_letter', 'TRADITIONAL')).toMatchObject({ status: 'DONE' });
     });
 });
 

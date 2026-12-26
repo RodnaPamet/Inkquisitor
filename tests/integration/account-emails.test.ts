@@ -34,6 +34,10 @@ import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { createInvite, listCollaborators, redeemInvite, setCollaboratorBooks } from '@/app-layer/usecases/invites';
 import { memberContext } from '@/app-layer/member-context';
+import { answerQuestion } from '@/app-layer/usecases/interview-answers';
+import { idlePeriodKey } from '@/lib/email/vocabulary';
+import { seedInterview } from '../helpers/interview';
+import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { addMember, createAccount, createBareUser, uniqueEmail, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -56,6 +60,25 @@ function recorder() {
     const sent: EmailMessage[] = [];
     return { sent, send: async (msg: EmailMessage) => (sent.push(msg), { delivered: true }) };
 }
+
+/** What the audit trail says about one lifecycle email, oldest first. */
+async function trailOf(workspaceId: string, emailId: string): Promise<Array<{ action: string; details: Record<string, unknown> }>> {
+    const rows = await prisma.auditLog.findMany({ where: { workspaceId, entityType: 'LifecycleEmail', entityId: emailId }, orderBy: { createdAt: 'asc' }, select: { action: true, detailsJson: true } });
+    return rows.map((r) => ({ action: r.action, details: r.detailsJson as Record<string, unknown> }));
+}
+
+/** SaaS billing for the body of `fn` alone (the rest of this file runs self-hosted, where every workspace is on the top plan). */
+const SAAS_KEYS = Object.keys(TEST_BILLING_ENV).filter((k) => k !== 'NODE_ENV') as Array<Exclude<keyof typeof TEST_BILLING_ENV, 'NODE_ENV'>>;
+async function inSaasMode(fn: () => Promise<void>): Promise<void> {
+    for (const k of SAAS_KEYS) process.env[k] = TEST_BILLING_ENV[k];
+    try {
+        await fn();
+    } finally {
+        for (const k of SAAS_KEYS) delete process.env[k];
+    }
+}
+const setPlan = (workspaceId: string, plan: 'FREE' | 'AUTHOR' | 'PRO') =>
+    runWithoutRls({ reason: 'test' }, (db) => db.billingAccount.upsert({ where: { workspaceId }, create: { workspaceId, plan, status: plan === 'FREE' ? 'NONE' : 'ACTIVE' }, update: { plan } }));
 
 describe('the welcome email', () => {
     it('is queued once for a new account, and carries no link to confirm, no token and no name', async () => {
@@ -122,6 +145,24 @@ describe('email preferences and unsubscribe', () => {
 
         const audit = await prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: 'EMAIL_PREFERENCE_CHANGED' } });
         expect(audit.map((a) => (a.detailsJson as { via: string }).via).sort()).toEqual(['link', 'settings', 'settings']);
+    });
+
+    it('takes the one-click POST from another site, the route’s exemption from the cross-origin check (audit A-123, fs review tests-4)', async () => {
+        const account = await createAccount();
+        const ctx = userCtx(account.userId);
+        await setEmailPreference(ctx, { category: 'WEEKLY_PROGRESS', subscribed: true });
+        const token = signUnsubscribe({ userId: account.userId, category: 'WEEKLY_PROGRESS' });
+        // a webmail page in a browser posts RFC 8058's one-click from its own origin
+        const res = await unsubscribePost(
+            new NextRequest(`https://app.example/api/email/unsubscribe?t=${encodeURIComponent(token)}`, {
+                method: 'POST',
+                body: 'List-Unsubscribe=One-Click',
+                headers: { 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-site': 'cross-site', origin: 'https://webmail.example' },
+            }),
+            { params: Promise.resolve({}) },
+        );
+        expect([res.status, await res.json()]).toEqual([200, { category: 'WEEKLY_PROGRESS', subscribed: false }]);
+        expect((await getEmailPreferences(ctx)).preferences[1]).toEqual({ category: 'WEEKLY_PROGRESS', subscribed: false, isDefault: false });
     });
 
     it('refuses a forged or malformed token, an unknown category, and writes nothing for an account that is gone', async () => {
@@ -247,6 +288,8 @@ describe('lifecycle emails', () => {
         expect(mail.sent).toHaveLength(1);
         const audit = await prisma.auditLog.findMany({ where: { workspaceId: account.workspaceId, action: 'LIFECYCLE_EMAIL_SENT' } });
         expect(audit).toHaveLength(1);
+        // The trail: the send started, then the provider took it — once each, the second run adding nothing.
+        expect((await trailOf(account.workspaceId, first.claimed[0])).map((a) => a.action)).toEqual(['LIFECYCLE_EMAIL_SEND_STARTED', 'LIFECYCLE_EMAIL_SENT']);
         expect(JSON.stringify(audit)).not.toContain(account.email);
         // The name is in the email and nowhere else: not the ledger row, not the audit trail.
         expect(JSON.stringify(audit)).not.toContain('Ysolde');
@@ -363,6 +406,107 @@ describe('lifecycle emails', () => {
         for (const m of mail.sent) for (const part of [m.subject, m.text, m.html ?? '']) expect(part).not.toContain('Fennimore');
     });
 
+    it('a collaborator past a downgrade is read as and sent nothing: a row claimed before it is skipped, and none is claimed after (D46)', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const granted = await createBook(owner, { title: 'Granted Book' });
+        await createElement(owner, granted.id, { kind: 'CHARACTER', name: 'Verity Ashcombe' });
+        const email = uniqueEmail('collab-downgraded');
+        const collab = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'BETA_READER', bookIds: [granted.id] }, { send: async () => ({ delivered: true }) });
+        await redeemInvite(userCtx(collab.userId), link.split('#t=')[1]);
+        await runWithoutRls({ reason: 'test' }, (db) => db.workspaceMembership.updateMany({ where: { workspaceId: owner.workspaceId, userId: collab.userId }, data: { createdAt: new Date(Date.now() - (REMINDER_IDLE_DAYS + 1) * DAY) } }));
+        await setEmailPreference(userCtx(collab.userId), { category: 'SESSION_REMINDER', subscribed: true });
+        const now = later();
+        // Claimed while the workspace still admits collaborators (self-hosted: the top plan).
+        const before = await dispatchWorkspace(owner.workspaceId, now);
+        expect(before.claimed).toHaveLength(1);
+
+        await inSaasMode(async () => {
+            // The owner downgrades to a plan without collaborators: the grants are kept, every request of theirs refused.
+            await setPlan(owner.workspaceId, 'AUTHOR');
+            const mail = recorder();
+            expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId: before.claimed[0] }, { ...mail, now })).toBe('NOT_A_MEMBER');
+            expect(mail.sent).toEqual([]);
+            expect(await rowsOf(owner.workspaceId)).toMatchObject([{ userId: collab.userId, status: 'SKIPPED', reason: 'NOT_A_MEMBER' }]);
+            expect(await trailOf(owner.workspaceId, before.claimed[0])).toEqual([]);
+
+            // While the plan holds no collaborators, the dispatcher claims nothing for them.
+            await prisma.lifecycleEmail.deleteMany({ where: { workspaceId: owner.workspaceId } });
+            expect((await dispatchWorkspace(owner.workspaceId, now)).claimed).toEqual([]);
+            expect(await rowsOf(owner.workspaceId)).toEqual([]);
+
+            // On a plan with collaborators again, they are reminded, of the book granted to them.
+            await setPlan(owner.workspaceId, 'PRO');
+            const after = await dispatchWorkspace(owner.workspaceId, now);
+            expect(after.claimed).toHaveLength(1);
+            expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId: after.claimed[0] }, { ...mail, now })).toBe('SENT');
+            expect(mail.sent.map((m) => m.to)).toEqual([email]);
+        });
+    });
+
+    it('dates an idle stretch at the send as the claim did, counting a collaborator\'s saves in a book no longer granted', async () => {
+        const owner = workspaceCtx(await createAccount());
+        const kept = await createBook(owner, { title: 'Kept Book' });
+        const removed = await createBook(owner, { title: 'Removed Book' });
+        const email = uniqueEmail('collab-clock');
+        const collab = await createAccount({ email });
+        const { link } = await createInvite(owner, { email, kind: 'CO_AUTHOR', bookIds: [kept.id, removed.id] }, { send: async () => ({ delivered: true }) });
+        await redeemInvite(userCtx(collab.userId), link.split('#t=')[1]);
+        const membership = await prisma.workspaceMembership.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, userId: collab.userId }, select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true } } } });
+        const ctx = memberContext({ requestId: 'test', userId: collab.userId, workspaceId: owner.workspaceId, workspaceSlug: owner.workspaceSlug }, membership);
+        await createElement(ctx, kept.id, { kind: 'CHARACTER', name: 'Bronwen Kept' });
+        await createElement(ctx, removed.id, { kind: 'CHARACTER', name: 'Aldous Removed' });
+        // The kept book's save six days ago, the removed book's (their newest) five: a day apart, so the two dates differ.
+        // A version is append-only: moved as the superuser with the triggers off.
+        const at = (days: number) => new Date(Date.now() - days * DAY);
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`SET LOCAL session_replication_role = replica`);
+            await tx.bibleEntryVersion.updateMany({ where: { workspaceId: owner.workspaceId, authorId: collab.userId, bookId: kept.id }, data: { createdAt: at(6) } });
+            await tx.bibleEntryVersion.updateMany({ where: { workspaceId: owner.workspaceId, authorId: collab.userId, bookId: removed.id }, data: { createdAt: at(5) } });
+        });
+        await setCollaboratorBooks(owner, membership.id, [kept.id]);
+        await setEmailPreference(userCtx(collab.userId), { category: 'SESSION_REMINDER', subscribed: true });
+
+        const now = new Date();
+        const { claimed } = await dispatchWorkspace(owner.workspaceId, now);
+        expect(claimed).toHaveLength(1);
+        const newest = await prisma.bibleEntryVersion.findFirstOrThrow({ where: { workspaceId: owner.workspaceId, authorId: collab.userId, bookId: removed.id }, select: { createdAt: true } });
+        expect((await rowsOf(owner.workspaceId))[0].periodKey).toBe(idlePeriodKey(newest.createdAt));
+        const mail = recorder();
+        // The send dates the stretch by the same saves, so the reminder is sent, not skipped as active again.
+        expect(await runLifecycleEmail({ workspaceId: owner.workspaceId, emailId: claimed[0] }, { ...mail, now })).toBe('SENT');
+        expect(mail.sent).toHaveLength(1);
+        expect(mail.sent[0].text).toContain('5 days since you last saved anything');
+        // What it names still comes only from the book granted to them.
+        expect(mail.sent[0].text).toContain('Bronwen Kept');
+        for (const part of [mail.sent[0].subject, mail.sent[0].text, mail.sent[0].html ?? '']) expect(part).not.toContain('Aldous');
+    });
+
+    it('the weekly note counts the questions answered, not the revisions of one answer', async () => {
+        const { account, ctx, book, element } = await idleAuthor({ weekly: true });
+        await unsubscribeByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }));
+        // One question answered, then answered again twice while its round is open: three ANSWERED revisions of it.
+        const { sessionId, questionId } = await seedInterview(ctx, book.id, element.id, 'weekly');
+        await answerQuestion(ctx, book.id, sessionId, questionId, { text: 'Second thoughts' });
+        await answerQuestion(ctx, book.id, sessionId, questionId, { text: 'Third thoughts' });
+        expect(await prisma.answer.count({ where: { questionId, status: 'ANSWERED' } })).toBe(3);
+
+        const nextWeek = new Date(Date.now() + 7 * DAY);
+        const { claimed } = await dispatchWorkspace(account.workspaceId, nextWeek);
+        expect(claimed).toHaveLength(1);
+        const mail = recorder();
+        expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...mail, now: nextWeek })).toBe('SENT');
+        expect(mail.sent[0].text).toMatch(/Questions answered: 1\b/);
+
+        // A collaborator's count reads only its granted books: the same window, through a book scope.
+        const week = lastFullWeek(nextWeek);
+        const count = (scope: string[] | null) => runWithoutRls({ reason: 'test' }, (db) => LifecycleEmailRepository.questionsAnswered(db, account.workspaceId, account.userId, week.from, week.to, scope));
+        expect(await count(null)).toBe(1);
+        expect(await count([book.id])).toBe(1);
+        expect(await count([])).toBe(0);
+        expect(await count(['another-book'])).toBe(0);
+    });
+
     it('sends a weekly note of counts for a week with activity, and none for a week without', async () => {
         const { account } = await idleAuthor({ weekly: true });
         await unsubscribeByToken(signUnsubscribe({ userId: account.userId, category: 'SESSION_REMINDER' }));
@@ -476,6 +620,23 @@ describe('lifecycle emails', () => {
         expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { ...mail, now })).toBe('ALREADY_SETTLED');
         expect((await dispatchWorkspace(account.workspaceId, now)).claimed).toEqual([]);
         expect(mail.sent).toEqual([]);
+        // The immutable trail never says SENT for it: the send started, and was not delivered, for the ledger's reason.
+        expect(await trailOf(account.workspaceId, claimed[0])).toMatchObject([
+            { action: 'LIFECYCLE_EMAIL_SEND_STARTED', details: { category: 'SESSION_REMINDER' } },
+            { action: 'LIFECYCLE_EMAIL_NOT_DELIVERED', details: { category: 'SESSION_REMINDER', reason: 'SEND_FAILED' } },
+        ]);
+    });
+
+    it('a send that reached nobody (the console sink) is recorded so, on the ledger and the audit trail alike', async () => {
+        const { account } = await idleAuthor();
+        const now = later();
+        const { claimed } = await dispatchWorkspace(account.workspaceId, now);
+        expect(await runLifecycleEmail({ workspaceId: account.workspaceId, emailId: claimed[0] }, { send: async () => ({ delivered: false }), now })).toBe('NOT_DELIVERED');
+        expect((await rowsOf(account.workspaceId))[0]).toMatchObject({ status: 'SKIPPED', reason: 'NOT_DELIVERED' });
+        const trail = await trailOf(account.workspaceId, claimed[0]);
+        expect(trail.map((a) => a.action)).toEqual(['LIFECYCLE_EMAIL_SEND_STARTED', 'LIFECYCLE_EMAIL_NOT_DELIVERED']);
+        expect(trail[1].details).toMatchObject({ reason: 'NOT_DELIVERED', periodKey: (await rowsOf(account.workspaceId))[0].periodKey });
+        expect(JSON.stringify(trail)).not.toContain(account.email);
     });
 
     it('the dispatcher queues ids only, serves each workspace on its own, and moves its cursor', async () => {

@@ -36,6 +36,7 @@ import { scripted } from '../helpers/enrichment';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { purgeScene } from '../helpers/scene-purge';
 import { rebalancedRanks } from '@/lib/bible/story-order';
+import { CLOCK_ELEMENTS_MAX } from '@/lib/continuity/vocabulary';
 
 /** A scripted bible fact extractor: "<Name> has <colour> eyes" in an entry is an APPEARANCE fact. */
 function eyesExtractor(name: string): () => FactExtractor {
@@ -269,6 +270,65 @@ describe('the author’s three choices (D35 item 3)', () => {
         const rows = await runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findMany({ where: { bookId: f.bookId, basis: 'DRAFT' }, select: { status: true } }));
         expect(rows).toEqual([{ status: 'KEPT' }]);
     });
+
+    /** `n` plot beats, which sort before every character in the book's element order (A-47). */
+    async function addBeats(ctx: WorkspaceRequestContext, bookId: string, n: number) {
+        const rows = Array.from({ length: n }, (_, i) => ({ workspaceId: ctx.workspaceId, bookId, kind: 'PLOT_BEAT' as const, name: `Beat ${i}`, slug: `beat-${i}` }));
+        await runInWorkspaceContext(ctx, async (db) => {
+            for (let i = 0; i < rows.length; i += 500) await db.bibleElement.createMany({ data: rows.slice(i, i + 500) });
+        }, { timeout: 60_000 });
+    }
+
+    it('A-47: a subject past the book’s first 200 elements is still linked, and its mismatch raised', async () => {
+        const f = await fixture();
+        await addBeats(f.ctx, f.bookId, 200);
+        expect(await readNight(f.ctx, { reader: draftReader('Mara', []) })).toEqual(['OK']);
+        const facts = await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findMany({ where: { bookId: f.bookId, sourceKind: 'SCENE_TEXT' }, select: { subjectElementId: true } }));
+        expect(facts).toEqual([{ subjectElementId: f.maraId }]);
+        expect((await getContinuityPage(f.ctx, f.bookId)).draft.mismatches.open).toBe(1);
+    }, 120_000);
+
+    const statusOf = (id: string) => runWithoutRls({ reason: 'test' }, (db) => db.storyFactProposal.findFirstOrThrow({ where: { id }, select: { status: true, settleReason: true } }));
+
+    it('A-47: past the names a night links, neither a fresh read nor a later re-compare settles the mismatch FIXED (a lost link is not a fixed draft), the run says it was cut, and a scene that stops saying it still settles', async () => {
+        const f = await fixture();
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        const m = (await getContinuityPage(f.ctx, f.bookId)).draft.mismatches.items[0];
+        expect(m.status).toBe('PENDING');
+        // The book grows past the bound: Mara now sorts after every name a night links.
+        await addBeats(f.ctx, f.bookId, CLOCK_ELEMENTS_MAX + 1);
+        // A change elsewhere in the scene: the claim still stands, read and stored with no subject link.
+        let rev = (await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>Mara looked up at the high lamp, Mara’s blue eyes wet. She promised to find the Key before the storm.</p>', baseRevision: f.revision })).revision;
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        expect(await statusOf(m.id)).toEqual({ status: 'PENDING', settleReason: null });
+        const run = await runWithoutRls({ reason: 'test' }, (db) => db.draftReadRun.findFirstOrThrow({ where: { bookId: f.bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }));
+        expect(run.metrics).toMatchObject({ namesCut: true });
+        expect(await runWithoutRls({ reason: 'test' }, (db) => db.storyFact.findMany({ where: { bookId: f.bookId, sourceKind: 'SCENE_TEXT', supersededAt: null }, select: { subjectElementId: true } }))).toEqual([{ subjectElementId: null }]);
+        // A details-only save: the stored, unlinked claim is compared again, and it is still the scene's claim.
+        rev = (await updateSceneMeta(f.ctx, f.bookId, f.sceneId, { baseRevision: rev, storyTime: 'Midwinter' })).revision;
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        expect(await statusOf(m.id)).toEqual({ status: 'PENDING', settleReason: null });
+        // The scene stops saying it (green, as the bible has it): settled FIXED, the names still cut.
+        await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>Mara looked up at the high lamp, Mara’s green eyes wet. She promised to find the Key before the storm.</p>', baseRevision: rev });
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        expect(await statusOf(m.id)).toEqual({ status: 'FIXED', settleReason: 'DRAFT_CHANGED' });
+    }, 240_000);
+
+    it('A-47: once the cut lifts, a claim stored unlinked while it held still keeps its mismatch open at a re-compare', async () => {
+        const f = await fixture();
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        const m = (await getContinuityPage(f.ctx, f.bookId)).draft.mismatches.items[0];
+        await addBeats(f.ctx, f.bookId, CLOCK_ELEMENTS_MAX + 1);
+        const rev = (await saveSceneText(f.ctx, f.bookId, f.sceneId, { html: '<p>Mara looked up at the high lamp, Mara’s blue eyes wet. She promised to find the Key before the storm.</p>', baseRevision: f.revision })).revision;
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        // The beats go: the book is back under the bound, but the stored draft fact is still unlinked until the text changes.
+        await runWithoutRls({ reason: 'test' }, (db) => db.bibleElement.deleteMany({ where: { bookId: f.bookId, kind: 'PLOT_BEAT' } }));
+        await updateSceneMeta(f.ctx, f.bookId, f.sceneId, { baseRevision: rev, storyTime: 'Midwinter' });
+        await readNight(f.ctx, { reader: draftReader('Mara', []) });
+        const run = await runWithoutRls({ reason: 'test' }, (db) => db.draftReadRun.findFirstOrThrow({ where: { bookId: f.bookId }, orderBy: { createdAt: 'desc' }, select: { metrics: true } }));
+        expect(run.metrics).toMatchObject({ namesCut: false });
+        expect(await statusOf(m.id)).toEqual({ status: 'PENDING', settleReason: null });
+    }, 240_000);
 });
 
 describe('plant and pay-off links (D35 item 4)', () => {

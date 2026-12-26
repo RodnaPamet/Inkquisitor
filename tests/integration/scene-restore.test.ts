@@ -31,6 +31,7 @@ import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../helpers/fake-ant
 import { gatherEvents, MOUNTED_GATE, type FakePage } from '../helpers/research';
 import { backdateChapterDeletion, backdatePartDeletion, backdateSceneDeletion } from '../helpers/scene-purge';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { ORDER_RANK_MAX } from '@/lib/bible/story-order';
 
 let undoKey: () => void;
 beforeAll(() => {
@@ -146,6 +147,67 @@ describe('a deleted scene comes back whole', () => {
         const restored = await restoreScene(ctx, bookId, x);
         expect(restored.placement).toBe('END_OF_CHAPTER');
         expect(sceneIdsOf(restored.outline)).toEqual([a, y, x]);
+    });
+});
+
+describe('a restore after its parent was rebalanced (audit A-52)', () => {
+    /** A 64-character key just after `base`: the gap between them is spent, as about three hundred inserts leave it. */
+    const spent = (base: string, last: string) => `${base}${'0'.repeat(ORDER_RANK_MAX - base.length - 1)}${last}`;
+    const setRank = (table: 'scene' | 'chapter' | 'part', id: string, rank: string) =>
+        table === 'scene'
+            ? prisma.manuscriptScene.update({ where: { id }, data: { rank } })
+            : table === 'chapter'
+              ? prisma.manuscriptChapter.update({ where: { id }, data: { rank } })
+              : prisma.manuscriptPart.update({ where: { id }, data: { rank } });
+
+    it('a scene deleted on its own goes back where it was, though a rebalance gave every live scene a new rank', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Rebalanced' })).id;
+        const chapter = await createChapter(ctx, bookId, { title: 'One' });
+        const ids: string[] = [];
+        for (const t of ['A', 'B', 'X', 'C', 'D']) ids.push((await createScene(ctx, bookId, { chapterId: chapter.id, title: t })).id);
+        const [sa, sb, sx, sc, sd] = ids;
+        // Ranks late in the alphabet, the gap between A and B spent: an insert there rebalances the chapter.
+        await setRank('scene', sa, 'y');
+        await setRank('scene', sb, spent('y', '1'));
+        await setRank('scene', sx, spent('y', '2'));
+        await setRank('scene', sc, spent('y', '3'));
+        await setRank('scene', sd, 'z');
+        await deleteScene(ctx, bookId, sx);
+        const made = await createScene(ctx, bookId, { chapterId: chapter.id, title: 'New', after: sa, before: sb });
+        expect(await prisma.auditLog.count({ where: { workspaceId: ctx.workspaceId, action: 'MANUSCRIPT_ORDER_REBALANCED' } })).toBe(1);
+        expect(sceneIdsOf(made.outline)).toEqual([sa, made.id, sb, sc, sd]);
+        // Back between B and C, where it was — and the answer says so truthfully.
+        const restored = await restoreScene(ctx, bookId, sx);
+        expect(restored.placement).toBe('ORIGINAL');
+        expect(sceneIdsOf(restored.outline)).toEqual([sa, made.id, sb, sx, sc, sd]);
+    });
+
+    it('a chapter deleted on its own, and a part, go back where they were after their siblings were rebalanced', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Rebalanced parts' })).id;
+        const parts: string[] = [];
+        for (const t of ['P1', 'P2', 'PX', 'P3']) parts.push((await createPart(ctx, bookId, { title: t })).id);
+        const chapters: string[] = [];
+        for (const t of ['C1', 'C2', 'CX', 'C3']) chapters.push((await createChapter(ctx, bookId, { title: t, partId: parts[0] })).id);
+        const ranks = ['y', spent('y', '1'), spent('y', '2'), 'z'];
+        for (let i = 0; i < 4; i++) {
+            await setRank('part', parts[i], ranks[i]);
+            await setRank('chapter', chapters[i], ranks[i]);
+        }
+        await deleteChapter(ctx, bookId, chapters[2]);
+        await deletePart(ctx, bookId, parts[2]);
+        const newChapter = await createChapter(ctx, bookId, { title: 'New chapter', partId: parts[0], after: chapters[0], before: chapters[1] });
+        const newPart = await createPart(ctx, bookId, { title: 'New part', after: parts[0], before: parts[1] });
+        const partIds = (o: Awaited<ReturnType<typeof getManuscriptOutline>>) => o.parts.map((p) => p.id);
+        const chapterIds = (o: Awaited<ReturnType<typeof getManuscriptOutline>>) => o.parts.find((p) => p.id === parts[0])!.chapters.map((c) => c.id);
+        expect(chapterIds(newPart.outline)).toEqual([chapters[0], newChapter.id, chapters[1], chapters[3]]);
+        const chapterBack = await restoreChapter(ctx, bookId, chapters[2]);
+        expect(chapterBack.placement).toBe('ORIGINAL');
+        expect(chapterIds(chapterBack.outline)).toEqual([chapters[0], newChapter.id, chapters[1], chapters[2], chapters[3]]);
+        const partBack = await restorePart(ctx, bookId, parts[2]);
+        expect(partBack.placement).toBe('ORIGINAL');
+        expect(partIds(partBack.outline)).toEqual([parts[0], newPart.id, parts[1], parts[2], parts[3]]);
     });
 });
 

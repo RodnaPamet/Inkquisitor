@@ -450,8 +450,56 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     },
 };
 
-/** The queue every job but the exporter's travels on. */
+/** The queue every job travels on but the exporter's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
 export const QUEUE_NAME = 'inkquisitor-jobs';
+
+/**
+ * The long model jobs' queue (audit A-67). A source ingestion reads every passage of a source (up to 1,500 model calls)
+ * in one execution, a research run a whole gather, and a stress test one deep call; on the one queue, five of them held
+ * every slot of the worker for as long as they ran, and every other workspace's short jobs (the heartbeat, prose
+ * checks, the minutely dispatchers, emails, purges) waited behind them. They travel on a queue of their own, consumed
+ * in the worker process by a second Worker of `LONG_JOB_CONCURRENCY`, so a short job never waits behind one; each of
+ * the three dispatchers also holds a workspace to `LONG_JOBS_IN_FLIGHT_MAX` of them at once (`assertLongJobRoom`).
+ */
+export const LONG_JOB_QUEUE_NAME = 'inkquisitor-long-jobs';
+
+/** The jobs on `LONG_JOB_QUEUE_NAME`, and the only ones the worker's long Worker runs. */
+export const LONG_JOBS: readonly JobName[] = Object.freeze(['source-ingest', 'research-run', 'stress-test']);
+
+/** How many long jobs the worker runs at once; the main Worker's five stay the short jobs'. */
+export const LONG_JOB_CONCURRENCY = 3;
+
+/**
+ * At most this many long jobs of one workspace are in flight at once, every kind and every book counted together (a
+ * source being read, a research run, a stress test; QUEUED or RUNNING and not stale by its own rule), whoever dispatched
+ * them: a further dispatch of any of the three is 409 `LONG_JOBS_IN_FLIGHT` until one finishes (A-67, second review).
+ * Counted by `long_jobs_in_flight` (migration 20261223150000), outside the requester's book scope. The value, and that
+ * it counts the three kinds together, is the owner's (decision 6 of round 2 of the audit, 2026-12-22).
+ *
+ * What it holds, exactly: being fewer than `LONG_JOB_CONCURRENCY`, it keeps any ONE workspace from holding every long
+ * slot (a job that waited in the queue past its own stale bound is no longer counted, so its job ends it CLAIM_EXPIRED
+ * when reached rather than running it: `executeSourceIngest`, `executeResearchRun`, `executeStressTest`). It does not
+ * keep a slot free for every other workspace: two busy workspaces can fill the long queue between them (2 + 1), and a
+ * third's long job waiting past its stale bound behind them ends CLAIM_EXPIRED unrun, which its author starts again (a
+ * source resumes where it stopped; a research run or a stress test runs again). There is no per-workspace fairness
+ * inside the long queue.
+ */
+export const LONG_JOBS_IN_FLIGHT_MAX = 2;
+
+/**
+ * The nightly per-book jobs' queue (A-67, second review). The continuity dispatcher (02:23 UTC) and the draft-reading
+ * dispatcher (03:07 UTC) each queue up to 500 of them a night, and each makes model calls; on the main queue they
+ * landed ahead of the minutely dispatchers and the heartbeat in one FIFO and held its slots for hours. They travel on a
+ * queue of their own, consumed by a third Worker of `NIGHTLY_JOB_CONCURRENCY`; the main Worker's slots stay the short
+ * jobs', and the dispatchers themselves (one short job each) stay on the main queue.
+ */
+export const NIGHTLY_JOB_QUEUE_NAME = 'inkquisitor-nightly-jobs';
+
+/** The jobs on `NIGHTLY_JOB_QUEUE_NAME`, and the only ones the worker's nightly Worker runs. */
+export const NIGHTLY_JOBS: readonly JobName[] = Object.freeze(['continuity-check', 'draft-read']);
+
+/** How many nightly per-book jobs the worker runs at once: the owner's (decision 7 of round 2 of the audit, 2026-12-22). */
+export const NIGHTLY_JOB_CONCURRENCY = 3;
 
 /**
  * The exporter's queue (Phase 6.2, D39). The exporter image carries a JRE and Chromium that the worker image does not,
@@ -463,10 +511,18 @@ export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
 /** The jobs the exporter runs, and the only ones on `EXPORT_QUEUE_NAME`. */
 export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
 
-/** Every queue a job of this deployment can be on. */
-export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, EXPORT_QUEUE_NAME]);
+/**
+ * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:
+ * first a Worker on the queue that runs the job and the queue named here, then the routing in `queueOf`; a rollback
+ * to a release that does not consume a queue strands every job waiting on it (docs/deployment.md, "Releasing", which
+ * names every queue and every job routed off `QUEUE_NAME`).
+ */
+export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
 
 /** The queue a job travels on. */
 export function queueOf(name: JobName): string {
-    return EXPORTER_JOBS.includes(name) ? EXPORT_QUEUE_NAME : QUEUE_NAME;
+    if (EXPORTER_JOBS.includes(name)) return EXPORT_QUEUE_NAME;
+    if (LONG_JOBS.includes(name)) return LONG_JOB_QUEUE_NAME;
+    if (NIGHTLY_JOBS.includes(name)) return NIGHTLY_JOB_QUEUE_NAME;
+    return QUEUE_NAME;
 }

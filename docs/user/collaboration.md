@@ -19,6 +19,26 @@ author bio, your workspace's settings, plan, usage or members. Collaborators are
 
 A collaborator's role is fixed when they accept. To change it, remove them and invite them again.
 
+A co-author reads an interview question about a series fact (marked **Series fact**) but does not answer it: its answer
+would decide that fact for every book in the series, so you or another member of your workspace answers it. When a
+co-author finishes the round first, that question is left unanswered rather than skipped, and the fact waits on the
+**Facts** page for you or another member to decide. An editor or a beta reader sees that such a question was asked,
+without its wording. In the same way, where a stress test's weak point cites a fact or a passage from your series
+library, an editor or a beta reader sees that the weak point exists and rests on the series library, and what else it
+cites, but not its title, its questions or the cited words. This stays so after that series source is removed, also when
+it is removed, or its fact rejected, while the stress test is running.
+
+What is withheld is decided by what a weak point cites, never by its wording. The model writes a weak point's title and
+questions, and the wording of interview questions, from everything the book draws on, your series sources included. So
+a weak point that cites only your book's own bible and sources may put something from a series source in its own words,
+and so may an interview question, in an interview started from a stress test's weak points too. An editor or a beta
+reader reads those as they are.
+
+Some weak points were found before Inkquisitor recorded where the facts and passages they cite came from: for those, the
+cited facts and passages tell while they are in the book, and once one of them is gone, an editor or a beta reader sees
+the weak point withheld in the same way, because where it came from can no longer be told. One found then that cites
+nothing from your series library is shown as it is.
+
 ## Inviting someone
 
 On **Settings → Collaborators**, the workspace's owner enters the person's email address, picks a role and at least one
@@ -50,14 +70,23 @@ are told to ask you.
 ## Comments
 
 Anyone who may comment (every role, beta readers included) can start a thread on a bible entry, a scene or a proposed
-change from an interview, and reply to one. You edit or delete only your own comments. The author, a co-author and other
-members who may edit resolve a thread; a beta reader does not; a reply reopens it. Nobody is notified of a comment: it
-is there the next time someone opens the page. **Comments** on a book's page lists every thread on the book, newest first.
+change from an interview, and reply to one. You edit only your own comments, and delete your own; the workspace's
+owner may also delete anyone's comment (the deletion is recorded, without its words), and nobody else may. Deleting a
+comment gives you a few seconds to undo it. The author, a co-author and other members who may edit resolve a thread; a
+beta reader does not; a reply reopens it. A new comment rings the bell, in the app, for the people who wrote earlier
+in its thread and for the workspace's owners, unless they turned comment notifications off (see
+[Notifications](notifications.md)); nothing is sent by email. **Comments** on a book's page lists every thread on the
+book, newest first.
 
 Comments are kept encrypted, are never sent to an AI model, and go with what they are about: delete a bible entry or a
 scene and its threads go too. They are in the workspace's full export.
 
 A book that is read-only (the sample book, or a book past your plan's book limit) takes no new comments.
+
+A thread holds up to 200 comments; when one is full, start a new thread to go on. A book holds up to 500 threads,
+counting those on a recently deleted scene until it is gone for good; a thread goes when its last comment is deleted,
+which makes room for a new one. A page with a great many comments shows each thread's newest and says "Only the newest
+are shown"; a short thread is always shown whole.
 
 ## Editor questions
 

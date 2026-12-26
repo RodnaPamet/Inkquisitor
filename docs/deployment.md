@@ -39,14 +39,15 @@ difference. The Mac Mini adds one small override, `deploy/docker-compose.mac.yml
 | TLS | ends at Cloudflare | Caddy's own certificates |
 | TEI image | the `cpu-arm64-1.10.1` tag | the `cpu-1.10.1` tag (same release and model) |
 | Root | `~/inkquisitor` (`INKQ_ROOT`), the user's own | `/opt/inkquisitor`, root's |
-| Memory caps | about 11 GB in all (the Mac file; "Memory" below) | about 14 GB a project |
+| Memory caps | 11.25 GB in all (the Mac file; "Memory" below; owner decision 16) | about 14.3 GB a project |
+| ClamAV's `clamd.conf` | `deploy/clamav/clamd.conf`, bound read-only: the signature reload is not concurrent (owner decision 9; "Memory") | the image's own: the concurrent reload |
 | Deploys | `deploy/apply.sh` run on the Mac itself | `deploy/apply.sh` over SSH, or the VM apply workflow |
 | Backups | **off** (D47); a local dump before each migration, not a backup | nightly, encrypted, off-site, 35 days (`docs/backup-restore.md`) |
 
 `status.prosveta.club` is the hosted status page (`docs/operations/monitoring.md`), not on either host, so it stays up
 when the host does not. Mail is sent from `noreply@prosveta.club` through the SMTP service named in the env file.
 
-Each project runs these services (memory limits from the compose file: a VM project needs about 14 GB at its limits;
+Each project runs these services (memory limits from the compose file: a VM project needs about 14.3 GB at its limits;
 the Mac Mini's own lower limits are in "Memory" below):
 
 | Service | Image | What it is |
@@ -103,8 +104,15 @@ Prerequisites, installed by the owner once (the preflight refuses without them):
   container access" below): the preflight refuses to go on while it is on.
 - **Bash 4.4 or later**: `brew install bash`. macOS ships bash 3.2, which every script here refuses by name. The
   scripts use only BSD tools otherwise (`shasum`, `stat -f`, `df -P`), so no GNU coreutils are needed.
-- `git`, `curl`, `nc` (macOS has all three) and a clone of this repository. Optionally `age` (`brew install age`),
-  to encrypt the pre-migration dump (below).
+- `git`, `curl`, `nc` (macOS has all three) and a clone of this repository **outside the deploy root**: for example
+  `~/src/Inkquisitor`, never `~/Inkquisitor`. A plain `git clone` in the home directory makes `~/Inkquisitor`, which
+  macOS's case-insensitive disk treats as `~/inkquisitor`, the deploy root, and there the env files, the tunnel's
+  token and the dumps would be untracked files in a public repository's checkout. Every action refuses a deploy root
+  inside a git work tree. A host set up before that rule, with the checkout and the root in one directory, moves the
+  CHECKOUT out (clone afresh elsewhere, then remove `.git` and the tracked files from `~/inkquisitor`, keeping `env/`,
+  `releases/`, `production/`, `dumps/` and `log/`: the release links name absolute paths, so the root itself stays put).
+- `age` (`brew install age`) and your age public key in `~/inkquisitor/env/dump-recipients.txt`: the pre-migration
+  dump is always encrypted, and the preflight refuses an apply without either (below).
 - The Mac set to stay awake and to restart after a power failure (System Settings → Energy), and OrbStack to start at
   login, so a power cut ends with the service back.
 
@@ -112,10 +120,13 @@ Prerequisites, installed by the owner once (the preflight refuses without them):
 ~/inkquisitor/                            INKQ_ROOT (the owner's own user; Docker runs as them under OrbStack)
   env/production.env                      the app's env file (the owner's, mode 0600; never in git)
   env/cloudflared.env                     the tunnel's token alone (the owner's, mode 0600; never in git)
-  env/dump-recipients.txt                 optional: the age public key(s) the pre-migration dump is encrypted to
-  dumps/production/                       the newest three pre-migration dumps (mode 600; not backups)
+  env/dump-recipients.txt                 the age public key(s) every pre-migration dump is encrypted to (required)
+  dumps/production/                       the pre-migration dumps, encrypted (mode 600; not backups; "The pre-migration dump")
   releases/<commit>/                      a release: exactly deploy/deploy-set.txt from that commit, never edited
   production/current -> releases/<sha>    what runs; current-commit, previous, previous-commit
+  production/mounts/                      the files a container binds (Postgres's init script, ClamAV's clamd.conf;
+                                          the Caddyfile is copied too), copied from the release at each apply to a path
+                                          no release moves
   log/                                    each apply's full tool output
 ```
 
@@ -182,31 +193,130 @@ anything does. The first apply, before anything runs, says it will check after t
 ### Memory
 
 The Mac Mini has **16 GB** (owner, 2026-12-11). Give OrbStack's Linux machine **12 GB**; macOS keeps 4. The base
-file's limits sum to about 14 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them, to a
-total of **11 GB** of caps, leaving about 1 GB for OrbStack's own Linux if every container sat at its cap at
-once (they do not; caps are not reservations):
+file's limits sum to about 14.3 GB, which does not fit, so `deploy/docker-compose.mac.yml` lowers five of them (web,
+worker, Postgres, ClamAV and TEI) and adds the tunnel's, to a total of **11.25 GB** of caps (owner decision 16,
+2026-12-26), leaving about 768 MB for OrbStack's own Linux if every container sat at its cap at once (they do not;
+caps are not reservations):
 
 | Service | VM | Mac Mini | What was cut |
 | --- | --- | --- | --- |
-| web | 1536m | 1280m | V8 heap 1024 → 896 MB |
-| worker | 1536m | 1280m | V8 heap 1024 → 896 MB |
+| web | 2240m | 2112m | V8 heap 1024 → 896 MB; the source readers sit beside it (below) |
+| worker | 1536m | 1088m | V8 heap 1024 → 768 MB |
 | exporter | 2048m | 2048m | — |
 | postgres | 2048m | 1024m | room for one author's data; `shared_buffers` stays the image's 128 MB |
 | pgbouncer | 128m | 128m | — |
 | redis | 512m | 512m | — |
-| clamav | 3072m | 2560m | steady state plus most of a signature reload |
-| tei | 3072m | 2304m | `--max-batch-tokens` 3072 → 2560 (see below) |
+| clamav | 3072m | 2176m | one engine at a time: its signature reload is not concurrent (below) |
+| tei | 3072m | 2304m | `--max-batch-tokens` 3072 → 2560 (below) |
 | cloudflared | — | 128m | — |
 
-**What this costs, plainly.** ClamAV loads a second engine beside the first when its signatures reload; if that peak
-passes 2.5 GB the kernel kills clamd, the container restarts, and while it reloads every upload is refused (scanning is
-strict). TEI cuts one input to 2,560 tokens (3,072 on the VM); what a longer
-bible entry says after that is in no vector, and word search still finds it. If ClamAV is killed more
-than rarely, the next things to drop are: stop the exporter while no export is running (exports then wait), turn
-ClamAV's concurrent reload off with a mounted `clamd.conf` (`ConcurrentDatabaseReload no`: half the peak, and scanning
-pauses for the reload), or move to a larger machine. The exporter's Chromium may use up to 3 GB inside its sandbox
+**What this costs, plainly.** ClamAV's own documentation ("Docker", "Memory (RAM) Requirements") puts its engine at
+upwards of 1.2 GiB and a signature reload, which builds the new engine beside the old one, at upwards of 2.4 GiB for a
+short period each day, with freshclam's test load of new signatures beside it; it recommends 3 to 4 GiB. The Mac Mini's
+2176m is below that concurrent reload, so on the Mac Mini **the reload is not concurrent** (owner decision 9,
+2026-12-22): `deploy/clamav/clamd.conf`, bound read-only over the image's own file, holds the image's settings and
+`ConcurrentDatabaseReload no`. clamd then frees its engine before it loads the new signatures, so the daily reload holds
+one engine, about 1.2 GiB, and **scanning pauses while it loads, for about a minute each day** (whenever freshclam has
+fetched new signatures). An upload sent in that minute waits for its scan; the app gives a scan 30 seconds in which
+clamd answers nothing (`CLAMAV_TIMEOUT`, `src/lib/storage/av-scan.ts`) and then refuses the upload, "The virus scan is
+unavailable; try again shortly" (scanning is strict), so a sender tries again a minute later. An export whose file is
+scanned in that minute fails the same way (`SCAN_UNAVAILABLE`) and is built again from the Exports page. The VM keeps
+ClamAV's default, the concurrent reload, within its 3072m. The worker's heap is 768 MB (a prose check of 120,000
+characters, the most one job reads, was measured holding about 30 MB of heap while it ran): a job that needs more fails
+and is retried. TEI cuts one input to 2,560 tokens (3,072 on the VM); what a longer bible entry says after that is in
+no vector, and word search still finds it. If the worker or ClamAV is killed more than rarely, the next things to drop
+are: stop the exporter while no export is running (exports then wait), or move to a larger machine. TEI's 2304m is
+256 MB more than the 2048m this budget first gave it, measured necessary (below), so the caps sum to 11.25 GB rather
+than 11 (owner decision 16).
+
+**What the reload that is not concurrent leaves open.** freshclam still test-loads each signature database it
+downloads, in its own process inside the same container, before it replaces the old one (`TestDatabases`, on in the
+image), and it does so while clamd still holds its engine: the day's peak is clamd's engine and that test load, not
+clamd's engine alone. The image's own `freshclam.conf` says this "uses a lot of RAM" and that a system with limited RAM
+running clamd "may need to set `TestDatabases no`". Owner decision 11 (2026-12-22) is to **measure it first**: before
+the next Mac Mini apply, read ClamAV's peak after a day on which freshclam fetched new signatures (its log says which
+databases it updated), and turn the test load off then (`FRESHCLAM_CONF_TestDatabases=no`, or a mounted
+`freshclam.conf`) only if the peak passes the 2176 MB cap; until then nothing is changed. A peak read while the
+concurrent reload is still on (a release before `clamd.conf`) holds that reload too, so it can only overstate what the
+test load needs. The command: `docker exec inkquisitor-production-clamav-1 cat /sys/fs/cgroup/memory.peak`, in bytes
+(read it again once the release with `clamd.conf` has run such a day). That figure is the
+most the container has used since it started, every process in it together: clamd's first load, each of freshclam's
+test loads beside clamd's engine (the one freshclam's first check makes at start-up included) and each daily reload. It
+is therefore the day's real peak, the figure the `TestDatabases` question below needs, and never clamd's reload alone.
+To watch clamd's reload by itself, keep `docker stats inkquisitor-production-clamav-1` open, ask clamd to reload
+(`docker exec inkquisitor-production-clamav-1 clamdscan --reload`) while freshclam is between checks, and read the
+highest use it shows until clamd's log says "Database correctly reloaded"; `memory.peak` is no help for that minute
+alone, being the high-water mark of the container's whole life.
+
+`clamd.conf` reaches the Mac Mini as every file a container binds does: in the deploy set, copied in place to
+`<root>/production/mounts/` at each apply. clamd reads it only when it starts, so an apply that changes it recreates
+the clamav container once the roll is done (unless the roll already did), and scanning waits while the new container
+loads its signatures.
+
+The exporter's Chromium may use up to 3 GB inside its sandbox
 (`docs/exporter-sandbox.md`), which the container's 2 GB cap reaches first: a very large print interior fails as a
 killed render rather than a named memory cap, on both hosts.
+
+**The web container also reads source uploads, and is sized for them at their worst** (owner decision 4, 2026-12-22). A
+source upload, a research attachment and a manuscript import are read in the web process: the PDF and Word readers are
+threads of it, so their memory is the web container's, beside its V8 heap and Node's memory outside it. Each upload is
+admitted before its route reads it: one at a time a workspace, and four in the process as long as their sizes, each
+counted twice, stay within 80 MB (a further one is refused at once, "another file is being read just now"). Twice,
+because the route copies the upload into a buffer of its own as it arrives, and the pieces it arrived in are freed only
+when the runtime next collects them. Beside those, two small uploads (2 MB or less, such as a Markdown manuscript or a research note) have places and 8
+MB of their own that no larger upload can take, so slow large uploads from other accounts never refuse a small one; a
+small upload uses the main places only once its own are full. An admitted upload must keep arriving: after 10 seconds
+its bytes must keep up with 64 KiB a second, and it must be in whole within two minutes of being admitted (a large one
+therefore faster: a 20 MB file needs about 186 KiB a second, 1.5 megabits), or it is refused ("the file arrived too
+slowly") and its place given back at once. So a sender trickling a byte every few seconds holds a place for seconds,
+and one keeping the pace for at most two minutes, never for Node's five-minute request timeout, and holding a large
+upload's place for long takes sending it: two accounts sending 20 MB files one after another at that pace (about 3
+megabits a second between them) still fill the main bounds while their files arrive, which is the capacity itself. A
+workspace whose upload was refused as too slow cannot send another upload for 10 seconds, and for ten minutes its
+uploads have a one-second grace, so sending again at once does not buy the place back: a sender that sends nothing
+holds a place about one second in eleven. One PDF, Word or EPUB read runs at a time and two may
+wait; plain text and Markdown are read in a small pool of their own, so they never wait behind those. The readers'
+bounds are sized to read a 150,000-word Word manuscript. At their worst they take 952 MB (two uploads of 20 MB held
+twice, the 8 MB kept for small ones, and one Word reader at its bound with the entries it was handed), which with the
+heap and Node's own memory is 2,232 MB on the VM (2240m) and 2,104 MB on the Mac Mini (2112m). The launch checklist's
+`web-memory` gate computes this sum from the compose files and fails if either host stops fitting; the room on the Mac
+Mini came from the worker and ClamAV. Owner decision 4 named about 2048m and 1952m, and about 420 MB from the worker and
+ClamAV; keeping the Word reader's bound, as the same decision required, took 192 MB more, so the figures above are
+larger, and owner decision 12 (2026-12-22) confirmed them as they stand: the VM's web 2240m, the Mac Mini's web 2112m,
+worker 1088m and ClamAV 2176m (decision 9 had accepted ClamAV's, with the reload that fits inside it).
+
+**What the web container's budget cannot count, and what it no longer has to** (owner decision 10, 2026-12-22). Under
+`next start`, Next copies the body of every request the proxy runs for that is not a GET, before the proxy or the route
+runs, and holds all of it until it has arrived. The routes that read a large body (a source upload, a research
+attachment, a manuscript import and its preview, a bible bundle or concept-note import, an export cover) are outside
+the proxy, so Next copies nothing of theirs: each route checks the session, the membership and the permission as soon
+as the request's head has arrived, before its first byte is read, and a refused request's body is never gathered.
+Each of those routes keeps its own checks (the session and the membership in the database, of which the proxy's
+workspace gate was only a pre-filter; the permission; the cross-origin check; the mutation rate limit, which was
+always the route's) and supplies its own request id, and `next.config.mjs` gives its answers the security headers with
+a fixed policy, on exactly those paths in exactly their own case (`experimental.caseSensitiveRoutes`): a path spelt in
+another case is the proxy's, as `…/exports/Cover` must be, since the app serves it by the read of `exports/[exportId]`.
+Every other route reads at most a 2 MiB JSON body, so Next's copy is now limited to 3 MiB
+(`experimental.proxyClientMaxBodySize`, where it was 21 MiB). The upload routes are found by what they call, and that
+finds every one because a request's body is read by `readBoundedBytes` alone: a test checks every source file with the
+TypeScript compiler and fails on any other read of a request's body (`req.formData()`, `r.arrayBuffer()`, `req.body`,
+in a route or in a helper it calls), so a new route cannot read a large body behind the proxy, where its upload would
+be cut at 3 MiB, without a failing check. The source library's uploads moved to paths of their own for this
+(`…/sources/upload`, `…/series/sources/upload`); for one release the old `POST …/sources` and `POST …/series/sources`
+answer a page loaded before the move with a 307 to the new path, the route reading nothing of the body (Next's copy of
+it is at most 3 MiB, as on every path the proxy runs for), and the browser sends the file again there. The release
+after removes them.
+
+Three things still sit outside the sum above. The source uploads, the research attachments and the manuscript import
+are admitted (`withSourceUpload`) and counted in it; these are not:
+
+- Next's copy, 3 MiB at most per request arriving at a path the proxy runs for, as many as the edge lets connect at
+  once.
+- The bible bundle import (a body of up to 20 MiB read whole, then unpacked to at most 24 MiB of files) and the export
+  cover (a body of up to 10 MiB), which have no admission. Each is read only for a signed-in member holding the key
+  (`bible.edit`, `books.export`), after the database's membership check; how many at once is bounded only by the
+  memberships, the mutation tier (60 a minute per address and signed-in person) and the connections the edge passes.
+- The concept-note import, a JSON body of at most 2 MiB, read the same way.
 
 **What the embedding service needs, measured on the amd64 build with this model** (scratch runs under Docker with no swap,
 25 December 2026). "Load" is one long text, then 64 short ones:
@@ -270,16 +380,21 @@ the privacy policy does not mention it.
 ### The pre-migration dump
 
 Before every migration on the Mac Mini (every apply but the first, which has no database yet), the apply takes a
-local `pg_dump` of the running database (owner decision, 2026-12-11): `~/inkquisitor/dumps/production/<time>-before-<commit>.dump`,
-the directory mode 0700 and each file mode 0600, the newest **three** kept. If `~/inkquisitor/env/dump-recipients.txt`
-exists, the dump is encrypted with `age` to the public key(s) in it (one a line; the owner's own key, kept off the Mac,
-is the one to use), and `age` must then be installed: a configured key never falls back to a plain dump. Without that
-file the dump is plain, protected only by its mode and the Mac's own disk encryption (FileVault), and the apply says
-so. **A failed or empty dump stops the apply**: nothing is migrated or rolled.
+local `pg_dump` of the running database (owner decisions, 2026-12-11 and 2026-12-22):
+`~/inkquisitor/dumps/production/<time>-before-<commit>.dump.age`, the directory mode 0700 and each file mode 0600.
+It is **always encrypted** with `age` to the public key(s) in `~/inkquisitor/env/dump-recipients.txt` (one a line;
+the owner's own key, kept off the Mac, is the one to use): the preflight refuses an apply with that file missing or
+empty, with `age` not installed, or with a key `age` refuses, so no dump is ever written plain. Each apply first
+deletes every dump older than **35 days**, then takes the new one, then keeps only the newest **three**; a plain dump
+an earlier release left goes once an encrypted one is kept. The pruning runs only when an apply runs, so a dump
+outlives 35 days until the next apply: the privacy policy states exactly that rule (`DUMPS_KEEP` and
+`DUMP_MAX_AGE_DAYS` in `deploy/vm-apply/remote.sh`, the figures in `src/lib/legal/backups.ts`, held equal by a test).
+**A failed or empty dump stops the apply**: nothing is migrated or rolled.
 
 It is **not a backup**: it sits on the same disk as the database it copies, so it is no help when that disk fails, and
-`BACKUPS_IN_SERVICE` stays false. What it is for is a migration that goes wrong: restore it into the stopped database
-(`pg_restore --clean --if-exists -d inkquisitor`, after `age -d -i <your identity>` when encrypted) and roll back.
+`BACKUPS_IN_SERVICE` stays false. What it is for is a migration that goes wrong: decrypt it where your identity is
+(`age -d -i <your identity>`), restore it into the stopped database (`pg_restore --clean --if-exists -d inkquisitor`)
+and roll back.
 
 ## The VM (later)
 
@@ -295,6 +410,9 @@ and 443 from anywhere, 443/udp for HTTP/3, and SSH only from where the operator 
   releases/<commit>/                     a release: exactly deploy/deploy-set.txt from that commit, never edited
   production/current -> releases/<sha>   what production runs; current-commit, previous, previous-commit
   staging/current    -> releases/<sha>
+  <env>/mounts/                          the files a container binds (Postgres's init script, the Caddyfile), copied
+                                         from the release at each apply; a changed Caddyfile is loaded by `caddy reload`
+                                         (the Mac Mini's clamd.conf is copied too, and bound by nothing here)
 /var/lib/inkquisitor/backups/<env>/      the newest local backups;  /var/lib/inkquisitor/state/  last-success stamps
 /var/log/inkquisitor/                    each apply's full tool output (root only)
 ```
@@ -380,17 +498,31 @@ In order, each step refusing rather than going on:
    variables are printed); on the Mac Mini, that no container answers from the Mac around the tunnel; what runs now
    and whether the compose files changed.
 3. **Pull** the images.
-4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. A failed backup
-   stops the apply: nothing is migrated. **On the Mac Mini there is no backup step**: it says so, and takes the local
-   pre-migration dump above instead (not a backup); a failed dump stops the apply.
-5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks.
+4. **Back up** the environment (`deploy/backup/backup.sh`), on the VM only, unless it has never run. Only a backup that
+   ran counts: one that failed, or found the database not running (its exit 3, which the nightly timer reads as "a
+   stack not yet started"), stops the apply, and nothing is migrated; start a stopped database first. The script is
+   the RUNNING release's, as the nightly timer's is, never the release being applied or rolled back to: it reads the
+   running release's compose file, and a script and its compose file change together. **On the Mac
+   Mini there is no backup step**: it says so, and takes the encrypted pre-migration dump above instead (not a
+   backup); a failed dump stops the apply.
+5. **Start the data services** (Postgres, PgBouncer, Redis) and wait for their health checks. The files a container
+   binds come from `<root>/<env>/mounts/`, copied from the release, so an apply never recreates Postgres (or, on the
+   VM, Caddy) just because the release directory moved.
 6. **Migrate**, forward-only: `prisma migrate deploy` in the one-off `migrate` service, BEFORE any new app container
    starts. The old containers keep serving while it runs, which is why every migration must be readable by the
    previous release (below).
-7. **Roll** every service with `up --wait` (health checks), removing orphans.
-8. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
-   through Cloudflare and the tunnel on the Mac Mini, where the exposure check runs again on the running stack.
-9. **Record** the release (`current`, and the one it replaced as `previous`), install the backup timer on the VM, prune.
+7. **Record** the release (`current`, and the one it replaced as `previous`), BEFORE the roll: from here the new
+   release's containers may be running, so a failure from now on leaves `current` naming what runs and `previous` the
+   release before it, and `ACTION=rollback` returns to that one.
+8. **Roll** every service with `up --wait` (health checks), removing orphans. Each container is given its drain
+   before it is stopped (`stop_grace_period`: 20 s for web, 30 s for the worker and the exporter), so a roll can take
+   that long a container. On the VM a changed Caddyfile is loaded by
+   a graceful `caddy reload`. On the Mac Mini a changed `clamd.conf` recreates the clamav container after the roll,
+   unless the roll already recreated it ("Memory").
+9. **Verify** `/api/readyz` inside the web container, then from outside on the real hostname: through Caddy on the VM,
+   through Cloudflare and the tunnel on the Mac Mini, where the exposure check runs again on the running stack. Then
+   install the backup timer on the VM, and prune. A rollback records the release it went to only once it is up and
+   ready, so a rollback that fails part way is run again as a rollback.
 
 ## Releasing
 
@@ -414,11 +546,37 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   `DROP POLICY book_scope ON` every table that has one, the membership and invitation write policies, and the three
   `app_book_scope*` functions) ships in a release of its own, applied and serving, BEFORE `ACTION=rollback` takes the
   release before deploy 1; otherwise that release sees no book at all.
+- **A new job queue ships in two deploys** too, and so does moving a job to another queue: first the code that
+  CONSUMES it (a Worker on the queue that runs the job, and the queue in `ALL_QUEUE_NAMES`, which a workspace's
+  deletion clears of its jobs), then the code that ROUTES the job there (`queueOf`). A worker that does not consume a
+  queue leaves every job on it waiting, and the long and nightly Workers skip, and so drop, a job outside their own
+  list; a rollback runs exactly such a worker. **The long and nightly queues broke this rule** (audit A-67): they were
+  added in the same release that routes jobs to them, `inkquisitor-long-jobs` (`source-ingest`, `research-run`,
+  `stress-test`) and `inkquisitor-nightly-jobs` (`continuity-check`, `draft-read`), so a release from before it
+  consumes neither: its worker reads `inkquisitor-jobs` and its exporter `inkquisitor-exports` (`export-build`), the
+  only two queues it knows. **Rolling back past that release strands what waits on the two queues**: nothing runs it
+  until a release that consumes the queues serves again. Nothing is corrupted; each row ends on its own clock, as when a
+  worker dies. A source, a research run or a stress test reads queued and then CLAIM_EXPIRED (half an hour for a source
+  or a research run, twenty minutes for a stress test), and its author starts it again (a source resumes where it
+  stopped); a night's continuity check or draft reading is ended by a later night's dispatch, which queues the book
+  again. A workspace deleted while rolled back is the exception: that release's deletion clears only the two queues it
+  knows, so its long and nightly jobs stay on theirs (ids only), and no dispatch reaches a deleted workspace, so its
+  nightly runs stay queued too. **Rolling forward again**, the worker takes every job still waiting. A long job whose
+  row has passed its stale bound ends it CLAIM_EXPIRED rather than running it. A nightly run is reached with no stale
+  bound of its own: unless a later night's dispatch has ended it already, it runs, late, once. A job whose work was
+  started again finds nothing to do. And a job of a workspace deleted meanwhile does nothing at all: every long and
+  nightly job asks whether its workspace is live before it reads, claims, writes or calls anything, and answers
+  `WORKSPACE_DELETED`, leaving the row as it was queued (restored, the workspace's rows end on their clocks as above).
+  The main Worker moves a long or nightly job the older release queued on `inkquisitor-jobs` to its own queue. A
+  rollback to that release or a later one strands nothing on them.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
-  up first). It is safe exactly when the rules above were kept; otherwise the fix is forward. On the Mac Mini there is
-  no backup to fall back on: a migration that destroys data cannot be undone, so **read every migration in a release
-  before applying it**.
+  up first, with the release it leaves). It is safe exactly when the rules above were kept; otherwise the fix is
+  forward. On the Mac Mini there is no backup to fall back on: a migration that destroys data cannot be undone, so
+  **read every migration in a release before applying it**. The rollback is run by the checkout's own host script,
+  and a file it binds that the previous release does not ship (`clamd.conf`, rolling back past owner decision 9) is
+  skipped: its copy under `mounts/` is left as it was, the previous release's compose files bind none of it, and the
+  drift check does not report it. The next release that ships it copies it again.
 - **A release is a commit on `main`** with its images published. With no staging, it is checked in CI and on the
   owner's development machine before it is applied.
 
@@ -447,10 +605,15 @@ ENVIRONMENT=production VM_SSH_TARGET=deploy@<vm> deploy/check-drift.sh         #
 Reads the running release's file hashes from the host (the read-only `drift-manifest` check) and compares them with
 the same files at the commit the host says it runs; then says how far that commit is behind `main` and which deployed
 files `main` has changed since. Exit 0: no drift. Exit 1: a file on the host was edited, removed or added. Exit 2: it
-could not tell. The fix for drift is never to edit the host copy back: a pull request, then an apply. The read-only
-checks (`containers`, `health`, `release`, `backups`, `disk`, `versions`, `drift-manifest`, `embeddings`,
-`embedding-calibration`) run locally on the Mac Mini through `deploy/vm-check/check.sh`, and on the VM through the
-**VM check** workflow, whose output is public, so every check prints names, states and counts only.
+could not tell. The copies containers bind (`<root>/<env>/mounts/`) are held to the release too: one that differs from
+the release's own, and a file added there (inside a directory a container binds, such as Caddy's, at any depth, or
+anywhere the release has a directory), is reported as `mounts/<path>`. The one copy left out is one a newer release
+left after a rollback (above): the running release ships no such file, has no directory where it sits, and none of its
+compose files binds it or a directory holding it. The fix for drift is never to edit the host copy back: a pull
+request, then an apply. The read-only checks (`containers`, `health`, `release`, `backups`, `disk`, `versions`,
+`drift-manifest`, `embeddings`, `embedding-calibration`) run locally on the Mac Mini through `deploy/vm-check/check.sh`,
+and on the VM through the **VM check** workflow, whose output is public, so every check prints names, states and counts
+only.
 
 ## Changing the configuration
 
@@ -470,14 +633,19 @@ or an earlier model is:
    own path, and search sees only what the new revision holds: thinner, never wrong.
 2. **Backfill.** The `embedding-backfill` job (every ten minutes, bounded per tick) embeds every older row of every
    vector source model again under the new revision: questions and source chunks directly, elements, facts and
-   answers through the minutely dispatcher. A workspace is VERIFIED only by a whole pass that found nothing to embed.
+   answers through the minutely dispatcher. A workspace is VERIFIED only by a whole pass that found nothing to embed;
+   a bible element counts only when its vector's content hash matches the element's text as it stands, never by
+   presence alone. TEI is sent batches packed into parts under `TEI_MAX_REQUEST_BYTES`.
    Watch it with the `embeddings` check (or `node dist/embeddings-admin.mjs status` in the web container), which
    prints the revision, how many workspaces are verified, and the vectors per revision.
 3. **Retire** the old revision once that says `READY TO RETIRE`: `ACTION=retire-embeddings CONFIRM=1
    deploy/apply.sh` (`embeddings-admin.mjs retire-others --confirm`; by hand, `retire <old revision> --confirm` names
    one). It is refused until every live workspace is verified; each workspace's deletion is written to its own audit
-   trail (`EMBEDDING_REVISION_RETIRED`, the revisions' short tags and a count). It cannot be undone, so it is its own
-   act, never part of an apply. `embeddings-admin.mjs restart` starts every workspace's backfill again.
+   trail (`EMBEDDING_REVISION_RETIRED`, the revisions' short tags and a count). An old vector goes only where the same
+   key holds one under the new revision, the rest reported and that workspace's backfill started over, with one
+   exception: the old vectors of elements of deleted or sample books (at most `RETIRE_ELSEWHERE_BOOKS_MAX`, 500 books a
+   workspace) go whether covered or not, since only a restore rebuilds them, and restoring a book queues its elements.
+   It cannot be undone, so it is its own act, never part of an apply. `embeddings-admin.mjs restart` starts every workspace's backfill again.
 4. **Calibrate.** The near-duplicate thresholds and the retriever's top-k mean something only for the model that
    embedded them. The `embedding-calibration` check (`node dist/embedding-calibration.mjs` in the web container,
    where TEI is reachable) embeds an original set (paraphrases that must match, near misses that must not, small
@@ -515,8 +683,9 @@ The owner's actions, once:
 2. **The multi-architecture Postgres image** is published and pinned (2026-12-11); nothing to do. A later rebuild is
    moved into the compose file by a reviewed pull request (the digest is in the workflow run's summary).
 3. **Install OrbStack**, give it 12 GB (above), turn its container access off (above), set it to start at login; set
-   the Mac to restart after a power failure and never sleep. `brew install bash` (and `brew install age` for an
-   encrypted pre-migration dump, with your public key in `~/inkquisitor/env/dump-recipients.txt`).
+   the Mac to restart after a power failure and never sleep. `brew install bash` and `brew install age`, with your
+   public key in `~/inkquisitor/env/dump-recipients.txt` (the pre-migration dump is always encrypted; the preflight
+   refuses without it). Clone this repository OUTSIDE `~/inkquisitor` (above).
 4. **The tunnel** (above): create it, route `prosveta.club` to `http://web:3000`, put the token in
    `~/inkquisitor/env/cloudflared.env`; the `www` redirect rule; the Cloudflare settings that must stay off.
    Mail: the SMTP provider's SPF, DKIM and DMARC records for `prosveta.club`; `status.prosveta.club` as a CNAME to the
@@ -554,12 +723,19 @@ The owner's actions, once:
 Each has a conservative default in the repository, behind a named constant or a value the operator sets; the
 recommendation is what 7.4 would choose. Answered on 2026-12-11 and no longer listed: the Mac Mini's memory (16 GB;
 "Memory"), where it is (Bulgaria, EU; the hosting line names no premises), the pre-migration dump (yes; above) and
-`www` (a Cloudflare redirect rule; "The tunnel").
+`www` (a Cloudflare redirect rule; "The tunnel"). Answered on 2026-12-22: ClamAV's concurrent signature reload on the
+Mac Mini (off, through a mounted `clamd.conf`; owner decision 9, "Memory"); bounding the uploads that arrive at
+once (the upload routes are outside the proxy, so Next no longer copies their bodies, and every other body it copies is
+held to 3 MiB; owner decision 10, "Memory", which also names the bundle and cover imports, read without an admission);
+freshclam's test load beside clamd's engine on the Mac Mini (measure first: read the peak before the next Mac Mini
+apply and turn `TestDatabases` off then only if it passes 2176 MB, no change until then; owner decision 11, "Memory");
+and the Mac Mini's web and worker caps (the committed figures stand: web 2112m, worker 1088m, ClamAV 2176m, and the
+VM's web 2240m; owner decision 12, "Memory").
 
 | Question | Options | Default now | Recommendation |
 | --- | --- | --- | --- |
 | DAST target | the Mac Mini's production; none until staging exists | none | none against production: a scan writes data; run it against a local stack until there is a staging |
-| VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits add to about 28 GB |
+| VM size (later) | 8 vCPU / 32 GB (both stacks); 4 vCPU / 16 GB with staging stopped when idle | none | 8 vCPU, 32 GB, 160 GB SSD: two projects' limits (14,656 MB each) and Caddy's (256 MB) add to 29,568 MB, about 28.9 GB, leaving about 3 GB for the host |
 | Backup retention (once on) | 14, 35, 90 days off-site | 35 days, which is also the maximum `backup.sh` accepts | 35 (decided, D47): the privacy policy names it |
 | Off-site storage (once on) | any S3-compatible provider in the EU | none named; `BACKUP_REMOTE` is the operator's | an EU provider different from the host's, with object lock or versioning on the bucket |
 | The query-embedding latency budget | `EMBED_QUERY_P95_BUDGET_MS` | 300 ms | keep, and revisit once the calibration report has a real p95 from the Mac Mini |

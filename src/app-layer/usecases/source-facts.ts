@@ -34,6 +34,15 @@
  *              is decided on the Facts page alone. A decision on the Facts page
  *              clears the answer's.
  *
+ *   series    Phase 7.3 (D46 answer 12): a series fact is decided only by a
+ *              full member (`workspace.shared`). A co-author's book view reads
+ *              the series facts its book draws on, offers none of them, marks
+ *              them not `decidable`, and its bulk confirm decides none
+ *              (`decidableSourceIds`). From an interview, a series fact is
+ *              decided on the authority of whoever ANSWERED, never the closer:
+ *              a co-author may not answer a series source question, and an
+ *              answer decides only while its author is a full member who edits.
+ *
  * Nothing here writes the bible, and nothing calls a model.
  */
 import type { StoryFactStatus } from '@prisma/client';
@@ -41,10 +50,12 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
+import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { SourceChunkRepository, SourceLibraryRepository, SourceRepository, StoryFactOverrideRepository, StoryFactRepository, type StoryFactRow } from '@/app-layer/repositories/source.repository';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { nameKey } from '@/lib/enrichment/validate';
 import { getFieldDef } from '@/lib/bible/templates';
+import { getPermissionsForRole } from '@/lib/permissions';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeHeadingPath, sanitiseOverrideForStorage, SourceTextNotStorableError } from '@/lib/sources/storage';
@@ -53,7 +64,7 @@ import { FACT_STATUSES, FACTS_PER_VIEW_MAX, fieldAnsweredBy, type FactStatus } f
 import { OverrideInput } from '@/app-layer/schemas/sources';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
 import { requireBook } from './bible-common';
-import { assertSeriesWritable, assertSourceWritable, bookSourceSet, LIBRARY_READ_MAX, requireSource } from './source-common';
+import { assertSeriesWritable, assertSourceWritable, bookSourceSet, decidableSourceIds, LIBRARY_READ_MAX, mayChangeSeries, requireSource } from './source-common';
 import { factCounts } from './source-library';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
@@ -78,6 +89,11 @@ export interface FactView {
     override: { text: string; updatedAt: string } | null;
     /** Book views only: the field this fact answers once confirmed (the predicate table), or null. */
     answers: { elementId: string; elementName: string; fieldKey: string } | null;
+    /**
+     * Whether this caller may decide it (D46 answer 12): a book library's fact, or a series fact for a full member. A
+     * co-author reads a series fact and never decides it, so it is neither offered nor given the decision buttons.
+     */
+    decidable: boolean;
 }
 
 export interface FactsPage {
@@ -142,6 +158,7 @@ async function readView(
     const overrides = view.kind === 'book' ? await StoryFactOverrideRepository.listForBook(db, ctx.workspaceId, view.bookId, page.filter((f) => sourceIds.series.includes(f.sourceId)).map((f) => f.id)) : [];
     const overrideBy = new Map(overrides.map((o) => [o.factId, o] as const));
     const answersOf = view.kind === 'book' ? await answerResolver(db, ctx, view.bookId) : () => null;
+    const decidable = (sourceId: string) => sourceById.get(sourceId)?.library.scope !== 'SERIES' || mayChangeSeries(ctx);
     const facts: FactView[] = page.map((f) => {
         const source = sourceById.get(f.sourceId);
         const chunk = chunkById.get(f.chunkId);
@@ -161,9 +178,12 @@ async function readView(
             provenance: { sourceId: f.sourceId, filename: source?.filename ?? '', version: source?.version ?? 1, scope: source?.library.scope ?? 'BOOK' },
             override: o ? { text: o.text, updatedAt: o.updatedAt.toISOString() } : null,
             answers: answersOf(f),
+            decidable: decidable(f.sourceId),
         };
     });
-    const offeredIds = page.filter((f) => f.status === 'PENDING' && f.flags.length === 0).map((f) => f.id);
+    // Only a fact this caller may decide is offered for a bulk confirm (D46 answer 12: a co-author's view holds the
+    // series facts its book draws on, and none of them).
+    const offeredIds = page.filter((f) => f.status === 'PENDING' && f.flags.length === 0 && decidable(f.sourceId)).map((f) => f.id);
     const issuedAt = Date.now();
     const last = page[page.length - 1];
     return {
@@ -232,22 +252,29 @@ type FactDecisionAudit = Parameters<typeof logEvent>[1];
 
 /**
  * THE ONE WRITER OF A FACT'S DECISION (the Facts page's and, since 4.4, the interview's), in the caller's transaction.
- * `fromAnswerId` names the interview answer a decision came from: such a decision is made only while the fact is still
- * PENDING and unflagged (write once from the interview). Answers the audit row to write when it wrote, else null; the
- * caller writes it LAST, after every other row of its transaction (3.H: the audit lock is held to commit, so a row
- * written after it can deadlock with a writer holding that row and waiting to append its own audit row).
+ * `from` names the interview answer a decision came from and the person it is recorded as decided by (the closer for a
+ * book fact; for a series fact the full member whose answer it is, D46 answer 12): such a decision is made only while
+ * the fact is still PENDING and unflagged (write once from the interview). Answers the audit row to write when it
+ * wrote, else null; the caller writes it LAST, after every other row of its transaction (3.H: the audit lock is held to
+ * commit, so a row written after it can deadlock with a writer holding that row and waiting to append its own audit row).
  */
 async function writeFactDecision(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     fact: Pick<StoryFactRow, 'id' | 'sourceId' | 'predicate' | 'flags'>,
     decision: 'CONFIRM' | 'REJECT',
-    fromAnswerId: string | null = null,
+    from: { answerId: string; decidedById: string } | null = null,
 ): Promise<FactDecisionAudit | null> {
     const status = decision === 'CONFIRM' ? 'CONFIRMED' : 'REJECTED';
-    const wrote = await StoryFactRepository.decide(db, ctx.workspaceId, fact.id, { status, decidedById: ctx.userId, decidedAt: new Date(), decidedByAnswerId: fromAnswerId, onlyPending: fromAnswerId !== null });
+    const decidedById = from?.decidedById ?? ctx.userId;
+    const wrote = await StoryFactRepository.decide(db, ctx.workspaceId, fact.id, { status, decidedById, decidedAt: new Date(), decidedByAnswerId: from?.answerId ?? null, onlyPending: from !== null });
     if (!wrote) return null;
-    return { action: 'STORY_FACT_DECIDED', entityType: 'StoryFact', entityId: fact.id, details: { sourceId: fact.sourceId, status, predicate: fact.predicate, flagged: fact.flags.length > 0, ...(fromAnswerId ? { fromAnswerId } : {}) } };
+    return {
+        action: 'STORY_FACT_DECIDED',
+        entityType: 'StoryFact',
+        entityId: fact.id,
+        details: { sourceId: fact.sourceId, status, predicate: fact.predicate, flagged: fact.flags.length > 0, ...(from ? { fromAnswerId: from.answerId, decidedById } : {}) },
+    };
 }
 
 /** One fact's decision and its audit row, in the caller's transaction (the Facts page's single decision). */
@@ -287,6 +314,12 @@ export async function decideFact(ctx: WorkspaceRequestContext, factId: string, d
  * yes option confirms its fact, with the no option rejects it, naming that answer. Only a fact still pending,
  * unflagged and in the book's source set is decided; the rest are counted. Codes and counts only.
  *
+ * Phase 7.3 (D46 answer 12): a book fact is decided on the closer's authority, as before. A SERIES fact is decided on
+ * the authority of the person whose answer decides it, whoever closes the round: only while that person is a full
+ * member who may edit (their membership read as it stands now), and recorded as decided by them. A co-author's answer
+ * (`requireAnswerable` refuses one now; an answer given before, or by somebody who has since become a collaborator or
+ * left) decides nothing, and a full member's answer is not lost because a co-author closed the round.
+ *
  * The rows are written here, in fact-id order; their audit rows are NOT: the caller writes them with `audit()` after
  * every other row of its transaction (AUDIT LAST). No fact or bible lock is taken: a decision is one conditional
  * update of the fact's own row, as on the Facts page.
@@ -296,7 +329,7 @@ export async function decideFactsFromRound(
     ctx: WorkspaceRequestContext,
     bookId: string,
     questions: ReadonlyArray<{ id: string; generator: string; storyFactId: string | null }>,
-    latest: ReadonlyMap<string, { id: string; status: string; choice: string | null }>,
+    latest: ReadonlyMap<string, { id: string; status: string; choice: string | null; answeredById: string | null }>,
 ): Promise<{ counts: { factsConfirmed: number; factsRejected: number; factsNotDecided: number }; audit: () => Promise<void> }> {
     const out = { factsConfirmed: 0, factsRejected: 0, factsNotDecided: 0 };
     const audits: FactDecisionAudit[] = [];
@@ -307,16 +340,25 @@ export async function decideFactsFromRound(
         const a = latest.get(q.id);
         if (q.generator !== 'SOURCES' || !q.storyFactId || !a || a.status !== 'ANSWERED') return [];
         const decision = a.choice === SOURCE_YES ? ('CONFIRM' as const) : a.choice === SOURCE_NO ? ('REJECT' as const) : null;
-        return decision ? [{ factId: q.storyFactId, answerId: a.id, decision }] : [];
+        return decision ? [{ factId: q.storyFactId, answerId: a.id, answeredById: a.answeredById, decision }] : [];
     });
     if (asked.length === 0) return { counts: out, audit };
     asked.sort((a, b) => (a.factId < b.factId ? -1 : a.factId > b.factId ? 1 : 0));
     const set = await bookSourceSet(db, ctx, bookId);
-    const visible = new Set([...set.bookSourceIds, ...set.seriesSourceIds]);
+    const own = new Set(set.bookSourceIds);
+    const series = new Set(set.seriesSourceIds);
     const facts = new Map((await StoryFactRepository.listByIds(db, ctx.workspaceId, [...new Set(asked.map((x) => x.factId))])).map((f) => [f.id, f] as const));
+    // D46 answer 12: who may decide the series facts asked, read once for every answerer of one.
+    const seriesAnswerers = asked.flatMap((x) => {
+        const fact = facts.get(x.factId);
+        return fact && series.has(fact.sourceId) && x.answeredById ? [x.answeredById] : [];
+    });
+    const seriesDeciders = await seriesDecidersAmong(db, ctx, seriesAnswerers);
     for (const x of asked) {
         const fact = facts.get(x.factId);
-        const wrote = fact && visible.has(fact.sourceId) && fact.status === 'PENDING' && fact.flags.length === 0 && !fact.supersededAt ? await writeFactDecision(db, ctx, fact, x.decision, x.answerId) : null;
+        const decidedById = !fact ? null : own.has(fact.sourceId) ? ctx.userId : series.has(fact.sourceId) && x.answeredById && seriesDeciders.has(x.answeredById) ? x.answeredById : null;
+        const wrote =
+            fact && decidedById && fact.status === 'PENDING' && fact.flags.length === 0 && !fact.supersededAt ? await writeFactDecision(db, ctx, fact, x.decision, { answerId: x.answerId, decidedById }) : null;
         if (!wrote) out.factsNotDecided++;
         else {
             audits.push(wrote);
@@ -325,6 +367,25 @@ export async function decideFactsFromRound(
         }
     }
     return { counts: out, audit };
+}
+
+/**
+ * Of these people, the ones who may decide a series fact NOW (D46 answer 12): a full member (no collaborator kind) whose
+ * role edits the bible and holds `workspace.shared`, the Facts page's rule (`decideFact`: `bible.edit` and
+ * `assertSeriesWritable`). The caller's own authority is its context's, built from the database for this request;
+ * anybody else's is their membership as it stands. Somebody with no membership here decides nothing.
+ */
+async function seriesDecidersAmong(db: PrismaTx, ctx: WorkspaceRequestContext, userIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(userIds)];
+    const out = new Set<string>();
+    if (ids.includes(ctx.userId) && mayChangeSeries(ctx) && ctx.permissions.bible.edit) out.add(ctx.userId);
+    const others = ids.filter((id) => id !== ctx.userId);
+    for (const m of await MembershipRepository.listForUsers(db, ctx.workspaceId, others)) {
+        if (m.collaboratorKind !== null) continue;
+        const permissions = getPermissionsForRole(m.role);
+        if (permissions.workspace.shared && permissions.bible.edit) out.add(m.userId);
+    }
+    return out;
 }
 
 export interface BulkConfirmInput {
@@ -352,8 +413,8 @@ export async function bulkConfirmFacts(ctx: WorkspaceRequestContext, input: Bulk
         let visible: Set<string>;
         if (input.view.kind === 'book') {
             await requireWritableBook(db, ctx, input.view.bookId);
-            const set = await bookSourceSet(db, ctx, input.view.bookId);
-            visible = new Set([...set.bookSourceIds, ...set.seriesSourceIds]);
+            // D46 answer 12: the series facts a co-author's book draws on are read in its view and never confirmed by it.
+            visible = new Set(decidableSourceIds(ctx, await bookSourceSet(db, ctx, input.view.bookId)));
         } else {
             const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
             visible = new Set(series ? (await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX)).map((s) => s.id) : []);

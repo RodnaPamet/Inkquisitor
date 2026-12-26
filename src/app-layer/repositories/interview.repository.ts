@@ -218,6 +218,18 @@ export const InterviewSessionRepository = {
         return db.interviewSession.findFirst({ where: { id: sessionId, workspaceId, bookId, OR: [{ sceneId: null }, { scene: { deletedAt: null } }] }, select: SESSION_SELECT });
     },
 
+    /**
+     * The oldest ELEMENT session one person started about one element (the welcome page's premise session, audit
+     * A-83), or null. Read by `[bookId, targetElementId]`.
+     */
+    firstElementSessionBy(db: Db, workspaceId: string, bookId: string, elementId: string, createdById: string) {
+        return db.interviewSession.findFirst({
+            where: { workspaceId, bookId, scope: 'ELEMENT', targetElementId: elementId, createdById },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true },
+        });
+    },
+
     /** A book's sessions, newest first (`take` of them). */
     listForBook(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.interviewSession.findMany({
@@ -256,6 +268,24 @@ export const InterviewRoundRepository = {
     async listForSession(db: Db, workspaceId: string, sessionId: string, take: number) {
         const rows = await db.interviewRound.findMany({ where: { workspaceId, sessionId }, orderBy: { number: 'desc' }, take, select: ROUND_SELECT });
         return rows.reverse();
+    },
+
+    /** The numbers of these rounds of the session (ids and numbers only, at most one row an id). */
+    numbersOf(db: Db, workspaceId: string, sessionId: string, roundIds: readonly string[]) {
+        if (roundIds.length === 0) return Promise.resolve([]);
+        return db.interviewRound.findMany({ where: { workspaceId, sessionId, id: { in: [...roundIds] } }, select: { id: true, number: true }, take: roundIds.length });
+    },
+
+    /**
+     * How many of the session's rounds numbered below `beforeNumber` were asked (not FAILED) with a challenge planned
+     * (`plan.challenge`, an object when planned, null otherwise: `storedPlan`). Counted, never read.
+     */
+    async countChallengesBefore(db: Db, workspaceId: string, sessionId: string, beforeNumber: number): Promise<number> {
+        const rows = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(*)::int AS n FROM "InterviewRound"
+             WHERE "workspaceId" = ${workspaceId} AND "sessionId" = ${sessionId} AND "number" < ${beforeNumber}
+               AND "status" <> 'FAILED' AND jsonb_typeof("plan" -> 'challenge') = 'object'`;
+        return Number(rows[0]?.n ?? 0);
     },
 
     /** One round of the session, by id. */
@@ -555,5 +585,20 @@ export const AnswerRepository = {
     /** Every answer row of a session (every revision), oldest first (`take` of them). */
     listForSession(db: Db, workspaceId: string, sessionId: string, take: number) {
         return db.answer.findMany({ where: { workspaceId, sessionId }, orderBy: [{ questionId: 'asc' }, { revision: 'asc' }], take, select: ANSWER_SELECT });
+    },
+
+    /**
+     * One page of a book's ANSWERED answer rows (every revision), by id after `afterId`, with their text decrypted: the
+     * research egress index's read (owner decision 3, 2026-12-22). A pick's note is `text` too; the pick itself is not
+     * read (its words are the question's options). Only rows that carry words are read (`text` set): a pick or a scale
+     * given with no note adds nothing to the index, so it never counts toward the index's row bound either.
+     */
+    pageTextsForIndex(db: Db, workspaceId: string, bookId: string, afterId: string | null, take: number) {
+        return db.answer.findMany({
+            where: { workspaceId, status: 'ANSWERED', text: { not: null }, question: { bookId }, ...(afterId ? { id: { gt: afterId } } : {}) },
+            orderBy: { id: 'asc' },
+            take,
+            select: { id: true, text: true },
+        });
     },
 };

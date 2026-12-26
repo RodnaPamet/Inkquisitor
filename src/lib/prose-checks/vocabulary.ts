@@ -130,9 +130,11 @@ export const STYLE_WORD_ITEM_MAX_WORDS = 4;
  * old version must read OUTDATED. 2 = the 5.H-b retune (roadmap 5.H item 3). 3 = the 5.H-b review: the dialogue detector
  * opens speech on an elided word ("''Tis…"), the tense check reads the verb after an auxiliary and its subject as an
  * infinitive ("Did they walk…"), and three rules are opt-in (held-out usefulness under the bar). 4 = 6.H-a (#83): a
- * check cut at a bound keeps only what it found before its split point and names the next batch's start.
+ * check cut at a bound keeps only what it found before its split point and names the next batch's start. 5 = no rule
+ * file changed: the lockfile moved htmlparser2's dependencies (domutils 4.0.2 → 4.1.2, dom-serializer 3.1.1 → 3.2.0,
+ * its entities 8 → 9) with main's domutils advisory fix, and a package the rules run on is part of the rules (A-101).
  */
-export const PROSE_RULES_VERSION = 4;
+export const PROSE_RULES_VERSION = 5;
 
 // ─── Statuses ───────────────────────────────────────────────────────
 

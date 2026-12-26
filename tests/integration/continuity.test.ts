@@ -260,6 +260,20 @@ describe('the registries: proposed and accepted, and by hand', () => {
         expect((await refusal(createThread(reader, bookId, { kind: 'PROMISE', title: 'No' }))).status).toBe(403);
     });
 
+    it('A-49: a title that sanitises to nothing a reader can see is a 400 TITLE_EMPTY, on create and on edit; nothing is written', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const bookId = (await createBook(ctx, { title: 'Untitled threads' })).id;
+        // Whitespace, markup alone, and invisible characters alone (a zero-width space, a word joiner, a bidi override).
+        // Blank fillers too, though Unicode files them as letters and symbols: the Hangul fillers and the blank braille pattern.
+        for (const title of ['   ', '<b></b>', '<script>x</script>', '\u200b', '\u2060', '\u200b \u2060\u202e', '\u0301', '\u3164', '\u115f\u1160', '\uffa0', '\u2800', '\u3164 \u2800']) {
+            expect(await refusal(createThread(ctx, bookId, { kind: 'PROMISE', title }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
+        }
+        expect((await getContinuityPage(ctx, bookId)).threads.items).toEqual([]);
+        const t = await createThread(ctx, bookId, { kind: 'PROMISE', title: 'The ferryman’s debt' });
+        for (const title of ['<i> </i>', '\u200b', '\u3164', '\u2800']) expect(await refusal(updateThread(ctx, bookId, t.id, { baseVersion: 1, title }))).toEqual({ status: 400, reason: 'TITLE_EMPTY' });
+        expect((await getContinuityPage(ctx, bookId)).threads.items).toMatchObject([{ id: t.id, title: 'The ferryman’s debt', version: 1 }]);
+    });
+
     it('a "decide later" answer is an open question until its field is filled', async () => {
         const owner = await createAccount();
         const ctx = workspaceCtx(owner);

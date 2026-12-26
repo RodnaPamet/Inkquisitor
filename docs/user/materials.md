@@ -73,18 +73,20 @@ store's own page before you publish.
 ## The author bio
 
 Under **Settings**, choose **Author bio**. Answer its questions and draft it as you would a book's material. The bio
-belongs to the workspace and is shown on every book's Materials page. The workspace's owner writes and edits it;
-everyone else in the workspace can read it.
+belongs to the workspace and is shown on every book's Materials page to the workspace's own members: its owners and
+editors write and edit it, and its readers read it. A collaborator invited to a book is not shown the bio, nor told
+whether there is one.
 
 ## Who can do what
 
 Owners and editors answer questions, draft and edit a book's materials and its agents' versions. Readers can read
-them. Owners and editors answer, draft and edit the author bio; readers can read it.
+them. Owners and editors answer, draft and edit the author bio; readers can read it; collaborators do not see it.
 
 ## Your data
 
 Your answers, drafts, agents' versions and bio are stored encrypted. They are included when you export your
-workspace. The book's **Bible (Markdown)** export also carries the newest version of each material, and the author
-bio, as files to read in a `materials` folder. Importing that bundle into a book does not bring them back: a material
+workspace. The book's **Bible (Markdown)** export also carries the newest version of each material as files to read in
+a `materials` folder; the bible bundle you download with **Export Markdown** on the book's page carries the author bio
+there too, for a member of the workspace. Importing that bundle into a book does not bring them back: a material
 is drafted from its own answers, never from a file. A book's materials are removed when the book is deleted for good; the author bio is removed with the
 workspace.

@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { RateLimitedError, toApiErrorResponse } from './types';
+import { getToken } from 'next-auth/jwt';
+import { ForbiddenError, RateLimitedError, toApiErrorResponse } from './types';
+import { authSecret } from '@/lib/auth/auth-secret';
+import { publicBaseUrl } from '@/lib/http/public-base-url';
+import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
 import { runWithRequestContext } from '@/lib/observability/context';
 import { logger, extractErrorMeta } from '@/lib/observability/logger';
 import { getTracer } from '@/lib/observability/tracing';
@@ -29,7 +33,11 @@ import type { RateLimitConfig } from '@/lib/security/rate-limit';
  * only (`@/lib/observability/safe-error`).
  */
 
-/** The id the proxy stamped, if it has the safe shape, else a new one. */
+/**
+ * The request's id: the one the proxy stamped (or, on an upload route, which the proxy does not run for, the caller's
+ * own: owner decision 10) when it has the safe shape, else a new one. The wrapper SUPPLIES it either way: it is on the
+ * response, on every log line and span of the request, and the route's context reads it (`src/app-layer/context.ts`).
+ */
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 /**
  * A 429's `Retry-After`, in whole seconds (at least 1), from what the refusal says about when to come back:
@@ -68,9 +76,10 @@ const MUTATION_METHODS = new Set(['POST', 'PUT', 'DELETE', 'PATCH']);
 export interface ApiWrapperOptions {
     /**
      * Rate-limit policy for this route.
-     *   - omitted          → default API_MUTATION_LIMIT on mutation methods
+     *   - omitted          → default API_MUTATION_LIMIT on mutation methods, keyed on (client address, signed-in user)
      *   - `false`          → skip rate limiting entirely for this route
-     *   - `{ ... }`        → custom config/scope/userId resolver
+     *   - `{ ... }`        → custom config/scope; `getUserId` replaces the session's user as the key's actor
+     *                        (`() => null` keys on the address alone)
      */
     rateLimit?: false | {
         config?: RateLimitConfig;
@@ -79,6 +88,25 @@ export interface ApiWrapperOptions {
             req: NextRequest,
         ) => string | null | undefined | Promise<string | null | undefined>;
     };
+    /**
+     * `CROSS_ORIGIN_ALLOWED` (`@/lib/security/same-origin`) for a route that must be called from another site (a
+     * provider's webhook, a mail client's one-click unsubscribe, NextAuth's own endpoints): it skips the cross-origin
+     * check on state-changing requests (audit A-123). A symbol compared by identity, so nothing spelt (a string, a
+     * built key, a `JSON.parse` result) turns the check off (fs review, tests-4). Each module that imports it is listed
+     * with its reason in tests/guards/cross-origin-exemptions.test.ts.
+     */
+    crossOrigin?: typeof CROSS_ORIGIN_ALLOWED;
+}
+
+/**
+ * The signed-in user a request's session cookie names, for the mutation budget's key only (audit A-79): every
+ * signed-in person behind one address gets their own budget, as the read tier's key does. The proxy reads the same
+ * token the same way; a cookie that does not decode is no user (the anonymous, per-address bucket). Authorization is
+ * never decided here: the route's own context builder verifies the session against the database.
+ */
+async function sessionUserId(req: NextRequest): Promise<string | null> {
+    const token = await getToken({ req, secret: authSecret() });
+    return typeof token?.userId === 'string' ? token.userId : null;
 }
 
 async function resolveRateLimitScope(
@@ -92,12 +120,10 @@ async function resolveRateLimitScope(
     const config = options?.config ?? API_MUTATION_LIMIT;
     const scope = options?.scope ?? 'api-mutation';
     let userId: string | null | undefined;
-    if (options?.getUserId) {
-        try {
-            userId = await options.getUserId(req);
-        } catch {
-            userId = null;
-        }
+    try {
+        userId = options?.getUserId ? await options.getUserId(req) : await sessionUserId(req);
+    } catch {
+        userId = null;
     }
     return { scope, config, userId: userId ?? null };
 }
@@ -116,15 +142,20 @@ type ApiRouteHandler<Context> = (req: NextRequest, ctx: Context) => Promise<Next
  * into standardized ApiErrorResponse JSON payloads.
  *
  * Also provides:
- * - x-request-id for correlation tracking
+ * - x-request-id for correlation tracking, supplied when the request carries
+ *   none (an upload route, which the proxy does not run for)
  * - Observability request context (AsyncLocalStorage)
  * - Structured request lifecycle logs (start/end/error) via Pino
  * - OpenTelemetry root span (api.request) with HTTP attributes
  * - Request metrics (count, duration, errors)
+ * - **The cross-origin check:** a POST/PUT/DELETE/PATCH a browser sent from
+ *   another origin is refused 403 `CROSS_ORIGIN_REFUSED`
+ *   (`@/lib/security/same-origin`); `{ crossOrigin: CROSS_ORIGIN_ALLOWED }`
+ *   opts a route that must be called cross-site out.
  * - **Rate limiting (the mutation tier):** POST/PUT/DELETE/PATCH default
- *   to API_MUTATION_LIMIT. Pass `{ rateLimit: { config, scope } }` for a
- *   stricter preset (LOGIN_LIMIT, EMAIL_DISPATCH_LIMIT), or
- *   `{ rateLimit: false }` to opt out.
+ *   to API_MUTATION_LIMIT per (client address, signed-in user). Pass
+ *   `{ rateLimit: { config, scope } }` for a stricter preset (LOGIN_LIMIT,
+ *   EMAIL_DISPATCH_LIMIT), or `{ rateLimit: false }` to opt out.
  */
 export function withApiErrorHandling<Context = unknown>(
     handler: (req: NextRequest, ctx: Context) => Promise<NextResponse | Response> | NextResponse | Response,
@@ -159,6 +190,11 @@ export function withApiErrorHandling<Context = unknown>(
                     logger.info('request started', { component: 'api', method });
 
                     try {
+                        // ── Cross-origin check (A-123): before the budget, so a forged request spends nobody's ──
+                        if (options.crossOrigin !== CROSS_ORIGIN_ALLOWED && isCrossOriginMutation(req, () => new URL(publicBaseUrl(req)).origin)) {
+                            throw new ForbiddenError('Cross-origin requests are not accepted.', { reason: CROSS_ORIGIN_REFUSED });
+                        }
+
                         // ── Rate-limit check (mutation tier) ──
                         const rateScope = await resolveRateLimitScope(req, options.rateLimit);
                         if (rateScope) {

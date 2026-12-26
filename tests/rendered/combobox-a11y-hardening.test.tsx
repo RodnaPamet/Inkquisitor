@@ -7,7 +7,7 @@
  * can spot the hardening-specific coverage quickly.
  */
 
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 import * as React from 'react';
@@ -117,5 +117,72 @@ describe('Combobox — message defaults', () => {
         expect(COMBOBOX_DEFAULT_MESSAGES.createLabel('')).toBe(
             'Create new option…',
         );
+    });
+});
+
+// ─── The footer's live region ──────────────────────────────────
+
+describe('Combobox — footer status region', () => {
+    function FooterHarness({ footer }: { footer?: string }) {
+        const [selected, setSelected] = React.useState<ComboboxOption | null>(null);
+        return (
+            <Combobox
+                id="footer-picker"
+                options={COLOURS}
+                selected={selected}
+                setSelected={setSelected}
+                placeholder="Pick a colour"
+                footer={footer}
+            />
+        );
+    }
+
+    it('the status region is in the open list before its first footer, so the footer’s first appearance is announced', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(<FooterHarness />);
+        await user.click(screen.getByRole('combobox'));
+        await screen.findByRole('listbox');
+        // Open, with no footer: the polite region is already mounted, and empty.
+        const region = screen.getByRole('status');
+        expect(region).toHaveTextContent('');
+        // The footer appears INTO that same region (the node a screen reader is already watching), not with a new one.
+        rerender(<FooterHarness footer="More colours match: keep typing." />);
+        await waitFor(() => expect(region).toHaveTextContent('More colours match: keep typing.'));
+        expect(screen.getByRole('status')).toBe(region);
+        rerender(<FooterHarness />);
+        expect(screen.getByRole('status')).toBe(region);
+        expect(region).toHaveTextContent('');
+    });
+
+    it('a footer already set when the list opens enters its region after the region does, so it is announced too', async () => {
+        // Every insertion of the region, with the text it held when it was inserted: an observer's callback runs
+        // before any timer, so what it reads is what the commit that inserted the region put in it.
+        const inserted: Array<{ node: Element; text: string }> = [];
+        const observer = new MutationObserver((records) => {
+            for (const record of records) {
+                for (const n of record.addedNodes) {
+                    if (!(n instanceof Element)) continue;
+                    const regions = n.matches('[data-combobox-footer]') ? [n] : [...n.querySelectorAll('[data-combobox-footer]')];
+                    for (const region of regions) inserted.push({ node: region, text: region.textContent ?? '' });
+                }
+            }
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        try {
+            const user = userEvent.setup();
+            render(<FooterHarness footer="More colours match: keep typing." />);
+            await user.click(screen.getByRole('combobox'));
+            await screen.findByRole('listbox');
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('More colours match: keep typing.'));
+            const region = screen.getByRole('status');
+            expect(inserted.filter((i) => i.node === region)).toEqual([{ node: region, text: '' }]);
+        } finally {
+            observer.disconnect();
+        }
+    });
+
+    it('a closed list carries no status region', () => {
+        render(<FooterHarness footer="More colours match: keep typing." />);
+        expect(screen.queryByRole('status')).toBeNull();
     });
 });

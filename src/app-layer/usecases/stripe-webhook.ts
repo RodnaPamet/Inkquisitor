@@ -17,7 +17,8 @@
  *   4. APPLY    in the same transaction, write the plan, the status and THE CEILING (the plan's cap, D43 item 2:
  *               the current month's ceiling moves at once; the spend already made stands, nothing is refunded or
  *               reset). A subscription or invoice event lands only on the subscription the account holds (a stale event
- *               about a replaced subscription changes nothing); a completed checkout sets it. The audit row
+ *               about a replaced subscription changes nothing); a completed checkout sets it, but never replaces a held
+ *               subscription with one that is not live (it is answered STALE_SUBSCRIPTION). The audit row
  *               (BILLING_PLAN_CHANGED / BILLING_STATUS_CHANGED: from, to, the event's type and id) is appended under the
  *               workspace's row-level security in the same transaction. A plan change also takes the workspace's
  *               book lock and clears the OWNER's choice of writable books (#97; `book-writability.ts`).
@@ -150,6 +151,14 @@ export async function handleStripeWebhook(payload: string | Buffer, signature: s
                 if (incoming && incoming.customerId !== account.stripeCustomerId) return 'UNKNOWN_CUSTOMER';
                 // A completed checkout: the account's stored session (Checkout reuses it while open) is done with.
                 if (subject.checkoutSessionId) await BillingRepository.clearCheckoutSession(tx, account.workspaceId, subject.checkoutSessionId);
+                // A CHECKOUT NEVER REPLACES A HELD SUBSCRIPTION WITH ONE THAT IS NOT LIVE (the audit, A-9). Stripe delivers
+                // late and retries: a checkout whose subscription has ended since, never became live or is gone (a late
+                // delivery, or the retry of one whose duplicate cancellation took effect before its transaction rolled
+                // back) is an earlier fact about a subscription the account does not hold, like any stale event. The
+                // one held stays, with its plan and status, and keeps receiving its own events.
+                if (subject.setsSubscription && account.stripeSubscriptionId && account.stripeSubscriptionId !== subject.subscriptionId && !(incoming && LIVE_STATUSES.has(incoming.status))) {
+                    return 'STALE_SUBSCRIPTION';
+                }
 
                 // ONE SUBSCRIPTION A WORKSPACE (owner decision 2026-12-05; defence in depth behind Checkout's lock): a
                 // checkout bringing a second live subscription beside the one the account holds ends the NEWER one now.

@@ -13,6 +13,22 @@ import { runChecklist } from '@/lib/launch/checklist';
 import { parseLaunchRecord } from '@/lib/launch/record';
 import { CHECKLIST_DOC, DETAIL_WITHHELD, freeText, renderChecklistDoc, reportLines } from '@/lib/launch/render';
 import { EnvFileFormatError, envPathRefusal, isOutside, parseEnvText } from '@/lib/launch/env-file';
+import { RECORD_GATE_INPUT_PATHS, uncommittedUnder } from '@/lib/launch/repo-facts';
+
+/**
+ * What the real script says of real-model-records over THIS checkout: every committed evaluation record is a real
+ * model's, which production accepts (D11), so it passes on a clean tree (CI's checkout); on a working tree that differs
+ * from HEAD where the packs and records live, it fails for exactly that reason (A-94), whatever the records say.
+ */
+function expectRealModelRecordsOverThisCheckout(stdout: string): void {
+    const uncommitted = uncommittedUnder(REPO_ROOT, RECORD_GATE_INPUT_PATHS);
+    if (uncommitted !== null && uncommitted.length === 0) {
+        expect(stdout).toMatch(/PASS\s+real-model-records/);
+    } else {
+        expect(stdout).toMatch(/FAIL\s+real-model-records/);
+        expect(stdout).toContain('differs from HEAD where they live');
+    }
+}
 
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
 /** The script's environment: nothing of this process's but what tsx needs to start. */
@@ -79,8 +95,7 @@ describe('no configured value reaches the report', () => {
         expect(r.status).toBe(1);
         expect(r.stdout).toMatch(/^Launch checklist, \d{4}-\d{2}-\d{2}$/m);
         expect(r.stdout).toMatch(/FAIL\s+zero-retention/);
-        // every committed evaluation record is a real model's, which production accepts (D11)
-        expect(r.stdout).toMatch(/PASS\s+real-model-records/);
+        expectRealModelRecordsOverThisCheckout(r.stdout);
         expect(r.stdout).toMatch(/NOT READY for public launch\./);
         for (const s of secretish) {
             expect(r.stdout).not.toContain(s);
@@ -126,7 +141,7 @@ describe('--no-config (the Launch check workflow\'s run, D45)', () => {
         expect(r.status).toBe(1); // the committed launch record records nothing
         expect(r.stdout).toMatch(/--no-config: no env file is read/);
         expect(r.stdout).toMatch(/NOT CHECKED\s+zero-retention/);
-        expect(r.stdout).toMatch(/PASS\s+real-model-records/);
+        expectRealModelRecordsOverThisCheckout(r.stdout);
         expect(r.stdout).toMatch(/^REPO and RECORD: \d+ of \d+ gates pass; NOT READY\.$/m);
         expect(r.stdout).not.toMatch(/ready for public launch/);
         const both = spawnSync(TSX, ['scripts/launch-checklist.ts', '--', '--no-config', '--env-file', path.join(os.tmpdir(), 'x.env')], { cwd: REPO_ROOT, env: scriptEnv, encoding: 'utf8', timeout: 120_000 });

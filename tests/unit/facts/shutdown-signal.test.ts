@@ -10,6 +10,12 @@ jest.mock('@/app-layer/usecases/source-ingest', () => ({
         return { ran: true, outcome: 'OK' };
     },
 }));
+jest.mock('@/app-layer/usecases/research-run', () => ({
+    executeResearchRun: async (_p: unknown, deps: { signal?: AbortSignal } = {}) => {
+        seen.push({ job: 'research-run', signal: deps.signal });
+        return { ran: true, outcome: 'OK' };
+    },
+}));
 jest.mock('@/app-layer/usecases/bible-facts', () => ({
     executeBibleFactExtraction: async (_p: unknown, deps: { signal?: AbortSignal } = {}) => {
         seen.push({ job: 'bible-facts', signal: deps.signal });
@@ -22,11 +28,12 @@ import { abortRunningJobs, jobShutdownSignal, _resetJobShutdownSignal } from '@/
 
 afterEach(() => _resetJobShutdownSignal());
 
-it('a source ingestion and a bible fact extraction are handed the shutdown signal, which the worker aborts', async () => {
+it('a source ingestion, a research run (A-33) and a bible fact extraction are handed the shutdown signal, which the worker aborts', async () => {
     _resetJobShutdownSignal();
     await executorRegistry.execute('source-ingest', { workspaceId: 'w', sourceId: 's' });
+    await executorRegistry.execute('research-run', { workspaceId: 'w', runId: 'r' });
     await executorRegistry.execute('bible-facts', { workspaceId: 'w', extractionId: 'x' });
-    expect(seen.map((s) => s.job)).toEqual(['source-ingest', 'bible-facts']);
+    expect(seen.map((s) => s.job)).toEqual(['source-ingest', 'research-run', 'bible-facts']);
     for (const s of seen) {
         expect(s.signal).toBe(jobShutdownSignal());
         expect(s.signal!.aborted).toBe(false);

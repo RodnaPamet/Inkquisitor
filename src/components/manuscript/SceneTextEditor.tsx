@@ -133,7 +133,7 @@ export interface SceneTextEditorProps {
 }
 
 export interface SceneEditorApi {
-    /** Apply a note's suggestion as the author's edit; false when its text moved (nothing changed). */
+    /** Apply a note's suggestion as the author's edit; false when its text moved, or the editor takes no typing (nothing changed). */
     acceptSuggestion: (noteId: string) => boolean;
     /** Scroll a note's text into view. */
     revealNote: (noteId: string) => void;
@@ -178,6 +178,15 @@ export function SceneTextEditor({
     const itemsRef = useRef<PickerItem[]>([]);
     const activeRef = useRef(0);
     const editorRef = useRef<Editor | null>(null);
+    // The picker goes with typing: a pick is an edit. It is closed in the very render that takes typing away (a restore
+    // under way, a buffered draft offered), so it is never left open over a read-only editor, and it does not come back
+    // with stale positions when typing is given back. Closed here, not by the editor: `setEditable` emits no `update`
+    // (below), which is what used to reach `readTrigger` and close it.
+    const [typing, setTyping] = useState(editable);
+    if (typing !== editable) {
+        setTyping(editable);
+        if (!editable) setPicker(null);
+    }
     const onChangeRef = useRef(onChange);
     useEffect(() => {
         onChangeRef.current = onChange;
@@ -192,6 +201,12 @@ export function SceneTextEditor({
         const ed = editorRef.current;
         const p = pickerRef.current;
         if (!ed || !p) return;
+        // TipTap's commands run whatever `editable` says: a pick on an editor that takes no typing would be an edit made
+        // while the page holds the text still, reported and saved over whatever the server holds by then.
+        if (!ed.isEditable) {
+            setPicker(null);
+            return;
+        }
         ed.chain()
             .focus()
             .deleteRange({ from: p.from, to: p.to })
@@ -204,7 +219,7 @@ export function SceneTextEditor({
     }, []);
 
     const readTrigger = useCallback((ed: Editor) => {
-        const found = editable ? triggerAt(ed) : null;
+        const found = editable && ed.isEditable ? triggerAt(ed) : null;
         if (!found) {
             setPicker(null);
             return;
@@ -226,10 +241,10 @@ export function SceneTextEditor({
         content: initialHtml,
         editorProps: {
             attributes: { 'aria-label': label, 'aria-multiline': 'true', role: 'textbox', class: 'scene-prose min-h-[60vh] outline-none' },
-            handleKeyDown: (_view, event) => {
+            handleKeyDown: (view, event) => {
                 const p = pickerRef.current;
                 const list = itemsRef.current;
-                if (!p) return false;
+                if (!p || !view.editable) return false;
                 if (event.key === 'Escape') {
                     setPicker(null);
                     return true;
@@ -261,8 +276,11 @@ export function SceneTextEditor({
         editorRef.current = editor;
     }, [editor]);
 
+    // Taking typing away or giving it back is no edit: TipTap's `setEditable` emits `update` by default, which `onUpdate`
+    // would report as the unchanged text, to be saved over whatever the server holds now (a restore under way). The
+    // mention picker is closed with typing above, in render.
     useEffect(() => {
-        editor?.setEditable(editable);
+        editor?.setEditable(editable, false);
     }, [editor, editable]);
 
     // Phase 5.H-a: a word-search result opens the editor at its match, once.
@@ -355,7 +373,10 @@ export function SceneTextEditor({
     useEffect(() => {
         if (!editor || !onApi) return;
         onApi({
-            acceptSuggestion: (id) => acceptProseSuggestion(editor, id),
+            // As a mention pick (`choose`): TipTap applies a transaction whatever `editable` says, and reports it as an
+            // edit. An Accept on an editor that takes no typing (a buffered draft on offer, a restore under way) would be
+            // saved over the server's text, and would overwrite and then delete the draft on offer in the local buffer.
+            acceptSuggestion: (id) => editor.isEditable && acceptProseSuggestion(editor, id),
             removeNotes: (ids) => {
                 for (const id of ids) removeProseNote(editor, id);
             },
@@ -374,7 +395,7 @@ export function SceneTextEditor({
         if (query === null) return;
         let live = true;
         const timer = setTimeout(() => {
-            bibleFetch<ElementPageView>(BIBLE_API.elements(workspaceSlug, bookId, { q: pickerQuery(query), take: PICKER_TAKE }))
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(workspaceSlug, bookId), { method: 'POST', body: { q: pickerQuery(query), take: PICKER_TAKE } })
                 .then((page) => {
                     if (!live) return;
                     setItems(page.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })));

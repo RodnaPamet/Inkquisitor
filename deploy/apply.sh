@@ -30,12 +30,12 @@
 #   VM_SSH_OPTIONS     the VM only: extra ssh options, e.g. "-i ~/.ssh/inkquisitor -o UserKnownHostsFile=…" (word-split)
 #   APPLY_PUBLIC_LOG=1 the VM prints step names and states only (the VM apply workflow, whose log is public)
 #
-# What an apply does, in order (docs/deployment.md, "Deploying"): ship the release (exactly deploy/deploy-set.txt,
-# from the commit, by `git archive`; its SHA-256 checked on the host), preflight (env file, images and their
-# architecture, configuration), pull, back up the database (the VM only), start the data services, `prisma migrate
-# deploy` (forward-only, before any new app container starts), roll every service with `up --wait`, verify
-# /api/readyz inside the container and from outside (through Caddy on the VM, through the tunnel on the Mac Mini),
-# then record the release and keep the previous one for a rollback.
+# What an apply does, in order (docs/deployment.md, "Deploying"): ship the release (exactly the COMMIT's own
+# deploy/deploy-set.txt, from the commit, by `git archive`; its SHA-256 checked on the host), preflight (env file,
+# images and their architecture, configuration), pull, back up the database (the VM; an encrypted local dump on the
+# Mac Mini), start the data services, `prisma migrate deploy` (forward-only, before any new app container starts),
+# record the release (keeping the previous one for a rollback), roll every service with `up --wait`, then verify
+# /api/readyz inside the container and from outside (through Caddy on the VM, through the tunnel on the Mac Mini).
 #
 set -euo pipefail
 (( BASH_VERSINFO[0] > 4 || (BASH_VERSINFO[0] == 4 && BASH_VERSINFO[1] >= 4) )) || { printf 'apply: bash 4.4 or later is required (this is %s; on macOS: brew install bash)\n' "$BASH_VERSION" >&2; exit 1; }
@@ -82,8 +82,11 @@ if [[ "$ACTION" == apply ]]; then
     git merge-base --is-ancestor "$COMMIT" origin/main || die "${COMMIT} is not on origin/main: only main's commits have published images"
     printf 'apply: %s %s %s, images %s\n' "$DEPLOY_TARGET" "$ENVIRONMENT" "$( [[ "$CONFIRM" == 1 ]] && echo APPLY || echo PREFLIGHT )" "$INKQUISITOR_IMAGE_TAG"
 
-    # The release: exactly the deploy set, from the commit.
-    mapfile -t SET < <(grep -Ev '^[[:space:]]*(#|$)' deploy/deploy-set.txt)
+    # The release: exactly the deploy set, from the commit, as that commit lists it (never the checkout's list: a file
+    # the set gained since is not in an older commit, and one it lost since is still one the older release needs).
+    SET_TEXT="$(git show "${COMMIT}:deploy/deploy-set.txt")" || die "${COMMIT} has no deploy/deploy-set.txt"
+    mapfile -t SET < <(grep -Ev '^[[:space:]]*(#|$)' <<< "$SET_TEXT")
+    (( ${#SET[@]} )) || die "${COMMIT}'s deploy/deploy-set.txt lists no file"
     TARBALL="$(mktemp "${TMPDIR:-/tmp}/inkquisitor-release.XXXXXX")"
     trap 'rm -f "$TARBALL"' EXIT
     git archive --format=tar -o "$TARBALL" "$COMMIT" -- "${SET[@]}"

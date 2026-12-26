@@ -22,15 +22,15 @@
  */
 import type { AnswerStatus } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { assertPermission } from '@/app-layer/policies/permission.policy';
+import { assertPermission, denyPermission } from '@/app-layer/policies/permission.policy';
 import { AnswerRepository, InterviewRoundRepository, InterviewSessionRepository, QuestionRepository, type QuestionRow, type SessionRow } from '@/app-layer/repositories/interview.repository';
 import { AnswerInput } from '@/app-layer/schemas/interview';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { answerTextMax } from '@/lib/interview/dials';
 import { decodeOptions, decodeRecommendation } from '@/lib/interview/storage';
-import { questionView, requireSession, type QuestionView } from './interview-state';
+import { isSeriesSourceQuestion, mayAnswerSeriesSourceQuestions, questionView, questionViewOptionsFor, requireSession, type QuestionView } from './interview-state';
 import { requireWritableBook } from './book-writability';
 import { notifyEditorQuestionAnsweredInTx, readBookReach, type BookReach } from './notifications';
 
@@ -140,7 +140,32 @@ export async function requireAnswerable(db: PrismaTx, ctx: WorkspaceRequestConte
     if (round?.status !== 'OPEN') throw new ConflictError('That round is closed; its answers stand.', { reason: 'ROUND_NOT_OPEN' });
     // Only one of a question and its rephrase is asked (Phase 2.4).
     if (question.supersededAt !== null) throw new ConflictError('That question was asked differently; answer the new one.', { reason: 'QUESTION_SUPERSEDED' });
+    // Phase 7.3 (D46 answer 12): a series source question's answer decides a series fact for every book that draws on
+    // the source, so only a full member answers it, skips it or sets it aside (a co-author reads it, read-only). The
+    // refusal is recorded and answered as `assertSeriesWritable`'s, once this transaction has rolled back.
+    if (isSeriesSourceQuestion(question) && !mayAnswerSeriesSourceQuestions(ctx)) throw new SeriesFactReserved();
     return { session, question };
+}
+
+/**
+ * Thrown inside an answer's transaction: `withSeriesFactRefusal` turns it into the audited 403 once the transaction has
+ * rolled back (never a second connection inside it). A path that misses the wrapper still answers the generic 403.
+ */
+class SeriesFactReserved extends ForbiddenError {
+    constructor() {
+        super('Permission denied');
+        this.name = 'SeriesFactReserved';
+    }
+}
+
+/** Run an answer's (or a rephrase's) transactions; a series source question refused to this caller is recorded and refused. */
+export async function withSeriesFactRefusal<T>(ctx: WorkspaceRequestContext, fn: () => Promise<T>): Promise<T> {
+    try {
+        return await fn();
+    } catch (err) {
+        if (err instanceof SeriesFactReserved) return denyPermission(ctx, 'workspace.shared');
+        throw err;
+    }
 }
 
 /**
@@ -156,16 +181,18 @@ async function record(
     value: (q: QuestionRow, s: SessionRow) => AnswerValue,
     reach: BookReach | null,
 ): Promise<QuestionView> {
-    return runInWorkspaceContext(ctx, async (db) => {
-        const { session, question } = await requireAnswerable(db, ctx, bookId, sessionId, questionId);
-        const answer = await recordAnswer(db, ctx, sessionId, questionId, value(question, session));
-        // Issue #110: the collaborator who queued this question hears it was answered (once a question).
-        if (answer.status === 'ANSWERED' && question.editorAsked) {
-            if (!reach) throw new Error('An answer that can tell somebody needs the book reach read before its transaction.');
-            await notifyEditorQuestionAnsweredInTx(db, ctx, reach, { sessionId, questionId });
-        }
-        return questionView(question, answer);
-    });
+    return withSeriesFactRefusal(ctx, () =>
+        runInWorkspaceContext(ctx, async (db) => {
+            const { session, question } = await requireAnswerable(db, ctx, bookId, sessionId, questionId);
+            const answer = await recordAnswer(db, ctx, sessionId, questionId, value(question, session));
+            // Issue #110: the collaborator who queued this question hears it was answered (once a question).
+            if (answer.status === 'ANSWERED' && question.editorAsked) {
+                if (!reach) throw new Error('An answer that can tell somebody needs the book reach read before its transaction.');
+                await notifyEditorQuestionAnsweredInTx(db, ctx, reach, { sessionId, questionId });
+            }
+            return questionView(question, answer, questionViewOptionsFor(ctx));
+        }),
+    );
 }
 
 export async function answerQuestion(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, questionId: string, input: unknown): Promise<QuestionView> {

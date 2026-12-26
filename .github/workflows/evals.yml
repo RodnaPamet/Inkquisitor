@@ -66,6 +66,10 @@
 #     Anthropic refuses without an `anthropic-workspace-id` header: the
 #     repository variable ANTHROPIC_WORKSPACE_ID is passed through when set
 #     (src/lib/ai/anthropic-workspace.ts).
+#   - EVERY ACTION BY COMMIT. Each `uses:` names a full commit SHA (its release
+#     in a comment), as the publishing workflows do: every step shares the job
+#     with the step that holds the key, so a moved tag could otherwise change
+#     what runs beside it (a script edited, a PATH entry added).
 #
 # Tested for shape by tests/unit/evals-workflow.test.ts.
 
@@ -194,16 +198,16 @@ jobs:
           if ! printf '%s' "$PACKS" | grep -Eq '^(all|none|[a-z][a-z_-]*(,[a-z][a-z_-]*)*)$'; then echo "::error::packs must be all, none, or comma-separated pack names"; exit 1; fi
           if [ "$PACKS" = "none" ]; then echo "args=--no-packs" >> "$GITHUB_OUTPUT"; else echo "args=--packs $PACKS" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: steps.key.outputs.present == 'true'
         with:
           persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v4
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.key.outputs.present == 'true'
       - name: Build the inkquisitor-postgres image (no push)
         if: steps.key.outputs.present == 'true'
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: deploy/postgres
           file: deploy/postgres/Dockerfile
@@ -215,7 +219,7 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: deploy/postgres/start.sh "inkquisitor-postgres:evals-${{ github.sha }}" inkquisitor_evals
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         if: steps.key.outputs.present == 'true'
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -272,7 +276,7 @@ jobs:
 
       - name: Upload the evaluation records
         if: always() && steps.key.outputs.present == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pack-evaluation-records
           path: |

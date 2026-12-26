@@ -18,12 +18,20 @@
  * So a dial can shape how a question is asked and how much a session spends,
  * and cannot reach the code that decides what is stored. A new write-path
  * module that wants a dial fails here, by name.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest
+ * mistakes, the ordinary code an honest contributor or an assistant might
+ * write. A deliberate author with commit access, who could as well edit this
+ * guard, is caught by review and the merge rules, not here: the shapes the
+ * audit's reviews built to get past it are listed in issue #194, and the guard
+ * is not tightened against them. A form ordinary code takes that slips past it
+ * is a gap to close.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { reachFrom } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { isFileOnDisk, reachFrom, resolveSpecifier } from '../helpers/client-import-graph';
+import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
 const SEAM = path.join(REPO_ROOT, 'src/app-layer/usecases/bible-common.ts');
 const WRITERS = ['writeFieldValues', 'recordVersion'];
@@ -71,11 +79,9 @@ function allSpecifiers(file: string, overlay: Overlay = NO_OVERLAY): string[] {
     return out;
 }
 
+/** The file a specifier names, by the import graph's one resolution (every spelling the bundlers read, `./x.js` included), the planted modules too. */
 function resolves(spec: string, from: string, overlay: Overlay = NO_OVERLAY): string | null {
-    const base = spec.startsWith('@/') ? path.join(REPO_ROOT, 'src', spec.slice(2)) : spec.startsWith('.') ? path.resolve(path.dirname(from), spec) : null;
-    if (!base) return null;
-    for (const c of [base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts')]) if (overlay.has(c) || (fs.existsSync(c) && fs.statSync(c).isFile())) return c;
-    return null;
+    return resolveSpecifier(spec, from, (candidate) => overlay.has(candidate) || isFileOnDisk(candidate));
 }
 
 /**
@@ -120,10 +126,14 @@ function takesAWriter(file: string, overlay: Overlay = NO_OVERLAY): boolean {
     return found;
 }
 
-/** The modules that write the bible through the seam: they take one of its writers. */
+/**
+ * The modules that write the bible through the seam: they take one of its writers. Judged over every code module
+ * outside tests/, in every tree and of every code extension (`codeModuleFiles`), since the bundlers follow a relative
+ * import into any tree and read a `.mts` as readily as a `.ts` (repair review of fs).
+ */
 function writePathRoots(): string[] {
     const roots = [SEAM];
-    for (const file of repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })) {
+    for (const file of codeModuleFiles({ tests: false })) {
         if (file !== SEAM && takesAWriter(file)) roots.push(file);
     }
     return roots;
@@ -197,6 +207,10 @@ describe('the check sees a planted import (negative controls)', () => {
             ['zz-guard-reexport', "export { writeFieldValues } from './bible-common';\n", true],
             ['zz-guard-star', "export * from './bible-common';\n", true],
             ['zz-guard-dynamic', "export const x = () => import('./bible-common');\n", true],
+            // an output extension names the TypeScript source, as tsc, esbuild and tsx read it (final review, tests-2)
+            ['zz-guard-js', "import { writeFieldValues } from './bible-common.js';\nexport const x = writeFieldValues;\n", true],
+            ['zz-guard-jsx', "import { recordVersion } from '@/app-layer/usecases/bible-common.jsx';\nexport const x = recordVersion;\n", true],
+            ['zz-guard-baseurl', "import { recordVersion } from 'src/app-layer/usecases/bible-common';\nexport const x = recordVersion;\n", true],
             ['zz-guard-helper', "import { requireBook } from './bible-common';\nexport const x = requireBook;\n", false],
             ['zz-guard-type', "import type { recordVersion } from './bible-common';\nexport type X = typeof recordVersion;\n", false],
         ];
@@ -204,7 +218,7 @@ describe('the check sees a planted import (negative controls)', () => {
     });
 
     it('a dial reached only through type-only imports, two modules down, is found', () => {
-        const types = plant('zz-guard-dial-types', "import type { Dials } from '@/lib/interview/dials';\nexport type Carried = Dials;\n");
+        const types = plant('zz-guard-dial-types', "import type { Dials } from '@/lib/interview/dials.js';\nexport type Carried = Dials;\n");
         const root = plant('zz-guard-typed-root', "import type { Carried } from './zz-guard-dial-types';\nimport * as common from './bible-common';\nexport const x = (c: Carried) => [c, common.recordVersion];\n");
         expect(takesAWriter(root, overlay)).toBe(true);
         const reached = typeAndValueReach([root], overlay);

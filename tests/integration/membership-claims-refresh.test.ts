@@ -13,7 +13,8 @@ import { MEMBERSHIP_CLAIMS_MAX_AGE_SECONDS } from '@/lib/auth/claims-age';
 import { runWritingSessionCookie } from '@/lib/auth/claims-refresh';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { restoreWorkspace } from '@/app-layer/usecases/workspace-deletion';
-import { holdsAdmittedWorkspace } from '@/app-layer/context';
+import { firstWorkspaceSlug, holdsAdmittedWorkspace } from '@/app-layer/context';
+import { homePathFor, loginPathFor } from '@/app-layer/usecases/entry-redirect';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { addMember, createAccount, createBareUser, providerAccountFor } from '../helpers/workspaces';
 
@@ -161,5 +162,30 @@ describe('the no-workspace page refreshes only for a workspace the layout would 
         expect(await holdsAdmittedWorkspace(editor.id)).toBe(false);
         await setPlan(owner.workspaceId, 'PRO');
         expect(await holdsAdmittedWorkspace(editor.id)).toBe(true);
+    });
+
+    it('home and the post-sign-in redirect go to the first workspace the layout admits, past an older refused seat (A-5)', async () => {
+        const downgraded = await createAccount();
+        const pro = await createAccount();
+        const person = await createBareUser();
+        // The older seat is in a workspace whose plan dropped collaborators; the later one is admitted.
+        const joined = Date.now() - 60_000;
+        await prisma.workspaceMembership.create({ data: { workspaceId: downgraded.workspaceId, userId: person.id, role: 'READER', collaboratorKind: 'EDITOR', createdAt: new Date(joined) } });
+        await prisma.workspaceMembership.create({ data: { workspaceId: pro.workspaceId, userId: person.id, role: 'READER', collaboratorKind: 'EDITOR', createdAt: new Date(joined + 1_000) } });
+        await setPlan(downgraded.workspaceId, 'FREE');
+        await setPlan(pro.workspaceId, 'PRO');
+
+        expect(await firstWorkspaceSlug(person.id)).toBe(pro.workspaceSlug);
+        expect(await homePathFor(person.id, null)).toBe(`/w/${pro.workspaceSlug}`);
+        expect(await loginPathFor(person.id, null, null)).toBe(`/w/${pro.workspaceSlug}`);
+
+        // With no workspace left that admits them, home is /no-workspace, never a refused workspace.
+        await setPlan(pro.workspaceId, 'FREE');
+        expect(await firstWorkspaceSlug(person.id)).toBeNull();
+        expect(await homePathFor(person.id, null)).toBe('/no-workspace');
+
+        // A full membership is admitted whatever the plan, and the oldest admitted one wins.
+        await setPlan(downgraded.workspaceId, 'PRO');
+        expect(await firstWorkspaceSlug(person.id)).toBe(downgraded.workspaceSlug);
     });
 });

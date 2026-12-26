@@ -44,6 +44,8 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import { placedElementsOf, StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import {
     DraftFactRepository,
@@ -62,7 +64,7 @@ import { NO_ORDER, storyClock, type StoryClock } from '@/lib/continuity/story-cl
 import { CLOCK_ELEMENTS_MAX } from '@/lib/continuity/vocabulary';
 import { compareDraftWithBible, sceneBeat, type CompareFact } from '@/lib/draft-facts/compare';
 import { draftReadCallWorstCase } from '@/lib/draft-facts/cost';
-import { draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
+import { draftClaimAsSaid, draftClaimKey, draftTextKey } from '@/lib/draft-facts/keys';
 import { defaultDraftReader, DRAFT_NIGHTLY_SHARE_REFUSED, type DraftReader } from '@/lib/draft-facts/model-seam';
 import { planDraftCalls } from '@/lib/draft-facts/pieces';
 import { DRAFT_READ_CALL_COST_BUDGET_MICRO_USD, DRAFT_READ_PROMPT_VERSION } from '@/lib/draft-facts/prompt';
@@ -138,6 +140,9 @@ const STATUS_OF: Readonly<Record<DraftReadOutcome, DraftReadRunStatus>> = {
     BOOK_READ_ONLY: 'SKIPPED',
 };
 
+/** The book's element names the prompt is shown at most (its `book-names` block; every name read is still linked). */
+const DRAFT_BOOK_NAMES_SHOWN = 200;
+
 /** A call's failures the TEXT causes, so it fails the same way every night: counted on the scene, passed over after `DRAFT_SCENE_FAILURES_MAX`. */
 const TEXT_OWN_FAILURES: ReadonlySet<string> = new Set(['INVALID_OUTPUT', 'PROMPT_INVALID']);
 /** Failures that mean nothing reached the provider unless the call reports tokens or cost. */
@@ -148,6 +153,8 @@ interface Metrics {
     callIds: string[];
     bibleFactsCut: boolean;
     clockKnown: boolean;
+    /** A-47: the book holds more elements than are linked by name, so a fact's subject may have gone unlinked. */
+    namesCut?: boolean;
     pairsCompared: number;
     scenesDiscarded: number;
     scenesPassedOver: number;
@@ -175,15 +182,16 @@ interface SceneReadResult {
 }
 
 /** Run one night's draft reading of one book (the job's body). */
-export async function executeDraftRead(payload: { workspaceId: string; runId: string }, deps: DraftReadDeps = {}): Promise<{ ran: boolean; outcome: DraftReadOutcome | null }> {
+export async function executeDraftRead(payload: { workspaceId: string; runId: string }, deps: DraftReadDeps = {}): Promise<{ ran: boolean; outcome: DraftReadOutcome | null } | DeletedWorkspaceSkip> {
     const now = deps.now ?? (() => new Date());
     const scope = jobScope(payload.workspaceId);
     const counts: DraftRunCounts = { scenesRead: 0, scenesRemaining: 0, factsKept: 0, mismatchesRaised: 0, mismatchesFixed: 0, linksProposed: 0, callsMade: 0 };
     const metrics: Metrics = { refusals: {}, callIds: [], bibleFactsCut: false, clockKnown: false, pairsCompared: 0, scenesDiscarded: 0, scenesPassedOver: 0, scenesTextCut: 0 };
     let cost = 0;
 
-    // 1. LOOK
+    // 1. LOOK. A deleted workspace first (jobs-1): its run is neither claimed nor ended, and no scene is read or sent.
     const looked = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await DraftReadRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
         if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
@@ -192,6 +200,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
         return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
     });
+    if (looked === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('draft-read', payload);
     if (!looked) return { ran: false, outcome: null };
     const { run } = looked;
     const finish = async (outcome: DraftReadOutcome, claimed: boolean) => {
@@ -234,7 +243,9 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const due = await SceneDraftReadRepository.dueScenes(db, ctx.workspaceId, bookId, scenesPerNight + 1);
         const bible = await BibleFactRepository.listLiveForBook(db, ctx.workspaceId, bookId, DRAFT_BIBLE_FACTS_READ_MAX + 1);
         const placed = await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
-        const names = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: 200 });
+        // Every element a fact may be linked to by name, up to the clock's bound and one more to know it was cut (A-47):
+        // a subject past a smaller cap would be stored unlinked and never compared, with nothing said.
+        const names = await BibleElementRepository.listNamesForLinking(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
         const threads = await StoryThreadRepository.listOpen(db, ctx.workspaceId, bookId, DRAFT_THREADS_SHOWN_MAX);
         return { claim: at, due, bible, placed, names, threads };
     });
@@ -258,13 +269,16 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
     const bibleRead = new Set(bible.map((b) => b.id));
     metrics.clockKnown = claimed.placed.length <= CLOCK_ELEMENTS_MAX;
     const clock: StoryClock = metrics.clockKnown ? storyClock(claimed.placed.map((e) => ({ id: e.id, kind: e.kind, name: e.name, orderRank: e.orderRank! }))) : NO_ORDER;
+    metrics.namesCut = claimed.names.length > CLOCK_ELEMENTS_MAX;
+    const linkable = claimed.names.slice(0, CLOCK_ELEMENTS_MAX);
     const byNameKey = new Map<string, string | null>();
-    for (const n of claimed.names) {
+    for (const n of linkable) {
         const key = nameKey(n.name);
         byNameKey.set(key, byNameKey.has(key) ? null : n.id);
     }
     const linkOf = (name: string | null): string | null => (name ? (byNameKey.get(nameKey(name)) ?? null) : null);
-    const bookNames = claimed.names.map((n) => n.name);
+    // The prompt is shown the first `DRAFT_BOOK_NAMES_SHOWN` names, as before; every one read is linkable.
+    const bookNames = linkable.slice(0, DRAFT_BOOK_NAMES_SHOWN).map((n) => n.name);
     const threadsShown = claimed.threads.map((t) => ({ id: t.id, kind: t.kind, title: t.title }));
 
     // The night's one share with the continuity check (D35 item 2), and the reading's half of it while the check still
@@ -291,7 +305,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 return true;
             }
             const live = await DraftFactRepository.liveForScene(db, ctx.workspaceId, bookId, dueScene.sceneId);
-            let liveAfter: DraftFactRow[] | Array<Pick<DraftFactRow, 'id' | 'dedupeKey' | 'predicate' | 'subjectElementId' | 'objectLiteral' | 'statement' | 'storyTimeFrom' | 'storyTimeTo'>> = live;
+            let liveAfter: DraftFactRow[] | Array<Pick<DraftFactRow, 'id' | 'dedupeKey' | 'subjectName' | 'predicate' | 'subjectElementId' | 'objectLiteral' | 'statement' | 'storyTimeFrom' | 'storyTimeTo'>> = live;
             let kept = 0;
             if (read.empty) {
                 await StoryFactRepository.supersedeDraftFacts(db, ctx.workspaceId, live.map((f) => f.id), at);
@@ -349,7 +363,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
                 const byId = new Map(fresh.map((r, i) => [inserted[i].id, r] as const));
                 liveAfter = [
                     ...live.filter((f) => keep.has(f.id)),
-                    ...[...byId].map(([id, r]) => ({ id, dedupeKey: r.dedupeKey, predicate: r.predicate, subjectElementId: r.subjectElementId, objectLiteral: r.objectLiteral, statement: r.statement, storyTimeFrom: r.storyTimeFrom, storyTimeTo: r.storyTimeTo })),
+                    ...[...byId].map(([id, r]) => ({ id, dedupeKey: r.dedupeKey, subjectName: r.subjectName, predicate: r.predicate, subjectElementId: r.subjectElementId, objectLiteral: r.objectLiteral, statement: r.statement, storyTimeFrom: r.storyTimeFrom, storyTimeTo: r.storyTimeTo })),
                 ];
             }
             // Mismatches: the live draft facts against the bible's, at the scene's place in story time.
@@ -363,8 +377,21 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
             // One the DEEP check found (D35 addendum A: it names a continuity run) is a judgement no rule repeats, so the
             // rules not finding it says nothing: it settles only once the scene no longer makes its claim at all.
             const claimsLive = new Set(liveAfter.map((f) => f.dedupeKey ?? ''));
+            // A claim's key names the element its subject's name LINKED to (A-47), so a claim the scene still makes keys
+            // differently once that link is lost: the book past the names a night links, two elements sharing the name,
+            // and — on every later re-compare, until the text changes — the draft facts such a read stored unlinked. A
+            // mismatch whose claim the scene still SAYS under another link (`draftClaimAsSaid`, against the draft fact
+            // it was raised on) is not gone: a lost link is never a fixed draft. Otherwise as before — gone when the
+            // scene no longer makes the claim, or (a rule's) when the claim stands and the pair no longer does.
+            const anchorIds = [...new Set(open.map((m) => m.newerFactId).filter((x): x is string => !!x))];
+            const anchors = new Map((await DraftFactRepository.byIds(db, ctx.workspaceId, anchorIds)).map((a) => [a.id, a] as const));
+            const saidLive = new Set(liveAfter.map((f) => draftClaimAsSaid(dueScene.sceneId, f)));
+            const linkMovedOnly = (m: (typeof open)[number]): boolean => {
+                const anchor = m.newerFactId ? anchors.get(m.newerFactId) : undefined;
+                return anchor !== undefined && !claimsLive.has(m.draftClaimKey ?? '') && saidLive.has(draftClaimAsSaid(dueScene.sceneId, anchor));
+            };
             const gone = open
-                .filter((m) => bibleRead.has(m.factId) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
+                .filter((m) => bibleRead.has(m.factId) && !linkMovedOnly(m) && (m.checkRunId ? !claimsLive.has(m.draftClaimKey ?? '') : !standing.has(`${m.factId}|${m.draftClaimKey}`)))
                 .map((m) => m.id);
             counts.mismatchesFixed += await DraftMismatchRepository.settleFixed(db, ctx.workspaceId, gone, at);
             // An open mismatch whose bible fact no longer stands (set aside, or retracted with its relation) has nothing

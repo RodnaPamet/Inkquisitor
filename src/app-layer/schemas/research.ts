@@ -6,7 +6,7 @@
  */
 import { z } from 'zod';
 import { RAW_INPUT_FACTOR } from '@/lib/bible/field-values';
-import { RESEARCH_DEPTHS } from '@/lib/research/vocabulary';
+import { RESEARCH_DEPTHS, SCOPE_CHAPTERS_MAX, SCOPE_ELEMENTS_MAX, SCOPE_SCENES_MAX } from '@/lib/research/vocabulary';
 import { SOURCE_UPLOAD_MAX_BYTES as LIBRARY_SOURCE_UPLOAD_MAX_BYTES } from '@/lib/sources/vocabulary';
 import { PURPOSE_MAX, QUESTION_MAX, URL_MAX, URLS_MAX } from '@/lib/research/storage';
 import { BaseVersionInput, CHANGE_SUMMARY_MAX, ELEMENT_NAME_MAX, ELEMENT_SUMMARY_MAX, FieldValueInput } from './bible';
@@ -14,11 +14,8 @@ import { BaseVersionInput, CHANGE_SUMMARY_MAX, ELEMENT_NAME_MAX, ELEMENT_SUMMARY
 const id = z.string().min(1).max(64);
 const raw = (max: number) => z.string().max(max * RAW_INPUT_FACTOR);
 
-/** Scope elements a brief names at most (the CHECK `ResearchBrief_scope_bounded`). */
-export const SCOPE_ELEMENTS_MAX = 12;
-/** Manuscript chapters and scenes a brief names at most (Phase 5.1; the CHECK `ResearchBrief_manuscript_scope_bounded`). */
-export const SCOPE_CHAPTERS_MAX = 8;
-export const SCOPE_SCENES_MAX = 12;
+/** The scope bounds live in the client-safe vocabulary, so the brief form's pickers stop where the schema does. */
+export { SCOPE_CHAPTERS_MAX, SCOPE_ELEMENTS_MAX, SCOPE_SCENES_MAX };
 /** Files a brief carries at most. */
 export const SOURCES_PER_BRIEF_MAX = 6;
 /**

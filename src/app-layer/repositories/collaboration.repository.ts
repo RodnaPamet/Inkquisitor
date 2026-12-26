@@ -215,6 +215,20 @@ export const CommentRepository = {
         }
     },
 
+    /**
+     * The book's thread lock (owner decision 2026-12-22, round 2): taken by every new thread right after the book's
+     * writability seam and before any other lock, so the count below runs after every thread being started on the book
+     * has committed and sees it — two threads racing for a book's last place give one. Only a new thread takes it.
+     */
+    async lockBookThreads(db: Db, bookId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'comment-threads:' + bookId}))`;
+    },
+
+    /** Every thread the book holds, a recently deleted scene's included (they come back with its restore). */
+    countBookThreads(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.commentThread.count({ where: { workspaceId, bookId } });
+    },
+
     createThread(db: Db, data: { workspaceId: string; bookId: string; subjectType: string; column: CommentSubjectColumn; subjectId: string; createdById: string }) {
         return db.commentThread.create({
             data: { workspaceId: data.workspaceId, bookId: data.bookId, subjectType: data.subjectType, [data.column]: data.subjectId, createdById: data.createdById },
@@ -246,10 +260,53 @@ export const CommentRepository = {
         return db.commentThread.findFirst({ where: { id: threadId, workspaceId, bookId, ...LIVE_SUBJECT }, select: THREAD_VIEW });
     },
 
-    /** The threads' comments, oldest first, at most `perThread` each (one more read to say a thread was cut). */
-    listComments(db: Db, workspaceId: string, threadIds: readonly string[], take: number) {
-        if (threadIds.length === 0) return Promise.resolve([]);
-        return db.comment.findMany({ where: { workspaceId, threadId: { in: [...threadIds] } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: COMMENT_VIEW });
+    /**
+     * Each named thread's NEWEST `take` comments, returned oldest first (the caller asks one more than it shows, to say a
+     * thread was cut, and chooses each `take` from the listing's budget: `commentShares`). Read PER THREAD — one probe of
+     * the (workspaceId, threadId, createdAt) index each, through `LATERAL`, each with its own limit — so a long thread can
+     * never use up the other threads' share of one shared take (the audit's A-6), and no thread is read past what the
+     * listing gives it, whatever it holds (A-7). The ids are picked first (no encrypted column), then those rows are read
+     * for the encryption extension to decrypt.
+     */
+    async listComments(db: Db, workspaceId: string, reads: ReadonlyArray<{ threadId: string; take: number }>) {
+        const wanted = reads.filter((r) => r.take > 0);
+        if (wanted.length === 0) return [];
+        const picked = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT c."id" AS "id"
+            FROM unnest(${wanted.map((r) => r.threadId)}::text[], ${wanted.map((r) => Math.floor(r.take))}::int[]) AS t("id", "take")
+            CROSS JOIN LATERAL (
+                SELECT x."id" FROM "Comment" x
+                WHERE x."workspaceId" = ${workspaceId} AND x."threadId" = t."id"
+                ORDER BY x."createdAt" DESC, x."id" DESC
+                LIMIT t."take"
+            ) c`;
+        if (picked.length === 0) return [];
+        return db.comment.findMany({
+            where: { workspaceId, id: { in: picked.map((p) => p.id) } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take: picked.length,
+            select: COMMENT_VIEW,
+        });
+    },
+
+    /**
+     * Lock a thread's row before a reply is written to it (`FOR NO KEY UPDATE`; the audit's A-8). The deletion of a
+     * thread's last comment locks the same row (`lockThreadForDelete`) before it counts, so the two are serialised on
+     * the thread: a reply that commits first is seen by the count and keeps the thread, and a reply that waits for a
+     * deletion finds no row here — the 404 a missing thread gets, never a foreign-key failure. True when the row is
+     * there. Taken first on the thread, before any comment row (the order a subject's cascade takes them too).
+     */
+    async lockThreadForReply(db: Db, workspaceId: string, bookId: string, threadId: string): Promise<boolean> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "CommentThread" WHERE "id" = ${threadId} AND "workspaceId" = ${workspaceId} AND "bookId" = ${bookId} FOR NO KEY UPDATE`;
+        return rows.length > 0;
+    },
+
+    /** Lock a thread's row before one of its comments is deleted (`FOR UPDATE`: the thread may go with it; A-8). */
+    async lockThreadForDelete(db: Db, workspaceId: string, threadId: string): Promise<boolean> {
+        const rows = await db.$queryRaw<Array<{ id: string }>>`
+            SELECT "id" FROM "CommentThread" WHERE "id" = ${threadId} AND "workspaceId" = ${workspaceId} FOR UPDATE`;
+        return rows.length > 0;
     },
 
     createComment(db: Db, data: { workspaceId: string; bookId: string; threadId: string; authorId: string; body: string }) {
@@ -279,7 +336,13 @@ export const CommentRepository = {
         return r.count;
     },
 
+    /**
+     * Delete the thread when it holds no comment. Under the thread's row lock (A-8), taken here if the caller has not:
+     * the count then runs after any reply being written has committed, and sees it, so a reply is never deleted with a
+     * thread that looked empty.
+     */
     async deleteThreadIfEmpty(db: Db, workspaceId: string, threadId: string) {
+        if (!(await CommentRepository.lockThreadForDelete(db, workspaceId, threadId))) return false;
         const left = await db.comment.count({ where: { workspaceId, threadId } });
         if (left === 0) await db.commentThread.deleteMany({ where: { id: threadId, workspaceId } });
         return left === 0;

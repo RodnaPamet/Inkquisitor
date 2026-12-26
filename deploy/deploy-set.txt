@@ -6,6 +6,7 @@
 deploy/docker-compose.prod.yml
 deploy/docker-compose.mac.yml
 deploy/caddy/Caddyfile
+deploy/clamav/clamd.conf
 deploy/exporter/seccomp.json
 deploy/backup/backup.sh
 deploy/backup/restore-drill.sh

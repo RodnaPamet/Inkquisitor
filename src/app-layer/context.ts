@@ -32,14 +32,21 @@ import { MAX_JWT_MEMBERSHIPS } from '@/lib/auth/workspace-gate';
 import { assertBookInScope } from './policies/book-scope.policy';
 import { memberContext } from './member-context';
 import { assertFeature } from './usecases/entitlements';
-import { mergeRequestContext } from '@/lib/observability/context';
+import { getRequestContext, mergeRequestContext } from '@/lib/observability/context';
 import { logger } from '@/lib/observability/logger';
 import { MembershipRepository } from './repositories/membership.repository';
 import type { RequestContext, WorkspaceRequestContext, WorkspaceRole } from './types';
 
 const REQUEST_ID_SHAPE = /^[A-Za-z0-9._:-]{1,128}$/;
 
+/**
+ * The request's id: inside a route, the one `withApiErrorHandling` chose and stamps on the response (the request's own
+ * when it has the safe shape, a new one when it carries none, as an upload route's does, which the proxy does not run
+ * for: owner decision 10), so the context, the logs and the answer name one id; otherwise the request's own, else new.
+ */
 function requestIdOf(req?: NextRequest): string {
+    const current = getRequestContext()?.requestId;
+    if (current) return current;
     const offered = req?.headers.get('x-request-id');
     return offered && REQUEST_ID_SHAPE.test(offered) ? offered : randomUUID();
 }
@@ -188,18 +195,42 @@ export async function holdsAdmittedWorkspace(userId: string): Promise<boolean> {
     const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, MAX_JWT_MEMBERSHIPS));
     if (rows.some((r) => !r.collaboratorKind)) return true;
     for (const r of rows) {
-        try {
-            await assertCollaboratorPlan({ workspaceId: r.workspace.id, collaboratorKind: r.collaboratorKind });
-            return true;
-        } catch {
-            // Refused as the layout refuses it: not a workspace this person reaches.
-        }
+        if (await layoutAdmits(r)) return true;
     }
     return false;
 }
 
-/** The slug of the user's first workspace (oldest membership), or null when they have none. */
+/** Whether the workspace layout admits this membership: a full member always, a collaborator only on a plan with collaborators. */
+async function layoutAdmits(r: { workspace: { id: string }; collaboratorKind: ResolvedWorkspace['collaboratorKind'] }): Promise<boolean> {
+    try {
+        await assertCollaboratorPlan({ workspaceId: r.workspace.id, collaboratorKind: r.collaboratorKind });
+        return true;
+    } catch {
+        // Refused as the layout refuses it: not a workspace this person reaches.
+        return false;
+    }
+}
+
+/**
+ * collab-1: the alias (its slug from before A-118) of the live workspace whose own slug is `slug`, or null when it has
+ * none. Read before any workspace context exists, as the gate's lookup is.
+ */
+export async function workspaceAliasOf(slug: string): Promise<string | null> {
+    if (!slug) return null;
+    return runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.aliasOfSlug(db, slug));
+}
+
+/**
+ * The slug of the user's first workspace the layout ADMITS (oldest membership first, among their oldest
+ * `MAX_JWT_MEMBERSHIPS`), or null when it admits none. Home and the post-sign-in redirect go here, so it asks the
+ * layout's rule (`assertCollaboratorPlan`): the oldest membership alone could be a collaborator seat past a downgrade,
+ * which the layout refuses to /no-workspace, whose Home link came back here — a loop that never reached a workspace the
+ * person does hold (audit A-5).
+ */
 export async function firstWorkspaceSlug(userId: string): Promise<string | null> {
-    const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, 1));
-    return rows[0]?.workspace.slug ?? null;
+    const rows = await runWithoutRls({ reason: 'workspace-discovery' }, (db) => MembershipRepository.listForUser(db, userId, MAX_JWT_MEMBERSHIPS));
+    for (const r of rows) {
+        if (await layoutAdmits(r)) return r.workspace.slug;
+    }
+    return null;
 }

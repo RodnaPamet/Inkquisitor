@@ -69,7 +69,7 @@ function page(over: Partial<MaterialsPageView> = {}, cards: Partial<Record<BookM
             { store: 'KDP', name: 'Kindle Direct Publishing', status: 'VIOLATIONS', violations: [{ code: 'KEYWORDS_TOO_MANY', limit: 7, actual: 9 }], unchecked: [], empty: [] },
             { store: 'KOBO', name: 'Kobo Writing Life', status: 'NOT_ASSESSED', violations: [], unchecked: ['keywords'], empty: ['description'] },
         ],
-        bio: { latest: null, canEdit: true },
+        bio: { latest: null, canEdit: true, shared: true },
         ...over,
     };
 }
@@ -233,7 +233,7 @@ describe('MaterialsPage', () => {
 
     it('offers a reader the text and nothing to press', () => {
         const answered: Partial<MaterialCard> = { ...READY_BLURB };
-        mount(page({ canEdit: false, bio: { latest: null, canEdit: false } }, { BLURB: answered }));
+        mount(page({ canEdit: false, bio: { latest: null, canEdit: false, shared: true } }, { BLURB: answered }));
         expect(within(blurbCard()).getByText('She must choose.')).toBeInTheDocument();
         expect(within(blurbCard()).getByTestId('material-draft-label')).toBeInTheDocument();
         expect(screen.queryByRole('textbox')).toBeNull();
@@ -284,12 +284,22 @@ describe('MaterialsPage', () => {
     });
 
     it('shows the workspace’s bio, labelled, and links to it', () => {
-        mount(page({ bio: { latest: { ...BLURB_VERSION, origin: 'DRAFT' }, canEdit: true } }));
+        mount(page({ bio: { latest: { ...BLURB_VERSION, origin: 'DRAFT' }, canEdit: true, shared: true } }));
         const bio = screen.getByTestId('material-bio');
         expect(within(bio).getByTestId('material-draft-label')).toHaveTextContent('A draft from your answers');
         const link = document.getElementById('material-bio-open')!;
         expect(link).toHaveTextContent('Edit your author bio');
         expect(link).toHaveAttribute('href', '/w/ada/settings/author-bio');
+    });
+
+    it('tells a collaborator whose the bio is, never that there is none, and offers no link to a page it may not open (A-76)', () => {
+        mount(page({ canEdit: false, bio: { latest: null, canEdit: false, shared: false } }));
+        const bio = screen.getByTestId('material-bio');
+        expect(bio).toHaveTextContent('The author bio belongs to the workspace and is kept for its members.');
+        expect(bio).not.toHaveTextContent('No author bio yet.');
+        expect(bio).not.toHaveTextContent('Your author bio');
+        expect(document.getElementById('material-bio-open')).toBeNull();
+        expect(within(bio).queryByRole('link')).toBeNull();
     });
 
     it('has no axe violations', async () => {

@@ -49,7 +49,7 @@ import { seedMaterials } from '../helpers/materials';
 import { seedCollaboration } from '../helpers/collaboration';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
-import { createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
+import { createAccount, createBareUser, givePreA118Slug, neutraliseSlug, workspaceCtx } from '../helpers/workspaces';
 import { setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 
 const restoreStorageRoot = withTempStorageRoot('ink-rls-');
@@ -137,6 +137,8 @@ async function isolationLeaks(table: string, self: string, other: string): Promi
             // grants it inside its own rolled-back transaction, so the policy is what is asked. The missing grant has
             // its own test (billing).
             if (table === 'BillingAccount') await tx.$executeRawUnsafe('GRANT INSERT ON "BillingAccount" TO app_user');
+            // collab-1: likewise an alias, which only migration 20261226050000 writes (app_user reads only).
+            if (table === 'WorkspaceSlugAlias') await tx.$executeRawUnsafe('GRANT INSERT ON "WorkspaceSlugAlias" TO app_user');
             await tx.$executeRaw`SET LOCAL ROLE app_user`;
             await tx.$executeRaw`SELECT set_config('app.workspace_id', ${self}, true), set_config('app.book_scope', '*', true)`;
             await tx.$executeRawUnsafe(`INSERT INTO "${table}" SELECT * FROM json_populate_record(NULL::"${table}", $1::json)`, JSON.stringify(row));
@@ -391,6 +393,11 @@ beforeAll(async () => {
         await setWorkspaceInterviewDefaults(workspaceCtx(acct), { depth: 2 });
         await setBookInterviewDefaults(workspaceCtx(acct), book.bookId, { detail: 4 });
     }
+    // collab-1: an alias each, as the migration left a workspace provisioned before A-118 (a name-derived slug, renamed).
+    for (const acct of [a, b]) {
+        await givePreA118Slug(acct.workspaceId);
+        await neutraliseSlug(acct.workspaceId);
+    }
 }, 60_000);
 
 it('there is something to cover: zero tables is never complete coverage', () => {
@@ -452,6 +459,7 @@ it('there is something to cover: zero tables is never complete coverage', () => 
             'BillingAccount',
             'UsageMonth',
             'BookWritableChoice',
+            'WorkspaceSlugAlias',
         ]),
     );
 });

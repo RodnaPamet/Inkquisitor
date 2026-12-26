@@ -151,6 +151,10 @@ async function acceptField(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: s
 }
 
 async function acceptNewElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, proposalId: string, input: AcceptResearchInput): Promise<ResearchDecisionResult> {
+    // The proposal's row before anything is written: creating the element appends its audit row (the audit lock is
+    // held to commit) before the proposal is decided, and a rejection decides the row and then audits. Row first, for
+    // both ("AUDIT LAST"): a concurrent rejection waits here, or this acceptance finds it decided.
+    await ResearchProposalRepository.lockRow(db, ctx.workspaceId, ResearchIdParam.parse(proposalId));
     const p = await requirePending(db, ctx, bookId, proposalId);
     if (input.value !== undefined) throw new ValidationError('A new element takes a name and a summary, not a value.', { reason: 'EDIT_NOT_ALLOWED' });
     const name = requiredLine(input.name ?? p.newName ?? '', ELEMENT_NAME_MAX, 'Name');
@@ -226,7 +230,14 @@ export async function acceptResearchProposal(ctx: WorkspaceRequestContext, bookI
         return p && p.bookId === bookId ? p.operation : null;
     });
     if (op === null) throw new NotFoundError('Proposal not found.');
-    if (op === 'NEW_ELEMENT') return withSlugRetry(ctx, (db) => acceptNewElement(db, ctx, bookId, proposalId, parsed));
+    // The write asks the seam again as its own first statement (A-35): a plan change or the OWNER's writable choice
+    // that commits after the read above is ordered against the write by the shared book lock, never slipped past.
+    if (op === 'NEW_ELEMENT') {
+        return withSlugRetry(ctx, async (db) => {
+            await requireWritableBook(db, ctx, bookId);
+            return acceptNewElement(db, ctx, bookId, proposalId, parsed);
+        });
+    }
     if (op === 'SCENE_NOTE') return runInWritableBook(ctx, bookId, (db) => acceptSceneNote(db, ctx, bookId, proposalId, parsed));
     return runInWritableBook(ctx, bookId, (db) => acceptField(db, ctx, bookId, proposalId, parsed));
 }

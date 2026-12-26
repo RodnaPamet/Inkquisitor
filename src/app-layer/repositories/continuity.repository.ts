@@ -867,7 +867,7 @@ export async function decideLaterAnswersOf(db: Db, workspaceId: string, bookId: 
         where: { workspaceId, status: 'DECIDE_LATER', question: { bookId, aboutPending: false } },
         orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
         take,
-        select: { id: true, questionId: true, revision: true, sessionId: true, createdAt: true, question: { select: { id: true, elementId: true, relationId: true, pairElementId: true, targetsFieldKeys: true, text: true } } },
+        select: { id: true, questionId: true, revision: true, sessionId: true, createdAt: true, question: { select: { id: true, elementId: true, relationId: true, pairElementId: true, targetsFieldKeys: true, text: true, generator: true, angle: true } } },
     });
     const questionIds = [...new Set(rows.map((r) => r.questionId))];
     const revisions = questionIds.length === 0 ? [] : await db.answer.findMany({ where: { workspaceId, questionId: { in: questionIds } }, orderBy: { revision: 'desc' }, take: questionIds.length * 21, select: { questionId: true, revision: true, status: true } });

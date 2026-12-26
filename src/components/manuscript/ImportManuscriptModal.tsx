@@ -26,13 +26,10 @@ import { Label } from '@/components/ui/label';
 import { Modal } from '@/components/ui/modal';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { reasonOf } from '@/lib/bible/api-client';
-import { planSummary, type ImportPlan } from '@/lib/manuscript/import-split';
+import { defaultHeadingRole, headingRole, planSummary, type ImportPlan, type OutlineHeading } from '@/lib/manuscript/import-split';
 import { MANUSCRIPT_API, uploadManuscript, type ImportPreviewView } from '@/lib/manuscript/api-client';
-import { IMPORT_ROLES, type ImportRole } from '@/lib/manuscript/vocabulary';
+import { IMPORT_HEADINGS_SHOWN, IMPORT_ROLES, type ImportRole } from '@/lib/manuscript/vocabulary';
 import { useManuscriptReason } from './messages';
-
-/** Headings the adjust step lists one by one (the rest follow the levels). */
-export const IMPORT_HEADINGS_SHOWN = 400;
 
 export interface ImportManuscriptModalProps {
     open: boolean;
@@ -112,19 +109,17 @@ export function ImportManuscriptModal({ open, setOpen, workspaceSlug, bookId, on
         setPlan({ ...plan, levels });
     }
 
-    function roleFor(index: number, level: number): ImportRole {
-        const o = overrides.get(index);
-        if (o) return o;
-        if (!plan) return 'text';
-        return level === plan.levels.part ? 'part' : level === plan.levels.chapter ? 'chapter' : level === plan.levels.scene ? 'scene' : 'text';
+    // The server's own rule (`headingRole`): a heading too long to be a title is text unless overridden (A-51).
+    function roleFor(h: OutlineHeading): ImportRole {
+        return plan ? headingRole(plan, overrides, h) : 'text';
     }
 
-    function setRole(index: number, level: number, role: ImportRole) {
+    function setRole(h: OutlineHeading, role: ImportRole) {
         if (!plan) return;
-        const byLevel: ImportRole = level === plan.levels.part ? 'part' : level === plan.levels.chapter ? 'chapter' : level === plan.levels.scene ? 'scene' : 'text';
         const next = new Map(overrides);
-        if (role === byLevel) next.delete(index);
-        else next.set(index, role);
+        // A role the heading takes anyway is no override: the plan carries only what the author changed.
+        if (role === defaultHeadingRole(plan, h)) next.delete(h.index);
+        else next.set(h.index, role);
         setPlan({ ...plan, overrides: [...next.entries()].sort((a, b) => a[0] - b[0]) });
     }
 
@@ -203,8 +198,8 @@ export function ImportManuscriptModal({ open, setOpen, workspaceSlug, bookId, on
                                         layout={false}
                                         ariaLabel={t('roleOf', { heading: h.text })}
                                         options={IMPORT_ROLES.map((r) => ({ value: r, label: t(`role.${r}`) }))}
-                                        selected={roleFor(h.index, h.level)}
-                                        selectAction={(r) => setRole(h.index, h.level, r as ImportRole)}
+                                        selected={roleFor(h)}
+                                        selectAction={(r) => setRole(h, r as ImportRole)}
                                     />
                                 </li>
                             ))}

@@ -44,7 +44,7 @@ function mount(initial: InterviewSessionProps['initial'], over: Partial<Intervie
     );
 }
 
-const START = { kind: 'start' as const, target: { scope: 'ELEMENT' as const, elementId: 'el_1' }, setup: { depth: 2, detail: 3, personaKeys: [], offerRecommended: true, preferChoice: false, generatorsOff: [], length: { mode: 'ROUNDS' as const, rounds: 4 } } };
+const START = { kind: 'start' as const, target: { scope: 'ELEMENT' as const, elementId: 'el_1' }, setup: { depth: 2, detail: 3, personaKeys: [], offerRecommended: true, preferChoice: false, generatorsOff: [], length: { mode: 'ROUNDS' as const, rounds: 4 } }, autoStart: true };
 
 describe('a round streams in', () => {
     it('shows the planned fields, then drafts that cannot be answered, then the committed questions in their place', async () => {
@@ -129,6 +129,33 @@ describe('a round streams in', () => {
         expect(await screen.findByTestId('stream-error')).toHaveTextContent(
             `These question packs are not ready on this server, so the interview cannot go on: ${KIND_LABELS.CHARACTER} questions, the Socratic interviewer.`,
         );
+    });
+
+    it('reached from elsewhere (A-82), it starts nothing until the author clicks Start, and then starts once', async () => {
+        const stream = controlledStream();
+        const calls: string[] = [];
+        global.fetch = jest.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+            calls.push(`${init?.method ?? 'GET'} ${String(url)}`);
+            return stream.response as unknown as Response;
+        }) as unknown as typeof fetch;
+        const { container } = mount({ ...START, autoStart: false });
+        // Mounted, and given time: no request is made, and the page says why it waits.
+        await act(async () => new Promise((r) => setTimeout(r, 20)));
+        expect(calls).toEqual([]);
+        expect(screen.getByTestId('interview-start')).toHaveTextContent('This interview has not started');
+        expect(screen.getByTestId('session-progress')).toHaveTextContent('Not assessed');
+        expect(await axe(container)).toHaveNoViolations();
+
+        fireEvent.click(screen.getByRole('button', { name: 'Start interview' }));
+        await waitFor(() => expect(calls).toEqual([`POST ${IAPI}/stream`]));
+        expect(screen.queryByTestId('interview-start')).toBeNull();
+        await act(async () => stream.push({ type: 'started', sessionId: 'sess_1' }));
+        expect(calls).toEqual([`POST ${IAPI}/stream`]);
+    });
+
+    it('a reader reached from elsewhere is offered no Start button', () => {
+        mount({ ...START, autoStart: false }, { canEdit: false });
+        expect(screen.queryByRole('button', { name: 'Start interview' })).toBeNull();
     });
 
     it('says the packs are not ready, unnamed, when the refusal lists none it knows', async () => {
@@ -395,6 +422,37 @@ it('a series source’s question is marked as a series fact, an own source’s i
     expect(await axe(container)).toHaveNoViolations();
 });
 
+it('a series source question withheld from a reader says so in place of its text (D46 answer 12)', async () => {
+    mockFetch({});
+    const withheld = answered(question({ origin: 'GENERATOR', generator: 'SOURCES', angle: 'SERIES', kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: null, text: '', seriesSourceWithheld: true }), { choice: 'Yes, it is canon' });
+    const { container } = mount({ kind: 'existing', interview: interview({ questions: [withheld] }) }, { canEdit: false });
+    const card = screen.getByTestId('question-card');
+    expect(within(card).getByTestId('series-source-withheld')).toHaveTextContent('The series library is not shared with you, so its wording is not shown.');
+    expect(within(card).getByTestId('series-fact')).toHaveTextContent('Series fact');
+    // The card is still named by its question line, now the withheld sentence.
+    expect(card.getAttribute('aria-labelledby')).toBe(within(card).getByTestId('series-source-withheld').id);
+    expect(await axe(container)).toHaveNoViolations();
+});
+
+it('a series source question reserved to full members is read-only for a co-author, its own source question is not (D46 answer 12)', async () => {
+    mockFetch({});
+    const reserved = question({ origin: 'GENERATOR', generator: 'SOURCES', angle: 'SERIES', kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: 'f_1', text: 'Your series source “book-one.txt” says “Mara wants the sea.”. Is that canon for every book in the series?', seriesFactReserved: true });
+    const own = question({ origin: 'GENERATOR', generator: 'SOURCES', angle: null, kind: 'EITHER_OR', options: ['Yes, it is canon', 'No, it is not'], storyFactId: 'f_2', text: 'Your source “draft.txt” says “Mara keeps the lock.”. Is that canon?' });
+    const { container } = mount({ kind: 'existing', interview: interview({ questions: [reserved, own] }) });
+    const [first, second] = screen.getAllByTestId('question-card');
+    // The co-author reads the question as asked, and is told why it cannot answer it: no option, skip or decide later.
+    expect(within(first).getByText(/Your series source “book-one.txt”/)).toBeInTheDocument();
+    expect(within(first).getByTestId('series-fact-reserved')).toHaveTextContent('a full member of the workspace answers it');
+    expect(within(first).queryByRole('radio')).toBeNull();
+    expect(within(first).queryByTestId('skip')).toBeNull();
+    expect(within(first).queryByTestId('decide-later')).toBeNull();
+    // A question about the book's own source is still the co-author's to answer.
+    expect(within(second).queryByTestId('series-fact-reserved')).toBeNull();
+    expect(within(second).getByTestId('skip')).toBeInTheDocument();
+    expect(within(second).getAllByRole('radio')).toHaveLength(2);
+    expect(await axe(container)).toHaveNoViolations();
+});
+
 it('an AWAITING_DECISIONS pause says why and offers Continue (owner decision 2026-11-26, A)', () => {
     mockFetch({});
     mount({ kind: 'existing', interview: interview({ status: 'PAUSED', stopReason: 'AWAITING_DECISIONS', roundStatus: 'CLOSED' }) });
@@ -506,6 +564,19 @@ describe('a round whose reconcile failed or was refused is named on the intervie
         expect(await screen.findByTestId('reconcile-model-refused')).toHaveTextContent('Round 1:');
         expect(screen.getByTestId('reconcile-model-refused')).toHaveTextContent('The AI declined');
         expect(screen.queryByTestId('reconcile-attention')).toBeNull();
+    });
+
+    it('a finished round whose reconcile answered nothing at all (null) is named as waiting', async () => {
+        const q = answered(question(), { text: 'Yes.' });
+        global.fetch = jest.fn(async (url: RequestInfo | URL) => {
+            const u = String(url);
+            if (u.endsWith('/rounds/1/close')) return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED', status: 'COMPLETED', stopReason: 'FRONTIER_EMPTY' }), reconcile: null }) } as unknown as Response;
+            return { ok: true, status: 200, json: async () => ({ interview: interview({ questions: [q], roundStatus: 'CLOSED' }) }) } as unknown as Response;
+        }) as unknown as typeof fetch;
+        mount({ kind: 'existing', interview: interview({ questions: [q] }) });
+        expect(screen.queryByTestId('reconcile-attention')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: 'Finish round' }));
+        expect(await screen.findByTestId('reconcile-attention')).toHaveTextContent('The answers of round 1 were not turned into proposed bible changes');
     });
 
     it('a run that succeeded clears its round from the notice', async () => {

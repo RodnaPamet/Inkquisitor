@@ -10,12 +10,15 @@
  * proxy never rewrites: that request renders the page, even for a client that stores no cookie. A read that fails
  * (the database down) is answered the same way, so a document request gets the page — which fails or renders as it
  * would have without this route — never a JSON 500. Every `Location` is a path built here, never a host from the
- * request.
+ * request. A workspace in it is addressed at a slug the request's own session cookie claims, which is all the
+ * proxy's gate reads (collab-1: `currentGateClaims`, `gateAdmittedSlug`), so a session from before a workspace was
+ * renamed is sent to the alias it claims, never to /no-workspace.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { logger } from '@/lib/observability/logger';
 import { entryRedirectPath } from '@/app-layer/usecases/entry-redirect';
+import { currentGateClaims } from '@/lib/auth/current-session';
 import { ENTRY_HEADER, entryPageWithMarker, entryTargetFromHeader } from '@/lib/auth/entry-redirect';
 
 export const dynamic = 'force-dynamic';
@@ -33,7 +36,7 @@ export const GET = withApiErrorHandling(async (req: NextRequest) => {
     if (!target) return new NextResponse(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
     let location: string | null;
     try {
-        location = await entryRedirectPath(target, search);
+        location = await entryRedirectPath(target, search, await currentGateClaims(req));
     } catch (err) {
         // The page asks the same questions and has its own error handling; hand the request to it.
         logger.warn('entry.read_failed', { component: 'entry', target: target.kind, code: err instanceof Error ? err.name : 'UNKNOWN' });

@@ -42,7 +42,7 @@ export function AddElementPicker({ workspaceSlug, bookId, kinds, onMap, kindLabe
         const mine = ++seq.current;
         const timer = setTimeout(() => {
             setSearching(true);
-            bibleFetch<{ elements: ElementListItemView[] }>(BIBLE_API.elements(workspaceSlug, bookId, { kinds, q: pickerQuery(query), take: PAGE }))
+            bibleFetch<{ elements: ElementListItemView[] }>(BIBLE_API.elementPage(workspaceSlug, bookId), { method: 'POST', body: { ...(kinds && kinds.length > 0 ? { kinds } : {}), q: pickerQuery(query), take: PAGE } })
                 .then(({ elements }) => {
                     if (mine !== seq.current) return;
                     setItems(elements);

@@ -47,6 +47,7 @@ import { STORY_MAP_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds'
 import {
     SAMPLE_BOOK_SHAREABLE,
     SHARE_ELEMENTS_MAX,
+    SHARE_FIELD_BYTES_MAX,
     SHARE_HIDDEN_KINDS,
     SHARE_INCLUDE_RELATION_NOTES_DEFAULT,
     SHARE_INCLUDE_STICKY_NOTES_DEFAULT,
@@ -245,6 +246,8 @@ export type SharedView =
           kindLabels: Record<string, string>;
           /** Null unless the link was made with relation notes. */
           relationNotes: SharedMapRelationNote[] | null;
+          /** True when the relation notes were cut at the field budget (`SHARE_FIELD_BYTES_MAX`). */
+          relationNotesTruncated: boolean;
           /** The sticky notes' words; null unless the link was made with them. */
           stickyNotes: string[] | null;
           stickyNotesTruncated: boolean;
@@ -265,12 +268,35 @@ function gone(reason: string): never {
 
 type RelationNotes = { note: string | null; fields: SharedField[] };
 
-/** The relations' notes and fields as text, read only when the link was made with them. */
+/**
+ * How many of `items`, in order, fit `budget` stored bytes (audit A-115). The first is kept whatever its size (one
+ * row's fields are bounded by its template's), so a link always shows something; the prefix stops at the first that
+ * would pass the budget, so what is shown is a prefix and the cut is one fact.
+ */
+function prefixWithin<T extends { id: string }>(items: readonly T[], bytes: ReadonlyMap<string, number>, budget: number): number {
+    let spent = 0;
+    let kept = 0;
+    for (const item of items) {
+        const b = bytes.get(item.id) ?? 0;
+        if (kept > 0 && spent + b > budget) break;
+        spent += b;
+        kept++;
+    }
+    return kept;
+}
+
+/**
+ * The relations' notes and fields as text, read only when the link was made with them: for the prefix of `all`
+ * whose fields fit `SHARE_FIELD_BYTES_MAX` stored bytes, measured before any is decrypted (audit A-115); `kept`
+ * says how long the prefix is.
+ */
 async function relationNotesOf(
     db: PrismaTx,
     workspaceId: string,
-    relations: ReadonlyArray<{ id: string; type: string; fromKind: BibleKind; note?: string | null }>,
-): Promise<Map<string, RelationNotes>> {
+    all: ReadonlyArray<{ id: string; type: string; fromKind: BibleKind; note?: string | null }>,
+): Promise<{ notes: Map<string, RelationNotes>; kept: number }> {
+    const kept = prefixWithin(all, await BibleRelationFieldRepository.storedBytesForRelations(db, workspaceId, all.map((r) => r.id)), SHARE_FIELD_BYTES_MAX);
+    const relations = all.slice(0, kept);
     const stored = await BibleRelationFieldRepository.listForRelations(db, workspaceId, relations.map((r) => r.id), SHARE_FIELDS_PER_RELATION);
     const byRelation = new Map<string, Map<string, string>>();
     for (const f of stored) byRelation.set(f.relationId, (byRelation.get(f.relationId) ?? new Map()).set(f.key, f.value));
@@ -286,7 +312,7 @@ async function relationNotesOf(
         });
         out.set(r.id, { note: r.note ?? null, fields });
     }
-    return out;
+    return { notes: out, kept };
 }
 
 /** A map with every id replaced by a short alias (`n1`, `e1`, `c1`): the preview needs keys, never the rows' ids. */
@@ -314,13 +340,18 @@ async function sharedMap(
     bookId: string,
     mapKind: StoryMapKindValue,
     link: { includeRelationNotes: boolean; includeStickyNotes: boolean },
-): Promise<Pick<Extract<SharedView, { subject: 'MAP' }>, 'map' | 'relationNotes' | 'stickyNotes' | 'stickyNotesTruncated'>> {
+): Promise<Pick<Extract<SharedView, { subject: 'MAP' }>, 'map' | 'relationNotes' | 'relationNotesTruncated' | 'stickyNotes' | 'stickyNotesTruncated'>> {
     const read = await readSharedMapInTx(db, ctx, bookId, mapKind);
     const { map, edgeIds } = aliasMap(read.map);
     let relationNotes: SharedMapRelationNote[] | null = null;
+    let relationNotesTruncated = false;
     if (link.includeRelationNotes && edgeIds.length > 0) {
-        const rows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX);
-        const notes = await relationNotesOf(db, ctx.workspaceId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
+        // One more than are listed, so a map drawing more relations than a link lists (it may draw 1,500) says its notes
+        // were cut, as the budget's cut does (the final review's exports-3).
+        const readRows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX + 1);
+        const rows = readRows.slice(0, SHARE_RELATIONS_MAX);
+        const { notes, kept } = await relationNotesOf(db, ctx.workspaceId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
+        relationNotesTruncated = readRows.length > rows.length || kept < rows.length;
         const nameOf = new Map(read.map.nodes.map((x) => [x.elementId, x.element.name]));
         const byId = new Map(rows.map((r) => [r.id, r]));
         relationNotes = read.map.edges.flatMap((e) => {
@@ -333,7 +364,7 @@ async function sharedMap(
         relationNotes = [];
     }
     const sticky = link.includeStickyNotes ? freeformNoteTexts(read.freeform, SHARE_STICKY_NOTES_MAX) : null;
-    return { map, relationNotes, stickyNotes: sticky?.notes ?? null, stickyNotesTruncated: sticky?.truncated ?? false };
+    return { map, relationNotes, relationNotesTruncated, stickyNotes: sticky?.notes ?? null, stickyNotesTruncated: sticky?.truncated ?? false };
 }
 
 export async function openShareLink(requestId: string, token: string): Promise<SharedView> {
@@ -358,22 +389,28 @@ export async function openShareLink(requestId: string, token: string): Promise<S
             return { subject: 'MAP' as const, title: book.title, expiresAt, mapKind, kindLabels: kindLabels(), ...(await sharedMap(db, ctx, link.bookId, mapKind, link)) };
         }
         const rows = await BibleElementRepository.listForShare(db, link.workspaceId, link.bookId, SHARE_HIDDEN_KINDS, SHARE_ELEMENTS_MAX + 1);
-        const listed = rows.slice(0, SHARE_ELEMENTS_MAX);
+        const read = rows.slice(0, SHARE_ELEMENTS_MAX);
+        // The fields' stored bytes before any field is decrypted (audit A-115; every key, so `skipKeys` is empty):
+        // the elements past the budget are cut.
+        const listed = read.slice(0, prefixWithin(read, await BibleFieldRepository.storedBytesForSearch(db, link.workspaceId, read.map((r) => r.id), []), SHARE_FIELD_BYTES_MAX));
         const ids = listed.map((r) => r.id);
         const fields = await BibleFieldRepository.listForElements(db, link.workspaceId, ids, SHARE_FIELDS_PER_ELEMENT);
         const byElement = new Map<string, Array<{ key: string; value: string }>>();
         for (const f of fields) byElement.set(f.elementId, [...(byElement.get(f.elementId) ?? []), f]);
         const relations = await BibleRelationRepository.listForShare(db, link.workspaceId, link.bookId, ids, link.includeRelationNotes, SHARE_RELATIONS_MAX + 1);
-        const shownRelations = relations.slice(0, SHARE_RELATIONS_MAX);
         const kindOf = new Map(listed.map((r) => [r.id, r.kind]));
         const nameOf = new Map(listed.map((r) => [r.id, r.name]));
-        const notes = link.includeRelationNotes
+        const listedRelations = relations.slice(0, SHARE_RELATIONS_MAX);
+        const relationNotes = link.includeRelationNotes
             ? await relationNotesOf(
                   db,
                   link.workspaceId,
-                  shownRelations.map((r) => ({ id: r.id, type: r.type, fromKind: kindOf.get(r.fromElementId)!, note: (r as { note?: string | null }).note ?? null })),
+                  listedRelations.map((r) => ({ id: r.id, type: r.type, fromKind: kindOf.get(r.fromElementId)!, note: (r as { note?: string | null }).note ?? null })),
               )
-            : new Map<string, RelationNotes>();
+            : { notes: new Map<string, RelationNotes>(), kept: listedRelations.length };
+        const notes = relationNotes.notes;
+        // A relation whose notes the budget cut is cut with them: never shown without the note its link shows.
+        const shownRelations = listedRelations.slice(0, relationNotes.kept);
         const relationsOf = new Map<string, SharedRelation[]>();
         for (const r of shownRelations) {
             const type = getRelationType(kindOf.get(r.fromElementId)!, r.type);
@@ -406,8 +443,8 @@ export async function openShareLink(requestId: string, token: string): Promise<S
             title: book.title,
             expiresAt,
             elements,
-            truncated: rows.length > SHARE_ELEMENTS_MAX,
-            relationsTruncated: relations.length > SHARE_RELATIONS_MAX,
+            truncated: rows.length > SHARE_ELEMENTS_MAX || listed.length < read.length,
+            relationsTruncated: relations.length > SHARE_RELATIONS_MAX || shownRelations.length < listedRelations.length,
             relationNotes: link.includeRelationNotes,
         };
     });

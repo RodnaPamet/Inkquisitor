@@ -34,8 +34,10 @@
 # No job holds a secret. The build runs with SKIP_ENV_VALIDATION=1, the same
 # as the Docker builder: real values are provided at run time.
 #
-# Third-party actions are pinned to a major version (GitHub's own) or an
-# exact release (trivy-action, which publishes no major tag). Permissions are
+# Third-party actions are pinned to a major version (GitHub's own) or, for
+# trivy-action (which publishes no major tag, and whose release tags were once
+# moved to malicious commits upstream), to the commit of its exact release,
+# the one the publishing workflows run. Permissions are
 # read-only at the top; the one job that writes (CodeQL's SARIF upload) asks
 # for exactly that, on its own.
 
@@ -67,6 +69,11 @@ env:
   # commits nothing, so it is switched off for every job.
   HUSKY: '0'
 
+# Every job that installs runs `node scripts/check-lock.js` FIRST, with nothing
+# installed (owner decision 15): `npm ci` runs the install scripts, lifecycle
+# scripts and linked commands package.json and package-lock.json name, so they
+# are held before it runs, never only by a test that runs after it.
+
 jobs:
   lint:
     name: Lint
@@ -78,6 +85,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       - run: npm run lint
       # Every tracked shell script, at warning and above (7.4 review: an
@@ -96,6 +104,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       # `npm ci` runs the postinstall `prisma generate`, so the Prisma client
       # types exist before tsc reads them.
       - run: npm ci
@@ -156,6 +165,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # Phase 6.2 (D39): the exports' integration tests run EPUBCheck (Java, the
       # pinned release, its checksum verified) and Paged.js in headless Chromium
@@ -208,6 +218,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # Next's build cache, keyed on the lockfile and the sources.
       - uses: actions/cache@v4
@@ -248,6 +259,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # BLOCKING on moderate and above in the production dependency tree:
       # a finding there is shipped code. Never lower the level to get a PR
@@ -309,6 +321,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      # The image builds run `npm ci` inside the Dockerfiles, so the lock is
+      # checked first here too (owner decision 15).
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node scripts/check-lock.js
       - uses: docker/setup-buildx-action@v4
         with:
           buildkitd-config-inline: |
@@ -332,7 +350,7 @@ jobs:
       # version (nothing to upgrade to). Never narrow the severities to get a
       # PR through; fix the base image or the dependency.
       - name: 'Gate: Trivy (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor:ci-${{ github.sha }}
           format: table
@@ -363,7 +381,7 @@ jobs:
       - name: Smoke-test the inkquisitor-postgres image
         run: deploy/postgres/smoke.sh "inkquisitor-postgres:ci-${{ github.sha }}"
       - name: 'Gate: Trivy of the inkquisitor-postgres image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor-postgres:ci-${{ github.sha }}
           format: table
@@ -386,7 +404,7 @@ jobs:
           cache-from: type=gha,scope=inkquisitor-exporter
           cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=inkquisitor-exporter,mode=max,ignore-error=true' || '' }}
       - name: 'Gate: Trivy of the inkquisitor-exporter image (CRITICAL,HIGH, fixable)'
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: inkquisitor-exporter:ci-${{ github.sha }}
           format: table
@@ -438,6 +456,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
+      - run: node scripts/check-lock.js
       - run: npm ci
       # The headless-shell build that matches the pinned @playwright/test
       # (what headless Chromium runs). No --with-deps: that apt-installs

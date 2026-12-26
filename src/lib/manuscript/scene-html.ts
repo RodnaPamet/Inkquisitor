@@ -5,6 +5,10 @@
  *                       (`sanitizeSceneHtml`), control characters stripped,
  *                       trimmed; a mention survives only when its id is one
  *                       the caller vouches for (an element of the scene's book)
+ *   sceneHtmlNestingWithin  whether both parses of a RAW text (the mention read
+ *                       and the sanitiser) stay within `HTML_NESTING_MAX` open
+ *                       elements: the parse is quadratic in depth (A-113), so
+ *                       the writer refuses a deeper text before either runs
  *   mentionCandidates   the `data-mention` ids a RAW text names, read with a
  *                       real parser (never a pattern), so the usecase can look
  *                       them up before the one sanitising pass
@@ -18,8 +22,9 @@
  * Server-only (htmlparser2, sanitize-html); the editor counts with
  * `countWords` over its own plain text.
  */
-import { Parser } from 'htmlparser2';
-import { sanitizeSceneHtml } from '@/lib/security/sanitize';
+import { Parser, type ParserOptions } from 'htmlparser2';
+import { htmlNestingWithin } from '@/lib/security/html-nesting';
+import { sanitizeSceneHtml, sanitizerNestingWithin } from '@/lib/security/sanitize';
 import { htmlToPlainText } from '@/lib/search/plain-text';
 import { stripControlChars } from '@/lib/bible/text';
 import { countWords } from './word-count';
@@ -32,6 +37,14 @@ export function storableSceneHtml(raw: string, keepMention: (elementId: string) 
     return stripControlChars(sanitizeSceneHtml(raw, keepMention)).trim();
 }
 
+/** How the mention read parses a text. */
+const MENTION_PARSE: ParserOptions = { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true };
+
+/** Do the mention read and the sanitiser both parse `raw` within the nesting bound (A-113)? Linear. */
+export function sceneHtmlNestingWithin(raw: string): boolean {
+    return htmlNestingWithin(raw, MENTION_PARSE) && sanitizerNestingWithin(raw);
+}
+
 function spanMentions(html: string): string[] {
     const ids: string[] = [];
     const parser = new Parser(
@@ -42,15 +55,18 @@ function spanMentions(html: string): string[] {
                 if (typeof id === 'string' && id.length > 0 && id.length <= 64 && !ids.includes(id)) ids.push(id);
             },
         },
-        { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true },
+        MENTION_PARSE,
     );
     parser.parseComplete(html);
     return ids;
 }
 
-/** The distinct `data-mention` ids a raw text names (unchecked: the caller looks each up). */
+/**
+ * The distinct `data-mention` ids a raw text names (unchecked: the caller looks each up). None for a text nested past
+ * the bound, which is never parsed (the writer refuses it first, `sceneHtmlNestingWithin`).
+ */
 export function mentionCandidates(raw: string): string[] {
-    return spanMentions(raw);
+    return htmlNestingWithin(raw, MENTION_PARSE) ? spanMentions(raw) : [];
 }
 
 /** The distinct element ids a stored (sanitised) text mentions. */

@@ -6,12 +6,13 @@
  * so each is on a value. Where the Docker CLI is installed, Compose itself also reads the file with dummy values.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 import { EXPORT_MAX_BYTES } from '@/lib/export/options';
 import { PRODUCTION_EMBEDDING } from '@/lib/launch/checklist';
+import { SHUTDOWN_HTTP_DRAIN_MS, SHUTDOWN_TOTAL_CEILING_MS } from '@/lib/observability/shutdown-budget';
 import { CHUNK_MAX_TOKENS } from '@/lib/sources/vocabulary';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
@@ -34,6 +35,7 @@ interface Service {
     logging?: { driver: string; options: Record<string, string> };
     mem_limit?: string;
     networks?: unknown;
+    stop_grace_period?: string;
 }
 const doc = parse(text, { merge: true }) as { name: string; services: Record<string, Service>; networks: Record<string, unknown>; volumes: Record<string, unknown> };
 const services = doc.services;
@@ -46,6 +48,20 @@ describe('the production compose file', () => {
         expect(doc.name).toBe('inkquisitor-${DEPLOY_ENVIRONMENT:?DEPLOY_ENVIRONMENT is required (production or staging); deploy/apply.sh sets it}');
         expect(Object.keys(services).sort()).toEqual(['caddy', 'clamav', 'exporter', 'migrate', 'pgbouncer', 'postgres', 'redis', 'tei', 'web', 'worker']);
         expect(code).not.toMatch(/watchtower|ouroboros|diun/i);
+    });
+
+    it('the app containers get a stop grace their shutdown fits in, not Docker’s 10 s (audit A-80)', () => {
+        const seconds = (v: string | undefined) => {
+            const m = /^(\d+)s$/.exec(v ?? '');
+            if (!m) throw new Error(`a stop_grace_period in seconds: ${v}`);
+            return Number(m[1]);
+        };
+        // The web tier: Next's HTTP drain, then every shutdown stage, with two seconds to spare.
+        expect(seconds(services.web.stop_grace_period)).toBeGreaterThanOrEqual((SHUTDOWN_HTTP_DRAIN_MS + SHUTDOWN_TOTAL_CEILING_MS) / 1000 + 2);
+        // The worker and the exporter wait for the job in hand to reach its next step after the abort.
+        for (const name of ['worker', 'exporter']) expect([name, seconds(services[name].stop_grace_period)]).toEqual([name, expect.any(Number)]);
+        expect(seconds(services.worker.stop_grace_period)).toBeGreaterThanOrEqual(seconds(services.web.stop_grace_period));
+        expect(seconds(services.exporter.stop_grace_period)).toBeGreaterThanOrEqual(seconds(services.web.stop_grace_period));
     });
 
     it('every secret is a `:?` reference: never inlined, never defaulted', () => {
@@ -168,7 +184,7 @@ describe('the production compose file', () => {
         const run = (extra: Record<string, string>) =>
             spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--profile', 'edge', '--profile', 'tools', 'config', '--quiet'], {
                 encoding: 'utf8',
-                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...extra } as unknown as NodeJS.ProcessEnv,
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, INKQUISITOR_MOUNTS_DIR: path.join(dir, 'mounts'), ...extra } as unknown as NodeJS.ProcessEnv,
             });
         expect(run({}).status).toBe(0);
         writeFileSync(envFile, `${vars.slice(1).join('\n')}\n`);
@@ -182,7 +198,7 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
     const macText = readFileSync(path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'utf8');
     const mac = (parse(macText, { merge: true }) as { services: Record<string, Service & Record<string, unknown>> }).services;
 
-    it('holds exactly its three differences: the tunnel, TEI\'s arm64 build of the same release, and the 16 GB budget', () => {
+    it('holds exactly its four differences: the tunnel, TEI\'s arm64 build of the same release, the 16 GB budget and ClamAV\'s reload', () => {
         expect(Object.keys(mac).sort()).toEqual(['clamav', 'cloudflared', 'postgres', 'tei', 'web', 'worker']);
         expect(Object.keys(mac.tei).sort()).toEqual(['command', 'image', 'mem_limit']);
         const version = (image: string) => /:(?:cpu-(?:arm64-)?)?([0-9.]+)@/.exec(image)?.[1];
@@ -192,11 +208,13 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         expect(services.tei.command!.slice(-2)).toEqual(['--max-batch-tokens', '3072']);
         expect(mac.tei.command).toEqual([...services.tei.command!.slice(0, -1), '2560']);
         for (const name of ['web', 'worker', 'postgres', 'clamav']) {
-            const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : ['mem_limit'];
+            const allowed = name === 'web' || name === 'worker' ? ['environment', 'mem_limit'] : name === 'clamav' ? ['mem_limit', 'volumes'] : ['mem_limit'];
             expect([name, Object.keys(mac[name]).sort()]).toEqual([name, allowed]);
         }
         expect(mac.web.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
-        expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=896' });
+        expect(mac.worker.environment).toEqual({ NODE_OPTIONS: '--max-old-space-size=768' });
+        // ClamAV's one addition is its clamd.conf, bound read-only over the image's (tests/unit/deploy/clamd-conf.test.ts).
+        expect((mac.clamav as { volumes?: string[] }).volumes).toEqual([expect.stringMatching(/^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\/deploy\/clamav\/clamd\.conf:\/etc\/clamav\/clamd\.conf:ro$/)]);
     });
 
     it('bounds the embedding service above a whole source passage on both hosts, or its end is in no vector', () => {
@@ -220,7 +238,8 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const onMac = Object.keys(services).filter((n) => n !== 'caddy' && n !== 'migrate');
         let total = mb(mac.cloudflared.mem_limit);
         for (const n of onMac) total += mb(mac[n]?.mem_limit ?? services[n].mem_limit);
-        expect(total).toBeLessThanOrEqual(11 * 1024);
+        // 11.25 GB of caps (owner decision 16, 2026-12-26): OrbStack's own Linux keeps about 768 MB of its 12 GB.
+        expect(total).toBeLessThanOrEqual(11.25 * 1024);
         // Each V8 heap stays below its container's limit.
         for (const n of ['web', 'worker']) {
             const heap = Number(/--max-old-space-size=(\d+)/.exec(mac[n].environment!.NODE_OPTIONS)?.[1]);
@@ -263,7 +282,7 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const run = (withTunnel: boolean) =>
             spawnSync('docker', ['compose', '--env-file', envFile, '--file', FILE, '--file', path.join(REPO_ROOT, 'deploy/docker-compose.mac.yml'), 'config', '--images'], {
                 encoding: 'utf8',
-                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, ...(withTunnel ? { INKQUISITOR_TUNNEL_ENV_FILE: tunnelFile } : {}) } as unknown as NodeJS.ProcessEnv,
+                env: { PATH: process.env.PATH, HOME: process.env.HOME, DEPLOY_ENVIRONMENT: 'production', INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`, INKQUISITOR_ENV_FILE: envFile, INKQUISITOR_MOUNTS_DIR: path.join(dir, 'mounts'), ...(withTunnel ? { INKQUISITOR_TUNNEL_ENV_FILE: tunnelFile } : {}) } as unknown as NodeJS.ProcessEnv,
             });
         writeFileSync(tunnelFile, 'TUNNEL_TOKEN=t0\n');
         writeFileSync(envFile, `${vars.join('\n')}\n`);
@@ -275,5 +294,68 @@ describe('the Mac Mini\'s compose file (deploy/docker-compose.mac.yml)', () => {
         const refused = run(false);
         expect(refused.status).not.toBe(0);
         expect(refused.stderr).toContain('INKQUISITOR_TUNNEL_ENV_FILE');
+    });
+});
+
+/**
+ * Compose hashes a bind mount's source PATH into its service's configuration, so a mount from inside the release
+ * directory (releases/<commit>/…) recreated its service on every apply of a new commit: Postgres before the migration,
+ * under the old web tier, and on the VM Caddy, cutting both environments. Every file a container binds now comes from
+ * ${INKQUISITOR_MOUNTS_DIR}, which no release moves.
+ */
+describe('an apply of another commit recreates no service whose image did not move', () => {
+    const files = ['deploy/docker-compose.prod.yml', 'deploy/docker-compose.mac.yml'];
+    const binds = files.flatMap((f) =>
+        Object.entries((parse(readFileSync(path.join(REPO_ROOT, f), 'utf8'), { merge: true }) as { services: Record<string, { volumes?: string[] }> }).services).flatMap(([name, s]) =>
+            // The source: everything before the first `:` outside a `${…}` (a `:?` message holds one).
+            (s.volumes ?? []).map((v) => [name, /^(?:\$\{[^}]*\}|[^:])*/.exec(v)![0]] as const),
+        ),
+    );
+
+    it('binds nothing from a path relative to the release: a named volume, or a file under INKQUISITOR_MOUNTS_DIR', () => {
+        const sources = binds.filter(([, src]) => src.startsWith('.') || src.startsWith('/') || src.startsWith('$'));
+        expect(sources.length).toBeGreaterThan(0);
+        for (const [name, src] of sources) expect([name, src]).toEqual([name, expect.stringMatching(/^\$\{INKQUISITOR_MOUNTS_DIR:\?[^}]*\}\//)]);
+    });
+
+    it('Compose gives every service the same configuration hash from two release directories (where the CLI is installed)', () => {
+        const probe = spawnSync('docker', ['compose', 'version'], { encoding: 'utf8' });
+        if (probe.error || probe.status !== 0) {
+            expect(process.env.CI).toBeFalsy();
+            return;
+        }
+        const root = mkdtempSync(path.join(os.tmpdir(), 'compose-releases-'));
+        const envFile = path.join(root, 'production.env');
+        writeFileSync(envFile, `POSTGRES_PASSWORD=p0\nREDIS_PASSWORD=r0\nDATA_ENCRYPTION_KEY=k0\nAUTH_SECRET=a0\nTEI_MODEL_REVISION=${'0'.repeat(40)}\n`);
+        writeFileSync(path.join(root, 'cloudflared.env'), 'TUNNEL_TOKEN=t0\n');
+        const set = readFileSync(path.join(REPO_ROOT, 'deploy/deploy-set.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+        const hashes = (commit: string, mac: boolean) => {
+            const release = path.join(root, 'releases', commit);
+            for (const rel of set) {
+                mkdirSync(path.dirname(path.join(release, rel)), { recursive: true });
+                cpSync(path.join(REPO_ROOT, rel), path.join(release, rel));
+            }
+            const fileArgs = ['--file', path.join(release, 'deploy/docker-compose.prod.yml'), ...(mac ? ['--file', path.join(release, 'deploy/docker-compose.mac.yml')] : ['--profile', 'edge'])];
+            const r = spawnSync('docker', ['compose', '--project-name', 'inkquisitor-production', '--project-directory', path.join(release, 'deploy'), '--env-file', envFile, ...fileArgs, '--profile', 'tools', 'config', '--hash', '*'], {
+                encoding: 'utf8',
+                env: {
+                    PATH: process.env.PATH,
+                    HOME: process.env.HOME,
+                    DEPLOY_ENVIRONMENT: 'production',
+                    INKQUISITOR_IMAGE_TAG: `sha-${'0'.repeat(40)}`,
+                    INKQUISITOR_ENV_FILE: envFile,
+                    INKQUISITOR_TUNNEL_ENV_FILE: path.join(root, 'cloudflared.env'),
+                    INKQUISITOR_MOUNTS_DIR: path.join(root, 'production', 'mounts'),
+                } as unknown as NodeJS.ProcessEnv,
+            });
+            expect([commit, r.status, r.stderr]).toEqual([commit, 0, '']);
+            return r.stdout.split('\n').filter(Boolean).sort();
+        };
+        for (const mac of [false, true]) {
+            const first = hashes(mac ? 'a'.repeat(40) : 'c'.repeat(40), mac);
+            expect(first.some((l) => l.startsWith('postgres '))).toBe(true);
+            if (!mac) expect(first.some((l) => l.startsWith('caddy '))).toBe(true);
+            expect(hashes(mac ? 'b'.repeat(40) : 'd'.repeat(40), mac)).toEqual(first);
+        }
     });
 });

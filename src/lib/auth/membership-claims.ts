@@ -46,16 +46,21 @@ export async function readMembershipClaims(userId: string): Promise<MembershipCl
                     orderBy: { createdAt: 'asc' },
                     // One past the cap, so a capped list is a fact, not a guess.
                     take: MAX_JWT_MEMBERSHIPS + 1,
-                    select: { role: true, workspace: { select: { id: true, slug: true } } },
+                    // collab-1: the alias a workspace provisioned before A-118 still answers to, so the edge admits an
+                    // old link to it (src/lib/workspace/slug-alias.ts).
+                    select: { role: true, workspace: { select: { id: true, slug: true, slugAlias: { select: { slug: true } } } } },
                 },
             },
         });
         if (!user) return null;
         return {
             email: user.email,
-            memberships: user.memberships
-                .slice(0, MAX_JWT_MEMBERSHIPS)
-                .map((m) => ({ slug: m.workspace.slug, workspaceId: m.workspace.id, role: m.role })),
+            memberships: user.memberships.slice(0, MAX_JWT_MEMBERSHIPS).map((m) => ({
+                slug: m.workspace.slug,
+                ...(m.workspace.slugAlias ? { previousSlug: m.workspace.slugAlias.slug } : {}),
+                workspaceId: m.workspace.id,
+                role: m.role,
+            })),
             membershipsTruncated: user.memberships.length > MAX_JWT_MEMBERSHIPS,
             sessionVersion: user.sessionVersion,
         };

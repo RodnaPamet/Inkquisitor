@@ -46,7 +46,8 @@
  * checked anyway so a bundle that would be unsafe to unpack is refused here
  * rather than trusted downstream.
  */
-import { crc32, inflateRawSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { crc32, inflateRaw, inflateRawSync } from 'node:zlib';
 import { deflateSync, zipSync, type Zippable } from 'fflate';
 
 // ─── Writing ────────────────────────────────────────────────────────
@@ -77,6 +78,13 @@ export interface WriteZipOptions {
      * (OCF 3.3: the first entry, uncompressed, no extra field). The archive is still a function of the files.
      */
     firstStored?: string;
+    /**
+     * Every entry STORED (no compression). For an archive that never leaves the process, handed straight to a reader
+     * (the DOCX `parse.ts` rebuilds for mammoth): fflate's DEFLATE is pure JavaScript on the caller's thread, about 30
+     * seconds of it for the 96 MiB a source archive may hold (A-42), to save bytes nobody keeps. Still a function of
+     * the files.
+     */
+    store?: boolean;
 }
 
 /** The files as a zip archive: byte-identical for identical input. */
@@ -96,10 +104,80 @@ export function writeZip(files: ReadonlyMap<string, string | Uint8Array>, option
         const data = typeof content === 'string' ? encoder.encode(content) : content;
         // fflate's zipSync deflates each entry with deflateSync at the same
         // level, so this is the compressed size the archive would declare.
-        const store = options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES && data.byteLength / deflateSync(data, { level: LEVEL }).byteLength > options.maxRatio;
+        const store = options.store === true || (options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES && data.byteLength / deflateSync(data, { level: LEVEL }).byteLength > options.maxRatio);
         tree[name] = [data, { level: store ? 0 : LEVEL, mtime }];
     }
     return zipSync(tree);
+}
+
+/** Inflated bytes deflated between two returns to the event loop in `writeZipPaced` (a few tens of ms of DEFLATE). */
+export const ZIP_YIELD_BYTES = 512 * 1024;
+
+const LOCAL_HEADER_SIZE = 30;
+const CENTRAL_HEADER_SIZE = 46;
+const END_OF_DIRECTORY_SIZE = 22;
+/** Where a central directory record holds its entry's local header offset. */
+const CENTRAL_LOCAL_OFFSET = 42;
+
+/**
+ * `writeZip`'s archive, BYTE FOR BYTE, built in slices that give the event loop back (audit A-58, A-115): the web
+ * process zips a bible's bundle in a request, and DEFLATE over megabytes is synchronous, so in one go it held every
+ * workspace's requests behind it. Each entry is zipped on its own by fflate's `zipSync` (so its local header, its
+ * DEFLATE stream and its directory record are fflate's own), the event loop has its turn after every
+ * `ZIP_YIELD_BYTES` inflated bytes, and the entries are joined as `zipSync` joins them: the local parts in its order,
+ * then the directory records with each one's local offset, then the end record. A single entry's record says offset
+ * 0 (fflate writes nothing for it), so the offset is the one field set here. The same entries are stored or deflated
+ * by the same rule as `writeZip` (its ratio check reads the DEFLATE size this entry's own zip declares, which is the
+ * one `writeZip` measures), so `tests/unit/platform/zip-paced.test.ts` holds the two equal.
+ */
+export async function writeZipPaced(files: ReadonlyMap<string, string | Uint8Array>, options: WriteZipOptions = {}): Promise<Uint8Array> {
+    const encoder = new TextEncoder();
+    const mtime = fixedZipTime();
+    const first = options.firstStored;
+    if (first !== undefined && !files.has(first)) throw new Error('writeZip: the entry to write first is not among the files');
+    // The order zipSync walks its tree in: an object's keys, as `writeZip` inserts them.
+    const order: Record<string, true> = {};
+    if (first !== undefined) order[first] = true;
+    for (const name of [...files.keys()].sort(byName)) if (name !== first) order[name] = true;
+
+    const locals: Buffer[] = [];
+    const centrals: Buffer[] = [];
+    let offset = 0;
+    let sinceTurn = 0;
+    for (const name in order) {
+        const content = files.get(name)!;
+        const data = typeof content === 'string' ? encoder.encode(content) : content;
+        const zipOf = (level: 0 | typeof LEVEL) => zipSync({ [name]: [data, { level, mtime }] });
+        let one = zipOf(name === first ? 0 : LEVEL);
+        if (name !== first && options.maxRatio !== undefined && data.byteLength > RATIO_EXEMPT_BYTES) {
+            const deflated = Buffer.from(one.buffer, one.byteOffset, one.byteLength).readUInt32LE(18);
+            if (data.byteLength / deflated > options.maxRatio) one = zipOf(0);
+        }
+        const view = Buffer.from(one.buffer, one.byteOffset, one.byteLength);
+        const localLength = LOCAL_HEADER_SIZE + view.readUInt16LE(26) + view.readUInt16LE(28) + view.readUInt32LE(18);
+        const central = Buffer.from(view.subarray(localLength, view.length - END_OF_DIRECTORY_SIZE));
+        if (central.length < CENTRAL_HEADER_SIZE) throw new Error('writeZipPaced: an entry zipped to an unexpected shape');
+        central.writeUInt32LE(offset, CENTRAL_LOCAL_OFFSET);
+        locals.push(view.subarray(0, localLength));
+        centrals.push(central);
+        offset += localLength;
+        sinceTurn += data.byteLength;
+        if (sinceTurn >= ZIP_YIELD_BYTES) {
+            sinceTurn = 0;
+            await new Promise<void>((resolve) => setImmediate(resolve));
+        }
+    }
+    if (centrals.length > 0xffff) throw new Error('writeZipPaced: too many entries for a zip without ZIP64');
+    const directoryLength = centrals.reduce((n, c) => n + c.length, 0);
+    const out = Buffer.alloc(offset + directoryLength + END_OF_DIRECTORY_SIZE);
+    let at = 0;
+    for (const part of [...locals, ...centrals]) at += part.copy(out, at);
+    out.writeUInt32LE(SIG_EOCD, at);
+    out.writeUInt16LE(centrals.length, at + 8);
+    out.writeUInt16LE(centrals.length, at + 10);
+    out.writeUInt32LE(directoryLength, at + 12);
+    out.writeUInt32LE(offset, at + 16);
+    return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
 }
 
 // ─── Reading ────────────────────────────────────────────────────────
@@ -187,12 +265,8 @@ interface CentralEntry {
     rawName: Buffer;
 }
 
-/**
- * Every file entry of the archive, by name, inflated and checked; directory
- * entries (a name ending in `/`) are left out. Throws `ZipRefusal`.
- */
-export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8Array> {
-    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+/** The central directory read and every bound checked, before anything is inflated (pass 1 of `readZip`). */
+function readDirectory(buf: Buffer, limits: ZipLimits): { entries: CentralEntry[]; directoryOffset: number } {
     if (buf.length < EOCD_SIZE) throw new ZipRefusal('NOT_A_ZIP');
     const eocd = findEndOfCentralDirectory(buf);
     if (eocd < 0) throw new ZipRefusal('NOT_A_ZIP');
@@ -246,36 +320,62 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8
         if (method === METHOD_STORED && compressedSize !== size) throw new ZipRefusal('ENTRY_CORRUPT', name);
         entries.push({ name, flags, method, crc, compressedSize, size, localOffset, rawName });
     }
+    return { entries, directoryOffset };
+}
+
+/** An entry's compressed bytes (a view of the archive), once its local header is checked against the directory. */
+function entryData(buf: Buffer, e: CentralEntry, directoryOffset: number): Buffer {
+    const local = e.localOffset;
+    if (local + LOCAL_SIZE > directoryOffset || buf.readUInt32LE(local) !== SIG_LOCAL) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    const nameLength = buf.readUInt16LE(local + 26);
+    const extraLength = buf.readUInt16LE(local + 28);
+    const localName = buf.subarray(local + LOCAL_SIZE, local + LOCAL_SIZE + nameLength);
+    if (!localName.equals(e.rawName)) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    // The local header must say what the central directory says. A virus
+    // scanner reads an archive front to back, through these headers; this
+    // reader trusts the directory. Were they allowed to differ, the two
+    // could read different content (Phase 1.H). The method always; the
+    // CRC and sizes unless the entry defers them to a data descriptor
+    // (flag bit 3), where the local header leaves them zero.
+    const localFlags = buf.readUInt16LE(local + 6);
+    if (buf.readUInt16LE(local + 8) !== e.method || (localFlags & FLAG_DATA_DESCRIPTOR) !== (e.flags & FLAG_DATA_DESCRIPTOR)) {
+        throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    }
+    if (
+        !(localFlags & FLAG_DATA_DESCRIPTOR) &&
+        (buf.readUInt32LE(local + 14) !== e.crc || buf.readUInt32LE(local + 18) !== e.compressedSize || buf.readUInt32LE(local + 22) !== e.size)
+    ) {
+        throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    }
+    const start = local + LOCAL_SIZE + nameLength + extraLength;
+    const end = start + e.compressedSize;
+    if (end > directoryOffset) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+    return buf.subarray(start, end);
+}
+
+/**
+ * The archive's file entries as its central directory declares them, name and inflated size, with every bound and
+ * refusal of `readZip`'s first pass and NOTHING inflated: what an archive holds, for the price of reading its directory
+ * (the final review's exports-2: a stored bundle is asked whether it holds the author bio before anything of it is
+ * inflated). Directory entries are left out. Throws `ZipRefusal`.
+ */
+export function readZipDirectory(bytes: Uint8Array, limits: ZipLimits): Array<{ name: string; size: number }> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return readDirectory(buf, limits).entries.map((e) => ({ name: e.name, size: e.size }));
+}
+
+/**
+ * Every file entry of the archive, by name, inflated and checked; directory
+ * entries (a name ending in `/`) are left out. Throws `ZipRefusal`.
+ */
+export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8Array> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const { entries, directoryOffset } = readDirectory(buf, limits);
 
     // Pass 2: each entry's data, inflated no further than its declared size.
     const out = new Map<string, Uint8Array>();
     for (const e of entries) {
-        const local = e.localOffset;
-        if (local + LOCAL_SIZE > directoryOffset || buf.readUInt32LE(local) !== SIG_LOCAL) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        const nameLength = buf.readUInt16LE(local + 26);
-        const extraLength = buf.readUInt16LE(local + 28);
-        const localName = buf.subarray(local + LOCAL_SIZE, local + LOCAL_SIZE + nameLength);
-        if (!localName.equals(e.rawName)) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        // The local header must say what the central directory says. A virus
-        // scanner reads an archive front to back, through these headers; this
-        // reader trusts the directory. Were they allowed to differ, the two
-        // could read different content (Phase 1.H). The method always; the
-        // CRC and sizes unless the entry defers them to a data descriptor
-        // (flag bit 3), where the local header leaves them zero.
-        const localFlags = buf.readUInt16LE(local + 6);
-        if (buf.readUInt16LE(local + 8) !== e.method || (localFlags & FLAG_DATA_DESCRIPTOR) !== (e.flags & FLAG_DATA_DESCRIPTOR)) {
-            throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        }
-        if (
-            !(localFlags & FLAG_DATA_DESCRIPTOR) &&
-            (buf.readUInt32LE(local + 14) !== e.crc || buf.readUInt32LE(local + 18) !== e.compressedSize || buf.readUInt32LE(local + 22) !== e.size)
-        ) {
-            throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        }
-        const start = local + LOCAL_SIZE + nameLength + extraLength;
-        const end = start + e.compressedSize;
-        if (end > directoryOffset) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
-        const data = buf.subarray(start, end);
+        const data = entryData(buf, e, directoryOffset);
         let content: Buffer;
         if (e.method === METHOD_STORED) {
             content = Buffer.from(data);
@@ -290,4 +390,103 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits): Map<string, Uint8
         out.set(e.name, new Uint8Array(content.buffer, content.byteOffset, content.byteLength));
     }
     return out;
+}
+
+/** Bytes of work (an entry copied, a CRC-32 computed) between two turns of the event loop in `readZipPaced`. */
+export const ZIP_READ_SLICE_BYTES = 1024 * 1024;
+
+/** The buffers `readZipPaced` allocated, each for ONE entry alone: nothing else in the process references them. */
+const entryOwnedBuffers = new WeakSet<ArrayBufferLike>();
+
+/**
+ * Is this view an entry `readZipPaced` read, over a buffer allocated for it alone (so moving that buffer to another
+ * thread takes nothing else with it)? Its buffer may be one byte longer than the entry: the inflate's room to show that
+ * a stream ran past its declared size.
+ */
+export function isZipEntryOwnBuffer(view: Uint8Array): boolean {
+    return view.byteOffset === 0 && entryOwnedBuffers.has(view.buffer);
+}
+
+const inflateRawAsync = promisify(inflateRaw);
+
+/**
+ * `readZip`'s entries, with the same checks and the same refusals, read WITHOUT holding the event loop (the A-41 /
+ * A-42 review: a DOCX's inflate, entity scan and rebuild were one synchronous span on the request's thread, 2.8 s for
+ * an 18 MB upload of 80 MiB of entries). The directory is read as `readZip` reads it (one pass over a few kilobytes);
+ * then each entry, in turn:
+ *
+ *   stored      copied into a buffer of its own
+ *   deflated    EVERY deflated entry is inflated by zlib on its thread pool, OFF this thread, and no further than its
+ *               declared size (`maxOutputLength`, as `readZip` inflates): zlib stops one output chunk past the claim,
+ *               however long the stream would run (the review of the second round: a small entry was inflated here by
+ *               fflate into a fixed buffer, which neither grows nor stops, so an entry declaring 4,000 bytes over a
+ *               megabyte of deflated zeros held the thread for every gigabyte of output it decoded and dropped). An
+ *               entry of at least half Node's Buffer pool slab is inflated into one buffer of its declared size plus
+ *               one byte (`chunkSize`), so no chunk is left behind as garbage and a stream that runs past its claim
+ *               shows it; a smaller one is inflated in zlib's own chunks (which may sit in the shared pool) and copied
+ *               into a buffer of its own. A stream that decodes to nothing for megabytes is zlib's thread's work too.
+ *   checked     its length, and its CRC-32 computed a `ZIP_READ_SLICE_BYTES` slice at a time
+ *
+ * `turn` is awaited after every `ZIP_READ_SLICE_BYTES` of work. Every entry's buffer is allocated for it alone and
+ * holds nothing else (`isZipEntryOwnBuffer`), so a reader on another thread can be handed the entries by MOVING their
+ * buffers, with no copy left behind on this one. `tests/unit/platform/zip-paced-read.test.ts` holds it to `readZip`.
+ */
+export async function readZipPaced(bytes: Uint8Array, limits: ZipLimits, turn: () => Promise<void> = nextTurn): Promise<Map<string, Uint8Array>> {
+    const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const { entries, directoryOffset } = readDirectory(buf, limits);
+    const out = new Map<string, Uint8Array>();
+    let since = 0;
+    const spent = async (n: number) => {
+        since += n;
+        if (since < ZIP_READ_SLICE_BYTES) return;
+        since = 0;
+        await turn();
+    };
+    for (const e of entries) {
+        const data = entryData(buf, e, directoryOffset);
+        let content: Uint8Array;
+        if (e.method === METHOD_STORED) {
+            content = new Uint8Array(e.size);
+            for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+                content.set(data.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), at);
+                await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+            }
+        } else {
+            // One chunk of its own for a large entry; zlib's own chunks for a small one, copied below.
+            const ownChunk = e.size >= Buffer.poolSize >>> 1;
+            let inflated: Buffer;
+            try {
+                inflated = await inflateRawAsync(data, ownChunk ? { maxOutputLength: Math.max(1, e.size), chunkSize: e.size + 1 } : { maxOutputLength: Math.max(1, e.size) });
+            } catch {
+                throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            }
+            if (inflated.byteLength !== e.size) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+            if (inflated.byteOffset === 0 && inflated.buffer.byteLength <= e.size + 1) {
+                content = new Uint8Array(inflated.buffer, 0, inflated.byteLength);
+            } else {
+                // A view of a buffer shared with something else (Node's pool, or a chunk zlib concatenated): copied, a
+                // slice at a time, into one allocated for this entry alone.
+                content = new Uint8Array(e.size);
+                for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+                    content.set(inflated.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), at);
+                    await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+                }
+            }
+        }
+        if (content.byteLength !== e.size || content.byteOffset !== 0 || content.buffer.byteLength > e.size + 1) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+        let crc = 0;
+        for (let at = 0; at < e.size; at += ZIP_READ_SLICE_BYTES) {
+            crc = crc32(content.subarray(at, Math.min(e.size, at + ZIP_READ_SLICE_BYTES)), crc);
+            await spent(Math.min(ZIP_READ_SLICE_BYTES, e.size - at));
+        }
+        if (crc !== e.crc) throw new ZipRefusal('ENTRY_CORRUPT', e.name);
+        entryOwnedBuffers.add(content.buffer);
+        out.set(e.name, content);
+        await spent(1);
+    }
+    return out;
+}
+
+function nextTurn(): Promise<void> {
+    return new Promise<void>((resolve) => setImmediate(resolve));
 }

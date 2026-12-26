@@ -96,7 +96,10 @@ export function materialCurrency(items: readonly MaterialItem[], currentAnswers:
 /** The submission materials' currency (6.H-a, #91): each kind's newest version, read and compared in a few statements. */
 async function readMaterials(db: Parameters<Parameters<typeof runInWorkspaceContext>[1]>[0], ctx: WorkspaceRequestContext, bookId: string): Promise<ReadinessReadModel['materials']> {
     const versions = await MaterialVersionRepository.latestOfEach(db, ctx.workspaceId, bookId);
-    const bio = await AuthorBioVersionRepository.latest(db, ctx.workspaceId);
+    // A-75: the bio is the workspace's (`workspace.shared`), read only for a reader who may read it anywhere else — a
+    // collaborator is told nothing of it, not its version, its currency, or that it exists (it moves no other item).
+    const bioShared = ctx.permissions.workspace.shared;
+    const bio = bioShared ? await AuthorBioVersionRepository.latest(db, ctx.workspaceId) : null;
     const decoded = new Map<MaterialKind, { items: MaterialItem[]; versionNumber: number }>();
     for (const v of versions) decoded.set(v.kind as MaterialKind, { items: decodeMaterialContent(v.kind as MaterialKind, v.content), versionNumber: v.versionNumber });
     if (bio) decoded.set('AUTHOR_BIO', { items: decodeMaterialContent('AUTHOR_BIO', bio.content), versionNumber: bio.versionNumber });
@@ -111,7 +114,7 @@ async function readMaterials(db: Parameters<Parameters<typeof runInWorkspaceCont
         const d = decoded.get(kind);
         byKind[kind] = d ? { state: materialCurrency(d.items, answers, live), versionNumber: d.versionNumber } : { state: 'NONE', versionNumber: 0 };
     }
-    return { any: decoded.size > 0, byKind };
+    return { any: decoded.size > 0, byKind, bioShared };
 }
 
 function sceneOrder(a: SceneFactRow, b: SceneFactRow): number {

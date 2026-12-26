@@ -97,6 +97,11 @@ export const executorRegistry = {
     },
 };
 
+/** A long or nightly job's skip for a deleted workspace (jobs-1), in its result's details; nothing otherwise. */
+function skippedOf(r: object): { skipped?: string } {
+    return 'skipped' in r && typeof r.skipped === 'string' ? { skipped: r.skipped } : {};
+}
+
 /** A result for an executor that scanned and actioned nothing. */
 export function emptyResult(jobName: string, startedAt: string, startMs: number): JobRunResult {
     return {
@@ -320,13 +325,15 @@ function registerDefaultExecutors(): void {
         const startMs = performance.now();
         return runJob('research-run', async () => {
             const { executeResearchRun } = await import('@/app-layer/usecases/research-run');
-            const r = await executeResearchRun(payload);
+            const { jobShutdownSignal } = await import('./shutdown-signal');
+            // A-33: the worker's shutdown aborts the run's in-flight request, which settles its cost (FAILED ABORTED).
+            const r = await executeResearchRun(payload, { signal: jobShutdownSignal() });
             return {
                 ...emptyResult('research-run', startedAt, startMs),
                 itemsScanned: 1,
                 itemsActioned: r.ran ? 1 : 0,
                 itemsSkipped: r.ran ? 0 : 1,
-                details: { runId: payload.runId, outcome: r.outcome },
+                details: { runId: payload.runId, outcome: r.outcome, ...skippedOf(r) },
             };
         });
     });
@@ -345,7 +352,7 @@ function registerDefaultExecutors(): void {
                 itemsScanned: 1,
                 itemsActioned: r.ran ? 1 : 0,
                 itemsSkipped: r.ran ? 0 : 1,
-                details: { sourceId: payload.sourceId, outcome: r.outcome },
+                details: { sourceId: payload.sourceId, outcome: r.outcome, ...skippedOf(r) },
             };
         });
     });
@@ -464,7 +471,7 @@ function registerDefaultExecutors(): void {
                 itemsScanned: 1,
                 itemsActioned: r.ran ? 1 : 0,
                 itemsSkipped: r.ran ? 0 : 1,
-                details: { runId: payload.runId, outcome: r.outcome },
+                details: { runId: payload.runId, outcome: r.outcome, ...skippedOf(r) },
             };
         });
     });
@@ -498,7 +505,7 @@ function registerDefaultExecutors(): void {
                 itemsScanned: 1,
                 itemsActioned: r.ran ? 1 : 0,
                 itemsSkipped: r.ran ? 0 : 1,
-                details: { runId: payload.runId, outcome: r.outcome },
+                details: { runId: payload.runId, outcome: r.outcome, ...skippedOf(r) },
             };
         });
     });
@@ -516,7 +523,7 @@ function registerDefaultExecutors(): void {
                 itemsScanned: 1,
                 itemsActioned: r.ran ? 1 : 0,
                 itemsSkipped: r.ran ? 0 : 1,
-                details: { stressTestId: payload.stressTestId, outcome: r.outcome },
+                details: { stressTestId: payload.stressTestId, outcome: r.outcome, ...skippedOf(r) },
             };
         });
     });

@@ -467,10 +467,11 @@ export function SessionReview({ workspaceSlug, book, review: initial, canEdit, k
                                 {review.runs.map((r, i) => (
                                     <li key={`${r.roundNumber ?? 'x'}-${i}`} className="flex flex-wrap items-center gap-tight text-sm" data-testid="reconcile-run" data-outcome={r.outcome ?? r.status}>
                                         <span className="font-medium text-content-emphasis">{r.roundNumber !== null ? t('roundLabel', { number: r.roundNumber }) : null}</span>
-                                        <span className="text-content-default">{r.modelRefused ? tAi('modelRefused') : t(`runStatus.${r.outcome ?? 'RUNNING'}`)}</span>
+                                        <span className="text-content-default">{r.modelRefused ? tAi('modelRefused') : t(`runStatus.${r.outcome ?? (r.status === 'NOT_RUN' ? 'NOT_RUN' : 'RUNNING')}`)}</span>
                                         {r.reviewRequired ? <span className="text-content-warning">{t('guardFlag')}</span> : null}
-                                        {/* 7.H-a: a round the model declined is not offered a retry: it would be declined, and charged, again. */}
-                                        {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED') && !r.modelRefused && r.roundNumber !== null ? (
+                                        {/* 7.H-a: a round the model declined is not offered a retry: it would be declined, and charged, again.
+                                            A closed round with no run at all (NOT_RUN, its claim never landed) is offered one like a failure. */}
+                                        {canEdit && (r.status === 'FAILED' || r.status === 'REFUSED' || r.status === 'NOT_RUN') && !r.modelRefused && r.roundNumber !== null ? (
                                             <Button variant="secondary" size="sm" icon={<RotateCcw className="size-4" aria-hidden="true" />} disabled={busy} onClick={() => void retry(r.roundNumber!)} id={`retry-round-${r.roundNumber}`}>
                                                 {t('runRetry')}
                                             </Button>

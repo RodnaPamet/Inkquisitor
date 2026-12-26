@@ -88,14 +88,15 @@ export const BOOK_ELEMENTS: ReadonlyArray<{ id: string; name: string; kind: Bibl
 
 /**
  * A route answering the element list's search like the server: the elements
- * of the asked kinds whose name contains `q`, by name. Match it with
- * `mockFetch`'s prefix routes (`GET ${API}/elements?`).
+ * of the asked kinds whose name contains `q`, by name, the query read from the
+ * POSTed body (`POST ${API}/elements/page`: a name search is never in a URL,
+ * audit A-117).
  */
-export function searchAnswer(url: string): { json: unknown } {
-    const sp = new URL(url, 'http://x').searchParams;
-    const kinds = sp.get('kinds')?.split(',') ?? null;
-    const q = (sp.get('q') ?? '').toLowerCase();
-    const take = Number(sp.get('take') ?? 100);
+export function searchAnswer(_url: string, body?: unknown): { json: unknown } {
+    const query = (body ?? {}) as { kinds?: string[]; q?: string; take?: number };
+    const kinds = query.kinds ?? null;
+    const q = (query.q ?? '').toLowerCase();
+    const take = Number(query.take ?? 100);
     const elements = BOOK_ELEMENTS.filter((e) => (!kinds || kinds.includes(e.kind)) && e.name.toLowerCase().includes(q))
         .sort((a, b) => (a.name < b.name ? -1 : 1))
         .slice(0, take)
@@ -110,7 +111,7 @@ export interface RecordedRequest {
 }
 
 type Reply = { status?: number; json: unknown };
-type Answer = Reply | ((url: string) => Reply | Promise<Reply>);
+type Answer = Reply | ((url: string, body: unknown) => Reply | Promise<Reply>);
 
 /**
  * A `fetch` mock: `routes` maps `"METHOD /path"` (query string included when
@@ -126,7 +127,7 @@ export function mockFetch(routes: Record<string, Answer>) {
         const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
         requests.push({ method, url, body });
         const route = routes[`${method} ${url}`] ?? (url.includes('?') ? routes[`${method} ${url.slice(0, url.indexOf('?') + 1)}`] : undefined);
-        const answer = typeof route === 'function' ? await route(url) : route;
+        const answer = typeof route === 'function' ? await route(url, body) : route;
         // jsdom has no `Response`: the client reads only `ok`, `status` and `json()`.
         const reply = (status: number, json: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => json });
         if (!answer) return reply(404, { error: { code: 'NOT_FOUND', message: 'unrouted' } });

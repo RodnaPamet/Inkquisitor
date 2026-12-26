@@ -35,6 +35,7 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         warnings: [],
         uncoveredGlyphs: null,
         hasCover: false,
+        coverGone: false,
         downloadable: false,
         rebuildable: false,
         rebuildOfId: null,
@@ -122,6 +123,46 @@ describe('ExportsPage', () => {
         const expired = within(screen.getByTestId('export-status-ex_old'));
         expect(expired.getByText('The file was deleted, and its version is gone: it can no longer be rebuilt exactly.')).toBeInTheDocument();
         expect(document.getElementById('export-rebuild-ex_old')).toBeNull();
+    });
+
+    it('says plainly when an EPUB’s cover is gone, once, and offers no rebuild of it; a rebuild that ran into it reads its reason (owner decision 2026-12-22)', () => {
+        // The rows as the server answers them: a gone cover is never rebuildable, its version's year still reported.
+        const kept = '2027-12-04T10:00:00.000Z';
+        const expiredCap = exportOf({ id: 'ex_cover_gone', kind: 'EPUB', status: 'EXPIRED', hasCover: true, coverGone: true, versionKeptUntil: kept });
+        const readyCap = exportOf({ id: 'ex_cover_ready', kind: 'EPUB', status: 'READY', downloadable: true, hasCover: true, coverGone: true, versionKeptUntil: kept });
+        const expiredRetention = exportOf({ id: 'ex_cover_old', kind: 'EPUB', status: 'EXPIRED', hasCover: true, coverGone: true, versionGone: true });
+        const rebuildFailed = exportOf({ id: 'ex_cover_failed', kind: 'EPUB', status: 'FAILED', failureReason: 'COVER_GONE', hasCover: true, coverGone: true, rebuildOfId: 'ex_cover_gone' });
+        const withCover = exportOf({ id: 'ex_cover_kept', kind: 'EPUB', status: 'EXPIRED', rebuildable: true, hasCover: true });
+        mount(page({ exports: [expiredCap, readyCap, expiredRetention, rebuildFailed, withCover] }));
+
+        // Expired, its version standing, its cover gone (the cap): one sentence, nothing offering a rebuild or a year.
+        const expired = screen.getByTestId('export-status-ex_cover_gone');
+        expect(screen.getByTestId('export-cover-gone-ex_cover_gone')).toHaveTextContent(
+            'The file was deleted, and the cover it was built with is no longer stored: it can no longer be rebuilt exactly. Build a new export instead.',
+        );
+        expect(expired).not.toHaveTextContent('Rebuild it to download again.');
+        expect(expired).not.toHaveTextContent(/its version is gone/);
+        expect(screen.queryByTestId('export-version-kept-ex_cover_gone')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_cover_gone')).toBeNull();
+        // Ready, its file still downloadable: said for when the file goes.
+        expect(screen.getByTestId('export-cover-gone-ex_cover_ready')).toHaveTextContent('The cover it was built with is no longer stored: once this file is deleted it can no longer be rebuilt exactly.');
+        expect(screen.queryByTestId('export-version-kept-ex_cover_ready')).toBeNull();
+        expect(document.getElementById('export-download-ex_cover_ready')).not.toBeNull();
+        expect(document.getElementById('export-rebuild-ex_cover_ready')).toBeNull();
+        // Its version gone too (the daily retention): the version's sentence alone, never a second cause beside it.
+        const old = screen.getByTestId('export-status-ex_cover_old');
+        expect(within(old).getByText('The file was deleted, and its version is gone: it can no longer be rebuilt exactly.')).toBeInTheDocument();
+        expect(screen.queryByTestId('export-cover-gone-ex_cover_old')).toBeNull();
+        expect(old).not.toHaveTextContent(/cover/);
+        // The failed rebuild says it once, by its reason (the cap's figure filled in), and offers nothing to press.
+        const failed = within(screen.getByTestId('export-status-ex_cover_failed'));
+        expect(failed.getByText(/The cover this EPUB was built with is no longer stored \(a book keeps its 20 newest covers/)).toBeInTheDocument();
+        expect(screen.queryByTestId('export-cover-gone-ex_cover_failed')).toBeNull();
+        expect(document.getElementById('export-rebuild-ex_cover_failed')).toBeNull();
+        // An EPUB whose removed cover is still stored rebuilds as before.
+        expect(screen.queryByTestId('export-cover-gone-ex_cover_kept')).toBeNull();
+        expect(within(screen.getByTestId('export-status-ex_cover_kept')).getByText('The file was deleted after 30 days. Rebuild it to download again.')).toBeInTheDocument();
+        expect(document.getElementById('export-rebuild-ex_cover_kept')).not.toBeNull();
     });
 
     it('names the characters no bundled font draws on a ready export, and a cap or sandbox failure by its code (6.H-b, D42)', () => {

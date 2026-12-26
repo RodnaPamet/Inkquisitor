@@ -164,6 +164,11 @@ export interface VectorStoreBackend {
     ): Promise<StoredVectorKey[]>;
     /** Which of `sourceIds` (of one model) hold a vector of this revision (an ingestion's resume, #57 item 1). */
     presentSources(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<string[]>;
+    /**
+     * The stored content hash of chunk 0 of each of `sourceIds` (of one model) holding one under this revision: whether
+     * a single-vector row's vector was computed from its text as it stands now (audit A-68, a bible element's).
+     */
+    presentSourceHashes(db: VectorDb, workspaceId: string, embeddingRevision: string, sourceModel: string, sourceIds: readonly string[]): Promise<SourceHash[]>;
     /** Every vector of one source, every revision. */
     deleteSource(db: VectorDb, workspaceId: string, sourceModel: string, sourceId: string): Promise<number>;
     /** How many vectors the workspace holds, by revision and source model (7.4: a model switch's coverage). */
@@ -173,7 +178,7 @@ export interface VectorStoreBackend {
      * only when the same key (source model, source id, chunk) holds a row under `keep`, so a vector nobody rebuilt is
      * never lost. Returns how many went and how many of the revision remain (uncovered).
      */
-    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, keep: string): Promise<RevisionRetirement>;
+    deleteRevision(db: VectorDb, workspaceId: string, embeddingRevision: string, keep: string, rebuiltElsewhere?: RebuiltElsewhere): Promise<RevisionRetirement>;
     /**
      * Make the workspace's rows for `embeddingRevision` OF `sourceModels`
      * exactly the records the batches yield, one transaction per batch through
@@ -190,6 +195,21 @@ export interface VectorStoreBackend {
         batches: AsyncIterable<readonly VectorRecord[]>,
         sourceModels: readonly string[],
     ): Promise<RebuildOutcome & { seen: number }>;
+}
+
+/** A row's id and the content hash its chunk 0 was embedded from. */
+export interface SourceHash {
+    sourceId: string;
+    contentHash: string;
+}
+
+/**
+ * Rows a retirement deletes covered or not (audit A-69): `sourceModel`'s rows filed under these books, whose vectors
+ * are rebuilt another way when they are needed again (a deleted book's elements, re-queued at its restore).
+ */
+export interface RebuiltElsewhere {
+    sourceModel: string;
+    bookIds: readonly string[];
 }
 
 /** What a retirement did in one workspace: the covered rows deleted, and the uncovered rows of the revision left. */

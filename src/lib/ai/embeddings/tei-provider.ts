@@ -25,6 +25,21 @@
  * The comparison is exact: the operator names the model as TEI's
  * `--model-id` names it.
  *
+ * ── A BATCH THAT WOULD PASS THE BODY CAP IS SENT IN PARTS ──────────────────
+ *
+ * The batch bound is a count (`MAX_EMBED_BATCH`) and the body cap bytes
+ * (`TEI_MAX_REQUEST_BYTES`); 64 passages of 8,000 characters of Japanese or
+ * Chinese (three UTF-8 bytes a character) pass the cap, and refusing them made
+ * the same batch fail for ever (audit A-66: an ingestion's embedding, the
+ * dispatcher's batch, the embedding backfill's page). So the texts are packed,
+ * in order, into as few parts as fit under the cap, each part one request; the
+ * vectors are joined in input order, and any part's failure fails the call
+ * whole. Only one text whose own body passes the cap is INPUT_TOO_LARGE.
+ *
+ * Every text is sent well-formed (`toWellFormed`, audit A-70): a lone surrogate
+ * (a cut through an emoji) is written by JSON as an escape TEI's parser refuses,
+ * which failed every text sharing its request.
+ *
  * Texts are never logged; a failure logs its reason, the model, and the count
  * of texts.
  *
@@ -114,39 +129,76 @@ export class TeiEmbeddingProvider implements EmbeddingProvider {
         if (texts.length > MAX_EMBED_BATCH) return done({ ok: false, reason: 'BATCH_TOO_LARGE' });
 
         const prefix = opts.inputType === 'query' ? this.route.queryPrefix : this.route.passagePrefix;
-        const body = JSON.stringify({
-            model: this.model,
-            input: texts.map((t) => `${prefix}${t}`),
-            encoding_format: 'float',
-        });
-        if (Buffer.byteLength(body, 'utf8') > TEI_MAX_REQUEST_BYTES) return done({ ok: false, reason: 'INPUT_TOO_LARGE' });
+        const parts = packRequests(
+            this.model,
+            texts.map((t) => `${prefix}${t}`.toWellFormed()),
+        );
+        if (!parts) return done({ ok: false, reason: 'INPUT_TOO_LARGE' });
 
+        const vectors: (readonly number[])[] = [];
+        for (const part of parts) {
+            const answer = await this.request(part.body, part.count, opts.signal);
+            if (!answer.ok) return done(answer);
+            vectors.push(...answer.vectors);
+        }
+        return done({ ok: true, vectors, model: this.model, dimensions: this.dimensions, revision: this.revision });
+    }
+
+    /** One request of `count` inputs: its vectors in input order, or why there are none. */
+    private async request(body: string, count: number, signal: AbortSignal | undefined): Promise<{ ok: true; vectors: (readonly number[])[] } | { ok: false; reason: EmbeddingFailure; status?: number }> {
         const res = await postJsonBounded(endpoint(this.route.baseUrl, '/v1/embeddings'), body, {
             service: 'embed',
             deadlineMs: TEI_DEADLINE_MS,
             maxResponseBytes: TEI_MAX_EMBED_RESPONSE_BYTES,
-            signal: opts.signal,
+            signal,
         });
-        if (!res.ok) return done(transportFailure(res));
+        if (!res.ok) return transportFailure(res);
 
         const parsed = embeddingsResponseSchema.safeParse(res.json);
-        if (!parsed.success) return done({ ok: false, reason: 'MALFORMED_RESPONSE' });
+        if (!parsed.success) return { ok: false, reason: 'MALFORMED_RESPONSE' };
         // The model that ANSWERED, not the one asked for (module header).
-        if (parsed.data.model !== this.model) return done({ ok: false, reason: 'SERVED_MODEL_MISMATCH' });
+        if (parsed.data.model !== this.model) return { ok: false, reason: 'SERVED_MODEL_MISMATCH' };
 
         // Exactly one vector per text, each index once, each of the configured
         // dimension. A short answer is not a partial success: a missing vector
         // is a text nobody can find.
         const rows = parsed.data.data;
-        if (rows.length !== texts.length) return done({ ok: false, reason: 'COUNT_MISMATCH' });
-        const vectors: (readonly number[])[] = new Array<readonly number[]>(texts.length);
+        if (rows.length !== count) return { ok: false, reason: 'COUNT_MISMATCH' };
+        const vectors: (readonly number[])[] = new Array<readonly number[]>(count);
         const seen = new Set<number>();
         for (const row of rows) {
-            if (row.index >= texts.length || seen.has(row.index)) return done({ ok: false, reason: 'COUNT_MISMATCH' });
-            if (row.embedding.length !== this.dimensions) return done({ ok: false, reason: 'DIMENSION_MISMATCH' });
+            if (row.index >= count || seen.has(row.index)) return { ok: false, reason: 'COUNT_MISMATCH' };
+            if (row.embedding.length !== this.dimensions) return { ok: false, reason: 'DIMENSION_MISMATCH' };
             seen.add(row.index);
             vectors[row.index] = row.embedding;
         }
-        return done({ ok: true, vectors, model: this.model, dimensions: this.dimensions, revision: this.revision });
+        return { ok: true, vectors };
     }
+}
+
+/**
+ * The inputs packed, in order, into request bodies of at most `TEI_MAX_REQUEST_BYTES` each (the module header), or
+ * null when one input's own body passes the cap. Each body is the JSON a single request sends.
+ */
+export function packRequests(model: string, inputs: readonly string[], maxBytes: number = TEI_MAX_REQUEST_BYTES): Array<{ body: string; count: number }> | null {
+    const bodyOf = (part: readonly string[]) => JSON.stringify({ model, input: part, encoding_format: 'float' });
+    // The body of N inputs is the empty body plus each input's JSON and the N - 1 commas between them.
+    const empty = Buffer.byteLength(bodyOf([]), 'utf8');
+    const parts: Array<{ body: string; count: number }> = [];
+    let current: string[] = [];
+    let bytes = empty;
+    for (const input of inputs) {
+        const size = Buffer.byteLength(JSON.stringify(input), 'utf8');
+        if (empty + size > maxBytes) return null;
+        const added = size + (current.length > 0 ? 1 : 0);
+        if (current.length > 0 && bytes + added > maxBytes) {
+            parts.push({ body: bodyOf(current), count: current.length });
+            current = [];
+            bytes = empty;
+        }
+        bytes += size + (current.length > 0 ? 1 : 0);
+        current.push(input);
+    }
+    if (current.length > 0) parts.push({ body: bodyOf(current), count: current.length });
+    return parts;
 }

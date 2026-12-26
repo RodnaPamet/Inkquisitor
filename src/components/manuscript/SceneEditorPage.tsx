@@ -38,7 +38,7 @@
  * Nothing here calls a model, and nothing writes the text but the autosave and
  * a restore (D3).
  */
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -69,6 +69,7 @@ import { useSceneDraftNotes } from './use-scene-draft-notes';
 import { DRAFT_NOTE_PREFIX } from '@/lib/draft-facts/vocabulary';
 import { useManuscriptReason } from './messages';
 import { useSceneAutosave } from './use-scene-autosave';
+import { inAppLinkOf } from '@/components/bible/use-element-autosave';
 import { countWords } from '@/lib/manuscript/word-count';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { SESSION_GOAL_MAX, useSessionGoal } from './use-session-goal';
@@ -107,12 +108,25 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     const [words, setWords] = useState(initial.wordCount);
     const [focus, setFocus] = useState(false);
     const [tab, setTab] = useState<PanelTab>(initialPanel);
+    /** The card panel, once opened, stays mounted (hidden on another tab) so an unsaved card is never dropped (A-81). */
+    const [cardOpened, setCardOpened] = useState(initialPanel === 'card');
     const [detailsError, setDetailsError] = useState<string | null>(null);
     const [savingDetails, setSavingDetails] = useState(false);
     const [title, setTitle] = useState(initial.title ?? '');
     const [storyTime, setStoryTime] = useState(initial.storyTime ?? '');
     const [note, setNote] = useState(initial.note ?? '');
     const [noteState, setNoteState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+    const [cardDirty, setCardDirty] = useState(false);
+    /** A restore that did not happen, in words (A-53): nothing restores silently, and nothing fails silently. */
+    const [restoreError, setRestoreError] = useState<string | null>(null);
+    /**
+     * A restore the server made that the page could not read back: the editor still shows the text from before it, and
+     * its base is still the revision from before it, so a word typed now meets the conflict notice, never a save over the
+     * restored text. The author is told, and offered the restored text.
+     */
+    const [restoredUnshown, setRestoredUnshown] = useState(false);
+    /** A restore under way: the editor takes no typing until it is shown or said not shown, so nothing typed is dropped. */
+    const [restoring, setRestoring] = useState(false);
     const [goalInput, setGoalInput] = useState('');
     const kindLabel = useCallback((k: string) => kindLabels[k] ?? k, [kindLabels]);
 
@@ -235,15 +249,71 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
         [autosave, session],
     );
 
-    const chapterWords = scene.chapterWords - initial.wordCount + words;
-    const manuscriptWords = scene.manuscriptWords - initial.wordCount + words;
+    // The stored totals count this scene's STORED words; the live ones replace them with what the editor holds. The
+    // stored count is the one the view was read with (`scene.wordCount`), never the page's opening one: a view read
+    // after a save already counts what that save stored (A-50).
+    const chapterWords = scene.chapterWords - scene.wordCount + words;
+    const manuscriptWords = scene.manuscriptWords - scene.wordCount + words;
 
-    async function reloadTheirs() {
+    // A-81: the note and the card are saved by their buttons. While either holds an unsaved change, leaving asks
+    // first: an in-app link (the back link, the previous and next scenes, "Grill me on this scene"), and the tab's own
+    // unload. (A panel tab switch or focus never loses them: the panel stays mounted, hidden.)
+    const noteDirty = canEdit && note !== (scene.note ?? '');
+    const leaveMessage = t('leaveUnsaved');
+    useEffect(() => {
+        if (!noteDirty && !cardDirty) return;
+        const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+        const onLinkClick = (e: MouseEvent) => {
+            if (!inAppLinkOf(e) || window.confirm(leaveMessage)) return;
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        window.addEventListener('beforeunload', onBeforeUnload);
+        // Capture, on the document: before the link's own handler (the router's) runs.
+        document.addEventListener('click', onLinkClick, true);
+        return () => {
+            window.removeEventListener('beforeunload', onBeforeUnload);
+            document.removeEventListener('click', onLinkClick, true);
+        };
+    }, [noteDirty, cardDirty, leaveMessage]);
+
+    /** The server's text as it stands, in the editor, and the autosave based on it. Throws when it cannot be read. */
+    async function showServerText() {
         const fresh = await refresh();
         setEditorHtml(fresh.text);
         setEditorKey((k) => k + 1);
         setWords(fresh.wordCount);
         autosave.rebase(fresh.revision);
+        // The editor now shows the server's text, so a restore it could not show is shown.
+        setRestoredUnshown(false);
+        setRestoreError(null);
+    }
+
+    async function reloadTheirs() {
+        await showServerText();
+    }
+
+    function keepMine() {
+        // The author chose their words over what the server holds, a restore the page could not show included: the
+        // restored text stays in the history, and the notice that it was not shown no longer says anything true.
+        setRestoredUnshown(false);
+        setRestoreError(null);
+        autosave.keepMine();
+    }
+
+    /**
+     * The restored text in the editor, and the autosave based on the revision that holds it, or neither (false). Anything
+     * typed since the restore is sent first, over the revision from BEFORE it: it is refused, and the conflict notice lets
+     * the author choose, so the editor is replaced only with nothing of theirs unsaved.
+     */
+    async function showRestored(): Promise<boolean> {
+        if (!(await autosave.flush())) return false;
+        try {
+            await showServerText();
+            return true;
+        } catch {
+            return false;
+        }
     }
 
     async function saveDetails(change: Record<string, unknown>) {
@@ -277,15 +347,35 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     }
 
     async function restore(n: number) {
-        await autosave.flush();
-        const r = await bibleFetch<SceneTextResult>(MANUSCRIPT_API.restore(workspaceSlug, book.id, initial.id, n), { method: 'POST', body: { baseRevision: autosave.revision } });
-        const fresh = await refresh();
-        setEditorHtml(fresh.text);
-        setEditorKey((k) => k + 1);
-        setWords(r.wordCount);
-        autosave.rebase(r.revision);
+        setRestoreError(null);
+        // What the author typed is saved first. A save that failed, or a conflict held, keeps their words in the
+        // editor: a restore now would replace them with no version holding them (A-53), so it waits.
+        if (!(await autosave.flush())) {
+            setRestoreError(t('restoreBlocked'));
+            return;
+        }
+        setRestoring(true);
+        try {
+            try {
+                // The revision as it is NOW: the flush above may have moved it past the one this render saw.
+                await bibleFetch<SceneTextResult>(MANUSCRIPT_API.restore(workspaceSlug, book.id, initial.id, n), { method: 'POST', body: { baseRevision: autosave.currentRevision() } });
+            } catch (err) {
+                setRestoreError(reasonText(reasonOf(err)));
+                return;
+            }
+            // The editor is moved to the restored text and its base to the revision that holds it together, or not at
+            // all: a base moved past a text the editor does not show would save the old words over the restore.
+            if (!(await showRestored())) {
+                setRestoredUnshown(true);
+                setRestoreError(t('restoredUnshown', { version: n }));
+            }
+        } finally {
+            setRestoring(false);
+        }
     }
 
+    /** The editor takes typing: never while a buffered draft waits for an answer, or a restore is under way. */
+    const textEditable = canEdit && !buffered && !restoring;
     const explicitIds = useMemo(() => new Set(scene.links.filter((l) => l.explicit).map((l) => l.elementId)), [scene.links]);
     const beatIds = useMemo(() => new Set(scene.beats.map((b) => b.id)), [scene.beats]);
     const goalPct = session.goal ? Math.min(100, Math.round((session.written / session.goal) * 100)) : null;
@@ -348,7 +438,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 <Button variant="secondary" size="sm" onClick={() => void reloadTheirs()} id="scene-reload">
                                     {t('reloadTheirs')}
                                 </Button>
-                                <Button variant="primary" size="sm" onClick={() => autosave.keepMine()} id="scene-keep">
+                                <Button variant="primary" size="sm" onClick={keepMine} id="scene-keep">
                                     {t('keepMine')}
                                 </Button>
                             </div>
@@ -365,7 +455,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 bookId={book.id}
                                 initialHtml={editorHtml}
                                 openAt={editorKey === 0 ? openAt : null}
-                                editable={canEdit && !buffered}
+                                editable={textEditable}
                                 onChange={onChange}
                                 label={t('textLabel')}
                                 kindLabel={kindLabel}
@@ -393,6 +483,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                     layout={layout}
                                     activeId={activeNote}
                                     canEdit={canEdit}
+                                    textEditable={textEditable}
                                     loadError={notes.loadError}
                                     scheduled={notes.scheduled}
                                     stalled={notes.stalled}
@@ -476,210 +567,227 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                     ) : null}
                 </div>
 
-                {!focus ? (
-                    <aside className="space-y-default" aria-label={t('panel')} data-testid="scene-panel">
-                        <ToggleGroup
-                            ariaLabel={t('panel')}
-                            options={PANEL_TABS.map((v) => ({ value: v, label: t(`tab.${v}`) }))}
-                            selected={tab}
-                            selectAction={(v) => setTab(v as PanelTab)}
+                {/* Hidden in focus, never unmounted: an unsaved card or note stays as the author left it (A-81). */}
+                <aside className="space-y-default" aria-label={t('panel')} data-testid="scene-panel" hidden={focus}>
+                    <ToggleGroup
+                        ariaLabel={t('panel')}
+                        options={PANEL_TABS.map((v) => ({ value: v, label: t(`tab.${v}`) }))}
+                        selected={tab}
+                        selectAction={(v) => {
+                            setTab(v as PanelTab);
+                            if (v === 'card') setCardOpened(true);
+                        }}
+                    />
+                    {/* Mounted once opened, hidden on another tab: its draft survives a tab switch (A-81). */}
+                    {tab === 'card' || cardOpened ? (
+                        <div hidden={tab !== 'card'}>
+                            <SceneCardPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} canEdit={canEdit} onDirtyChange={setCardDirty} />
+                        </div>
+                    ) : null}
+                    {tab === 'draft' ? (
+                        <SceneDraftPanel
+                            workspaceSlug={workspaceSlug}
+                            bookId={book.id}
+                            canEdit={canEdit}
+                            notes={draft.notes}
+                            loadError={draft.loadError}
+                            placedIds={draftPlaced}
+                            activeId={activeNote}
+                            onReveal={revealDraft}
+                            onFixDraft={(m) => void draft.fixDraft(m.id)}
+                            onLink={(l, d) => void draft.decideLink(l.id, d)}
                         />
-                        {tab === 'card' ? <SceneCardPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} canEdit={canEdit} /> : null}
-                        {tab === 'draft' ? (
-                            <SceneDraftPanel
-                                workspaceSlug={workspaceSlug}
-                                bookId={book.id}
-                                canEdit={canEdit}
-                                notes={draft.notes}
-                                loadError={draft.loadError}
-                                placedIds={draftPlaced}
-                                activeId={activeNote}
-                                onReveal={revealDraft}
-                                onFixDraft={(m) => void draft.fixDraft(m.id)}
-                                onLink={(l, d) => void draft.decideLink(l.id, d)}
-                            />
-                        ) : null}
-                        {tab === 'details' ? (
-                            <Card className="space-y-default p-4" data-testid="scene-details">
-                                {canEdit ? (
-                                    <>
-                                        <FormField label={t('titleField')}>
-                                            <Input
-                                                id="scene-title-input"
-                                                value={title}
-                                                onChange={(e) => setTitle(e.target.value)}
-                                                onBlur={() => {
-                                                    if ((title.trim() || null) !== scene.title) void saveDetails({ title: title.trim() || null });
-                                                }}
-                                            />
-                                        </FormField>
-                                        <FormField label={t('pov')}>
-                                            <ElementPicker
-                                                id="scene-pov"
-                                                workspaceSlug={workspaceSlug}
-                                                bookId={book.id}
-                                                kinds={['CHARACTER']}
-                                                selected={scene.pov}
-                                                onSelect={(e) => void saveDetails({ povElementId: e?.id ?? null })}
-                                                placeholder={t('povNone')}
-                                                disabled={savingDetails}
-                                            />
-                                        </FormField>
-                                        <FormField label={t('setting')}>
-                                            <ElementPicker
-                                                id="scene-setting"
-                                                workspaceSlug={workspaceSlug}
-                                                bookId={book.id}
-                                                kinds={['SETTING']}
-                                                selected={scene.setting}
-                                                onSelect={(e) => void saveDetails({ settingElementId: e?.id ?? null })}
-                                                placeholder={t('settingNone')}
-                                                disabled={savingDetails}
-                                            />
-                                        </FormField>
-                                        <FormField label={t('storyTime')} description={t('storyTimeHelp')}>
-                                            <Input
-                                                id="scene-story-time"
-                                                value={storyTime}
-                                                onChange={(e) => setStoryTime(e.target.value)}
-                                                onBlur={() => {
-                                                    if ((storyTime.trim() || null) !== scene.storyTime) void saveDetails({ storyTime: storyTime.trim() || null });
-                                                }}
-                                            />
-                                        </FormField>
-                                        <FormField label={t('beats')} description={t('beatsHelp')}>
-                                            <ElementPicker
-                                                id="scene-beat-add"
-                                                workspaceSlug={workspaceSlug}
-                                                bookId={book.id}
-                                                kinds={['PLOT_BEAT']}
-                                                selected={null}
-                                                exclude={beatIds}
-                                                onSelect={(e) => {
-                                                    if (e) void saveDetails({ beatElementIds: [...beatIds, e.id] });
-                                                }}
-                                                placeholder={t('beatAdd')}
-                                                disabled={savingDetails}
-                                            />
-                                        </FormField>
-                                    </>
-                                ) : (
-                                    <dl className="space-y-tight text-sm">
-                                        <dt className="font-medium text-content-emphasis">{t('pov')}</dt>
-                                        <dd className="text-content-default">{scene.pov?.name ?? t('povNone')}</dd>
-                                        <dt className="font-medium text-content-emphasis">{t('setting')}</dt>
-                                        <dd className="text-content-default">{scene.setting?.name ?? t('settingNone')}</dd>
-                                        <dt className="font-medium text-content-emphasis">{t('storyTime')}</dt>
-                                        <dd className="text-content-default">{scene.storyTime ?? t('storyTimeNone')}</dd>
-                                    </dl>
-                                )}
-                                <ul className="space-y-tight" aria-label={t('beats')} data-testid="scene-beats">
-                                    {scene.beats.map((b) => (
-                                        <li key={b.id} className="flex items-center justify-between gap-tight text-sm">
-                                            <Link className="text-content-brand hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, book.id, b.id)}>
-                                                {b.name}
-                                            </Link>
-                                            {canEdit ? (
-                                                <Button variant="secondary" size="sm" onClick={() => void saveDetails({ beatElementIds: [...beatIds].filter((x) => x !== b.id) })} aria-label={t('beatRemove', { name: b.name })} icon={<X className="size-4" aria-hidden="true" />} />
-                                            ) : null}
-                                        </li>
-                                    ))}
-                                </ul>
-                                {detailsError ? (
-                                    <p className="text-sm text-content-error" role="alert">
-                                        {detailsError}
-                                    </p>
-                                ) : null}
-                            </Card>
-                        ) : null}
-                        {tab === 'links' ? (
-                            <Card className="space-y-default p-4" data-testid="scene-links">
-                                <p className="text-sm text-content-muted">{t('linksHelp')}</p>
-                                {scene.links.length === 0 ? <p className="text-sm text-content-muted">{t('linksNone')}</p> : null}
-                                <ul className="space-y-default">
-                                    {scene.links.map((l) => (
-                                        <li key={l.elementId} className="space-y-tight" data-testid="scene-link" data-element={l.elementId}>
-                                            <div className="flex flex-wrap items-center gap-tight">
-                                                <Link className="text-sm font-medium text-content-brand hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, book.id, l.elementId)}>
-                                                    {l.name}
-                                                </Link>
-                                                <span className="text-xs text-content-muted">{kindLabel(l.kind)}</span>
-                                                {l.mentioned ? <StatusBadge variant="info">{t('mentioned')}</StatusBadge> : null}
-                                                {l.explicit ? <StatusBadge variant="neutral">{t('linked')}</StatusBadge> : null}
-                                                {canEdit && l.explicit ? (
-                                                    <Button
-                                                        variant="secondary"
-                                                        size="sm"
-                                                        onClick={() => void saveDetails({ linkedElementIds: [...explicitIds].filter((x) => x !== l.elementId) })}
-                                                        aria-label={t('unlink', { name: l.name })}
-                                                        icon={<X className="size-4" aria-hidden="true" />}
-                                                    />
-                                                ) : null}
-                                            </div>
-                                            {l.summary ? <p className="text-sm text-content-default">{l.summary}</p> : <p className="text-xs text-content-muted">{t('noSummary')}</p>}
-                                        </li>
-                                    ))}
-                                </ul>
-                                {canEdit ? (
-                                    <FormField label={t('linkAdd')}>
+                    ) : null}
+                    {tab === 'details' ? (
+                        <Card className="space-y-default p-4" data-testid="scene-details">
+                            {canEdit ? (
+                                <>
+                                    <FormField label={t('titleField')}>
+                                        <Input
+                                            id="scene-title-input"
+                                            value={title}
+                                            onChange={(e) => setTitle(e.target.value)}
+                                            onBlur={() => {
+                                                if ((title.trim() || null) !== scene.title) void saveDetails({ title: title.trim() || null });
+                                            }}
+                                        />
+                                    </FormField>
+                                    <FormField label={t('pov')}>
                                         <ElementPicker
-                                            id="scene-link-add"
+                                            id="scene-pov"
                                             workspaceSlug={workspaceSlug}
                                             bookId={book.id}
-                                            kinds={BIBLE_KINDS}
-                                            selected={null}
-                                            exclude={explicitIds}
-                                            kindLabel={kindLabel}
-                                            onSelect={(e) => {
-                                                if (e) void saveDetails({ linkedElementIds: [...explicitIds, e.id] });
-                                            }}
-                                            placeholder={t('linkAddPlaceholder')}
+                                            kinds={['CHARACTER']}
+                                            selected={scene.pov}
+                                            onSelect={(e) => void saveDetails({ povElementId: e?.id ?? null })}
+                                            placeholder={t('povNone')}
                                             disabled={savingDetails}
                                         />
                                     </FormField>
-                                ) : null}
-                            </Card>
-                        ) : null}
-                        {tab === 'note' ? (
-                            <Card className="space-y-default p-4" data-testid="scene-note">
-                                <p className="text-sm text-content-muted">{t('noteHelp')}</p>
-                                {canEdit ? (
-                                    <>
-                                        <FormField label={t('note')}>
-                                            <Textarea id="scene-note-input" rows={8} value={note} onChange={(e) => setNote(e.target.value)} />
-                                        </FormField>
-                                        <div className="flex items-center gap-default">
-                                            <Button variant="secondary" size="sm" onClick={() => void saveNote()} loading={noteState === 'saving'} disabled={note === (scene.note ?? '')} id="scene-note-save">
-                                                {t('noteSave')}
-                                            </Button>
-                                            <span className="text-xs text-content-muted" role="status">
-                                                {noteState === 'saved' ? t('noteSaved') : noteState === 'error' ? t('noteFailed') : ''}
-                                            </span>
+                                    <FormField label={t('setting')}>
+                                        <ElementPicker
+                                            id="scene-setting"
+                                            workspaceSlug={workspaceSlug}
+                                            bookId={book.id}
+                                            kinds={['SETTING']}
+                                            selected={scene.setting}
+                                            onSelect={(e) => void saveDetails({ settingElementId: e?.id ?? null })}
+                                            placeholder={t('settingNone')}
+                                            disabled={savingDetails}
+                                        />
+                                    </FormField>
+                                    <FormField label={t('storyTime')} description={t('storyTimeHelp')}>
+                                        <Input
+                                            id="scene-story-time"
+                                            value={storyTime}
+                                            onChange={(e) => setStoryTime(e.target.value)}
+                                            onBlur={() => {
+                                                if ((storyTime.trim() || null) !== scene.storyTime) void saveDetails({ storyTime: storyTime.trim() || null });
+                                            }}
+                                        />
+                                    </FormField>
+                                    <FormField label={t('beats')} description={t('beatsHelp')}>
+                                        <ElementPicker
+                                            id="scene-beat-add"
+                                            workspaceSlug={workspaceSlug}
+                                            bookId={book.id}
+                                            kinds={['PLOT_BEAT']}
+                                            selected={null}
+                                            exclude={beatIds}
+                                            onSelect={(e) => {
+                                                if (e) void saveDetails({ beatElementIds: [...beatIds, e.id] });
+                                            }}
+                                            placeholder={t('beatAdd')}
+                                            disabled={savingDetails}
+                                        />
+                                    </FormField>
+                                </>
+                            ) : (
+                                <dl className="space-y-tight text-sm">
+                                    <dt className="font-medium text-content-emphasis">{t('pov')}</dt>
+                                    <dd className="text-content-default">{scene.pov?.name ?? t('povNone')}</dd>
+                                    <dt className="font-medium text-content-emphasis">{t('setting')}</dt>
+                                    <dd className="text-content-default">{scene.setting?.name ?? t('settingNone')}</dd>
+                                    <dt className="font-medium text-content-emphasis">{t('storyTime')}</dt>
+                                    <dd className="text-content-default">{scene.storyTime ?? t('storyTimeNone')}</dd>
+                                </dl>
+                            )}
+                            <ul className="space-y-tight" aria-label={t('beats')} data-testid="scene-beats">
+                                {scene.beats.map((b) => (
+                                    <li key={b.id} className="flex items-center justify-between gap-tight text-sm">
+                                        <Link className="text-content-brand hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, book.id, b.id)}>
+                                            {b.name}
+                                        </Link>
+                                        {canEdit ? (
+                                            <Button variant="secondary" size="sm" onClick={() => void saveDetails({ beatElementIds: [...beatIds].filter((x) => x !== b.id) })} aria-label={t('beatRemove', { name: b.name })} icon={<X className="size-4" aria-hidden="true" />} />
+                                        ) : null}
+                                    </li>
+                                ))}
+                            </ul>
+                            {detailsError ? (
+                                <p className="text-sm text-content-error" role="alert">
+                                    {detailsError}
+                                </p>
+                            ) : null}
+                        </Card>
+                    ) : null}
+                    {tab === 'links' ? (
+                        <Card className="space-y-default p-4" data-testid="scene-links">
+                            <p className="text-sm text-content-muted">{t('linksHelp')}</p>
+                            {scene.links.length === 0 ? <p className="text-sm text-content-muted">{t('linksNone')}</p> : null}
+                            <ul className="space-y-default">
+                                {scene.links.map((l) => (
+                                    <li key={l.elementId} className="space-y-tight" data-testid="scene-link" data-element={l.elementId}>
+                                        <div className="flex flex-wrap items-center gap-tight">
+                                            <Link className="text-sm font-medium text-content-brand hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, book.id, l.elementId)}>
+                                                {l.name}
+                                            </Link>
+                                            <span className="text-xs text-content-muted">{kindLabel(l.kind)}</span>
+                                            {l.mentioned ? <StatusBadge variant="info">{t('mentioned')}</StatusBadge> : null}
+                                            {l.explicit ? <StatusBadge variant="neutral">{t('linked')}</StatusBadge> : null}
+                                            {canEdit && l.explicit ? (
+                                                <Button
+                                                    variant="secondary"
+                                                    size="sm"
+                                                    onClick={() => void saveDetails({ linkedElementIds: [...explicitIds].filter((x) => x !== l.elementId) })}
+                                                    aria-label={t('unlink', { name: l.name })}
+                                                    icon={<X className="size-4" aria-hidden="true" />}
+                                                />
+                                            ) : null}
                                         </div>
-                                    </>
-                                ) : (
-                                    <p className="whitespace-pre-wrap text-sm text-content-default">{scene.note ?? t('noteNone')}</p>
-                                )}
-                            </Card>
-                        ) : null}
-                        {tab === 'history' ? (
-                            <Card className="p-4">
-                                <SceneHistoryPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} latestVersion={scene.latestVersion} canEdit={canEdit} onRestore={restore} />
-                            </Card>
-                        ) : null}
-                        {collaboration?.comments ? (
-                            <Card className="p-4">
-                                <CommentsPanel
-                                    workspaceSlug={workspaceSlug}
-                                    bookId={book.id}
-                                    subject={{ type: 'SCENE', id: initial.id }}
-                                    canWrite={collaboration.comments.canWrite}
-                                    canResolve={collaboration.comments.canResolve}
-                                />
-                            </Card>
-                        ) : null}
-                    </aside>
-                ) : null}
+                                        {l.summary ? <p className="text-sm text-content-default">{l.summary}</p> : <p className="text-xs text-content-muted">{t('noSummary')}</p>}
+                                    </li>
+                                ))}
+                            </ul>
+                            {canEdit ? (
+                                <FormField label={t('linkAdd')}>
+                                    <ElementPicker
+                                        id="scene-link-add"
+                                        workspaceSlug={workspaceSlug}
+                                        bookId={book.id}
+                                        kinds={BIBLE_KINDS}
+                                        selected={null}
+                                        exclude={explicitIds}
+                                        kindLabel={kindLabel}
+                                        onSelect={(e) => {
+                                            if (e) void saveDetails({ linkedElementIds: [...explicitIds, e.id] });
+                                        }}
+                                        placeholder={t('linkAddPlaceholder')}
+                                        disabled={savingDetails}
+                                    />
+                                </FormField>
+                            ) : null}
+                        </Card>
+                    ) : null}
+                    {tab === 'note' ? (
+                        <Card className="space-y-default p-4" data-testid="scene-note">
+                            <p className="text-sm text-content-muted">{t('noteHelp')}</p>
+                            {canEdit ? (
+                                <>
+                                    <FormField label={t('note')}>
+                                        <Textarea id="scene-note-input" rows={8} value={note} onChange={(e) => setNote(e.target.value)} />
+                                    </FormField>
+                                    <div className="flex items-center gap-default">
+                                        <Button variant="secondary" size="sm" onClick={() => void saveNote()} loading={noteState === 'saving'} disabled={note === (scene.note ?? '')} id="scene-note-save">
+                                            {t('noteSave')}
+                                        </Button>
+                                        <span className="text-xs text-content-muted" role="status">
+                                            {noteState === 'saved' ? t('noteSaved') : noteState === 'error' ? t('noteFailed') : ''}
+                                        </span>
+                                    </div>
+                                </>
+                            ) : (
+                                <p className="whitespace-pre-wrap text-sm text-content-default">{scene.note ?? t('noteNone')}</p>
+                            )}
+                        </Card>
+                    ) : null}
+                    {tab === 'history' ? (
+                        <Card className="space-y-default p-4">
+                            {restoreError ? (
+                                <div className="space-y-tight" role="alert" data-testid="scene-restore-error">
+                                    <p className="text-sm text-content-error">{restoreError}</p>
+                                    {restoredUnshown ? (
+                                        <Button variant="secondary" size="sm" onClick={() => void showRestored()} id="scene-restored-show">
+                                            {t('restoredShow')}
+                                        </Button>
+                                    ) : null}
+                                </div>
+                            ) : null}
+                            <SceneHistoryPanel workspaceSlug={workspaceSlug} bookId={book.id} sceneId={initial.id} latestVersion={scene.latestVersion} canEdit={canEdit} onRestore={restore} />
+                        </Card>
+                    ) : null}
+                    {collaboration?.comments ? (
+                        <Card className="p-4">
+                            <CommentsPanel
+                                workspaceSlug={workspaceSlug}
+                                bookId={book.id}
+                                subject={{ type: 'SCENE', id: initial.id }}
+                                canWrite={collaboration.comments.canWrite}
+                                canResolve={collaboration.comments.canResolve}
+                            />
+                        </Card>
+                    ) : null}
+                </aside>
             </div>
         </div>
     );

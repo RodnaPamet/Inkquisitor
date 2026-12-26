@@ -34,7 +34,7 @@
  * Every write is audited (ids and counts); audit last.
  */
 import { systemBookScope } from '@/lib/db/book-scope';
-import { JobCursorRepository, workspaceJobCursorNames } from '@/app-layer/repositories/job-cursor.repository';
+import { JobCursorRepository, sweepRing, workspaceJobCursorNames } from '@/app-layer/repositories/job-cursor.repository';
 import type { UserRequestContext } from '@/app-layer/context';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -84,7 +84,8 @@ export interface WorkspaceDeletionView {
  * account to go with it, and is refused 409 ACCOUNT_HAS_OTHER_WORKSPACES when they belong to another workspace (their
  * account is still in use there). The OWNER's authority is read again under the workspace's owner lock (a demotion
  * that committed first refuses it, audited). Queued jobs of the workspace are removed after the commit; a queue that
- * cannot be reached does not undo the deletion (the purge removes them again).
+ * cannot be reached does not undo the deletion (the purge removes them again), and a long or nightly job reached
+ * meanwhile does nothing (it asks `WorkspaceRepository.isLive` first: jobs-1).
  */
 export async function requestWorkspaceDeletion(
     ctx: WorkspaceRequestContext,
@@ -218,17 +219,27 @@ export async function restoreWorkspace(ctx: UserRequestContext, workspaceId: unk
 
 // ─── The purge ──────────────────────────────────────────────────────
 
-/** Workspaces purged at most per run (the next run takes the rest). */
+/** Workspaces a page of the purge's sweep reads (A-65: a run goes on, page after page, while workspaces are due). */
 export const WORKSPACE_PURGE_BATCH = 20;
+/**
+ * How long a run starts new workspaces (A-65): past it, the run stops before the next one and the next day's run
+ * continues after the last workspace this one reached. A workspace already started finishes (its own transaction has
+ * `PURGE_TX_TIMEOUT_MS`).
+ */
+export const WORKSPACE_PURGE_RUN_BUDGET_MS = 30 * 60 * 1000;
+/** The purge's round-robin cursor (`JobCursor`, A-65): the last workspace a run reached. */
+export const WORKSPACE_PURGE_CURSOR = 'workspace-purge';
 /** A large workspace's cascade deletes hundreds of thousands of rows. */
 const PURGE_TX_TIMEOUT_MS = 30 * 60 * 1000;
 
 export interface WorkspacePurgeResult {
+    /** Workspaces this run reached (every one due, unless its budget ran out: then `more`). */
     due: number;
     purged: number;
     /** Due when found, but restored (or gone) by the time it was locked. */
     skipped: number;
     failed: number;
+    /** True when the run's budget ran out with workspaces still due (the next run continues after the last reached). */
     more: boolean;
     accountsDeleted: number;
     /** #98: deleted workspaces' subscriptions whose cancellation reached Stripe this run, and those still pending. */
@@ -244,10 +255,18 @@ export interface WorkspacePurgeDeps {
     deleteObjects?: (workspaceId: string) => Promise<number>;
     batch?: number;
     billing?: BillingDeletionDeps;
+    /** Tests: the cursor's name (a suite's own), the workspaces discovery may read, the run's clock and budget. */
+    cursorName?: string;
+    workspaceIds?: readonly string[];
+    clock?: () => number;
+    budgetMs?: number;
 }
 
 /**
- * The daily purge. For each workspace deleted 30 days ago or more, oldest first: (1) its stored objects are deleted
+ * The daily purge. For EVERY workspace deleted 30 days ago or more (A-65: a sweep round the workspaces in id order from
+ * the purge's `JobCursor`, page after page, until none is left or `WORKSPACE_PURGE_RUN_BUDGET_MS` is spent; then the
+ * next run continues after the last one reached, so a backlog drains and a workspace that fails every day is tried once
+ * a run and passed): (1) its stored objects are deleted
  * and (2) every job naming it removed — either failing stops THAT workspace's purge (logged, counted, due again
  * tomorrow); doing these first is retry-safe, because a workspace past its window can no longer be restored, so
  * objects and jobs gone before rows that a failed transaction left behind lose nothing anyone could get back, while a
@@ -266,23 +285,47 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
     const deleteObjects = deps.deleteObjects ?? ((workspaceId: string) => deleteWorkspaceObjects(workspaceId));
     // #98: first, the deleted workspaces whose subscription's cancellation has not reached Stripe (never throws).
     const cancels = await retryDeletionCancellations(deps.billing);
-    const due = await runWithoutRls({ reason: 'workspace-deletion-discovery' }, async (db) => {
-        const cutoff = workspaceRestoreCutoff(await WorkspaceDeletionRepository.dbNow(db));
-        return WorkspaceDeletionRepository.listPurgeDue(db, cutoff, batch + 1);
-    });
+    const cursorName = deps.cursorName ?? WORKSPACE_PURGE_CURSOR;
+    const clock = deps.clock ?? (() => Date.now());
+    const budgetMs = deps.budgetMs ?? WORKSPACE_PURGE_RUN_BUDGET_MS;
+    const discovery = { reason: 'workspace-deletion-discovery' } as const;
+    const { cutoff, cursor } = await runWithoutRls(discovery, async (db) => ({
+        cutoff: workspaceRestoreCutoff(await WorkspaceDeletionRepository.dbNow(db)),
+        cursor: await JobCursorRepository.read(db, cursorName),
+    }));
     const result: WorkspacePurgeResult = {
-        due: Math.min(due.length, batch),
+        due: 0,
         purged: 0,
         skipped: 0,
         failed: 0,
-        more: due.length > batch,
+        more: false,
         accountsDeleted: 0,
         subscriptionsCancelled: cancels.cancelled,
         cancellationsPending: cancels.pending,
         customersDeleted: 0,
         customersFailed: 0,
     };
-    for (const ws of due.slice(0, batch)) {
+    const startedAt = clock();
+    // A-65: every workspace due, page after page round the ring from the cursor, until the budget runs out — never a
+    // fixed few a day, and a workspace whose purge fails every day is tried once a run and passed, not first in line.
+    const sweep = await sweepRing({
+        cursor,
+        page: batch,
+        read: (bound, take) => runWithoutRls(discovery, (db) => WorkspaceDeletionRepository.listPurgeDue(db, cutoff, { ...bound, workspaceIds: deps.workspaceIds }, take)),
+        handle: (ws) => purgeOneWorkspace(ws.id),
+        save: (c) => runWithoutRls(discovery, (db) => JobCursorRepository.save(db, cursorName, c)),
+        inBudget: () => clock() - startedAt < budgetMs,
+    });
+    result.due = sweep.reached;
+    result.more = sweep.more;
+    // #98: the purged workspaces' Stripe customers (this run's and any a previous run could not delete; never throws).
+    const customers = await deletePurgedCustomers(deps.billing);
+    result.customersDeleted = customers.deleted;
+    result.customersFailed = customers.failed;
+    return result;
+
+    async function purgeOneWorkspace(id: string): Promise<void> {
+        const ws = { id };
         try {
             const objects = await deleteObjects(ws.id);
             const jobs = await removeJobs(ws.id);
@@ -338,9 +381,4 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
             logger.error('workspace purge failed for one workspace', { component: 'workspace-purge', workspaceId: ws.id, error: safeErrorMessage(err) });
         }
     }
-    // #98: the purged workspaces' Stripe customers (this run's and any a previous run could not delete; never throws).
-    const customers = await deletePurgedCustomers(deps.billing);
-    result.customersDeleted = customers.deleted;
-    result.customersFailed = customers.failed;
-    return result;
 }

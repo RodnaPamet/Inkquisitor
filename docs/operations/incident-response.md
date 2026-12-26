@@ -22,7 +22,7 @@ this repository with phone numbers.
 
    | It is | Do |
    | --- | --- |
-   | The last deploy broke it (it started at the deploy) | **Roll back**: on the Mac Mini `DEPLOY_TARGET=mac ENVIRONMENT=production ACTION=rollback CONFIRM=1 deploy/apply.sh`; on the VM, VM apply `rollback`. The previous release, no migration. Then fix forward in a pull request. |
+   | The last deploy broke it (it started at the deploy) | **Roll back**: on the Mac Mini `DEPLOY_TARGET=mac ENVIRONMENT=production ACTION=rollback CONFIRM=1 deploy/apply.sh`; on the VM, VM apply `rollback`. The previous release, no migration. Then fix forward in a pull request. Rolling back past the release that added the long and nightly job queues leaves the jobs waiting on them unrun until a later release serves again (`docs/deployment.md`, "Releasing"). |
    | A dependency is down (readyz names Postgres or Redis) | the `containers` check; restart that service (an apply of the running commit recreates what is unhealthy). Disk full: `disk`, prune old images. |
    | Nothing answers, Cloudflare shows 502 or 530 | the Mac Mini, OrbStack or `cloudflared` is down: is the Mac on and awake, is OrbStack running, is the `cloudflared` container healthy (its log names a refused token)? An apply of the running commit starts what stopped. |
    | The model provider misbehaves, costs run away, or author text may be going where it should not | **AI kill switch**: `AI_DISABLED=1` (below). Every model feature then refuses with a worded reason; nothing else stops. |

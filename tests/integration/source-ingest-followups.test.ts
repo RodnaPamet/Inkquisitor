@@ -9,10 +9,13 @@
  *   6  the worker's shutdown aborts a running ingestion (STOPPED ABORTED, resumable)
  *
  * (3, the vector post-filter, is fact-layer.test.ts and the unit suite; 4 and 7 are 4.H's.)
+ *
+ * And the audit's A-45 (a book deleted before or during its source's reading sends nothing more, BOOK_DELETED) and
+ * A-46 (a re-upload carries every decision of the version it supersedes).
  */
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
-import { createBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook, restoreBook } from '@/app-layer/usecases/books';
 import { dispatchIngestion, getSource, uploadSource } from '@/app-layer/usecases/source-library';
 import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
 import { getVectorRepository } from '@/app-layer/repositories/vector.repository';
@@ -24,7 +27,9 @@ import { stubMessagesFetch } from '@/lib/ai/model-stub';
 import type { ExtractResult, FactExtractor } from '@/lib/sources/extractor';
 import { defaultFactExtractor } from '@/lib/sources/model-seam';
 import { setFakeApiKey } from '../helpers/fake-anthropic';
-import { CLEAN_SCAN } from '../helpers/sources';
+import { CLEAN_SCAN, ingestText } from '../helpers/sources';
+import { decideFact, listBookFacts } from '@/app-layer/usecases/source-facts';
+import { randomUUID } from 'node:crypto';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -142,3 +147,76 @@ it('#57.6 the worker’s shutdown aborts a running ingestion: it stops ABORTED, 
         _resetJobShutdownSignal();
     }
 });
+
+describe('A-45: a book deleted while its source is being read', () => {
+    const sourceRow = (sourceId: string) => runWithoutRls({ reason: 'test' }, (db) => db.source.findUniqueOrThrow({ where: { id: sourceId }, select: { status: true, outcome: true, chunksDone: true } }));
+
+    it('deleted before the job runs: nothing is sent, it stops BOOK_DELETED, and resumes once the book is restored', async () => {
+        const { ctx, bookId, sourceId } = await uploaded(2);
+        await deleteBook(ctx, bookId);
+        let calls = 0;
+        const counting = (): FactExtractor => ({
+            async extract(request, signal): Promise<ExtractResult> {
+                calls++;
+                return stubExtractor(ctx).extract(request, signal);
+            },
+        });
+        expect((await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId }, { extractor: counting, embedder: () => new StubEmbeddingProvider() })).outcome).toBe('BOOK_DELETED');
+        expect(calls).toBe(0);
+        expect(await sourceRow(sourceId)).toEqual({ status: 'STOPPED', outcome: 'BOOK_DELETED', chunksDone: 0 });
+        // The author reaches the source again by restoring the book, and resumes it.
+        await restoreBook(ctx, bookId);
+        expect(await getSource(ctx, sourceId)).toMatchObject({ status: 'STOPPED', outcome: 'BOOK_DELETED' });
+        const source = await getSource(ctx, sourceId);
+        await dispatchIngestion(ctx, sourceId, { confirmWorstCaseMicroUsd: source.worstCaseMicroUsd }, deps);
+        expect((await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId }, { extractor: counting, embedder: () => new StubEmbeddingProvider() })).outcome).toBe('OK');
+        expect(calls).toBe(2);
+    });
+
+    it('deleted mid-run: the next chunk is not sent, and the run stops BOOK_DELETED with what it read kept', async () => {
+        const { ctx, bookId, sourceId } = await uploaded(3);
+        let calls = 0;
+        const deletesAfterOne = (): FactExtractor => ({
+            async extract(request, signal): Promise<ExtractResult> {
+                const r = await stubExtractor(ctx).extract(request, signal);
+                if (++calls === 1) await deleteBook(ctx, bookId);
+                return r;
+            },
+        });
+        expect((await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId }, { extractor: deletesAfterOne, embedder: () => new StubEmbeddingProvider() })).outcome).toBe('BOOK_DELETED');
+        expect(calls).toBe(1);
+        expect(await sourceRow(sourceId)).toEqual({ status: 'STOPPED', outcome: 'BOOK_DELETED', chunksDone: 1 });
+    });
+});
+
+it('A-46: a changed re-upload carries every decision of the version it supersedes, past the first 2,000', async () => {
+    const ctx = workspaceCtx(await createAccount());
+    const bookId = (await createBook(ctx, { title: 'Many Decisions' })).id;
+    const sentence = 'Mara wants the salt road reopened before winter.';
+    const oldId = await ingestText(ctx, { kind: 'book', bookId }, sentence, 'draft.txt');
+    const decided = (await listBookFacts(ctx, bookId)).facts.find((f) => f.statement === sentence)!;
+    await decideFact(ctx, decided.id, 'CONFIRM');
+    // 2,000 more decisions of that version, in a chunk that reads before the decided fact's: a read of the first 2,000
+    // in (chunk, position) order would never reach it.
+    const fillerChunk = `a${randomUUID().replace(/-/g, '')}`;
+    await runInWorkspaceContext(ctx, async (db) => {
+        await db.sourceChunk.create({ data: { id: fillerChunk, workspaceId: ctx.workspaceId, sourceId: oldId, position: 99, headingPath: null, text: 'Filler.', startOffset: 0, endOffset: 7, tokenEstimate: 2, extractedAt: new Date() } });
+        const at = new Date();
+        await StoryFactRepository.createMany(
+            db,
+            ctx.workspaceId,
+            Array.from({ length: 2_000 }, (_, i) => ({
+                sourceId: oldId, chunkId: fillerChunk, position: i, subjectName: `Filler ${i}`, subjectElementId: null, predicate: 'OTHER', objectElementId: null, objectLiteral: null,
+                statement: `Filler ${i} is filler.`, quote: 'Filler', quoteStart: 0, quoteEnd: 6, storyTimeFrom: null, storyTimeTo: null, flags: [],
+                status: 'CONFIRMED' as const, decidedById: ctx.userId, decidedAt: at, carriedFromFactId: null,
+            })),
+        );
+    });
+    // The same file, changed: its next version restates the decided claim, which takes the decision.
+    await ingestText(ctx, { kind: 'book', bookId }, `${sentence} Mara keeps a ledger of every toll she has ever paid.`, 'draft.txt');
+    // `statement` is encrypted at rest: read the new version's facts and compare in memory.
+    const next = await runInWorkspaceContext(ctx, (db) =>
+        db.storyFact.findMany({ where: { workspaceId: ctx.workspaceId, sourceKind: 'SOURCE_CHUNK', NOT: { sourceId: oldId } }, select: { statement: true, status: true, carriedFromFactId: true }, take: 10 }),
+    );
+    expect(next.filter((f) => f.statement === sentence).map(({ status, carriedFromFactId }) => ({ status, carriedFromFactId }))).toEqual([{ status: 'CONFIRMED', carriedFromFactId: decided.id }]);
+}, 120_000);

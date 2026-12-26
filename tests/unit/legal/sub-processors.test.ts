@@ -45,6 +45,55 @@ describe('the sub-processor list', () => {
         expect(research.external.anthropicTerms.url).toMatch(/^https:\/\/www\.anthropic\.com\/legal\//);
     });
 
+    it('the model section names every other party whose own row says it receives words of a book (A-95)', () => {
+        // The section says Anthropic is the only provider that receives the writing to work on it; a row that says another party
+        // receives any of it (Cloudflare all of it in transit, the email provider one element name) must be named beside that
+        // claim, or the page states an exclusivity its own table contradicts. A row that only says it receives none
+        // ("No writing", "Never an author's writing") needs nothing. The hosting row is the operator itself, not a
+        // provider, and Anthropic is the sentence's subject.
+        const parties = messages.legal.subProcessors.parties as Record<string, { receives: string }>;
+        const named: Record<string, RegExp> = { cloudflare: /\bCloudflare\b/, email: /\bemail delivery provider\b[^.]*\bbible entry\b/ };
+        const receivesWriting = Object.entries(parties)
+            .filter(([id]) => id !== 'anthropic' && id !== 'hosting')
+            .filter(([, p]) => /writing|words of a book|bible entry/i.test(p.receives) && !/\bNo writing\b|\bNever an author's writing\b/.test(p.receives))
+            .map(([id]) => id)
+            .sort();
+        expect(receivesWriting).toEqual(Object.keys(named).sort());
+        const model = (messages.legal.subProcessors.sections as unknown as Record<string, { p1: string }>).model.p1;
+        expect(model).toMatch(/^Anthropic is the only provider that receives an author's writing to work on it\./);
+        for (const [id, words] of Object.entries(named)) expect([id, words.test(model)]).toEqual([id, true]);
+        // ...and never understates what a party carries: one whose own row says it carries EVERY request, the writing
+        // included, is said to carry all of it, never "some of it" or "part of it".
+        const carriesAll = Object.entries(parties).filter(([id, p]) => id in named && /^Every request\b[^.]*\bthe author's writing included\b/.test(p.receives)).map(([id]) => id);
+        expect(carriesAll).toEqual(['cloudflare']);
+        for (const id of carriesAll) {
+            const clause = new RegExp(`${named[id].source}[^.]*?(?=,\\s+and\\b|\\.|$)`).exec(model)?.[0] ?? '';
+            expect([id, /\ball of it\b/.test(clause)]).toEqual([id, true]);
+            expect(model).not.toMatch(new RegExp(`\\b(?:some|part) of it\\b[^.]*${named[id].source}`));
+        }
+    });
+
+    it('never says a provider receives or carries data without processing it: carrying it IS processing (round 2)', () => {
+        // The list's own first paragraph says each provider below processes personal data on our behalf, and under the
+        // GDPR transmitting data is processing (Cloudflare decrypts every request at its edge). A sentence saying a
+        // party carries the writing "without processing it" contradicts the page it is on, and so does one that sets
+        // processing apart as one party's ("the only provider that receives an author's writing to process it", beside
+        // two that deliver it). The model section draws the line by PURPOSE instead, and never says "process": Anthropic
+        // is "the only provider that receives an author's writing to work on it", the others receive it "to deliver it
+        // rather than to work on it".
+        const sections = messages.legal.subProcessors.sections as unknown as Record<string, Record<string, unknown>>;
+        expect(sections.list.p1).toMatch(/^Each provider below processes personal data on our behalf\b/);
+        const strings: string[] = [];
+        const walk = (v: unknown): void => {
+            if (typeof v === 'string') strings.push(v);
+            else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+        };
+        walk(messages.legal);
+        expect(strings.filter((s) => /\bwithout\s+(?:\w+\s+){0,2}process/i.test(s))).toEqual([]);
+        expect(sections.model.p1).toMatch(/^Anthropic is the only provider that receives an author's writing to work on it\. Two others also receive it, to deliver it rather than to work on it:/);
+        expect(String(sections.model.p1)).not.toMatch(/process/i);
+    });
+
     it('renders deterministically, and a cell never breaks the table', () => {
         const odd: MessageLookup = (k) => (k.endsWith('.name') ? 'A | B\nC' : lookup(k));
         const block = renderSubProcessorsMarkdown(odd);

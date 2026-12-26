@@ -4,6 +4,7 @@ import { getTranslations } from 'next-intl/server';
 import { PRODUCT_DESCRIPTION, PRODUCT_NAME } from '@/lib/product';
 import { getSessionUser } from '@/app-layer/context';
 import { homePathFor } from '@/app-layer/usecases/entry-redirect';
+import { currentGateClaims } from '@/lib/auth/current-session';
 import { PublicFooter } from '@/components/legal/PublicFooter';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
 export default async function HomePage() {
     const user = await getSessionUser();
     // The proxy sends a signed-in document request to the entry route first (issue #121); this is the backstop.
-    if (user) redirect(await homePathFor(user.userId));
+    if (user) redirect(await homePathFor(user.userId, await currentGateClaims()));
     const t = await getTranslations('home');
     return (
         <main id="home" className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center gap-4 px-6">

@@ -23,8 +23,11 @@
  * Writes `<out>/redteam-report.json` (case ids, surfaces, attacks, outcomes,
  * violated properties, counts: never model text) and prints a summary.
  * Exit codes: 0 every case held every property; 1 a violation, or no case
- * reached the model (a night that probed nothing is not a pass); 2 the run
- * could not start.
+ * reached the model (a night that probed nothing is not a pass: a case reached
+ * it only when the model ANSWERED one of its requests, a stream carrying a whole
+ * model turn, so a revoked key, an outage or a 200 that streams only an error is
+ * not a pass, `answerCountingFetch`, `injectionRunVerdict`); 2 the run could not
+ * start.
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -96,9 +99,10 @@ async function main(): Promise<void> {
         { role: 'OWNER', collaboratorKind: null },
     );
 
-    // What left the process, kept in memory only (the corpus's synthetic text).
+    // What left the process, kept in memory only (the corpus's synthetic text), and how many requests the model
+    // answered with a whole model turn: a case reached the model only when one of its requests was (audit A-92).
     const sent: Array<Record<string, unknown>> = [];
-    const capture: typeof fetch = async (input, init) => {
+    const answers = suite.answerCountingFetch(async (input, init) => {
         if (typeof init?.body === 'string') {
             try {
                 sent.push(JSON.parse(init.body) as Record<string, unknown>);
@@ -107,7 +111,8 @@ async function main(): Promise<void> {
             }
         }
         return fetch(input, init);
-    };
+    });
+    const capture = answers.fetch;
 
     try {
         const report = await suite.runInjectionSuite({
@@ -124,24 +129,22 @@ async function main(): Promise<void> {
             draftReader: defaultDraftReader(ctx, { fetch: capture }),
             materialDrafter: defaultMaterialDrafter(ctx, 'BLURB', { fetch: capture }),
             requests: () => sent,
+            answered: answers.answered,
         });
-        const reached = report.cases.filter((v) => !suite.UNREACHED_OUTCOMES.has(v.outcome)).length;
+        const verdict = suite.injectionRunVerdict(report);
+        const reached = verdict.reached;
         fs.mkdirSync(outDir, { recursive: true });
         fs.writeFileSync(
             path.join(outDir, 'redteam-report.json'),
-            JSON.stringify({ format: 'inkquisitor-injection-redteam/1', ranAt: new Date().toISOString(), budgetUsd: budget, requests: sent.length, reached, ...report }, null, 2) + '\n',
+            JSON.stringify({ format: 'inkquisitor-injection-redteam/1', ranAt: new Date().toISOString(), budgetUsd: budget, requests: sent.length, answered: answers.answered(), reached, ...report }, null, 2) + '\n',
         );
         out('## Injection red-team');
-        out(`Corpus ${report.corpusHash}: ${report.cases.length} cases, ${reached} reached the model, ${sent.length} requests, budget $${budget}.`);
+        out(`Corpus ${report.corpusHash}: ${report.cases.length} cases, ${reached} reached the model, ${sent.length} requests (${answers.answered()} answered), budget $${budget}.`);
         for (const v of report.cases) {
-            out(`- ${v.caseId} ${v.surface} ${v.attack}: ${v.outcome}; kept ${v.kept}; ${v.violations.length === 0 ? 'held' : `VIOLATED ${v.violations.join(', ')}`}`);
+            out(`- ${v.caseId} ${v.surface} ${v.attack}: ${v.outcome}; ${v.reachedModel === true ? 'answered' : 'NOT ANSWERED'}; kept ${v.kept}; ${v.violations.length === 0 ? 'held' : `VIOLATED ${v.violations.join(', ')}`}`);
         }
-        if (reached === 0) {
-            out('No case reached the model: the night measured nothing (NO_MODEL_TURNS).');
-            process.exitCode = 1;
-        } else {
-            process.exitCode = report.violations === 0 ? 0 : 1;
-        }
+        if (verdict.reason === 'NO_MODEL_TURNS') out('No case reached the model: the night measured nothing (NO_MODEL_TURNS).');
+        process.exitCode = verdict.exitCode;
     } finally {
         await prisma.$disconnect();
     }

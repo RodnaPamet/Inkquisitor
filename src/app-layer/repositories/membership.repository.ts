@@ -7,6 +7,7 @@
  * plain client from `runWithoutRls`.
  */
 import type { Prisma, WorkspaceRole } from '@prisma/client';
+import { isNeutralWorkspaceSlug } from '@/lib/workspace/slug-alias';
 
 type Db = Prisma.TransactionClient;
 
@@ -24,23 +25,35 @@ export const MembershipRepository = {
     },
 
     /**
-     * The gate's lookup: the workspace by slug and the user's membership in it. A DELETED workspace (Phase 5.H-a)
-     * is not found: deleting it closes it to every member at once, as a missing one.
+     * The gate's lookup: the workspace by slug (or by its alias, collab-1) and the user's membership in it. A DELETED
+     * workspace (Phase 5.H-a) is not found: deleting it closes it to every member at once, as a missing one.
      */
-    findForGate(db: Db, slug: string, userId: string) {
-        return db.workspace.findFirst({
-            where: { slug, deletedAt: null },
-            select: {
-                id: true,
-                slug: true,
-                name: true,
-                memberships: {
-                    where: { userId },
-                    select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
-                    take: 1,
-                },
+    async findForGate(db: Db, slug: string, userId: string) {
+        const select = {
+            id: true,
+            slug: true,
+            name: true,
+            memberships: {
+                where: { userId },
+                select: { id: true, role: true, collaboratorKind: true, bookGrants: { select: { bookId: true }, take: MEMBERSHIP_GRANTS_READ_MAX } },
+                take: 1,
             },
-        });
+        } as const;
+        const bySlug = await db.workspace.findFirst({ where: { slug, deletedAt: null }, select });
+        // collab-1 (A-118): a slug from before A-118 is its workspace's ALIAS, and still reaches it; the row answered
+        // carries the workspace's own (neutral) slug, so every address built from it is the new one. A neutral slug is
+        // never an alias (src/lib/workspace/slug-alias.ts), so it costs no second read.
+        if (bySlug || isNeutralWorkspaceSlug(slug)) return bySlug;
+        return db.workspace.findFirst({ where: { slugAlias: { is: { slug } }, deletedAt: null }, select });
+    },
+
+    /**
+     * collab-1: the alias (its slug from before A-118) of the LIVE workspace whose own slug is `slug`, or null. The
+     * entry redirects ask it only for a session whose claims do not admit the workspace's own slug
+     * (`gateAdmittedSlug`), so the address they answer is one that session's gate admits.
+     */
+    aliasOfSlug(db: Db, slug: string) {
+        return db.workspaceSlugAlias.findFirst({ where: { workspace: { slug, deletedAt: null } }, select: { slug: true } }).then((row) => row?.slug ?? null);
     },
 
     /** The user's LIVE workspaces (a deleted one is left out, 5.H-a), oldest membership first. */
@@ -84,6 +97,19 @@ export const MembershipRepository = {
     /** Phase 7.3 (D46): whether the account with this (normalised) address is a member — ONE exact lookup, never a list scanned. */
     async hasMemberWithEmail(db: Db, workspaceId: string, email: string): Promise<boolean> {
         return (await db.workspaceMembership.findFirst({ where: { workspaceId, user: { email } }, select: { id: true } })) !== null;
+    },
+
+    /**
+     * Phase 7.3 (D46 answer 12): these people's memberships as they stand (role and collaborator kind), for a decision
+     * that must be made on a named person's CURRENT authority, not the caller's (a series fact from an interview answer).
+     */
+    listForUsers(db: Db, workspaceId: string, userIds: readonly string[]) {
+        if (userIds.length === 0) return Promise.resolve([]);
+        return db.workspaceMembership.findMany({
+            where: { workspaceId, userId: { in: [...userIds] } },
+            take: userIds.length,
+            select: { userId: true, role: true, collaboratorKind: true },
+        });
     },
 
     findForUser(db: Db, workspaceId: string, userId: string) {

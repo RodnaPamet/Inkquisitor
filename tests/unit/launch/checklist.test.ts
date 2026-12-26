@@ -21,6 +21,8 @@ import { repoPathCommittedAt } from '@/lib/launch/repo-facts';
 import { configuredSocialProviders, socialProviderConfigProblems } from '@/lib/auth/social-providers';
 import { retentionMode } from '@/lib/ai/config';
 import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config';
+import { serverEnvRefusals, serverEnvSchema } from '@/env-schema';
+import { codeOf } from '../../helpers/source-blocks';
 
 function inputs(over: Partial<ChecklistInputs> & { recordRaw?: unknown } = {}): ChecklistInputs {
     const { recordRaw, ...rest } = over;
@@ -238,6 +240,46 @@ describe('CONFIG gates', () => {
         const r = gate(id, inputs({ env: env(over) }));
         expect(r.status).toBe('FAIL');
         expect(codes(r)).toContain(code);
+    });
+
+    describe('production-starts judges the env schema every process validates at load (A-93)', () => {
+        // Values the start-up checks do not read but src/env.ts's schema refuses: each would stop web, worker and exporter.
+        const refused: Array<[string, string]> = [
+            ['OPERATOR_WORKSPACE_ID', 'my-workspace'],
+            ['GITHUB_OPERATIONS_TOKEN', 'ghp_x'],
+            ['SMTP_PORT', 'twenty-five'],
+            ['TRUSTED_PROXY_HOPS', '11'],
+            ['LOG_LEVEL', 'loud'],
+            ['ANTHROPIC_WORKSPACE_ID', 'not a workspace id'],
+        ];
+        it.each(refused)('%s=%j fails, naming the variable and never its value', (name, value) => {
+            const r = gate('production-starts', inputs({ env: env({ [name]: value }) }));
+            expect(r.status).toBe('FAIL');
+            expect(r.reasons).toEqual([{ code: 'STARTUP_REFUSED', detail: expect.stringContaining(name) }]);
+            expect(JSON.stringify(r.reasons)).not.toContain(value);
+        });
+
+        it('reads an empty value as unset, as t3-env does, and names a variable the start-up checks named only once', () => {
+            expect(codes(gate('production-starts', inputs({ env: env({ OPERATOR_WORKSPACE_ID: '', SMTP_PORT: '' }) })))).toEqual([]);
+            expect(serverEnvRefusals({ ...passingEnv(), REDIS_URL: undefined })).toContain('REDIS_URL');
+            const r = gate('production-starts', inputs({ env: env({ REDIS_URL: undefined }) }));
+            expect(r.reasons.filter((x) => /REDIS_URL/.test(x.detail ?? ''))).toHaveLength(1);
+        });
+
+        it('the schema the gate reads is the one src/env.ts validates, with every variable wired', () => {
+            const envSource = codeOf(readFileSync(`${REPO_ROOT}/src/env.ts`, 'utf8'));
+            expect(envSource).toMatch(/\bserver:\s*serverEnvSchema\(process\.env\),/);
+            const block = /runtimeEnv:\s*\{([^}]*)\}/.exec(envSource)![1];
+            const wired = [...block.matchAll(/^\s*([A-Z][A-Z0-9_]*)\s*:/gm)].map((m) => m[1]).sort();
+            expect(Object.keys(serverEnvSchema({})).sort()).toEqual(wired);
+        });
+
+        it('the schema\'s production rules judge the environment handed to them, not this process\'s', () => {
+            expect(process.env.NODE_ENV).not.toBe('production');
+            expect(serverEnvRefusals({ ...passingEnv(), AUTH_SECRET: 'short' })).toContain('AUTH_SECRET');
+            expect(serverEnvRefusals({ ...passingEnv(), NODE_ENV: 'development', AUTH_SECRET: 'short' })).not.toContain('AUTH_SECRET');
+            expect(serverEnvRefusals(passingEnv())).toEqual([]);
+        });
     });
 
     it('the BAAI model in TEI is not the production model (7.4 switches it)', () => {

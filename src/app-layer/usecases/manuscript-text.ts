@@ -48,7 +48,7 @@ import {
 } from '@/app-layer/repositories/manuscript.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
-import { countSceneWords, mentionCandidates, mentionIdsOf, paragraphsAsHtml, storableSceneHtml } from '@/lib/manuscript/scene-html';
+import { countSceneWords, mentionCandidates, mentionIdsOf, paragraphsAsHtml, sceneHtmlNestingWithin, storableSceneHtml } from '@/lib/manuscript/scene-html';
 import { sanitiseManuscriptTitle } from '@/lib/manuscript/storage';
 import { MENTION_LINKS_MAX, SCENE_LINKS_MAX, SCENE_TEXT_MAX_CHARS, SCENE_VERSION_MAX_GAP_MS } from '@/lib/manuscript/vocabulary';
 
@@ -76,6 +76,15 @@ export interface SceneTextResult {
 
 function tooLongText(): never {
     throw new ValidationError('This scene is too long to store; split it.', { reason: 'TOO_LONG', field: 'text' });
+}
+
+/**
+ * A text whose markup nests past the parser's bound is refused before anything parses it (A-113): htmlparser2's
+ * parse is quadratic in depth, and a scene's raw bound holds 400,000 levels. Refused as TOO_LONG, the refusal the
+ * editor already words; no editor writes a scene anywhere near that deep.
+ */
+function assertSceneNesting(raw: string): void {
+    if (!sceneHtmlNestingWithin(raw)) tooLongText();
 }
 
 /** Re-derive the scene's mention links from its stored text (explicit links are left as they are). */
@@ -120,6 +129,7 @@ export async function writeSceneText(
     raw: string,
     opts: { checkpoint: boolean; now?: Date },
 ): Promise<SceneTextResult> {
+    assertSceneNesting(raw);
     // Elements first (FOR KEY SHARE), then the scene's rows: the book's lock order.
     const elements = await ManuscriptRepository.lockElements(db, ctx.workspaceId, head.bookId, mentionCandidates(raw));
     const stored = storableSceneHtml(raw, (id) => elements.has(id));
@@ -165,6 +175,8 @@ export async function checkpointSceneText(db: PrismaTx, ctx: WorkspaceRequestCon
 
 /** An old version's text applied as a new save and a new version (RESTORE). A mention of an element since deleted becomes plain text. */
 export async function restoreSceneText(db: PrismaTx, ctx: WorkspaceRequestContext, head: SceneHeadRow, version: { versionNumber: number; text: string }): Promise<SceneTextResult> {
+    // A version stored before the bound may nest deeper than it (A-113): refused, never parsed.
+    assertSceneNesting(version.text);
     const elements = await ManuscriptRepository.lockElements(db, ctx.workspaceId, head.bookId, mentionCandidates(version.text));
     const stored = storableSceneHtml(version.text, (id) => elements.has(id));
     if (stored.length > SCENE_TEXT_MAX_CHARS) tooLongText();

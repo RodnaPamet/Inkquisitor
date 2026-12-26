@@ -28,7 +28,7 @@ import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
-import { BOOK_FONTS, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { AiUseRecordCard } from './AiUseRecordCard';
@@ -40,7 +40,7 @@ import type { PlanAccess } from '@/lib/billing/view';
 export const EXPORTS_POLL_MS = 3000;
 
 /** Refusal codes the page words (anything else reads as the generic sentence). */
-const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORTS_IN_FLIGHT', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE'] as const;
+const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
 
 export interface ExportsPageProps {
     workspaceSlug: string;
@@ -90,7 +90,7 @@ function ExportsWorkbench({
 
     // Phase 7.1 (D43): an export the plan does not include is worded with the plan that unlocks it.
     const plan = usePlanRefusalText();
-    const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`) : t('reasons.generic')), [t]);
+    const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`, { max: COVERS_KEPT_PER_BOOK_MAX }) : t('reasons.generic')), [t]);
 
     const reload = useCallback(async () => {
         try {
@@ -288,14 +288,36 @@ function ExportsWorkbench({
     );
 }
 
+type RebuildNote = 'expiredRebuild' | 'expiredGone' | 'expiredCoverGone' | 'readyVersionGone' | 'readyCoverGone' | 'coverGone';
+
+/**
+ * The ONE sentence on whether an export can be built again, from the server's answer (`rebuildable`, `versionGone`,
+ * `coverGone`), so a row never says both that it can be rebuilt and that it cannot. A gone version is named before a
+ * gone cover (the daily retention deletes a cover only once its exports' versions are gone or past their year); a
+ * failed rebuild that ran into a gone cover says it once, by its reason.
+ */
+function rebuildNoteOf(e: ExportView): RebuildNote | null {
+    if (e.status === 'EXPIRED') {
+        if (e.rebuildable) return 'expiredRebuild';
+        return e.coverGone && !e.versionGone ? 'expiredCoverGone' : 'expiredGone';
+    }
+    if (e.status === 'READY') {
+        if (e.versionGone) return 'readyVersionGone';
+        return e.coverGone ? 'readyCoverGone' : null;
+    }
+    return e.coverGone && e.failureReason !== 'COVER_GONE' ? 'coverGone' : null;
+}
+
+const COVER_NOTES: ReadonlySet<RebuildNote> = new Set(['expiredCoverGone', 'readyCoverGone', 'coverGone']);
+
 function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) => string }) {
     const t = useTranslations('exports');
     const variant = e.status === 'READY' ? 'success' : e.status === 'FAILED' ? 'error' : e.status === 'EXPIRED' ? 'neutral' : 'info';
+    const note = rebuildNoteOf(e);
     return (
         <div className="space-y-tight" data-testid={`export-status-${e.id}`}>
             <StatusBadge variant={variant}>{t(`status.${e.status}`)}</StatusBadge>
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
-            {e.status === 'EXPIRED' ? <p className="text-xs text-content-muted">{e.rebuildable ? t('expiredRebuild') : t('expiredGone')}</p> : null}
             {e.status === 'READY'
                 ? e.warnings
                       .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w))
@@ -305,8 +327,13 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
                           </p>
                       ))
                 : null}
-            {e.status === 'READY' && e.versionGone ? <p className="text-xs text-content-muted">{t('readyVersionGone')}</p> : null}
-            {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil ? (
+            {note ? (
+                <p className="text-xs text-content-muted" data-testid={COVER_NOTES.has(note) ? `export-cover-gone-${e.id}` : undefined}>
+                    {t(note)}
+                </p>
+            ) : null}
+            {/* How long the version is kept matters only while it can be rebuilt from: never once its cover is gone. */}
+            {(e.status === 'READY' || e.status === 'EXPIRED') && e.versionKeptUntil && !e.coverGone ? (
                 <p className="text-xs text-content-muted" data-testid={`export-version-kept-${e.id}`}>
                     {t('versionKeptUntil', { date: formatDate(e.versionKeptUntil) })}
                 </p>

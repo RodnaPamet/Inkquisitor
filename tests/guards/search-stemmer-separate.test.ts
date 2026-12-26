@@ -15,7 +15,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { resolveSpecifier as resolveModuleFile } from '../helpers/client-import-graph';
+import { REPO_ROOT, repoRelative, repoRelativeFiles } from '../helpers/repo-files';
 
 /** The module specifiers a source imports. Pure, for the negative controls. */
 export function importSpecifiers(file: string, source: string): string[] {
@@ -32,8 +33,14 @@ export function importSpecifiers(file: string, source: string): string[] {
     return out;
 }
 
-/** A specifier resolved to a repo-relative path without extension (only `@/` and relative ones; packages stay as written). */
+/**
+ * A specifier resolved to a repo-relative path without extension; packages stay as written. The module is the import
+ * graph's one resolution (`./text.js`, a bare baseUrl `src/…` and an index are the module the bundlers name: final
+ * review, tests-2); a path that names no file yet (a negative control's) is computed from the alias or the importer.
+ */
 export function resolveSpecifier(from: string, spec: string): string {
+    const file = resolveModuleFile(spec, path.join(REPO_ROOT, from));
+    if (file) return repoRelative(file).replace(/(\/index)?\.(ts|tsx)$/, '');
     if (spec.startsWith('@/')) return path.posix.join('src', spec.slice(2));
     if (spec.startsWith('.')) return path.posix.join(path.posix.dirname(from), spec);
     return spec;
@@ -45,7 +52,7 @@ const LIGHT_STEMMER = 'src/lib/interview/text';
 const GROUNDING_MODULES = ['src/lib/interview/text', 'src/lib/interview/candidates', 'src/lib/interview/dedupe', 'src/lib/enrichment/validate', 'src/lib/research/validate', 'src/lib/research/sources'];
 
 const files = repoRelativeFiles().filter((f) => /^(src|scripts)\/.*\.(ts|tsx)$/.test(f));
-const importsOf = (f: string) => importSpecifiers(f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')).map((s) => resolveSpecifier(f, s).replace(/\.(ts|tsx)$/, ''));
+const importsOf = (f: string) => importSpecifiers(f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')).map((s) => resolveSpecifier(f, s));
 
 it('reads the search modules and the grounding modules (none found would pass vacuously)', () => {
     expect(files.filter((f) => isSearchModule(f)).length).toBeGreaterThanOrEqual(5);
@@ -75,12 +82,17 @@ describe('negative controls', () => {
             "const m = await import('./rank');",
             "const r = require('../search/query');",
             "// import nothing from '@/lib/search/analyse'",
+            // an output extension, a bare baseUrl path and a folder's index name their module (final review, tests-2)
+            "import { stem as s2 } from '../interview/text.js';",
+            "import { analyse } from 'src/lib/search/analyse';",
         ].join('\n');
         expect(importSpecifiers('src/lib/search/x.ts', src).map((s) => resolveSpecifier('src/lib/search/x.ts', s))).toEqual([
             'src/lib/interview/text',
             'src/lib/search/porter2',
             'src/lib/search/rank',
             'src/lib/search/query',
+            'src/lib/interview/text',
+            'src/lib/search/analyse',
         ]);
     });
 });

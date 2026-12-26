@@ -588,6 +588,8 @@
                 "UPLOAD_INFECTED": "The virus scan refused this file.",
                 "SCAN_UNAVAILABLE": "The virus scan is unavailable. Try again shortly.",
                 "BODY_TOO_LARGE": "The upload is too large.",
+                "BODY_INCOMPLETE": "The upload arrived incomplete. Send it again.",
+                "UPLOAD_TOO_SLOW": "The upload arrived too slowly, so it was not read. Try again on a faster connection.",
                 "BODY_REQUIRED": "The upload is empty.",
                 "NOT_A_ZIP_UPLOAD": "The file must be a zip.",
                 "SLUG_TAKEN": "Another entry took that address while importing. Try again.",
@@ -616,6 +618,7 @@
                 "BOOK_FILE_MISSING": "book.md is missing, so the book's details cannot be applied.",
                 "UNEXPECTED_ENTRY": "This file is not part of a bundle.",
                 "TOO_MANY_ELEMENTS": "The bundle holds too many entries.",
+                "TOO_MANY_RELATIONS": "The bundle holds too many relations.",
                 "BUNDLE_EMPTY": "The bundle holds no entries.",
                 "ELEMENT_INVALID": "A value in the frontmatter is missing or has the wrong form.",
                 "UNKNOWN_KEY": "The frontmatter has a key the format does not know.",
@@ -647,6 +650,7 @@
                 "FIELD_TYPE_CHANGED": "This field changed type since the bundle was made, and its value cannot be carried over without losing something. Fix the value in the file, or enter it again after importing."
             },
             "exportTooLarge": "This bible is too large to export as one file.",
+            "exportBusy": "Too many downloads are running; try again in a moment.",
             "exportFailed": "The export could not be downloaded. Try again."
         },
         "deleteBook": {
@@ -904,6 +908,8 @@
             "progress": "{answered} of {asked} answered",
             "progressAria": "Questions answered in this interview",
             "connecting": "Starting…",
+            "startPrompt": "This interview has not started. Nothing is asked, and nothing of your AI allowance is used, until you start it.",
+            "start": "Start interview",
             "waitingForSlot": "Waiting for a free slot: many interviews are generating at once. Trying again in {seconds, plural, one {# second} other {# seconds}} (try {attempt} of {of})…",
             "planning": "Choosing what to ask next…",
             "thinking": "Wording the questions…",
@@ -988,7 +994,9 @@
                 "CONTINUITY": "Continuity"
             },
             "seriesFact": "Series fact",
-            "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source."
+            "seriesFactHint": "This fact comes from a series source: your answer confirms or rejects it for every book in the series that uses that source.",
+            "seriesFactWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
+            "seriesFactReserved": "Your answer here would decide this fact for every book in the series, so a full member of the workspace answers it. You can read it."
         },
         "panel": {
             "title": "Bible fields this round",
@@ -1102,7 +1110,8 @@
             "AI_UNAVAILABLE": "Not reconciled: AI is not available on this server",
             "RECONCILE_NOT_EVALUATED": "Not reconciled: this step has not passed its evaluation on this server yet",
             "TOKEN_BUDGET": "Not reconciled: this interview has used its share of the AI budget. Your answers are kept; copy what you need into the bible yourself.",
-            "MODEL_RATE_LIMITED": "Not reconciled: too many AI requests in this workspace just then. Your answers are kept; run it again in a minute."
+            "MODEL_RATE_LIMITED": "Not reconciled: too many AI requests in this workspace just then. Your answers are kept; run it again in a minute.",
+            "NOT_RUN": "Not reconciled: the step did not start. Your answers are kept; run it again."
         },
         "removeExplained": "Remove the stored value: your answers take it back and give nothing in its place.",
         "changedSince": "This entry changed since the proposal was made (version {base} then, {current} now). The comparison shows its value now; accept only if the change still fits.",
@@ -1124,7 +1133,7 @@
         "reject": "Reject",
         "rejectAria": "Reject the change to {field} of {element}",
         "bulkAccept": "Accept all {count} additions to empty fields",
-        "bulkHelp": "Only additions to fields that are still empty, and not marked as a possible instruction, can be accepted together; review every other change on its own.",
+        "bulkHelp": "Only additions to empty fields of entries already in the bible, not marked as a possible instruction, can be accepted together; when two such additions add to the same field, decide them one by one. Review every other change on its own.",
         "accepted": "Accepted. The bible has a new version.",
         "acceptedNew": "Accepted. {name} is now in the bible.",
         "acceptedUnplaced": "Accepted. {name} is now in the bible, not placed in the story order yet.",
@@ -1141,9 +1150,9 @@
         "newRelationsHelp": "Links between entries that your answers state. Accepting one creates the relation; a link to a new entry waits until you accept that entry.",
         "relationNote": "Note",
         "relationWaits": "Accept the new entry “{name}” first; this link joins it.",
-        "relationEndGone": "An entry this link joins was not created, so it cannot be accepted. Reject it.",
+        "relationEndGone": "An entry this link joins was rejected or deleted, so it cannot be accepted. Reject it.",
         "beatFieldWaits": "Accept the new entry “{name}” first; this field belongs to it.",
-        "beatFieldGone": "The new entry this field belongs to was not created, so it cannot be accepted. Reject it.",
+        "beatFieldGone": "The new entry this field belongs to was rejected or deleted, so it cannot be accepted. Reject it.",
         "acceptedRelation": "Accepted. The relation is now in the bible.",
         "acceptRelationAria": "Accept the relation {from} {label} {to}",
         "rejectRelationAria": "Reject the relation {from} {label} {to}",
@@ -1210,15 +1219,19 @@
         "readOnly": "You can read this book's research. Only an editor can start research or accept a change.",
         "newBrief": {
             "title": "New research brief",
-            "privacy": "Searches are written from your question and its purpose only. Nothing from your bible or manuscript is put in a query.",
+            "privacy": "Searches are written from your question and its purpose only. Nothing from your bible, manuscript, interview answers or submission materials is put in a query.",
             "question": "Question",
             "questionHelp": "The real-world topic or question to research.",
             "purpose": "What it is for",
             "purposeHelp": "A character's profession, a setting's period, a world rule's plausibility, a historical event.",
             "scope": "Bible entries it is about",
-            "scopeHelp": "Findings are fitted to these entries and the entries related to them.",
+            "scopeHelp": "Findings are fitted to these entries and the entries related to them. Choose up to {max}; type to search every entry.",
             "scopePlaceholder": "Choose entries",
             "scopeSearch": "Search entries…",
+            "scopeNone": "No entry matches.",
+            "scopeSearchFailed": "Entries could not be searched. Try again.",
+            "scopeMore": "More entries match than the first {shown} shown. Keep typing to narrow the list.",
+            "scopeFirstPage": "The book holds more entries than the first {shown} shown. Type to search them all.",
             "urls": "URLs to read",
             "urlsHelp": "Optional: one address per line.",
             "depth": "Depth",
@@ -1286,7 +1299,7 @@
             "ALL_REFUSED": "Findings were drafted, but every one was refused because its quote could not be found in its source or a sentence was not supported. Nothing unverified is shown.",
             "BUDGET_SPENT": "The depth's budget was spent before anything could be read. Try a deeper run or a narrower question.",
             "GUARD_REFUSED": "The safety check refused to send or use the text. Nothing was kept.",
-            "QUERY_REFUSED": "A search query quoted text from your book, so the run stopped. Queries never carry bible text.",
+            "QUERY_REFUSED": "A search query quoted text from your book, so the run stopped. Queries never carry your book’s text.",
             "TIMEOUT": "The model took too long to answer. Run the brief again.",
             "ABORTED": "The run was cancelled.",
             "PROVIDER_FAILURE": "The model provider could not complete the research. Run the brief again.",
@@ -1299,7 +1312,9 @@
             "AI_UNAVAILABLE": "AI features are not available right now.",
             "RESEARCH_NOT_EVALUATED": "Research is not available in this deployment yet.",
             "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book, so it was not sent. Rephrase it in your own words.",
-            "REQUESTER_NOT_PERMITTED": "The person who started this run may no longer edit the bible."
+            "BRIEF_INDEX_INCOMPLETE": "Your book holds more text than a brief can be checked against, so nothing was sent. Rephrasing the brief will not change that: no brief can be run for this book.",
+            "REQUESTER_NOT_PERMITTED": "The person who started this run may no longer edit the bible.",
+            "BOOK_DELETED": "The book was deleted before this run started, so nothing was sent. Run the brief again once the book is restored."
         },
         "guardFlag": "A source carried text that reads like an instruction to the model. It was treated as data; read these findings with care.",
         "egress": {
@@ -1351,11 +1366,13 @@
         },
         "errors": {
             "generic": "That did not work. Try again.",
-            "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book. Queries never carry bible text: rephrase it in your own words.",
+            "BRIEF_QUOTES_BIBLE": "The brief repeats text from your book. Queries never carry your book’s text: rephrase it in your own words.",
+            "BRIEF_INDEX_INCOMPLETE": "Your book holds more text than a brief can be checked against, so no brief can be saved or run for it. Rephrasing will not change that.",
             "BRIEF_EMPTY": "Write the question and what it is for in words.",
             "SCOPE_ELEMENT_NOT_IN_BOOK": "One of the chosen entries is no longer in this book.",
             "URL_INVALID": "Each URL must start with http:// or https://.",
             "RUN_IN_PROGRESS": "This brief is already being researched.",
+            "LONG_JOBS_IN_FLIGHT": "This workspace already has as many long tasks under way as it can run at once (sources being read, research runs and stress tests). Try again when one of them finishes.",
             "SOURCE_TYPE": "Attach a text (.txt), Markdown (.md), PDF, DOCX or EPUB file.",
             "SOURCE_NOT_TEXT": "That file is not readable text.",
             "SOURCE_EMPTY": "That file is empty.",
@@ -1365,9 +1382,12 @@
             "SOURCE_XML_REFUSED": "That file declares XML entities, which are not read.",
             "SOURCE_PARSE_FAILED": "That file could not be read.",
             "SOURCE_PARSE_TIMEOUT": "That file took too long to read.",
+            "SOURCE_READER_BUSY": "Another file is being read just now. Try again in a moment.",
             "SOURCE_TOO_LONG": "That file is too long to read as one source; split it.",
             "SOURCE_TOO_LARGE": "That text file is larger than 1 MB.",
             "BODY_TOO_LARGE": "That is too large to send.",
+            "BODY_INCOMPLETE": "The file arrived incomplete. Send it again.",
+            "UPLOAD_TOO_SLOW": "The file arrived too slowly, so it was not read. Wait a few seconds, then send it again on a faster connection.",
             "SOURCES_FULL": "This brief already holds as many files as it can.",
             "UPLOAD_INFECTED": "The virus scan refused that file.",
             "SCAN_UNAVAILABLE": "The virus scan is unavailable. Try again shortly.",
@@ -1759,6 +1779,7 @@
             "AI_UNAVAILABLE": "Stopped: the AI model cannot be reached from this deployment.",
             "NOT_EVALUATED": "Stopped: reading facts is not available in this deployment yet.",
             "REQUESTER_NOT_PERMITTED": "Stopped: the person who started it may no longer edit this workspace.",
+            "BOOK_DELETED": "Stopped: its book was deleted. Restore the book and resume to carry on.",
             "CLAIM_EXPIRED": "Stopped: the background worker did not finish. Resume to carry on.",
             "ABORTED": "Stopped before it finished. Resume to carry on.",
             "ENQUEUE_FAILED": "Could not be started. Try again.",
@@ -1784,13 +1805,17 @@
             "SOURCE_XML_REFUSED": "That file declares XML entities, which are not read.",
             "SOURCE_PARSE_FAILED": "That file could not be read.",
             "SOURCE_PARSE_TIMEOUT": "That file took too long to read.",
+            "SOURCE_READER_BUSY": "Another file is being read just now. Try again in a moment.",
             "SOURCE_TOO_LONG": "That file is too long to read as one source; split it.",
             "SOURCE_DUPLICATE": "This library already holds that text.",
             "LIBRARY_FULL": "This library holds 50 files, its limit. Remove one first.",
             "UPLOAD_INFECTED": "The upload was refused by the virus scan.",
             "SCAN_UNAVAILABLE": "The virus scan is unavailable; try again shortly.",
             "BODY_TOO_LARGE": "That file is larger than 20 MB.",
+            "BODY_INCOMPLETE": "The file arrived incomplete. Send it again.",
+            "UPLOAD_TOO_SLOW": "The file arrived too slowly, so it was not read. Wait a few seconds, then send it again on a faster connection.",
             "INGEST_IN_PROGRESS": "This source is already being read.",
+            "LONG_JOBS_IN_FLIGHT": "This workspace already has as many long tasks under way as it can run at once (sources being read, research runs and stress tests). Try again when one of them finishes.",
             "NOTHING_TO_INGEST": "Every passage of this source has been read.",
             "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new amount and confirm again.",
             "SOURCE_FACTS_NOT_EVALUATED": "Reading facts is not available in this deployment yet.",
@@ -2109,6 +2134,7 @@
             "title": "Decide later",
             "from": "You chose to decide later · {element}",
             "fromPair": "You chose to decide later · {first} and {second}",
+            "seriesWithheld": "A question about a fact from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
             "contradictions": "{count, plural, one {# contradiction is still unresolved (above).} other {# contradictions are still unresolved (above).}}"
         },
         "stale": {
@@ -2130,6 +2156,7 @@
             "NO_NEWER_FACT": "There is no newer fact to set aside.",
             "VERSION_CONFLICT": "This thread changed since you opened it. Reload to see it.",
             "STATE_NOT_ALLOWED": "That state does not fit this kind of thread.",
+            "TITLE_EMPTY": "Give the thread a title in words.",
             "THREADS_FULL": "This book holds as many threads as it can.",
             "THREAD_NOT_OPEN": "That thread is no longer open.",
             "FLAG_NOT_OPEN": "That flag is no longer open.",
@@ -2278,6 +2305,9 @@
             "questions": "Questions",
             "cites": "Rests on:",
             "citationGone": "(no longer in the book)",
+            "citationSeriesWithheld": "(from one of the workspace's series sources, which are not shared with you)",
+            "weakPointSeriesWithheld": "A weak point that rests on one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
+            "weakPointSeriesUnrecordedWithheld": "A weak point that cites a fact or a passage no longer in the book, which may have come from one of the workspace's series sources. The series library is not shared with you, so its wording is not shown.",
             "flagged": "Possible instruction: this text addresses the product itself. Read it with care.",
             "startSession": "Start a session from these weak points",
             "status": {
@@ -2360,6 +2390,7 @@
         "reasons": {
             "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new amount and confirm again.",
             "STRESS_TEST_IN_PROGRESS": "A stress test of this book is already running.",
+            "LONG_JOBS_IN_FLIGHT": "This workspace already has as many long tasks under way as it can run at once (sources being read, research runs and stress tests). Try again when one of them finishes.",
             "NOTHING_TO_TEST": "There is nothing in this book to test yet.",
             "CALL_OVER_BUDGET": "This book is too large for one call within its budget.",
             "STRESS_TEST_NOT_EVALUATED": "The stress test is not available in this deployment yet.",
@@ -2402,6 +2433,8 @@
             "IMPORT_PREVIEW_EXPIRED": "The preview is too old; read the file again.",
             "IMPORT_FILE_CHANGED": "That is not the file you previewed; read it again.",
             "BODY_TOO_LARGE": "The file is too large to upload.",
+            "BODY_INCOMPLETE": "The file arrived incomplete. Send it again.",
+            "UPLOAD_TOO_SLOW": "The file arrived too slowly, so it was not read. Wait a few seconds, then send it again on a faster connection.",
             "UPLOAD_INFECTED": "The virus scan refused the file.",
             "SCAN_UNAVAILABLE": "The virus scan is unavailable; try again shortly.",
             "SOURCE_TYPE": "That file is not a Word or Markdown document.",
@@ -2413,6 +2446,7 @@
             "SOURCE_XML_REFUSED": "The file declares XML the reader refuses.",
             "SOURCE_PARSE_FAILED": "The file could not be read.",
             "SOURCE_PARSE_TIMEOUT": "Reading the file took too long.",
+            "SOURCE_READER_BUSY": "Another file is being read just now. Try again in a moment.",
             "SOURCE_TOO_LONG": "The file is too long to import.",
             "UNKNOWN": "That did not work; try again.",
             "PARENT_DELETED": "What held it is deleted too: restore that first."
@@ -2483,6 +2517,10 @@
             "noteSaved": "Saved.",
             "noteFailed": "The note could not be saved.",
             "noteNone": "No note.",
+            "leaveUnsaved": "Your note or card has changes that are not saved. Leave without saving them?",
+            "restoreBlocked": "Your latest words are not saved yet, so this version was not restored. Save them (Retry), or reload, then restore.",
+            "restoredUnshown": "Version {version} was restored, but the page could not show it. Show the restored text before you go on: until then, nothing you type is saved over it.",
+            "restoredShow": "Show the restored text",
             "save": {
                 "idle": "All saved",
                 "pending": "Unsaved changes",
@@ -3004,7 +3042,8 @@
             "NO_THREADS": "No promises or clues are recorded.",
             "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers, so nothing can be stale.",
             "PROSE_COMPARE_CUT": "Some scenes could not be compared with their prose checks in one read.",
-            "NO_MATERIALS": "No submission material has been drafted yet, for this book or your author bio."
+            "NO_MATERIALS": "No submission material has been drafted yet, for this book or your author bio.",
+            "BIO_NOT_SHARED": "The author bio belongs to the workspace and is kept for its members."
         },
         "missing": {
             "title": "What is missing",
@@ -3067,6 +3106,9 @@
         "expiredRebuild": "The file was deleted after 30 days. Rebuild it to download again.",
         "expiredGone": "The file was deleted, and its version is gone: it can no longer be rebuilt exactly.",
         "readyVersionGone": "Its version is gone: once this file is deleted it can no longer be rebuilt exactly.",
+        "expiredCoverGone": "The file was deleted, and the cover it was built with is no longer stored: it can no longer be rebuilt exactly. Build a new export instead.",
+        "readyCoverGone": "The cover it was built with is no longer stored: once this file is deleted it can no longer be rebuilt exactly.",
+        "coverGone": "The cover it was built with is no longer stored, so it can no longer be rebuilt exactly.",
         "versionKeptUntil": "Its exact version is kept until at least {date}, a year after an export last used it; each export that uses it again starts the year again. After that, once no current export uses it, it is deleted.",
         "size": "{kb} KB",
         "sizePages": "{kb} KB · {pages, plural, one {# page} other {# pages}}",
@@ -3176,7 +3218,7 @@
             "EMPTY_BIBLE": "The bible has no entries yet, so there is nothing to export.",
             "BIBLE_TOO_LARGE": "The bible is larger than an export can hold.",
             "VERSION_GONE": "The version this export was built from has been deleted with a scene it held, so it cannot be built again.",
-            "COVER_GONE": "The cover this EPUB was requested with is no longer stored.",
+            "COVER_GONE": "The cover this EPUB was built with is no longer stored (a book keeps its {max} newest covers, and a removed cover goes once its exports can no longer be rebuilt), so it cannot be built again exactly. Build a new export instead.",
             "SCAN_INFECTED": "The virus scan flagged the built file, so it was not kept.",
             "SCAN_UNAVAILABLE": "The virus scan could not run. Try again later.",
             "RENDER_FAILED": "The print interior could not be laid out.",
@@ -3195,6 +3237,7 @@
             "INTERNAL_ERROR": "Something went wrong while building the file.",
             "EXPORT_REQUEST_INVALID": "That export choice is not one this page offers.",
             "EXPORTS_IN_FLIGHT": "This book already has several exports being built. Wait for one to finish.",
+            "EXPORTS_IN_FLIGHT_WORKSPACE": "This workspace already has several exports being built across its books. Wait for one to finish.",
             "NOT_REBUILDABLE": "This export cannot be built again: its version is gone or it is still being built.",
             "EXPORT_NOT_READY": "This export has no file to download.",
             "EXPORT_NOT_CLEARED": "This file is not cleared for download.",
@@ -3205,7 +3248,8 @@
             "COVER_UNREADABLE": "That image could not be read.",
             "COVER_TOO_LARGE_DIMENSIONS": "That image is wider or taller than a cover may be.",
             "UPLOAD_INFECTED": "The virus scan flagged that file.",
-            "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB)."
+            "PAYLOAD_TOO_LARGE": "That file is larger than a cover may be (10 MB).",
+            "STREAM_CAPACITY": "Too many downloads are being prepared right now. Try again in a moment."
         },
         "aiUseRecord": {
             "title": "AI-use record",
@@ -3410,6 +3454,7 @@
         "bio": {
             "reused": "Your author bio belongs to the whole workspace and is shown with every book.",
             "none": "No author bio yet.",
+            "notShared": "The author bio belongs to the workspace and is kept for its members.",
             "edit": "Edit your author bio",
             "open": "Read the author bio",
             "pageTitle": "Author bio",
@@ -3810,6 +3855,7 @@
             "you": "You",
             "readOnly": "Comments are read only here.",
             "truncated": "Only the newest are shown.",
+            "full": "This thread is full. Start a new thread to go on.",
             "count": "{count, plural, one {# comment} other {# comments}}",
             "subject": {
                 "ELEMENT": "Bible entry",
@@ -3823,7 +3869,9 @@
                 "COMMENT_EMPTY": "Write a comment first.",
                 "COMMENT_TOO_LONG": "That comment is too long.",
                 "BOOK_READ_ONLY_ON_PLAN": "This book is read-only on your plan.",
-                "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only."
+                "SAMPLE_BOOK_READ_ONLY": "The sample book is read-only.",
+                "THREAD_FULL": "This thread is full. Start a new thread to go on.",
+                "BOOK_THREADS_FULL": "This book holds as many comment threads as it can. A thread goes when its last comment is deleted, which makes room for a new one."
             }
         },
         "editorQuestions": {
@@ -3911,6 +3959,7 @@
             "mapHeading": "The map",
             "relationsTruncated": "Only the first relations are shown.",
             "relationNotes": "Relation notes",
+            "relationNotesTruncated": "Only the first relation notes are shown.",
             "stickyNotes": "Sticky notes",
             "stickyNotesNone": "This map has no sticky notes.",
             "stickyNotesTruncated": "Only the first sticky notes are shown.",
@@ -4023,12 +4072,12 @@
                     "i3": "A deleted book can be restored for {bookRestoreDays} days, and a deleted scene, chapter or part for {sceneRestoreDays} days. After that it is deleted for good.",
                     "i4": "When an owner deletes a workspace, it can be restored for {workspaceRestoreDays} days. After that it is deleted for good, with every book, every version, its activity log and its uploaded files. We keep only a note that a workspace with that internal number was deleted on that date.",
                     "i5": "The record of AI model calls, which holds no text, for {aiCallLogRetentionDays} days.",
-                    "i6": "A built export file for {exportRetentionDays} days, or until a newer export of the same kind replaces it. The recorded version of the book it was built from is kept for {exportSnapshotRetentionDays} days after it was last used, so you can rebuild it.",
+                    "i6": "A built export file for {exportRetentionDays} days, or until a newer export of the same kind replaces it. The recorded version of the book it was built from is kept for {exportSnapshotRetentionDays} days after it was last used, so you can rebuild it. An EPUB cover you removed is kept only while an export that carried it can still be rebuilt, and a book keeps at most {coversKeptPerBook} covers: past that, the oldest removed one is deleted.",
                     "i7": "A record of each sign-in session (its network address and browser description) while the session lasts, and for {endedSessionRetentionDays} days after it ends, when you sign out, it is ended or it expires. Then it is deleted. Every one is deleted with your account.",
                     "i8": "An invitation until it is used, revoked or expires (at most {inviteMaxDays} days), and its record for {endedInviteRetentionDays} days after that; a share link until you revoke it or it expires (at most {shareLinkMaxDays} days), and its record for {endedShareLinkRetentionDays} days after that. Then each record is deleted.",
                     "i9": "Billing records, as long as Bulgarian accounting and tax law requires. When a workspace is deleted for good, its customer record at the payment provider is deleted too. The identifiers of the payment provider's notifications we have processed are kept for {stripeEventRetentionDays} days.",
                     "i10": "Error reports, for the period our error-reporting provider keeps them. They hold identifiers and codes, never your text.",
-                    "i11": "Backups of the database, if we keep them: each is held for at most {backupRetentionDays} days and then deleted, so what you delete for good leaves every backup within {backupRetentionDays} days. While backups are off, no copy of the database is kept anywhere else.",
+                    "i11": "Backups of the database, if we keep them: each is held for at most {backupRetentionDays} days and then deleted, so what you delete for good leaves every backup within {backupRetentionDays} days. While backups are off, none is kept. Instead, before each software update a dump of the database is taken on the same machine, always encrypted; at most the newest {dumpsKept} are kept, and each update first deletes every dump older than {dumpMaxAgeDays} days. So what you delete for good leaves every dump once {dumpsKept} more updates have been made, or at the first update more than {dumpMaxAgeDays} days later, whichever comes first.",
                     "i12": "Text kept in your browser before it is saved, until it is saved or you sign out.",
                     "i13": "Notifications inside the app, for {notificationRetentionDays} days after each was made, read or not. Then each is deleted."
                 },
@@ -4339,7 +4388,7 @@
                 },
                 "model": {
                     "title": "How the model provider keeps your text",
-                    "p1": "Anthropic is the only provider that receives an author's writing to process it. Cloudflare passes it on in transit, as it carries every request between your browser and the service."
+                    "p1": "Anthropic is the only provider that receives an author's writing to work on it. Two others also receive it, to deliver it rather than to work on it: Cloudflare passes all of it on in transit, as it carries every request between your browser and the service, and our email delivery provider delivers one part of it, the name of one bible entry, in the optional session reminder."
                 },
                 "research": {
                     "title": "Web searches for research",

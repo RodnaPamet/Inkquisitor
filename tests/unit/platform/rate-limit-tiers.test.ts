@@ -12,8 +12,14 @@
 // These suites measure the rate-limit tiers, not the workspace gate (its own
 // suite is tests/unit/auth/proxy-workspace-gate.test.ts): every request
 // carries a session whose capped claim list defers any slug to the server.
+// The claim names the workspaces whose budgets they measure: only a claimed
+// slug keys a read budget of its own (A-78; read-tier-slug-keys.test.ts).
 jest.mock('next-auth/jwt', () => ({
-    getToken: jest.fn(async () => ({ userId: 'user_rl', memberships: [{ slug: '_', workspaceId: 'ws_', role: 'OWNER' }], membershipsTruncated: true })),
+    getToken: jest.fn(async () => ({
+        userId: 'user_rl',
+        memberships: ['a', 'b', 'acme', 'other'].map((slug, i) => ({ slug, workspaceId: `ws_${i}`, role: 'OWNER' })),
+        membershipsTruncated: true,
+    })),
 }));
 
 import { NextRequest } from 'next/server';
@@ -232,7 +238,7 @@ describe('the edge classifier', () => {
 });
 
 describe('read tier', () => {
-    it('keys on the workspace slug and the optional user', () => {
+    it('reads the workspace slug from the path, and keys on the workspace id and the optional user', () => {
         expect(workspaceSlugOf(['api', 'w', 'my-book', 'x'])).toBe('my-book');
         expect(workspaceSlugOf(['api', 'books'])).toBeNull();
         expect(workspaceSlugOf(['api', 'w'])).toBeNull();
@@ -243,7 +249,7 @@ describe('read tier', () => {
             workspaceSlug: 'acme',
         });
         expect(classifyEdgeRequest('GET', '/api/w/My-Book/x')).toMatchObject({ kind: 'read', workspaceSlug: 'my-book' });
-        expect(buildReadKey('my-book', '1.2.3.4', null)).toBe('w:my-book:ip:1.2.3.4:u:anon');
+        expect(buildReadKey('ws_1', '1.2.3.4', null)).toBe('w:ws_1:ip:1.2.3.4:u:anon');
         expect(buildReadKey(null, '1.2.3.4', 'u1')).toBe('w:none:ip:1.2.3.4:u:u1');
     });
 

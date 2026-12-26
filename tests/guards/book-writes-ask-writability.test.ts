@@ -31,6 +31,7 @@ const W = 'src/app/api/w/[workspaceSlug]/';
 const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/route.ts`]: 'Deleting the book itself stays allowed (owner decision 2026-12-05): a read-only book can be deleted to make room.',
     [`POST ${W}books/[bookId]/search/route.ts`]: 'Word search is a read (a POST so the query never sits in a URL); it stores nothing.',
+    [`POST ${W}books/[bookId]/elements/page/route.ts`]: 'A page of the element list is a read (a POST so the pickers’ name search never sits in a URL, audit A-117); it stores nothing.',
     [`POST ${W}books/[bookId]/exports/route.ts`]: 'Exports stay allowed (owner decision 2026-12-05): an export reads the book and writes only its own file.',
     [`POST ${W}books/[bookId]/exports/[exportId]/rebuild/route.ts`]: 'Rebuilding an export: an export, which stays allowed.',
     [`POST ${W}books/[bookId]/exports/[exportId]/download/route.ts`]: 'Issuing an export’s download link: a read of a built file.',
@@ -45,6 +46,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`POST ${W}books/[bookId]/share-links/route.ts`]: 'A read-only share link (Phase 7.3, D46) writes nothing of the book; a book read-only on the plan may still be shared (the owner question the note lists).',
     [`DELETE ${W}books/[bookId]/share-links/[linkId]/route.ts`]: 'Revoking a share link only takes access away; it changes nothing of the book.',
     [`DELETE ${W}books/[bookId]/manuscript/parts/[partId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
+    [`POST ${W}books/[bookId]/sources/route.ts`]: 'Where an upload went before owner decision 10, kept one release (the final review): a 307 to `…/sources/upload`, the body unread and nothing written; the upload it sends on asks the seam there (`uploadSource`).',
 };
 
 function inScope(file: string): boolean {

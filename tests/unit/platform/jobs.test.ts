@@ -8,7 +8,22 @@ import { SCHEDULED_JOBS } from '@/app-layer/jobs/schedules';
 import { cronMatchesNow, scheduler } from '@/app-layer/jobs/scheduler';
 import { registerSchedules } from '@/app-layer/jobs/register-schedules';
 import { isValidBullMqJobId } from '@/app-layer/jobs/queue';
-import { JOB_DEFAULTS, QUEUE_NAME } from '@/app-layer/jobs/types';
+import {
+    ALL_QUEUE_NAMES,
+    EXPORT_QUEUE_NAME,
+    JOB_DEFAULTS,
+    LONG_JOB_CONCURRENCY,
+    LONG_JOB_QUEUE_NAME,
+    LONG_JOBS,
+    LONG_JOBS_IN_FLIGHT_MAX,
+    NIGHTLY_JOB_QUEUE_NAME,
+    NIGHTLY_JOBS,
+    QUEUE_NAME,
+    queueOf,
+    type JobName,
+} from '@/app-layer/jobs/types';
+import { relocateToOwnQueue } from '@/app-layer/jobs/worker';
+import { WORKSPACE_DELETED } from '@/app-layer/jobs/workspace-isolation';
 import {
     beat,
     isWorkerHealthy,
@@ -97,6 +112,67 @@ describe('schedules', () => {
 
     it('the queue has a product-specific name', () => {
         expect(QUEUE_NAME).toBe('inkquisitor-jobs');
+    });
+
+    it('the long model jobs and the nightly per-book jobs travel on queues of their own (A-67); every other job but the export stays on the main one', () => {
+        expect(new Set([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]).size).toBe(4);
+        expect(ALL_QUEUE_NAMES).toEqual([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
+        for (const name of Object.keys(JOB_DEFAULTS) as JobName[]) {
+            const expected =
+                name === 'export-build' ? EXPORT_QUEUE_NAME : LONG_JOBS.includes(name) ? LONG_JOB_QUEUE_NAME : NIGHTLY_JOBS.includes(name) ? NIGHTLY_JOB_QUEUE_NAME : QUEUE_NAME;
+            expect([name, queueOf(name)]).toEqual([name, expected]);
+            // The main Worker moves what is not its own to its own queue, and never the exporter's job to the worker.
+            expect([name, relocateToOwnQueue(name)]).toEqual([name, expected === QUEUE_NAME || expected === EXPORT_QUEUE_NAME ? null : expected]);
+        }
+        expect([...LONG_JOBS].sort()).toEqual(['research-run', 'source-ingest', 'stress-test']);
+        expect([...NIGHTLY_JOBS].sort()).toEqual(['continuity-check', 'draft-read']);
+        // The dispatchers that fan the nightly jobs out are short, and stay the main Worker's.
+        expect(queueOf('continuity-dispatch')).toBe(QUEUE_NAME);
+        expect(queueOf('draft-read-dispatch')).toBe(QUEUE_NAME);
+        // One workspace at its long-job bound still leaves another a long slot.
+        expect(LONG_JOBS_IN_FLIGHT_MAX).toBeGreaterThan(0);
+        expect(LONG_JOB_CONCURRENCY).toBeGreaterThan(LONG_JOBS_IN_FLIGHT_MAX);
+    });
+
+    it('the worker process consumes the long and nightly queues with their own jobs alone, and closes them on shutdown', () => {
+        const fs = jest.requireActual('node:fs') as typeof import('node:fs');
+        const src = fs.readFileSync('scripts/worker.ts', 'utf8');
+        const boot = src.slice(src.indexOf('async function bootstrap'), src.indexOf('async function shutdown'));
+        const call = (name: string) => {
+            const from = boot.indexOf(`${name} = createJobWorker(`);
+            expect(from).toBeGreaterThanOrEqual(0);
+            return boot.slice(from, boot.indexOf('});', from));
+        };
+        const long = call('longWorker');
+        expect(long).toContain('queueName: LONG_JOB_QUEUE_NAME,');
+        expect(long).toContain('concurrency: LONG_JOB_CONCURRENCY,');
+        expect(long).toContain('jobs: LONG_JOBS,');
+        const nightly = call('nightlyWorker');
+        expect(nightly).toContain('queueName: NIGHTLY_JOB_QUEUE_NAME,');
+        expect(nightly).toContain('concurrency: NIGHTLY_JOB_CONCURRENCY,');
+        expect(nightly).toContain('jobs: NIGHTLY_JOBS,');
+        expect(boot).toContain('worker = createJobWorker({ connection, log, relocateTo: relocateToOwnQueue });');
+        const shutdown = src.slice(src.indexOf('async function shutdown'));
+        expect(shutdown).toContain('await Promise.all([worker?.close(), longWorker?.close(), nightlyWorker?.close()]);');
+    });
+
+    it('the release rules name every queue and every job routed off the main one: a rollback to a release that does not consume a queue strands what waits on it', () => {
+        // A release from before A-67 consumes only the main and the exporter queues, so a rollback past it leaves every
+        // long and nightly job unrun; the operator reads what that does, and what a later queue must do instead, in
+        // docs/deployment.md, "Releasing". A queue added, or a job moved off the main one, names itself there too.
+        const fs = jest.requireActual('node:fs') as typeof import('node:fs');
+        const doc = fs.readFileSync('docs/deployment.md', 'utf8');
+        const from = doc.indexOf('\n## Releasing\n');
+        expect(from).toBeGreaterThanOrEqual(0);
+        const end = doc.indexOf('\n## ', from + 1);
+        const releasing = doc.slice(from, end === -1 ? undefined : end);
+        expect(releasing).toContain('**A new job queue ships in two deploys**');
+        expect(releasing).toContain('**Rolling back past that release strands what waits on the two queues**');
+        // jobs-1: what a deleted workspace's stranded job does when it is reached is the code's answer, named there.
+        expect(releasing).toContain(`\`${WORKSPACE_DELETED}\``);
+        const routedOff = (Object.keys(JOB_DEFAULTS) as JobName[]).filter((name) => queueOf(name) !== QUEUE_NAME);
+        expect(routedOff.length).toBeGreaterThan(0);
+        for (const name of [...ALL_QUEUE_NAMES, ...routedOff]) expect([name, releasing.includes(`\`${name}\``)]).toEqual([name, true]);
     });
 });
 

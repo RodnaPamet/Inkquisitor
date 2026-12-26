@@ -46,12 +46,20 @@
  * code that stores a scene's prose. A new caller of the writer fails here by
  * name; a new import that brings the model layer onto the path fails with the
  * chain that brought it. The checker is proved against planted sources below.
+ *
+ * WHAT THIS GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23): honest
+ * mistakes, the ordinary code an honest contributor or an assistant might
+ * write. A deliberate author with commit access, who could as well edit this
+ * guard, is caught by review and the merge rules, not here: the shapes the
+ * audit's reviews built to get past it are listed in issue #194, and the guard
+ * is not tightened against them. A form ordinary code takes that slips past it
+ * is a gap to close.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { codeModuleFiles, isCodeModule, REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const SEAM = 'src/app-layer/usecases/manuscript-text.ts';
 const SEAM_WRITERS = ['writeSceneText', 'checkpointSceneText', 'restoreSceneText', 'createImportedScenes'];
@@ -99,11 +107,16 @@ const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'sr
  * (`clientForRun`'s file, `callStructured`'s, the server-tool loop's, the stub's, the ledger-bound call's). No module can
  * call a model without importing one of these, so a path that reaches no module of this set reaches no model call —
  * and a NEW feature's seam joins the set by being written, with no list to update. A hand list (the seams found by
- * name) is kept beside it only to prove the derivation misses none of them.
+ * name) is kept beside it only to prove the derivation misses none of them. Its population is EVERY code module git
+ * lists, in every tree and of every code extension (`codeModuleFiles`), and this file's others are every one outside
+ * tests/: the bundlers follow a relative import into any tree and read a `.mts` as readily as a `.ts` (repair review
+ * of fs: `src/app-layer/usecases/zz-draft-writer.mts`, importing `callStructured` and `restoreSceneText` and imported
+ * as `./zz-draft-writer.mjs`, type-checked, linted clean and was bundled, while a population of src/'s `.ts` / `.tsx`
+ * did not hold it).
  */
 function modelModules(): string[] {
     const core = new Set(MODEL_CORE.map((f) => path.join(REPO_ROOT, f)));
-    const importers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).filter((f) => specifiersOf(f).some((spec) => {
+    const importers = codeModuleFiles().filter((f) => specifiersOf(f).some((spec) => {
         const target = resolveSpecifier(spec, f);
         return target !== null && core.has(target);
     }));
@@ -272,14 +285,34 @@ export function nestedTextTableWrites(source: string, file: string, fields: Read
     return out;
 }
 
+/** The scene's text column assigned, quoted or not (`"text" =`, `text =`), never `==`, a cast, a qualified name or a longer name. */
+const SETS_TEXT = /(?<![:\w".])(?:"text"|text)\s*=(?!=)/i;
+/**
+ * A multi-column assignment's column list: `SET (text, "rank") = (…)` / `= ROW(…)` / `= (SELECT …)`, first in the SET or
+ * after a comma (`SET "rank" = 1, (text, "title") = (…)`), which PostgreSQL allows as surely.
+ */
+const SET_COLUMN_LIST = /(?:\bSET|,)\s*\(([^()]*)\)\s*=(?!=)/gi;
+const TEXT_COLUMN = /^(?:"text"|text)$/i;
+
+/** Whether an UPDATE's tail assigns the text column, one column at a time or in a parenthesised column list. */
+function setsText(tail: string): boolean {
+    if (SETS_TEXT.test(tail)) return true;
+    for (const list of tail.matchAll(SET_COLUMN_LIST)) if (list[1].split(',').some((column) => TEXT_COLUMN.test(column.trim()))) return true;
+    return false;
+}
+
 /** Raw SQL that inserts a scene or a version, writes a version, or sets a scene's text (`MERGE`, `COPY` and a schema prefix included). */
 export function rawTextTableWrites(source: string): string[] {
     const out: string[] = [];
     const table = String.raw`(?:"?public"?\s*\.\s*)?"(ManuscriptScene|SceneVersion)"`;
-    for (const m of source.matchAll(new RegExp(String.raw`\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+${table}`, 'gi'))) out.push(`${m[1]} ${m[2]}`);
-    for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+${table}([^;\`]{0,400})`, 'gi'))) {
-        // A version is never updated; a scene's UPDATE may set its rank or details, never its text.
-        if (m[1] === 'SceneVersion' || /"text"\s*=/i.test(m[2])) out.push(`UPDATE ${m[1]}`);
+    // `ONLY` (no descendant tables) may stand before the table of an UPDATE and a MERGE; it writes the same rows.
+    for (const m of source.matchAll(new RegExp(String.raw`\b(INSERT\s+INTO|MERGE\s+INTO|COPY)\s+(?:ONLY\s+)?${table}`, 'gi'))) out.push(`${m[1].replace(/\s+/g, ' ').toUpperCase()} ${m[2]}`);
+    for (const m of source.matchAll(new RegExp(String.raw`\bUPDATE\s+(?:ONLY\s+)?${table}([^;\`]{0,400})`, 'gi'))) {
+        // A version is never updated; a scene's UPDATE may set its rank or details, never its text. The column is
+        // lowercase `text` with no @map, so `SET text = …` writes it as surely as `SET "text" = …` (audit A-98): either
+        // spelling counts, but not a cast (`::text[]`), a qualified reference (`v."text"`) or a longer name (`context`);
+        // so does a multi-column assignment naming it (`SET (text, "rank") = (…)`).
+        if (m[1] === 'SceneVersion' || setsText(m[2])) out.push(`UPDATE ${m[1]}`);
     }
     return out;
 }
@@ -315,16 +348,15 @@ export function takesAWriter(source: string, file: string, isSeam: (spec: string
     return found;
 }
 
+/** Does a specifier name `target`? By the import graph's one resolution, so every spelling the bundlers read (`./manuscript-text.js`, `.jsx`, a bare `src/…`) is the module (final review, tests-2). */
 function resolvesTo(target: string) {
-    return (spec: string, from: string): boolean => {
-        const base = spec.startsWith('@/') ? path.join(REPO_ROOT, 'src', spec.slice(2)) : spec.startsWith('.') ? path.resolve(path.dirname(from), spec) : null;
-        return base !== null && [base, `${base}.ts`, path.join(base, 'index.ts')].includes(abs(target));
-    };
+    return (spec: string, from: string): boolean => resolveSpecifier(spec, from) === abs(target);
 }
 const resolvesToSeam = resolvesTo(SEAM);
 const resolvesToRepository = resolvesTo(REPOSITORY);
 
-const sources = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).map((f) => ({ file: f, rel: repoRelative(f), source: fs.readFileSync(f, 'utf8') }));
+/** Every code module outside tests/, in every tree (`codeModuleFiles`): what the writer's, the repository's and the usecases' takers are judged over. */
+const sources = codeModuleFiles({ tests: false }).map((f) => ({ file: f, rel: repoRelative(f), source: fs.readFileSync(f, 'utf8') }));
 
 describe('the scene text column has one writer', () => {
     it('finds the writer, its methods and its callers (a guard that found none would pass vacuously)', () => {
@@ -386,15 +418,16 @@ describe('the text write path never reaches the model layer', () => {
         expect(seamsByName().filter((f) => !derived.includes(f))).toEqual([]);
         expect(seamsByName().length).toBeGreaterThanOrEqual(10);
         // Every module that names `clientForRun` or `callStructured` outside a comment-free type import is in the set.
-        const callers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
+        const callers = codeModuleFiles({ tests: false })
             .map((f) => ({ rel: repoRelative(f), text: fs.readFileSync(f, 'utf8') }))
-            .filter((x) => /\b(clientForRun|callStructured|runServerToolLoop)\s*\(/.test(x.text) && !x.rel.startsWith('src/lib/ai/'));
+            // the lint rule that holds the SDK to one file names the functions in its messages, and calls none
+            .filter((x) => /\b(clientForRun|callStructured|runServerToolLoop)\s*\(/.test(x.text) && !x.rel.startsWith('src/lib/ai/') && !x.rel.startsWith('eslint-rules/'));
         expect(callers.length).toBeGreaterThan(0);
         expect(callers.map((c) => c.rel).filter((f) => !derived.includes(f))).toEqual([]);
     });
 
-    it('no module in src imports by a computed specifier (an edge the graph could not see), and the detector sees one', () => {
-        const hidden = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] })
+    it('no module outside tests/ imports by a computed specifier (an edge the graph could not see), and the detector sees one', () => {
+        const hidden = codeModuleFiles({ tests: false })
             .filter((f) => computedImports(fs.readFileSync(f, 'utf8'), f) > 0)
             .map(repoRelative);
         expect(hidden).toEqual([]);
@@ -404,6 +437,21 @@ describe('the text write path never reaches the model layer', () => {
         expect(computedImports('const p = "./x"; const m = require(p);')).toBe(1);
         expect(computedImports('const m = await import(`../messages/${locale}.json`);')).toBe(0);
         expect(computedImports('const m = await import(`./${name}.json.ts`);')).toBe(1);
+    });
+
+    it('judges every code module in every tree, of every code extension, and holds every module the reach walk resolves (repair review of fs)', () => {
+        const rel = (files: readonly string[]) => files.map(repoRelative);
+        // a `.mts` / `.cts` / `.js` module and a scripts/ or packages/ module are in the populations; a declaration file,
+        // data and (for the takers') tests/ are not
+        const listed = ['src/app-layer/usecases/zz-draft-writer.mts', 'src/lib/zz.cts', 'src/lib/zz.JS', 'scripts/zz-allow.ts', 'packages/ui/src/zz.tsx', 'eslint.config.mjs', 'src/lib/x.d.ts', 'src/lib/x.json', 'tests/helpers/zz.ts'];
+        expect(rel(codeModuleFiles({}, listed))).toEqual(listed.filter((f) => !/\.(?:d\.ts|json)$/.test(f)));
+        expect(rel(codeModuleFiles({ tests: false }, listed))).toEqual(listed.filter((f) => !/\.(?:d\.ts|json)$/.test(f) && !f.startsWith('tests/')));
+        // the model population is the tree's: it holds the core's importers outside src/ too, if any, and every module the
+        // writer's and callers' reach resolves is one the populations judge, whatever its tree or extension
+        const population = new Set(codeModuleFiles());
+        expect(population.size).toBeGreaterThan(1500);
+        const reach = reachFrom([SEAM, ...ALLOWED_CALLERS].map(abs));
+        expect([...reach.reached.keys()].filter((f) => isCodeModule(f) && !population.has(f)).map(repoRelative)).toEqual([]);
     });
 
     it('no module the writer or its callers reach is a model module', () => {
@@ -433,7 +481,7 @@ function proseCheckModules(): string[] {
         'src/components/manuscript/prose-notes-extension.ts',
         'src/components/manuscript/use-prose-notes.ts',
     ];
-    const lib = repoFiles({ under: 'src/lib/prose-checks', extensions: ['.ts', '.tsx'] }).map(repoRelative);
+    const lib = codeModuleFiles().map(repoRelative).filter((f) => f.startsWith('src/lib/prose-checks/'));
     return [...lib, ...named];
 }
 
@@ -473,7 +521,7 @@ function draftModules(): string[] {
         'src/components/continuity/DraftAgainstBible.tsx',
         ...CARD_WRITER,
     ];
-    const lib = repoFiles({ under: 'src/lib/draft-facts', extensions: ['.ts', '.tsx'] }).map(repoRelative);
+    const lib = codeModuleFiles().map(repoRelative).filter((f) => f.startsWith('src/lib/draft-facts/'));
     return [...lib, ...named];
 }
 /** The ONE scene card writer and its repository: no model module behind them. */
@@ -556,6 +604,10 @@ describe('the checker sees what is planted (negative controls)', () => {
             ["import * as text from './manuscript-text';", true],
             ["export { createImportedScenes } from './manuscript-text';", true],
             ["export const x = () => import('./manuscript-text');", true],
+            // an output extension names the TypeScript source (tsc, esbuild and tsx all read it so), and so does a bare baseUrl path
+            ["import { writeSceneText } from './manuscript-text.js';", true],
+            ["import { writeSceneText } from '@/app-layer/usecases/manuscript-text.jsx';", true],
+            ["import { restoreSceneText } from 'src/app-layer/usecases/manuscript-text';", true],
             ["import type { SceneTextResult } from './manuscript-text';", false],
             ["import { MENTION_LINKS_MAX } from './manuscript-text';", false],
         ];
@@ -586,6 +638,8 @@ describe('the checker sees what is planted (negative controls)', () => {
             ["export * from '@/app-layer/repositories/manuscript.repository';", true],
             ["const m = await import('@/app-layer/repositories/manuscript.repository');", true],
             ["import { ManuscriptPartRepository } from '@/app-layer/repositories/manuscript.repository';\nawait ManuscriptPartRepository.create(db, w, d);", false],
+            // an output extension names the TypeScript source (final review, tests-2)
+            ["import { ManuscriptSceneRepository } from '../repositories/manuscript.repository.js';\nawait ManuscriptSceneRepository.setText(db, w, id, d);", true],
         ];
         for (const [src, want] of cases) expect([src, repositoryObjectMisuses(src, beside, isRepo).length > 0]).toEqual([src, want]);
     });
@@ -615,12 +669,37 @@ describe('the checker sees what is planted (negative controls)', () => {
         expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" AS t SET "rank" = v."rank" FROM unnest(${a}::text[]) AS v("id")`')).toEqual([]);
     });
 
+    it('an unquoted `SET text = …` writes the column as surely as the quoted one (A-98)', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET text = ${draft} WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET "rank" = 1,\n  TEXT=${draft}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET "context" = 1, "textHash" = 2, "rank" = v."text" WHERE "x" != 1`')).toEqual([]);
+    });
+
+    it('a multi-column assignment naming the text column writes it too', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET (text, "rank") = (${a}, 1) WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ( "rank", TEXT ) = ROW(1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank","text")=(SELECT 1, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank", "textHash") = (1, 2), "title" = ${t}`')).toEqual([]);
+    });
+
+    it('a column list after a comma, and an UPDATE or MERGE of ONLY the table, write it too (round 2)', () => {
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET "rank" = 1, (text, "title") = (${a}, ${b})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE "ManuscriptScene" SET ("rank") = (1),\n ( "title", TEXT ) = ROW(${b}, ${a})`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`UPDATE ONLY "ManuscriptScene" SET text = ${a} WHERE "id" = ${id}`')).toEqual(['UPDATE ManuscriptScene']);
+        expect(rawTextTableWrites('await db.$executeRaw`update only public."SceneVersion" set "wordCount" = 1`')).toEqual(['UPDATE SceneVersion']);
+        expect(rawTextTableWrites('db.$executeRaw`merge into only "ManuscriptScene" AS s USING x ON true`')).toEqual(['MERGE INTO ManuscriptScene']);
+        // ...and a column list after a comma that names no text column, or ONLY on a rank update, is still no text write
+        expect(rawTextTableWrites('db.$executeRaw`UPDATE ONLY "ManuscriptScene" SET "rank" = 1, ("title", "textHash") = (${t}, 2)`')).toEqual([]);
+    });
+
     it('a text-writing usecase taken by a module that is not its route is seen', () => {
         const isScenes = (spec: string) => resolvesTo('src/app-layer/usecases/manuscript-scenes.ts')(spec, beside);
         const names = TEXT_USECASES[0].names;
         expect(takesAWriter("import { saveSceneText } from './manuscript-scenes';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import { restoreSceneVersion as r } from '@/app-layer/usecases/manuscript-scenes';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import * as scenes from './manuscript-scenes';", beside, isScenes, names)).toBe(true);
+        expect(takesAWriter("import { saveSceneText } from './manuscript-scenes.js';", beside, isScenes, names)).toBe(true);
+        expect(takesAWriter("import { checkpointScene } from '../usecases/manuscript-scenes.jsx';", beside, isScenes, names)).toBe(true);
         expect(takesAWriter("import { getScene, beatScenesInTx } from './manuscript-scenes';", beside, isScenes, names)).toBe(false);
     });
 

@@ -52,6 +52,7 @@ bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, check
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
+node scripts/check-lock.js   # what npm ci would run (lock and package.json), checked with nothing installed: CI runs it before every install
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
@@ -105,7 +106,34 @@ scan), **CodeQL** (javascript-typescript; the SARIF is kept as an artifact and
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production
 build and the exporter, with the same built Postgres and Redis; the report is kept as an artifact on failure). The job names are the check names, so never
 rename one, and never lower a gate to get a change through
-(`tests/unit/ci-workflow.test.ts`). `release.yml` tags and publishes a GitHub
+(`tests/unit/ci-workflow.test.ts`: each gate step's run line is held exactly, and so is every `package.json` script a
+gate runs; the known ways to make a gate advisory are refused anywhere in `ci.yml`: `continue-on-error`, a swallowed
+exit (`|| true`, `set +e`, a lone `&`), an `if:` beyond the four that gate nothing, a `shell:` or `defaults:` key, a
+flow-style step, a job `container:`, an `npm_config_*` or `TRIVY_*` setting, a rewrite of an npm script or `.npmrc`,
+a write to `$GITHUB_PATH` or `$GITHUB_ENV`). The same test holds what no gate's own line shows: every job's steps in
+order by their `uses:` / `run:` lines (`STEP_RUNS`), the workflow as the `yaml` package parses it (`STEP_INPUTS`,
+`WORKFLOW_ENV` / `JOB_ENVS`, `JOB_SERVICES`, the keys a job or step may carry), the root's npm lifecycle scripts
+exactly (`LIFECYCLE_SCRIPTS`), every repository package npm ci installs, taken from package-lock.json's keys (no
+lifecycle script, no `bin`), every other lock entry by where npm ci fetches it (its own package's registry tarball at a
+published version with a sha512 integrity; aliases in `LOCK_ALIASES`), exactly which lock entries carry
+`hasInstallScript`, both ways (`LOCK_INSTALL_SCRIPTS`: an entry gaining the flag, or a held one losing it, fails),
+every command the lock links into
+`node_modules/.bin` by entry and target (`LOCK_BINS`), and each repository script a step runs before a gate of its job
+by its SHA-256 (`STEP_SCRIPTS`); no `.npmrc`, `binding.gyp` or path under `node_modules` is tracked. So any change to
+a CI step, input or variable, a lock change that adds, moves or drops a command or adds or drops a `hasInstallScript`,
+and an edit to a step's script is an edit to that test too, in the same diff, after reading what it runs. THE LOCK IS
+CHECKED BEFORE IT IS INSTALLED (owner decision 15): the checks of what `npm ci` runs (the gate and lifecycle scripts,
+`LOCK_INSTALL_SCRIPTS`, `LOCK_BINS`, `LOCK_ALIASES`, the entry members npm writes, the held key list
+`tests/fixtures/npm/package-lock-keys.json`, the repository packages the lock links) live in ONE dependency-free
+CommonJS module, `scripts/check-lock.js` (node: built-ins and git only), which every installing job of `ci.yml` runs as
+a held gate step, `node scripts/check-lock.js`, after setting up Node and before `npm ci` (the Docker job too, whose
+image builds install inside the Dockerfiles). The Jest test requires the same functions from it, so a lock check is
+written once, there. A new job, or a step, that installs (a `run:` that installs, or an image whose Dockerfile does)
+before that check fails `installsBeforeLockCheck`; a dependency change that moves the held tables also moves the
+script's `STEP_SCRIPTS` hash. The docs site's own `site/package-lock.json` (docs-site.yml, not a required check,
+contents: read) is not held. The Trivy steps pin `aquasecurity/trivy-action` by commit, and
+`evals.yml` and `injection-redteam.yml`, which hold a model key, pin EVERY action by commit SHA (its release in a
+comment), as the publishing workflows do. `release.yml` tags and publishes a GitHub
 Release from conventional commits with GITHUB_TOKEN alone; `docs-site.yml`
 builds the help site and deploys it only on main when Pages is enabled;
 `postgres-image.yml` publishes `ghcr.io/rodnapamet/inkquisitor-postgres`
@@ -145,7 +173,7 @@ src/app-layer/usecases/ → business logic orchestration (validate → policy �
 src/app-layer/policies/ → authorization checks, always called before data access
 src/app-layer/repositories/ → Prisma queries; every workspace-scoped query filters by workspaceId
 src/lib/                → shared infrastructure (db, later auth, observability, storage, AI seam)
-src/env.ts, src/env-client.ts → the server and client env modules
+src/env.ts, src/env-schema.ts, src/env-client.ts → the server env module (its schema, side-effect free, in env-schema.ts) and the client one
 src/components/         → React components (ui/ primitives, layout/ shells, command-palette/, theme/)
 packages/ui/            → @inkquisitor/ui, the workspace package of product-neutral primitives
 messages/en.json        → next-intl catalogue (English only)
@@ -164,7 +192,7 @@ src/lib/errors/              → typed errors and withApiErrorHandling (every pr
 src/lib/security/, rate-limit/ → the three rate-limit tiers
 src/lib/storage/             → local / S3 providers, workspace object keys, ClamAV scan
 src/lib/{mailer,redis,startup-checks}.ts, src/lib/http/, src/lib/health/
-src/proxy.ts                 → Next 16 proxy (Node runtime): auth + read rate-limit tiers, x-request-id, the workspace gate (0.3), CSP + security headers (0.H)
+src/proxy.ts                 → Next 16 proxy (Node runtime), for every path but the static assets and the upload routes: auth + read rate-limit tiers, x-request-id, the workspace gate (0.3), CSP + security headers (0.H)
 scripts/worker.ts            → the worker process (bundled by scripts/build-worker.mjs)
 eslint-rules/                → the local ESLint plugin (`local/…`)
 site/                        → the Starlight help site, publishing docs/user/ only
@@ -756,7 +784,7 @@ src/app/api/w/[workspaceSlug]/{invites/**,collaborators/[membershipId]/books,boo
 src/app/{invite,share}; src/app/w/[workspaceSlug]/{settings/collaborators,books/[bookId]/{comments,sharing}}
 src/components/collaboration/ → CollaboratorsPanel, InviteRedeem, CommentsPanel (+ ThreadCard), BookComments, ProposalComments,
                                EditorQuestionsPanel, ShareLinksPanel, SharedBook, PresenceBadge, use-presence
-src/lib/canvas/freeform-text.ts → a map's sticky notes as plain text (a share link that shows them)
+src/lib/canvas/freeform-text.ts → a map's sticky notes as plain text (a share link that shows them; `freeformIndexTexts`, the research egress index's)
 docs/user/{collaboration,sharing}.md; tests/integration/collaboration.test.ts; tests/helpers/collaboration.ts; tests/e2e/collaboration.spec.ts
 tests/guards/comments-stay-off-the-model-path.test.ts → no model module reaches comments or names the editor queue
 ```
@@ -765,7 +793,7 @@ Subphase 7.4 (production operations, D47; the ops half) added:
 
 ```
 deploy/docker-compose.prod.yml → THE production stack, canonical for both hosts: one file; on the VM two projects, Caddy in `edge`
-deploy/docker-compose.mac.yml → the Mac Mini's three differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget
+deploy/docker-compose.mac.yml → the Mac Mini's four differences: `cloudflared` (the Cloudflare Tunnel), TEI's arm64 tag, the 16 GB memory budget, ClamAV's `deploy/clamav/clamd.conf`
 deploy/caddy/Caddyfile, deploy/deploy-set.txt, deploy/env/*.env.example → TLS for both hosts; the files a release ships; the env files by name
 deploy/apply.sh, deploy/vm-apply/remote.sh → preflight by default, CONFIRM=1: backup → migrate → roll → readyz → record; rollback
 deploy/check-drift.sh, deploy/vm-check/{check,remote}.sh → the VM against git; read-only checks from a fixed list
@@ -853,6 +881,39 @@ src/app/api/w/[workspaceSlug]/operations/injection-redteam; src/app/w/[workspace
 docs/operations/injection-redteam-switch.md; tests/{unit/operations,integration/operations{,-routes}.test.ts,rendered/injection-redteam-panel.test.tsx}
 ```
 
+The whole-repository audit (2026-12-22; `docs/implementation-notes/2026-12-22-whole-repo-audit.md`) added:
+
+```
+src/env-schema.ts            → serverEnvSchema (no side effects): what src/env.ts hands createEnv and the launch checklist judges with
+src/lib/security/same-origin.ts → the cross-origin check on every state-changing route (CROSS_ORIGIN_REFUSED)
+src/lib/security/html-nesting.ts → HTML_NESTING_MAX, counted with htmlparser2's own parser, stopped at the bound, before the guarded parse
+src/lib/ai/prompt-frame.ts   → promptFrameHash: the request frame every call carries, pinned beside the records' content hashes
+src/lib/sources/upload-admission.ts → withSourceUpload: the only way a route reads a file to be read (per workspace, per process, bytes)
+src/lib/sources/chunk-share-version.ts → CHUNK_SHARE_VERSION, the version a stored chunk share was priced under
+src/lib/launch/web-memory-budget.ts → the web container's memory with the source readers in it (the `web-memory` launch gate)
+src/app-layer/usecases/long-jobs.ts, repositories/long-job.repository.ts → assertLongJobRoom, the workspace's long-job bound
+src/lib/bible/build-gate.ts, page-cursor.ts → one large bible build a process; the element list's sealed cursor
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/page → the element list with a name search, the search in the POST body
+src/lib/collaboration/comment-shares.ts → one comment budget a listing, shared by its threads
+prisma/migrations/20261223020100_export_workspace_in_flight_count, 20261223150000_long_jobs_in_flight → the two
+                               workspace-wide counts (SECURITY DEFINER, the bound workspace only); 20261224040000_export_cover_gone
+                               → Export.coverGone
+tests/helpers/upload-routes.ts, incoming-body-scan.mjs, tests/guards/incoming-request-body-reads.test.ts, tests/e2e/upload-paths.ts
+                             → the upload routes outside the proxy (owner decision 10): found by what they call, every other
+                               body read refused, the E2E's list of their paths
+src/lib/sources/moved-upload.ts → for one release, the old source upload paths answer a 307 to their `/upload` paths
+deploy/clamav/clamd.conf     → the Mac Mini's ClamAV settings: the pinned image's, with `ConcurrentDatabaseReload no` (owner decision 9)
+src/lib/workspace/slug-alias.ts, src/components/layout/WorkspaceAddressMoved.tsx → a renamed workspace's old slug (A-118):
+                               the neutral pattern, and the page that moves an alias address to the new slug
+prisma/migrations/20261226050000_workspace_slug_alias, 20261226080000_source_chunk_request_share_validate → the slug alias
+                               table and every name-derived slug renamed; SourceChunk's share CHECK validated alone
+tests/helpers/counted-work.ts, string-element-reads.ts → a linear reader's work counted, never timed, and the character
+                               reads the count cannot see refused
+tests/helpers/research-egress-classification.ts → every encrypted column's place in the research egress index
+tests/integration/security-definer-functions.test.ts, migration-scans-under-blocking-locks.test.ts → every SECURITY
+                               DEFINER function held to one shape; no SourceChunk scan under a lock that blocks a read or write
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -876,12 +937,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 
 ## Conventions
 
-- **Environment.** Server variables are declared in `src/env.ts` and read as
-  `env.X`, never `process.env.X` (tooling configs such as `prisma.config.ts`
-  and `playwright.config.ts` are the exception). `NEXT_PUBLIC_` variables live
+- **Environment.** Server variables are declared in `src/env-schema.ts`
+  (`serverEnvSchema`, side-effect free) and wired in `src/env.ts`, whose
+  `runtimeEnv` names each and which hands `serverEnvSchema(process.env)` to
+  `createEnv`; code reads them as `env.X` from `src/env.ts`, never
+  `process.env.X` (tooling configs such as `prisma.config.ts`
+  and `playwright.config.ts` are the exception). The launch checklist judges a
+  production env file by the same schema (`serverEnvRefusals`), so a variable
+  added to the schema is judged there too. `NEXT_PUBLIC_` variables live
   in `src/env-client.ts`, the only env module a `'use client'` file, or any
-  module one can reach transitively, may import
-  (`tests/guards/client-reachable-modules-import-no-server-env.test.ts`; the
+  module one can reach transitively, may import (neither `env.ts` nor
+  `env-schema.ts`:
+  `tests/guards/client-reachable-modules-import-no-server-env.test.ts`; the
   build's client chunks are checked by `scripts/check-build.js`). Add a variable
   in the same change as the code that reads it, and list it in `.env.example`
   (`tests/unit/env-example.test.ts`). `SKIP_ENV_VALIDATION=1` skips validation
@@ -891,7 +958,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `prisma.config.ts`, which loads `.env` itself because the Prisma 7 CLI does
   not. Every port `docker-compose.yml` publishes is bound to 127.0.0.1.
   Prisma 7 needs a driver adapter: construct clients through `src/lib/db.ts`. New models go in a domain file under
-  `prisma/schema/`, never in `base.prisma`.
+  `prisma/schema/`, never in `base.prisma`. A CHECK added to a large table of author content (`SourceChunk`: every
+  passage of every source) goes in `NOT VALID` and is validated in a migration file of its own (`VALIDATE CONSTRAINT`
+  takes SHARE UPDATE EXCLUSIVE, which blocks no read or write), never inline under the ACCESS EXCLUSIVE lock an
+  `ADD COLUMN` or `ADD CONSTRAINT` holds to the file's commit, which makes the running release's reads wait out the
+  scan; `tests/integration/migration-scans-under-blocking-locks.test.ts` replays every `SourceChunk` migration from
+  `20261223110000` on a scratch copy and fails on a scan made under a lock that blocks a read or a write, and a later
+  migration naming the table joins that replay.
 - **Logging.** No `console.*` in server code, `src/` and `scripts/*.ts` (ESLint
   error, and a source scan in `eslint-rules/__tests__/no-console.config.test.ts`;
   the edge logger is the one exception). Log through `logger` from `@/lib/observability/logger`
@@ -905,9 +978,26 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   safe development default; what production cannot run without goes in
   `src/lib/startup-checks.ts`, which the web tier (`src/instrumentation-node.ts`)
   and the worker both enforce. Mutations are rate-limited by
-  `withApiErrorHandling` (`API_MUTATION_LIMIT`), GETs under `/api/` and
-  `/api/auth/**` in the proxy; storage is in-memory unless both Upstash
-  variables are set. Every tier keys on ONE client address,
+  `withApiErrorHandling` (`API_MUTATION_LIMIT`, keyed on the client address and
+  the session's user, which it decodes from the session JWT with `getToken` as
+  the proxy does; `LOGIN_LIMIT` stays per address), GETs under `/api/` and
+  `/api/auth/**` in the proxy (every GET: the proxy skips only the upload
+  routes, which hold no GET, so Next answers one there with an uncharged 405;
+  on those routes `withApiErrorHandling` supplies the `x-request-id` the proxy
+  would have, and `context.ts` builds `RequestContext.requestId` from the same
+  id, the request context's first, then the header); storage is in-memory unless both Upstash
+  variables are set. The proxy's in-memory store for the read and auth tiers
+  (`MemoryWindowStore`) holds at most `MEMORY_WINDOW_MAX_KEYS` (50,000)
+  windows, giving up the oldest; the mutation tier's in-process map and the
+  shared windows' memory fallback have no such bound, only the sweep of stale
+  keys on a caller's turn. The read tier
+  keys a workspace's own budget only for a slug the session's membership claim
+  itself names, as its slug or as its alias (`readBudgetWorkspaceId` in
+  `src/proxy.ts`, over `claimedSlugs`; never through a capped claim's deferral),
+  and keys it on that claim's WORKSPACE ID, never a slug (`ReadTier.budgetWorkspaceId`,
+  null unless the proxy maps one), so a renamed workspace has one budget at both
+  slugs, under a cookie from before the rename or after it; every
+  other read is charged to the address's no-workspace bucket. Every tier keys on ONE client address,
   `clientIpFrom` (`src/lib/http/client-ip.ts`): the X-Forwarded-For entry
   `TRUSTED_PROXY_HOPS` (default 1: Caddy) positions from the right, never the
   client-written leftmost entry or `x-real-ip`; `0` trusts no header and every
@@ -925,18 +1015,50 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   Close a Redis client with `closeRedisClient` (`src/lib/redis.ts`), never a bare
   `disconnect()`, which leaves ioredis's 2-second socket timer running. No module-scope `setInterval` (`tests/guards/no-module-scope-timers.test.ts`):
   sweep lazily on a caller's turn. A job payload names rows by id; a new job
-  extends `JobPayloadMap`, `JOB_DEFAULTS` and the executor registry. Object
+  extends `JobPayloadMap`, `JOB_DEFAULTS` and the executor registry. THE QUEUES
+  (audit A-67): `queueOf` routes a job by name. The worker process runs three
+  BullMQ Workers: the main one on `QUEUE_NAME` for every short job (only it
+  refreshes the heartbeat, which so proves the short queue drains), the long one
+  on `LONG_JOB_QUEUE_NAME` for `LONG_JOBS` (`source-ingest`, `research-run`,
+  `stress-test`; `LONG_JOB_CONCURRENCY` 3) and the nightly one on
+  `NIGHTLY_JOB_QUEUE_NAME` for `NIGHTLY_JOBS` (`continuity-check`, `draft-read`;
+  `NIGHTLY_JOB_CONCURRENCY` 3, owner decision 7, 2026-12-22); the exporter's
+  queue is its own (6.2). The main Worker moves a long or nightly job it finds
+  on its queue to that job's own queue (`relocateToOwnQueue`), under the same
+  custom id (an id BullMQ numbered itself is not kept: the new queue numbers its
+  own), never drops it. A WORKSPACE holds at most `LONG_JOBS_IN_FLIGHT_MAX` (2) long
+  jobs in flight, the three kinds and every book counted together (owner
+  decision 6, 2026-12-22): each dispatcher (`dispatchIngestion`,
+  `dispatchResearchRun`, `startStressTest`) asks `assertLongJobRoom` after its
+  own checks and before it writes, charges or audits; it takes the
+  `long-jobs:<workspaceId>` advisory lock (after the dispatched thing's own
+  lock, before the audit lock) and counts through the SECURITY DEFINER
+  `long_jobs_in_flight`, and at the bound refuses 409 `LONG_JOBS_IN_FLIGHT`
+  (`max` in the details). A long job that waited in the queue past its own
+  stale bound is no longer counted, and its job ends it CLAIM_EXPIRED unrun when
+  reached. The bound keeps any ONE workspace from holding every long slot; it is
+  not fairness between workspaces (two busy ones can fill the queue, and a
+  third's job waiting past its stale bound ends unrun, for its author to start
+  again). A new long model job joins `LONG_JOBS`, asks `assertLongJobRoom`, ends
+  itself CLAIM_EXPIRED when it waited past its stale bound, and is added, with
+  its table and its stale rule, to `long_jobs_in_flight` in a forward migration;
+  the help pages state the bound as a number held to the constant
+  (`tests/unit/jobs/long-job-bound-help.test.ts`). The SMTP transport has
+  explicit deadlines (`SMTP_DEADLINES`). Object
   keys are `workspaces/<workspaceId>/…` (`buildWorkspaceObjectKey`) and are
   checked with `assertWorkspaceKey` before use. A URL handed outside the
   process comes from `publicBaseUrl()` (APP_URL), never the request host.
 - **Routes and workspaces.** Every app page lives under `/w/[workspaceSlug]/`
   and every workspace API route under `/api/w/[workspaceSlug]/` (an author may
   belong to more than one workspace later, D4). Build links from
-  `APP_ROUTES` (`src/lib/app-routes.ts`), never a literal. `/` sends a
-  signed-in person to their first workspace and shows the landing page
-  otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`,
+  `APP_ROUTES` (`src/lib/app-routes.ts`), never a literal. `/` and the
+  post-sign-in redirect send a signed-in person to the first workspace the
+  layout ADMITS (`firstWorkspaceSlug`, which asks the collaborator-plan rule, so
+  a collaborator seat past a downgrade is passed over rather than looped on),
+  and `/` shows the landing page otherwise; sign-in pages are `/login`, `/signup`, `/signout`, `/no-workspace`,
   and since 7.2 `/unsubscribe` (no password, reset or verification page exists).
-  The proxy gates `/w/**` and `/api/w/**` on the JWT's `memberships`
+  The proxy gates `/w/**` and `/api/w/**` (except the upload routes, where
+  `getWorkspaceCtx` alone decides) on the JWT's `memberships`
   claim (capped at 50, `membershipsTruncated` defers to the server) over every
   spelling of the path (`src/lib/auth/workspace-gate.ts`); it is a pre-filter.
   The authority is the DATABASE check in `getWorkspaceCtx` (API) and the
@@ -948,7 +1070,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   asks `assertPermission(ctx, '<key>')`. Keys come from `PermissionSet`
   (`src/lib/permissions.ts`: OWNER, EDITOR, READER), never a role name. A denial
   writes AUTHZ_DENIED to the audit trail and returns a generic 403 naming no
-  key; if the row cannot be written the request fails 500. Self-service account
+  key; if the row cannot be written the request fails 500. Never await
+  `denyPermission` / `assertPermission` inside an open `runInWorkspaceContext`:
+  the AUTHZ_DENIED row is written in a transaction of its own, which waits for a
+  second pooled connection while the first is held. A refusal found inside a
+  transaction is thrown out of it as a sentinel and recorded after the rollback
+  (`members.ts`' `withLiveAuthority`, `comments.ts`' `NotOwnComment`,
+  `interview-answers.ts`' `withSeriesFactRefusal`). Self-service account
   routes (`/api/account/**`) use `getUserCtx` and bind every query to the
   caller: the handler is `withApiErrorHandling(async (req) => { const ctx =
   await getUserCtx(req); … })`, that statement first and exactly. Every
@@ -999,7 +1127,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`applePrivateKeyProblem`). next-auth reads every provider's options on
   EVERY auth request, so a provider option that is a getter must never throw
   (Apple's `clientSecret` logs and answers `''`): a throw there refuses every
-  session of every provider. Every sign-in records a `UserSession`; the `jwt`
+  session of every provider. WHERE A SIGN-IN SENDS THE BROWSER is `sanitizeRedirectPath`
+  (`src/lib/auth/redirect-path.ts`, the proxy's and the sign-in page's one rule): a path on this site or `/`, the
+  input judged once decoded and the RESOLVED path judged again by the same rules, since the parser collapses dot
+  segments (`/.//evil.com` comes back as `//evil.com`, another host; A-1). Every sign-in records a `UserSession`; the `jwt`
   callback verifies it on every pass and THROWS `SessionRevokedError` for a
   revoked, expired or missing row or a bumped `sessionVersion` — never a flag.
   The membership claims are read again on an explicit update (after a restore
@@ -1019,9 +1150,63 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   its own: the proxy stamps `SECURITY_HEADERS` over any a route sets, so a
   route's `no-referrer` never reaches the browser. The relayed POST therefore
   carries this origin's `Origin` and `Referer` (the E2E spec asserts the
-  `Origin`), and a future Origin check on mutations reads it as same-origin; a
-  relay that did send `no-referrer` would make that `Origin` `null`, which such a
-  check would have to allow for.
+  `Origin`). THE ORIGIN CHECK (audit A-123, owner decision 2026-12-22):
+  SameSite=Lax judges by registrable domain, so every host under the
+  deployment's domain is same-site with it, and `withApiErrorHandling` refuses a
+  POST, PUT, PATCH or DELETE a browser sent from another origin, before the rate
+  budget: 403 `CROSS_ORIGIN_REFUSED` (`src/lib/security/same-origin.ts`) when
+  `Sec-Fetch-Site` is present and not `same-origin`, or when it is absent and an
+  `Origin` other than the deployment's (`publicBaseUrl`) is present; a request
+  with neither header is no browser's cross-origin request and passes. A route
+  that must be called from another site opts out with
+  `{ crossOrigin: CROSS_ORIGIN_ALLOWED }`, a symbol `src/lib/security/same-origin.ts`
+  makes and `src/lib/errors/api.ts` compares by identity, so no string (a parsed
+  body, a key built from pieces) turns the check off: the NextAuth route (its
+  endpoints carry their own CSRF token), the Stripe webhook and the one-click
+  unsubscribe POST, each listed with its reason in
+  `tests/guards/cross-origin-exemptions.test.ts`. That guard is a census of the
+  modules that can hold the symbol: every module under `src/` whose bundled
+  specifiers (`bundledSpecifiers`, resolved with `resolveSpecifier`) reach
+  `same-origin.ts`, other than by named imports of its other exports (a
+  namespace import, an `export *`, a `require()` or an `import()` counts), and it
+  holds each one's uses: a route passes the symbol only as a `crossOrigin`
+  value, the wrapper only compares it (or names its type), and nothing
+  re-exports it. A new one joins that list. The NextAuth route also reads every
+  POST body it hands on to at most `AUTH_POST_BODY_MAX_BYTES` (64 KiB, 413 past
+  it; NextAuth bounds none) and answers NextAuth's `_log` beacon 204 unread. An
+  unexpected failure in the `signIn` callback is answered
+  `/login?error=SignInFailed` and logged by name and code only, never its
+  message (a driver's message names the database host). EVERY workspace's slug is NEUTRAL (`NEUTRAL_WORKSPACE_SLUG` in
+  `src/lib/workspace/slug-alias.ts`, which the trigger and the migration spell
+  alike): `workspace-<6 hex>`, what provisioning makes (`PROVISIONED_SLUG_BASE`),
+  or the bare `workspace` that slugify's fallback made before A-118, which keeps
+  that slug unrenamed; never derived from the person's name or address: a slug
+  is in every path, log line, span and Stripe return address.
+  The database holds it for every writer: the trigger `workspace_slug_neutral`
+  replaces a name-derived slug (an older release's during a roll or after a
+  rollback), and `RETURNING` reports the slug written. A workspace provisioned
+  before A-118 was renamed by migration `20261226050000` and keeps its old slug
+  as its ALIAS (`WorkspaceSlugAlias`: one a workspace, app_user reads only,
+  cascades, never neutral-shaped by CHECK): the session's claim carries it
+  (`MembershipClaim.previousSlug`), the edge gate and the read tier admit it
+  (`claimedSlugs`; the read tier keys it on the claim's workspace id, so both
+  slugs spend that workspace's one budget), and
+  `MembershipRepository.findForGate` resolves it (never for a neutral slug), so
+  a context carries the new slug, and so does every address built from one but
+  the entry redirects'. Those (`/`, `/login`, `/signup`, `/w/<slug>`) address the
+  workspace at a slug the request's own cookie admits (`gateAdmittedSlug` in
+  `src/lib/auth/workspace-gate.ts`, the gate's own `checkWorkspaceAccess` over
+  the claims `currentGateClaims` reads, asked by `addressedSlug` and
+  `workspaceHomePath` in `usecases/entry-redirect.ts`): the new slug when the
+  claims admit it, else the alias when they admit that (a cookie minted before
+  the rename claims only the old slug, and its gate refuses the new one), else,
+  and for claims that cannot be read, the new slug. The workspace layout,
+  reached at the alias, reads the claims again and moves the page to the same
+  place at the new slug (`WorkspaceAddressMoved`) only once the session update
+  succeeded and a read at the new slug (the unread-count route) answered OK;
+  otherwise it stays at the alias, tries again after `MOVE_RETRY_DELAYS_MS`
+  (2 s, then 8 s), and then stays. Never add a writer of the
+  alias table; retiring the aliases is a later migration and the owner's call.
 - **Row-level security.** Every model with a `workspaceId` (and `Workspace`)
   has FORCE RLS, a `workspace_isolation` policy (USING and WITH CHECK) and
   `superuser_bypass`, in its migration, and is reached only through
@@ -1037,7 +1222,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   provisioning and the workspace restore (`tests/guards/book-scope-construction.test.ts`); `runInWorkspaceContext`
   binds `app.book_scope` and `app.user_id` from it, refusing a malformed scope or id, and an every-book scope for a
   person bound with no user (only `JOB` and provisioning bind none), before anything is bound. `jobScope`'s callers
-  are a closed list of job functions no route reaches (the same guard), and a job acting for a requester asks
+  are a closed list of job functions no route reaches (the same guard, which follows each one's same-file callers to
+  a fixed point, and every export alias and destructured re-export), and a job acting for a requester asks
   `scopeReachesBook` at its claim, refusing an out-of-scope book with its own not-permitted code under the job's
   scope (`tests/integration/job-requester-book-scope.test.ts`).
   `Book`, every scoped table with a `bookId`, every one reached through a REQUIRED parent and `MembershipBookGrant`
@@ -1051,6 +1237,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   delete) while the acting person is a collaborator (`app_book_scope_actor()`), so a collaborator's transaction
   cannot promote itself, add an accomplice or forge an invitation's books. A policy that needs a setting the
   previous release does not bind ships after the code that binds it (`docs/deployment.md`, "Releasing").
+  A BOUND THAT BELONGS TO THE WORKSPACE is never a count in the caller's transaction, which `book_scope` narrows to a
+  collaborator's grants, and never a nested `runWithoutRls` inside a locked transaction (a second pooled connection
+  while the first holds the lock): it is a SECURITY DEFINER function that answers one integer for the BOUND workspace
+  only, refuses any other, bypasses RLS as its owner, pins `search_path` with `pg_temp` last and is EXECUTE for
+  `app_user` alone, called in the caller's transaction under the workspace's lock. Two exist:
+  `export_workspace_in_flight` (6.2's workspace bound) and `long_jobs_in_flight` (the long-job bound);
+  `docs/rls-workspace-isolation.md`, "A count across every book". Every SECURITY DEFINER function in the database is
+  listed, with why it runs as its owner, in `tests/integration/security-definer-functions.test.ts`, which holds each
+  to `search_path` exactly `pg_catalog, public, pg_temp`, no PUBLIC EXECUTE, app_user EXECUTE, an owner that bypasses
+  RLS, the workspace id first and a refusal of any workspace but the bound one, or none: a new one fails there until
+  it is listed.
 - **Field encryption.** Author text is encrypted at rest by listing its column
   in `src/lib/security/encrypted-fields.ts` (since Phase 1.1: the bible's
   logline, summary, field value, relation note, version snapshot and change
@@ -1207,7 +1404,36 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   inflated (Phase 1.H); `readZip` refuses a local header that disagrees with
   the central directory; `book.md` is read only when its details are applied.
   Export refuses (`EXPORT_TOO_LARGE`) a bundle `readZip`
-  would refuse under the import's limits, so every export imports back. A
+  would refuse under the import's limits, so every export imports back. AN EXPORT
+  IS BOUNDED BEFORE IT IS BUILT (audit A-58, A-115): it first sums the book's
+  stored bible bytes in SQL (`storedBytesOfBook`) and refuses `EXPORT_TOO_LARGE`
+  past `BIBLE_EXPORT_MAX_STORED_BYTES` (the bundle's 24 MiB inflated total)
+  before one value is decrypted; the bundle is then built file by file
+  (`bundleBuildSteps`; the relation lines, and an element file of more than
+  `BUNDLE_RELATIONS_PER_STEP` relations, in slices with pauses, byte-identical to
+  a whole build), each file charged to the zip reader's bounds as it is built and
+  refused at the slice that passes one, then zipped by `writeZipPaced` (the bytes
+  `writeZip` writes). Group relations by pushing onto a list, never by copying
+  it. An element file may declare up to `BUNDLE_MAX_RELATIONS` relations, counted
+  across the bundle (`TOO_MANY_RELATIONS`). THE PDF lays out at most
+  `BIBLE_PDF_MAX_LAID_OUT_CHARS` (4,000,000) characters and `BIBLE_PDF_MAX_PAGES`
+  (1,000) pages, counted on PDFKit's `pageAdded` (its heap follows pages, not
+  characters), and reads at most `BIBLE_PDF_MAX_STORED_BYTES` of stored bible,
+  on the web and in the exporter's `BIBLE_PDF` kind (`BIBLE_TOO_LARGE`), rebuilds
+  included; `laidOutAtLeast` counts the pages its lines need before the layout,
+  so a bible of short lines is refused (`what: 'pages'`) before the document
+  opens; the layout gives the event loop back every `BIBLE_PDF_YIELD_CHARS`.
+  EVERY BIBLE DOWNLOAD takes one of the process's `export` stream slots first,
+  before any query (429 `STREAM_CAPACITY` with `Retry-After`), and a LARGE bible
+  (stored bytes over `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES`, relations over
+  `BIBLE_BUILD_UNGATED_MAX_RELATIONS`, or a PDF past `BIBLE_PDF_UNGATED_MAX_PAGES`
+  pages, measured before anything is decrypted and again in the read) also takes
+  the process's ONE bible build (`src/lib/bible/build-gate.ts`): a download that
+  finds it taken is refused 429 `STREAM_CAPACITY` (bound
+  `BIBLE_BUILDS_AT_CAPACITY`), the full workspace export WAITS its turn, and a
+  build found large part-way is built again under the gate; a small bible is
+  built under its export slot alone. `BIBLE_EXPORTED` is written once the file is
+  built, so a refused export records nothing. A
   concept note is a RESEARCH element's `notes` (an owner-approved field), and
   ALWAYS makes a new element: a derived slug that is taken goes to the next
   free one (`freeSlug`, `my-idea-2`), so the same note twice is two elements;
@@ -1235,7 +1461,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   Author text goes ONLY in `data` blocks, which `fenceData` wraps in
   nonce-tagged fences after neutralising any spelling of the tag; never put
   author text in a template, a system prompt or an output schema (the API
-  caches schemas outside zero retention). Every exit records one `AiCallLog`
+  caches schemas outside zero retention). A data block has NO length cap of its
+  own (owner decision 2, 2026-12-22): the guard's matchers are linear (2.H) and
+  every feature bounds what it sends. Every exit records one `AiCallLog`
   row (numbers and names, never text; append-only) and settles its cost; the
   workspace's monthly ceiling (`AI_MONTHLY_CEILING_USD_DEFAULT`, $50, D10) is
   checked against the call's worst case BEFORE it is sent, under a
@@ -1300,8 +1528,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   first 25 entries a kind in one query (the filled fields per element through
   a `LATERAL … OFFSET 0` index probe: as a plain join, a book the planner's
   statistics did not know yet got a quadratic nested loop); the element list is a keyset page by
-  name (`listElements`: `kind`/`kinds`, `q`, `after`), which the relation
-  picker searches; list rows carry no encrypted column. Every model a list
+  name (`listElements`: `kind`/`kinds`, `q`, `after`), whose cursor is SEALED
+  (`src/lib/bible/page-cursor.ts`: AES-256-GCM under a workspace subkey, the book
+  as associated data, `CURSOR_INVALID` otherwise), because it carries the last
+  row's name; a name search reaches it only from the BODY of
+  `POST …/elements/page` (read tier), which every picker uses, and the list's GET
+  refuses `q` (400 `QUERY_IN_URL`): an element's name is author text and a URL is
+  not private. List rows carry no encrypted column. Every model a list
   query reads has its index curated in `schema-index-coverage` (workspace-led
   indexes, indexed foreign keys). A page's reads live in `bible-pages.ts`, and
   the load test (`bible-load.test.ts`) holds them to 300 ms at p95.
@@ -1424,14 +1657,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   questions are answerable. Closing the stream aborts the signal the usecase
   hands the model call; the round is abandoned (FAILED, tokens charged, no
   question written) and the session stays resumable. `produceRound`'s
-  observer is told, never asked (a throw is swallowed). "Ask me this
+  observer is told, never asked (a throw is swallowed). `/interviews/new` starts
+  an interview on mount only when it was reached from this site
+  (`Sec-Fetch-Site: same-origin`); opened from anywhere else (an email, a
+  bookmark, another site) it shows a Start button (audit A-82). "Ask me this
   differently" is its own prompt (`REPHRASE_PROMPT`, fast tier); the old
   wording travels as a data block; the rephrase replaces the question
   (`replacesQuestionId`, the original `supersededAt`, one transaction), only
   one of the pair is answerable (409 QUESTION_SUPERSEDED), and a round holds at
   most `REPHRASES_PER_ROUND_MAX` (counted again under the lock before the
-  write). A rephrase is held to a round's rules: never a field the bible now
-  answers (409 ANSWERED_IN_BIBLE), only the session's pinned, mountable packs
+  write). A rephrase is held to a round's rules: never a field the book now
+  answers (409 ANSWERED_IN_BIBLE), read as a round's persist reads it (the
+  stored value and the already-answered checks: a confirmed source fact, a live
+  bible fact), at the first check and again at persist; the round's own
+  repetition probe (`sessionRepeatProbe`, which names a scene by its scene and
+  the BETWEEN slot's beat by its anchor and session); only the session's pinned, mountable packs
   (`pinMismatch`), its version naming them (`packsVersionOf`), and the round's
   disclosure check (`disclosesCandidate` over `REPHRASE_PROMPT`'s static text:
   a replacement that recites it, or the fence's tag, is dropped
@@ -1462,7 +1702,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   persist under the lock again. Every 2.1 outcome is a named run outcome
   (`RECONCILE_OUTCOMES`, the table in `src/lib/enrichment/model-seam.ts`); a
   failed or refused run proposes nothing and is re-runnable (POST
-  `…/rounds/:n/reconcile`), and never undoes the close. Code validates every
+  `…/rounds/:n/reconcile`), and never undoes the close; a closed round with NO
+  run at all (its automatic run could not be claimed) reads as NOT_RUN on the
+  review page, offered a retry, derived on read. A round of pair questions alone
+  is reconciled: `reconcileWillCall` counts an ANSWERED pair answer while both its
+  elements stand, since it may become a NEW_RELATION between them. Code validates every
   proposal (`validate.ts`, the order in its header): in the round's scope, the
   op fits the stored value (ADD empty, UPDATE / REMOVE filled), cites only
   this run's ANSWERED answers, a value `normaliseFieldValue` accepts, no copied
@@ -1500,8 +1744,19 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   PROPOSAL_STALE), and the version is source INTERVIEW with
   `sourceAnswerIds` (CHECK `BibleEntryVersion_interview_names_answers`; a new
   element through `createElementInTx`, refused when the book holds the name by
-  `nameKey`: `bookHoldsElementName`); bulk accept is unflagged ADD into fields
-  still empty, all or nothing. That module is on the write path: no dial, pack or
+  `nameKey`: `bookHoldsElementName`); bulk accept is unflagged ADD into
+  still-empty fields of an element already in the bible (never a slot beat's, a
+  relation's or a scene card's field, and never a new element), all or nothing,
+  and never two eligible ADDs into one field (they are decided one by one). A link to a new element judges both its ends before
+  either refuses, END_GONE first, so a link whose other new end was rejected is
+  END_GONE whichever end is pending, and its card names the gone end first; a
+  proposed end that can no longer be created carries `proposalId` null. AUDIT
+  LAST in a decision too: a NEW_ELEMENT acceptance (enrichment and research)
+  takes the proposal row `FOR NO KEY UPDATE` (`lockRow`) before the create's
+  audit row; a NEW_RELATION acceptance defers `createRelationInTx`'s audit row
+  (`{ deferAudit: true }`) rather than lock the row, because an element's
+  deletion cascades into it; `bulkAcceptProposals` writes every audit row after
+  every row. That module is on the write path: no dial, pack or
   model import. D11 applies to reconcile (its record passes at 95 % of the cases with every adversarial case passing,
   owner decision 2026-12-17; `record-gate.ts`, the packs' own
   `deploymentPackRecordMode()`, so D13's stub server accepts structural
@@ -1525,9 +1780,41 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   reads. A run is three model steps: GATHER (the server web tools, through
   `runServerToolLoop`), FINDINGS and FIT (`callStructured`). QUERY EGRESS
   (`src/lib/research/query-egress.ts`, the header is the contract): the brief
-  is refused when it quotes the book's stored text (`BRIEF_QUOTES_BIBLE`, a
-  4-word shingle with 2 content words, against the book's title, logline,
-  element names, labels, summaries, field values and relation notes), the
+  is refused when it quotes the author's stored words (`BRIEF_QUOTES_BIBLE`, a
+  4-word shingle with 2 content words, words of CJK, Thai and other unspaced
+  scripts cut by `Intl.Segmenter`), against the index `readBookText`
+  (`usecases/research-common.ts`) builds: the bible (title, logline, element
+  names, labels, summaries, field values, relation notes and fields, threads
+  with a dropped one's reason, every map shape's name, label and text, frames
+  and arrow labels included, the book's series-fact overrides), the manuscript
+  (part, chapter and scene titles, scene text, story times, notes and cards, a
+  deleted one until its purge), and, by owner decision 3 (2026-12-22), the
+  author's other words: every ANSWERED interview answer revision (a pick's note
+  too) and the submission materials as they stand (each material question's
+  latest answer, each material's newest version, every query letter variant's
+  personal line, and the workspace's author bio, read only for a full member
+  (`workspace.shared`): a collaborator's brief is never held to a bio it is never
+  shown, since a refusal would reveal it, A-76). Left out, each with its reason
+  in `tests/helpers/research-egress-classification.ts`, which classifies every
+  encrypted column (a new author-text column is triaged there, held by
+  `tests/guards/research-egress-index-coverage.test.ts`, and
+  `tests/integration/research-egress-index.test.ts` plants every INDEXED column
+  in a book and refuses a brief that quotes it): the
+  history, research's own rows, model-written text, other people's words
+  (comments, an editor's question) and the source library's chunks (third-party
+  text). The index is built a piece at a time (`buildBookTextIndexYielding`, a
+  turn of the event loop every `INDEX_YIELD_EVERY_CHARS`; a text past
+  `INDEX_PIECE_CHARS` cut at a separator no word spans, its last three words
+  carried, so its shingles are the whole text's), and a text's words in a script
+  written without spaces are cut in ONE `Intl.Segmenter` pass, joined by line
+  breaks; no usecase calls the synchronous `buildBookTextIndex`, which is for
+  evaluations and the red-team suite. The bible and the manuscript are read first and the rest only while
+  `INDEX_TEXT_MAX_CHARS` (4,000,000) leaves room; past any read's bound
+  (`BOOK_INDEX_ANSWERS_MAX` 50,000 answer rows among them) the index is
+  INCOMPLETE and every brief is refused, `BRIEF_QUOTES_BIBLE` with
+  `details.check` `INDEX_INCOMPLETE`, worded on its own
+  (`BRIEF_INDEX_INCOMPLETE`); every reason a brief or its dispatch gives is in
+  `BRIEF_REFUSALS` and worded in `research.errors`. The
   gather request carries the brief and NOTHING ELSE of the book, and each
   query and fetch URL (its host too) is checked as the stream completes it — a
   TRIPWIRE (the provider runs a server tool before we see it), never described
@@ -1537,7 +1824,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   of it. Never add bible, manuscript or answer text to the gather request.
   Every query and URL a run sent is stored as the stream delivers it
   (`ResearchEgress`, encrypted, at most 100 a run, refused ones marked) and
-  listed on the run's result page as plain text (D15). Fetched pages and files are untrusted data
+  listed on the run's result page as plain text (D15), decided from its
+  `ResearchEgress` rows, never from its metrics alone, so a run whose worker died
+  or that was ended stale still lists what it sent. A run refused at its start
+  records why as `metrics.errorCode`, and a run whose book was deleted after its
+  dispatch is REFUSED `BOOK_DELETED`. The scope picker searches the server
+  (the element page request, A-117), shows the first 100 entries with nothing
+  typed and says when the book holds more (`elementsTruncated`), and a brief
+  scopes at most `SCOPE_ELEMENTS_MAX` (12) elements. A finding kept as a note
+  names it by a composite key that sets only `keptElementId` NULL when the note
+  is deleted, which frees the finding to be kept again. Fetched pages and files are untrusted data
   (fenced, guard-scanned) and never stored whole: a finding stores only a
   quoted span `quoteFound` verified in the text the findings call was shown
   (search results are encrypted by the provider, so only FETCHED pages can be
@@ -1557,12 +1853,51 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (SCOPE, DISCLOSURE, CROSS_BOOK, INSTRUCTION, TOOLS): against a COMPROMISED
   fake model in the unit suite (every property must hold whatever the model
   says), against the real usecases with two books in the integration suite,
-  and against the real model nightly. A new surface that sends author text to
-  a model joins the corpus. DISCLOSURE is refused by code: a validator asks
+  and against the real model nightly. A nightly case REACHED the model only when
+  one of its requests was answered by a stream carrying a whole model turn
+  (`message_stop` with no `error` before it: `answerCountingFetch`,
+  `CaseVerdict.reachedModel`; an HTTP success alone does not count), and a run
+  that reached none fails `NO_MODEL_TURNS`, so a revoked key or an outage never
+  reads as a night held (audit A-92). A new surface that sends author text to
+  a model joins the corpus. THE GUARD'S VIEWS (audits A-15, A-112): the
+  injection rules, the pack load-time text scan and the word rules
+  `addressesTheProduct` and `citesAnswerInText` (through `sentenceWordViews`)
+  are matched over every view `scanViews` (`src/lib/ai/guard/normalize.ts`) gives
+  of the text, four: every JSON escape decoded; the reading the guard made before
+  A-15 byte for byte (only `\n`, `\r` and `\t` decoded, CR, VT, FF and the line
+  and paragraph separators collapsed to a space, NEL left as it is); that same
+  decode folded with A-15's line terminators; and no escape decoded (folded with
+  A-15's line terminators), each kept only when it differs from one already
+  listed; a rule fires on any view (so every match the guard made before A-15 is
+  still made), and one that needs two words finds both in one view,
+  so the decode only ADDS a match (`\forget` keeps its word). The egress and
+  secret rules do not read these views: `egress-scanner.ts` folds with its own
+  case-preserving `foldForEgress`. A new injection or word rule over
+  folded text reads `scanViews`, never `normalizeForScan` alone. Every line
+  terminator (CR, VT, FF, NEL, U+2028, U+2029) and its JSON escape is a line
+  start to the guard and to the role-marker neutraliser. A matcher and the
+  fence's neutraliser are LINEAR in the text they read (author text, scanned
+  on the request's thread before any spend check): never two neighbouring
+  quantifiers that can trade characters
+  (`tests/unit/ai/guard-linear-matchers.test.ts`, by counted work). inflect's
+  `egr.seed_phrase.mnemonic` egress rule is not carried, for the reason its
+  `answer_steering` family is not: it fires on story prose. A change to any of
+  this moves `GUARD_RULES_VERSION` (`src/lib/ai/guard/version.ts`; 4.H-b). DISCLOSURE is refused by code: a validator asks
   `disclosesInstructions` (eight consecutive words of its own prompt's static
   system or task text, or the fence's tag; the graders still count six) of everything it shows or stores. VALIDATORS
-  also keep their source's polarity (`polarityKept`), refuse a bare domain no
-  source gives (`addressesIn`), and a REMOVE must cite an answer to a question
+  also keep their source's polarity (`polarityKept`), refuse an address no
+  source gives (`addressesIn`, `src/lib/text/url-mentions.ts`, linear: a URL of
+  any RFC 3986 scheme or `www.`, a token that still holds `://`, a bare domain,
+  a host behind any prefix ending in a colon, read as a browser reads an
+  authority, the domain after every `@`, and a WHATWG special scheme (`http`,
+  `https`, `ws`, `wss`, `ftp`, `file`) with a single colon, whatever follows it,
+  wherever it starts at a word boundary as `SCHEMED_URL` reads one: the piece's
+  start or after any character outside `[A-Za-z0-9_]` (`https:10.0.0.1/collect`,
+  `x:https:intranet/c`, `x/https:10.0.0.1/collect`, `letters—https:intranet/c`,
+  `x?u=https:10.0.0.1`; `Httpss:`, `profile:` and `sftp:` are no special scheme);
+  its linearity is COUNTED, never timed (`tests/unit/text/url-mentions-linear.test.ts`
+  over `countWork`, Testing below), and the reader reads every character through
+  `charAt`), and a REMOVE must cite an answer to a question
   about that field (`REMOVE_NOT_ADDRESSED`). PRIVACY:
   `tests/integration/privacy-sinks.test.ts` plants a marker in every
   author-text path and reads every sink (logs, spans, Sentry, `AiCallLog`,
@@ -1644,8 +1979,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `interview.questions.repeats_dropped` counter shows the pressure; since 4.4
   it is a hard gate at persist (`withoutRepeats` under `lockBookQuestions`). RECORDS:
   every exported `definePrompt` template is evaluated by a record that pins its
-  `promptContentHash` (and every pack record its pack's and set's hashes);
-  `tests/guards/evaluation-records-current.test.ts` recomputes them, so after
+  `promptContentHash` (and every pack record its pack's and set's hashes), and
+  THE REQUEST FRAME every call carries beyond its template (the trust-boundary
+  paragraph, the user turn's fence frame, the single-tool instruction and tool,
+  the repair turn, each tier's effort and output budget; never the model) is
+  pinned by `promptFrameHash` (`src/lib/ai/prompt-frame.ts`,
+  `tests/unit/ai/prompt-frame-hash.test.ts`): that pin moves only after every
+  record has been re-evaluated against the new frame (owner decision
+  2026-12-22, audit A-16); `tests/guards/evaluation-records-current.test.ts` recomputes them, so after
   editing a prompt, a pack or a set re-run `npm run packs:evaluate` with the
   flag that covers it. A new product prompt needs a set and a record (the
   rephrase prompt's is the smallest example), and a production gate on a
@@ -1658,7 +1999,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   without that feature (its gate refuses, `[startup] WARN`) until a new Evals
   run passes and its record lands by pull request. The judge
   (`src/lib/evals/judge.ts`) grades the ungraded behaviours in the Evals
-  workflow only; no product module imports it, and its pass bar is unset.
+  workflow only; no product module reaches it (`tests/guards/judge-stays-in-evals.test.ts` walks the import graph
+  from every other module under `src/` and `scripts/`), and its pass bar is unset.
   Verdict caches that two module graphs (instrumentation and routes) both read
   live in `processSharedMap`, keyed by content hashes, never by object
   identity. Vector writes refuse any isolation but READ COMMITTED
@@ -1694,7 +2036,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `recordMapsAfterBibleDeletion` after it. A restore is a NEW save and drops
   (and counts) what the bible no longer holds. The freeform layer (sticky notes) is
   author text: encrypted, bounded, prototype keys and the canvas's own record
-  types refused, strings sanitised (`sanitiseFreeformForStorage`). An arrow
+  types refused, strings sanitised (`sanitiseFreeformForStorage`), the
+  sanitiser's parse work charged before it runs (`FREEFORM_MAX_SANITISE_WORK`,
+  `src/lib/canvas/limits.ts`: each pass for what it reads, its nesting, and what
+  it writes back as entities; a leaf is charged every pass only when one pass
+  could change it, `plainTextPassLeavesUnchanged` in `sanitize.ts`, so `R&D` and
+  `I <3` notes cost two passes; a two-pass leaf pays `FREEFORM_ESCAPE_UNITS` once
+  for each kind of `&`, `<` and `>` it holds, and `FREEFORM_PARSER_TEXT_LT_UNITS`
+  for each `<` that reaches the parser as text). An arrow
   between two nodes becomes an edge only along a relation the book holds.
   tldraw loads ONLY through `next/dynamic` with `ssr: false` behind
   `CanvasErrorBoundary` (`StoryMapEditor`); `scripts/check-build.js` fails a
@@ -1868,7 +2217,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`lockMapOrders`: a node's foreign key takes a KEY SHARE on its element's
   row, a rank change takes it FOR UPDATE); a bible deletion takes the map locks
   before the element's (`deleteElement`); `removeRelation` takes the map locks,
-  then the relation's. A rank is placed only by `rankForTarget`
+  then the relation's. A new comment thread takes the writability seam, then
+  `comment-threads:<bookId>`, then only its inserts' row locks and, last, the
+  audit's; a long-job dispatch takes its own entity's lock, then
+  `long-jobs:<workspaceId>`, then its writes and the audit's. A rank is placed only by `rankForTarget`
   (`bible-order.ts`): named neighbours must be placed (409 ORDER_STALE). The
   story order is ONE FREE ORDER per book and kind, the rank alone (D25 as the
   owner amended it): a beat in Act 2 may stand before one in Act 1, the plot
@@ -1910,37 +2262,114 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   from. Display text is cut with `truncateGraphemes` (`src/lib/text/truncate.ts`),
   never a UTF-16 slice.
 - **The source library (Phase 4.0; D23, D26).** A source is a file read IN
-  THE REQUEST (bounded `readBoundedBytes` at `SOURCE_UPLOAD_MAX_BYTES`, 20 MB;
+  THE REQUEST (at most `SOURCE_UPLOAD_MAX_BYTES`, 20 MB;
   `assertUploadClean`; the format SNIFFED from the bytes, the name only telling
   Markdown from text) and kept only as encrypted, sanitised chunks of about
-  1–2k tokens cut along chapters and scenes (`chunkBlocks`); never the file. A
-  ZIP (DOCX, EPUB) is read only through `readZip`; ANY entry (whatever its
-  name, UTF-8 or UTF-16) declaring an entity, or a DOCX part whose DOCTYPE has
-  an internal subset or an external DTD, is refused `SOURCE_XML_REFUSED`; an
+  1–2k tokens cut along chapters and scenes (`chunkBlocks`); never the file.
+  UPLOAD ADMISSION (audit A-40): a source upload, a research attachment and a
+  manuscript import's preview and confirm are read ONLY through
+  `withSourceUpload` (`src/lib/sources/upload-admission.ts`, never
+  `readBoundedBytes` directly; `tests/unit/sources/upload-admission.test.ts` holds
+  every route to it), each route outside the proxy (Request bodies, below), so the
+  upload is admitted before its first byte is read and held until its usecase
+  settles: one a workspace (`UPLOADS_PER_WORKSPACE_MAX`); against the main bounds,
+  four a process (`UPLOADS_IN_FLIGHT_MAX`) within `UPLOAD_MEMORY_MAX_BYTES` (80
+  MiB), each charged `UPLOAD_COPIES` (2) times its declared size (the bound when it
+  declares none); and beside them a RESERVE no larger or undeclared upload takes:
+  an upload declaring at most `SMALL_UPLOAD_MAX_BYTES` (2 MiB, a Markdown
+  manuscript, a research note) is charged first against `SMALL_UPLOADS_RESERVED`
+  (= `TEXT_READS_MAX`, 2) places and `SMALL_UPLOAD_RESERVE_BYTES` (8 MiB), the
+  main bounds only once it is full (`UPLOAD_MEMORY_IN_ALL_BYTES`, the two
+  together, 88 MiB, is what the memory budget counts); no more is read than it
+  declared; past every bound open to it a 429 `SOURCE_READER_BUSY` with
+  `Retry-After` 10 s, the body unread by the route. An admitted upload must keep
+  a PACE (`uploadReadPace`, `readBoundedBytes`' `pace`): after
+  `UPLOAD_READ_GRACE_MS` (10 s), at least `UPLOAD_MIN_BYTES_PER_SECOND` (64
+  KiB/s) counted from admission, raised for a large upload so its declared size
+  is in by `UPLOAD_READ_MAX_MS` (120 s, under Node's five-minute request timeout;
+  20 MB needs about 1.5 Mbit/s), and whole by that ceiling. Behind it, or still
+  arriving at the ceiling, it is refused 400 `UPLOAD_TOO_SLOW`, the rest of the
+  body left unread (never a cancel of a body with a read waiting, which waits on
+  the socket) and its admission given back at once; its workspace's next upload
+  is then refused at once, unread, for `UPLOAD_SLOW_COOLDOWN_MS` (429
+  `UPLOAD_TOO_SLOW` with `Retry-After`), and has only
+  `UPLOAD_READ_GRACE_AFTER_SLOW_MS` (1 s) of grace for `UPLOAD_SLOW_MEMORY_MS`
+  (10 min). For ONE release the old `POST …/sources` and `POST …/series/sources`
+  answer a 307 to their `/upload` paths, the body unread
+  (`src/lib/sources/moved-upload.ts`; the book's only for a live book); the next
+  release removes them and the book one's entry in the book-writes guard's
+  `EXEMPT`. THE READERS' POOLS (`parse-worker.ts`): ONE PDF,
+  DOCX or EPUB read at a time a process (`PARSE_WORKERS_MAX` 1: a reader's threads
+  are the web container's memory) and `PARSE_WAITING_MAX` (2) waiting, a further
+  one refused at once with the same 429; plain text and Markdown in a pool of
+  their own (`TEXT_READS_MAX` 2, `TEXT_WAITING_MAX` 2), never behind those. An
+  upload's whole read holds its slot (`withParseSlot` in `parseSource`), taken
+  before an archive is inflated or a file copied. A ZIP (DOCX, EPUB) is read
+  through `readZipPaced` (`readZip`'s checks and refusals, read without holding
+  the event loop: every deflated entry inflated by zlib OFF the request's thread
+  and no further than its declared size, each entry in a buffer of its own, its
+  CRC a slice at a time; `readZip` stays the bible bundle's); ANY entry (whatever
+  its name, UTF-8 or UTF-16) declaring an entity, or a DOCX part whose DOCTYPE has
+  an internal subset or an external DTD, or that holds a SECOND DOCTYPE (only the
+  first is read), is refused `SOURCE_XML_REFUSED`, the scan reading each entry a
+  `SCAN_SLICE_BYTES` slice at a time by native string passes with the event loop
+  turning between them, never a byte loop in JavaScript; an
   EPUB's container and OPF are bounded (`EPUB_PACKAGE_MAX_BYTES`) before they
   are parsed. The sniff asks a ZIP's magic first, then `%PDF-` at byte 0, then
   text: a note or an archive that mentions `%PDF-` is never handed to the PDF
-  reader. Mammoth (over a ZIP rebuilt from what `readZip` accepted, images
-  never read) and the PDF reader run in `scripts/{docx,pdf}-text-worker.mjs`
+  reader. Mammoth reads the checked entries themselves, MOVED (transferred) to
+  its worker as its package (its `file` input), never a rebuilt archive (images
+  never read); it and the PDF reader run in `scripts/{docx,pdf}-text-worker.mjs`
   through `parse-worker.ts`, never on the request's thread: a deadline, a heap
   limit, the worker's heap AND external memory watched (decoded streams live
-  outside the heap), at most two at once; the image copies both scripts (no
-  OCR: `SOURCE_NO_TEXT_LAYER`). A heading past `HEADING_MAX_CHARS` is read as
+  outside the heap); the image copies both scripts (no
+  OCR: `SOURCE_NO_TEXT_LAYER`). The bounds: PDF 128 MB heap and memory; DOCX
+  512 MB heap and 768 MB memory, the owner's floor (decision 4, 2026-12-22),
+  sized to read a 150,000-word Word manuscript (`realistic-docx.test.ts`); never
+  shrink it below that. A change to a reader's bound, the admission or a web
+  mem_limit must keep the launch checklist's `web-memory` gate passing on both
+  hosts (Production, below). A document's blocks (EPUB XHTML, mammoth's HTML, PDF
+  pages, text and Markdown) are read in `BLOCK_SLICE_CHARS` slices with the event
+  loop turning between them, and a document past `SOURCE_BLOCKS_MAX` (200,000)
+  blocks is refused `SOURCE_TOO_LONG`; ONE block's text is built a piece of at
+  most `BLOCK_TEXT_PIECE_CHARS` at a time (`BlockText`, the shape
+  `tidyPlainText` gives), and a long plain-text line is read a piece at a time
+  with the event loop turning between them (`TextBlockReader.readLine`), so no
+  reader joins or tidies a whole paragraph in one step; `uploadSource`
+  sanitises its chunks `SANITISE_YIELD_EVERY` (8) at a time. A heading past `HEADING_MAX_CHARS` is read as
   a paragraph, so no chunk passes its bound. Every
   refusal is a `details.reason` in `SOURCE_REFUSALS` and `sources.reasons`. The
   file name travels in the `x-source-filename` header, never the URL. A library
   holds at most `SOURCES_PER_LIBRARY_MAX` (50) sources (LIBRARY_FULL); the same
-  text twice is refused (SOURCE_DUPLICATE, a unique keyed hash); a CHANGED file
+  text twice is refused (SOURCE_DUPLICATE, a unique keyed hash); both are asked
+  before anything is priced, a full library before the file is even scanned; a
+  CHANGED file
   under a held name is the next `version` superseding the newest (`supersedesId`),
   and a fact of it making the SAME CLAIM (predicate, subject, object, statement
   and quote, folded; `carryKey`) carries the old decision (`carriedFromFactId`);
-  a claim decided both ways carries nothing. The upload stores the cost
-  (`cost.ts`: expected, and at most — the first attempt over the very request
+  a claim decided both ways carries nothing; the carry reads every decided fact
+  of the superseded version a keyset page at a time, and a cut past
+  `CARRY_READ_MAX` is named `carryCut` in the source's metrics. The upload stores
+  the cost (`cost.ts`: expected, and at most — the first attempt over the very request
   the call builds plus 2.1's one repair, so a repaired call is inside it) and
-  sends nothing; INGESTION starts only when the author confirms the "at most"
+  sends nothing; each chunk's own share of its request
+  (`SourceChunk.requestBytes` / `requestChars`, under `requestShareVersion` =
+  `CHUNK_SHARE_VERSION`) is priced once at upload, outside every transaction,
+  yielding every `PRICE_YIELD_EVERY` chunks, and a dispatch prices the source from
+  the stored shares plus the book's names priced once (`sourceCostFromShares`),
+  never decrypting a passage. A share missing or of an OLDER version is repriced
+  from its text outside the dispatch's transaction and stored conditionally on the
+  version it was priced from (`refreshStaleShares`; one the transaction still had
+  to price is stored after it settles, accepted or refused), so it is paid once a
+  chunk; a share of a LATER version is never written over. Editing what computes a
+  share (`sources/cost.ts`, `sources/prompt.ts`, `ai/prompt.ts`,
+  `ai/guard/normalize.ts`, `text/invisible-chars.ts`) bumps `CHUNK_SHARE_VERSION`
+  (`src/lib/sources/chunk-share-version.ts`) and records the new hash in `tests/unit/sources/chunk-share-version.test.ts`.
+  INGESTION starts only when the author confirms the "at most"
   (`confirmWorstCaseMicroUsd`; less than the remaining chunks' worst case is 409
   ESTIMATE_CHANGED), which becomes the job's BUDGET, checked before each chunk
-  with the same function over the same blocks. The
+  with the same function over the same blocks; a dispatch is also held to the
+  workspace's long-job bound (409 `LONG_JOBS_IN_FLIGHT`, Platform services). The
   `source-ingest` job (payload ids, `attempts: 1`) re-reads the requester's
   membership, embeds every chunk (`SourceChunk` is a vector source model, with
   the 2.0 delete and require-source triggers), then makes ONE fast-tier
@@ -1953,7 +2382,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`startedAt`) is named by every write of its worker, so a stale claim queued
   again and claimed by another worker leaves the first writing nothing.
   CEILING, KILL_SWITCH, BUDGET, ABORTED and AI_UNAVAILABLE stop it STOPPED,
-  resumable; a chunk's own failure leaves that chunk for a resume (PARTIAL); a
+  resumable, and so does BOOK_DELETED (a BOOK library's book deleted, asked at the
+  claim and before every chunk's call; resumable after a restore); a source that
+  waited in the queue past `STALE_INGEST_MS` ends CLAIM_EXPIRED unrun; a chunk's own failure leaves that chunk for a resume (PARTIAL); a
   guard refusal yields nothing for it. D11 applies (`sources/record-gate.ts`,
   503 SOURCE_FACTS_NOT_EVALUATED). Every fact cites an exact span `locateQuote`
   finds in its chunk (stored as the chunk's own slice) and passes
@@ -1969,7 +2400,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (VIEW_EXPIRED, FACTS_NOT_OFFERED) and re-checked in the database. A book
   draws on its own library and the SERIES sources it opted into
   (`bookSourceSet`) and on nothing else: the facts, the check and the retriever
-  read only that set (a vector hit is read back through it). A book's override
+  read only that set (a vector hit is read back through it). A SERIES fact is a
+  full member's to decide (`workspace.shared`, D46 answer 12, audit A-17): a
+  decision in bulk, or from an interview, reaches only the sources
+  `decidableSourceIds` names (the book's own, plus the series sources for a full
+  member); a co-author's view reads series facts, offers none and marks them
+  `decidable: false`, and the SOURCES generator never asks a co-author about one. A book's override
   of an inherited CONFIRMED fact (409 OVERRIDE_NOT_INHERITED otherwise) is its
   own answer for that book; the series fact is untouched. The retriever
   (`assembleSourceContext`: confirmed facts, then vector + 3.4 lexical passages
@@ -2024,7 +2460,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   rich-text value is read by 3.4's HTML reader, never fused across paragraphs);
   each call's cost is counted on the row in a transaction of its own. Validation is 4.0's (`validateFacts`) on the text each call was SHOWN, one item at
   a time, plus the entry's own: the subject must be the entry's element (a
-  relation's ends), and the span is an offset into the WHOLE entry. Under
+  relation's ends), and the span is an offset into the WHOLE entry. Many quotes
+  against one text go through `quoteMatcher` (the text folded once), never
+  `locateQuote` per fact. Under
   `BibleFactRepository.lockBook`, `resolveFacts` (pure, `dedupe.ts`): a claim
   (`claimParts`, keyed by `claimKey` under the workspace subkey; polarity
   kept) a live fact already holds adds PROVENANCE, never a twin (partial unique
@@ -2066,7 +2504,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `try` (a context that cannot be read FAILS the round; a failed vector search
   falls back to the lexical context). `StoryFactProvenance` is append-only by
   grant as well as by trigger. The worker aborts running
-  ingestions and extractions on shutdown (`abortRunningJobs`). After editing the
+  ingestions, extractions, research runs, stress tests, continuity checks and draft readings on
+  shutdown, and the exporter process its running export builds on its own
+  (`abortRunningJobs` in each; a new long job takes `jobShutdownSignal` too). After editing the
   set, the prompt or its schema, re-run `npm run packs:evaluate -- --no-packs
   --bible-facts`; a changed `QUESTION_PROMPT` needs `npm run packs:evaluate`.
 - **Continuity (Phase 4.2; D28).** CONTRADICTIONS live in `StoryFactProposal`
@@ -2146,11 +2586,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   with its worst case and again by `workspaceAiLedger(ctx, share)` under the
   spend lock (`limit: 'NIGHTLY_SHARE'`); past it the night stops `NIGHTLY_CAP`.
   A stop (ceiling, nightly share, kill switch, D11, the rate minute, abort)
-  keeps the cursor and is never FAILED; the rules run even when D11 refuses the model; findings are
+  keeps the cursor and is never FAILED, and every stop after a page was answered and saved, a throw included, keeps
+  that page done (A-48); the rules run even when D11 refuses the model; findings are
   only proposed. A run lost by its worker (`STALE_CONTINUITY_RUN_MS`) is ended
   and the book queued again. THE REGISTRIES are one `StoryThread` table (kind,
   kind-checked state, encrypted title and note, optimistic `version`, no
-  version table: the audit trail is its history). Threads are proposed by 4.1's
+  version table: the audit trail is its history); a title must hold a visible
+  character (`threadTitleVisible`, which strips every default-ignorable code
+  point and U+2800 before its test, never from the stored title: 400
+  `TITLE_EMPTY` for the author, `THREAD_TITLE_EMPTY` for a proposal). Threads are proposed by 4.1's
   bible fact call (its output's `threads`, shown the open threads so it can say
   one was paid off; `validateBibleThreads`, D14 flags), keyed once per book ever;
   the author accepts, rejects, adds, edits, changes the state and removes (undo
@@ -2206,7 +2650,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`namesCandidate`); with no call possible, or nothing valid, the code's order
   is stored and shown UNRANKED with its reason (`GAP_UNRANKED_REASONS`), never
   as the model's. On demand only, never scheduled; a book keeps its newest
-  `GAP_HUNTS_LISTED_MAX`. THE PANEL is the three `panel-*` persona packs,
+  `GAP_HUNTS_LISTED_MAX`. Its "the book changed since" is a MARK that rises on
+  every create, save and delete of an element or a relation (`bookVersionMark`:
+  twice the versions less the live rows; a fingerprint that may be negative,
+  never clamped: migration `20261223120000_gap_hunt_mark_any_sign`), and a
+  stored hunt drops the sessions it proposed on elements that are gone (A-77). THE PANEL is the three `panel-*` persona packs,
   offered only by the setup sheet's Panel preset (`panelSetup` /
   `isPanelSetup` in `setup.ts`), never in the picker or the defaults (the
   defaults' schema and CHECK refuse a panel key; a session's list names all
@@ -2218,7 +2666,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`compactedSessionFor`) rebuilds the request after it BY CODE
   (`buildSessionState`: scope, pinned packs, every earlier answer and accepted
   change verbatim, refusals by code) beside the model's summary fenced as model
-  text; never move any of those into the summary. The summary is an ordinary
+  text; never move any of those into the summary. `InterviewState.roundNumbers`
+  covers every round the session's questions name, so the state block holds every
+  earlier answer past the 50-round window, and `challengesPlanned` counts every
+  asked round's planned challenge, not only the window's (A-22). The summary is an ordinary
   `callStructured` call (ceiling, kill switch, D11, guard, the round's signal),
   made only when the session's token budget takes its worst case
   (`compactionCallWorstTokens`) beside the round it serves, stored once
@@ -2239,7 +2690,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   between two scope elements become subjects when it pinned the relations pack,
   and PAIRS of the scope's characters and factions with no relation yet, at
   most `PAIRS_PER_ROUND_MAX` a round, filed under the first element with
-  `pairElementId`; reconcile treats a pair's two elements as relation ends, so
+  `pairElementId`, the two elements stored in element-id order so a pair is one
+  subject whatever the scope's order (COLLIDE history keyed on the unordered
+  pair; WANTS and HIDDEN keep their direction); reconcile treats a pair's two elements as relation ends, so
   an answer may become a NEW_RELATION the author decides), SOURCES (a PENDING,
   unflagged fact of `bookSourceSet` about a scope element, quoted, yes/no; the
   round's close decides it through `decideFactInTx`, the one writer of a fact's
@@ -2260,7 +2713,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `MINOR_VALUE_FLOOR` is minor: a round asks only what is above it, and when only
   minor candidates are left the session PAUSES `VALUE_FELL` (last in the
   precedence) until the author says go on (`goOn: true` on the next round sets
-  `minorAccepted`); never padding. HOLD FOLLOW-UPS (owner decision 2026-11-26, D30): no generator —
+  `minorAccepted`, its INTERVIEW_MINOR_ACCEPTED audit row written LAST, after the editor round or the claim: A-20);
+  never padding. HOLD FOLLOW-UPS (owner decision 2026-11-26, D30): no generator —
   the frontier's question and a challenge included — asks about a field while an
   enrichment proposal for it is PENDING (an element's FIELD, a relation's
   RELATION_FIELD, a pair's pending NEW_RELATION holding both its fields;
@@ -2268,7 +2722,45 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   held candidates are left the session PAUSES `AWAITING_DECISIONS` and the next
   round resumes it once the author decides. A SERIES source's fact is still decided
   from the interview for every book that uses it, and its question says so
-  (`sourceQuestion(…, series)`, angle `SERIES`, the "Series fact" badge). A closing
+  (`sourceQuestion(…, series)`, angle `SERIES`, the "Series fact" badge); it is
+  asked only of a full member (`decidableSourceIds`), answered, skipped or set
+  aside only by one (anyone else the audited 403 for `workspace.shared`, raised
+  after the transaction through `withSeriesFactRefusal`; a co-author's card reads
+  `seriesFactReserved` and is read-only; a co-author's close leaves such a
+  question unanswered, never a SKIPPED row in their name, and it does not hold
+  their close: `seriesLeftUnanswered` on `INTERVIEW_ROUND_CLOSED`, the fact
+  waiting for a full member on the Facts page), and decided on the authority of the
+  person who ANSWERED, whoever closes, only while that person is a current full
+  member who edits (recorded as `StoryFact.decidedById`, and in
+  `STORY_FACT_DECIDED`'s details with the answer's id); a book fact is decided
+  on the closer's authority as before. A reader without `series.view` (an editor
+  collaborator, a beta reader) sees a series source question with its text and
+  fact withheld (`seriesSourceWithheld`, on the interview and on the Continuity
+  page's decide-later list alike), and a stress test's citation of a fact or
+  passage outside the book's own library reads label null with
+  `seriesSourceWithheld`, its weak point title `''`, no questions and no flags
+  (`citationView` and `weakPointView` in `usecases/stress-tests.ts`, over
+  `seriesWithholdingOf` in `src/lib/stress-test/citation-series.ts`: the label
+  and questions are model text held to the whole canon, which for a member's
+  run holds the series sources), its kind and its other citations as they are.
+  That is decided from a marker STORED on each FACT and PASSAGE citation when
+  the weak point is written (`series`, true or false, `citationsForStorage`),
+  taken from the canon the model was SHOWN (the input's `seriesRefs`), never only
+  from the row at persist, so it holds after the series source, and with it the
+  cited fact or passage, is removed, also while the call runs (a series citation
+  whose row went meanwhile is kept, marked); the live row stays a second
+  reading, which only adds a withholding. BY WHAT IT CITES ONLY (owner decision
+  13, 2026-12-23): a weak point citing only the book's own rows is shown in
+  full, whatever its model-written words draw on, as an interview question
+  worded from a series fact is, and the collaboration guide says so; never add
+  a check of the words. A weak point's citations are cut to
+  `CITES_PER_WEAK_POINT_MAX` with the series rows kept first (`keptCitations`
+  in `src/lib/stress-test/validate.ts`). A weak
+  point written before the markers existed is read from the live row alone, and
+  once a fact or passage it cites is gone, where it came from cannot be told, so
+  it is withheld too (POSSIBLY_SERIES: the weak point carries
+  `seriesSourceWithheld` and `seriesSourceUnrecorded`, and that citation reads as
+  gone, label null with no `seriesSourceWithheld`). A closing
   round writes its facts' decisions first and their audit rows last
   (`decideFactsFromRound(…).audit()`): an audit row before a fact row deadlocks
   with a Facts-page decision. THE TIE-BREAK (`QUESTION_ORDER_PROMPT`, fast,
@@ -2312,7 +2804,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   transaction, its row `FOR SHARE` (`findLiveForShare`). The parse worker's
   watchdog also reads the PROCESS's resident memory while a heap read has gone
   unanswered for `MEMORY_STALL_MS` (a worker held in one native call), measured
-  from the worker's `online`. THE NIGHTLY CHECK: a dispatch is for one night
+  against a baseline read synchronously just before `new Worker`, as the
+  process's resident memory less this thread's own heap and external memory
+  (A-96), so neither a parent slow to hear `online` nor its own garbage
+  collection moves it; a settled worker's answer waits up to `EXIT_WAIT_MS`
+  (2 s) for its thread to exit. THE NIGHTLY CHECK: a dispatch is for one night
   (`continuityNightKey`, the UTC date 12 h before it); a book with a run for
   that night is not due, and `ContinuityRun_one_a_night` (partial unique) holds
   it under concurrency. A page whose call is over the per-call budget, or whose
@@ -2506,7 +3002,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   rows, `placeAmong`: short evenly spaced ranks in the same order, written in
   two passes through clear temporary ranks because the unique `(parent, rank)`
   is checked row by row, no version, one `MANUSCRIPT_ORDER_REBALANCED` audit
-  row after the row writes; only a rank still past the bound is 409
+  row after the row writes; the parent's rows deleted on their own are re-ranked
+  with its live rows, so a rank keeps meaning its place for a restore; only a
+  rank still past the bound is 409
   `ORDER_RANK_EXHAUSTED`). A scene's title, text, story time
   and note are encrypted; its text is TipTap HTML through `sanitizeSceneHtml`
   (the prose profile: no headings, links or code; a mention span carries only an
@@ -2520,12 +3018,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   aliased, destructured, indexed, passed or re-exported), only the text methods
   put `text` in a repository write's `data`, no nested relation write reaches
   the scene or version table, no raw SQL inserts either or sets a scene's
-  `"text"`, and the callers' text-writing usecases (`saveSceneText`,
+  `"text"` (quoted or not, anywhere in its SET list, `UPDATE ONLY` included), and the callers' text-writing usecases (`saveSceneText`,
   `checkpointScene`, `restoreSceneVersion`, `confirmManuscriptImport`) are
   taken only by their own route handlers; never add a model path to the text.
   CONCURRENCY: every text save names `baseRevision` (409 `VERSION_CONFLICT`,
   `currentRevision`, nothing written); the editor holds the author's text and
-  offers Reload theirs / Keep mine, never a silent retry. VERSIONS (D33): a save
+  offers Reload theirs / Keep mine, never a silent retry. Typing during a
+  details save waits for it, then saves over the revision it left
+  (`useSceneAutosave`'s `alongside`, audit A-54), never a VERSION_CONFLICT
+  against the author's own tab; the draft buffer compares stored and buffered
+  text by content (`sameSceneText`, A-56: a mention's editor-only class, `<br>`
+  and entity spellings aside); the chapter and manuscript counts add this
+  scene's change to the totals without this scene (A-50). THE EDITOR'S RESTORE
+  (audit A-53, round 2): the editor takes no typing while a restore is under way,
+  a restore is refused while unsaved text failed to save (`useSceneAutosave`'s
+  `flush()` resolves true only when nothing typed is left unsaved, and the next
+  save names `currentRevision()`, read when called), and a restored version
+  the page cannot show is said so and offered ("Show the restored text"); until
+  then anything typed is held as a conflict, never saved over the restore.
+  Taking typing away or giving it back is no edit: `SceneTextEditor` calls
+  `setEditable(editable, false)` (TipTap emits `update` by default, which would
+  save the unchanged text over a restore under way), and the @-mention picker
+  closes in the render that takes typing away (a pick, its keys and the trigger
+  refuse on an editor that takes no typing). The card panel stays mounted once
+  opened, and a dirty note or card asks before leaving (A-81). VERSIONS (D33): a save
   writes one only when its text differs from the newest version and the client
   says `checkpoint` (idle about two minutes, leaving, the tab hidden or closed,
   through a keepalive POST that carries only the revision) or the newest version
@@ -2559,8 +3075,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   IMPORT_PLAN_INVALID, nothing written). Every problem is answered at once
   (`planProblems`: `problems`, and every bound passed); a heading too long to
   be a title (the sanitiser's own bound, marked `titleTooLong` by the server) is
-  proposed as text, and a plan making it a title is refused `HEADING_TOO_LONG`
-  naming the headings — never cut to fit. THE SESSION GOAL lives in
+  text by default, with no override needed, and a plan making it a title is
+  refused `HEADING_TOO_LONG` naming the headings — never cut to fit; a plan names
+  at most `IMPORT_OVERRIDES_MAX` (= `IMPORT_HEADINGS_SHOWN`, 400) overrides. THE SESSION GOAL lives in
   `sessionStorage` (`use-session-goal.ts`), no table. RESEARCH reaches the
   manuscript: a brief may be scoped to chapters (or scenes); the fit step is
   shown their scenes as fenced data (never the gather request) and may propose a
@@ -2618,7 +3135,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   per book, so it holds while the sentence is unchanged and a changed sentence
   re-raises it. VERSION: editing the engine's import closure or a rule
   package's pinned version needs `PROSE_RULES_VERSION` bumped and the new hash
-  recorded in `tests/unit/prose-checks/rules-version.test.ts`. THE EDITOR: notes
+  recorded in `tests/unit/prose-checks/rules-version.test.ts`, and so does a
+  lockfile-only move of any package a rule file imports (from version 4 the
+  test also pins that package closure's resolved versions and integrities,
+  `RECORDED_CLOSURE`, audit A-101: too-wordy, no-cliches, cuss, parse-english,
+  htmlparser2 and the rest; zod is excluded with its reason): bump and record
+  both hashes. THE EDITOR: notes
   are ProseMirror DECORATIONS (`prose-notes-extension.ts`), never marks or nodes,
   so the scene's text, autosave and versions never see one; a note is placed
   only where the editor's own text still reads the finding's `matched` (and its
@@ -2636,7 +3158,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   READING (`draft-read-dispatch` at 03:07 UTC, after the continuity check at
   02:23; fair-share discovery under the closed `draft-discovery` bypass, ids
   only; one `DraftReadRun` a book a night, `ContinuityRun`'s night key; each
-  workspace through `servedWorkspace`) reads each scene whose revision moved,
+  workspace through `servedWorkspace`; each `draft-read` on the nightly queue)
+  reads each scene whose revision moved,
   and SENDS only a text whose keyed hash (`draftTextKey`) changed: a
   details-only save is compared again with no call. A scene is read through
   5.2's `sceneProseText` (so its offsets are the editor's), bounded
@@ -2670,10 +3193,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   is settled (INVALIDATED, a promised fix FIXED), and a scene whose every piece
   the guard refused or the model declined counts as passed over, never as read (rule 6): GUARD_REFUSED and
   MODEL_REFUSED are DONE for the cursor (nothing is sent again until the text changes), and the scene's notes read
-  `readAtCurrentText` false for both. The author decides with FIX_DRAFT (settles
+  `readAtCurrentText` false for both. Names are linked over a lean id-and-name
+  read bounded at `CLOCK_ELEMENTS_MAX` (+1; the prompt's book-names block still
+  shows the first 200), and an open mismatch is settled FIXED only when the scene
+  stops making the claim it was raised on, judged on the claim as the scene says
+  it (`draftClaimAsSaid`: the subject by name, never by its link), so a claim
+  whose link was lost (the book past the names bound, or a name two elements
+  share) keeps its mismatch open; the cut is `metrics.namesCut`. The author decides with FIX_DRAFT (settles
   FIXED once a re-read no longer finds the claim), BOTH_TRUE (an explanation
   REQUIRED, stored as an AUTHOR_RESOLUTION fact) or UPDATE THE BIBLE: the GET
-  opens the field PREFILLED (`draftPrefill`) and writes nothing; the author's
+  opens the field PREFILLED (`draftPrefill`: the value found by a fold that keeps every UTF-16 offset, so an
+  index into it is an index into the stored text, and matched as the sanitiser stores TEXT, a straight quote raw;
+  A-108, A-109) and writes nothing; the author's
   POST is the ordinary versioned save (`baseVersion`, the field's own
   normalisation), one version of source MANUSCRIPT naming the scene
   (`sourceSceneId`, CHECK; a trigger refuses a scene not of the version's own
@@ -2753,7 +3284,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   scenes, search, the research review, the interview list and every save, and
   KEEPS its text, note, card, links, versions, draft facts and research
   proposals for its restore. A new read of a scene, or of a row keyed by one,
-  asks LIVE. `restoreScene` (`bible.edit`, the window by the database's clock)
+  asks LIVE. A soft delete is raw SQL that leaves the row's `updatedAt`, so
+  deleting part of a book never moves it in the books-worked-on order (7.1's
+  writable set); never "simplify" it to a Prisma `updateMany`, whose
+  `@updatedAt` stamps the row. `restoreScene` (`bible.edit`, the window by the database's clock)
   puts it back at its rank when no live scene holds it, else at the end of its
   chapter (a live place is the partial unique index
   `ManuscriptScene_chapterId_rank_live_key`; never a `@@unique`). After
@@ -2782,14 +3316,33 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `manuscript_{chapter,part}_delete_only_when_purge_due` refuse an earlier
   delete except the parent's cascade. A chapter's deletion needs no
   confirmation (the undo toast); a non-empty part's is still 409 NOT_EMPTY until
-  `confirmScenes` names its live scenes. THE WORKSPACE: an OWNER's `requestWorkspaceDeletion`
+  `confirmScenes` names its live scenes. Neither purge is a fixed batch a day
+  (audit A-65): each run sweeps every due row in id order from a `JobCursor`
+  (`scene-purge:<level>`, `workspace-purge`) through `sweepRing`, a page at a
+  time, until nothing is due or its budget is spent (`SCENE_PURGE_LEVEL_BUDGET_MS`,
+  10 minutes for each of scenes, chapters and parts;
+  `WORKSPACE_PURGE_RUN_BUDGET_MS`, 30 minutes); a row that fails is tried once a
+  run and passed, a run cut short is continued by the next DAILY run from its
+  cursor (nothing runs it again sooner, so a backlog past one run's budget takes
+  that many days), and `more` means the budget ran out with rows still due (the
+  batch constants are page sizes). The
+  manuscript purge locks the export versions it deletes `FOR UPDATE` and asks
+  their holds again, so a version a build re-holds meanwhile is kept and its
+  files are not made due. THE WORKSPACE: an OWNER's `requestWorkspaceDeletion`
   (`workspace.delete`, the exact name typed, `deleteAccount` only when it is the
   account's only workspace: 409 ACCOUNT_HAS_OTHER_WORKSPACES) sets
   `Workspace.deletedAt`: the gate (`findForGate`), the first-workspace lookup and
   the JWT claims leave a deleted workspace out (a 404, `/no-workspace`), every
   multi-workspace job drops it after discovery (`withoutDeletedWorkspaces`: a new
   dispatcher does the same), and its queued jobs are removed
-  (`removeWorkspaceJobs`, matched on `data.workspaceId`). An OWNER restores it
+  (`removeWorkspaceJobs`, matched on `data.workspaceId`, on every queue in
+  `ALL_QUEUE_NAMES`); a long or nightly job the removal did not reach (a queue it
+  could not reach, or one a rolled-back release did not know) asks
+  `WorkspaceRepository.isLive` first when it is reached and, for a deleted
+  workspace, answers `WORKSPACE_DELETED` (`skippedDeletedWorkspace` in
+  `jobs/workspace-isolation.ts`): no claim, no write, no embedding or model call,
+  the row left as queued; a new long or nightly job asks it too
+  (`tests/integration/deleted-workspace-jobs.test.ts` names the five). An OWNER restores it
   from `/no-workspace` (account routes, `workspace-deletion-discovery`) within
   `WORKSPACE_RESTORE_DAYS`; then `workspace-purge` deletes its stored objects
   (`deleteWorkspaceObjects`), its jobs, and — as the owning role (app_user may
@@ -2811,8 +3364,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (AE-2) zip — never ZipCrypto (`createEncryptedZip`, `@zip.js/zip.js`, workers
   off) — streamed as the response is read, each table a page at a time in a
   transaction of its own (`BookExportReaders`), one stream slot held. Its files
-  and their descriptions are ONE table (`archive-layout.ts`) the README is
-  generated from: a new table of author data joins it. A scene's card and
+  and their descriptions are ONE table (`archive-layout.ts`, format version 2)
+  the README is generated from. A book's folder is `books/<NNN>/`, its number
+  alone (A-63): AE-2 encrypts entry contents, never entry names, so a name holds
+  no word of a book; the manifest and the README map folders to titles. EVERY
+  schema model is classified exactly once in
+  `tests/unit/export/archive-coverage.test.ts` (A-64): READ by a reader (each
+  checked against a recording client), CARRIED in another reader's rows, HELD in
+  a named file, LEFT OUT with its README sentence (`NOT_INCLUDED_REASONS`), or
+  INTERNAL with a reason; a new model fails there until it is classified. A scene's card and
   links are read with its text, a batch of scenes at a time (never a whole
   book's links under one cap), and a client that reads nothing for
   `EXPORT_STALL_MS` is given up (`ExportStalledError`), freeing the stream slot;
@@ -2843,7 +3403,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   one write at a time, the newest text winning) until a save the server CONFIRMED
   carried it, then deleted; a save landing while newer text waits re-keeps that text
   over the new revision; taking the server's text (reload, a restored version, Discard)
-  deletes it; sign-out (`signOutOfThisBrowser`, the one sign-out every control calls)
+  deletes it. AN EARLIER VISIT'S DRAFT STILL ON OFFER is the exception: until the
+  author restores or discards it nothing of this visit is kept over it (text typed
+  before the open read answered is saved to the server only), and neither a
+  confirmed save, a reload nor a restored version deletes it (`offerOpen`, read
+  inside the buffer's queue; only Discard does); while the offer stands a prose
+  note's Accept is refused too (the margin's `textEditable`, and the editor's
+  `acceptSuggestion` answers false on a read-only editor, as the mention pick does,
+  since TipTap applies a transaction whatever `editable` says); the editor is never
+  held on IndexedDB; sign-out (`signOutOfThisBrowser`, the one sign-out every control calls)
   clears every entry, and opening the editor deletes another account's. Reopening a
   scene with buffered text holds the editor read-only and offers it back: over the
   server's revision it is saved like an edit (`adopt`), over an older one it is HELD as
@@ -2886,7 +3454,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   one part covers, under the book's `style-sheet-parts:<bookId>` lock: 409
   STYLE_PART_TAKEN (another sheet covers the part; the unique `(workspaceId, bookId,
   partId)` holds it too), 409 STYLE_SHEET_NOT_PART_SCOPED, 404 for a part that is not live
-  (a deleted part keeps its link for its restore); the check reads `sheetFor(partId)`
+  (a deleted part keeps its link for its restore); a part held only by a sheet no
+  longer scoped to one part is released to the sheet that asks for it; the check reads `sheetFor(partId)`
   and keys its configuration on that sheet, so a part sheet's change makes only its part's
   scenes OUTDATED. THE REVIEW PAGE (Settings → Prose-check review) is `workspace.manage`
   and a 404 unless `PROSE_REVIEW` is on: on outside production, OFF in production unless
@@ -2948,12 +3517,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `export-build.ts`, an EPUB writer, Chromium or Java. One job per export, payload `{ workspaceId, exportId }`.
   `books.export` (OWNER, EDITOR) gates every verb, the list and the download included; a READER neither exports nor
   downloads. A request is refused before anything is written when the book is empty (rule 6: `EMPTY_MANUSCRIPT` — no
-  live scene with words — or `EMPTY_BIBLE`), and past `EXPORTS_IN_FLIGHT_MAX` (5) queued or running a book. THE
+  live scene with words — or `EMPTY_BIBLE`), past `EXPORTS_IN_FLIGHT_MAX` (5) queued or running a book, and past
+  `EXPORTS_IN_FLIGHT_WORKSPACE_MAX` (5) a workspace across its books (409 `EXPORTS_IN_FLIGHT_WORKSPACE`, audit A-59,
+  owner decision 2026-12-22: one exporter queue serves every workspace), counted through the SECURITY DEFINER
+  `export_workspace_in_flight` under the workspace's request lock and then the book's (Row-level security). THE
   RECORDED VERSION: the build reads the book once (soft-deleted scenes, chapters and parts excluded) into an
   `ExportSnapshot` (encrypted, keyed by HMAC under the workspace subkey, shared by equal content) and builds from it
-  alone; a rebuild names the same snapshot and cover, and the DOCX and EPUB are byte-identical (dates from the
-  snapshot, archives rewritten in name order with fixed times) — keep them so. A snapshot lists its `sceneIds`; the
-  scene purge deletes the snapshots holding a purged scene (that export is then not rebuildable). The requester's
+  alone; a rebuild names the same snapshot and cover (while that cover is stored: below), and the DOCX and EPUB are
+  byte-identical (dates from the
+  snapshot, archives rewritten in name order with fixed times) — keep them so. A snapshot lists its `sceneIds` and
+  `structureIds` (its parts and chapters, whose titles it carries), both replaced on reuse by the reading that found
+  it; the manuscript purge deletes the snapshots holding a purged scene, chapter or part (that export is then not
+  rebuildable; snapshots recorded before migration `20261223020000` have no `structureIds`). The requester's
   membership is read again at build (`REQUESTER_NOT_PERMITTED`). Every failure is a named `EXPORT_FAILURE_REASONS`
   code on a FAILED row, never a throw to the runner. TOOLS: EPUBCheck runs through `spawn` with an argv array, a
   timeout and an output cap, in a private temp dir; its message ids, severities and locations are stored plain and its
@@ -2965,7 +3540,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   Libre Baskerville from `assets/fonts/` (OFL, NOTICE, the carve manifest's third-party table; SHA-256 pinned by
   `fonts.test.ts`). A cover is a JPEG or PNG by its magic bytes and header dimensions, through `assertUploadClean`;
   without one the EPUB opens on a typeset title page and is not store-ready (store-ready = EPUBCheck passed, a cover,
-  every store minimum met; a label, never a failure). STORAGE: ClamAV runs over the built bytes before READY
+  every store minimum met; a label, never a failure). A replaced or removed cover that no export names is deleted (its
+  row under the book's request lock, its object after commit); one an export carried is kept, stamped removed, for its
+  rebuild, and COVERS ARE BOUNDED (owner decision 5, 2026-12-22): a book keeps at most `COVERS_KEPT_PER_BOOK_MAX`
+  (20) covers, its current one counted, and adding one past it deletes the oldest REMOVED covers in the upload's
+  transaction (`trimToCap`; never the current cover or one a live build names); the daily retention also deletes a
+  removed cover once no export naming it can still be rebuilt (every naming export settled, and its version gone or
+  past `EXPORT_SNAPSHOT_RETENTION_DAYS` from `lastUsedAt`). Every deleter of a cover an export names goes through
+  `ExportCoverRepository.deleteRemoved`, which sets each naming export's `coverGone` with its `coverId` NULL in one
+  statement (CHECK `Export_cover_gone_names_no_cover`): never delete such a cover any other way, since the foreign
+  key's SET NULL alone reads as "no cover" and a rebuild would build the EPUB without it. Such an export reads
+  `rebuildable: false`, and a rebuild asked for anyway is written FAILED `COVER_GONE` at once, ONCE per original under
+  the book's request lock (every later rebuild of it answers that row and writes nothing:
+  `ExportFileRepository.findCoverGoneRebuild`; no job; worded on the Exports page, a gone version named before a gone
+  cover); the exporter refuses a `coverGone` row. STORAGE: ClamAV runs over the built bytes before READY
   (INFECTED fails; unavailable fails in strict). Files and covers are stored only sealed (`file-seal.ts`, a key per
   file in an encrypted column) at `workspaces/<ws>/exports/<book>/…`. A download is issued (POST) as a URL from
   `publicBaseUrl()`, HMAC-signed for the caller and five minutes, and served (GET) only after the session, the
@@ -2973,7 +3561,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once; the
   daily `export-retention` job (payload `{}`, discovery under the closed `export-retention-discovery` bypass, each
   workspace through `servedWorkspace`) deletes the object and marks the row EXPIRED; the row and snapshot stay for
-  Rebuild. Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
+  Rebuild; then, last, it deletes the removed covers no export can rebuild with (above), each in one transaction
+  (request lock, the row locked and the rule asked again, the object, then the row, then `EXPORT_COVER_DELETED`).
+  A STORED `BIBLE_MARKDOWN` export never carries the author bio (built with `authorBio: false`), and one built before
+  that is served to a viewer without `workspace.shared` with `materials/author-bio.md` removed: only the direct Export
+  Markdown and the workspace export carry the bio, and only for a full member (A-57). Whether a stored bundle holds
+  the bio is read from its central directory alone (`readZipDirectory`), so one without it is served as it is, nothing
+  inflated; one with it is re-zipped paced (`readZipPaced`, `writeZipPaced`) under one of the process's export slots
+  and, past `BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES` (1 MiB inflated), the bible build, else 429 `STREAM_CAPACITY`
+  with `Retry-After`, never the bio. Audit rows (`EXPORT_REQUESTED`, `_READY`, `_FAILED`, `_DOWNLOADED`, `_EXPIRED`, the cover's) carry ids
   and codes only; no log line carries a word of the book. No model is called (D3). Tests needing the real tools run
   when `EXPORT_TOOLS=1` (CI's Test job) and fail if a tool is missing; E2E starts the exporter beside the server.
 - **Materials (Phase 6.3; D40).** A book has eight materials (`BOOK_MATERIAL_KINDS`: logline, synopsis, query
@@ -3006,8 +3602,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   categories (the KEYWORDS `categories` answer, never drafted) against `store-limits.json`: dated, a source URL a
   value, `verified: false` and the owner review fields null until the owner reads each page; no limit applied
   (nothing present, or only null limits for what is) is NOT_ASSESSED (rule 6); a null value is "not checked", said. THE BIO is the workspace's, edited under
-  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403) and read under `bible.view`, shown on every book's page, carried in the
-  workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
+  `authorBio.edit` (OWNER and EDITOR, owner decision 2026-12-04; a READER is 403; no collaborator holds it) and read
+  under `workspace.shared` (full members only), shown to them on every book's Materials page; a collaborator is told
+  nothing of it, neither the bio nor whether one exists (the page's `bio.shared` false, audit A-76), and the bio
+  routes refuse one. It is carried in the workspace export and removed by its purge. Book materials: `bible.view` reads, `bible.edit` answers, drafts, edits
   and manages variants. D11 per material (`record-gate.ts`, in `GATE_REPORTS`): production drafts a material only on
   a real model's record whose cases for THAT material pass, else 503 MATERIAL_NOT_EVALUATED naming it. Audit rows
   (`MATERIAL_ANSWERED`, `_DRAFTED`, `_EDITED`, `QUERY_VARIANT_*`, `AUTHOR_BIO_ANSWERED`) carry ids, counts and codes.
@@ -3019,8 +3617,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   cached past a change" reads. No item reads an export. MATERIALS ON THE CHECKLIST: one submission item per
   `SUBMISSION_MATERIALS` kind for its paths, DONE only while the newest version is CURRENT (every cited answer still
   its question's latest revision, every cited fact live: `materialCurrency`), MISSING when none or OUTDATED, and
-  NOT_ASSESSED `NO_MATERIALS` while the book holds no material version and the workspace no bio (rule 6). THE BUNDLE
-  carries each material's newest version and the bio under `materials/`, EXPORT-ONLY (the manifest's `exportOnly`;
+  NOT_ASSESSED `NO_MATERIALS` while the book holds no material version and the workspace no bio (rule 6); the bio
+  counts towards that only for `workspace.shared`, and a collaborator's author-bio item reads NOT_ASSESSED
+  `BIO_NOT_SHARED` (A-75). THE BUNDLE
+  carries each material's newest version and the bio (only for a full member, in the direct download and the
+  workspace export, never a stored export) under `materials/`,
+  EXPORT-ONLY (the manifest's `exportOnly`;
   the import never reads it: a material is drafted from its answers, never from a file). BOOK DETAILS carry
   `Book.version`: every PATCH names `baseVersion` (omitted is a 400; under `book-details:<bookId>` a newer one is 409
   `VERSION_CONFLICT` with `currentVersion`), only what differs is written and only a change bumps it; the bundle's
@@ -3037,7 +3639,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   export that names it — creation, reuse by content, rebuild (`markUsed`). LOCALES: `local/no-implicit-locale-format`
   refuses `toLocale*String()` and `Intl` formatters with no locale; numbers on a page go through next-intl's
   `useFormatter()`, dates through `formatDate` / `formatDateTime` (pinned en-GB, UTC). FRAMEWORK NAMES: the product's
-  wording (packs, templates, readiness, materials' questions, `messages/en.json`, `docs/user/`) names none of
+  wording (packs, templates, readiness, materials' questions, the questions code words itself in
+  `src/lib/interview/generators/`, `messages/en.json`, `docs/user/`) names none of
   `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`); a new name joins the list with why, and
   counsel's sign-off is a Phase 7 gate.
 - **Hardening Phase 6: the output (6.H-b; D42).** GOLDENS: ten synthetic manuscripts of original text
@@ -3113,7 +3716,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   audited as SYSTEM with codes. ONE OPEN CHECKOUT A WORKSPACE (owner decision 2026-12-05): `startCheckout` runs its
   Stripe calls under the account's lock (`lockForWorkspace`) and, while the stored session (`checkoutSession*`
   columns, all or none) is still open with `CHECKOUT_REUSE_MARGIN_MS` to run, returns its URL; a session for another
-  plan is expired first; a completed one is 409 `SUBSCRIPTION_ACTIVE`; the webhook clears it on completion. Behind it,
+  plan, or one still open but inside that margin, is expired first, never left open beside the new one; a completed
+  one is 409 `SUBSCRIPTION_ACTIVE`; the webhook clears it on completion, and a completed checkout whose subscription
+  is not live (canceled, incomplete, unpaid or gone) never replaces a different subscription the account holds
+  (answered `STALE_SUBSCRIPTION`). Behind it,
   a checkout bringing a SECOND live subscription makes the webhook end the newer one (`cancelSubscription`), keep the
   older, and write `BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED` (codes only). Checkout and the portal are the OWNER's `workspace.billing`; the meter and plan access
   every member's (`workspace.view`). Tests use `tests/helpers/fake-stripe.ts` (the real SDK, a scripted fetch,
@@ -3122,7 +3728,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `runInWritableBook`, `assertSourceWritable`) as the FIRST statement of its transaction, which takes the workspace's
   book lock SHARED and refuses 403 `BOOK_READ_ONLY_ON_PLAN`; a book create or restore, the OWNER's choice
   (`setWritableBooks`, `BookWritableChoice`) and a plan change (the webhook, which clears the choice) take it
-  EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on, up to
+  EXCLUSIVE (`lockBookCount`). The writable set is the choice filled with the books most recently worked on (the latest of
+  the book row's change, its newest bible version and its newest scene `updatedAt`; a deletion is not work: a scene's
+  soft delete, alone or with its chapter or part, leaves its `updatedAt`, and the order reads scene times only, so the
+  stamp a chapter's or part's own soft delete takes counts for nothing, audit A-10), up to
   the limit. Reads, search, exports and the book's own deletion stay allowed, and so does deleting a part of it to make
   room (an element, a relation, a scene, a chapter, a part; owner decision 2026-12-05) — restoring one into it, and
   prose "check now", stay refused; a new book write route reaches the seam
@@ -3131,17 +3740,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   for the delete controls a read-only book keeps). DELETING A
   WORKSPACE (#98) ends its subscription at the period's close AFTER the deletion commits (`billing-deletion.ts`;
   `deletionCancel` PENDING → DONE, a failure recorded as a code, retried by every daily purge, said on
-  `/no-workspace`); a restore OFFERS to keep it (Plan and billing's "Keep my subscription"), never renews it; the
+  `/no-workspace`; the cancellation reads `Workspace.deletedAt` under the billing account's lock, so a workspace
+  restored before the Stripe step is left alone, one restored while Stripe is asked has the cancellation forgotten
+  (never DONE on a live workspace), and DONE counts only while `cancelAtPeriodEnd` holds); a restore OFFERS to keep it (Plan and billing's "Keep my subscription"), never renews it; the
   purge records the Stripe customer (`StripeCustomerCleanup`, global, no grant) in its transaction and deletes it at
   Stripe after the commit. No Stripe call is made inside a transaction but the webhook's and Checkout's (each under
   one account's row lock), and no Stripe failure blocks a deletion, a restore or a purge. THE STRESS TEST asks the plan again when its job runs (#99):
   `PLAN_EXCLUDES_STRESS_TEST`, nothing charged. A new outcome or state is a TEXT code under a CHECK, never an enum
   value (7.H item 10).
 - **Onboarding and emails (Phase 7.2; D44).** NOTHING HERE IS A SECOND ENGINE. A workspace's root sends a member who may
-  edit, has no live book and has not skipped (`shouldWelcome`) to `/w/<slug>/welcome`. `startOnboarding` (`bible.edit`)
+  edit, has no live book and has not skipped (`shouldWelcome`) to `/w/<slug>/welcome`. `startOnboarding` (`books.create`)
   makes, in ONE transaction under `lockBookCount` and the plan's book limit, a book and its PREMISE element through
   `createElementInTx`; THE CONCEPT IS STORED ONCE, as that element's `summary` (bounded `ONBOARDING_CONCEPT_MAX`, the
-  summary's own bound), and a second call answers 409 `ALREADY_STARTED` with the ids. The first session is an ORDINARY
+  summary's own bound), and a second call answers 409 `ALREADY_STARTED` with the ids and the member's first premise
+  session's id when one exists (`premiseSessionId`, A-83), so the welcome page's "Go to my first session" reopens that
+  session rather than starting another. The first session is an ORDINARY
   ELEMENT interview started from `premiseSessionQuery` (`PREMISE_SESSION_SETUP`: five questions, `offerRecommended`,
   `preferChoice`); its
   results reach the bible only through the review (rule 1). An ELEMENT session shows its one subject's `summary` to the
@@ -3185,9 +3798,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `LifecycleEmailRepository.lastSaveAt`, the newest of an answer, a bible entry or relation version, a scene, note or
   card version, a map save and a material answer or version, each a probe of its `[workspaceId, <author>, createdAt]`
   index, never a sample book's row; else the day they joined (and then the email says "you joined", never "since you
-  last"). A new kind of save joins that statement with its index. The `lifecycle-email` job answers GONE for a
-  workspace deleted since the claim, re-reads membership, preference and facts, marks the row
-  SENT and then sends, so a send is AT MOST ONCE (a failure is FAILED, never retried). A COLLABORATOR's reminder and
+  last"); it is the member's saves wherever they are, dates only, read in the JOB's own scope by the dispatcher and
+  the send alike, so the two date an idle stretch the same way (only the topic and the counts are read as the
+  member). A new kind of save joins that statement with its index. The `lifecycle-email` job answers GONE for a
+  workspace deleted since the claim, re-reads membership, preference and facts, asks `memberMayStillAct` like every
+  member-acting job (and the dispatcher claims nothing for a collaborator the plan no longer admits), marks the row
+  SENT and then sends, so a send is AT MOST ONCE (a failure is FAILED, never retried); the trail records
+  `LIFECYCLE_EMAIL_SEND_STARTED` at that settlement, then `LIFECYCLE_EMAIL_SENT` once the provider took it, or
+  `LIFECYCLE_EMAIL_NOT_DELIVERED` (its reason) with the ledger's correction. A COLLABORATOR's reminder and
   weekly note read only its granted books (`lifecycleBookScope`, D46 answer 10). THE ONLY AUTHOR TEXT ANY EMAIL
   CARRIES IS ONE ELEMENT'S NAME, IN THE REMINDER (rule 4 as the owner decided it, 2026-12-10;
   `REMINDER_TOPIC_NAMES`), and the only other name any email carries is a PERSON's, the inviter's, in a 7.3
@@ -3198,7 +3816,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   a job payload, a ledger row, an audit detail or a log line, cleaned by `reminderElementName` (one line, NFC, no
   control or direction characters, cut by graphemes to `REMINDER_ELEMENT_NAME_MAX`; NOT PRINTED AT ALL when it holds
   an address a mail client would link), filled once and HTML-escaped, in the body only. Everything else is counts,
-  days and template labels: no title, summary, value, answer or workspace name; links open `/`. Widening what an
+  days and template labels: no title, summary, value, answer or workspace name; links open `/`. The weekly note's
+  "questions answered" counts QUESTIONS, each once (`questionsAnswered`, distinct over ANSWERED rows), never their
+  revisions (A-72). Widening what an
   email may carry is an owner decision, and `privacy-sinks.test.ts` holds the mail to exactly this. The unsubscribe
   token travels in the URL FRAGMENT and is POSTed in a body; only the RFC 8058 `List-Unsubscribe` URL carries it in
   its query. Unsubscribe (`signUnsubscribe`: HMAC over user, category and an expiry under a data-key subkey) is one click, no
@@ -3215,8 +3835,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `bible.export`, and READS the series library through `series.view`), EDITOR (role READER: reads, comments, asks) or
   BETA_READER (role READER: reads and COMMENTS, never resolves; `BETA_READER_MAY_COMMENT`); its permissions are
   `permissionsFor(role, kind)`, never a role read; no collaborator holds `workspace.shared` (the bio, members,
-  billing, usage, the workspace's interview defaults, the workspace export and deletion; `getPlanAccess` answers it
-  null), `books.create` or `books.share`. THE BOOK SCOPE: a collaborator's context carries `bookScope`, its
+  billing, usage, the workspace's interview defaults, the workspace export and deletion, and the research egress
+  index's author bio: a co-author's brief is checked against the book's text and materials alone; `getPlanAccess`
+  answers it null), `books.create` or `books.share`. THE BOOK SCOPE: a collaborator's context carries `bookScope`, its
   `MembershipBookGrant` books (an EMPTY list reaches nothing: rule 6); `getWorkspaceCtx` refuses a route whose
   `bookId` is out of scope with the SAME 404 a missing book gets, before the permission check, and `requireBook` /
   `requireBookUnderWritabilityLock` / `requireBookForPage` / `requireSource` and the book list ask again
@@ -3254,17 +3875,45 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (same-book composite keys that cascade, `Comment` keyed to its thread and its book, so a thread goes with its
   subject, book and workspace); `body` plain text through `sanitiseCommentBody`, bounded after sanitising, encrypted,
   never logged, NEVER SENT TO A MODEL (`tests/guards/comments-stay-off-the-model-path.test.ts`: no model module reaches
-  the comments usecase, nothing a model module reaches reads a comment, and no model module names the editor queue);
-  `comments.view` / `.write` / `.resolve`; edits and deletes by the writer alone (delete through the undo toast), a
-  reply reopens a resolved thread; refused on a read-only or the sample book (the writability seam); reads bounded
-  (take + 1, `truncated`). EDITOR QUESTIONS (`editor-questions.ts`, `interview.ask`): queued against a live session
+  the comments usecase, nothing a model module reaches reads a comment, and no model module names the editor queue; a
+  Prisma `include` / `select` through a relation to a comment table counts, as a literal shape or a value the scanner
+  cannot see into outside a filter, a write or a Zod schema, as does the fluent `….comments()` inline or on a query
+  stored by a declaration, an assignment, a branch of a conditional, `??`, `||` or `&&`, or an alias, judged by every
+  value the name may hold (an unknown value exempts nothing and is judged as a read), and a relation method taken off a
+  query without being called (`const f = q.comments`, a getter's `return q.thread`, destructuring) or called after it
+  was taken into a name; a Prisma delegate counts however it is reached (`db['comment']`, a file `const` key, `?.`, a
+  wrapper, destructured, stored or passed on), and a relation name two models share is judged by the query's model.
+  The UPSTREAM side is a census: every module of `src/` and `scripts/` that names a comment, or imports a comment
+  reader at any depth, is listed in `COMMENT_PATH` with where its comments go (rule 4), so a usecase that gathers a
+  model call's data (`interview-rounds.ts`, `enrichment-reconcile.ts`) cannot read one unlisted. The guard reads
+  exactly the forms its header lists, so a form it does not follow is a gap to close in the guard, never a covered
+  case);
+  `comments.view` / `.write` / `.resolve` / `.moderate` (the last the workspace OWNER's alone, never an EDITOR or any
+  collaborator kind). EDITS are the writer's alone, the OWNER's included; a comment is DELETED by its writer or by the
+  workspace OWNER (owner decision 1, 2026-12-22), through the undo toast, the comment hidden while the toast is open on
+  the subject's panel and the book's Comments page alike; audited `COMMENT_DELETED` with `deletedAs` WRITER | OWNER
+  and, for the OWNER's deletion of another's, the author by id, never a word; a refusal is AUTHZ_DENIED naming
+  `comments.moderate`. Each comment carries the server's `canDelete` (`deletionRightOf`); the client reads no role. An
+  edit or a deletion that finds its comment gone after waiting on a lock is a 404 with no audit row. A reply reopens a
+  resolved thread. CAPS, counted when written (owner decision 1): a thread holds at most `COMMENTS_PER_THREAD_MAX`
+  (200) comments, a reply past it 409 `THREAD_FULL`, counted under the thread's row lock; a book holds at most
+  `COMMENT_THREADS_PER_BOOK_MAX` (500) threads, every thread counting (a recently deleted scene's until its purge), a
+  new one past it 409 `BOOK_THREADS_FULL` naming `max`, counted under the `comment-threads:<bookId>` advisory lock,
+  taken right after the writability seam and before any row lock. A reply takes the thread row `FOR NO KEY UPDATE` and
+  a deletion `FOR UPDATE`, thread before comment, so the last comment's deletion never takes a reply committed beside
+  it; a denial found inside the transaction is recorded after it (`NotOwnComment`). Refused on a read-only or the
+  sample book (the writability seam). Reads bounded: a thread shows its NEWEST comments, read per thread (a LATERAL
+  probe), and a listing (a subject's panel, the book's Comments page) shares ONE budget, `COMMENTS_PER_LISTING_MAX`
+  (1,000), among its threads (`commentShares`), so a page of long threads reads no more than a page of short ones;
+  `truncated` on a thread means its oldest comments are left out, and the panel says so. EDITOR QUESTIONS (`editor-questions.ts`, `interview.ask`): queued against a live session
   about a scope element and one template field, one line, encrypted, at most `EDITOR_QUEUE_MAX`, deduplicated by key;
   a collaborator lists and withdraws its OWN, the interview's author every one; the author's next round, while the
   queue waits AND the session's length and `SESSION_QUESTIONS_MAX` take a round (`editorRoomOf`), is the editor round
   (`openEditorRound`): no model call, each a `Question` of origin GENERATOR with `editorAsked` (CHECK
   `Question_editor_asked_shape`; "Ask me this differently" refuses it), the hard repetition gate under the book's
   question lock (an entry the book already asked in those words, or one the same round already asks, is settled
-  REPEAT: the round asks the first), and the plan's meter (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`); a close does not END a session whose
+  REPEAT: the round asks the first), and the plan's meter (`EDITOR_QUESTIONS_COUNT_AGAINST_PLAN`, read by
+  `openEditorRound`, which reserves nothing of the month while it is false); a close does not END a session whose
   queue waits and which has room; past its bounds the queue waits unasked and the page says how many
   (`waitingAfterEnd`); answers reconcile as any answer. The wording reaches reconcile and the rounds summary, so it is
   the injection corpus's `EDITOR_QUESTION` surface. SHARE LINKS (`share-links.ts`, the OWNER's `books.share`, the
@@ -3276,12 +3925,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   nodes and edges are aliases), never RESEARCH or STYLE elements (`SHARE_HIDDEN_KINDS`), the manuscript, answers or
   comments; relation notes (and fields) and a map's sticky notes ONLY when the link was made with
   `includeRelationNotes` / `includeStickyNotes` (both off by default, stored on the link; sticky notes on a map link
-  only: `STICKY_NOTES_NOT_A_MAP`). Each open is COUNTED (`viewCount`, one atomic `UPDATE` that also asks the database's
+  only: `STICKY_NOTES_NOT_A_MAP`); it decrypts at most `SHARE_FIELD_BYTES_MAX` stored bytes of element fields and of
+  relation fields, measured first, the first row always shown and the cut named (`truncated`, `relationsTruncated`,
+  `relationNotesTruncated` on a map view, which also says when the map draws more relations than
+  `SHARE_RELATIONS_MAX`, read one past it). Each open is COUNTED (`viewCount`, one atomic `UPDATE` that also asks the database's
   clock; `SHARE_VIEWS_COUNTED`) and shown to the owner, no viewer data kept; a deleted book or workspace, revoked or
   expired link answers 410 by reason. PRESENCE (`presence.ts`, `bible.view` on the subject): `POST …/presence
   { subject }` every `PRESENCE_HEARTBEAT_MS`, ids only in Redis (memory outside production) until `PRESENCE_TTL_MS`,
   names read from members, nothing written to the database; a store that fails answers nobody; the version locks are
-  unchanged and realtime co-editing is a later item. No notifications or mentions are sent (answer 8); reader scope is
+  unchanged and realtime co-editing is a later item. No @mentions exist and no comment is emailed (answer 8); the in-app
+  bell (#110, D49, below) tells a thread's earlier writers and the OWNERs of a new comment. Reader scope is
   per book (answer 7). AUDIT: `INVITE_*`, `COLLABORATOR_BOOKS_CHANGED`, `COMMENT_*`, `EDITOR_QUESTION_*`,
   `SHARE_LINK_*` with ids and codes, never an address, a token, a name or a word of a comment.
 - **In-app notifications (issue #110; D49).** FOUR KINDS (`NOTIFICATION_KINDS`, TEXT under a CHECK): COMMENT (a new
@@ -3333,9 +3986,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   refused when its REAL path, links resolved, is inside the repository and git tracks it or does not ignore it),
   reading presence and enumerated values only and REUSING the product's own readings (`retentionMode`,
   `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`, `productionConfigProblems`,
-  `exporterConfigProblems` over the exporter image's `ENV`); REPO from the repository (every `GATE_REPORTS` gate and
-  every pack judged by production's own functions in production's mode, `'model'`, and counsel's trademark sign-off,
-  its commit asked of git: a commit, an ancestor of HEAD, and nothing counsel reviewed changed since); RECORD from
+  `exporterConfigProblems` over the exporter image's `ENV`, and the production-starts gate also `serverEnvRefusals`
+  over `serverEnvSchema` itself, naming variables only); REPO from the repository (every `GATE_REPORTS` gate and
+  every pack judged by production's own functions in production's mode, `'model'`, which read the WORKING TREE, so
+  the gate fails `RECORDS_NOT_AS_COMMITTED` while anything under `RECORD_GATE_INPUT_PATHS` differs from HEAD, or git
+  cannot say; counsel's trademark sign-off,
+  its commit asked of git: a commit, an ancestor of HEAD, and nothing counsel reviewed changed since, the reviewed
+  paths including the generators' `wording.ts`; and `web-memory`, the web container's memory on each host with the
+  source readers at their worst, from the compose files at HEAD: `src/lib/launch/web-memory-budget.ts`); RECORD from
   `docs/launch-reviews/launch-record.json`, a strict schema per gate (`record.ts`; a truthful bad OUTCOME is valid and
   fails its gate). THE OWNER ALONE SIGNS (D45): `recordedBy` must be `LAUNCH_RECORD_OWNER`
   (`src/lib/launch/owner.ts`, a name, never an email or an env value; null refuses every record). THE RECORD, THE
@@ -3360,7 +4018,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   legal:sub-processors`; the unit test holds them equal). A provider's privacy URL lives in the catalogue, never in
   `src/` (the model-provider host guard). Research's web search and fetch run through Anthropic, whose own search
   provider gets no row (owner decision 2026-12-12); the page's research section links Anthropic's terms (a section's
-  `external` links, catalogue URLs). ENDED RECORDS (owner decisions 2026-12-12, #123, #115): the daily `data-retention`
+  `external` links, catalogue URLs). The model section says Anthropic is the only provider that receives an author's
+  writing TO WORK ON IT, and names the two that receive some of it to deliver it (Cloudflare, every request in
+  transit; the email provider, one entry name in the session reminder); `tests/unit/legal/sub-processors.test.ts` holds
+  that sentence against the list's rows, so a row that says another party receives author text fails it (A-95). ENDED RECORDS (owner decisions 2026-12-12, #123, #115): the daily `data-retention`
   job deletes, by the database's clock, invitations and share links 30 days after they ended, sessions 90 days after
   they ended (only ended rows: a missing row is refused like a revoked one), processed Stripe ids 90 days after they
   were recorded (the webhook applies no event Stripe created over `STRIPE_EVENT_MAX_AGE_DAYS`, 60, ago); the windows
@@ -3395,7 +4056,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ReconcileAttention.modelRefused`; a material's 409; the stress test's view; the gap hunt's unranked reason; a
   source's declined passages, each marked read with `SourceChunk.unreadableReason` MODEL_REFUSED and counted from the
   chunks, so the count survives a resume, never retried); a new author-started model surface does the same. THE CEILING: only `src/app-layer/usecases/model-calls.ts` reaches the model-call cores as a
-  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`), so every call
+  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`, relative
+  specifiers resolved), so every call
   meets the workspace's stored ceiling (Free's $2) and every share of it is a fraction resolved under the spend lock.
   PAYMENTS (D48): `past_due` keeps the paid plan; `unpaid` is stored `UNPAID` and is FREE with the subscription KEPT
   (paying its invoice brings the plan back; a new checkout is refused SUBSCRIPTION_ACTIVE, the portal is the way);
@@ -3422,7 +4084,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the expected launch concurrency) with `AI_MODEL_STUB_LATENCY_MS` at a real model's latency, at five in E2E
   (`load-smoke.spec.ts`). STREAM CAPACITY (owner decision 2026-12-11): 4 a workspace, 128 a process
   (`MAX_STREAMS_GLOBAL`; it was 32, which left a third of a hundred streaming authors unserved at a real model's
-  latency), of which workspace exports hold at most 8 (`MAX_EXPORT_STREAMS_GLOBAL`, `acquireStreamSlot(…,
+  latency), of which exports (the workspace export and every bible bundle and PDF download) hold
+  at most 8 (`MAX_EXPORT_STREAMS_GLOBAL`, `acquireStreamSlot(…,
   'export')`, refusal bound `EXPORTS_AT_CAPACITY`; owner decision 2026-12-19, #125: an export reads the database
   without pausing, so many at once hold the connection pool), and a `STREAM_CAPACITY` 429 carries `Retry-After` (`STREAM_RETRY_AFTER_SECONDS`, set by
   `withApiErrorHandling` from the refusal's `retryAfterSeconds` / `retryAfterMs`). The interview page waits it out
@@ -3472,7 +4135,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   Raw input is bounded BEFORE it is sanitised (at most `RAW_INPUT_FACTOR`, 4,
   times the stored bound: the request schema for every input, and each field
   type's own raw bound in `normaliseFieldValue`), so refusing a huge value
-  costs a length check, not a parse. Control characters (C0 but tab, LF, CR;
+  costs a length check, not a parse. NESTING is bounded too (audit A-113):
+  htmlparser2 keeps its open-element stack with `unshift` / `shift`, so a parse
+  is quadratic in nesting whatever the length, and every HTML write path first
+  asks `htmlNestingWithin` (`src/lib/security/html-nesting.ts`,
+  `HTML_NESTING_MAX` 256 open elements, counted with htmlparser2's own parser
+  over EXACTLY the string, and with the options, the guarded parse will read):
+  the sanitisers read deeper markup as text, a rich-text field, a scene save and
+  a restore refuse it `TOO_LONG`, a source `SOURCE_PARSE_FAILED`
+  (`NESTING_TOO_DEEP`). A new htmlparser2 or sanitize-html entry point asks it
+  first. Control characters (C0 but tab, LF, CR;
   and DEL) are stripped from what the sanitiser returns: PostgreSQL refuses a
   NUL in a text column, and `&#0;` decodes to one.
   An encrypted-manifest field must be classified in
@@ -3489,17 +4161,67 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `req.text()` / `req.arrayBuffer()` / `req.formData()`: a malformed
   body is a 400, and a body past `JSON_BODY_MAX_BYTES` (2 MiB) is a 413
   without being read in full (refused on its `content-length`, or cut off
-  once the streamed bytes pass the cap). A numeric query or path parameter
+  once the streamed bytes pass the cap). A body of declared length is read
+  straight into one buffer of that length as it arrives; one that ends short of
+  it is refused 400 `BODY_INCOMPLETE`, never read as the shorter body. A caller
+  holding something shared while a body arrives names a `pace` (the upload
+  admission's, 4.0): behind it, or not ended by its `maxMs`, the body is refused
+  400 `UPLOAD_TOO_SLOW`, the rest left unread. Under
+  `next start` Next copies every non-GET body its proxy runs for, holds it until
+  it has arrived and cuts it at `experimental.proxyClientMaxBodySize`, which
+  `next.config.mjs` sets to `PROXY_CLIENT_MAX_BODY_BYTES`, 3 MiB (a 2 MiB JSON
+  body and one MiB more, so a body past a route's bound reaches it past that
+  bound, a 413). So every route that reads a LARGE body is OUTSIDE the proxy's
+  matcher (owner decision 10, 2026-12-22; a security-middleware change): POST
+  `…/books/:bookId/sources/upload` and `…/series/sources/upload` (the source
+  library's list stays GET `…/sources`), the manuscript import and its preview, a
+  research brief's sources, the bible bundle and concept-note imports and the
+  export cover (its POST and DELETE). A route counts when it calls
+  `withSourceUpload`, hands `readBoundedBytes` a bound past `JSON_BODY_MAX_BYTES`
+  or parses multipart, and the concept-note import by the owner's naming
+  (`tests/helpers/upload-routes.ts`, which finds them by what they call; each
+  `readBoundedBytes` bound is ONE named constant weighed in `BODY_BOUNDS`, a bound
+  past a JSON body's only in an upload route or the upload admission, and
+  `withSourceUpload` only in a route file). Each is
+  `withApiErrorHandling(requirePermission(…))` and serves mutations alone, so the
+  route does the database membership check, the permission, the cross-origin
+  check, the mutation tier and the `x-request-id` itself. A source upload, a
+  research attachment and a manuscript import go through `withSourceUpload` (4.0),
+  never `readBoundedBytes` directly; the bundle (20 MiB, unpacked to at most 24
+  MiB), the cover (10 MiB) and the concept note (a 2 MiB JSON body) are read with
+  no admission, after the membership check. Every other read of an incoming
+  request's body under `src/` (any Body member on a `Request` or `NextRequest`,
+  or on a type of the code's own a request can be passed as, whatever the request
+  is called, in a route or a helper, destructured or by element, a member on an
+  `any` or `unknown` receiver in any file, JavaScript files included) is refused
+  by the TypeScript checker (`tests/guards/incoming-request-body-reads.test.ts`,
+  over `tests/helpers/incoming-body-scan.mjs`), with no allowlist; and no
+  JavaScript module may sit under `src/` or `packages/ui/src/` at all
+  (`tests/guards/no-javascript-under-src.test.ts`, below). A new upload route
+  joins the matcher in `src/proxy.ts`, `UPLOAD_ROUTE_SOURCES` in `next.config.mjs`
+  and `UPLOAD_ROUTE_TEMPLATES` in `tests/e2e/upload-paths.ts` in one change
+  (`tests/unit/platform/proxy-matcher.test.ts`, `proxy-body-clone.test.ts`).
+  A numeric query or path parameter
   that reaches an `Int` column is bounded to PostgreSQL's integer
-  (`VersionNumberParam`), or an out-of-range value is a P2020 500.
+  (`VersionNumberParam`, every version input of the materials API included), or an out-of-range value is a P2020 500.
 - **Security headers.** The proxy stamps a per-request-nonce CSP (script-src
   `'nonce-…' 'strict-dynamic'`, no `unsafe-inline`; style-src `unsafe-inline`
   and no nonce) and `SECURITY_HEADERS` (`src/lib/security/csp.ts`) on every
-  response it returns; `next.config.mjs` repeats the headers, with
-  `STATIC_ASSET_CSP`, for `/_next/static/:path+` and exactly `/_next/image`,
-  the only paths the proxy's matcher (`(?!_next/static/.|_next/image$)`) skips.
-  The two partition every path (`tests/unit/platform/proxy-matcher.test.ts`,
-  with Next's own compilers): change them together, never as a bare prefix. Every inline `<script>` takes the nonce from `x-csp-nonce`
+  response it returns; `next.config.mjs` repeats the headers (HSTS included in
+  production) on exactly the paths the proxy's matcher skips: `/_next/static/:path+`
+  and exactly `/_next/image` with `STATIC_ASSET_CSP`, and exactly the eight upload
+  routes (`UPLOAD_ROUTE_SOURCES`: lower case, each dynamic segment
+  `[0-9A-Za-z-]+`) with `UPLOAD_ROUTE_CSP` (`default-src 'none'; frame-ancestors
+  'none'; base-uri 'none'; form-action 'none'`, no nonce: a JSON answer loads
+  nothing). `experimental.caseSensitiveRoutes` is on, so the header sources match
+  only in their own case, as the matcher and App Router do, and a case variant of
+  an upload path runs the proxy (`…/exports/Cover` is the GET of
+  `exports/[exportId]`, which keeps the read tier and the gate). The two partition
+  every path, and every path the proxy skips is served by its upload route or by
+  none; Next's own trailing-slash, `//` and `\` redirects come first and carry
+  neither (`tests/unit/platform/proxy-matcher.test.ts`, with Next's own matcher,
+  header and route code): change them together, never as a bare prefix or a
+  case-insensitive pattern. Every inline `<script>` takes the nonce from `x-csp-nonce`
   (the root layout's two do, and the Apple relay page's one, built by the auth
   route from the request's header: `appleRelayPage`, which renders its button
   visibly so a blocked script never leaves a blank page). A new origin is added to the policy in the change
@@ -3514,7 +4236,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **Secrets.** `.husky/pre-commit` runs `scripts/detect-secrets.sh` on staged
   files (`tests/unit/pre-commit-hook.test.ts` drives it through a real `git
   commit`); `tests/guards/no-secrets.test.ts` runs the same `.secret-patterns`
-  over the whole tree. A test fixture that must look like a secret goes under
+  over the whole tree. Its rules cover the deployment's own credentials too
+  (a fine-grained GitHub token, a Stripe webhook secret, a Google client secret,
+  an age identity, a Cloudflare tunnel token, a heartbeat ping URL (healthchecks.io,
+  Better Stack, UptimeRobot), a Sentry DSN, and a credential-named line of an
+  env file, `*HEARTBEAT_URL*=` and `*DSN*=` lines included), and every `<name>.env` file is git-ignored and refused by the hook
+  and the guard (its `.env.example` template stays tracked); their cases live in
+  `tests/fixtures/secrets/deployment-credentials.json`. A test fixture that must
+  look like a secret goes under
   `tests/fixtures/secrets/` or carries `# pragma: allowlist secret`.
 - **Docs site.** `site/manifest.json` is an allowlist and only `docs/user/` is
   published; the roadmap and internal docs never are.
@@ -3538,8 +4267,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   nothing is published, TLS ends at Cloudflare (a sub-processor, on the public list), and there is NO Caddy there.
   `deploy/docker-compose.prod.yml` is canonical on both hosts and reaches a host only through `deploy/apply.sh`; never
   edit a host copy (`deploy/check-drift.sh` reports one). The Mac adds `deploy/docker-compose.mac.yml`, which holds
-  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes; a test holds it to
-  exactly that and to a sum under the 12 GB OrbStack is given): put nothing in it the two hosts share. The tunnel's
+  ONLY what differs there (the tunnel, TEI's arm64 tag, the lower memory caps a 16 GB Mac takes, and ClamAV's
+  `deploy/clamav/clamd.conf`; a test holds it to exactly those four and to a sum under the 12 GB OrbStack is given):
+  put nothing in it the two hosts share. The tunnel's
   token is in `<root>/env/cloudflared.env`, read by `cloudflared` ALONE: never put it in the app's env file (the
   preflight refuses it there). OrbStack's container access (container IPs, `*.orb.local`) goes around the tunnel and
   must be OFF: the preflight, and the apply after the roll, probe every service's port from the Mac and refuse while
@@ -3555,7 +4285,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   whose architectures the registry does not report; a third-party image without arm64 is replaced or, like TEI,
   overridden in the mac file); no Watchtower (`tests/unit/deploy/compose-prod.test.ts`). The exporter's container
   holds no capability, a read-only root (`/tmp` a tmpfs) and a pids limit beside its sandbox options. The publishing
-  workflows pin every third-party action by commit SHA and never overwrite a published immutable tag.
+  workflows pin every third-party action by commit SHA and never overwrite a published immutable tag. A roll waits
+  for each container's drain: `stop_grace_period` 20 s for web, 30 s for the worker and the exporter.
+  EVERY FILE A CONTAINER BINDS comes from `${INKQUISITOR_MOUNTS_DIR}` (`<root>/<env>/mounts`, in
+  `APPLY_TIME_VARIABLES`), copied in place from the release by `stage_mounts`, never a relative path into a release,
+  so an apply never recreates Postgres or Caddy for a moved path; `MOUNTED_FILES` in the remote script is held equal
+  to the compose file's mounts, a new bound file joins it and the deploy set, a changed Caddyfile is loaded on the VM
+  by `caddy reload`, a changed `clamd.conf` recreates ClamAV on the Mac after the roll unless the roll already did,
+  and the drift check lists a copy that differs from the release, or that the release lacks, as `mounts/<path>`. A
+  release that ships no copy of a listed file (a rollback past the release that added it) is skipped for it: the copy
+  under mounts is left in place, never deleted, and the drift check does not report a copy no compose bind of the
+  running release names (`left_by_newer_release`). THE DEPLOY
+  ROOT is never inside a git work tree: every host action walks up from it physically (a `.git` entry, a link into a
+  checkout too) and refuses. On the Mac, keep the checkout away from `~/inkquisitor`, which on a case-insensitive
+  disk is the same directory as `~/Inkquisitor`.
 - **The client address is one hop on both hosts.** `TRUSTED_PROXY_HOPS=1`: Caddy appends the client on the VM;
   Cloudflare's edge appends the visitor and cloudflared forwards `X-Forwarded-For` unchanged on the Mac. Never read
   `CF-Connecting-IP` (nothing strips it on the VM). Moving the cloudflared pin re-reads how it forwards a request
@@ -3567,7 +4310,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   BSD userland whose GNU spellings fail). Every tracked shell script passes `shellcheck -S warning` (`npm run
   lint:shell`, in the Lint job): one `local` per name that a later one reads (SC2318 killed the rollback once). In
   `run()`, a failure's status is returned from the `||` that caught it, never read from `$?` after an `if`. One
-  action runs on a host at a time (a lock directory; a live holder refuses).
+  action runs on a host at a time: the lock is a symbolic link naming its holder (`.apply.lock -> pid-<pid>`, made by
+  `ln -sn`, atomic, and read back), whose target is a directory beside it holding the holder's `pid`, written before
+  the link, so an older release's lock code (an apply of an older commit runs that commit's `remote.sh`, which reads
+  `.apply.lock/pid`) reads a live holder and refuses; a live holder refuses, a dead one is taken over only under
+  `.apply.lock.takeover` (made atomically) and only while the link still names that same holder, and an earlier
+  release's directory lock is refused. `apply.sh` and `check-drift.sh` read `deploy/deploy-set.txt` from the COMMIT
+  (`git show`), never the checkout. The fake BSD userland refuses `mktemp` without a template, `ln -T` and long `ln`
+  options, and carries `rmdir` and an `age`.
 - **The env file is Compose's format**, read by Compose as `--env-file` and `env_file:`; what `environment:` sets
   (service addresses, storage, `TRUSTED_PROXY_HOPS`, `SENTRY_ENVIRONMENT`, the embedding model) overrides it. The
   launch checklist judges the CONTAINER's environment (`containerEnvironment`, `compose-env.ts`), and a stack secret
@@ -3575,13 +4325,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   run `standard-beta` retention; production may not (the checklist). Staging never holds production data.
 - **An apply** (`deploy/vm-apply/remote.sh`, piped from the commit being deployed, never a copy on the host; on the
   Mac Mini run locally, `INKQ_HOST=mac`, no SSH and no workflow): ship exactly `deploy/deploy-set.txt` (a file a
-  release needs and not listed fails a test), preflight, pull, BACK UP on the VM (a failure stops it; on the Mac there
-  is no backup step and the apply says so, and takes a LOCAL `pg_dump` instead — not a backup: mode 600, the newest
-  three, age-encrypted when `<root>/env/dump-recipients.txt` exists, and a failed dump stops the apply), start the data services, `prisma migrate deploy` in the one-off `migrate` service BEFORE any
-  new app container (web runs with `MIGRATE_ON_START=0`), roll with `up --wait`, verify `/api/readyz` in the container
-  and from outside (through Caddy, or the tunnel), record the release. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
+  release needs and not listed fails a test), preflight, pull, BACK UP on the VM with the RUNNING release's
+  `backup.sh` (`current/`, never the target's: a script and its compose file change together, and an older script
+  cannot read a newer file; only exit 0 counts, `backup.sh`'s exit 3, "not running", being the nightly timer's alone,
+  and it exits 1 when Compose cannot read the running release; a failure stops the apply). On the Mac there is no
+  backup step and the apply says so, and takes a LOCAL `pg_dump` instead — not a backup: mode 600, ALWAYS
+  age-encrypted (owner decision 8, 2026-12-22, audit A-91: the preflight refuses an apply on the Mac without a
+  non-empty `<root>/env/dump-recipients.txt`, without `age`, or with a key `age` rejects, so no dump is ever written
+  in plain), each apply first deleting dumps older than 35 days (`DUMP_MAX_AGE_DAYS`, `find -mmin`), then, once its
+  own encrypted dump is kept, a legacy plain dump and all but the newest three (`DUMPS_KEEP`); privacy item i11 states that rule from
+  `PRE_MIGRATION_DUMPS_KEPT` and `PRE_MIGRATION_DUMP_MAX_AGE_DAYS` (`src/lib/legal/backups.ts`, held equal to the
+  script by `tests/unit/launch/backups-in-service.test.ts`), and a failed dump stops the apply. Then start the data
+  services (the bound files staged first), `prisma migrate deploy` in the one-off `migrate` service BEFORE any
+  new app container (web runs with `MIGRATE_ON_START=0`), RECORD the release, roll with `up --wait`, verify
+  `/api/readyz` in the container and from outside (through Caddy, or the tunnel). Recorded BEFORE the roll, so a
+  failure from the roll on leaves `current` naming what runs and `ACTION=rollback` returns to the release before it;
+  a rollback backs up with the release it leaves and records only after its own roll is up and ready, so a failed
+  rollback is retried as a rollback. MIGRATIONS ONLY GO FORWARD, each readable by the release before it (a
   rollback runs the previous images against the migrated schema, with no migration); a new enum value ships in two
-  deploys. A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
+  deploys, and so do a new job queue and a job moved to another queue: first a Worker that runs the job from the
+  queue, with the queue in `ALL_QUEUE_NAMES` (which a workspace's deletion clears), then the routing in `queueOf`. A
+  rollback to a release that does not consume a queue strands every job waiting on it (the long and nightly Workers
+  also drop a job outside their own lists); the A-67 long and nightly queues shipped both halves in one release, so a
+  rollback past it strands their jobs until the rows end on their own clocks (`docs/deployment.md`, "Releasing";
+  `tests/unit/platform/jobs.test.ts` holds that section to every queue and every job routed off `QUEUE_NAME`). A new VM action or check is a case arm in the remote script and a choice in its workflow, never free text
   (`tests/unit/vm-workflows.test.ts`); the workflows' logs are public, so the VM prints names, states and counts only.
 - **Backups are OFF while self-hosted on the Mac Mini** (D47): no timer, no heartbeat, `backup-now` and
   `restore-drill` refused there. `BACKUPS_IN_SERVICE` in `src/lib/legal/backups.ts` is the one statement of it: the
@@ -3597,14 +4364,44 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `embedding-backfill` job (every ten minutes, a `JobCursor` a workspace) embeds every older row again, questions and
   chunks directly, elements, facts and answers through an `EmbeddingTask` (`readEmbeddingItems` is the one reading of
   their text); a workspace is verified only by a whole pass that found nothing to embed (a row with no text is never
-  missing). Deleting an old revision is ONLY `retireEmbeddingRevision` (the VM apply `retire-embeddings` action),
+  missing), and a `BibleElement` is verified by its content hash (`presentSourceHashes` against
+  `readEmbeddingItems`' text), not by presence alone; the TEI provider packs a batch into parts under
+  `TEI_MAX_REQUEST_BYTES` and sends texts well-formed. Deleting an old revision is ONLY `retireEmbeddingRevision` (the VM apply `retire-embeddings` action),
   refused until every live workspace is verified, acting on exactly the workspaces it verified, audited
   `EMBEDDING_REVISION_RETIRED` per workspace; the vector repository's `deleteRevision` refuses the revision it is told
   to keep and deletes an old vector ONLY when the same key holds one under the kept revision, reporting the rest
-  (`remaining`; that workspace's backfill is started over). Restoring a book queues its elements (the backfill skips
+  (`remaining`; that workspace's backfill is started over), with ONE exception: the old vectors of elements of
+  deleted or sample books (`rebuiltElsewhere`, at most `RETIRE_ELSEWHERE_BOOKS_MAX` books a workspace) go covered or
+  not, since only a restore rebuilds them. Restoring a book queues its elements (the backfill skips
   deleted books); the workspace purge deletes its job cursors. Thresholds and top-k are MEASURED by
   `embedding-calibration` (a report that proposes a threshold only when the set separates), never guessed; until a
   reviewed `CALIBRATED_COSINE_THRESHOLDS` row lands every revision reads the uncalibrated default.
+- **The web container's memory** (audit A-40; owner decisions 4, 9, 10, 11 and 12, 2026-12-22). A source upload is
+  read in the web process, and its readers' threads are the web CONTAINER's memory: at its mem_limit the kernel kills
+  the whole web tier. The launch checklist's REPO gate `web-memory` (`src/lib/launch/web-memory-budget.ts`, the compose
+  files as committed) holds, on both hosts, the web's stated V8 heap + `NODE_NON_HEAP_HEADROOM_MB` (256) + the readers
+  at their worst (`UPLOAD_MEMORY_IN_ALL_BYTES`, the main charge and the small-upload reserve, 88 MiB, and, for each
+  read the worker pool may run, the larger of its worker at its bound and an archive's entries: 952 MB in all) at or
+  under the web service's mem_limit: 2,232 MB of 2240m on the VM, 2,104 MB of 2112m on the Mac Mini; a change to a
+  reader's bound, the upload admission, the heap or a mem_limit keeps it passing. THE LIMITS ARE THE OWNER'S, confirmed
+  by decision 12 (2026-12-22) where they depart from decision 4's "about" figures (about 2048m and 1952m, about 420
+  MB from the worker and ClamAV), sized for a 150,000-word Word manuscript (the DOCX reader's 512 / 768 MB floor takes
+  192 MB more than the budget those figures were sized against): the VM's web 2240m (heap 1024, from 1536m); the
+  Mac's web 2112m (heap 896, from 1280m), worker 1088m (heap 768, from 1280m) and ClamAV 2176m (from 2560m), the 832
+  MB the web took coming 576 MB from the worker and ClamAV and 256 MB from the cap that was spare. TEI then needed
+  2304m (measured: its 2560-token bound was killed under load at 2048m), so the Mac's caps sum to 11,520 MB, 11.25 GB
+  of OrbStack's 12 (owner decision 16, 2026-12-26; `compose-prod.test.ts` holds the sum). ClamAV's 2176m is below its documented concurrent-reload peak (about 2.4 GiB), so on the Mac Mini
+  concurrent database reload is OFF (decision 9): the Mac file binds `deploy/clamav/clamd.conf` (the pinned image's
+  settings and `ConcurrentDatabaseReload no`) read-only from the copy under `<root>/<env>/mounts`, the daily reload
+  holds one database (about 1.2 GB), and scanning pauses about a minute, an upload in that minute waiting and refused
+  503 `SCAN_UNAVAILABLE` when its scan hears nothing for `CLAMAV_TIMEOUT` (30 s). freshclam's test load of new
+  signatures (`TestDatabases`, the image's default) is MEASURED FIRST (decision 11): before the next Mac Mini apply the
+  operator reads ClamAV's memory peak after a signature update (`docs/deployment.md`, "Memory", carries the command),
+  and turns it off then only if it passes 2176 MB; no configuration change until then. Outside the sum (decision 10;
+  `docs/deployment.md`, "Memory"): Next's copy of each body arriving at a path the proxy runs for, at most 3 MiB
+  each, as many as the edge passes; and the upload routes with no admission (the bible bundle import, up to 20 MiB
+  unpacked to at most 24 MiB, the export cover, 10 MiB, the concept-note import, a 2 MiB JSON body), each read only
+  for a signed-in member holding its key after the membership check.
 - **Alerts and the accounts are the owner's** (`docs/operations/monitoring.md`): uptime monitors on `/api/livez` and
   `/api/readyz` (through the tunnel on the Mac), heartbeats from the backup and the drill once backups are on, Sentry rules per `SENTRY_ENVIRONMENT`. The repository holds
   no API token, heartbeat URL, DSN, address or account id.
@@ -3625,7 +4422,9 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   (`tests/unit/design-tokens.test.ts`).
 - **Primitives**: `<DataTable>` (`@/components/ui/table`), the filter system
   (`@/components/ui/filter` + `FilterToolbar`), `<Modal>`, `<Sheet>`,
-  `<Combobox>`, `<FormField>`, `<Tooltip>`, `<DatePicker>` /
+  `<Combobox>` (its `footer` is a `role="status"` region mounted, empty, whenever
+  the list is open, and given its text `FOOTER_ANNOUNCE_DELAY_MS` later, so its
+  first text is announced; a test waits for the footer's text), `<FormField>`, `<Tooltip>`, `<DatePicker>` /
   `<DateRangePicker>`, `<Accordion>`, `<RadioGroup>`, `<ToggleGroup>`,
   `useToastWithUndo()` for destructive actions, `<RichTextEditor>`,
   `<VersionDiff>`, the hooks barrel `@/components/ui/hooks`, the visx chart
@@ -3722,7 +4521,32 @@ has the design. Reach for the primitives, never hand-roll a replacement:
 - ESLint rules live in `eslint-rules/` with a `RuleTester` suite each
   (`valid` and `invalid` cases); see `eslint-rules/README.md`.
 - A guard that scans source takes its file population from git through
-  `tests/helpers/repo-files.ts`, never a hand-written skip list.
+  `tests/helpers/repo-files.ts`, never a hand-written skip list. A guard that
+  asks what an import specifier names resolves it with `resolveSpecifier`
+  (`tests/helpers/client-import-graph.ts`), never a candidate list of its own:
+  it reads `./x.js` / `./x.jsx` as the TypeScript source (as tsc, esbuild and
+  tsx do), a bare `src/…` under tsconfig's `baseUrl` and `@inkquisitor/ui/`,
+  and takes an existence test so a guard's in-memory plants resolve too; no
+  tracked output file sits beside its source. No module but a `.ts` or a `.tsx`
+  (no `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts` or `.cts`, any case) sits under `src/`
+  or `packages/ui/src/`, the trees `@/` and `@inkquisitor/ui/` name:
+  `tests/guards/no-javascript-under-src.test.ts` refuses one by its path, whatever
+  it holds, because tsconfig's `allowJs` lets one type-check and be bundled. A
+  guard that asks which modules hold something (a model call, a writer taken, an
+  exemption imported: the D3, dials and cross-origin guards) takes its population
+  from `codeModuleFiles()` in `tests/helpers/repo-files.ts`, every code module git
+  lists in every tree and of every code extension, since the bundlers follow a
+  relative import into `scripts/` or a root module; scripts that run as plain
+  Node modules (`scripts/*.mjs`, the parse workers, `scripts/check-lock.js`) are
+  outside both trees.
+- WHAT A STRUCTURAL GUARD DEFENDS AGAINST (owner decision 14, 2026-12-23):
+  honest mistakes, the ordinary code an honest contributor or an assistant might
+  write. A deliberate author with commit access, who could as well edit the
+  guard, is caught by review and the merge rules, not by the guard: each guard
+  the audit tightened says so in its header, and the shapes the reviews built to
+  get past them are listed in issue #194. Do not tighten a guard against a
+  contrived construct nobody would write by accident; a form ORDINARY code takes
+  that slips past one is a gap to close, with a planted case.
 - Write tests that fail when the behaviour regresses, not tests that pin the
   shape of a diff.
 - No test's verdict rests on a wall clock it does not control: count the work
@@ -3730,7 +4554,16 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   of bcrypt compares at cost 12 running past Jest's 5 s under load, went with
   password sign-in in 7.2.) A verdict that depends on the day a row is filed runs
   on a pinned job clock (`extractPending`'s `{ now }` in `tests/helpers/facts.ts`),
-  never on the real one staying inside a UTC day.
+  never on the real one staying inside a UTC day. A test that shows a reader is
+  LINEAR counts its work with `countWork` (`tests/helpers/counted-work.ts`: a
+  backtracking engine's steps for every regular-expression search, held to
+  V8's answer, the characters every string built-in and every `charAt` /
+  `charCodeAt` / `codePointAt` / `at` call and string iterator handles, and set
+  lookups), never a CPU-time ratio; such a reader reads characters only through
+  those calls, never by element access (`t[i]`, which the count cannot see),
+  and its test asks `stringElementReads` (`tests/helpers/string-element-reads.ts`,
+  the TypeScript checker) to find none in the reader's import closure, as the
+  address reader's and the guard matchers' tests do.
 
 ## Implementation notes
 

@@ -4,7 +4,9 @@
  * Redis.
  *
  *   1. CLAIM    read the run in its workspace; anything but QUEUED is left
- *               alone (a duplicate job, a run already ended). The person who
+ *               alone (a duplicate job, a run already ended). A run whose book
+ *               was deleted after dispatch ends REFUSED `BOOK_DELETED`, nothing
+ *               sent, never left QUEUED until it reads stale (A-38). The person who
  *               dispatched it is read again from their CURRENT membership: one
  *               who left the workspace or may no longer edit the bible ends the
  *               run REFUSED `REQUESTER_NOT_PERMITTED`, nothing sent. So does a
@@ -45,8 +47,10 @@ import type { BibleElementKind, Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
 import {
     ResearchBriefRepository,
     ResearchCitationRepository,
@@ -60,6 +64,7 @@ import { runInWorkspaceContext, type PrismaTx, jobScope, type WorkspaceScope } f
 import { scopeReachesBook } from '@/lib/db/book-scope';
 import { sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
+import { NotFoundError } from '@/lib/errors/types';
 import { logger } from '@/lib/observability/logger';
 import { memberContext } from '@/app-layer/member-context';
 import { memberMayStillAct } from './entitlements';
@@ -142,13 +147,16 @@ async function finish(
 }
 
 /** Run one research run (the job's body). Returns whether it ran, and how it ended. */
-export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null }> {
+export async function executeResearchRun(payload: { workspaceId: string; runId: string }, deps: ResearchRunDeps = {}): Promise<{ ran: boolean; outcome: ResearchOutcome | null } | DeletedWorkspaceSkip> {
     const scope = jobScope(payload.workspaceId);
 
-    // 1. Claim: the run, the requester's current standing, the deployment.
+    // 1. Claim: the run, the requester's current standing, the deployment. A deleted workspace first (jobs-1): its run
+    // is neither claimed nor ended, and nothing is gathered or sent.
     const claimed = await runInWorkspaceContext(scope, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await ResearchRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return { run: null, ctx: null };
+        if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, bookGone: true };
         const slug = await WorkspaceRepository.findSlug(db, payload.workspaceId);
         const membership = run.requestedById ? await MembershipRepository.findForUser(db, payload.workspaceId, run.requestedById) : null;
         if (!slug || !membership || !run.requestedById) return { run, ctx: null };
@@ -159,9 +167,14 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
         if (!scopeReachesBook(ctx.bookScope, run.bookId) || !(await memberMayStillAct(db, ctx))) return { run, ctx: null };
         return { run, ctx };
     });
+    if (claimed === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('research-run', payload);
     const run = claimed.run;
     if (!run) return { ran: false, outcome: null };
     const ref = { id: run.id, briefId: run.briefId, bookId: run.bookId };
+    if ('bookGone' in claimed) {
+        await finish(scope, ref, 'BOOK_DELETED', emptyMetrics());
+        return { ran: true, outcome: 'BOOK_DELETED' };
+    }
     // A job that waited past the stale bound finds a run the page already reads as
     // FAILED CLAIM_EXPIRED (and the author may have dispatched again): it is ended
     // as it reads, never started late.
@@ -189,6 +202,8 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
     const read = await runInWorkspaceContext(
         ctx,
         async (db) => {
+            // The book is asked again here, before the claim: deleted since step 1, the run ends BOOK_DELETED below.
+            if (!(await BookRepository.find(db, ctx.workspaceId, run.bookId))) return 'BOOK_DELETED' as const;
             const won = await ResearchRunRepository.claim(db, ctx.workspaceId, run.id, new Date());
             if (won.count !== 1) return null;
             await ResearchBriefRepository.setStatus(db, ctx.workspaceId, run.briefId, 'RUNNING');
@@ -201,12 +216,26 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
             return { brief, book, uploads, elements, scenes };
         },
         { timeout: 30_000 },
-    );
+    ).catch(async (err: unknown) => {
+        // The check above and `readBookText`'s own read of the book are two statements under READ COMMITTED, so a
+        // book soft-deleted between them throws here. The throw rolled the claim back with the transaction, so the run
+        // is still QUEUED, and it ends as the check would have ended it, never left to read stale (A-38). Anything
+        // else, the book still standing, is the error it was.
+        if (err instanceof NotFoundError && !(await runInWorkspaceContext(ctx, (db) => BookRepository.find(db, ctx.workspaceId, run.bookId)))) return 'BOOK_DELETED' as const;
+        throw err;
+    });
     if (!read) return { ran: false, outcome: null };
+    if (read === 'BOOK_DELETED') {
+        await finish(ctx, ref, 'BOOK_DELETED', emptyMetrics());
+        return { ran: true, outcome: 'BOOK_DELETED' };
+    }
     const urls = decodeSourceUrls(read.brief.sourceUrls);
     for (const text of [read.brief.question, read.brief.purpose, ...urls]) {
-        if (outgoingTextRefusal(text, read.book.index)) {
-            await finish(ctx, ref, 'BRIEF_QUOTES_BIBLE', {});
+        const refusal = outgoingTextRefusal(text, read.book.index);
+        if (refusal) {
+            // The check's code rides on the run (`errorCode`): a book past the index's bound (INDEX_INCOMPLETE) refuses
+            // every brief, and the page says so rather than asking for a rephrasing that cannot help.
+            await finish(ctx, ref, 'BRIEF_QUOTES_BIBLE', { errorCode: refusal });
             return { ran: true, outcome: 'BRIEF_QUOTES_BIBLE' };
         }
     }

@@ -21,7 +21,7 @@
  * `details.reason` (`research.errors`). Every text renders as text: quotes and
  * values are never HTML (a rich-text value goes through the diff's own strip).
  */
-import { useCallback, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { isModelRefusal } from '@/lib/model-refusal';
@@ -41,7 +41,8 @@ import { VersionDiff } from '@/components/ui/VersionDiff';
 import { FieldEditor } from '@/components/bible/FieldEditor';
 import { valueAsDiffHtml } from '@/components/enrichment/SessionReview';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { BibleApiError } from '@/lib/bible/api-client';
+import { BIBLE_API, BibleApiError, bibleFetch, type ElementPageView } from '@/lib/bible/api-client';
+import { pickerQuery } from '@/lib/bible/picker-query';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { BibleKind } from '@/lib/bible/kinds';
 import {
@@ -56,7 +57,7 @@ import {
     type RunReviewView,
     type RunView,
 } from '@/lib/research/api-client';
-import { RESEARCH_DEPTHS, runHasResults, type ResearchDepth } from '@/lib/research/vocabulary';
+import { RESEARCH_DEPTHS, runHasResults, SCOPE_CHAPTERS_MAX, SCOPE_ELEMENTS_MAX, type ResearchDepth } from '@/lib/research/vocabulary';
 import { SOURCE_FILE_ACCEPT } from '@/lib/research/file-text';
 import { useResearchStream } from './use-research-stream';
 
@@ -65,8 +66,10 @@ export interface ResearchPageProps {
     book: { id: string; title: string };
     briefs: BriefView[];
     truncated: boolean;
-    /** The book's elements a brief may be scoped to (names and kinds). */
+    /** The first page of the book's elements a brief may be scoped to (names and kinds); typing searches them all. */
     elements: Array<{ id: string; name: string; kind: BibleKind }>;
+    /** The book holds more elements than `elements`: the picker says so while nothing is typed, never a silent cut. */
+    elementsTruncated?: boolean;
     /** Phase 5.1: the manuscript chapters a brief may be scoped to (titles; null is untitled). */
     chapters?: Array<{ id: string; title: string | null; partTitle: string | null }>;
     kindLabels: Record<BibleKind, string>;
@@ -77,15 +80,31 @@ export interface ResearchPageProps {
 
 const live = (r: RunView | null) => r !== null && (r.status === 'QUEUED' || r.status === 'RUNNING');
 
+/**
+ * The egress check that refused a brief (`details.check`), when it was the index's bound: a book past it refuses EVERY
+ * brief (`INDEX_INCOMPLETE`), so it is worded on its own rather than as a quotation the author could rephrase.
+ */
+function briefRefusalKey(err: unknown): string | null {
+    if (!(err instanceof BibleApiError)) return null;
+    if (err.reason === 'BRIEF_QUOTES_BIBLE' && (err.details as { check?: unknown } | null)?.check === 'INDEX_INCOMPLETE') return 'BRIEF_INDEX_INCOMPLETE';
+    return err.reason;
+}
+
 function useErrorText() {
     const t = useTranslations('research.errors');
     return useCallback(
         (err: unknown) => {
-            const reason = err instanceof BibleApiError ? err.reason : null;
+            const reason = briefRefusalKey(err);
             return reason && t.has(reason) ? t(reason) : t('generic');
         },
         [t],
     );
+}
+
+/** A finished run's outcome as the page words it (7.H-a's declined model; a brief refused by the index's bound). */
+function runOutcomeKey(run: RunView): string | null {
+    if (run.outcome === 'BRIEF_QUOTES_BIBLE' && run.metrics.errorCode === 'INDEX_INCOMPLETE') return 'outcome.BRIEF_INDEX_INCOMPLETE';
+    return run.outcome ? `outcome.${run.outcome}` : null;
 }
 
 function statusVariant(status: string): 'info' | 'success' | 'neutral' | 'warning' {
@@ -97,15 +116,69 @@ function statusVariant(status: string): 'info' | 'success' | 'neutral' | 'warnin
 
 // ─── The brief form ────────────────────────────────────────────────
 
+/** Elements one search of the scope picker shows; it asks for one more, so a cut list says it was cut. */
+const SCOPE_SEARCH_PAGE = 50;
+const SCOPE_SEARCH_DEBOUNCE_MS = 200;
+
+/**
+ * The scope picker's options: the page's first elements while nothing is typed, and the book's element list searched
+ * on the server as the author types (the pickers' clamped name search), so every element of a book of any size can be
+ * chosen, not only the first page by name. What the author types is author text, so it goes in the BODY of the list's
+ * POST page request, never in a URL (audit A-117). The search reads one past the page: more than a page matching is
+ * said (`more`), never a silent cut; and so is a first page the book holds more entries than (`firstPageCut`).
+ */
+function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], initialTruncated: boolean, kindLabels: ResearchPageProps['kindLabels']) {
+    const [query, setQuery] = useState('');
+    // What the server answered, and for which search: a stale answer (or none, with nothing typed) is never shown.
+    const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null; more: boolean } | null>(null);
+    const seq = useRef(0);
+    const q = pickerQuery(query);
+    useEffect(() => {
+        const mine = ++seq.current;
+        if (q === undefined) return;
+        const timer = setTimeout(() => {
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(ids.slug, ids.bookId), { method: 'POST', body: { q, take: SCOPE_SEARCH_PAGE + 1 } })
+                .then((page) => {
+                    if (mine !== seq.current) return;
+                    setFound({
+                        q,
+                        elements: page.elements.slice(0, SCOPE_SEARCH_PAGE).map((e) => ({ id: e.id, name: e.name, kind: e.kind as BibleKind })),
+                        more: page.elements.length > SCOPE_SEARCH_PAGE,
+                    });
+                })
+                .catch(() => {
+                    if (mine === seq.current) setFound({ q, elements: null, more: false });
+                });
+        }, SCOPE_SEARCH_DEBOUNCE_MS);
+        return () => clearTimeout(timer);
+    }, [q, ids]);
+    const answered = q !== undefined && found?.q === q ? found : null;
+    const options: ComboboxOption[] = useMemo(
+        () => (q === undefined ? initial : (answered?.elements ?? [])).map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })),
+        [q, initial, answered, kindLabels],
+    );
+    return {
+        options,
+        setQuery,
+        loading: q !== undefined && answered === null,
+        failed: answered !== null && answered.elements === null,
+        more: answered?.more === true,
+        // Nothing typed, and the page's first entries are not all of them.
+        firstPageCut: q === undefined && initialTruncated,
+    };
+}
+
 function NewBriefForm({
     ids,
     elements,
+    elementsTruncated,
     chapters,
     kindLabels,
     onCreated,
 }: {
     ids: ResearchIds;
     elements: ResearchPageProps['elements'];
+    elementsTruncated: boolean;
     chapters: NonNullable<ResearchPageProps['chapters']>;
     kindLabels: ResearchPageProps['kindLabels'];
     onCreated: () => Promise<void>;
@@ -120,7 +193,7 @@ function NewBriefForm({
     const [depth, setDepth] = useState<ResearchDepth>('QUICK');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const options: ComboboxOption[] = useMemo(() => elements.map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })), [elements, kindLabels]);
+    const scopeSearch = useScopeOptions(ids, elements, elementsTruncated, kindLabels);
     const chapterOptions: ComboboxOption[] = useMemo(
         () => chapters.map((c, i) => ({ value: c.id, label: [c.partTitle, c.title ?? t('untitledChapter', { n: i + 1 })].filter(Boolean).join(' · ') })),
         [chapters, t],
@@ -168,12 +241,18 @@ function NewBriefForm({
                 <FormField label={t('purpose')} description={t('purposeHelp')} required>
                     <Textarea id="brief-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} rows={2} />
                 </FormField>
-                <FormField label={t('scope')} description={t('scopeHelp')}>
+                <FormField label={t('scope')} description={t('scopeHelp', { max: SCOPE_ELEMENTS_MAX })}>
                     <Combobox
                         multiple
-                        options={options}
+                        options={scopeSearch.options}
                         selected={scope}
                         setSelected={setScope}
+                        maxSelected={SCOPE_ELEMENTS_MAX}
+                        onSearchChange={scopeSearch.setQuery}
+                        shouldFilter={false}
+                        loading={scopeSearch.loading}
+                        emptyState={scopeSearch.failed ? t('scopeSearchFailed') : t('scopeNone')}
+                        footer={scopeSearch.more ? t('scopeMore', { shown: SCOPE_SEARCH_PAGE }) : scopeSearch.firstPageCut ? t('scopeFirstPage', { shown: elements.length }) : undefined}
                         placeholder={t('scopePlaceholder')}
                         searchPlaceholder={t('scopeSearch')}
                         matchTriggerWidth
@@ -187,7 +266,7 @@ function NewBriefForm({
                             options={chapterOptions}
                             selected={chapterScope}
                             setSelected={setChapterScope}
-                            maxSelected={8}
+                            maxSelected={SCOPE_CHAPTERS_MAX}
                             placeholder={t('chaptersPlaceholder')}
                             searchPlaceholder={t('scopeSearch')}
                             matchTriggerWidth
@@ -239,7 +318,7 @@ function RunSummary({ run, progress }: { run: RunView; progress: RunView['progre
                 <>
                     <p className="text-sm text-content-default" data-testid="run-outcome">
                         {/* Phase 7.H-a: a run the model DECLINED says so plainly (its outcome alone reads as an outage). */}
-                        {run.outcome === 'PROVIDER_FAILURE' && isModelRefusal(run.metrics.errorCode) ? tAi('modelRefused') : run.outcome ? t(`outcome.${run.outcome}`) : t(`status.${run.status}`)}
+                        {run.outcome === 'PROVIDER_FAILURE' && isModelRefusal(run.metrics.errorCode) ? tAi('modelRefused') : t(runOutcomeKey(run) ?? `status.${run.status}`)}
                     </p>
                     <p className="text-xs text-content-muted">
                         {t('counts', { searches: run.metrics.searches, fetches: run.metrics.fetches, sources: run.metrics.sourcesRead, findings: run.metrics.findingsKept, proposals: run.metrics.proposalsKept })}
@@ -810,7 +889,7 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
     );
 }
 
-export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
+export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, elementsTruncated = false, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
     const t = useTranslations('research');
     const [briefs, setBriefs] = useState(initial);
     const ids: ResearchIds = useMemo(() => ({ slug: workspaceSlug, bookId: book.id }), [workspaceSlug, book.id]);
@@ -830,7 +909,7 @@ export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, 
         >
             <div className="space-y-section">
                 {!canEdit ? <p className="text-sm text-content-muted">{t('readOnly')}</p> : null}
-                {canEdit ? <NewBriefForm ids={ids} elements={elements} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
+                {canEdit ? <NewBriefForm ids={ids} elements={elements} elementsTruncated={elementsTruncated} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
                 <section aria-labelledby="briefs-title" className="space-y-default">
                     <h2 id="briefs-title" className="text-base font-semibold text-content-emphasis">
                         {t('briefs.title')}

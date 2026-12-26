@@ -150,8 +150,11 @@ export interface MaterialsPage {
     queryVariants: QueryVariantView[];
     /** The store validator over the newest store description and keywords (and the author's categories). */
     stores: StoreCheck[];
-    /** The workspace's author bio, shown on every book (reused, D40): its newest version. */
-    bio: { latest: VersionView | null; canEdit: boolean };
+    /**
+     * The workspace's author bio, shown on every book (reused, D40): its newest version. `shared`: the viewer may read
+     * it (`workspace.shared`); false for a collaborator, who is shown neither the bio nor whether one exists (A-76).
+     */
+    bio: { latest: VersionView | null; canEdit: boolean; shared: boolean };
 }
 
 // ─── Reading ───────────────────────────────────────────────────────
@@ -345,7 +348,7 @@ export async function getMaterialsPage(ctx: WorkspaceRequestContext, bookId: str
             materials,
             queryVariants,
             stores: checkStores(storeMeta(items, categories)),
-            bio: { latest: bioRow ? versionView('AUTHOR_BIO', bioRow, bioCitations) : null, canEdit: ctx.permissions.authorBio.edit },
+            bio: { latest: bioRow ? versionView('AUTHOR_BIO', bioRow, bioCitations) : null, canEdit: ctx.permissions.authorBio.edit, shared: ctx.permissions.workspace.shared },
         };
     });
 }

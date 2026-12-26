@@ -683,7 +683,14 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                                     <ul className="divide-y divide-[var(--border-subtle)]" aria-label={t('decideLater.title')}>
                                         {later.map((d) => (
                                             <li key={d.answerId} className="space-y-tight py-default" data-testid="continuity-decide-later">
-                                                <p className="text-sm text-content-emphasis">{d.question}</p>
+                                                {d.seriesSourceWithheld ? (
+                                                    // Phase 7.3 (D46 answer 12): a reader who reaches no series source is not shown its words.
+                                                    <p className="text-sm italic text-content-muted" data-testid="decide-later-series-withheld">
+                                                        {t('decideLater.seriesWithheld')}
+                                                    </p>
+                                                ) : (
+                                                    <p className="text-sm text-content-emphasis">{d.question}</p>
+                                                )}
                                                 <p className="text-xs text-content-muted">
                                                     {d.pair ? t('decideLater.fromPair', { first: d.elementName ?? '', second: d.pair.elementName ?? '' }) : t('decideLater.from', { element: d.elementName ?? '' })}
                                                 </p>

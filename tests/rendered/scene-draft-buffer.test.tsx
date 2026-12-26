@@ -1,7 +1,8 @@
 /**
  * The local draft buffer in the scene autosave (Phase 5.H-b, roadmap 5.H item 1, D37): every edit is kept locally
  * until a save the server confirmed carried it, then deleted; a save landing while newer text waits keeps that text
- * over the new revision; taking the server's text deletes it; a buffered draft put back saves like an edit over the
+ * over the new revision; taking the server's text deletes it; an earlier visit's draft on offer is neither kept over nor
+ * deleted until the author answers for it; a buffered draft put back saves like an edit over the
  * server's revision and is HELD as a conflict over an older one (5.1's flow), never sent unasked. The store is an
  * in-memory stand-in (jsdom has no IndexedDB; the browser's own is driven by tests/e2e/draft-buffer.spec.ts).
  */
@@ -221,6 +222,39 @@ it('a kept draft equal to the stored text is deleted, not offered', async () => 
     expect(rows.has('u1:s')).toBe(false);
 });
 
+it('a kept draft equal to the stored text is deleted even where the editor spells it differently (A-56)', async () => {
+    // The editor marks a mention with its own class, and writes a line break and a no-break space its own way; the
+    // sanitiser stores none of that. The same content, compared as bytes, was offered back as unsaved text.
+    const stored = '<p>Meet <span data-mention="el1">@Mara</span>.<br />Then\u00a0run.</p>';
+    const edited = '<p>Meet <span data-mention="el1" class="scene-mention">@Mara</span>.<br>Then&nbsp;run.</p>';
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: edited, baseRevision: 1, savedAt: 1 });
+    server();
+    const { result } = openHook(store, stored);
+    await flush();
+    await flush();
+    expect(result.current.offered).toBeNull();
+    expect(rows.has('u1:s')).toBe(false);
+});
+
+it('a kept draft that differs from the stored text is still offered, a changed mark or mention included (A-56)', async () => {
+    const stored = '<p>Meet <span data-mention="el1">@Mara</span>.</p>';
+    for (const edited of [
+        '<p>Meet <span data-mention="el1" class="scene-mention">@Mara</span>, at last.</p>',
+        '<p>Meet <strong><span data-mention="el1" class="scene-mention">@Mara</span></strong>.</p>',
+        '<p>Meet <span data-mention="el2" class="scene-mention">@Mara</span>.</p>',
+    ]) {
+        const { store } = memoryBuffer();
+        await store.put({ userId: 'u1', sceneId: 's', html: edited, baseRevision: 1, savedAt: 1 });
+        server();
+        const { result, unmount } = openHook(store, stored);
+        await flush();
+        await flush();
+        expect(result.current.offered).toMatchObject({ html: edited });
+        unmount();
+    }
+});
+
 it('another person signing in on this browser is never offered the first one’s draft, and that draft is deleted', async () => {
     const { store, rows } = memoryBuffer();
     await store.put({ userId: 'u1', sceneId: 's', html: '<p>u1 private words</p>', baseRevision: 1, savedAt: 1 });
@@ -250,4 +284,72 @@ it('a buffer write that fails (a full quota) breaks no edit: the save still goes
     await flush();
     expect(s.puts).toEqual([expect.objectContaining({ html: '<p>typed</p>' })]);
     expect(result.current.state).toBe('saved');
+});
+
+it('taking the server’s text keeps an earlier visit’s draft still on offer; once answered, it goes', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    server();
+    const { result } = openHook(store);
+    await flush();
+    await flush();
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>' });
+    // A restored version shown while the offer stands: the draft stays on this device, where a reload finds it.
+    act(() => result.current.rebase(3));
+    await flush();
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // The author answered the offer: taking the server's text now deletes what was kept.
+    act(() => result.current.clearOffer());
+    act(() => result.current.rebase(4));
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
+});
+
+it('a rebase made while the open read is still in flight never deletes the draft that read is about to offer', async () => {
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    const slow = slowReads(store);
+    server();
+    const { result } = openHook(slow.store);
+    await flush();
+    // A restore pressed before the buffer answered: its delete waits behind the open read, which finds the draft.
+    act(() => result.current.rebase(3));
+    await flush();
+    slow.release();
+    await flush();
+    await flush();
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>' });
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>' });
+});
+
+it('text typed before the open read answered is saved, never kept over the earlier visit’s draft it then offers', async () => {
+    // The editor takes typing until the buffer answers (it is never held on IndexedDB). A keystroke in that moment is
+    // queued behind the open read; the read then offers the earlier draft, and neither that keystroke's keep nor its
+    // confirmed save may replace or delete the draft on offer: the offer would stand over nothing kept.
+    const { store, rows } = memoryBuffer();
+    await store.put({ userId: 'u1', sceneId: 's', html: '<p>left behind</p>', baseRevision: 1, savedAt: 1 });
+    const slow = slowReads(store);
+    const s = server();
+    const { result } = openHook(slow.store);
+    await flush();
+    act(() => result.current.edit('<p>new words</p>'));
+    await flush();
+    slow.release();
+    await flush(150);
+    await flush();
+    expect(s.puts).toEqual([expect.objectContaining({ html: '<p>new words</p>', baseRevision: 1 })]);
+    expect(result.current.state).toBe('saved');
+    expect(result.current.offered).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // The author answered: putting the draft back over the revision that save made is the conflict to choose, and the
+    // draft is still kept while they choose.
+    act(() => result.current.adopt('<p>left behind</p>', 1, result.current.revision));
+    act(() => result.current.clearOffer());
+    await flush();
+    expect(result.current.state).toBe('conflict');
+    expect(rows.get('u1:s')).toMatchObject({ html: '<p>left behind</p>', baseRevision: 1 });
+    // Taking the server's text now deletes it (the offer was answered).
+    act(() => result.current.rebase(2));
+    await flush();
+    expect(rows.has('u1:s')).toBe(false);
 });

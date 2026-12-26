@@ -252,7 +252,8 @@ export const READINESS_CHECKLIST: readonly ReadinessItemDef[] = Object.freeze([
 /**
  * One material's item (6.H-a, #91): DONE when its newest version is CURRENT; MISSING when it has none or its newest
  * cites an answer or fact that has changed since (one entry naming which); NOT_ASSESSED `NO_MATERIALS` while the book
- * holds no material version at all and the workspace no author bio (rule 6: nothing drafted is not "checked").
+ * holds no material version at all and the workspace no author bio (rule 6: nothing drafted is not "checked"). The bio's
+ * item reads NOT_ASSESSED `BIO_NOT_SHARED` for a reader who may not read the bio (a collaborator, A-75).
  */
 function materialItem(id: ReadinessItemId, material: SubmissionMaterialKind): ReadinessItemDef {
     return {
@@ -261,6 +262,8 @@ function materialItem(id: ReadinessItemId, material: SubmissionMaterialKind): Re
         paths: SUBMISSION_MATERIALS[material],
         compute: (m) => {
             const link: ReadinessLink = { to: 'material', material };
+            // A-75: the bio is the workspace's; a reader who may not read it learns nothing of it here either.
+            if (material === 'AUTHOR_BIO' && !m.materials.bioShared) return notAssessed('BIO_NOT_SHARED', link);
             if (!m.materials.any) return notAssessed('NO_MATERIALS', link);
             const { state, versionNumber } = m.materials.byKind[material];
             const measure: ItemMeasure = { kind: 'material', state, versionNumber };

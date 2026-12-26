@@ -159,7 +159,7 @@ describe('accepting a suggestion is the author’s edit, through the editor’s 
 });
 
 describe('a finding at the server’s offsets lands on the very words in the editor', () => {
-    function mount(html: string, findings: ProseFindingView[]) {
+    function mount(html: string, findings: ProseFindingView[], editable = true) {
         const placed = jest.fn();
         const onChange = jest.fn();
         let api: SceneEditorApi | null = null;
@@ -168,7 +168,7 @@ describe('a finding at the server’s offsets lands on the very words in the edi
                 workspaceSlug="w"
                 bookId="b"
                 initialHtml={html}
-                editable
+                editable={editable}
                 onChange={onChange}
                 label="Scene text"
                 kindLabel={(k) => k}
@@ -200,6 +200,20 @@ describe('a finding at the server’s offsets lands on the very words in the edi
             expect(api().acceptSuggestion('f0')).toBe(true);
         });
         expect(onChange.mock.calls.at(-1)?.[0]).toBe('<p>She waved 👋🏽 at <span data-mention="e1" class="scene-mention">@Gull Rock</span> and <strong>was </strong>tired.</p>');
+    });
+
+    it('an editor that takes no typing applies no suggestion: Accept answers false and reports no edit', async () => {
+        // A buffered draft on offer, or a restore under way: TipTap would apply the transaction whatever `editable`
+        // says, and report it through `onChange` to be saved over the server's text and over the draft on offer.
+        const findings = serverFindings('He was very tired.');
+        const { view, placed, onChange, api } = mount('<p>He was very tired.</p>', findings, false);
+        await waitFor(() => expect(placed).toHaveBeenCalledWith(['f0'], 0));
+        const before = onChange.mock.calls.length;
+        await act(async () => {
+            expect(api().acceptSuggestion('f0')).toBe(false);
+        });
+        expect(onChange).toHaveBeenCalledTimes(before);
+        expect(view.container.querySelector('.ProseMirror')?.textContent).toBe('He was very tired.');
     });
 
     it('a line break inside a stored paragraph (CRLF) moves nothing after it', async () => {

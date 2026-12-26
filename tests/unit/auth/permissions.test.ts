@@ -56,6 +56,15 @@ describe('collaborators (Phase 7.3, D46)', () => {
         }
     });
 
+    it('deleting anyone\'s comment (comments.moderate) is the workspace OWNER\'s alone: never an EDITOR or a collaborator of any kind, on any role (owner decision 2026-12-22)', () => {
+        expect(hasPermission(getPermissionsForRole('OWNER'), 'comments.moderate')).toBe(true);
+        expect(hasPermission(getPermissionsForRole('EDITOR'), 'comments.moderate')).toBe(false);
+        expect(hasPermission(getPermissionsForRole('READER'), 'comments.moderate')).toBe(false);
+        for (const role of ['OWNER', 'EDITOR', 'READER'] as const) {
+            for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) expect(hasPermission(permissionsFor(role, kind), 'comments.moderate')).toBe(false);
+        }
+    });
+
     it('a collaborator never edits on a READER role, whatever its kind', () => {
         expect(hasPermission(permissionsFor('READER', 'CO_AUTHOR'), 'bible.edit')).toBe(false);
     });

@@ -125,7 +125,9 @@ export function passingRepo(): RepoFacts {
         trademarkReview: DONE_TRADEMARK_REVIEW,
         trademarkCommit: { standing: 'COVERS' },
         deployment: { missing: [], composeProblem: null },
+        recordInputsUncommitted: [],
         legalPagesDraft: false,
         backupsInService: true,
+        webMemory: { hosts: [{ host: 'the VM', limitMb: 4096, heapMb: 1024, headroomMb: 256, parseMb: 800, usedMb: 2080, fits: true }] },
     };
 }

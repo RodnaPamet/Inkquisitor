@@ -260,8 +260,9 @@ scan_file() {
 
 ## ─── Env-file filename guard ───────────────────────────────────────
 #
-# Refuses to commit a `.env` file (or any `.env.<name>` variant) by
-# filename, REGARDLESS of content. Defense-in-depth on top of three
+# Refuses to commit a `.env` file (or any `.env.<name>` variant), or a
+# `<name>.env` file (the deployment's own: production.env, cloudflared.env,
+# backup.env), by filename, REGARDLESS of content. Defense-in-depth on top of three
 # existing layers:
 #
 #   1. .gitignore covers the common .env variants — primary
@@ -277,10 +278,11 @@ scan_file() {
 # of what's inside.
 #
 # Allowed filenames (for templates committed for developer onboarding):
-#   .env.example, .env.local.example, .env.<env>.example, etc.
+#   .env.example, .env.local.example, .env.<env>.example,
+#   deploy/env/<name>.env.example, etc.
 #
-# Detection: basename matches `.env` or `.env.<name>` AND does NOT end
-# in `.example`.
+# Detection: basename matches `.env`, `.env.<name>` or `<name>.env` AND does
+# NOT end in `.example`.
 
 env_reject_findings=()
 
@@ -290,8 +292,8 @@ is_forbidden_env_file() {
     case "$base" in
         # Allow templates first.
         *.example) return 1;;
-        # Reject .env and .env.<name>.
-        .env|.env.*) return 0;;
+        # Reject .env, .env.<name> and <name>.env.
+        .env|.env.*|*.env) return 0;;
         *) return 1;;
     esac
 }

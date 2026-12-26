@@ -12,6 +12,7 @@
  */
 import { NextResponse } from 'next/server';
 import { withApiErrorHandling } from '@/lib/errors/api';
+import { CROSS_ORIGIN_ALLOWED } from '@/lib/security/same-origin';
 import { readBoundedBytes } from '@/lib/http/bounded-body';
 import { handleStripeWebhook, STRIPE_WEBHOOK_MAX_BYTES } from '@/app-layer/usecases/stripe-webhook';
 
@@ -22,5 +23,6 @@ export const POST = withApiErrorHandling(
         await handleStripeWebhook(payload, req.headers.get('stripe-signature'));
         return NextResponse.json({ received: true });
     },
-    { rateLimit: false },
+    // Stripe's servers are another site by definition; the signature, not the origin, is what authenticates it.
+    { rateLimit: false, crossOrigin: CROSS_ORIGIN_ALLOWED },
 );

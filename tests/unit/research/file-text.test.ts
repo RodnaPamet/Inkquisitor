@@ -7,6 +7,7 @@ import path from 'node:path';
 import { blocksAsText, DOCUMENT_SOURCE_MEDIA_TYPES, isDocumentMediaType, SOURCE_FILE_ACCEPT, SOURCE_MEDIA_TYPES, sourceMediaTypeOf } from '@/lib/research/file-text';
 import { BRIEF_REFUSALS } from '@/lib/research/vocabulary';
 import messages from '../../../messages/en.json';
+import { codeOf } from '../../helpers/source-blocks';
 
 describe('the media type the client sends', () => {
     it('reads the extension first, since browsers leave some of these types empty', () => {
@@ -67,5 +68,17 @@ describe('every refusal a brief can answer is worded on the page', () => {
         const errors = (messages as { research: { errors: Record<string, string> } }).research.errors;
         const missing = BRIEF_REFUSALS.filter((code) => typeof errors[code] !== 'string' || errors[code].trim() === '');
         expect(missing).toEqual([]);
+    });
+
+    it('lists every reason the brief usecases give by name, the long-job bound a run’s dispatch asks included', () => {
+        const read = (file: string) => codeOf(fs.readFileSync(path.resolve(__dirname, '../../..', file), 'utf8'));
+        const reasonsIn = (code: string) => [...code.matchAll(/\breason: '([A-Z][A-Z_]*)'/g)].map((m) => m[1]);
+        const briefs = read('src/app-layer/usecases/research-briefs.ts');
+        const given = new Set(reasonsIn(briefs));
+        // A dispatch refused by the workspace's long-job bound (A-67) answers that helper's reason, not one of its own.
+        expect(briefs).toMatch(/\bawait assertLongJobRoom\(/);
+        for (const reason of reasonsIn(read('src/app-layer/usecases/long-jobs.ts'))) given.add(reason);
+        expect(given.size).toBeGreaterThan(5);
+        expect([...given].filter((reason) => !(BRIEF_REFUSALS as readonly string[]).includes(reason)).sort()).toEqual([]);
     });
 });

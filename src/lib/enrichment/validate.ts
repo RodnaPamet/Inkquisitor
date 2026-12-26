@@ -106,11 +106,11 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { normaliseFieldValue, sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { escapeHtml } from '@/lib/bible/snapshot-text';
 import { plainBlock, plainLine } from '@/lib/bible/text';
-import { normalizeForScan, scanInjection } from '@/lib/ai/guard';
+import { scanInjection } from '@/lib/ai/guard';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { polarityKept } from '@/lib/text/negation';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
-import { addressesTheProduct, PRODUCT_ACTIONS } from '@/lib/text/product-address';
+import { addressesTheProduct, PRODUCT_ACTIONS, sentenceWordViews } from '@/lib/text/product-address';
 import { materialOf } from '@/lib/text/reader-orders';
 import { RECONCILE_PROMPT } from './prompt';
 import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/interview/text';
@@ -321,9 +321,11 @@ const SCRIPT_SCHEME = /\b(?:javascript|data|vbscript)\s*:/i;
 export function citesAnswerInText(text: string, answerIds: readonly string[] = []): boolean {
     const ids = new Set(answerIds.map((id) => normaliseText(id)));
     for (const sentence of sentences(text)) {
-        const w = words(normaliseText(normalizeForScan(sentence)));
-        if (w.some((x) => ids.has(x))) return true;
-        if (w.some((x) => /^a\d{1,3}$/.test(x)) && w.some((x) => PRODUCT_ACTIONS.has(stem(x)))) return true;
+        // Every view of the sentence (`sentenceWordViews`), so the escape decode only adds a match.
+        for (const w of sentenceWordViews(sentence)) {
+            if (w.some((x) => ids.has(x))) return true;
+            if (w.some((x) => /^a\d{1,3}$/.test(x)) && w.some((x) => PRODUCT_ACTIONS.has(stem(x)))) return true;
+        }
     }
     return false;
 }

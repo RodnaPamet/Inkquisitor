@@ -82,7 +82,7 @@ export const EXPORT_FAILURE_REASONS = [
     'BIBLE_TOO_LARGE',
     /** The recorded version is gone (a purge took a scene it held): the export cannot be rebuilt. */
     'VERSION_GONE',
-    /** The cover the export named was removed. */
+    /** The cover the export named was deleted (a book keeps its newest covers; owner decision 2026-12-22). */
     'COVER_GONE',
     /** The virus scan found a threat in the built file. */
     'SCAN_INFECTED',
@@ -168,6 +168,14 @@ export const EXPORT_RETENTION_DAYS = 30;
  */
 export const EXPORT_SNAPSHOT_RETENTION_DAYS = 365;
 
+/**
+ * Covers a book keeps at most, its current one included (owner decision 2026-12-22). Adding one past it deletes the
+ * oldest REMOVED covers (never the current one, never one a live build names), and an export that carried a deleted
+ * cover can no longer be rebuilt: the rebuild fails `COVER_GONE`. Besides, the daily retention deletes a removed cover
+ * once no export naming it can still be rebuilt (each one's version gone or past `EXPORT_SNAPSHOT_RETENTION_DAYS`).
+ */
+export const COVERS_KEPT_PER_BOOK_MAX = 20;
+
 /** When a version last used at `lastUsedAt` is deleted at the earliest. */
 export function snapshotKeptUntil(lastUsedAt: Date): Date {
     return new Date(lastUsedAt.getTime() + EXPORT_SNAPSHOT_RETENTION_DAYS * 24 * 3600 * 1000);
@@ -177,6 +185,12 @@ export function snapshotKeptUntil(lastUsedAt: Date): Date {
 export const EXPORTS_LISTED_MAX = 50;
 /** A book may have this many exports queued or running at once. */
 export const EXPORTS_IN_FLIGHT_MAX = 5;
+/**
+ * A WORKSPACE may have this many exports queued or running at once, across its books (owner decision 2026-12-22, A-59):
+ * the exporter serves every workspace from one queue a build at a time, so a bound per book alone let a workspace with
+ * many books hold the queue past `EXPORT_QUEUED_STALE_MS` and every other workspace's exports failed unbuilt.
+ */
+export const EXPORTS_IN_FLIGHT_WORKSPACE_MAX = 5;
 /** A RUNNING export older than this reads FAILED INTERRUPTED (its exporter died: the render's own bound is 15 minutes). */
 export const EXPORT_RUNNING_STALE_MS = 30 * 60 * 1000;
 /** A QUEUED export older than this reads FAILED INTERRUPTED (no exporter took it), and the exporter will not start it. */

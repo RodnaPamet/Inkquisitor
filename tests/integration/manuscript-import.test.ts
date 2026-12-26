@@ -14,6 +14,7 @@ import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
 import { createChapter, getManuscriptOutline } from '@/app-layer/usecases/manuscript';
 import { confirmManuscriptImport, previewManuscriptImport, type ManuscriptImportDeps } from '@/app-layer/usecases/manuscript-import';
+import { encodePlan } from '@/lib/manuscript/api-client';
 import { getScene } from '@/app-layer/usecases/manuscript-scenes';
 import type { ImportPlan } from '@/lib/manuscript/import-split';
 import { makeDocx, makePdf } from '../helpers/source-files';
@@ -149,16 +150,18 @@ describe('every problem answered at once', () => {
         const bytes = enc(`# Chapter One\n\n## ${long}\n\nThe words under it.\n\n## A real scene\n\nMore words.\n`);
         const preview = await previewManuscriptImport(ctx, bookId, { bytes, filename: 'long.md' }, CLEAN);
         expect(preview.outline.headings.map((h) => h.titleTooLong)).toEqual([false, true, false]);
-        // The proposed split keeps it as text: the author's words are not lost, and not cut to fit a title.
-        expect(preview.plan.overrides).toEqual([[1, 'text']]);
+        // The proposed split keeps it as text: the author's words are not lost, and not cut to fit a title. A heading
+        // too long to be a title is text by default, so the plan names no override for it (A-51).
+        expect(preview.plan.overrides).toEqual([]);
 
         // The plain levels (no override) would make it a scene's title; with two other problems as well, all are named at once.
         const bad: ImportPlan = { levels: { part: 2, chapter: 2, scene: null }, sceneBreaks: false, overrides: [[7, 'scene']] };
         await expect(confirmManuscriptImport(ctx, bookId, { bytes, filename: 'long.md' }, header(bad, preview.token, preview.issuedAt), CLEAN)).rejects.toMatchObject({
             details: { reason: 'IMPORT_PLAN_INVALID', problems: ['LEVELS_NOT_DISTINCT', 'OVERRIDE_OUT_OF_RANGE'] },
         });
-        const levelsOnly: ImportPlan = { ...preview.plan, overrides: [] };
-        await expect(confirmManuscriptImport(ctx, bookId, { bytes, filename: 'long.md' }, header(levelsOnly, preview.token, preview.issuedAt), CLEAN)).rejects.toMatchObject({
+        // An override making it a scene's title is refused, naming it.
+        const asTitle: ImportPlan = { ...preview.plan, overrides: [[1, 'scene']] };
+        await expect(confirmManuscriptImport(ctx, bookId, { bytes, filename: 'long.md' }, header(asTitle, preview.token, preview.issuedAt), CLEAN)).rejects.toMatchObject({
             details: { reason: 'IMPORT_PLAN_INVALID', problems: ['HEADING_TOO_LONG'], headings: [1] },
         });
         expect(await counts(bookId)).toEqual({ parts: 0, chapters: 0, scenes: 0 });
@@ -168,6 +171,17 @@ describe('every problem answered at once', () => {
         const outline = await getManuscriptOutline(ctx, bookId);
         const first = await getScene(ctx, bookId, outline.parts[0].chapters[0].scenes[0].id);
         expect(first.text).toBe(`<p>${long}</p><p>The words under it.</p>`);
+    });
+
+    it('a file with hundreds of headings too long to be titles is imported with its proposed split, through the header the browser sends (A-51)', async () => {
+        const { ctx, bookId } = await setup();
+        const long = (i: number) => `A paragraph styled as a heading, number ${i}, which runs on and on past any title. `.repeat(3).trim();
+        const bytes = enc(`# Chapter One\n\n${Array.from({ length: 700 }, (_, i) => `## ${long(i)}\n\nWords under it.\n`).join('\n')}`);
+        const preview = await previewManuscriptImport(ctx, bookId, { bytes, filename: 'styled.md' }, CLEAN);
+        expect(preview.outline.headings.filter((h) => h.titleTooLong)).toHaveLength(700);
+        expect(preview.plan.overrides).toEqual([]);
+        const done = await confirmManuscriptImport(ctx, bookId, { bytes, filename: 'styled.md' }, encodePlan({ ...preview.plan, token: preview.token, issuedAt: preview.issuedAt }), CLEAN);
+        expect(done).toMatchObject({ chapters: 1, scenes: 1 });
     });
 
     it('names every bound an import would pass, not only the first', async () => {

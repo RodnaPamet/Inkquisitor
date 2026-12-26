@@ -135,20 +135,30 @@ function StressTestCard({ test, workspaceSlug, bookId, canEdit, onChanged }: { t
                         <li key={w.id} className="space-y-tight rounded-md border border-border-subtle p-default" data-testid="weak-point">
                             <div className="flex flex-wrap items-baseline gap-tight">
                                 <span className="text-xs font-semibold uppercase tracking-wide text-content-muted">{t(`kind.${w.kind}`)}</span>
-                                <h3 className="text-sm font-semibold text-content-emphasis">{w.title}</h3>
+                                {w.seriesSourceWithheld ? null : <h3 className="text-sm font-semibold text-content-emphasis">{w.title}</h3>}
                             </div>
-                            {w.flags.includes('POSSIBLE_INSTRUCTION') ? <p className="text-xs text-content-muted">{t('flagged')}</p> : null}
-                            <ul className="list-disc space-y-tight pl-6 text-sm text-content-default" aria-label={t('questions')}>
-                                {w.questions.map((q) => (
-                                    <li key={q}>{q}</li>
-                                ))}
-                            </ul>
+                            {w.seriesSourceWithheld ? (
+                                // D46 answer 12: a reader who reaches no series source is not shown a weak point written from one
+                                // (nor one written before that was recorded whose cited fact or passage is gone).
+                                <p className="text-sm italic text-content-muted" data-testid="weak-point-series-withheld">
+                                    {t(w.seriesSourceUnrecorded ? 'weakPointSeriesUnrecordedWithheld' : 'weakPointSeriesWithheld')}
+                                </p>
+                            ) : (
+                                <>
+                                    {w.flags.includes('POSSIBLE_INSTRUCTION') ? <p className="text-xs text-content-muted">{t('flagged')}</p> : null}
+                                    <ul className="list-disc space-y-tight pl-6 text-sm text-content-default" aria-label={t('questions')}>
+                                        {w.questions.map((q) => (
+                                            <li key={q}>{q}</li>
+                                        ))}
+                                    </ul>
+                                </>
+                            )}
                             <p className="text-xs text-content-muted" data-testid="weak-point-cites">
                                 {t('cites')}{' '}
                                 {w.citations.map((c, i) => (
                                     <span key={`${c.type}:${c.id}`}>
                                         {i > 0 ? '; ' : ''}
-                                        {t(`citation.${c.type}`)}: {c.label ?? t('citationGone')}
+                                        {t(`citation.${c.type}`)}: {c.seriesSourceWithheld ? t('citationSeriesWithheld') : (c.label ?? t('citationGone'))}
                                     </span>
                                 ))}
                             </p>

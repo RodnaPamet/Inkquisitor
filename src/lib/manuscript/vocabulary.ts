@@ -67,8 +67,14 @@ export const OUTLINE_READ_MAX = SCENES_PER_MANUSCRIPT_MAX + 1;
 export const IMPORT_ROLES = ['part', 'chapter', 'scene', 'text'] as const;
 export type ImportRole = (typeof IMPORT_ROLES)[number];
 
-/** Overrides an import's confirmed split may carry (one per heading the author changed). */
-export const IMPORT_OVERRIDES_MAX = 2_000;
+/** Headings an import's adjust step lists one by one, each with its role (the rest follow the levels). */
+export const IMPORT_HEADINGS_SHOWN = 400;
+/**
+ * Overrides an import's confirmed split may carry (one per heading the author changed): every heading the adjust step
+ * lists, and no more than the plan header can carry at its worst (`IMPORT_PLAN_HEADER_MAX`; a unit test encodes it).
+ * It was 2,000 while the header held about 630, so a plan past that was refused as unreadable (audit A-51).
+ */
+export const IMPORT_OVERRIDES_MAX = IMPORT_HEADINGS_SHOWN;
 /** Headings an import's preview lists at most (the rest are refused: a manuscript of more is not one book). */
 export const IMPORT_HEADINGS_MAX = SCENES_PER_MANUSCRIPT_MAX;
 /** How long an import's preview token is good for: the confirm must follow the preview. */
@@ -107,6 +113,10 @@ export const MANUSCRIPT_REASONS = [
     'IMPORT_PREVIEW_EXPIRED',
     'IMPORT_FILE_CHANGED',
     'BODY_TOO_LARGE',
+    // A body that ended before its declared length (cut on its way: readBoundedBytes).
+    'BODY_INCOMPLETE',
+    // An admitted upload whose body fell behind its pace (`uploadReadPace`, upload-admission.ts).
+    'UPLOAD_TOO_SLOW',
     'UPLOAD_INFECTED',
     'SCAN_UNAVAILABLE',
     // The 4.0 reader's own refusals (DOCX and Markdown pass through it), answered as it names them.
@@ -119,6 +129,8 @@ export const MANUSCRIPT_REASONS = [
     'SOURCE_XML_REFUSED',
     'SOURCE_PARSE_FAILED',
     'SOURCE_PARSE_TIMEOUT',
+    // Every reader of the process busy (a 429 with Retry-After): nothing was read, and the same file may be sent again.
+    'SOURCE_READER_BUSY',
     'SOURCE_TOO_LONG',
 ] as const;
 export type ManuscriptReason = (typeof MANUSCRIPT_REASONS)[number];

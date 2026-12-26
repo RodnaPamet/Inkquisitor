@@ -61,6 +61,7 @@ import {
     keyOf,
     type RebuildOutcome,
     type RevisionCount,
+    type SourceHash,
     type StoredVectorKey,
     type UpsertOutcome,
     type VectorDb,
@@ -396,6 +397,15 @@ export function createPgvectorStore(): VectorStoreBackend {
             return rows.map((r) => r.sourceId);
         },
 
+        async presentSourceHashes(db, workspaceId, embeddingRevision, sourceModel, sourceIds): Promise<SourceHash[]> {
+            await assertReady(db, workspaceId);
+            if (sourceIds.length === 0) return [];
+            return db.$queryRaw<SourceHash[]>(Prisma.sql`
+                SELECT "sourceId", "contentHash" FROM ${TABLE}
+                WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${embeddingRevision}
+                  AND "sourceModel" = ${sourceModel} AND "chunkIndex" = 0 AND "sourceId" = ANY(${[...sourceIds]}::text[])`);
+        },
+
         async listKeys(db, workspaceId, embeddingRevision, limit): Promise<StoredVectorKey[]> {
             await assertReady(db, workspaceId);
             const rows = await db.$queryRaw<KeyRow[]>(Prisma.sql`
@@ -436,14 +446,19 @@ export function createPgvectorStore(): VectorStoreBackend {
             return rows.map((r) => ({ embeddingRevision: r.embeddingRevision, sourceModel: r.sourceModel, count: Number(r.n) }));
         },
 
-        async deleteRevision(db, workspaceId, embeddingRevision, keep) {
+        async deleteRevision(db, workspaceId, embeddingRevision, keep, rebuiltElsewhere) {
             await assertReady(db, workspaceId);
             // Only a row whose key holds a row under `keep`: coverage is proved in the statement that deletes, so a
-            // vector written under the old revision after the backfill verified (or one it never read) is kept.
+            // vector written under the old revision after the backfill verified (or one it never read) is kept. A row
+            // the caller names as rebuilt elsewhere (A-69) goes covered or not.
+            const elsewhere =
+                rebuiltElsewhere && rebuiltElsewhere.bookIds.length > 0
+                    ? Prisma.sql` OR (o."sourceModel" = ${rebuiltElsewhere.sourceModel} AND o."bookId" = ANY(${[...rebuiltElsewhere.bookIds]}::text[]))`
+                    : Prisma.empty;
             const deleted = await db.$executeRaw(Prisma.sql`
                 DELETE FROM ${TABLE} o WHERE o."workspaceId" = ${workspaceId} AND o."embeddingRevision" = ${embeddingRevision}
-                  AND EXISTS (SELECT 1 FROM ${TABLE} k WHERE k."workspaceId" = o."workspaceId" AND k."embeddingRevision" = ${keep}
-                              AND k."sourceModel" = o."sourceModel" AND k."sourceId" = o."sourceId" AND k."chunkIndex" = o."chunkIndex")`);
+                  AND (EXISTS (SELECT 1 FROM ${TABLE} k WHERE k."workspaceId" = o."workspaceId" AND k."embeddingRevision" = ${keep}
+                               AND k."sourceModel" = o."sourceModel" AND k."sourceId" = o."sourceId" AND k."chunkIndex" = o."chunkIndex")${elsewhere})`);
             const left = await db.$queryRaw<Array<{ n: bigint | number }>>(Prisma.sql`
                 SELECT count(*) AS n FROM ${TABLE} WHERE "workspaceId" = ${workspaceId} AND "embeddingRevision" = ${embeddingRevision}`);
             return { deleted, remaining: Number(left[0]?.n ?? 0) };

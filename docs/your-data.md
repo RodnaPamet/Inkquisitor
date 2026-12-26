@@ -9,18 +9,26 @@ author of everything it holds, how it deletes it, and the one record the platfor
 encrypted with WinZip AES-256 (AE-2) under a passphrase the author chooses at download. The layout and every file's
 description are one table, `src/lib/export/archive-layout.ts`; the archive's own README is generated from it.
 
-- **Per live book** (`books/<NN>-<slug>/`): its details; its bible as the Markdown bundle, byte for byte what the bible
-  export writes (Import takes it back); its manuscript as DOCX and Markdown, with an outline JSON (titles, word counts,
-  point of view, setting, story time, note, card, links); and every history and decision as JSON Lines: bible and
-  relation versions, scene, note and card versions, map snapshots, interview sessions, rounds, questions and answers,
-  enrichment and research proposals with their decisions, facts and fact proposals, threads and their scene links,
-  research briefs, attached sources and findings, the book's source library with the kept text of each source, and its
-  stress tests.
-- **Workspace-wide:** its name and members (roles and names, never a collaborator's email), its series library, and
-  its audit trail.
-- **Not included** (and said in the README): books, and parts, chapters and scenes in Recently deleted (restore first;
-  a deleted scene's versions — under a deleted chapter or part too — are in its book's history anyway), embeddings (derived), prose-check notes and the nightly readings'
-  bookkeeping (derived), model-call records (no text).
+- **Per live book** (`books/<NNN>/`, its place in the export alone: AE-2 encrypts each entry's data but never its name,
+  so a name is readable without the passphrase and says nothing of the book; the encrypted manifest and README name each
+  folder's book): its details, with the series sources it draws on; its bible as the Markdown bundle, byte for byte what
+  the bible export writes (Import takes it back); its manuscript as DOCX and Markdown, with an outline JSON (titles, word
+  counts, point of view, setting, story time, note, card, links); and every history and decision as JSON Lines: bible
+  and relation versions, scene, note and card versions, map snapshots, interview sessions, rounds, questions and
+  answers, enrichment and research proposals with their decisions and what each cites, facts, fact proposals and the
+  book's own answers overriding series facts, threads, the threads proposed and their scene links, research briefs,
+  attached sources, runs, the queries and addresses each run sent, findings and the citations (with the quoted spans)
+  they rest on, the book's source library with the kept text of each source, and its stress tests with their weak
+  points and its gap hunts.
+- **Workspace-wide:** its name and members (roles and names, never a collaborator's email), its series library, the
+  author bio, and its audit trail.
+- **Not included** (and said in the README, `NOT_INCLUDED_REASONS`): books, and parts, chapters and scenes in Recently
+  deleted (restore first; a deleted scene's versions — under a deleted chapter or part too — are in its book's history
+  anyway), embeddings (derived), prose-check notes and their dismissals (derived), the background work's bookkeeping
+  (derived), model-call records (no text), the Exports page's files, invitations and share links, settings, billing,
+  and notifications. EVERY model of the schema is classified — exported, carried in another file's rows, held in a
+  named file, left out with its README sentence, or not the author's data with a reason — by
+  `tests/unit/export/archive-coverage.test.ts`, so a new table fails CI until it is.
 - **The author's uploaded sources** are included as the text chunks Inkquisitor keeps of them: they are the author's
   material, and the file itself is never stored.
 
@@ -41,9 +49,13 @@ normal save. It is cleared at sign-out, and when a different account opens the e
 account's entries are deleted first.
 
 Reopening a scene that has buffered text offers it back — the editor waits, read-only, until the author restores or
-discards it. Text typed over the revision the server holds is saved like any edit; text typed over an OLDER revision
-(the scene was saved elsewhere since) comes back as 5.1's conflict, for the author to reload the saved text or keep
-theirs: the server's text is never overwritten silently.
+discards it. Until then the draft on offer stays on this device whatever else the page does: a margin suggestion cannot
+be accepted; a version restored from the scene's history is shown while the offer, and the buffer entry behind it,
+stay; and text typed in the moment before the offer appeared (the editor is never held on the browser's storage) is
+saved to the server without being kept over the draft, nor does its save delete it. A restored draft typed over the
+revision the server holds is saved like any edit; one typed over an OLDER revision (the scene was saved elsewhere
+since) comes back as 5.1's conflict, for the author to reload the saved text or keep theirs: the server's text is
+never overwritten silently.
 
 **The buffer is readable by anyone with access to this device's browser profile**, as everything a browser stores
 is: on a shared computer, sign out when you leave (which clears it). The database's own encryption at rest does not

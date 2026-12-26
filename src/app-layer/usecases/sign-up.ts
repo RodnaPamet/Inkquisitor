@@ -47,7 +47,7 @@ import { requestClientKey, reserveSignUp } from '@/lib/security/sign-up-rate-lim
 import { cleanLine } from '@/lib/text-utils';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { UserRepository } from '@/app-layer/repositories/user.repository';
-import { WorkspaceRepository, createWorkspaceWithDek } from '@/app-layer/repositories/workspace.repository';
+import { createWorkspaceWithDek } from '@/app-layer/repositories/workspace.repository';
 import { enqueueAccountEmail } from './account-email';
 
 /** How an account was made (the audit row's `method`). */
@@ -79,6 +79,19 @@ export function slugify(text: string): string {
 function withSuffix(base: string): string {
     return `${base.slice(0, SLUG_MAX - 7)}-${randomBytes(3).toString('hex')}`;
 }
+
+/**
+ * Every workspace's slug is this word and a random suffix (`workspace-3fa9c1`), NEVER the workspace's name (audit
+ * A-118). The name is "<who>'s workspace", from the provider's display name or the address's local part, and a slug is
+ * in every path: the request log's `route`, the span's `http.route`, Sentry's route tag and the return addresses handed
+ * to Stripe. The name stays the workspace's display name, which no path carries.
+ *
+ * WORKSPACES FROM BEFORE A-118 (collab-1): their slug was `slugify(name)` (`ada-quill-s-workspace`). Migration
+ * 20261226050000 renamed each to a neutral slug and kept the old one as its alias, which an old link still reaches
+ * (src/lib/workspace/slug-alias.ts); and the database rewrites a name-derived slug any writer gives it (trigger
+ * `workspace_slug_neutral`), so an older release during the roll, or after a rollback, provisions a neutral one too.
+ */
+export const PROVISIONED_SLUG_BASE = 'workspace';
 
 function isUniqueViolation(err: unknown, field: string): boolean {
     if (typeof err !== 'object' || err === null || (err as { code?: unknown }).code !== 'P2002') return false;
@@ -165,15 +178,14 @@ async function writeSignUpAudit(
 
 /**
  * Create a person, their workspace (with its data key) and their OWNER
- * membership, atomically. Retries with a suffixed slug when another sign-up
- * took the slug first.
+ * membership, atomically. The slug is neutral (`PROVISIONED_SLUG_BASE` and a
+ * random suffix, never the person's name); another suffix is drawn when one is
+ * taken.
  */
 export async function provisionAccountWithWorkspace(input: ProvisionInput): Promise<ProvisionedAccount> {
     const requestId = input.requestId ?? randomUUID();
-    const base = slugify(input.workspaceName);
-    let slug = (await runWithoutRls({ reason: 'workspace-discovery' }, (db) => WorkspaceRepository.slugTaken(db, base)))
-        ? withSuffix(base)
-        : base;
+    const base = PROVISIONED_SLUG_BASE;
+    let slug = withSuffix(base);
     for (let attempt = 0; ; attempt++) {
         try {
             return await provisionOnce(input, slug, requestId);

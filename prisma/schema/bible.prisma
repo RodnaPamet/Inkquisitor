@@ -176,6 +176,8 @@ model BibleElement {
   enrichmentProposals  EnrichmentProposal[]
   /// Phase 2.6: research proposals for this element's fields.
   researchProposals    ResearchProposal[]
+  /// The research findings kept as this note (A-36: the key clears when the note is deleted).
+  keptFindings         ResearchFinding[]     @relation("ResearchFindingKeptElement")
   /// Phase 4.0: source facts linked to this element.
   factsAbout           StoryFact[]           @relation("StoryFactSubject")
   factsAsObject        StoryFact[]           @relation("StoryFactObject")

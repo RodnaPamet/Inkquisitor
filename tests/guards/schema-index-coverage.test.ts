@@ -194,8 +194,12 @@ const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
         'the expired-reservation sweep (2.H, issue #30 item 9): a workspace holds one row per call in flight, so `[workspaceId, periodStart, expiresAt]`, led by the workspace, bounds the read to a handful of rows',
     ExportSnapshot:
         'the scene purge’s snapshots holding a purged scene (6.2, D39): `[workspaceId, bookId, kind, contentHash]` (unique), led by the workspace and the book, bounds the read to one book’s recorded versions — one per distinct content, a few hundred at most — and the array test runs over those',
+    ExportCover:
+        'a book’s current covers at a replacement or removal (A-60), and its oldest removed covers past the cap when one is added (owner decision 2026-12-22): `[workspaceId, bookId, createdAt]`, led by the workspace and the book, bounds the read to one book’s covers (at most `COVERS_KEPT_PER_BOOK_MAX` + 1), and the ids read back after the delete are those few; the retention’s due removed covers of one workspace go through `[workspaceId, removedAt]`, at most 200 a run',
     AuditLog: 'the full export’s pages of one workspace’s trail in id order (5.H-a): `[workspaceId, createdAt]`, led by the workspace, bounds the read to that workspace; a page is 500 rows, read once a download',
     SceneNoteVersion: 'the full export’s pages of one book’s note versions in id order (5.H-a): `[workspaceId, bookId]` bounds the read to the book; read once a download',
+    ResearchCitation:
+        'the full export’s pages of one book’s citations in id order (A-64): led by the workspace, each joined to its finding through the finding’s unique `[workspaceId, runId, id]` (the citation’s own `[workspaceId, runId, findingId]`) to keep the book’s; at most four a finding, read once a download',
 };
 
 // ─── The checks (pure, so the negative controls can drive them) ─────
@@ -300,7 +304,10 @@ describe('the author activity a lifecycle email reads stands on author-led index
     });
     it('the activity reads name exactly these tables (a new kind of save joins the list with its index)', () => {
         const repo = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/repositories/lifecycle-email.repository.ts'), 'utf8');
-        const sqlTables = new Set([...repo.matchAll(/FROM "([A-Za-z]+)" [a-z]\b/g)].map((m) => m[1]).filter((t) => t !== 'Book'));
+        // Not activity: a row's own book (the sample book left out) and its question's book (a collaborator's scope), each
+        // looked up by primary key from the activity row the index found.
+        const byPrimaryKey = new Set(['Book', 'Question']);
+        const sqlTables = new Set([...repo.matchAll(/FROM "([A-Za-z]+)" [a-z]\b/g)].map((m) => m[1]).filter((t) => !byPrimaryKey.has(t)));
         const counted = new Set([...repo.matchAll(/\bdb\.([a-z][A-Za-z]+)\.count\(/g)].map((m) => m[1][0].toUpperCase() + m[1].slice(1)).filter((t) => t !== 'Workspace'));
         expect([...new Set([...sqlTables, ...counted])].sort()).toEqual([...new Set(AUTHOR_ACTIVITY_INDEXES.map((i) => i.model))].sort());
     });

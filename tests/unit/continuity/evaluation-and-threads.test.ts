@@ -11,6 +11,7 @@ import committed from '@/lib/continuity/evals/evaluation-record.json';
 import { continuityGateVerdict } from '@/lib/continuity/record-gate';
 import { validateContinuityPairs } from '@/lib/continuity/validate';
 import { validateBibleThreads } from '@/lib/facts/validate';
+import { ContinuityTextNotStorableError, sanitiseThreadForStorage, sanitiseThreadProposalForStorage, threadTitleVisible } from '@/lib/continuity/storage';
 import { CHALLENGES_PER_SESSION, planRound } from '@/lib/interview/plan';
 
 describe('the deep check’s pairs', () => {
@@ -113,6 +114,29 @@ describe('a bible fact call’s threads', () => {
         ]);
         expect(v.refusals).toMatchObject({ THREAD_QUOTE_NOT_FOUND: 1, THREAD_NOT_GROUNDED: 1, THREAD_COPIES_INJECTED: 1, THREAD_UNKNOWN: 1, THREAD_DUPLICATE: 1 });
         expect(v.threads).toHaveLength(1);
+    });
+
+    it('A-49: a title no reader can see (zero-width characters, a word joiner) is refused as empty, here and where proposals are stored', () => {
+        const v = run([{ kind: 'CLUE', title: '\u200b\u2060', quote: 'Pell keeps an ink-stained ledger', paysOff: 0 }]);
+        expect(v.threads).toEqual([]);
+        expect(v.refusals).toEqual({ THREAD_TITLE_EMPTY: 1 });
+        expect(() => sanitiseThreadProposalForStorage({ title: '\u200b', quote: 'Pell keeps an ink-stained ledger' })).toThrow(ContinuityTextNotStorableError);
+        expect(() => sanitiseThreadForStorage({ title: '\u2060', note: null })).toThrow(ContinuityTextNotStorableError);
+        // A pay-off carries no title, and a visible one is kept as it was.
+        expect(sanitiseThreadProposalForStorage({ title: null, quote: 'Pell keeps an ink-stained ledger' }).title).toBeNull();
+        expect(sanitiseThreadForStorage({ title: '— ★', note: null }).title).toBe('— ★');
+    });
+
+    it('A-49: a title of blank fillers (Hangul fillers, the blank braille pattern) is refused too, though Unicode files them as letters and symbols', () => {
+        for (const title of ['\u3164', '\u115f', '\u1160', '\uffa0', '\u2800', '\u3164\u2800\u034f\u180e', '\u115f\u200b']) {
+            expect(threadTitleVisible(title)).toBe(false);
+            expect(() => sanitiseThreadForStorage({ title, note: null })).toThrow(ContinuityTextNotStorableError);
+            expect(() => sanitiseThreadProposalForStorage({ title, quote: 'Pell keeps an ink-stained ledger' })).toThrow(ContinuityTextNotStorableError);
+        }
+        expect(run([{ kind: 'CLUE', title: '\u3164\u2800', quote: 'Pell keeps an ink-stained ledger', paysOff: 0 }]).refusals).toEqual({ THREAD_TITLE_EMPTY: 1 });
+        // A filler beside a word is the word's title, kept as given; a script that draws (Hangul syllables, braille dots) stays visible.
+        expect(sanitiseThreadForStorage({ title: 'Mara\u3164', note: null }).title).toBe('Mara\u3164');
+        for (const title of ['\ud55c\uae00', '\u2801']) expect(threadTitleVisible(title)).toBe(true);
     });
 
     it('a pay-off names an open thread shown, of its own kind; a title addressing the product is flagged, never refused (D14)', () => {

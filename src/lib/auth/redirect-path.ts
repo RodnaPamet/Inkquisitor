@@ -45,7 +45,12 @@ export function sanitizeRedirectPath(next: string | null | undefined): string {
         return '/';
     }
     if (url.origin !== PROBE_ORIGIN) return '/';
-    return `${url.pathname}${url.search}${url.hash}`;
+    const path = `${url.pathname}${url.search}${url.hash}`;
+    // The parser resolves dot segments, so an input that starts with ONE slash can come back starting with two:
+    // `/.//evil.com`, `/a/..//evil.com` and `/%2e//evil.com` all resolve to `//evil.com`, a protocol-relative
+    // address a browser reads as another host. The result is judged again, by the same rules as the input.
+    if (!path.startsWith('/') || path.startsWith('//') || ESCAPING_CHARS.test(path)) return '/';
+    return path;
 }
 
 /** Where the sign-in page sends the browser once someone has signed in. */

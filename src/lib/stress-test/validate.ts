@@ -24,6 +24,12 @@
  * D14: a weak point whose label or questions address the product itself is KEPT and flagged
  * `POSSIBLE_INSTRUCTION`, shown as such. The caller checks again, at persist, that every cited row still exists
  * (CITATION_GONE).
+ *
+ * D46 answer 12 (owner decision 13): a weak point is withheld from a reader kept from the series library by what it
+ * CITES, so its citations are cut to `CITES_PER_WEAK_POINT_MAX` with the rows the call was shown from the series library
+ * (`seriesRefs`) kept FIRST, then the rest in the model's order, and stored in the model's order. A series row cited
+ * past the bound is therefore never dropped while a row of the book's own is kept: dropping it would store the weak
+ * point as resting on the book alone and show its words to such a reader. Its words are never judged for it.
  */
 import { plainLine } from '@/lib/bible/text';
 import { addressesTheProduct } from '@/lib/enrichment/validate';
@@ -114,7 +120,24 @@ export function inventedNames(text: string, material: string): string[] {
     return out;
 }
 
-export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<string, ShownRef>; text: string }): WeakPointValidation {
+/**
+ * The citations a weak point keeps: at most `CITES_PER_WEAK_POINT_MAX`, the series library's rows (`seriesRefs`, as
+ * `TYPE:id`) chosen first and then the others in the model's order, returned in the model's order (the header).
+ */
+export function keptCitations(refs: readonly ShownRef[], seriesRefs: ReadonlySet<string>): ShownRef[] {
+    if (refs.length <= CITES_PER_WEAK_POINT_MAX) return [...refs];
+    const isSeries = refs.map((r) => seriesRefs.has(`${r.type}:${r.id}`));
+    const keep = new Set<number>();
+    for (const pass of [true, false]) {
+        refs.forEach((_, i) => {
+            if (keep.size < CITES_PER_WEAK_POINT_MAX && isSeries[i] === pass) keep.add(i);
+        });
+    }
+    return refs.filter((_, i) => keep.has(i));
+}
+
+/** `seriesRefs`: the shown rows that came from the series library (the input's `seriesRefs`), kept first at the cut. */
+export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<string, ShownRef>; text: string; seriesRefs: ReadonlySet<string> }): WeakPointValidation {
     const { items, malformed } = parseStressTestOutput(raw);
     const refusals: Partial<Record<WeakPointRefusal, number>> = {};
     const refuse = (code: WeakPointRefusal, n = 1) => (refusals[code] = (refusals[code] ?? 0) + n);
@@ -146,12 +169,14 @@ export function validateWeakPoints(raw: unknown, input: { shown: ReadonlyMap<str
         const tags = [...new Set(item.cites.map((c) => c.trim().toUpperCase()))];
         if (tags.length === 0) return refuse('NO_CITATION');
         // EVERY tag is resolved, the ones past the kept bound too: an unknown tag anywhere refuses the whole weak point.
-        const citations: ShownRef[] = [];
+        // Then the bound, series rows first (the header): a series row the model cited last is still stored.
+        const resolved: ShownRef[] = [];
         for (const tag of tags) {
             const ref = TAG.test(tag) ? input.shown.get(tag) : undefined;
             if (!ref) return refuse('UNKNOWN_CITATION');
-            if (citations.length < CITES_PER_WEAK_POINT_MAX) citations.push(ref);
+            resolved.push(ref);
         }
+        const citations = keptCitations(resolved, input.seriesRefs);
         const key = `${item.kind}:${normaliseText(title)}`;
         if (seen.has(key)) return refuse('DUPLICATE');
         seen.add(key);

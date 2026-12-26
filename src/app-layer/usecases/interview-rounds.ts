@@ -1029,14 +1029,7 @@ async function withoutRepeats(
         const keys = questionProbeKeys(ctx.workspaceId, dedupeTokens(sanitiseQuestionForStorage(q), textCtx));
         return { q, keys, key: exactKey(q.elementId, keys.dedupeKey) };
     });
-    // 4.H-a (#66 item 3): a question about the BETWEEN slot's beat not yet created is held to the session's earlier
-    // questions about it in the database too (filed under the slot's anchor, `aboutPending`), never the in-memory
-    // deduplication alone.
-    const probes = keyed.map(({ q, keys }) =>
-        q.elementId === PENDING_SUBJECT_ID
-            ? { elementId: session.slotAfterElementId ?? '', ...keys, pendingIn: { sessionId: session.id } }
-            : repeatProbe(q.elementId, keys, relationIds),
-    );
+    const probes = keyed.map(({ q, keys }) => sessionRepeatProbe(session, q.elementId, keys, relationIds));
     const held = new Set((await QuestionRepository.findExactRepeats(db, ctx.workspaceId, session.bookId, probes)).map((r) => exactKey(r.elementId, r.dedupeKey)));
     const seen = new Set<string>();
     return keyed.filter(({ key }) => {
@@ -1044,6 +1037,16 @@ async function withoutRepeats(
         seen.add(key);
         return true;
     }).map(({ q }) => q);
+}
+
+/**
+ * A session's question's probe for the book's exact-repeat index (the hard repetition gate: a round's persist and a
+ * rephrase's). 4.H-a (#66 item 3): a question about the BETWEEN slot's beat not yet created is held to the session's
+ * earlier questions about it in the database too (filed under the slot's anchor, `aboutPending`), never the in-memory
+ * deduplication alone; every other subject is `repeatProbe`'s.
+ */
+export function sessionRepeatProbe(session: Pick<SessionRow, 'id' | 'slotAfterElementId'>, subjectId: string, keys: QuestionProbeKeys, relationIds: ReadonlySet<string>) {
+    return subjectId === PENDING_SUBJECT_ID ? { elementId: session.slotAfterElementId ?? '', ...keys, pendingIn: { sessionId: session.id } } : repeatProbe(subjectId, keys, relationIds);
 }
 
 /** A subject's probe for the book's exact-repeat index: a relation names its relation, a pair its two elements, a scene its scene. */

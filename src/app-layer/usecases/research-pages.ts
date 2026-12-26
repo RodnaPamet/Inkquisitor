@@ -167,7 +167,12 @@ export interface RunReviewView {
 
 const asRecord = (v: unknown): Record<string, number> => (v && typeof v === 'object' ? (v as Record<string, number>) : {});
 
-export function runView(run: ResearchRunRow): RunView {
+/**
+ * A run as the page reads it. `egressWritten` is how many egress rows the run wrote (D15): a run whose worker died, or
+ * that was ended stale, has no metrics saying what it sent, and the rows (written as the stream delivers them) still
+ * say it, so `egressListed` is the larger of the two and the run's results, its egress list, are offered.
+ */
+export function runView(run: ResearchRunRow, egressWritten = 0): RunView {
     const state = effectiveRunState(run);
     const m = (run.metrics ?? {}) as Record<string, unknown>;
     const progress = { ...EMPTY_PROGRESS, ...((run.progress ?? {}) as Partial<RunProgress>) };
@@ -193,7 +198,7 @@ export function runView(run: ResearchRunRow): RunView {
             fitRefusals: asRecord(m.fitRefusals),
             reviewRequired: m.reviewRequired === true,
             errorCode: typeof m.errorCode === 'string' ? m.errorCode : null,
-            egressListed: num('egressListed'),
+            egressListed: Math.max(num('egressListed'), egressWritten),
             egressUnlisted: num('egressUnlisted'),
         },
     };
@@ -209,6 +214,7 @@ export async function listResearchBriefs(ctx: WorkspaceRequestContext, bookId: s
         const runs = await ResearchRunRepository.listForBriefs(db, ctx.workspaceId, briefs.map((b) => b.id), briefs.length * 10 + 1);
         const latest = new Map<string, ResearchRunRow>();
         for (const r of runs) if (!latest.has(r.briefId)) latest.set(r.briefId, r);
+        const egressWritten = await ResearchEgressRepository.countForRuns(db, ctx.workspaceId, [...latest.values()].map((r) => r.id));
         const scopeIds = [...new Set(briefs.flatMap((b) => b.scopeElementIds))];
         const elements = new Map((await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, scopeIds)).map((e) => [e.id, e] as const));
         const manuscript = {
@@ -218,7 +224,7 @@ export async function listResearchBriefs(ctx: WorkspaceRequestContext, bookId: s
         const out: BriefView[] = [];
         for (const b of briefs) {
             const sources = await ResearchSourceRepository.listForBrief(db, ctx.workspaceId, b.id, SOURCES_PER_BRIEF_MAX);
-            out.push(briefView(b, elements, manuscript, sources, latest.get(b.id) ?? null));
+            out.push(briefView(b, elements, manuscript, sources, latest.get(b.id) ?? null, egressWritten));
         }
         return { briefs: out, truncated: rows.length > BRIEFS_LISTED_MAX };
     });
@@ -230,8 +236,9 @@ function briefView(
     manuscript: { chapters: ReadonlyMap<string, string | null>; scenes: ReadonlyMap<string, string | null> },
     sources: ReadonlyArray<{ id: string; filename: string; byteLength: number }>,
     run: ResearchRunRow | null,
+    egressWritten: ReadonlyMap<string, number>,
 ): BriefView {
-    const latestRun = run ? runView(run) : null;
+    const latestRun = run ? runView(run, egressWritten.get(run.id) ?? 0) : null;
     return {
         id: b.id,
         question: b.question,
@@ -256,7 +263,7 @@ export async function getResearchRun(ctx: WorkspaceRequestContext, bookId: strin
         await requireBook(db, ctx, bookId);
         const run = await ResearchRunRepository.find(db, ctx.workspaceId, ResearchIdParam.parse(runId));
         if (!run || run.bookId !== bookId) throw new NotFoundError('Research run not found.');
-        return runView(run);
+        return runView(run, (await ResearchEgressRepository.countForRuns(db, ctx.workspaceId, [run.id])).get(run.id) ?? 0);
     });
 }
 
@@ -330,7 +337,7 @@ export async function getResearchRunReview(ctx: WorkspaceRequestContext, bookId:
             });
         }
         const egressRows = await ResearchEgressRepository.listForRun(db, ctx.workspaceId, run.id, RESEARCH_EGRESS_PER_RUN_MAX);
-        const view = runView(run);
+        const view = runView(run, egressRows.length);
         const egress = {
             items: egressRows.map((e) => ({ position: e.position, tool: (e.tool === 'web_fetch' ? 'web_fetch' : 'web_search') as EgressTool, text: e.text, refusal: e.refusal })),
             unlisted: view.metrics.egressUnlisted,
@@ -339,7 +346,7 @@ export async function getResearchRunReview(ctx: WorkspaceRequestContext, bookId:
     });
 }
 
-/** The scope picker's elements: the first page of the book's elements by name. */
+/** The scope picker's elements while nothing is typed: the first page by name, and whether more were left out. Typing searches the element list on the server, so every element can be chosen. */
 const SCOPE_PICKER_ELEMENTS = 100;
 
 /** Everything the Research page's server component hands its client component (`bible.view`). */
@@ -354,5 +361,13 @@ export async function loadResearchPage(ctx: WorkspaceRequestContext, bookId: str
     const initialReview = latest && latest.status !== 'QUEUED' && latest.status !== 'RUNNING' && runHasResults(latest.metrics) ? await getResearchRunReview(ctx, bookId, latest.id) : null;
     // Phase 5.1: the chapters a brief may be scoped to (titles only; the outline carries no text).
     const chapters = outline.parts.flatMap((p) => p.chapters.map((c) => ({ id: c.id, title: c.title, partTitle: outline.singleDefaultPart ? null : p.title })));
-    return { book, ...list, elements: elements.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })), chapters, initialReview };
+    return {
+        book,
+        ...list,
+        elements: elements.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })),
+        // The first page is cut (more entries than it holds): the picker says so while nothing is typed (1.H).
+        elementsTruncated: elements.nextCursor !== null,
+        chapters,
+        initialReview,
+    };
 }

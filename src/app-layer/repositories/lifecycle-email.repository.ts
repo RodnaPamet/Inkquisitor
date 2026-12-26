@@ -3,7 +3,7 @@
  * `runInWorkspaceContext` transaction and filters by `workspaceId`; none reads a column an author wrote — dates and
  * counts only.
  */
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import type { LifecycleEmailCategory, LifecycleEmailReason } from '@/lib/email/vocabulary';
 import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
 
@@ -174,21 +174,36 @@ export const LifecycleEmailRepository = {
     /**
      * A week's figures for one member: counts only, each by its `[workspaceId, author, createdAt]` index. The sample
      * book's versions (the product's, written when it was added) are never counted as the member's changes.
-     */
-    /**
-     * The member's week, counted. `bookScope` (Phase 7.3, D46 answer 10): a collaborator's granted books — only their
-     * rows are counted, so a book the collaborator no longer reaches never shapes their note; null (a full member)
-     * counts every book, as before.
+     *
+     * `bookScope` (Phase 7.3, D46 answer 10): a collaborator's granted books — only their rows are counted, so a book the
+     * collaborator no longer reaches never shapes their note; null (a full member) counts every book, as before.
      */
     async progress(db: Db, workspaceId: string, userId: string, from: Date, to: Date, bookScope: readonly string[] | null = null): Promise<{ questionsAnswered: number; bibleChanges: number; scenesSaved: number }> {
         const window = { gte: from, lt: to };
         const inScope = bookScope === null ? {} : { bookId: { in: [...bookScope] } };
         const [questionsAnswered, bibleChanges, scenesSaved] = await Promise.all([
-            db.answer.count({ where: { workspaceId, answeredById: userId, status: 'ANSWERED', createdAt: window, ...(bookScope === null ? {} : { question: inScope }) } }),
+            LifecycleEmailRepository.questionsAnswered(db, workspaceId, userId, from, to, bookScope),
             db.bibleEntryVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, book: { sample: false }, ...inScope } }),
             db.sceneVersion.count({ where: { workspaceId, authorId: userId, createdAt: window, ...inScope } }),
         ]);
         return { questionsAnswered, bibleChanges, scenesSaved };
+    },
+
+    /**
+     * The QUESTIONS the member answered in the window, each once: an answer is append-only, so every re-answer while its
+     * round is open is a new ANSWERED row (the next revision) of the same question, never another question answered.
+     * One statement over the `[workspaceId, answeredById, createdAt]` index; a collaborator's through its granted books.
+     */
+    async questionsAnswered(db: Db, workspaceId: string, userId: string, from: Date, to: Date, bookScope: readonly string[] | null): Promise<number> {
+        const inScope =
+            bookScope === null
+                ? Prisma.empty
+                : Prisma.sql`AND EXISTS (SELECT 1 FROM "Question" q WHERE q."id" = a."questionId" AND q."bookId" = ANY(${[...bookScope]}::text[]))`;
+        const rows = await db.$queryRaw<Array<{ n: number }>>`
+            SELECT count(DISTINCT a."questionId")::int AS "n" FROM "Answer" a
+             WHERE a."workspaceId" = ${workspaceId} AND a."answeredById" = ${userId} AND a."status" = 'ANSWERED'
+               AND a."createdAt" >= ${from} AND a."createdAt" < ${to} ${inScope}`;
+        return rows[0]?.n ?? 0;
     },
 };
 

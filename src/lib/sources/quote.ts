@@ -60,10 +60,32 @@ export function foldWithOrigins(text: string): Folded {
     return { text: out, origin };
 }
 
+/** The quote as the check compares it, or null when its folded length is outside the bounds above. */
+function foldedQuote(quote: string): string | null {
+    const q = foldWithOrigins(quote.trim()).text;
+    return q.length < FACT_QUOTE_MIN_CHARS || q.length > FACT_QUOTE_MAX_CHARS * 2 ? null : q;
+}
+
+/**
+ * The same check for MANY quotes against ONE text (audit A-44): the returned test is true exactly when
+ * `locateQuote(quote, text)` is not null, but `text` is folded once, on the first quote that needs it, and every
+ * quote is then looked for in that fold. Folding the whole text again for each quote made a scope's bible-fact check
+ * cost its facts times its entries' length on every interview read.
+ */
+export function quoteMatcher(text: string): (quote: string) => boolean {
+    let folded: string | null = null;
+    return (quote) => {
+        const q = foldedQuote(quote);
+        if (q === null) return false;
+        folded ??= foldWithOrigins(text).text;
+        return folded.includes(q);
+    };
+}
+
 /** Where `quote` is in `chunk` (the check above), as offsets into `chunk`, or null. */
 export function locateQuote(quote: string, chunk: string): { start: number; end: number } | null {
-    const q = foldWithOrigins(quote.trim()).text;
-    if (q.length < FACT_QUOTE_MIN_CHARS || q.length > FACT_QUOTE_MAX_CHARS * 2) return null;
+    const q = foldedQuote(quote);
+    if (q === null) return null;
     const c = foldWithOrigins(chunk);
     const at = c.text.indexOf(q);
     if (at < 0) return null;

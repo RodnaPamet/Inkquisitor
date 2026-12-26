@@ -11,7 +11,7 @@
  * inserted once and then only DECIDED (a trigger refuses any other change).
  * Every list is bounded by a `take` its caller chooses.
  */
-import type { Prisma, SourceFormat, SourceLibraryScope, SourceStatus, StoryFactStatus } from '@prisma/client';
+import { Prisma, type SourceFormat, type SourceLibraryScope, type SourceStatus, type StoryFactStatus } from '@prisma/client';
 
 type Db = Prisma.TransactionClient;
 
@@ -229,11 +229,87 @@ export const SourceChunkRepository = {
         if (ids.length === 0) return [];
         return db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids] } }, take: ids.length, select: { id: true, headingPath: true } });
     },
-    async createMany(db: Db, workspaceId: string, sourceId: string, rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number }>): Promise<void> {
+    async createMany(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        rows: ReadonlyArray<{ position: number; headingPath: string | null; text: string; startOffset: number; endOffset: number; tokenEstimate: number; requestBytes: number; requestChars: number; requestShareVersion: number }>,
+    ): Promise<void> {
         if (rows.length === 0) return;
         await db.sourceChunk.createMany({
-            data: rows.map((r) => ({ workspaceId, sourceId, position: r.position, headingPath: r.headingPath, text: r.text, startOffset: r.startOffset, endOffset: r.endOffset, tokenEstimate: r.tokenEstimate })),
+            data: rows.map((r) => ({
+                workspaceId,
+                sourceId,
+                position: r.position,
+                headingPath: r.headingPath,
+                text: r.text,
+                startOffset: r.startOffset,
+                endOffset: r.endOffset,
+                tokenEstimate: r.tokenEstimate,
+                requestBytes: r.requestBytes,
+                requestChars: r.requestChars,
+                requestShareVersion: r.requestShareVersion,
+            })),
         });
+    },
+    /**
+     * A page of the source's chunks not yet read, in order, with their stored request shares and the pricing version
+     * that computed them (A-43): no passage and no heading is selected, so nothing is decrypted. A share is NULL for a
+     * chunk stored before A-43.
+     */
+    async listPendingShares(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        afterPosition: number,
+        take: number,
+    ): Promise<Array<{ id: string; position: number; requestBytes: number | null; requestChars: number | null; requestShareVersion: number | null }>> {
+        return db.sourceChunk.findMany({
+            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition } },
+            orderBy: { position: 'asc' },
+            take,
+            select: { id: true, position: true, requestBytes: true, requestChars: true, requestShareVersion: true },
+        });
+    },
+    /**
+     * A page of the source's chunks not yet read whose stored share is missing or names an OLDER version of the pricing
+     * than `version`, in order, with their text and heading path (to price them) and the version their share names (to
+     * store a new one only over it). A share of a later version is a later release's (a rollback, or two releases side
+     * by side), and is never listed to be written over.
+     */
+    async listStaleShares(
+        db: Db,
+        workspaceId: string,
+        sourceId: string,
+        version: number,
+        afterPosition: number,
+        take: number,
+    ): Promise<Array<{ id: string; position: number; headingPath: string | null; text: string; requestShareVersion: number | null }>> {
+        return db.sourceChunk.findMany({
+            where: { workspaceId, sourceId, extractedAt: null, position: { gt: afterPosition }, OR: [{ requestShareVersion: null }, { requestShareVersion: { lt: version } }] },
+            orderBy: { position: 'asc' },
+            take,
+            select: { id: true, position: true, headingPath: true, text: true, requestShareVersion: true },
+        });
+    },
+    /**
+     * Store chunks' shares priced under `version`, each only over the share version it was priced from (`from`; NULL for
+     * a chunk with none), only while unread, and only over a share missing or OLDER than `version`: a chunk another
+     * dispatch stored meanwhile keeps what that one wrote, and a later release's share is never written over with an
+     * earlier one's (the two would flip-flop). One statement. Returns the rows written.
+     */
+    async storeShares(db: Db, workspaceId: string, version: number, rows: ReadonlyArray<{ id: string; bytes: number; chars: number; from: number | null }>): Promise<number> {
+        if (rows.length === 0) return 0;
+        const values = rows.map((r) => Prisma.sql`(${r.id}, ${r.bytes}::integer, ${r.chars}::integer, ${r.from}::integer)`);
+        return db.$executeRaw`
+            UPDATE "SourceChunk" AS c
+               SET "requestBytes" = v.bytes, "requestChars" = v.chars, "requestShareVersion" = ${version}::integer
+              FROM (VALUES ${Prisma.join(values)}) AS v(id, bytes, chars, "from")
+             WHERE c."workspaceId" = ${workspaceId}
+               AND c."id" = v.id
+               AND c."extractedAt" IS NULL
+               AND c."requestShareVersion" IS NOT DISTINCT FROM v."from"
+               AND (c."requestShareVersion" IS NULL OR c."requestShareVersion" < ${version}::integer)`;
     },
     /** The next chunks whose facts are not yet extracted, in order. */
     async listPending(db: Db, workspaceId: string, sourceId: string, take: number): Promise<SourceChunkRow[]> {
@@ -480,10 +556,21 @@ export const StoryFactRepository = {
      * The decided facts of a source (a re-upload's carry-over). A fact the author INVALIDATED (4.1: `supersededAt`, a
      * proposal decided) is not among them: its CONFIRMED status is the decision the author has since withdrawn, and
      * carrying it would bring the claim back live in the next version with nobody deciding (rule 1). The same claim
-     * in the new version is PENDING, for the author to decide again.
+     * in the new version is PENDING, for the author to decide again. A page at a time, in (chunk, position, id) order:
+     * `after` is the last row of the page before (A-46: the caller reads every one).
      */
-    async listDecidedForSource(db: Db, workspaceId: string, sourceId: string, take: number): Promise<StoryFactRow[]> {
-        return sourceFacts(await db.storyFact.findMany({ where: { workspaceId, sourceId, ...SOURCE_KIND, status: { in: ['CONFIRMED', 'REJECTED'] }, supersededAt: null }, orderBy: [{ chunkId: 'asc' }, { position: 'asc' }], take, select: FACT_SELECT }));
+    async listDecidedForSource(db: Db, workspaceId: string, sourceId: string, take: number, after?: { chunkId: string; position: number; id: string }): Promise<StoryFactRow[]> {
+        const page: Prisma.StoryFactWhereInput = after
+            ? { OR: [{ chunkId: { gt: after.chunkId } }, { chunkId: after.chunkId, position: { gt: after.position } }, { chunkId: after.chunkId, position: after.position, id: { gt: after.id } }] }
+            : {};
+        return sourceFacts(
+            await db.storyFact.findMany({
+                where: { workspaceId, sourceId, ...SOURCE_KIND, status: { in: ['CONFIRMED', 'REJECTED'] }, supersededAt: null, ...page },
+                orderBy: [{ chunkId: 'asc' }, { position: 'asc' }, { id: 'asc' }],
+                take,
+                select: FACT_SELECT,
+            }),
+        );
     },
     /** The confirmed facts of these sources (the frontier's check and the retriever). */
     async listConfirmed(db: Db, workspaceId: string, sourceIds: readonly string[], take: number): Promise<StoryFactRow[]> {
@@ -712,6 +799,10 @@ export const StoryFactOverrideRepository = {
     async listForBook(db: Db, workspaceId: string, bookId: string, factIds: readonly string[]): Promise<Array<{ factId: string; text: string; updatedAt: Date }>> {
         if (factIds.length === 0) return [];
         return db.storyFactOverride.findMany({ where: { workspaceId, bookId, factId: { in: [...factIds] } }, take: factIds.length, select: { factId: true, text: true, updatedAt: true } });
+    },
+    /** Every override's text the book holds (the research egress index, D9), at most `take`. */
+    async listTextsForIndex(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ text: string }>> {
+        return db.storyFactOverride.findMany({ where: { workspaceId, bookId }, select: { text: true }, take });
     },
     async upsert(db: Db, workspaceId: string, data: { bookId: string; factId: string; text: string; createdById: string }): Promise<{ id: string }> {
         return db.storyFactOverride.upsert({

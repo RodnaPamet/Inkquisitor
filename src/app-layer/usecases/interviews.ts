@@ -92,8 +92,10 @@ import { editorQueueWaits, openEditorRound } from './editor-questions';
 import { decideFactsFromRound } from './source-facts';
 import {
     interviewView,
+    isSeriesSourceQuestion,
     latestAnswers,
     loadInterviewState,
+    mayAnswerSeriesSourceQuestions,
     requireSession,
     sessionSummaryView,
     SESSION_ANSWERS_MAX,
@@ -101,6 +103,7 @@ import {
     SESSION_ROUNDS_READ,
     SCOPE_ELEMENTS_MAX,
     SCOPE_RELATIONS_MAX,
+    questionViewOptionsFor,
     type InterviewView,
     type SessionSummaryView,
 } from './interview-state';
@@ -121,7 +124,9 @@ function assertNotEnded(session: SessionRow): void {
 async function viewOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, sessionId: string): Promise<InterviewView> {
     const session = await requireSession(db, ctx, bookId, sessionId);
     const state = await loadInterviewState(db, ctx, session);
-    return interviewView(session, state);
+    // Phase 7.3 (D46 answer 12): an editor collaborator or a beta reader reads the book's interviews, never a series
+    // source's words in them.
+    return interviewView(session, state, questionViewOptionsFor(ctx));
 }
 
 /** A stale flag a grill session may start from: the book's, OPEN, not yet cleared by a save, about `elementId`. */
@@ -416,14 +421,21 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
         await InterviewSessionRepository.lock(db, sessionId);
         let session = await requireSession(db, ctx, bookId, sessionId);
         assertNotEnded(session);
-        if (goOn && !session.minorAccepted) {
+        const minorAccepted = goOn && !session.minorAccepted;
+        if (minorAccepted) {
             await InterviewSessionRepository.update(db, ctx.workspaceId, sessionId, { minorAccepted: true });
-            await logEvent(ctx, { action: 'INTERVIEW_MINOR_ACCEPTED', entityType: 'InterviewSession', entityId: sessionId, details: { bookId, roundsRun: session.roundsRun } }, { db });
             session = await requireSession(db, ctx, bookId, sessionId);
         }
         // Phase 7.3 (D46): a queue of collaborators' editor questions is asked first, as written, with no model call.
-        if ((await openEditorRound(db, ctx, session)) !== null) return { session, claim: null };
-        return { session, claim: await claimRound(db, ctx, session, generator, packContext, !contextEmbedderOf(deps)) };
+        const editorRound = await openEditorRound(db, ctx, session);
+        const claim = editorRound !== null ? null : await claimRound(db, ctx, session, generator, packContext, !contextEmbedderOf(deps));
+        // AUDIT LAST (3.H): the author's "go on" is recorded after the editor round has taken the book's question lock and
+        // the month's usage row (and after the claim's rows). The audit lock is held to commit, and every round and
+        // rephrase persist takes those two locks before appending its own row: written first, this deadlocked with one.
+        if (minorAccepted) {
+            await logEvent(ctx, { action: 'INTERVIEW_MINOR_ACCEPTED', entityType: 'InterviewSession', entityId: sessionId, details: { bookId, roundsRun: session.roundsRun } }, { db });
+        }
+        return { session, claim };
     });
     if (claimed.claim) {
         announceClaim(deps, claimed.claim);
@@ -436,8 +448,11 @@ export async function nextRound(ctx: WorkspaceRequestContext, bookId: string, se
  * Close the session's open round `roundNumber`. Every question needs a
  * status: an unanswered one refuses 409 `ROUND_HAS_UNANSWERED`, unless
  * `skipUnanswered`, which records a SKIPPED answer for each (the author's own
- * act). Then the session stops if nothing is left to ask or its rounds are
- * spent, and says which.
+ * act). A series source question the closer may not answer (D46 answer 12: a
+ * co-author) is neither: it is left unanswered, as a stop leaves it, since a
+ * skip is that person's act on it too, and its fact waits for a full member on
+ * the Facts page. Then the session stops if nothing is left to ask or its
+ * rounds are spent, and says which.
  */
 export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, sessionId: string, roundNumberParam: string, input: unknown): Promise<InterviewView> {
     await assertPermission(ctx, 'bible.edit');
@@ -455,7 +470,11 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
         // The questions the round ASKS: one a rephrase replaced waits for nothing (Phase 2.4).
         const questions = (await QuestionRepository.listForRound(db, ctx.workspaceId, sessionId, round.id, SESSION_QUESTIONS_MAX)).filter((q) => q.supersededAt === null);
         const latest = latestAnswers(await AnswerRepository.listForSession(db, ctx.workspaceId, sessionId, SESSION_ANSWERS_MAX));
-        const unanswered = questions.filter((q) => !latest.has(q.id));
+        const waiting = questions.filter((q) => !latest.has(q.id));
+        // D46 answer 12: only a full member answers, skips or sets aside a series source question, so a closer who may
+        // not answer one leaves it as it stands (never a SKIPPED row in their name), and it does not hold their close.
+        const reserved = mayAnswerSeriesSourceQuestions(ctx) ? [] : waiting.filter(isSeriesSourceQuestion);
+        const unanswered = waiting.filter((q) => !reserved.includes(q));
         if (unanswered.length > 0 && !parsed.skipUnanswered) {
             throw new ConflictError('Some questions of this round have no answer yet.', { reason: 'ROUND_HAS_UNANSWERED', unanswered: unanswered.length });
         }
@@ -472,7 +491,7 @@ export async function closeRound(ctx: WorkspaceRequestContext, bookId: string, s
                 action: 'INTERVIEW_ROUND_CLOSED',
                 entityType: 'InterviewRound',
                 entityId: round.id,
-                details: { sessionId, roundNumber, questionCount: questions.length, skippedAtClose: unanswered.length, ...factDecisions.counts },
+                details: { sessionId, roundNumber, questionCount: questions.length, skippedAtClose: unanswered.length, seriesLeftUnanswered: reserved.length, ...factDecisions.counts },
             },
             { db },
         );

@@ -56,6 +56,8 @@ export const SOURCE_OUTCOMES = [
     'NOT_EVALUATED',
     /** The person who started it may no longer edit the bible. */
     'REQUESTER_NOT_PERMITTED',
+    /** Its book was deleted (in the bin): nothing more is sent. Resumable once the book is restored. */
+    'BOOK_DELETED',
     /** A run claimed and never finished (the worker died): resumable. */
     'CLAIM_EXPIRED',
     /** Stopped from outside (the worker shut down). */
@@ -132,6 +134,8 @@ export const SOURCE_REFUSALS = [
     'SOURCE_XML_REFUSED',
     'SOURCE_PARSE_FAILED',
     'SOURCE_PARSE_TIMEOUT',
+    // Every reader of the process busy (a 429 with Retry-After): nothing was read, and the same file may be sent again.
+    'SOURCE_READER_BUSY',
     'SOURCE_TOO_LONG',
     'SOURCE_DUPLICATE',
     'LIBRARY_FULL',

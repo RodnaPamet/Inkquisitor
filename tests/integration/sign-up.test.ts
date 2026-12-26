@@ -56,7 +56,8 @@ describe('a first sign-in', () => {
         const [membership] = user!.memberships;
         expect(membership.role).toBe('OWNER');
         expect(membership.workspace.name).toBe("Ada Quill's workspace");
-        expect(membership.workspace.slug).toMatch(/^ada-quill-s-workspace(-[0-9a-f]{6})?$/);
+        // The name is the workspace's display name only: its slug, which every path and log line carries, names nobody (A-118).
+        expect(membership.workspace.slug).toMatch(/^workspace-[0-9a-f]{6}$/);
 
         // The data key is stored wrapped (a v1: envelope under the master KEK) and unwraps to 32 bytes.
         expect(membership.workspace.encryptedDek).toMatch(/^v1:/);
@@ -113,7 +114,21 @@ describe('a first sign-in', () => {
         const first = await createAccount({ workspaceName: name });
         const second = await createAccount({ workspaceName: name });
         expect(second.workspaceSlug).not.toBe(first.workspaceSlug);
-        expect(second.workspaceSlug.startsWith(first.workspaceSlug.slice(0, 20))).toBe(true);
+        for (const slug of [first.workspaceSlug, second.workspaceSlug]) expect(slug).toMatch(/^workspace-[0-9a-f]{6}$/);
+    });
+
+    it('never puts the person in the slug, whether it comes from their name or their address (A-118)', async () => {
+        const local = `jane-doe-${Math.random().toString(36).slice(2, 8)}`;
+        const fromName = await resolveSocialSignIn(google(uniqueEmail('slug'), { name: 'Jane Doe' }), noMail);
+        const fromAddress = await resolveSocialSignIn(google(`${local}@example.test`, { name: '' }), noMail);
+        for (const { userId } of [fromName, fromAddress]) {
+            const membership = await prisma.workspaceMembership.findFirstOrThrow({ where: { userId }, select: { workspace: { select: { slug: true, name: true } } } });
+            expect(membership.workspace.slug).toMatch(/^workspace-[0-9a-f]{6}$/);
+            expect(membership.workspace.slug).not.toMatch(/jane|doe/);
+        }
+        // The display name still says whose workspace it is.
+        const named = await prisma.workspaceMembership.findFirstOrThrow({ where: { userId: fromAddress.userId }, select: { workspace: { select: { name: true } } } });
+        expect(named.workspace.name).toBe(`${local}'s workspace`);
     });
 });
 

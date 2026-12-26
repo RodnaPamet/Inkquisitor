@@ -20,11 +20,12 @@ import { createHash } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { createBook } from '@/app-layer/usecases/books';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { patchBook } from '../helpers/books';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
-import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
-import { deleteBook } from '@/app-layer/usecases/books';
+import { deleteBook, restoreBook } from '@/app-layer/usecases/books';
 import { createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
 import { executeResearchRun } from '@/app-layer/usecases/research-run';
 import { getResearchRunReview, listResearchBriefs } from '@/app-layer/usecases/research-pages';
@@ -267,6 +268,23 @@ describe('the author decides', () => {
         const f = await prisma.researchFinding.findFirstOrThrow({ where: { runId } });
         await expect(prisma.researchFinding.update({ where: { id: f.id }, data: { claim: 'rewritten' } })).rejects.toThrow(/RESEARCH_FINDING_FIXED/);
     });
+
+    it('deleting the note a finding was kept as clears it, so it can be kept again; a live note’s pointer never clears (A-36)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const { runId } = await seedResearchRun(ctx, bookId, elementId);
+        const finding = (await getResearchRunReview(ctx, bookId, runId)).findings[0];
+        const kept = await keepFindingAsNote(ctx, bookId, runId, finding.id, {});
+        expect((await getResearchRunReview(ctx, bookId, runId)).findings[0].keptElementId).toBe(kept.elementId);
+        // While the note stands, nothing (not even the owning role) clears or moves the pointer.
+        await expect(prisma.researchFinding.update({ where: { id: finding.id }, data: { keptElementId: null } })).rejects.toThrow(/RESEARCH_FINDING_FIXED/);
+
+        await deleteElement(ctx, bookId, kept.elementId);
+        expect((await prisma.researchFinding.findUniqueOrThrow({ where: { id: finding.id } })).keptElementId).toBeNull();
+        expect((await getResearchRunReview(ctx, bookId, runId)).findings[0].keptElementId).toBeNull();
+        const again = await keepFindingAsNote(ctx, bookId, runId, finding.id, {});
+        expect(again.elementId).not.toBe(kept.elementId);
+        expect((await prisma.researchFinding.findUniqueOrThrow({ where: { id: finding.id } })).keptElementId).toBe(again.elementId);
+    });
 });
 
 describe('queries never carry the book’s text (D9)', () => {
@@ -438,6 +456,51 @@ describe('isolation, retention and refusals', () => {
         // The run whose job never reached the queue is ended, never left QUEUED.
         const runs = await prisma.researchRun.findMany({ where: { briefId: brief.id }, orderBy: { createdAt: 'desc' }, take: 1 });
         expect(runs[0]).toMatchObject({ status: 'FAILED', outcome: 'INTERNAL' });
+    });
+
+    it('a run whose book was deleted after dispatch ends REFUSED BOOK_DELETED, nothing sent; restored, the brief runs again at once (A-38)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How did medieval falconers train their hawks?', purpose: 'Methods.', scopeElementIds: [elementId], depth: 'QUICK' });
+        const { runId } = await dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+        await deleteBook(ctx, bookId);
+        const fake = fakeAnthropic([]);
+        const r = await executeResearchRun({ workspaceId: ctx.workspaceId, runId }, { gate: MOUNTED_GATE, researcher: (c) => defaultResearcher(c, { fetch: fake.fetch }) });
+        expect(r).toEqual({ ran: true, outcome: 'BOOK_DELETED' });
+        expect(fake.requests).toHaveLength(0);
+        expect(await prisma.researchRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: 'REFUSED', outcome: 'BOOK_DELETED' });
+        expect(await prisma.researchBrief.findUniqueOrThrow({ where: { id: brief.id } })).toMatchObject({ status: 'REFUSED' });
+        await restoreBook(ctx, bookId);
+        // Not a run in progress: the brief is dispatchable again at once, never 409 RUN_IN_PROGRESS for half an hour.
+        await expect(dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined })).resolves.toMatchObject({ runId: expect.any(String) });
+    });
+
+    it('a book deleted between the claim’s check and the read of its text ends the run REFUSED BOOK_DELETED, never a throw (A-38)', async () => {
+        const { ctx, bookId, elementId } = await setup();
+        const brief = await createResearchBrief(ctx, bookId, { question: 'How did medieval falconers train their hawks?', purpose: 'Methods.', scopeElementIds: [elementId], depth: 'QUICK' });
+        const { runId } = await dispatchResearchRun(ctx, bookId, brief.id, { gate: MOUNTED_GATE, enqueue: async () => undefined });
+        // The run reads the book three times before its text: step 1's check, step 1b's check, then readBookText's own
+        // read. The deletion commits (on another connection) right after the second, so only the third sees it.
+        const realFind = BookRepository.find;
+        let reads = 0;
+        const deleteAfterSecondRead = async (...args: Parameters<typeof realFind>) => {
+            const found = await realFind(...args);
+            reads += 1;
+            if (reads === 2) await prisma.book.update({ where: { id: bookId }, data: { deletedAt: new Date() } });
+            return found;
+        };
+        const spy = jest.spyOn(BookRepository, 'find').mockImplementation(deleteAfterSecondRead as unknown as typeof realFind);
+        const fake = fakeAnthropic([]);
+        try {
+            const r = await executeResearchRun({ workspaceId: ctx.workspaceId, runId }, { gate: MOUNTED_GATE, researcher: (c) => defaultResearcher(c, { fetch: fake.fetch }) });
+            expect(r).toEqual({ ran: true, outcome: 'BOOK_DELETED' });
+        } finally {
+            spy.mockRestore();
+        }
+        expect(reads).toBeGreaterThanOrEqual(3);
+        expect(fake.requests).toHaveLength(0);
+        // The claim rolled back with the read, so the run ended from QUEUED: never left RUNNING to read stale.
+        expect(await prisma.researchRun.findUniqueOrThrow({ where: { id: runId } })).toMatchObject({ status: 'REFUSED', outcome: 'BOOK_DELETED', startedAt: null });
+        expect(await prisma.researchBrief.findUniqueOrThrow({ where: { id: brief.id } })).toMatchObject({ status: 'REFUSED' });
     });
 
     it('a stale run is ended in the database before another starts, and a stale queued job never starts late', async () => {

@@ -25,14 +25,14 @@
  */
 import { prisma } from '@/lib/db';
 import { createBook } from '@/app-layer/usecases/books';
-import { createElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation, getRelation, saveRelationFields } from '@/app-layer/usecases/bible-relations';
 import { moveElementInOrder } from '@/app-layer/usecases/bible-order';
 import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { loadInterviewPage } from '@/app-layer/usecases/interview-pages';
 import { closeRoundAndReconcile } from '@/app-layer/usecases/enrichment-reconcile';
-import { acceptProposal, getSessionReview, listPendingStructure } from '@/app-layer/usecases/enrichment-review';
+import { acceptProposal, getSessionReview, listPendingStructure, rejectProposal } from '@/app-layer/usecases/enrichment-review';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { importBibleBundle, type ImportDeps } from '@/app-layer/usecases/bible-import';
@@ -44,7 +44,7 @@ import { ZodError } from 'zod';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { fakeGenerator } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
-import { scripted, stubReconciler } from '../helpers/enrichment';
+import { scripted, seedReconciledRound, stubReconciler } from '../helpers/enrichment';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -288,6 +288,38 @@ describe('BETWEEN: "What happens between these?"', () => {
         expect((await listPendingStructure(ctx, bookId)).proposals).toHaveLength(0);
     });
 
+    it('a link whose new end can no longer be created says so: rejected, or its element deleted, it names no entry to accept first', async () => {
+        const endOfLinks = async (ctx: WorkspaceRequestContext, bookId: string, sessionId: string) =>
+            (await getSessionReview(ctx, bookId, sessionId)).newRelations.map((r) => (r.from.elementId === null || !r.from.exists ? r.from : r.to));
+
+        // Rejected: the link's end names no proposal (its card reads "gone", not "accept it first"); accepting it is END_GONE.
+        const a = await twoBeats();
+        const rejected = await startInterview(a.ctx, a.bookId, { scope: 'BETWEEN', afterElementId: a.first.id, beforeElementId: a.second.id, depth: 2, detail: 3 }, deps);
+        await answerAndClose(a.ctx, a.bookId, rejected);
+        const pending = (await listPendingStructure(a.ctx, a.bookId)).proposals;
+        const beat = pending.find((p) => p.kind === 'NEW_ELEMENT')!;
+        const links = pending.filter((p) => p.kind === 'NEW_RELATION');
+        expect(links).toHaveLength(2);
+        expect(await endOfLinks(a.ctx, a.bookId, rejected.session.id)).toEqual([expect.objectContaining({ proposalId: beat.id, exists: false }), expect.objectContaining({ proposalId: beat.id, exists: false })]);
+        await rejectProposal(a.ctx, a.bookId, rejected.session.id, beat.id);
+        expect(await endOfLinks(a.ctx, a.bookId, rejected.session.id)).toEqual([expect.objectContaining({ proposalId: null, exists: false }), expect.objectContaining({ proposalId: null, exists: false })]);
+        const shown = (await listPendingStructure(a.ctx, a.bookId)).proposals.filter((p) => p.kind === 'NEW_RELATION');
+        expect(shown.map((p) => (p.kind === 'NEW_RELATION' ? [p.from.proposalId, p.to.proposalId] : []))).toEqual([
+            [null, null],
+            [null, null],
+        ]);
+        expect((await refusal(acceptProposal(a.ctx, a.bookId, rejected.session.id, links[0].id, {}))).details.reason).toBe('END_GONE');
+
+        // Accepted, then its element deleted: the same.
+        const b = await twoBeats();
+        const deleted = await startInterview(b.ctx, b.bookId, { scope: 'BETWEEN', afterElementId: b.first.id, beforeElementId: b.second.id, depth: 2, detail: 3 }, deps);
+        await answerAndClose(b.ctx, b.bookId, deleted);
+        const beatB = (await listPendingStructure(b.ctx, b.bookId)).proposals.find((p) => p.kind === 'NEW_ELEMENT')!;
+        const made = await acceptProposal(b.ctx, b.bookId, deleted.session.id, beatB.id, {});
+        await deleteElement(b.ctx, b.bookId, made.elementId!);
+        expect(await endOfLinks(b.ctx, b.bookId, deleted.session.id)).toEqual([expect.objectContaining({ elementId: null, proposalId: null, exists: false }), expect.objectContaining({ elementId: null, proposalId: null, exists: false })]);
+    });
+
     it('accepting the slot’s beat takes the names lock before the order’s, as the bundle import does: the two never deadlock', async () => {
         const { ctx, bookId, first, second } = await twoBeats();
         const view = await startInterview(ctx, bookId, { scope: 'BETWEEN', afterElementId: first.id, beforeElementId: second.id, depth: 2, detail: 3 }, deps);
@@ -347,6 +379,46 @@ describe('BETWEEN: "What happens between these?"', () => {
         const otherBook = (await createBook(ctx, { title: 'Another' })).id;
         const foreign = await createElement(ctx, otherBook, { kind: 'PLOT_BEAT', name: 'Elsewhere' });
         expect((await refusal(start(first.id, foreign.id))).status).toBe(404);
+    });
+});
+
+describe('a link between two new entries, one of them rejected', () => {
+    it('is END_GONE whichever end is still to be accepted, and the end named first is the gone one', async () => {
+        const { ctx, bookId } = await book();
+        const brannoc = await createElement(ctx, bookId, { kind: 'CHARACTER', name: 'Brannoc Weir', fields: [{ key: 'role', value: 'A ferry keeper in a marsh town.' }] });
+        const words = 'Ilse Varga loves Oren Pell.';
+        const reconciler = scripted((f) => {
+            const a = f.answers.find((x) => x.status === 'ANSWERED')!;
+            return {
+                operations: [],
+                newElements: [
+                    { kind: 'CHARACTER', name: 'Ilse Varga', summary: null, fillsSlot: false, cites: [a.answerId] },
+                    { kind: 'CHARACTER', name: 'Oren Pell', summary: null, fillsSlot: false, cites: [a.answerId] },
+                ],
+                newRelations: [{ fromElementId: 'new.1', toElementId: 'new.2', type: 'loves', note: words, fields: [], cites: [a.answerId] }],
+            };
+        });
+        const { sessionId } = await seedReconciledRound(ctx, bookId, brannoc.id, { reconciler }, () => words);
+        const review = await getSessionReview(ctx, bookId, sessionId);
+        const ilse = review.newElements.find((e) => e.name === 'Ilse Varga')!;
+        const oren = review.newElements.find((e) => e.name === 'Oren Pell')!;
+        expect(review.newRelations).toHaveLength(1);
+        const linkId = review.newRelations[0].id;
+        // Both still to be accepted: the link waits for its first end.
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details).toMatchObject({ reason: 'END_NOT_CREATED', proposalId: ilse.id });
+
+        // Its to-end rejected, its from-end still pending: the link can never be accepted, so it is END_GONE, not
+        // "accept Ilse first" (accepting Ilse would only meet END_GONE).
+        await rejectProposal(ctx, bookId, sessionId, oren.id);
+        const after = (await getSessionReview(ctx, bookId, sessionId)).newRelations[0];
+        expect(after.from).toMatchObject({ proposalId: ilse.id, exists: false });
+        expect(after.to).toMatchObject({ proposalId: null, exists: false });
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details.reason).toBe('END_GONE');
+
+        // Ilse accepted: still END_GONE, and nothing was created for the link.
+        await acceptProposal(ctx, bookId, sessionId, ilse.id, {});
+        expect((await refusal(acceptProposal(ctx, bookId, sessionId, linkId, {}))).details.reason).toBe('END_GONE');
+        expect(await prisma.bibleRelation.count({ where: { bookId } })).toBe(0);
     });
 });
 

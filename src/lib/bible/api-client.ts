@@ -45,17 +45,21 @@ const enc = encodeURIComponent;
 export const BIBLE_API = {
     books: (slug: string) => `/api/w/${enc(slug)}/books`,
     book: (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}`,
-    /** The element list; with a query, one page of it (`kind` or `kinds`, `q`, `after`, `take`). */
-    elements: (slug: string, bookId: string, query: { kind?: string; kinds?: readonly string[]; q?: string; after?: string; take?: number } = {}) => {
+    /**
+     * The element list; with a query, one page of it (`kind` or `kinds`, `after`, `take`). Never a name search: what
+     * an author types is author text and a URL is not private (audit A-117), so a search is `elementPage`'s POST.
+     */
+    elements: (slug: string, bookId: string, query: { kind?: string; kinds?: readonly string[]; after?: string; take?: number } = {}) => {
         const params = new URLSearchParams();
         if (query.kind) params.set('kind', query.kind);
         if (query.kinds && query.kinds.length > 0) params.set('kinds', query.kinds.join(','));
-        if (query.q) params.set('q', query.q);
         if (query.after) params.set('after', query.after);
         if (query.take !== undefined) params.set('take', String(query.take));
         const qs = params.toString();
         return `/api/w/${enc(slug)}/books/${enc(bookId)}/elements${qs ? `?${qs}` : ''}`;
     },
+    /** One page of the element list, POSTed with the list's query in the body (`{ kind?, kinds?, q?, after?, take? }`): the pickers' name search. */
+    elementPage: (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/elements/page`,
     element: (slug: string, bookId: string, elementId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/elements/${enc(elementId)}`,
     fields: (slug: string, bookId: string, elementId: string) => `${BIBLE_API.element(slug, bookId, elementId)}/fields`,
     /** Move a plot beat or a timeline event in its story order (Phase 3.2). */

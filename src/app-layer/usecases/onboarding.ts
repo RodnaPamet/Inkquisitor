@@ -24,6 +24,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository, type BookWrite } from '@/app-layer/repositories/book.repository';
+import { InterviewSessionRepository } from '@/app-layer/repositories/interview.repository';
 import { OnboardingRepository } from '@/app-layer/repositories/onboarding.repository';
 import { BOOK_TITLE_MAX } from '@/app-layer/schemas/bible';
 import { getTemplate } from '@/lib/bible/templates';
@@ -74,6 +75,12 @@ export interface OnboardingView {
     /** The book the welcome page made, while it is still live; null before, and after its deletion. */
     bookId: string | null;
     premiseElementId: string | null;
+    /**
+     * The first premise session this member started (audit A-83): "Go to my first session" reopens it, with its
+     * answers and pending proposals, rather than starting another (another model call and question reservation). Null
+     * until one exists.
+     */
+    premiseSessionId: string | null;
     skipped: boolean;
     /** Live books in the workspace, the sample book included. */
     bookCount: number;
@@ -92,14 +99,21 @@ function tourOf(row: { tourSeen: string[]; tourDismissedAt: Date | null } | null
     return { seen, dismissed: Boolean(row?.tourDismissedAt) };
 }
 
+/** The member's first premise session about `premiseElementId` in `bookId`, or null. */
+async function premiseSessionIdIn(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, premiseElementId: string): Promise<string | null> {
+    return (await InterviewSessionRepository.firstElementSessionBy(db, ctx.workspaceId, bookId, premiseElementId, ctx.userId))?.id ?? null;
+}
+
 async function viewIn(db: PrismaTx, ctx: WorkspaceRequestContext): Promise<OnboardingView> {
     const row = await OnboardingRepository.find(db, ctx.workspaceId, ctx.userId);
     const bookCount = await BookRepository.countLiveWithSample(db, ctx.workspaceId);
     const book = row?.bookId ? await BookRepository.find(db, ctx.workspaceId, row.bookId) : null;
     const sample = await BookRepository.findLiveSample(db, ctx.workspaceId);
+    const premiseElementId = book ? (row?.premiseElementId ?? null) : null;
     return {
         bookId: book?.id ?? null,
-        premiseElementId: book ? (row?.premiseElementId ?? null) : null,
+        premiseElementId,
+        premiseSessionId: book && premiseElementId ? await premiseSessionIdIn(db, ctx, book.id, premiseElementId) : null,
         skipped: Boolean(row?.skippedAt),
         bookCount,
         sampleBookId: sample?.id ?? null,
@@ -129,7 +143,8 @@ export async function shouldWelcome(ctx: WorkspaceRequestContext): Promise<boole
 /**
  * The welcome page's one action (`bible.edit`): a book with the chosen genre and audience, and its PREMISE entry
  * whose summary is the concept. Answers the ids the page starts the premise session from. A second call while that
- * book is live is 409 ALREADY_STARTED with the same ids, writing nothing.
+ * book is live is 409 ALREADY_STARTED with the same ids, and the member's first premise session's id when one exists
+ * (`premiseSessionId`, A-83), writing nothing.
  */
 export async function startOnboarding(ctx: WorkspaceRequestContext, input: unknown): Promise<OnboardingStarted> {
     await assertPermission(ctx, 'books.create');
@@ -148,7 +163,8 @@ export async function startOnboarding(ctx: WorkspaceRequestContext, input: unkno
         // The row before any audit row (the bible's create below appends one): the order "skip for now" takes them in.
         await OnboardingRepository.lock(db, ctx.workspaceId, ctx.userId);
         if (state.bookId && state.premiseElementId && (await BookRepository.find(db, ctx.workspaceId, state.bookId))) {
-            throw new ConflictError('You have already started a book here.', { reason: 'ALREADY_STARTED', bookId: state.bookId, premiseElementId: state.premiseElementId });
+            const premiseSessionId = await premiseSessionIdIn(db, ctx, state.bookId, state.premiseElementId);
+            throw new ConflictError('You have already started a book here.', { reason: 'ALREADY_STARTED', bookId: state.bookId, premiseElementId: state.premiseElementId, premiseSessionId });
         }
         await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
         const book = await BookRepository.create(db, ctx.workspaceId, data);

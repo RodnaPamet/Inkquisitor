@@ -28,10 +28,31 @@ export interface PrefillResult {
     readonly basis: 'REPLACED' | 'APPENDED' | 'UNCHANGED';
 }
 
+/**
+ * Lower case that keeps every UTF-16 offset (A-108), so an index found in the fold is an index into the original.
+ * The WHOLE string is lowercased (so Unicode's context rules, Greek's final sigma, still apply), after İ (U+0130), the
+ * one code point whose default lower case is longer (i + U+0307: it slid every swap after one a unit early), is made
+ * i. Should a later Unicode version lengthen another, the fold falls back to one code point at a time, keeping any
+ * whose lower case changes its length. Then final sigma (ς) reads as σ, so ΟΔΥΣΣΕΑΣ, οδυσσεας and οδυσσεασ all match
+ * whichever form the bible stored; both are one UTF-16 unit.
+ */
+function foldKeepingOffsets(text: string): string {
+    const whole = text.replace(/\u0130/g, 'i').toLowerCase();
+    let folded = whole;
+    if (whole.length !== text.length) {
+        folded = '';
+        for (const ch of text) {
+            const lower = ch === '\u0130' ? 'i' : ch.toLowerCase();
+            folded += lower.length === ch.length ? lower : ch;
+        }
+    }
+    return folded.replace(/\u03c2/g, '\u03c3');
+}
+
 /** The first occurrence of `needle` in `hay`, case-insensitively, at or after `from`; -1 when none. */
 function indexOfFolded(hay: string, needle: string, from = 0): number {
     if (needle === '') return -1;
-    return hay.toLowerCase().indexOf(needle.toLowerCase(), from);
+    return foldKeepingOffsets(hay).indexOf(foldKeepingOffsets(needle), from);
 }
 
 /** `value` with the bible's value swapped for the draft's at its first place (inside the bible's quote when found), or null. */
@@ -43,20 +64,24 @@ export function swapInText(value: string, bibleQuote: string, bibleObject: strin
     return value.slice(0, at) + draftObject + value.slice(at + bibleObject.length);
 }
 
-function escapeHtml(text: string): string {
-    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/**
+ * Text as a stored rich-text value writes it: only &, < and > escaped, as the sanitiser writes TEXT (a straight quote
+ * stays raw there). Escaping `"` too made a bible value holding one never match its own words (A-109).
+ */
+function escapeText(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 /** An HTML value with the bible's value swapped for the draft's in its first TEXT run that holds it (never inside a tag), or null. */
 export function swapInHtml(html: string, bibleObject: string, draftObject: string): string | null {
     const parts = html.split(/(<[^>]*>)/);
-    const needle = escapeHtml(bibleObject);
+    const needle = escapeText(bibleObject);
     for (let i = 0; i < parts.length; i++) {
         const part = parts[i];
         if (part.startsWith('<')) continue;
         const at = indexOfFolded(part, needle);
         if (at < 0) continue;
-        parts[i] = part.slice(0, at) + escapeHtml(draftObject) + part.slice(at + needle.length);
+        parts[i] = part.slice(0, at) + escapeText(draftObject) + part.slice(at + needle.length);
         return parts.join('');
     }
     return null;
@@ -77,7 +102,7 @@ export function draftPrefill(input: PrefillInput): PrefillResult {
             const current = typeof input.current === 'string' ? input.current : '';
             const swapped = canSwap ? swapInHtml(current, bible, draft) : null;
             if (swapped !== null) return { value: swapped, basis: 'REPLACED' };
-            return { value: `${current}<p>${escapeHtml(input.draftQuote)}</p>`, basis: 'APPENDED' };
+            return { value: `${current}<p>${escapeText(input.draftQuote)}</p>`, basis: 'APPENDED' };
         }
         case 'list': {
             const current = Array.isArray(input.current) ? input.current.filter((x): x is string => typeof x === 'string') : [];

@@ -9,6 +9,7 @@
 import { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { StressTestOutcome, StressTestStatus } from '@/lib/stress-test/vocabulary';
+import type { CitationLibrary } from '@/lib/stress-test/citation-series';
 
 type Db = PrismaTx;
 
@@ -196,30 +197,54 @@ export async function canonCounts(db: Db, workspaceId: string, bookId: string, s
  * sources the book draws on.
  */
 export async function existingRefs(db: Db, workspaceId: string, bookId: string, refs: ReadonlyArray<{ type: string; id: string }>, sourceIds: readonly string[]): Promise<Set<string>> {
+    return new Set((await standingRefs(db, workspaceId, bookId, refs, sourceIds)).keys());
+}
+
+/**
+ * `existingRefs`, each standing row with the library its source is in, read in the same statement (null for an
+ * element, a thread and a fact drawn from no source): what a stress test stores on each FACT and PASSAGE citation it
+ * keeps (`citationForStorage`, D46 answer 12), so the weak point stays withheld from a reader kept from the series
+ * library after the series source is removed.
+ */
+export async function standingRefs(db: Db, workspaceId: string, bookId: string, refs: ReadonlyArray<{ type: string; id: string }>, sourceIds: readonly string[]): Promise<Map<string, CitedSourceLibrary | null>> {
     const ids = (type: string) => [...new Set(refs.filter((r) => r.type === type).map((r) => r.id))];
-    const out = new Set<string>();
+    const out = new Map<string, CitedSourceLibrary | null>();
     const elements = ids('ELEMENT');
     const facts = ids('FACT');
     const threads = ids('THREAD');
     const passages = ids('PASSAGE');
-    if (elements.length > 0) for (const r of await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: elements } }, take: elements.length, select: { id: true } })) out.add(`ELEMENT:${r.id}`);
+    const library = { select: { library: { select: { scope: true, bookId: true } } } } as const;
+    if (elements.length > 0) for (const r of await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: elements } }, take: elements.length, select: { id: true } })) out.set(`ELEMENT:${r.id}`, null);
     // A fact still stands when it is live, CONFIRMED (a source fact the author has since rejected is gone from the canon)
     // and still the book's: its own, or of a source the book still draws on (`canonCounts`' reading).
     if (facts.length > 0) {
         const where = { workspaceId, id: { in: facts }, supersededAt: null, status: 'CONFIRMED' as const, OR: [{ bookId }, ...(sourceIds.length > 0 ? [{ sourceId: { in: [...sourceIds] } }] : [])] };
-        for (const r of await db.storyFact.findMany({ where, take: facts.length, select: { id: true } })) out.add(`FACT:${r.id}`);
+        for (const r of await db.storyFact.findMany({ where, take: facts.length, select: { id: true, source: library } })) out.set(`FACT:${r.id}`, r.source ? r.source.library : null);
     }
-    if (threads.length > 0) for (const r of await db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: threads } }, take: threads.length, select: { id: true } })) out.add(`THREAD:${r.id}`);
+    if (threads.length > 0) for (const r of await db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: threads } }, take: threads.length, select: { id: true } })) out.set(`THREAD:${r.id}`, null);
     if (passages.length > 0 && sourceIds.length > 0) {
-        for (const r of await db.sourceChunk.findMany({ where: { workspaceId, id: { in: passages }, sourceId: { in: [...sourceIds] } }, take: passages.length, select: { id: true } })) out.add(`PASSAGE:${r.id}`);
+        for (const r of await db.sourceChunk.findMany({ where: { workspaceId, id: { in: passages }, sourceId: { in: [...sourceIds] } }, take: passages.length, select: { id: true, source: library } })) out.set(`PASSAGE:${r.id}`, r.source.library);
     }
     return out;
 }
 
-/** A book's bible versions, counted (element and relation versions): a gap hunt's "the book changed since" mark. */
+/**
+ * A gap hunt's "the book changed since" mark: a number that RISES with every create, save and delete of an element or a
+ * relation, so two different states of the bible never share one (A-77). Twice the versions (element and relation)
+ * less the live elements and relations: a save adds a version (+2), a create a version and a row (+1), a deletion
+ * takes a row and leaves its history with the book (+1). A count of versions alone never moved on a deletion, so a hunt
+ * kept reading as current while it proposed sessions on an element that was gone. A FINGERPRINT, not an amount: a book
+ * holding rows with no version (relations saved before 3.3) has a mark below zero, which the hunt's CHECK admits
+ * (migration `20261223120000_gap_hunt_mark_any_sign`); never clamp it, which would make two states share one mark.
+ */
 export async function bookVersionMark(db: Db, workspaceId: string, bookId: string): Promise<number> {
-    const [elements, relations] = await Promise.all([db.bibleEntryVersion.count({ where: { workspaceId, bookId } }), db.bibleRelationVersion.count({ where: { workspaceId, bookId } })]);
-    return elements + relations;
+    const [entryVersions, relationVersions, elements, relations] = await Promise.all([
+        db.bibleEntryVersion.count({ where: { workspaceId, bookId } }),
+        db.bibleRelationVersion.count({ where: { workspaceId, bookId } }),
+        db.bibleElement.count({ where: { workspaceId, bookId } }),
+        db.bibleRelation.count({ where: { workspaceId, bookId } }),
+    ]);
+    return 2 * (entryVersions + relationVersions) - (elements + relations);
 }
 
 /**
@@ -253,19 +278,35 @@ export async function factSubjects(db: Db, workspaceId: string, factIds: readonl
     return out;
 }
 
-/** What a page shows for cited facts, threads and passages (decrypted by the extension), by id. */
+/** The library a cited fact's or passage's source is in (NULL for a fact drawn from no source: a bible fact). */
+export type CitedSourceLibrary = CitationLibrary;
+
+/**
+ * What a page shows for cited facts, threads and passages (decrypted by the extension), by id. A fact and a passage
+ * carry the library their source is in (the same read), so the page can withhold a series source's words from a reader
+ * who does not reach the series library (D46 answer 12).
+ */
 export async function citedRows(
     db: Db,
     workspaceId: string,
     bookId: string,
     ids: { facts: readonly string[]; threads: readonly string[]; passages: readonly string[] },
-): Promise<{ facts: Array<{ id: string; subjectName: string; statement: string }>; threads: Array<{ id: string; title: string }>; passages: Array<{ id: string; headingPath: string | null }> }> {
+): Promise<{
+    facts: Array<{ id: string; subjectName: string; statement: string; library: CitedSourceLibrary | null }>;
+    threads: Array<{ id: string; title: string }>;
+    passages: Array<{ id: string; headingPath: string | null; library: CitedSourceLibrary }>;
+}> {
+    const library = { select: { library: { select: { scope: true, bookId: true } } } } as const;
     const [facts, threads, passages] = await Promise.all([
-        ids.facts.length > 0 ? db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids.facts] } }, take: ids.facts.length, select: { id: true, subjectName: true, statement: true } }) : Promise.resolve([]),
+        ids.facts.length > 0 ? db.storyFact.findMany({ where: { workspaceId, id: { in: [...ids.facts] } }, take: ids.facts.length, select: { id: true, subjectName: true, statement: true, source: library } }) : Promise.resolve([]),
         ids.threads.length > 0 ? db.storyThread.findMany({ where: { workspaceId, bookId, id: { in: [...ids.threads] } }, take: ids.threads.length, select: { id: true, title: true } }) : Promise.resolve([]),
-        ids.passages.length > 0 ? db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids.passages] } }, take: ids.passages.length, select: { id: true, headingPath: true } }) : Promise.resolve([]),
+        ids.passages.length > 0 ? db.sourceChunk.findMany({ where: { workspaceId, id: { in: [...ids.passages] } }, take: ids.passages.length, select: { id: true, headingPath: true, source: library } }) : Promise.resolve([]),
     ]);
-    return { facts, threads, passages };
+    return {
+        facts: facts.map((f) => ({ id: f.id, subjectName: f.subjectName, statement: f.statement, library: f.source ? f.source.library : null })),
+        threads,
+        passages: passages.map((c) => ({ id: c.id, headingPath: c.headingPath, library: c.source.library })),
+    };
 }
 
 /** Facts' subjects and predicates, by fact id (what an interview from a stress test challenges first). */

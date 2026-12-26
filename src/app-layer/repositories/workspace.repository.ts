@@ -49,6 +49,17 @@ export const WorkspaceRepository = {
     },
 
     /**
+     * Inside the workspace's own context: whether it is LIVE (not deleted and awaiting its purge). A long or nightly
+     * job asks it FIRST, before it reads, claims, writes or calls anything (the audit's final review, jobs-1): the
+     * deletion removes the workspace's queued jobs, but a queue it could not reach, or one an older release did not
+     * know (a rollback past the release that added the long and nightly queues), keeps them, and such a job must not
+     * send the workspace's text anywhere when it is reached.
+     */
+    async isLive(db: Db, workspaceId: string): Promise<boolean> {
+        return (await db.workspace.count({ where: { id: workspaceId, deletedAt: null } })) === 1;
+    },
+
+    /**
      * Phase 5.H-a: of these workspace ids, the ones DELETED (awaiting their purge). A job that serves every workspace
      * leaves them out after its discovery (`withoutDeletedWorkspaces`), so nothing is extracted, embedded, checked or
      * read for a workspace its OWNER asked to delete. Runs on the discovery's own bypass client; ids only.

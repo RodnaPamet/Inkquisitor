@@ -21,6 +21,17 @@
  *
  * Shares of the budget, in order: elements 45 %, facts 25 %, threads 10 %,
  * passages the rest; what a block leaves unused passes to the next.
+ *
+ * WHERE THE SHOWN ROWS CAME FROM (D46 answer 12, owner decision 13). A
+ * member's canon holds the facts and passages of the series sources the book
+ * draws on (`series` on a fact or passage). The input says which shown rows
+ * those are (`seriesRefs`). The stress test stores that a citation came from
+ * the series library from `seriesRefs`, the canon the model was shown, never
+ * only from the row at persist (a series source removed while the call runs
+ * takes its rows with it), and `validate.ts` keeps a weak point's series
+ * citations ahead of its others when it cuts them to the bound. A weak point is
+ * withheld from a reader kept from the series library by what it CITES, never
+ * by its words (decision 13).
  */
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { truncateGraphemes } from '@/lib/text/truncate';
@@ -47,6 +58,8 @@ export interface StressFact {
     readonly id: string;
     readonly subject: string;
     readonly statement: string;
+    /** A fact of a series source the book draws on (or the book's override of one): not the book's own library. */
+    readonly series?: boolean;
 }
 
 export interface StressThread {
@@ -59,6 +72,8 @@ export interface StressPassage {
     readonly id: string;
     readonly headings: string;
     readonly text: string;
+    /** A chunk of a series source the book draws on: not the book's own library. */
+    readonly series?: boolean;
 }
 
 export interface StressInputSources {
@@ -100,6 +115,8 @@ export interface StressInput {
     readonly blocks: AuthorDataBlock[];
     readonly shown: ReadonlyMap<string, ShownRef>;
     readonly coverage: StressCoverage;
+    /** The shown rows that came from the series library, as `TYPE:id` (the header's provenance). */
+    readonly seriesRefs: ReadonlySet<string>;
 }
 
 const SHARES = { elements: 0.45, facts: 0.25, threads: 0.1 } as const;
@@ -127,6 +144,7 @@ function fit(lines: readonly string[], room: number, max: number): { kept: numbe
 export function buildStressInput(src: StressInputSources, budgetChars: number): StressInput {
     const shown = new Map<string, ShownRef>();
     const blocks: AuthorDataBlock[] = [];
+    const seriesRefs = new Set<string>();
     const bookText = `Title: ${src.book.title}${src.book.logline ? `\nLogline: ${src.book.logline}` : ''}`;
     blocks.push({ label: 'book', text: bookText });
     let carry = Math.max(0, budgetChars - bookText.length);
@@ -158,7 +176,10 @@ export function buildStressInput(src: StressInputSources, budgetChars: number): 
     // Facts.
     const factLines = src.facts.slice(0, STRESS_FACTS_MAX).map((f, i) => `${CITATION_TAG.FACT}${i + 1}. ${f.subject.replace(/\s+/g, ' ')}: ${f.statement.replace(/\s+/g, ' ')}`);
     const fa = fit(factLines, Math.min(carry, Math.floor(total * (SHARES.elements + SHARES.facts)) - el.used), STRESS_FACTS_MAX);
-    src.facts.slice(0, fa.kept).forEach((f, i) => shown.set(`${CITATION_TAG.FACT}${i + 1}`, { type: 'FACT', id: f.id }));
+    src.facts.slice(0, fa.kept).forEach((f, i) => {
+        shown.set(`${CITATION_TAG.FACT}${i + 1}`, { type: 'FACT', id: f.id });
+        if (f.series) seriesRefs.add(`FACT:${f.id}`);
+    });
     if (fa.kept > 0) blocks.push({ label: 'facts', text: factLines.slice(0, fa.kept).join('\n') });
     carry -= fa.used;
 
@@ -177,6 +198,7 @@ export function buildStressInput(src: StressInputSources, budgetChars: number): 
         if (text.length > carry) break;
         carry -= text.length;
         shown.set(tag, { type: 'PASSAGE', id: p.id });
+        if (p.series) seriesRefs.add(`PASSAGE:${p.id}`);
         blocks.push({ label: `passages.${passagesKept + 1}`, text });
         passagesKept++;
     }
@@ -196,6 +218,7 @@ export function buildStressInput(src: StressInputSources, budgetChars: number): 
             ...coverage,
             cut: [coverage.elements, coverage.facts, coverage.threads, coverage.passages].some((c) => c.shown < c.total),
         },
+        seriesRefs,
     };
 }
 

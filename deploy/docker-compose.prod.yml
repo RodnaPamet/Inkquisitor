@@ -25,8 +25,15 @@
 #   docker compose --project-name inkquisitor-<env> --env-file <root>/env/<env>.env \
 #                  --file docker-compose.prod.yml [--file docker-compose.mac.yml] …
 #
-# with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`) and INKQUISITOR_ENV_FILE
-# (that same file's path) set in its own shell (<root> is /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+# with DEPLOY_ENVIRONMENT, INKQUISITOR_IMAGE_TAG (the commit being deployed, `sha-<40 hex>`), INKQUISITOR_ENV_FILE
+# (that same file's path) and INKQUISITOR_MOUNTS_DIR (<root>/<env>/mounts) set in its own shell (<root> is
+# /opt/inkquisitor on the VM, ~/inkquisitor on the Mac Mini).
+#
+# ── BIND MOUNTS COME FROM A PATH NO RELEASE CHANGES ─────────────────────────────────────────────────────────────────
+# Compose hashes a bind mount's source PATH into its service's configuration, so a source inside the release
+# directory (releases/<commit>/…) recreated its service on every apply: Postgres before the migration, Caddy for both
+# environments. Every file a container binds is therefore under ${INKQUISITOR_MOUNTS_DIR}, where apply.sh copies it
+# from the release (deploy/vm-apply/remote.sh, stage_mounts, whose list a test holds equal to these mounts).
 # The env file is read twice, both times by Compose's own dotenv reader: as `--env-file` it fills the `${VAR:?…}`
 # references below, and as `env_file:` it is the app services' runtime environment. `environment:` entries override
 # `env_file:` ones, so what this file sets (the service addresses, the embedding model, the derived URLs) cannot be
@@ -124,7 +131,7 @@ services:
         volumes:
             # The DIRECTORY, not the file: a single-file bind mount binds an inode, and an editor's rename leaves the
             # container on the old content (inflect-compliance's lesson).
-            - ./caddy:/etc/caddy:ro
+            - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/deploy/caddy:/etc/caddy:ro
             - caddy-data:/data
             - caddy-config:/config
         networks:
@@ -138,8 +145,13 @@ services:
     # ── The web tier (Next.js) ──────────────────────────────────────────────────────────────────────────────────────
     web:
         logging: *default-logging
-        mem_limit: 1536m
+        # The heap below, Node's own memory outside it and the source readers at their worst (owner decision 4,
+        # 2026-12-22): the launch checklist's web-memory gate holds the sum (src/lib/launch/web-memory-budget.ts).
+        mem_limit: 2240m
         cpus: 1.5
+        # Next's HTTP drain (10 s) and then the shutdown stages (8 s at most) must finish before Docker's SIGKILL
+        # (src/lib/observability/shutdown-budget.ts); Docker's default of 10 s killed them at the drain's end.
+        stop_grace_period: 20s
         image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
         restart: unless-stopped
         env_file: *app-env-file
@@ -179,6 +191,8 @@ services:
         mem_limit: 1536m
         cpus: 1.0
         cpu_shares: 512
+        # SIGTERM aborts the running jobs at their next step, then the Workers wait for them (scripts/worker.ts).
+        stop_grace_period: 30s
         image: ghcr.io/rodnapamet/inkquisitor:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
         restart: unless-stopped
         entrypoint: ['node', 'dist/worker.mjs']
@@ -208,6 +222,8 @@ services:
         logging: *default-logging
         # Chromium renders the print PDF; EPUBCheck runs on a JVM.
         mem_limit: 2048m
+        # SIGTERM aborts the build in hand at its next step, then the Worker waits for it (scripts/exporter.ts).
+        stop_grace_period: 30s
         cpus: 1.0
         cpu_shares: 512
         image: ghcr.io/rodnapamet/inkquisitor-exporter:${INKQUISITOR_IMAGE_TAG:?INKQUISITOR_IMAGE_TAG is required; deploy/apply.sh sets it to sha-<commit>}
@@ -291,7 +307,8 @@ services:
             POSTGRES_DB: inkquisitor
         volumes:
             - pgdata:/var/lib/postgresql/data
-            - ../prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+            # Read only when the volume is new; its path is the same for every release, so an apply never recreates Postgres.
+            - ${INKQUISITOR_MOUNTS_DIR:?INKQUISITOR_MOUNTS_DIR is required; deploy/apply.sh sets it to <root>/<env>/mounts}/prisma/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
         healthcheck:
             test: ['CMD-SHELL', 'pg_isready -U postgres -d inkquisitor']
             interval: 5s

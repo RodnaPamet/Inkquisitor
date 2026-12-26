@@ -2,10 +2,11 @@
 
 /**
  * A subject's comment threads (Phase 7.3, D46): an element's, a scene's or a proposed change's. Reads the threads
- * (newest activity first, bounded), and — for a viewer who may write — starts one, replies, edits or deletes one's
- * own comment (delete through the undo toast), and resolves or reopens a thread when the viewer may. Comments are
- * plain text rendered as React text; they are never shown to a model. What the viewer may do comes from the page
- * (`canWrite`, `canResolve`), never from a role read here.
+ * (newest activity first, bounded), and — for a viewer who may write — starts one, replies, edits one's own comment,
+ * deletes a comment the server says the viewer may (`canDelete`: one's own, or anyone's for the workspace's OWNER;
+ * through the undo toast), and resolves or reopens a thread when the viewer may. Comments are plain text rendered as
+ * React text; they are never shown to a model. What the viewer may do comes from the page (`canWrite`, `canResolve`)
+ * and from each comment (`canDelete`), never from a role read here.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -17,9 +18,19 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { COLLAB_API, type ThreadView } from '@/lib/collaboration/api-client';
-import { COMMENT_BODY_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
+import { COMMENT_BODY_MAX, COMMENTS_PER_THREAD_MAX, type CommentSubjectType } from '@/lib/collaboration/vocabulary';
 
-const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
+/** The refusals a comment write is worded from (`collaboration.comments.reasons`); any other is "did not save". */
+const KNOWN_REASONS = ['COMMENT_EMPTY', 'COMMENT_TOO_LONG', 'THREAD_FULL', 'BOOK_THREADS_FULL', 'BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
+
+/** A comment write's refusal in words, from its reason (never the server's sentence). */
+export function useCommentRefusal(): (err: unknown) => string {
+    const t = useTranslations('collaboration.comments');
+    return (err: unknown) => {
+        const reason = reasonOf(err);
+        return reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('failed');
+    };
+}
 
 export interface CommentsPanelProps {
     workspaceSlug: string;
@@ -41,11 +52,7 @@ export function CommentsPanel({ workspaceSlug, bookId, subject, canWrite, canRes
     const [busy, setBusy] = useState(false);
     const [hidden, setHidden] = useState<Set<string>>(new Set());
     const url = COLLAB_API.comments(workspaceSlug, bookId, subject);
-
-    const wordError = (err: unknown) => {
-        const reason = reasonOf(err);
-        return reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('failed');
-    };
+    const wordError = useCommentRefusal();
 
     const reload = useCallback(async () => {
         const r = await bibleFetch<{ threads: ThreadView[]; truncated: boolean }>(url);
@@ -167,9 +174,13 @@ export function ThreadCard({ thread, canWrite, canResolve, busy, onReply, onReso
     const t = useTranslations('collaboration.comments');
     const [reply, setReply] = useState('');
     const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
+    // A thread at its cap takes no reply (the server refuses one, THREAD_FULL): say so in place of the reply box.
+    const full = thread.commentCount >= COMMENTS_PER_THREAD_MAX;
     return (
         <article className="space-y-tight rounded-md border border-border-subtle p-3" data-testid={`thread-${thread.id}`} data-resolved={thread.resolved ? 'true' : undefined}>
             {thread.resolved ? <StatusBadge variant="neutral">{t('resolved')}</StatusBadge> : null}
+            {/* The comments left out are the thread's oldest, so the notice stands where they would. */}
+            {thread.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
             <ol className="space-y-tight">
                 {thread.comments.map((c) => (
                     <li key={c.id} className="space-y-tight" data-testid={`comment-${c.id}`}>
@@ -197,22 +208,27 @@ export function ThreadCard({ thread, canWrite, canResolve, busy, onReply, onReso
                         ) : (
                             <p className="whitespace-pre-wrap text-sm text-content-default">{c.body}</p>
                         )}
-                        {canWrite && c.mine && editing?.id !== c.id ? (
+                        {/* Edit is the writer's alone; Delete is offered where the server says (`canDelete`). */}
+                        {canWrite && (c.mine || c.canDelete) && editing?.id !== c.id ? (
                             <div className="flex gap-tight">
-                                <Button size="sm" variant="secondary" onClick={() => setEditing({ id: c.id, body: c.body })}>
-                                    {t('edit')}
-                                </Button>
-                                <Button size="sm" variant="secondary" onClick={() => onDelete(c.id)}>
-                                    {t('delete')}
-                                </Button>
+                                {c.mine ? (
+                                    <Button size="sm" variant="secondary" onClick={() => setEditing({ id: c.id, body: c.body })}>
+                                        {t('edit')}
+                                    </Button>
+                                ) : null}
+                                {c.canDelete ? (
+                                    <Button size="sm" variant="secondary" onClick={() => onDelete(c.id)}>
+                                        {t('delete')}
+                                    </Button>
+                                ) : null}
                             </div>
                         ) : null}
                     </li>
                 ))}
             </ol>
-            {thread.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
             <div className="flex flex-wrap items-end gap-tight">
-                {canWrite ? (
+                {canWrite && full ? <p className="text-xs text-content-muted">{t('full')}</p> : null}
+                {canWrite && !full ? (
                     <>
                         <Textarea aria-label={t('reply')} value={reply} rows={2} maxLength={COMMENT_BODY_MAX} placeholder={t('placeholder')} onChange={(e) => setReply(e.target.value)} />
                         <Button size="sm" variant="secondary" disabled={busy || reply.trim() === ''} onClick={() => void onReply(reply).then((ok) => ok && setReply(''))}>

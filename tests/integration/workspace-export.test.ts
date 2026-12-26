@@ -24,7 +24,19 @@ import { BOOK_FILES, BOOK_TABLE_FILES, ROOT_FILES } from '@/lib/export/archive-l
 import { rebalancedRanks } from '@/lib/bible/story-order';
 import { ForbiddenError, ValidationError } from '@/lib/errors/types';
 import { acquireStreamSlot, MAX_EXPORT_STREAMS_GLOBAL, streamCapacitySnapshot, type CapacityLease } from '@/lib/http/stream-capacity';
+import { dispatchIngestion, setSeriesOptIn, uploadSource } from '@/app-layer/usecases/source-library';
+import { executeSourceIngest } from '@/app-layer/usecases/source-ingest';
+import { decideFact, listBookFacts, setFactOverride } from '@/app-layer/usecases/source-facts';
+import { runGapHunt } from '@/app-layer/usecases/gap-hunts';
+import { defaultFactExtractor } from '@/lib/sources/model-seam';
+import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { readAe2Zip, readCentralDirectory } from '../helpers/ae2-zip';
+import { fakeAnthropic, setFakeApiKey } from '../helpers/fake-anthropic';
+import { threadExtractor } from '../helpers/continuity';
+import { extractPending } from '../helpers/facts';
+import { runStressTest, scriptedTester } from '../helpers/interrogation';
+import { CLEAN_SCAN, seedResearchRun } from '../helpers/research';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
@@ -81,11 +93,23 @@ describe('the archive', () => {
         expect(zip.includes(Buffer.from('Mara stood'))).toBe(false);
     });
 
+    it('names no book in clear: entry names are not encrypted by AE-2, so a folder is its number alone (A-63)', () => {
+        // Every name is in the central directory and the local headers, readable without the passphrase.
+        const names = readCentralDirectory(zip).map((e) => e.name);
+        expect(names.filter((n) => n.startsWith('books/')).length).toBeGreaterThan(0);
+        for (const n of names) expect(n).toMatch(n.startsWith('books/') ? /^books\/\d{3}\/[a-z0-9/._-]+$/ : /^[A-Za-z0-9/._-]+$/);
+        for (const word of ['salt-roads', 'Salt Roads', 'salt roads', 'second-book', 'Second book']) expect([word, zip.includes(Buffer.from(word))]).toEqual([word, false]);
+        // Inside, encrypted, the manifest and the README still say which book each folder holds.
+        const manifest = JSON.parse(files.get(ROOT_FILES.manifest.path)!.toString('utf8'));
+        expect(manifest.books).toEqual([expect.objectContaining({ folder: 'books/001/', title: 'The Salt Roads' }), expect.objectContaining({ folder: 'books/002/', title: 'Second book' })]);
+        expect(files.get(ROOT_FILES.readme.path)!.toString('utf8')).toContain('- `books/001/` — The Salt Roads');
+    });
+
     it('describes every file it holds, and holds every file it describes', () => {
         const readme = files.get(ROOT_FILES.readme.path)!.toString('utf8');
         const names = [...files.keys()];
         const folder = names.find((n) => n.endsWith(`/${BOOK_FILES.book.path}`))!.replace(BOOK_FILES.book.path, '');
-        expect(folder).toBe('books/001-the-salt-roads/');
+        expect(folder).toBe('books/001/');
         for (const n of names) {
             const rel = n.startsWith('books/') ? n.slice(n.indexOf('/', 'books/'.length) + 1) : n;
             expect(readme).toContain(`\`${rel}\``);
@@ -93,12 +117,12 @@ describe('the archive', () => {
         for (const p of [...Object.values(ROOT_FILES).map((r) => r.path)]) expect(names).toContain(p);
         for (const p of [...Object.values(BOOK_FILES).map((b) => b.path), ...BOOK_TABLE_FILES.map((b) => b.path)]) {
             expect(names).toContain(folder + p);
-            expect(names).toContain(`books/002-second-book/${p}`);
+            expect(names).toContain(`books/002/${p}`);
         }
     });
 
     it('carries the bible bundle byte for byte, and it imports back', async () => {
-        const bundle = files.get(`books/001-the-salt-roads/${BOOK_FILES.bundle.path}`)!;
+        const bundle = files.get(`books/001/${BOOK_FILES.bundle.path}`)!;
         const direct = await exportBibleBundle(f.ctx, f.bookId);
         expect(bundle.equals(Buffer.from(direct.bytes))).toBe(true);
         const target = await createBook(f.ctx, { title: 'Imported' });
@@ -108,37 +132,102 @@ describe('the archive', () => {
     });
 
     it('carries the manuscript as a DOCX a reader opens and as Markdown, in order, without the deleted scene', async () => {
-        const docx = files.get(`books/001-the-salt-roads/${BOOK_FILES.docx.path}`)!;
+        const docx = files.get(`books/001/${BOOK_FILES.docx.path}`)!;
         const { value: html } = await mammoth.convertToHtml({ buffer: docx });
         expect(html).toContain('<h2>The Harbour</h2>');
         expect(html).toContain('<h3>Low tide</h3>');
         expect(html).toContain('<em>The boats</em> were gone, all of them.');
         expect(html.indexOf('Low tide')).toBeLessThan(html.indexOf('High water'));
         expect(html).not.toContain('A scene the author cut');
-        const md = files.get(`books/001-the-salt-roads/${BOOK_FILES.markdown.path}`)!.toString('utf8');
+        const md = files.get(`books/001/${BOOK_FILES.markdown.path}`)!.toString('utf8');
         expect(md).toContain('### Low tide\n\nMara stood at the rail. *The boats* were gone, all of them.');
-        const outline = JSON.parse(files.get(`books/001-the-salt-roads/${BOOK_FILES.outline.path}`)!.toString('utf8'));
+        const outline = JSON.parse(files.get(`books/001/${BOOK_FILES.outline.path}`)!.toString('utf8'));
         expect(outline.parts[0].chapters[0].scenes.map((s: { title: string }) => s.title)).toEqual(['Low tide', 'High water']);
     });
 
     it('carries every history row the database holds, counted in the manifest; a deleted scene’s versions too', async () => {
         const manifest = JSON.parse(files.get(ROOT_FILES.manifest.path)!.toString('utf8'));
         const lines = (path: string) => files.get(path)!.toString('utf8').split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
-        const versions = lines('books/001-the-salt-roads/history/scene-versions.jsonl');
+        const versions = lines('books/001/history/scene-versions.jsonl');
         expect(versions.length).toBe(await prisma.sceneVersion.count({ where: { bookId: f.bookId } }));
         expect(versions.some((v: { sceneId: string; text: string }) => v.sceneId === f.gone && v.text.includes('A scene the author cut'))).toBe(true);
-        const bible = lines('books/001-the-salt-roads/history/bible-versions.jsonl');
+        const bible = lines('books/001/history/bible-versions.jsonl');
         expect(bible.length).toBe(await prisma.bibleEntryVersion.count({ where: { bookId: f.bookId } }));
         expect(JSON.stringify(bible)).toContain('To reach the cape before the tide.');
         expect(typeof bible[0].snapshot).toBe('object');
         for (const [path, n] of Object.entries(manifest.files as Record<string, number>)) {
             if (path.endsWith('.jsonl')) expect(lines(path).length).toBe(n);
         }
-        expect(manifest).toMatchObject({ format: 'inkquisitor-export', formatVersion: 1, exportedAt: '2026-11-27T12:00:00.000Z' });
+        expect(manifest).toMatchObject({ format: 'inkquisitor-export', formatVersion: 2, exportedAt: '2026-11-27T12:00:00.000Z' });
         const audit = lines(ROOT_FILES.audit.path);
         expect(audit.length).toBeGreaterThan(0);
         expect(JSON.stringify(audit)).not.toContain(PASSPHRASE);
     });
+});
+
+describe('every table of author data (A-64)', () => {
+    it('carries the book’s overrides of series facts, research runs, queries, citations and the findings a proposal cites, proposed threads, weak points and gap hunts, and the series sources the book draws on', async () => {
+        const owner = await createAccount();
+        const ctx = workspaceCtx(owner);
+        const book = await createBook(ctx, { title: 'Hawks' });
+        const falconer = await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Falconer' });
+
+        // Research: a run, its queries, a finding per source with its citation, a proposal citing findings.
+        await seedResearchRun(ctx, book.id, falconer.id);
+        // A thread the product proposed from a saved entry.
+        const vow = 'Mara swears to find the lost hawk before spring.';
+        await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Mara', summary: vow });
+        await extractPending(ctx, book.id, threadExtractor(vow, 'Mara will find the hawk'));
+        // A stress test's weak point, and a gap hunt.
+        expect((await runStressTest(ctx, book.id, { tester: scriptedTester({ weakPoints: [{ kind: 'OTHER', title: 'A thin place', questions: ['What does the hood cost her?'], cites: ['E1'] }] }) })).outcome).toBe('OK');
+        await runGapHunt(ctx, book.id, {});
+        // A series source, its fact confirmed, the book opted in and its own answer overriding the fact.
+        const sentence = 'Falconer wants the hawk trained by spring.';
+        const series = await uploadSource(ctx, { kind: 'series' }, { bytes: new TextEncoder().encode(`Chapter one\n\n${sentence}`), filename: 'book-one.txt' }, { scan: CLEAN_SCAN });
+        const extraction = fakeAnthropic([{ kind: 'text', text: JSON.stringify({ facts: [{ subject: 'Falconer', predicate: 'WANT', object: 'the hawk trained', statement: sentence, quote: sentence, storyTimeFrom: '', storyTimeTo: '' }] }) }]);
+        const undo = setFakeApiKey();
+        try {
+            await dispatchIngestion(ctx, series.id, { confirmWorstCaseMicroUsd: series.worstCaseMicroUsd }, { enqueue: async () => undefined });
+            expect((await executeSourceIngest({ workspaceId: ctx.workspaceId, sourceId: series.id }, { extractor: (c) => defaultFactExtractor(c, { fetch: extraction.fetch }), embedder: () => new StubEmbeddingProvider() })).outcome).toBe('OK');
+        } finally {
+            undo();
+        }
+        await setSeriesOptIn(ctx, book.id, series.id, true);
+        const fact = (await listBookFacts(ctx, book.id)).facts[0];
+        await decideFact(ctx, fact.id, 'CONFIRM');
+        await setFactOverride(ctx, book.id, fact.id, { text: 'In this book he wants it flown by midsummer.' });
+
+        const db = await runInWorkspaceContext(ctx, async (tx) => ({
+            overrides: await tx.storyFactOverride.findMany({ where: { bookId: book.id }, take: 10 }),
+            citations: await tx.researchCitation.findMany({ where: { finding: { bookId: book.id } }, take: 50 }),
+            queries: await tx.researchEgress.count({ where: { bookId: book.id } }),
+            runs: await tx.researchRun.count({ where: { bookId: book.id } }),
+            threadProposals: await tx.storyThreadProposal.count({ where: { bookId: book.id } }),
+            weakPoints: await tx.stressWeakPoint.count({ where: { stressTest: { bookId: book.id } } }),
+            gapHunts: await tx.gapHunt.count({ where: { bookId: book.id } }),
+            proposalFindings: await tx.researchProposalFinding.count({ where: { proposal: { bookId: book.id } } }),
+        }));
+        // The fixture is not empty where it matters (a file of nothing proves nothing).
+        for (const n of [db.overrides.length, db.citations.length, db.queries, db.runs, db.threadProposals, db.weakPoints, db.gapHunts, db.proposalFindings]) expect(n).toBeGreaterThan(0);
+
+        const files = readAe2Zip(await collect((await startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).stream), PASSPHRASE);
+        const rows = (path: string) => files.get(`books/001/${path}`)!.toString('utf8').split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
+        const overrides = rows('decisions/fact-overrides.jsonl');
+        expect(overrides.map((o: { text: string; factId: string }) => [o.factId, o.text])).toEqual([[fact.id, 'In this book he wants it flown by midsummer.']]);
+        const citations = rows('research/citations.jsonl');
+        expect(citations.map((c: { id: string; quotedSpan: string }) => [c.id, c.quotedSpan]).sort()).toEqual(db.citations.map((c) => [c.id, c.quotedSpan]).sort());
+        expect(citations.every((c: { quotedSpan: string }) => c.quotedSpan.length > 0)).toBe(true);
+        expect(rows('research/queries.jsonl')).toHaveLength(db.queries);
+        expect(rows('research/runs.jsonl')).toHaveLength(db.runs);
+        expect(rows('decisions/thread-proposals.jsonl')).toHaveLength(db.threadProposals);
+        expect(rows('decisions/thread-proposals.jsonl')[0].quote).toBe(vow);
+        expect(rows('interviews/stress-weak-points.jsonl').map((w: { title: string }) => w.title)).toEqual(['A thin place']);
+        expect(rows('interviews/gap-hunts.jsonl')).toHaveLength(db.gapHunts);
+        const proposals = rows('decisions/research-proposals.jsonl');
+        expect(proposals.flatMap((p: { findings: Array<{ findingId: string }> }) => p.findings)).toHaveLength(db.proposalFindings);
+        const details = JSON.parse(files.get(`books/001/${BOOK_FILES.book.path}`)!.toString('utf8'));
+        expect(details.seriesSources.map((x: { sourceId: string }) => x.sourceId)).toEqual([series.id]);
+    }, 60_000);
 });
 
 describe('who and what', () => {
@@ -154,7 +243,7 @@ describe('who and what', () => {
         const started = await startWorkspaceExport(ctx, { passphrase: PASSPHRASE });
         await collect(started.stream);
         const rows = await prisma.auditLog.findMany({ where: { workspaceId: owner.workspaceId }, select: { action: true, detailsJson: true } });
-        expect(rows.find((r) => r.action === 'WORKSPACE_EXPORTED')?.detailsJson).toEqual({ bookCount: 0, formatVersion: 1 });
+        expect(rows.find((r) => r.action === 'WORKSPACE_EXPORTED')?.detailsJson).toEqual({ bookCount: 0, formatVersion: 2 });
         expect(rows.find((r) => r.action === 'AUTHZ_DENIED')?.detailsJson).toMatchObject({ permission: 'workspace.export' });
         expect(JSON.stringify(rows)).not.toContain(PASSPHRASE);
         const [{ hit }] = await prisma.$queryRaw<Array<{ hit: number }>>`SELECT count(*)::int AS hit FROM "AuditLog" WHERE "detailsJson"::text LIKE ${'%' + PASSPHRASE + '%'}`;
@@ -177,7 +266,7 @@ describe('a large manuscript', () => {
         // 101 scenes × 100 explicit links: 10,100 links, past the 10,000 a whole-book read used to take.
         await prisma.sceneElementLink.createMany({ data: scenes.flatMap((sceneId) => elements.map((elementId) => ({ workspaceId: owner.workspaceId, bookId: book.id, sceneId, elementId, explicit: true }))) });
         const files = readAe2Zip(await collect((await startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).stream), PASSPHRASE);
-        const outline = JSON.parse(files.get(`books/001-many-links/${BOOK_FILES.outline.path}`)!.toString('utf8'));
+        const outline = JSON.parse(files.get(`books/001/${BOOK_FILES.outline.path}`)!.toString('utf8'));
         const exported = outline.parts.flatMap((p: { chapters: Array<{ scenes: Array<{ elementLinks: unknown[] }> }> }) => p.chapters.flatMap((c) => c.scenes.map((s) => s.elementLinks.length)));
         expect(exported).toHaveLength(101);
         expect(exported.every((n: number) => n === 100)).toBe(true);
@@ -203,12 +292,12 @@ describe('deleted chapters and parts (the D36 addendum, decision D)', () => {
         await deletePart(ctx, book.id, part.id, 1);
 
         const files = readAe2Zip(await collect((await startWorkspaceExport(ctx, { passphrase: PASSPHRASE })).stream), PASSPHRASE);
-        const md = files.get(`books/001-cuts/${BOOK_FILES.markdown.path}`)!.toString('utf8');
+        const md = files.get(`books/001/${BOOK_FILES.markdown.path}`)!.toString('utf8');
         expect(md).toContain('Still here.');
         for (const gone of ['Cut chapter', 'Gone with the chapter', 'Cut part', 'In the cut part', 'Gone with the part']) expect(md).not.toContain(gone);
-        const outline = JSON.parse(files.get(`books/001-cuts/${BOOK_FILES.outline.path}`)!.toString('utf8'));
+        const outline = JSON.parse(files.get(`books/001/${BOOK_FILES.outline.path}`)!.toString('utf8'));
         expect(outline.parts.flatMap((p: { chapters: Array<{ title: string }> }) => p.chapters.map((ch) => ch.title))).toEqual(['Kept chapter']);
-        const versions = files.get(`books/001-cuts/history/scene-versions.jsonl`)!.toString('utf8');
+        const versions = files.get(`books/001/history/scene-versions.jsonl`)!.toString('utf8');
         expect(versions).toContain(b);
         expect(versions).toContain(c);
     });

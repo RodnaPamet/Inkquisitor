@@ -3,8 +3,11 @@
  * rate-limit tier, and that no request body reaches a log line.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { encode } from 'next-auth/jwt';
 import { z } from 'zod';
-import { retryAfterSecondsOf, withApiErrorHandling } from '@/lib/errors/api';
+import { authSecret } from '@/lib/auth/auth-secret';
+import { CROSS_ORIGIN_ALLOWED, CROSS_ORIGIN_REFUSED, isCrossOriginMutation } from '@/lib/security/same-origin';
+import { retryAfterSecondsOf, withApiErrorHandling, type ApiWrapperOptions } from '@/lib/errors/api';
 import { NotFoundError, ForbiddenError, ConflictError, InternalError, RateLimitedError, toApiErrorResponse } from '@/lib/errors/types';
 import { pinoInstance } from '@/lib/observability/logger';
 import { clearAllRateLimits, API_MUTATION_LIMIT } from '@/lib/security/rate-limit';
@@ -171,5 +174,147 @@ describe('Retry-After on a thrown 429 (7.H-b)', () => {
             throw new ConflictError('no');
         })(req('GET'), {});
         expect(other.headers.get('retry-after')).toBeNull();
+    });
+});
+
+describe('the mutation budget is per (address, signed-in user) (audit A-79)', () => {
+    /** A session cookie the proxy and the wrapper both read (`getToken`), for `userId`. */
+    async function cookieFor(userId: string): Promise<string> {
+        return `next-auth.session-token=${await encode({ token: { userId, sub: userId }, secret: authSecret() })}`;
+    }
+    beforeEach(() => {
+        clearAllRateLimits();
+        process.env.RATE_LIMIT_ENABLED = '1';
+    });
+    afterEach(() => {
+        delete process.env.RATE_LIMIT_ENABLED;
+    });
+
+    it('gives each signed-in person behind one address their own budget, and anonymous traffic one shared bucket', async () => {
+        const handler = withApiErrorHandling(async () => NextResponse.json({ ok: true }));
+        const ada = { cookie: await cookieFor('user-ada') };
+        const cal = { cookie: await cookieFor('user-cal') };
+        for (let i = 0; i < API_MUTATION_LIMIT.maxAttempts; i++) {
+            expect((await handler(req('POST', {}, ada), {})).status).toBe(200);
+        }
+        expect((await handler(req('POST', {}, ada), {})).status).toBe(429);
+        // A co-author on the same network is untouched by Ada's saves…
+        expect((await handler(req('POST', {}, cal), {})).status).toBe(200);
+        // …and so is the address's anonymous bucket, which is one bucket for everybody signed out.
+        for (let i = 0; i < API_MUTATION_LIMIT.maxAttempts; i++) {
+            expect((await handler(req('POST', {}, i % 2 ? { cookie: 'next-auth.session-token=not-a-token' } : {}), {})).status).toBe(200);
+        }
+        expect((await handler(req('POST', {}), {})).status).toBe(429);
+    });
+
+    it('a route that names its actor keeps it: `getUserId: () => null` keys on the address alone', async () => {
+        const handler = withApiErrorHandling(async () => NextResponse.json({ ok: true }), {
+            rateLimit: { config: { maxAttempts: 1, windowMs: 60_000 }, scope: 'per-address', getUserId: () => null },
+        });
+        expect((await handler(req('POST', {}, { cookie: await cookieFor('user-ada') }), {})).status).toBe(200);
+        expect((await handler(req('POST', {}, { cookie: await cookieFor('user-cal') }), {})).status).toBe(429);
+    });
+});
+
+describe('the cross-origin check on state-changing requests (audit A-123)', () => {
+    const APP = 'https://app.example';
+    beforeEach(() => {
+        process.env.APP_URL = APP;
+        clearAllRateLimits();
+    });
+    afterEach(() => {
+        delete process.env.APP_URL;
+        delete process.env.RATE_LIMIT_ENABLED;
+    });
+
+    const ran = jest.fn();
+    const handler = withApiErrorHandling(async () => {
+        ran();
+        return NextResponse.json({ ok: true });
+    });
+    beforeEach(() => ran.mockClear());
+
+    async function reasonOf(res: Response): Promise<unknown> {
+        return ((await res.json()) as { error: { details?: { reason?: unknown } } }).error.details?.reason;
+    }
+
+    it.each([
+        ['a same-site sibling host', { 'sec-fetch-site': 'same-site', origin: 'https://staging.app.example' }],
+        ['another site', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' }],
+        ['a navigation the person did not make from here', { 'sec-fetch-site': 'none' }],
+        ['an old browser naming another origin', { origin: 'https://staging.app.example' }],
+        ['an opaque origin', { origin: 'null' }],
+    ])('refuses %s, before the handler runs, with a named 403', async (_label, headers) => {
+        for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+            const res = await handler(req(method, {}, headers), {});
+            expect(res.status).toBe(403);
+            expect(await reasonOf(res)).toBe(CROSS_ORIGIN_REFUSED);
+        }
+        expect(ran).not.toHaveBeenCalled();
+    });
+
+    it('serves this origin, a request no browser sent, and every read', async () => {
+        expect((await handler(req('POST', {}, { 'sec-fetch-site': 'same-origin', origin: APP }), {})).status).toBe(200);
+        // A same-origin form post under `no-referrer` names its origin `null`; the fetch site still says it is ours.
+        expect((await handler(req('POST', {}, { 'sec-fetch-site': 'same-origin', origin: 'null' }), {})).status).toBe(200);
+        expect((await handler(req('POST', {}, { origin: APP }), {})).status).toBe(200);
+        // No header at all: a server, a mail client, curl, the test suites.
+        expect((await handler(req('POST', {}), {})).status).toBe(200);
+        // A read changes nothing, wherever it came from.
+        expect((await handler(req('GET', undefined, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' }), {})).status).toBe(200);
+        expect(ran).toHaveBeenCalledTimes(5);
+    });
+
+    it("compares the Origin with the deployment's own address, never the request's host", async () => {
+        // The request reached the app as http://localhost (behind the proxy); the browser's origin is APP_URL's.
+        expect((await handler(req('POST', {}, { origin: 'http://localhost' }), {})).status).toBe(403);
+        delete process.env.APP_URL;
+        // With no APP_URL (development), the request's own origin is the deployment's.
+        expect((await handler(req('POST', {}, { origin: 'http://localhost' }), {})).status).toBe(200);
+    });
+
+    it('lets a route that must be called cross-site opt out (`crossOrigin: CROSS_ORIGIN_ALLOWED`)', async () => {
+        const webhook = withApiErrorHandling(async () => NextResponse.json({ received: true }), { crossOrigin: CROSS_ORIGIN_ALLOWED });
+        expect((await webhook(req('POST', {}, { 'sec-fetch-site': 'cross-site', origin: 'https://hooks.example' }), {})).status).toBe(200);
+    });
+
+    it('opts nothing out for a value that is not the symbol itself: another symbol, its description (fs review, tests-4)', async () => {
+        // the review's own plants (a key built from a template, a JSON.parse result) are tests/guards/cross-origin-exemptions.test.ts's
+        const spelt: ReadonlyArray<readonly [string, ApiWrapperOptions]> = [
+            ['a symbol of the same description', { crossOrigin: Symbol('cross-origin-allowed') } as unknown as ApiWrapperOptions],
+            ['a registered symbol', { crossOrigin: Symbol.for('cross-origin-allowed') } as unknown as ApiWrapperOptions],
+            ['the symbol’s own description', { crossOrigin: CROSS_ORIGIN_ALLOWED.description } as unknown as ApiWrapperOptions],
+        ];
+        for (const [what, options] of spelt) {
+            const route = withApiErrorHandling(async () => {
+                ran();
+                return NextResponse.json({ ok: true });
+            }, options);
+            const res = await route(req('POST', {}, { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example' }), {});
+            expect([what, res.status, await reasonOf(res)]).toEqual([what, 403, CROSS_ORIGIN_REFUSED]);
+        }
+        expect(ran).not.toHaveBeenCalled();
+    });
+
+    it("spends nobody's budget: a forged request is refused before the mutation tier counts it", async () => {
+        process.env.RATE_LIMIT_ENABLED = '1';
+        for (let i = 0; i < API_MUTATION_LIMIT.maxAttempts + 5; i++) {
+            expect((await handler(req('POST', {}, { 'sec-fetch-site': 'cross-site' }), {})).status).toBe(403);
+        }
+        expect((await handler(req('POST', {}, { 'sec-fetch-site': 'same-origin' }), {})).status).toBe(200);
+    });
+
+    it('isCrossOriginMutation reads the fetch site first, then the Origin, in any case', () => {
+        const at = (method: string, headers: Record<string, string>) => isCrossOriginMutation({ method, headers: new Headers(headers) }, () => APP);
+        expect(at('post', { 'sec-fetch-site': 'Same-Origin' })).toBe(false);
+        expect(at('POST', { 'sec-fetch-site': 'same-site', origin: APP })).toBe(true);
+        expect(at('POST', { origin: APP.toUpperCase() })).toBe(false);
+        expect(at('HEAD', { 'sec-fetch-site': 'cross-site' })).toBe(false);
+        expect(at('OPTIONS', { origin: 'https://evil.example' })).toBe(false);
+        const appOrigin = jest.fn(() => APP);
+        isCrossOriginMutation({ method: 'POST', headers: new Headers({ 'sec-fetch-site': 'cross-site' }) }, appOrigin);
+        isCrossOriginMutation({ method: 'POST', headers: new Headers() }, appOrigin);
+        // The deployment's address is read only when an Origin alone decides.
+        expect(appOrigin).not.toHaveBeenCalled();
     });
 });

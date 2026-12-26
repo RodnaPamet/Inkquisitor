@@ -23,11 +23,14 @@
  *              RESEARCH_NOT_EVALUATED, D11); refused 409 RUN_IN_PROGRESS while
  *              the brief has a live run (a stale one, which reads FAILED
  *              CLAIM_EXPIRED, is ended in the database first, so its job can
- *              no longer claim or save it); and the brief is checked against the
+ *              no longer claim or save it); the brief is checked against the
  *              book's text again (the bible may have moved since it was
- *              written). Then one QUEUED run, committed, and one BullMQ job
- *              naming it by id (`research-run`, payload `{ workspaceId, runId }`,
- *              job id `research-run-<runId>`).
+ *              written); refused 409 LONG_JOBS_IN_FLIGHT while the workspace
+ *              holds `LONG_JOBS_IN_FLIGHT_MAX` long jobs (sources being read,
+ *              research runs, stress tests; A-67, `assertLongJobRoom`), before
+ *              the model-call minute is charged. Then one QUEUED run,
+ *              committed, and one BullMQ job naming it by id (`research-run`,
+ *              payload `{ workspaceId, runId }`, job id `research-run-<runId>`).
  *
  * Nothing here writes the bible, and nothing calls a model.
  */
@@ -37,7 +40,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { ResearchBriefRepository, ResearchRunRepository, ResearchSourceRepository, type ResearchRunRow } from '@/app-layer/repositories/research.repository';
+import { ResearchBriefRepository, ResearchEgressRepository, ResearchRunRepository, ResearchSourceRepository, type ResearchRunRow } from '@/app-layer/repositories/research.repository';
 import { CreateBriefInput, ResearchIdParam, SOURCES_PER_BRIEF_MAX } from '@/app-layer/schemas/research';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ServiceUnavailableError, ValidationError } from '@/lib/errors/types';
@@ -54,6 +57,7 @@ import { DEPTH_BUDGETS, EMPTY_PROGRESS, effectiveRunState } from '@/lib/research
 import { assertUploadClean } from './bible-import';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
+import { assertLongJobRoom } from './long-jobs';
 import { assertBriefLeavesNoBookText, readBookText, requireBrief } from './research-common';
 import { ManuscriptChapterRepository, ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
 import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
@@ -227,11 +231,14 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
                 // A stale claim (it reads FAILED CLAIM_EXPIRED) is ended in the database before
                 // another run starts, so its job, if it is still queued or still running, can
                 // neither claim it nor save over it: two runs of one brief never spend at once.
+                // What it sent is in its egress rows (D15), never in metrics its worker did not live to write.
                 const now = new Date();
+                const sent = (await ResearchEgressRepository.countForRuns(db, ctx.workspaceId, [latest.id])).get(latest.id) ?? 0;
+                const stored = (latest.metrics ?? {}) as Record<string, unknown>;
                 await ResearchRunRepository.finish(db, ctx.workspaceId, latest.id, {
                     status: 'FAILED',
                     outcome: 'CLAIM_EXPIRED',
-                    metrics: { ...((latest.metrics ?? {}) as Record<string, unknown>), errorCode: 'CLAIM_EXPIRED' } as Prisma.InputJsonValue,
+                    metrics: { ...stored, egressListed: Math.max(typeof stored.egressListed === 'number' ? stored.egressListed : 0, sent), errorCode: 'CLAIM_EXPIRED' } as Prisma.InputJsonValue,
                     spentMicroUsd: Number(latest.spentMicroUsd),
                     progress: { ...EMPTY_PROGRESS, ...((latest.progress ?? {}) as Record<string, unknown>), phase: 'finished' } as Prisma.InputJsonValue,
                     finishedAt: now,
@@ -240,6 +247,8 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
             }
             const book = await readBookText(db, ctx, bookId);
             assertBriefLeavesNoBookText({ question: brief.question, purpose: brief.purpose, urls: decodeSourceUrls(brief.sourceUrls) }, book.index);
+            // A-67: the workspace's long jobs, every kind and every book counted, before anything is charged or written.
+            await assertLongJobRoom(db, ctx);
             // The workspace's model-call rate (issue #32, item 5): the gather turn's requests and the findings and fit calls, before the run exists.
             chargeModelCalls(ctx.workspaceId, DEPTH_BUDGETS[brief.depth].requests + 2);
             const created = await ResearchRunRepository.create(db, ctx.workspaceId, {

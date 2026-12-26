@@ -240,6 +240,15 @@ describe('the review', () => {
         expect(document.getElementById('retry-round-3')).toBeNull();
     });
 
+    it('a closed round with no run at all (its claim never landed) says so, and an editor can run it', async () => {
+        const { requests } = mockFetch({ [`POST ${API}/rounds/5/reconcile`]: { json: { reconcile: {} } }, [`GET ${API}/proposals`]: { json: { review: review() } } });
+        renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 5, status: 'NOT_RUN', outcome: null, reviewRequired: false, refusalReason: null, modelRefused: false }] }));
+        expect(screen.getByTestId('reconcile-run')).toHaveTextContent('Not reconciled: the step did not start.');
+        expect(screen.getByTestId('reconcile-run')).not.toHaveTextContent('Reconciling');
+        fireEvent.click(document.getElementById('retry-round-5')!);
+        await waitFor(() => expect(requests.map((r) => `${r.method} ${r.url}`)).toContain(`POST ${API}/rounds/5/reconcile`));
+    });
+
     it('7.H-a: a round that failed for another reason keeps its Retry', () => {
         mockFetch({});
         renderReview(review({ fields: [], newElements: [], runs: [{ roundNumber: 4, status: 'FAILED', outcome: 'PROVIDER_FAILURE', reviewRequired: false, refusalReason: null, modelRefused: false }] }));
@@ -310,6 +319,21 @@ describe('relation proposals (Phase 3.3, D24)', () => {
         fireEvent.click(within(change).getByRole('button', { name: /^Accept the change to/ }));
         await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
         expect(requests.find((r) => r.method === 'POST')!.body).toEqual({ baseVersion: 0 });
+    });
+
+    it('a link between two new entries, one rejected and one still pending, says it cannot be accepted, not which to accept first', () => {
+        mockFetch({});
+        // Its from-end still waits for its own acceptance; its to-end was rejected (no proposal to accept first).
+        const stuck = link({
+            from: { elementId: null, proposalId: 'p-new', name: 'Ilse', kind: 'CHARACTER', exists: false },
+            to: { elementId: null, proposalId: null, name: 'Oren', kind: 'CHARACTER', exists: false },
+        });
+        renderReview(review({ fields: [], newElements: [], newRelations: [stuck] }));
+        const proposed = screen.getByTestId('new-relation-proposal');
+        expect(within(proposed).getByTestId('relation-waits')).toHaveTextContent('An entry this link joins was rejected or deleted, so it cannot be accepted. Reject it.');
+        expect(within(proposed).getByTestId('relation-waits')).not.toHaveTextContent('first');
+        expect(within(proposed).getByRole('button', { name: 'Accept the relation Ilse loves Oren' })).toBeDisabled();
+        expect(within(proposed).getByRole('button', { name: 'Reject the relation Ilse loves Oren' })).toBeEnabled();
     });
 
     it('a link whose ends exist is accepted with no version (a new relation has none yet)', async () => {
@@ -417,7 +441,10 @@ describe('a field of a slot’s beat (Phase 3.H, D25 as amended)', () => {
 
         const gone = { ...waiting, slotBeat: { ...waiting.slotBeat!, state: 'GONE' as const } };
         renderReview(review({ fields: [gone], newElements: [] }));
-        expect(within(document.getElementById('proposal-p-cause')!).getByTestId('proposal-waits')).toHaveTextContent('was not created');
+        // GONE is a beat rejected, or accepted and its entry deleted since: the sentence is true of both.
+        expect(within(document.getElementById('proposal-p-cause')!).getByTestId('proposal-waits')).toHaveTextContent(
+            'The new entry this field belongs to was rejected or deleted, so it cannot be accepted. Reject it.',
+        );
         expect(within(document.getElementById('proposal-p-cause')!).getByRole('button', { name: /^Reject/ })).toBeInTheDocument();
     });
 

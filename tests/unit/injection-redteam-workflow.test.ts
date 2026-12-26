@@ -114,3 +114,9 @@ it('is not part of CI: ci.yml neither names nor needs it', () => {
     const ci = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/ci.yml'), 'utf8');
     expect(ci).not.toMatch(/injection-redteam|redteam:injection/);
 });
+
+it('pins every action by commit SHA (its release in a comment): each shares the job with the step holding the key', () => {
+    const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l));
+    expect(uses.length).toBeGreaterThanOrEqual(5);
+    for (const l of uses) expect(l.replace(/^\s*-?\s*/, '')).toMatch(/^uses: [a-z0-9-]+\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+});

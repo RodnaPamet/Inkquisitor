@@ -246,6 +246,16 @@ export const ResearchEgressRepository = {
         return db.researchEgress.createMany({ data: rows.map((r) => ({ workspaceId, ...r })), skipDuplicates: true });
     },
 
+    /**
+     * How many queries and URLs each of these runs wrote (D15): the rows are written as the stream delivers them,
+     * before the run's metrics exist, so a run whose worker died, or that was ended stale, still says it sent some.
+     */
+    async countForRuns(db: Db, workspaceId: string, runIds: readonly string[]): Promise<Map<string, number>> {
+        if (runIds.length === 0) return new Map();
+        const rows = await db.researchEgress.groupBy({ by: ['runId'], where: { workspaceId, runId: { in: [...runIds] } }, _count: { _all: true } });
+        return new Map(rows.map((r) => [r.runId, r._count._all] as const));
+    },
+
     /** A run's egress in order. */
     listForRun(db: Db, workspaceId: string, runId: string, take: number) {
         return db.researchEgress.findMany({
@@ -295,6 +305,15 @@ export const ResearchProposalRepository = {
 
     find(db: Db, workspaceId: string, proposalId: string) {
         return db.researchProposal.findFirst({ where: { id: proposalId, workspaceId, OR: [{ sceneId: null }, { scene: { deletedAt: null } }] }, select: RESEARCH_PROPOSAL_SELECT });
+    },
+
+    /**
+     * The proposal's ROW, held FOR NO KEY UPDATE to commit (the lock its decision's UPDATE takes, taken early): an
+     * acceptance of a new element writes the create's audit row before it decides the proposal, and a rejection
+     * decides the row and then audits. Row first, then audit, for both ("AUDIT LAST"), so the two never deadlock.
+     */
+    async lockRow(db: Db, workspaceId: string, proposalId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "ResearchProposal" WHERE "workspaceId" = ${workspaceId} AND "id" = ${proposalId} FOR NO KEY UPDATE`;
     },
 
     /** The pending research proposals for one field, other than `exceptId`. */

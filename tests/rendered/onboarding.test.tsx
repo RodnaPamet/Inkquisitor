@@ -32,7 +32,7 @@ import type { OnboardingView } from '@/app-layer/usecases/onboarding';
 import { setupFromQuery } from '@/lib/interview/setup';
 import { mockFetch } from '../helpers/bible-ui';
 
-const VIEW: OnboardingView = { bookId: null, premiseElementId: null, skipped: false, bookCount: 0, sampleBookId: null, tour: { seen: [], dismissed: false } };
+const VIEW: OnboardingView = { bookId: null, premiseElementId: null, premiseSessionId: null, skipped: false, bookCount: 0, sampleBookId: null, tour: { seen: [], dismissed: false } };
 
 beforeEach(() => {
     push.mockReset();
@@ -81,9 +81,27 @@ describe('the welcome form', () => {
         expect(push).not.toHaveBeenCalled();
     });
 
-    it('follows ALREADY_STARTED to the session that exists', async () => {
+    it('follows ALREADY_STARTED to the session that exists, never starting another (A-83)', async () => {
         mockFetch({
-            'POST /api/w/ada/onboarding': { status: 409, json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'ALREADY_STARTED', bookId: 'book_1', premiseElementId: 'el_1' } } } },
+            'POST /api/w/ada/onboarding': {
+                status: 409,
+                json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'ALREADY_STARTED', bookId: 'book_1', premiseElementId: 'el_1', premiseSessionId: 'sess_1' } } },
+            },
+        });
+        render(<WelcomeForm workspaceSlug="ada" view={VIEW} canEdit />);
+        const user = userEvent.setup();
+        await user.type(screen.getByLabelText(/Your concept/), 'An idea.');
+        await user.click(screen.getByRole('button', { name: 'Ask me the first five questions' }));
+        await waitFor(() => expect(push).toHaveBeenCalledTimes(1));
+        expect(String(push.mock.calls[0][0])).toBe('/w/ada/books/book_1/interviews/sess_1');
+    });
+
+    it('starts the premise session when ALREADY_STARTED names a book whose session was never started', async () => {
+        mockFetch({
+            'POST /api/w/ada/onboarding': {
+                status: 409,
+                json: { error: { code: 'CONFLICT', message: 'x', details: { reason: 'ALREADY_STARTED', bookId: 'book_1', premiseElementId: 'el_1', premiseSessionId: null } } },
+            },
         });
         render(<WelcomeForm workspaceSlug="ada" view={VIEW} canEdit />);
         const user = userEvent.setup();
@@ -113,10 +131,15 @@ describe('the welcome form', () => {
     });
 
     it('links back to the session once a book was started, and to the sample book once it exists', () => {
-        render(<WelcomeForm workspaceSlug="ada" view={{ ...VIEW, bookId: 'book_1', premiseElementId: 'el_1', bookCount: 2, sampleBookId: 'book_s' }} canEdit />);
+        const { unmount } = render(<WelcomeForm workspaceSlug="ada" view={{ ...VIEW, bookId: 'book_1', premiseElementId: 'el_1', premiseSessionId: 'sess_1', bookCount: 2, sampleBookId: 'book_s' }} canEdit />);
         expect(screen.queryByLabelText(/Your concept/)).not.toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Go to my first session' })).toHaveAttribute('href', expect.stringContaining('/w/ada/books/book_1/interviews/new?'));
+        // The session that exists, reopened with its answers (A-83): never the page that starts another.
+        expect(screen.getByRole('link', { name: 'Go to my first session' })).toHaveAttribute('href', '/w/ada/books/book_1/interviews/sess_1');
         expect(screen.getByRole('link', { name: 'Open the sample book' })).toHaveAttribute('href', '/w/ada/books/book_s');
+        unmount();
+        // A book whose premise session was never started: the link starts it.
+        render(<WelcomeForm workspaceSlug="ada" view={{ ...VIEW, bookId: 'book_1', premiseElementId: 'el_1' }} canEdit />);
+        expect(screen.getByRole('link', { name: 'Go to my first session' })).toHaveAttribute('href', expect.stringContaining('/w/ada/books/book_1/interviews/new?'));
     });
 
     it('gives a reader no form', () => {

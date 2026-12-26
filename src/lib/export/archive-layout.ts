@@ -3,14 +3,17 @@
  * ONE table, read by the writer (`usecases/workspace-export.ts`) and the README, so a file the archive holds is always
  * described and a description never names a file that is not there (`tests/unit/export/archive-layout.test.ts`).
  *
- * FORMAT VERSION 1. A book's folder is `books/<NN>-<slug>/`; JSON Lines files (`.jsonl`) hold one row a line, every
+ * FORMAT VERSION 2. A book's folder is `books/<NNN>/`, its place in the export alone (A-63: an AE-2 archive encrypts
+ * each entry's data and never its name, so a name is readable without the passphrase and must say nothing of the book;
+ * the encrypted manifest and README name each folder's book). JSON Lines files (`.jsonl`) hold one row a line, every
  * column of it (dates as ISO strings, money in micro-US-dollars as a decimal string, a version's snapshot as JSON).
+ * Version 1 named a folder `books/<NNN>-<slug of the title>/` and lacked the files A-64 added.
  */
 import type { BookExportTable } from '@/app-layer/repositories/export.repository';
 import { SOURCE_TEXT_MAX_CHARS } from '@/lib/research/sources';
 
 export const EXPORT_FORMAT = 'inkquisitor-export';
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 
 export interface BookTableFile {
     table: BookExportTable;
@@ -32,10 +35,12 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'interviewRounds', path: 'interviews/rounds.jsonl', page: 200, describe: 'Every round of every session.' },
     { table: 'questions', path: 'interviews/questions.jsonl', page: 200, describe: 'Every question you were asked, with the field it was about.' },
     { table: 'answers', path: 'interviews/answers.jsonl', page: 200, describe: 'Every answer you gave, every revision of it, and the ones you skipped or left for later.' },
-    { table: 'enrichmentProposals', path: 'decisions/enrichment-proposals.jsonl', page: 200, describe: 'Every change an interview proposed to your bible, and your decision on it.' },
+    { table: 'enrichmentProposals', path: 'decisions/enrichment-proposals.jsonl', page: 200, describe: 'Every change an interview proposed to your bible, the answers it cites, and your decision on it.' },
     { table: 'facts', path: 'decisions/facts.jsonl', page: 200, describe: 'Every fact recorded about the book — from your bible, your uploaded sources and your draft — with your decision on each source fact.' },
     { table: 'factProposals', path: 'decisions/fact-proposals.jsonl', page: 200, describe: 'Every contradiction, stale fact and draft-against-bible mismatch raised, and how you decided it.' },
+    { table: 'factOverrides', path: 'decisions/fact-overrides.jsonl', page: 200, describe: 'Your own answer for this book wherever you overrode a fact it takes from the series library.' },
     { table: 'threads', path: 'decisions/threads.jsonl', page: 200, describe: 'The book’s promises, clues and open questions, their states, and why one was dropped on purpose.' },
+    { table: 'threadProposals', path: 'decisions/thread-proposals.jsonl', page: 200, describe: 'Every promise, clue or open question Inkquisitor proposed from your bible, with the words it quoted, and your decision on it.' },
     { table: 'threadSceneLinks', path: 'decisions/thread-scene-links.jsonl', page: 200, describe: 'The scenes proposed as planting or paying off a thread, and your decision on each.' },
     { table: 'researchBriefs', path: 'research/briefs.jsonl', page: 200, describe: 'Your research briefs: question, purpose, scope, the URLs to read and depth.' },
     {
@@ -45,11 +50,16 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
         // What the attach stores (`sanitiseSourceForStorage`): never the file, only the text read from it, cut at the bound.
         describe: `The files you attached to a brief: each file’s name, type and size, and the text Inkquisitor read from it (for a PDF, Word or EPUB file, the text extracted from it; for a long file, only its opening, up to ${SOURCE_TEXT_MAX_CHARS.toLocaleString('en-GB')} characters). The file itself is never stored.`,
     },
-    { table: 'researchFindings', path: 'research/findings.jsonl', page: 200, describe: 'Every finding a research run made, with the quoted span it rests on.' },
-    { table: 'researchProposals', path: 'decisions/research-proposals.jsonl', page: 200, describe: 'Every change research proposed (to the bible or a scene’s note), and your decision on it.' },
+    { table: 'researchRuns', path: 'research/runs.jsonl', page: 200, describe: 'Every research run of a brief: its depth, its budget, what it spent and how it ended.' },
+    { table: 'researchQueries', path: 'research/queries.jsonl', page: 200, describe: 'Every web search and page address a research run sent, as its result page lists them, and any it was refused.' },
+    { table: 'researchFindings', path: 'research/findings.jsonl', page: 200, describe: 'Every finding a research run made: its claim and summary. What each rests on is in research/citations.jsonl.' },
+    { table: 'researchCitations', path: 'research/citations.jsonl', page: 200, describe: 'What each finding rests on: the page’s address and title, or the file you attached, and the words quoted from it, found word for word.' },
+    { table: 'researchProposals', path: 'decisions/research-proposals.jsonl', page: 200, describe: 'Every change research proposed (to the bible or a scene’s note), the findings it cites, and your decision on it.' },
     { table: 'sources', path: 'sources/sources.jsonl', page: 200, describe: 'The files in the book’s source library: name, format, version and when you uploaded them (a file is kept only as the text chunks below).' },
     { table: 'sourceChunks', path: 'sources/chunks.jsonl', page: 100, describe: 'The text of your uploaded sources, as the chunks Inkquisitor keeps (the file itself is never stored).' },
     { table: 'stressTests', path: 'interviews/stress-tests.jsonl', page: 100, describe: 'Every stress test of the book and what it covered.' },
+    { table: 'stressWeakPoints', path: 'interviews/stress-weak-points.jsonl', page: 200, describe: 'Every weak point those stress tests found: its label, the questions it asks and what it cites.' },
+    { table: 'gapHunts', path: 'interviews/gap-hunts.jsonl', page: 100, describe: 'The book’s gap hunts (the newest it keeps): the gaps found and the reasons given for the ones picked.' },
     { table: 'materialAnswers', path: 'materials/answers.jsonl', page: 200, describe: 'Every answer you gave in a materials interview (logline, synopsis, query letter, blurb, comparable titles, series, store listing), every revision of it.' },
     { table: 'materialVersions', path: 'materials/versions.jsonl', page: 100, describe: 'Every version of every draft from your answers and of your edits to it: each sentence, and the answers and facts it cites.' },
     { table: 'queryLetterVariants', path: 'materials/query-letter-variants.jsonl', page: 200, describe: 'Your query letter’s variants for named agents: the agent’s name and your personal line.' },
@@ -60,7 +70,7 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
 
 /** The other files of a book's folder. */
 export const BOOK_FILES = {
-    book: { path: 'book.json', describe: 'The book’s details: title, logline, genre, audience, target length and stage.' },
+    book: { path: 'book.json', describe: 'The book’s details: title, logline, genre, audience, target length and stage, and the series library’s sources it draws on.' },
     bundle: { path: 'bible-bundle.zip', describe: 'The book bible as it stands, in the Markdown bundle format the bible export writes — byte for byte the same file — which Import takes back.' },
     docx: { path: 'manuscript/manuscript.docx', describe: 'The manuscript as a Word document: parts, chapters and scenes in order, with your emphasis.' },
     markdown: { path: 'manuscript/manuscript.md', describe: 'The manuscript as Markdown.' },
@@ -80,12 +90,26 @@ export const ROOT_FILES = {
     authorBioVersions: { path: 'author-bio/versions.jsonl', describe: 'Every version of your author bio: each sentence, and the answers it cites.' },
 } as const;
 
-/** What the archive deliberately does not hold, said in its README. */
-export const NOT_INCLUDED: readonly string[] = [
-    'Books and scenes in Recently deleted: restore one before you export it (a deleted scene’s versions are in its book’s history all the same).',
-    'Embeddings (vectors): numbers derived from your text, made again from it.',
-    'Prose-check notes and the nightly readings’ bookkeeping: worked out again from your text.',
-    'Model-call records: what each call cost and how it ended, holding no text.',
-    'Files made on a book’s Exports page (DOCX, EPUB, PDF, the bible’s Markdown) and the covers uploaded for them: each export is made again from its book, and a cover is the image you uploaded.',
-    'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
-];
+/**
+ * What the archive deliberately does not hold, said in its README, keyed so every table the archive leaves out names
+ * its sentence (A-64: `tests/unit/export/archive-coverage.test.ts` classifies every model of the schema).
+ */
+export const NOT_INCLUDED_REASONS = {
+    recentlyDeleted: 'Books and scenes in Recently deleted: restore one before you export it (a deleted scene’s versions are in its book’s history all the same).',
+    embeddings: 'Embeddings (vectors): numbers derived from your text, made again from it.',
+    proseChecks: 'Prose-check notes and your dismissals of them: worked out again from your text (a dismissal names its sentence only by a fingerprint).',
+    bookkeeping:
+        'The background work’s bookkeeping: the reconciling of each interview round, the nightly continuity check and draft reading, why a deep check showed the facts it did, the reading of your bible into facts and its queues, the flags that an entry may need updating, and the summary a long interview keeps of its earlier rounds for the model — all made from what this archive holds.',
+    modelCalls: 'Model-call records and the month’s AI spend: what each call cost and how it ended, holding no text.',
+    exportFiles:
+        'Files made on a book’s Exports page (DOCX, EPUB, PDF, the bible’s Markdown), the recorded versions they were built from and the covers uploaded for them: each export is made again from its book, and a cover is the image you uploaded.',
+    linksAndInvites: 'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
+    settings: 'Settings: interview defaults, prose-check and continuity settings, which style sheet covers which part, notification switches, and which books each collaborator may open. Set them again where you need them.',
+    billing: 'Your plan, billing and usage counts, and which books stay writable on a smaller plan: they are about your subscription, not your writing, and Settings → Plan and billing shows them.',
+    notifications: 'In-app notifications and the record of reminder emails sent: each only points at something this archive holds.',
+} as const;
+
+export type NotIncludedReason = keyof typeof NOT_INCLUDED_REASONS;
+
+/** The README's "Not in this archive" list. */
+export const NOT_INCLUDED: readonly string[] = Object.values(NOT_INCLUDED_REASONS);

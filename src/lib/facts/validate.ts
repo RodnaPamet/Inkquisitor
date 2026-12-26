@@ -21,6 +21,7 @@ import { plainLine } from '@/lib/bible/text';
 import { groundSentence, normaliseText, sentences } from '@/lib/interview/text';
 import { copiesInjected } from '@/lib/sources/validate';
 import { THREAD_TITLE_MAX, type ThreadKind } from '@/lib/continuity/vocabulary';
+import { threadTitleVisible } from '@/lib/continuity/storage';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { locateQuote } from '@/lib/sources/quote';
 import { validateFacts, type FactDraft } from '@/lib/sources/validate';
@@ -160,7 +161,8 @@ export function validateBibleThreads(
         }
         const clipped = plainLine(item.title);
         const title = clipped.length > THREAD_TITLE_MAX ? clipped.slice(0, THREAD_TITLE_MAX).trimEnd() : clipped;
-        if (title === '') {
+        // A title no reader can see (only zero-width or format characters, or blank fillers) is as empty as none (A-49).
+        if (!threadTitleVisible(title)) {
             refuse('THREAD_TITLE_EMPTY');
             continue;
         }

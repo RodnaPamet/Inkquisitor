@@ -35,9 +35,9 @@ beforeEach(() => {
 });
 
 const EL = `${API}/elements/el_1`;
-/** The relation picker's server search (Phase 1.H): every query string on the element list. */
-const SEARCH = { [`GET ${API}/elements?`]: searchAnswer };
-const notSearch = (r: { url: string }) => !r.url.startsWith(`${API}/elements?`);
+/** The relation picker's server search (Phase 1.H): the element list's page, POSTed (never a query string: audit A-117). */
+const SEARCH = { [`POST ${API}/elements/page`]: searchAnswer };
+const notSearch = (r: { url: string }) => r.url !== `${API}/elements/page`;
 const MEMBER_OF: RelationView = {
     id: 'rel_1',
     direction: 'outgoing',
@@ -90,7 +90,7 @@ describe('relations', () => {
         expect(others).toEqual(['The TidewardensFaction']);
         // The candidates came from the server, asked for the kinds the type reaches (#18).
         const search = requests.filter((r) => !notSearch(r)).at(-1)!;
-        expect(new URL(search.url, 'http://x').searchParams.get('kinds')).toBe('FACTION');
+        expect(search.body).toMatchObject({ kinds: ['FACTION'] });
     });
 
     it('searches as the author types, never offering this element itself', async () => {
@@ -103,7 +103,10 @@ describe('relations', () => {
         await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent?.replace(/(Character|Faction|Setting)$/, ''))).toEqual(['Jon', 'The Harbour', 'The Tidewardens']));
         await user.keyboard('har');
         await waitFor(() => expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['The HarbourSetting']));
-        expect(new URL(requests.filter((r) => !notSearch(r)).at(-1)!.url, 'http://x').searchParams.get('q')).toBe('har');
+        const asked = requests.filter((r) => !notSearch(r));
+        expect(asked.at(-1)!.body).toMatchObject({ q: 'har' });
+        // What the author typed went in the body of a POST, never in an address.
+        for (const r of asked) expect([r.method, r.url]).toEqual(['POST', `${API}/elements/page`]);
     });
 
     it('tells apart two relation types that read the same from this end, by the kinds each reaches', async () => {
@@ -149,7 +152,7 @@ describe('relations', () => {
         await pick(user, 'relation-other', 'The Tidewardens');
         await user.click(screen.getByRole('button', { name: 'Link' }));
         await waitFor(() => expect(panel()).toHaveTextContent('member of The Tidewardens'));
-        expect(requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+        expect(requests.filter((r) => r.method === 'POST' && notSearch(r))).toHaveLength(1);
         expect(reads).toBe(2);
         expect(within(panel()).queryByRole('alert')).toBeNull();
     });

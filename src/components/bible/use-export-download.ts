@@ -5,7 +5,9 @@
  * #27): the file is saved only when the API answers with the file; a refusal
  * (`EXPORT_TOO_LARGE`, a 404, a network failure) is shown as a toast in the
  * page's words, never saved as the "export". Used by the board's export
- * buttons and the delete dialog's "export first".
+ * buttons and the delete dialog's "export first". A download refused because
+ * the process's export slots are full (`STREAM_CAPACITY`, audit A-58) says to
+ * try again in a moment: nothing is wrong with the bible.
  */
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
@@ -28,7 +30,7 @@ export function useExportDownload(workspaceSlug: string, bookId: string) {
             return true;
         } catch (err) {
             const reason = reasonOf(err);
-            toast.error(plan(err) ?? (reason === 'EXPORT_TOO_LARGE' ? t('exportTooLarge') : t('exportFailed')));
+            toast.error(plan(err) ?? (reason === 'EXPORT_TOO_LARGE' ? t('exportTooLarge') : reason === 'STREAM_CAPACITY' ? t('exportBusy') : t('exportFailed')));
             return false;
         } finally {
             setBusy(null);

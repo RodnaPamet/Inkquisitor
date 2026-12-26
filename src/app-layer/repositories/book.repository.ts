@@ -74,7 +74,10 @@ export const BookRepository = {
      * 7.1 review (#97): the live books, most recently worked on first, outside `exclude`, at most `take` ids. A book's
      * last work is the latest of its own row's change, its newest bible version and its most recently saved scene (each
      * an index probe: `[workspaceId, bookId, createdAt]`, `[workspaceId, bookId, updatedAt]`), so a book written in
-     * every day but never renamed counts as recent.
+     * every day but never renamed counts as recent. A deletion is not work (the audit, A-10): a scene's soft delete
+     * leaves its `updatedAt` (`ManuscriptSceneRepository.softDelete` / `softDeleteWith`), and an element's or a
+     * relation's deletion writes no version, so deleting part of a book, as a plan-read-only book allows, moves no book
+     * in this order.
      */
     async mostRecentlyWorkedIds(db: Db, workspaceId: string, exclude: readonly string[], take: number): Promise<string[]> {
         if (take <= 0) return [];

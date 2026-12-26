@@ -53,10 +53,12 @@ import { authOptions } from '@/auth';
 import { authSecret } from '@/lib/auth/auth-secret';
 import { proxy } from '@/proxy';
 import { GET } from '@/app/api/entry/route';
+import WorkspaceHome from '@/app/w/[workspaceSlug]/page';
+import { currentGateClaims } from '@/lib/auth/current-session';
 import { ENTRY_HEADER, ENTRY_MARKER_PARAM, ENTRY_MARKER_VALUE } from '@/lib/auth/entry-redirect';
 import { revokeSessionBySessionId } from '@/lib/security/session-tracker';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
-import { addMember, createAccount, createBareUser, providerAccountFor } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, givePreA118Slug, neutraliseSlug, providerAccountFor } from '../helpers/workspaces';
 
 afterAll(() => prisma.$disconnect());
 
@@ -198,6 +200,58 @@ describe('a signed-in person', () => {
     });
 });
 
+describe('a session whose cookie was minted before its workspace was renamed (collab-1, A-118)', () => {
+    it('is never sent to /no-workspace from /, /signup, /login or the old root: every hop is one its own gate admits, ending at the alias', async () => {
+        const owner = await createAccount();
+        const oldSlug = await givePreA118Slug(owner.workspaceId);
+        // Signed in before the deploy: the cookie claims the old slug as the workspace's own, and nothing else.
+        const { cookie, token } = await signedInCookie(owner.userId, owner.email);
+        expect(token.memberships).toEqual([expect.objectContaining({ slug: oldSlug })]);
+        expect(token.memberships![0]).not.toHaveProperty('previousSlug');
+        const newSlug = await neutraliseSlug(owner.workspaceId);
+        expect(newSlug).not.toBeNull();
+        for (const path of ['/', '/signup', '/login', `/w/${oldSlug}`]) {
+            const visited = await follow(path, cookie);
+            expect([path, visited.includes('/no-workspace')]).toEqual([path, false]);
+            // The page the browser lands on is the workspace's, at the alias its claim names; the layout there reads
+            // the claims again and moves it to the new slug.
+            expect([path, visited[visited.length - 1]]).toEqual([path, `/w/${oldSlug}/welcome`]);
+        }
+    });
+
+    it('the workspace root\'s own backstop (a client navigation the proxy does not rewrite) reads the same cookie\'s claims and answers the same alias', async () => {
+        const owner = await createAccount();
+        const oldSlug = await givePreA118Slug(owner.workspaceId);
+        const { cookie } = await signedInCookie(owner.userId, owner.email);
+        await neutraliseSlug(owner.workspaceId);
+        // The page reads the cookie through next/headers, as the `/`, `/signup` and `/login` backstops do.
+        requestBox.headers = request(`/w/${oldSlug}`, cookie).headers;
+        expect(await currentGateClaims()).toEqual({ memberships: [expect.objectContaining({ slug: oldSlug })], truncated: false });
+        let digest = '';
+        try {
+            await WorkspaceHome({ params: Promise.resolve({ workspaceSlug: oldSlug }) });
+        } catch (err) {
+            digest = String((err as { digest?: unknown }).digest ?? '');
+        }
+        // `NEXT_REDIRECT;<type>;<url>;<status>;`
+        expect(digest.split(';')[2]).toBe(`/w/${oldSlug}/welcome`);
+    });
+
+    it('once its claims are read again, the same hops go straight to the new slug', async () => {
+        const owner = await createAccount();
+        const oldSlug = await givePreA118Slug(owner.workspaceId);
+        const newSlug = await neutraliseSlug(owner.workspaceId);
+        // Signed in after the rename: the claim names the new slug and keeps the old one as its alias.
+        const { cookie, token } = await signedInCookie(owner.userId, owner.email);
+        expect(token.memberships).toEqual([expect.objectContaining({ slug: newSlug, previousSlug: oldSlug })]);
+        for (const path of ['/', `/w/${oldSlug}`]) {
+            const visited = await follow(path, cookie);
+            expect([path, visited[visited.length - 1]]).toEqual([path, `/w/${newSlug}/welcome`]);
+            expect([path, visited.includes('/no-workspace')]).toEqual([path, false]);
+        }
+    });
+});
+
 describe('a revoked session the cookie still names', () => {
     it('is sent from the workspace root to sign in, and that page renders, for a client that stores no cookie', async () => {
         const owner = await createAccount();
@@ -247,7 +301,20 @@ describe('the route', () => {
         const live = await signedInCookie(owner.userId, owner.email);
         const revoked = await signedInCookie(owner.userId, owner.email);
         await revokeSessionBySessionId(revoked.token.userSessionId!, 'user');
-        const crafted = ['//evil.example', 'https://evil.example/x', '/\\evil.example', '%2F%2Fevil.example', 'javascript:alert(1)', '/%5Cevil.example', '\\\\evil.example'];
+        const crafted = [
+            '//evil.example',
+            'https://evil.example/x',
+            '/\\evil.example',
+            '%2F%2Fevil.example',
+            'javascript:alert(1)',
+            '/%5Cevil.example',
+            '\\\\evil.example',
+            // Dot segments the URL parser resolves into a leading `//` (A-1): `Location: //evil.example/…` is another host.
+            '/.//evil.example/phish',
+            '/a/..//evil.example',
+            '/%2e%2e//evil.example',
+            '%2F.%2F%2Fevil.example',
+        ];
         for (const value of crafted) {
             const path = `/login?callbackUrl=${encodeURIComponent(value)}`;
             // Signed in: the sanitised callback, or the first workspace.

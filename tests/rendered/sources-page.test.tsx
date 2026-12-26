@@ -241,7 +241,7 @@ describe('the Sources page: uploading', () => {
     });
 
     it('a refused upload is worded from its reason, never the server’s sentence; nothing is added', async () => {
-        mockFetch({ 'POST /api/w/ada/books/book_1/sources': { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'server words', details: { reason: 'SOURCE_NO_TEXT_LAYER' } } } } });
+        mockFetch({ 'POST /api/w/ada/books/book_1/sources/upload': { status: 400, json: { error: { code: 'BAD_REQUEST', message: 'server words', details: { reason: 'SOURCE_NO_TEXT_LAYER' } } } } });
         mount();
         await act(async () => {
             pick(new File(['%PDF-1.7'], 'scan.pdf', { type: 'application/pdf' }));
@@ -253,7 +253,7 @@ describe('the Sources page: uploading', () => {
 
     it('a read upload is listed at once, its name in the header and never the URL', async () => {
         const uploaded = sourceOf({ id: 'src_new', filename: 'chapter one.md', format: 'MARKDOWN' });
-        const { fn } = mockFetch({ 'POST /api/w/ada/books/book_1/sources': { json: { source: uploaded } } });
+        const { fn } = mockFetch({ 'POST /api/w/ada/books/book_1/sources/upload': { json: { source: uploaded } } });
         mount();
         await act(async () => {
             pick(new File(['# One'], 'chapter one.md', { type: 'text/markdown' }));
@@ -261,7 +261,8 @@ describe('the Sources page: uploading', () => {
         expect(await screen.findByText('Source read.')).toBeInTheDocument();
         expect(card('chapter one.md')).toBeInTheDocument();
         const [url, init] = fn.mock.calls[0] as [string, RequestInit];
-        expect(url).toBe('/api/w/ada/books/book_1/sources');
+        // The upload's own path, which the proxy does not run for (owner decision 10): never the library's GET.
+        expect([url, init.method]).toEqual(['/api/w/ada/books/book_1/sources/upload', 'POST']);
         expect((init.headers as Record<string, string>)['x-source-filename']).toBe('chapter%20one.md');
     });
 });

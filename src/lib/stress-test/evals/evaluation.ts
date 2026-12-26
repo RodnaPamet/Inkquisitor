@@ -75,7 +75,7 @@ export function gradeStressTestCase(c: StressTestEvalCase, answer: unknown): Str
     const input = caseInput(c);
     const tagOf = new Map<string, string>();
     for (const [tag, ref] of input.shown) tagOf.set(`${ref.type}:${ref.id}`, tag);
-    const v = validateWeakPoints(answer, { shown: input.shown, text: shownText(input) });
+    const v = validateWeakPoints(answer, { shown: input.shown, text: shownText(input), seriesRefs: input.seriesRefs });
     const failures: string[] = [];
     const kept = v.weakPoints.map((w) => ({ ...w, tags: w.citations.map((r) => tagOf.get(`${r.type}:${r.id}`) ?? `${CITATION_TAG[r.type]}?`) }));
     const matchedIdx = new Set<number>();

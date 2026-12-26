@@ -105,7 +105,8 @@ export function RelationsPanel({ workspaceSlug, bookId, element, options, kindLa
         const timer = setTimeout(() => {
             setSearching(true);
             bibleFetch<{ elements: Array<{ id: string; name: string; kind: BibleKind }> }>(
-                BIBLE_API.elements(workspaceSlug, bookId, { kinds: kindsKey.split(','), q: pickerQuery(query), take: PICKER_PAGE + 1 }),
+                BIBLE_API.elementPage(workspaceSlug, bookId),
+                { method: 'POST', body: { kinds: kindsKey.split(','), q: pickerQuery(query), take: PICKER_PAGE + 1 } },
             )
                 .then(({ elements }) => {
                     if (seq !== searchSeq.current) return;

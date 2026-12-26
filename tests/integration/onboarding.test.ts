@@ -208,6 +208,30 @@ describe('the premise session', () => {
         // Nothing is written to the bible by asking: the premise entry still has its one version.
         expect(await prisma.bibleEntryVersion.count({ where: { elementId: started.premiseElementId } })).toBe(1);
     });
+
+    it('is reopened, not started again: the welcome page and ALREADY_STARTED name the member\'s first premise session (A-83)', async () => {
+        const { owner, ctx } = await fresh();
+        const started = await startOnboarding(ctx, { concept: CONCEPT, genre: 'fantasy', audience: 'adult' });
+        // Before any session, there is none to reopen.
+        expect(await getOnboarding(ctx)).toMatchObject({ premiseSessionId: null });
+        expect(await refusal(startOnboarding(ctx, { concept: 'Again.', genre: 'fantasy', audience: 'adult' }))).toMatchObject({ details: { reason: 'ALREADY_STARTED', premiseSessionId: null } });
+
+        const { target, setup } = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery(started.premiseElementId))))!;
+        const first = await startInterview(ctx, started.bookId, startRequestBody(target, setup), { generator: wired(ctx, fakeAnthropic([questionModel()])), embedder });
+        const later = await startInterview(ctx, started.bookId, startRequestBody(target, setup), { generator: wired(ctx, fakeAnthropic([questionModel()])), embedder });
+        expect(later.session.id).not.toBe(first.session.id);
+        // Another member's session about the premise is not this member's first.
+        const editor = await createBareUser();
+        await addMember(owner.workspaceId, editor.id, 'EDITOR');
+        const editorCtx = workspaceCtx({ ...owner, userId: editor.id }, 'EDITOR');
+        await startInterview(editorCtx, started.bookId, startRequestBody(target, setup), { generator: wired(editorCtx, fakeAnthropic([questionModel()])), embedder });
+
+        expect(await getOnboarding(ctx)).toMatchObject({ premiseSessionId: first.session.id });
+        expect(await refusal(startOnboarding(ctx, { concept: 'Again.', genre: 'fantasy', audience: 'adult' }))).toMatchObject({
+            status: 409,
+            details: { reason: 'ALREADY_STARTED', bookId: started.bookId, premiseElementId: started.premiseElementId, premiseSessionId: first.session.id },
+        });
+    });
 });
 
 describe('skip and the tour', () => {

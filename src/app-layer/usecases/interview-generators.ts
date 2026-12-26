@@ -11,9 +11,11 @@
  *   ladder        the book's LADDER questions about the scope's subjects and whether each was ever ANSWERED
  *   facts held    live facts per (subject, predicate), counted (the ladder's value)
  *   pairs         the scope's characters and factions two by two, with no relation between them, at most
- *                 `PAIR_CANDIDATES_MAX` pairs, and each pair's angles asked or answered
+ *                 `PAIR_CANDIDATES_MAX` pairs, each in element-id order (one subject whatever the scope's order), and
+ *                 each pair's angles asked or answered
  *   pending facts PENDING, unflagged facts of the book's own source set (`bookSourceSet`) about an element in scope,
- *                 not yet asked in this session (D30, item 2)
+ *                 not yet asked in this session (D30, item 2), of the sources the caller may decide a fact of
+ *                 (`decidableSourceIds`: a series source's only for a full member, D46 answer 12)
  *   continuity    pending CONTRADICTED proposals whose facts are about an element in scope, OPEN threads about one,
  *                 and timeline gaps among the scope's placed events
  *   held          the fields with an enrichment proposal still PENDING (an element's FIELD, a relation's
@@ -43,7 +45,7 @@ import { ladderKey, type ContinuityInput, type GeneratorInput, type GeneratorSub
 import { PAIR_ANGLES, type PairAngle } from '@/lib/interview/vocabulary';
 import { decodeHeadingPath } from '@/lib/sources/storage';
 import { fieldAnsweredBy } from '@/lib/sources/vocabulary';
-import { bookSourceSet } from './source-common';
+import { bookSourceSet, decidableSourceIds } from './source-common';
 import { fieldText, type InterviewState } from './interview-state';
 
 /**
@@ -80,6 +82,16 @@ export const THREAD_LANDING_FIELDS: Readonly<Partial<Record<BibleKind, string>>>
 
 const STORY_TIME_KEY = 'story_time';
 
+/**
+ * Which pair question a history row counts for (A-18). COLLIDE asks about the two alike ("Where do A and B collide…"), so
+ * it is keyed on the unordered pair; WANTS and HIDDEN ask from the first to the second ("What does A want from B?"), so
+ * they keep their direction. A row stored before pairs were put in element-id order still counts for its own question.
+ */
+function pairHistoryKey(firstElementId: string, secondElementId: string, angle: PairAngle): string {
+    const [x, y] = angle === 'COLLIDE' && secondElementId < firstElementId ? [secondElementId, firstElementId] : [firstElementId, secondElementId];
+    return `${x}\u0000${y}\u0000${angle}`;
+}
+
 /** The scope's plain elements (no relation, no element not yet created). */
 function plainSubjects(state: Pick<InterviewState, 'elements'>): GeneratorSubject[] {
     return state.elements.filter((e) => !e.relation && !e.pending);
@@ -104,8 +116,9 @@ export async function loadGeneratorInputs(
     const { rows: history, cut: historyCut } = enabled.has('LADDER') || enabled.has('RELATIONS') ? await readGeneratorHistory(db, ctx, session.bookId, { elementIds, relationIds }, historyBounds) : { rows: [], cut: false };
     const answered = new Set<string>();
     const askedInSession = new Set<string>();
-    const pairAnswered = new Map<string, Set<PairAngle>>();
-    const pairAsked = new Map<string, Set<PairAngle>>();
+    /** `pairHistoryKey`s of the pair questions answered anywhere in the book, and asked in this session. */
+    const pairAnswered = new Set<string>();
+    const pairAsked = new Set<string>();
     for (const q of history) {
         if (!q.angle) continue;
         if (q.generator === 'LADDER' && q.targetsFieldKeys[0]) {
@@ -113,10 +126,9 @@ export async function loadGeneratorInputs(
             if (q.answers.length > 0) answered.add(key);
             if (q.sessionId === session.id) askedInSession.add(key);
         } else if (q.generator === 'RELATIONS' && q.pairElementId && (PAIR_ANGLES as readonly string[]).includes(q.angle)) {
-            const pair = `${q.elementId}\u0000${q.pairElementId}`;
-            const angle = q.angle as PairAngle;
-            if (q.answers.length > 0) pairAnswered.set(pair, new Set([...(pairAnswered.get(pair) ?? []), angle]));
-            if (q.sessionId === session.id) pairAsked.set(pair, new Set([...(pairAsked.get(pair) ?? []), angle]));
+            const key = pairHistoryKey(q.elementId, q.pairElementId, q.angle as PairAngle);
+            if (q.answers.length > 0) pairAnswered.add(key);
+            if (q.sessionId === session.id) pairAsked.add(key);
         }
     }
 
@@ -149,19 +161,24 @@ export async function loadGeneratorInputs(
             outer: for (let i = 0; i < people.length; i++) {
                 for (let j = i + 1; j < people.length; j++) {
                     if (pairs.length >= PAIR_CANDIDATES_MAX) break outer;
-                    const a = people[i];
-                    const b = people[j];
+                    // A pair is ONE subject whatever the scope's order: its two elements in element-id order, so a KIND
+                    // session (by creation), a SELECTION (by name) and a rename all name it alike, and the history,
+                    // the stored row and the hard gate's probe agree (A-18).
+                    const [a, b] = people[i].elementId < people[j].elementId ? [people[i], people[j]] : [people[j], people[i]];
                     if (related.has(`${a.elementId}\u0000${b.elementId}`)) continue;
-                    const key = `${a.elementId}\u0000${b.elementId}`;
-                    pairs.push({ firstElementId: a.elementId, secondElementId: b.elementId, firstName: a.name, secondName: b.name, answered: pairAnswered.get(key) ?? new Set(), askedInSession: pairAsked.get(key) ?? new Set() });
+                    const angles = (from: ReadonlySet<string>) => new Set(PAIR_ANGLES.filter((angle) => from.has(pairHistoryKey(a.elementId, b.elementId, angle))));
+                    pairs.push({ firstElementId: a.elementId, secondElementId: b.elementId, firstName: a.name, secondName: b.name, answered: angles(pairAnswered), askedInSession: angles(pairAsked) });
                 }
             }
         }
     }
 
     // PENDING SOURCE FACTS (D30, item 2): the book's own source set only, pending and unflagged, about an element in scope.
+    // Only facts the caller's answer could decide (D46 answer 12): a co-author is never asked about a series fact, whose
+    // decision is a full member's, since its round's close would leave the answer deciding nothing.
+    const askableSourceIds = decidableSourceIds(ctx, set);
     const pendingFacts: PendingFactInput[] = [];
-    if (enabled.has('SOURCES') && sourceIds.length > 0 && plain.length > 0) {
+    if (enabled.has('SOURCES') && askableSourceIds.length > 0 && plain.length > 0) {
         const askedFacts = new Set(sessionQuestions.map((q) => q.storyFactId).filter((id): id is string => id !== null));
         const byId = new Map(plain.map((e) => [e.elementId, e] as const));
         const byName = new Map<string, GeneratorSubject | null>();
@@ -169,7 +186,7 @@ export async function loadGeneratorInputs(
             const k = nameKey(e.name);
             byName.set(k, byName.has(k) ? null : e);
         }
-        const facts = (await StoryFactRepository.listPendingUnflagged(db, ctx.workspaceId, sourceIds, PENDING_FACTS_READ_MAX)).filter((f) => !askedFacts.has(f.id));
+        const facts = (await StoryFactRepository.listPendingUnflagged(db, ctx.workspaceId, askableSourceIds, PENDING_FACTS_READ_MAX)).filter((f) => !askedFacts.has(f.id));
         const resolved = facts.flatMap((f) => {
             // A series fact's stored link is never this book's (4.0): only a book library's fact carries one.
             const subject = (f.subjectElementId ? byId.get(f.subjectElementId) : undefined) ?? byName.get(nameKey(f.subjectName)) ?? null;

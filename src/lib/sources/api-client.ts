@@ -21,6 +21,7 @@ export interface LibraryRef {
 }
 
 const ws = (slug: string) => `/api/w/${enc(slug)}`;
+const libraryPath = (ref: LibraryRef) => (ref.bookId ? `${ws(ref.slug)}/books/${enc(ref.bookId)}/sources` : `${ws(ref.slug)}/series/sources`);
 
 export interface FactsQuery {
     status?: string;
@@ -29,7 +30,9 @@ export interface FactsQuery {
 }
 
 export const SOURCES_API = {
-    library: (ref: LibraryRef) => (ref.bookId ? `${ws(ref.slug)}/books/${enc(ref.bookId)}/sources` : `${ws(ref.slug)}/series/sources`),
+    library: libraryPath,
+    /** The library's upload: a path of its own, which the proxy does not run for (owner decision 10, src/proxy.ts). */
+    upload: (ref: LibraryRef) => `${libraryPath(ref)}/upload`,
     source: (slug: string, sourceId: string) => `${ws(slug)}/sources/${enc(sourceId)}`,
     ingest: (slug: string, sourceId: string) => `${ws(slug)}/sources/${enc(sourceId)}/ingest`,
     optIn: (slug: string, bookId: string, sourceId: string) => `${ws(slug)}/books/${enc(bookId)}/series-sources/${enc(sourceId)}`,
@@ -50,7 +53,7 @@ export const SOURCES_API = {
 
 /** The file to the upload route: the body is the file, its name in a header (never the URL). */
 async function upload(ref: LibraryRef, file: File): Promise<{ source: SourceView }> {
-    const res = await fetch(SOURCES_API.library(ref), {
+    const res = await fetch(SOURCES_API.upload(ref), {
         method: 'POST',
         headers: { 'content-type': file.type || 'application/octet-stream', 'x-source-filename': enc(file.name) },
         body: file,

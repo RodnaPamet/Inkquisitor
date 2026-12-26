@@ -52,7 +52,8 @@ export const CUSTOMER_CLEANUP_BATCH = 50;
 
 /**
  * End a deleted workspace's subscription at its period's close. Never throws: a Stripe failure (or a database one) is
- * recorded where it can be and answered CANCELLATION_PENDING, and the daily purge tries again.
+ * recorded where it can be and answered CANCELLATION_PENDING, and the daily purge tries again. A workspace restored
+ * before it runs is left alone (NONE), and one restored while Stripe is asked has the cancellation forgotten.
  */
 export async function cancelSubscriptionForDeletion(workspaceId: string, deps: BillingDeletionDeps = {}): Promise<DeletionSubscriptionState> {
     const e = deps.env ?? env;
@@ -63,8 +64,14 @@ export async function cancelSubscriptionForDeletion(workspaceId: string, deps: B
             client.$transaction(async (tx) => {
                 const account = await BillingRepository.lockForWorkspace(tx, workspaceId);
                 if (!account?.stripeSubscriptionId) return { subscriptionId: null, done: false };
-                if (account.deletionCancel === 'DONE') return { subscriptionId: null, done: account.cancelAtPeriodEnd };
-                if (account.deletionCancel === null) await BillingRepository.setDeletionCancel(tx, workspaceId, 'PENDING');
+                // RESTORED MEANWHILE (the audit, A-12): between the deletion's commit and this call, or the purge's
+                // listing and it. Nothing is marked and Stripe is not asked: a live workspace's subscription is never
+                // ended by a deletion that was undone. Read under the account's lock, which the restore's offer takes too.
+                if (!(await BillingRepository.workspaceDeleted(tx, workspaceId))) return { subscriptionId: null, done: false };
+                // DONE holds only while the subscription is still ending: one renewed since (a stale DONE a restore did
+                // not clear, then the portal) is asked again.
+                if (account.deletionCancel === 'DONE' && account.cancelAtPeriodEnd) return { subscriptionId: null, done: true };
+                if (account.deletionCancel !== 'PENDING') await BillingRepository.setDeletionCancel(tx, workspaceId, 'PENDING');
                 return { subscriptionId: account.stripeSubscriptionId, done: false };
             }),
         );
@@ -91,14 +98,22 @@ export async function cancelSubscriptionForDeletion(workspaceId: string, deps: B
                 const account = await BillingRepository.lockForWorkspace(tx, workspaceId);
                 // The account let the subscription go meanwhile (a webhook): nothing of this answer applies.
                 if (!account || account.stripeSubscriptionId !== subscriptionId) return 'NONE';
+                // Restored meanwhile (the audit, A-12): the cancellation the deletion asked for is forgotten here too
+                // (the restore's offer forgets it, but a failed offer leaves it), so DONE is only ever a deleted
+                // workspace's.
+                const stillDeleted = await BillingRepository.workspaceDeleted(tx, workspaceId);
                 if (!answer.ok) {
+                    if (!stillDeleted) {
+                        if (account.deletionCancel !== null) await BillingRepository.setDeletionCancel(tx, workspaceId, null);
+                        return 'NONE';
+                    }
                     if (account.deletionCancel === 'PENDING') await BillingRepository.recordDeletionCancelFailure(tx, workspaceId, answer.code);
                     logger.warn('billing: a deletion’s cancellation did not reach Stripe (the purge asks again)', { component: 'billing', workspaceId, code: answer.code });
                     return account.deletionCancel === 'PENDING' ? 'CANCELLATION_PENDING' : 'NONE';
                 }
                 // Restored meanwhile (the cancellation was forgotten): Stripe's answer is still the subscription's state.
                 if (account.deletionCancel === null) await BillingRepository.setCancelAtPeriodEnd(tx, workspaceId, answer.cancelAtPeriodEnd);
-                else await BillingRepository.setDeletionCancel(tx, workspaceId, 'DONE', answer.cancelAtPeriodEnd);
+                else await BillingRepository.setDeletionCancel(tx, workspaceId, stillDeleted ? 'DONE' : null, answer.cancelAtPeriodEnd);
                 logger.info('billing: a deleted workspace’s subscription ends at its period’s close', { component: 'billing', workspaceId });
                 return answer.cancelAtPeriodEnd ? 'ENDS_AT_PERIOD_END' : 'NONE';
             }),

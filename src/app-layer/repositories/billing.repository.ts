@@ -178,6 +178,16 @@ export const BillingRepository = {
         return rowOf(await db.billingAccount.findUnique({ where: { workspaceId }, select: SELECT }));
     },
 
+    /**
+     * Outside row-level security only (#98; the audit, A-12): whether the workspace is deleted now (not restored, not
+     * gone). Read by the deletion's cancellation under the account's lock, which a restore's offer also takes, so a
+     * restore that committed first is seen and one that commits after finds the state this transaction leaves.
+     */
+    async workspaceDeleted(db: PrismaTx, workspaceId: string): Promise<boolean> {
+        const row = await db.workspace.findUnique({ where: { id: workspaceId }, select: { deletedAt: true } });
+        return row?.deletedAt != null;
+    },
+
     /** Outside row-level security only (#98): the deletion's cancellation state, and Stripe's answer when one came. */
     async setDeletionCancel(db: PrismaTx, workspaceId: string, state: 'PENDING' | 'DONE' | null, cancelAtPeriodEnd?: boolean): Promise<void> {
         await db.billingAccount.update({

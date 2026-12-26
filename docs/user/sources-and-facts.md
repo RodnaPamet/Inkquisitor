@@ -11,15 +11,26 @@ or reject every fact; a confirmed fact counts as answered, so interviews do not 
 On a book's **Sources** page, **Upload a source** takes a Word document (.docx), Markdown, plain text, an EPUB or a PDF
 with a text layer, up to 20 MB.
 
-- The file is virus-checked, read in the request, and kept only as encrypted passages, never as a file.
+- The file is virus-checked, read in the request, and kept only as encrypted passages, never as a file. Once a day
+  the virus checker loads its new signatures and checks nothing for about a minute: a file sent then waits, and if
+  the check has not answered within 30 seconds it is refused ("The virus scan is unavailable; try again shortly").
+  Send it again a minute later.
 - Uploading the same text twice is refused. Uploading a changed file under the same name makes a new version; facts
   that say the same thing as before keep the decision you made.
 - A book holds up to 50 sources.
+- A workspace reads one uploaded file at a time: sources, research attachments and manuscript imports together. If
+  someone in the workspace is uploading a file while you send one, yours is refused ("Another file is being read just
+  now"); send it again once theirs is done. The same refusal comes, rarely, when the service is reading several large
+  files at once: try again in a moment.
+- A file must keep arriving while it is sent, and be in within two minutes: one that comes in more slowly than about
+  half a megabit a second, or a large one that would take longer than two minutes (a 20 MB file needs about 1.5
+  megabits a second), is refused ("The file arrived too slowly"). Wait a few seconds, then send it again from a faster
+  connection.
 
 Uploading sends nothing to the AI model yet. **Read facts** shows what reading the source would cost, as an estimate
 and an "at most" figure, and starts only when you confirm. Reading goes passage by passage; you can leave the page. If
 it stops (the month's AI allowance is used up, or the service is busy), **Resume reading** goes on from where it
-stopped.
+stopped. A workspace runs at most two long tasks at once: sources being read, research runs and stress tests, counted together across every book. Starting another while two are under way is refused; start it again when one finishes.
 
 **Remove** takes a source and its facts away, with a few seconds to undo it.
 
