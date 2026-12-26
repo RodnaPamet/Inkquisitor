@@ -63,9 +63,17 @@
  * without such a run, every brief and every query in practice, has none): a
  * word the cut falls inside is read as two words, and the
  * `HARD_CUT_WINDOW_CHARS` either side of the cut are read once more as one
- * text, so a quotation across the cut is still found. The index's shingles are
- * then exactly `textShingles` of its text, and no segmenter call or normalising
- * pass of the index reads more than one piece (`INDEX_PIECE_CHARS` + 1).
+ * text, so a quotation across the cut is still found. THE WINDOW'S ASSUMPTION:
+ * a four-word shingle the cut falls inside is in the window, whichever of its
+ * characters the cut falls before, when its four words and what joins them
+ * span at most `HARD_CUT_WINDOW_CHARS` characters; a longer one is found only
+ * at some cuts. 256 is room for four words of 63 letters; prose needs far less
+ * (four German compound nouns of 33 to 39 letters span 145), and a unit test
+ * plants such quotations, written out in full, with the cut inside each of
+ * their words, so the window is not shrunk past them with the suite green.
+ * The index's shingles are then exactly `textShingles` of its text, and no
+ * segmenter call or normalising pass of the index reads more than one piece
+ * (`INDEX_PIECE_CHARS` + 1).
  *
  * The tripwire also reads what a text spells in disguise (`revealedForm`,
  * issue #41 item 2): a punycode host label (`xn--…`) decoded, camel-case runs
@@ -90,7 +98,7 @@ export const INDEX_TEXT_MAX_CHARS = 4_000_000;
 export const INDEX_PIECE_CHARS = 32_000;
 /** The yielding build gives the event loop a turn after at least this many characters indexed. */
 export const INDEX_YIELD_EVERY_CHARS = 64_000;
-/** The characters either side of a hard cut that are also read as one text (`cutWindow`), so a quotation across the cut is found. */
+/** The characters either side of a hard cut that are also read as one text (`cutWindow`), so a quotation across the cut is found: any four words spanning at most this many (the header's assumption). */
 export const HARD_CUT_WINDOW_CHARS = 256;
 
 export type EgressRefusal = 'QUOTES_BOOK_TEXT' | 'CARRIES_SECRET' | 'INDEX_INCOMPLETE';

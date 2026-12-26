@@ -74,6 +74,26 @@ function unpunctuatedJapanese(chars: number, seed: number): string {
     return s.slice(0, chars);
 }
 
+/** Short words joined by commas, exactly `chars` characters: a run of Latin letters with no piece separator in it. */
+function commaList(chars: number, seed: number): string {
+    const fillerWords = ['mill', 'lane', 'rain', 'door', 'salt', 'bell', 'moor', 'gate', 'reed', 'yard', 'kiln', 'loft'];
+    const next = rng(seed);
+    let s = '';
+    while (s.length < chars) s += `${fillerWords[Math.floor(next() * fillerWords.length)]},`;
+    return s.slice(0, chars);
+}
+
+/** Offsets into `quoteWords` joined by `joiner` that fall inside a word: after its first character, in its middle, before its last. */
+function offsetsInsideWords(quoteWords: readonly string[], joiner: string): number[] {
+    const offsets = new Set<number>();
+    let at = 0;
+    for (const w of quoteWords) {
+        for (const inside of [1, Math.floor(w.length / 2), w.length - 1]) offsets.add(at + inside);
+        at += w.length + joiner.length;
+    }
+    return [...offsets].sort((a, b) => a - b);
+}
+
 /**
  * A seeded, unpunctuated Japanese text of `chars` characters with a large vocabulary, so that hardly any four words
  * stand together twice and a shingle lost at a cut is not found again elsewhere: the words are those the segmenter's
@@ -265,6 +285,66 @@ describe('a run with no separator is cut too (the review of 2026-12-23)', () => 
         expect(book.indexOf(quote)).toBeLessThan(INDEX_PIECE_CHARS);
         expect(book.indexOf(quote) + quote.length).toBeGreaterThan(INDEX_PIECE_CHARS);
         expect(outgoingTextRefusal(quote, buildBookTextIndex([book]))).toBe('QUOTES_BOOK_TEXT');
+    });
+
+    // The window is what finds a quotation a hard cut falls inside, so its size is what makes the cut safe: the
+    // quotation's shingle is found only when the window holds all of it, whichever of its characters the cut falls
+    // before. These quotations are of long words, LITERAL, so shrinking HARD_CUT_WINDOW_CHARS cannot shrink them with
+    // it; each is planted so the first hard cut falls inside each of its words in turn (after its first character, in
+    // its middle, before its last), the cut inside the first word leaving the shingle reaching most of its length past
+    // the cut and the cut inside the last word most of it before.
+    const LONG_QUOTATIONS: ReadonlyArray<{
+        label: string;
+        quoteWords: readonly string[];
+        /** What joins the words where they are planted: no piece separator. */
+        joiner: string;
+        /** `chars` characters of the run before the quotation, ending where a word ends. */
+        lead: (chars: number) => string;
+        /** The run after it, beginning where a word begins. */
+        tail: (chars: number) => string;
+    }> = [
+        { label: 'words of a comma-joined list', quoteWords: ['apothecary', 'poisoned', 'harbourmaster', 'lighthouse'], joiner: ',', lead: (n) => `${commaList(n - 1, 21)},`, tail: (n) => `,${commaList(n, 22)}` },
+        {
+            label: 'words of twenty letters and more',
+            quoteWords: ['internationalisation', 'counterrevolutionaries', 'incomprehensibilities', 'electroencephalograph'],
+            joiner: ',',
+            lead: (n) => `${commaList(n - 1, 23)},`,
+            tail: (n) => `,${commaList(n, 24)}`,
+        },
+        {
+            label: 'German compound nouns',
+            quoteWords: ['Donaudampfschifffahrtsgesellschaft', 'Kraftfahrzeughaftpflichtversicherung', 'Rechtsschutzversicherungsgesellschaften', 'Bundesausbildungsförderungsgesetz'],
+            joiner: ',',
+            lead: (n) => `${commaList(n - 1, 25)},`,
+            tail: (n) => `,${commaList(n, 26)}`,
+        },
+        {
+            label: 'katakana loanwords in an unpunctuated Japanese run',
+            quoteWords: ['インターナショナル', 'コミュニケーション', 'テクノロジー', 'エンターテインメント'],
+            joiner: '',
+            lead: (n) => `${unpunctuatedJapanese(n - 1, 27)}の`,
+            tail: (n) => `を${unpunctuatedJapanese(n, 28)}`,
+        },
+    ];
+
+    it.each(LONG_QUOTATIONS)('finds a quotation of $label wherever a hard cut falls inside it', ({ quoteWords, joiner, lead, tail }) => {
+        const quote = quoteWords.join(' ');
+        const planted = quoteWords.join(joiner);
+        const quoteRead = egressWords(quote);
+        expect(quoteRead).toHaveLength(SHINGLE_WORDS);
+        const missed: number[] = [];
+        for (const offset of offsetsInsideWords(quoteWords, joiner)) {
+            // The first hard cut is due INDEX_PIECE_CHARS characters into the run, `offset` characters into the quotation.
+            const book = `${lead(INDEX_PIECE_CHARS - offset)}${planted}${tail(2 * HARD_CUT_WINDOW_CHARS)}`;
+            expect(book.length).toBeGreaterThanOrEqual(INDEX_PIECE_CHARS + 2 * HARD_CUT_WINDOW_CHARS);
+            expect(book.indexOf(planted)).toBe(INDEX_PIECE_CHARS - offset);
+            expect([...PIECE_SEPARATORS].some((code) => book.includes(String.fromCharCode(code)))).toBe(false);
+            // The book read part by part does not hold the quotation: the cut splits one of its words, so only the
+            // window can find it.
+            expect(` ${egressWords(book).join(' ')} `.includes(` ${quoteRead.join(' ')} `)).toBe(false);
+            if (outgoingTextRefusal(quote, buildBookTextIndex([book])) !== 'QUOTES_BOOK_TEXT') missed.push(offset);
+        }
+        expect(missed).toEqual([]);
     });
 
     it('never splits a percent escape, the escapes of one character or a surrogate pair', () => {
