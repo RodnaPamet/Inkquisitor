@@ -114,8 +114,10 @@ jobs:
     name: Test
     runs-on: ubuntu-latest
     # Ten minutes more than before 2.0: a cold cache compiles gosu and
-    # pgvector in the Postgres image build.
-    timeout-minutes: 30
+    # pgvector in the Postgres image build. Fifteen more on 27 December 2026:
+    # the job took 25.5 minutes on a usual runner, and one a third slower
+    # reached 30 with the integration tests still running.
+    timeout-minutes: 45
     # Postgres is not a service here: see "POSTGRES IS BUILT, NOT PULLED" at
     # the top. The readiness probe and the job worker's integration tests
     # need a real Redis (they use logical database 14).
