@@ -2,7 +2,7 @@
 
 # Dissecting the Divine Comedy and the Odyssey: texts, structure, patterns and gold cases
 
-Every line reference below was checked against the texts themselves. The Italian comes from GITenberg's Project Gutenberg #1012, the Greek from Perseus's TEI of Murray's 1919 edition, and the English from the GITenberg files named in section 2. Nothing in the repository was changed. My downloads and two small locator scripts are in `/tmp/claude-0/s/532921027009/scratchpad/` (`texts/`, `perseus/`, `tools/canto.py`, `tools/od.py`).
+Every line reference below was checked against the texts themselves. The Italian comes from GITenberg's Project Gutenberg #1012, the Greek from Perseus's TEI of Murray's 1919 edition, and the English from the GITenberg files named in section 2. Nothing in the repository was changed. The downloaded texts and the scripts used to locate lines were not kept.
 
 ## Summary
 
@@ -36,9 +36,9 @@ The US test: published in 1930 or earlier (as of 1 January 2026). The EU test: t
 | Commedia | Italian (PG #1000 / #1012) | — | — | PD | see note | terza rima | The source edition is **not stated** ("anonymous volunteer"). Note below. |
 | Odyssey | **Samuel Butler** (2nd ed., H. F. Jones) | 1900 / 1922 | 1902 / 1928 | PD | PD | plain prose | Latin names; 187 footnote markers; about 2,900 words of prefaces (Butler's "authoress" theory) to strip. |
 | Odyssey | Butcher & Lang | 1879 | 1910 / 1912 | PD | PD | archaising "Biblical" prose | Greek names. The GITenberg file says "version 08a: it needs more proofreading". |
-| Odyssey | A. T. Murray (Loeb) | 1919 | 1938 | PD | PD | prose, Greek names | Perseus TEI carries Greek line milestones every five lines, but **the encoding is CC BY-SA 4.0**. |
+| Odyssey | A. T. Murray (Loeb) | 1919 | 1940 | PD | PD | prose, Greek names | Perseus TEI carries Greek line milestones every five lines, but **the encoding is CC BY-SA 4.0**. |
 | Odyssey | Chapman / Pope (with Broome and Fenton) / Cowper | 1614–16 / 1725–26 / 1791 | — | PD | PD | rhymed fourteeners / couplets / blank verse | Hard to quote and ground; Pope's text has three translators. |
-| Odyssey | Greek (Murray 1919, Perseus) | 1919 | 1938 | PD text | PD text | hexameter | CC BY-SA encoding; 12,110 lines. PG #52693 is Didot's *Latin* version, not Greek. |
+| Odyssey | Greek (Murray 1919, Perseus) | 1919 | 1940 | PD text | PD text | hexameter | CC BY-SA encoding; 12,110 lines. PG #52693 is Didot's *Latin* version, not Greek. |
 
 **The Italian.** Project Gutenberg posted it in 1997, so whatever edition it rests on was published by then. Petrocchi's 1966–67 critical text, which its spelling resembles (for example "ché" at Inf. 1.3), is long free. The EU Term Directive (2006/116/EC, art. 5) lets member states protect critical editions for up to 30 years; Italy gives 20 years and Germany 25. A 1997 base edition is therefore already out of protection in Italy and Germany. The residual risk is a base edition from that late period in a state using the full 30 years. I would identify the base edition before shipping it, and treat the Italian and Greek as an optional reference layer, not version-1 catalogue text.
 
@@ -238,4 +238,4 @@ Each case: location; expected pattern; role bindings; near miss(es) that must **
 - Reece, *The Stranger's Welcome* (hospitality type-scene): [Classical Review](https://resolve.cambridge.org/core/journals/classical-review/article/homeric-hospitality-steve-reece-the-strangers-welcome-oral-theory-and-the-aesthetics-of-the-homeric-hospitality-scene-michigan-monographs-in-classical-antiquity-pp-vii264-ann-arbor-university-of-michigan-press-1993-cased-37/11976D6BACDD5A80B392917D4C240BC9), [DBU handout](https://www3.dbu.edu/mitchell/hospital.htm)
 - Dante and Homer: [Danteworlds, Inf. 26](https://danteworlds.laits.utexas.edu/textpopup/inf2601.html), [Cambridge Guide to Homer](https://www.cambridge.org/core/books/abs/cambridge-guide-to-homer/dante-and-homer/F3411BBFC43CC24D23DDA93D82351F81), [Danteworlds, Ante-Purgatory](https://danteworlds.laits.utexas.edu/purgatory/01antepurgatory.html)
 - Domingos, *Tensor Logic: The Language of AI*, [arXiv:2510.12269](https://arxiv.org/abs/2510.12269)
-- Repository precedent: `/home/user/Inkquisitor/docs/prose-check-corpus.md`, `/home/user/Inkquisitor/scripts/prose-corpus/build-corpus.mjs`, `/home/user/Inkquisitor/tests/helpers/banned-framework-terms.ts`
+- Repository precedent: `docs/prose-check-corpus.md`, `scripts/prose-corpus/build-corpus.mjs`, `tests/helpers/banned-framework-terms.ts`

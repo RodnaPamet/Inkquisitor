@@ -22,7 +22,7 @@ The owner answered twelve of the seventeen decisions, choosing the recommended o
 
 | # | Decided |
 |---|---|
-| D51 | A new Phase 8, built now and dark; released only after 8.H, the penetration test and counsel's trademark sign-off. Its wording lives in files of its own, which counsel signs off separately. The old Phase 8 becomes Phase 9 |
+| D51 | A new Phase 8, built now and dark; released only after 8.H, 7.H items 1 and 12 (the penetration test and counsel's launch trademark sign-off) and counsel's sign-off of the pattern wording. Its wording lives in files of its own, which counsel signs off separately. The old Phase 8 becomes Phase 9 |
 | D52 | TensorLogic as an in-house TypeScript engine: the tensor equations are the specification and the oracle; exact matching; no learning, no library, no sidecar |
 | D53 | Longfellow's *Divine Comedy* and Butler's *Odyssey* in its 1922 edition, from GitHub mirrors with every Project Gutenberg mark stripped; Butler's 1900 edition the fallback if counsel is not satisfied |
 | D54 | The owner reviews the catalogue's evidence (about 200 occurrences) on an operator-only page; only reviewed occurrences ship |
@@ -39,11 +39,7 @@ Open, with a recommended default, to be confirmed when the subphase that needs i
 
 ## Where it sits in the roadmap
 
-Insert the new phase between "### Phase 7 — SaaS launch" (after its last [Built …] note) and the existing "### Phase 8 — After launch (unscheduled)", as "### Phase 8 — Story patterns: dissection and recombination". Rename the existing heading "### Phase 9 — After launch (unscheduled)". A repository-wide search finds "Phase 8" only at docs/ROADMAP.md:446, so the renumbering moves nothing else.
-
-In Phase 9, rewrite the "Non-fiction mode" bullet to: "Non-fiction mode: argument, evidence, reader promise, chapter outcomes. This adds the bible kinds a non-fiction book needs, and with them plans, proposals and a built-in catalogue for expository patterns. Dissecting expository works into a workspace library is planned in 8.7."
-
-In section 1.2, add a third table after "Port", headed "**Studied, nothing taken (permissive licences)**" (see landscapeRows). In section 5, add the row and the sentence given in sequencingRow.
+Phase 8 sits between Phase 7 (SaaS launch) and the after-launch list, which became Phase 9; "Phase 8" was named nowhere else in the repository, so the renumbering moved nothing else. Phase 9's non-fiction bullet now points at 8.7. Section 1.2 gained a table of prior art studied with nothing taken, and section 5 the phase's row.
 
 Why a new numbered phase, and what that asks of rule 8:
 - The roadmap is not complete. Launch still waits on 7.H item 1 (the external penetration test, which the checklist says is "of staging"; no staging exists), on item 12 (counsel's trademark sign-off), and on the owner's and vendors' records. 7.H's code is built, but its gate is not closed.
@@ -59,7 +55,7 @@ Why dark, and what "dark" does not buy:
 - So D51's recommended option keeps the pattern wording in files of its own (`PATTERN_REVIEWED_PATHS`). Those files are excluded from the launch's trademark diff, and counsel signs them off separately; the release commit must stand on that sign-off.
 - The pattern pages are EXEMPT in the help-site test until 8.H publishes their guide.
 - Every pattern prompt lands with its real-model record in its own pull request (D67).
-- One change is shared with the launch: D61's names in `FRAMEWORK_NAMES` (a reviewed path). It merges in 8.0, before counsel's launch sign-off, or it waits for a re-review.
+- Two changes are shared with the launch's review: D61's names in `FRAMEWORK_NAMES`, and the pattern files added to the framework-name scan's population (`tests/unit/framework-names.test.ts`). Both are reviewed paths; they merge in 8.0, before counsel's launch sign-off, or wait for a re-review. The help guide is in `PATTERN_REVIEWED_PATHS`, so publishing it in 8.H does not reopen the launch's review.
 
 The placement, this reading of rule 8 and the review coupling are D51.
 
@@ -299,24 +295,24 @@ The repository:
 - `app_book_scope_actor()` exists.
 - `mergeMessages` exists.
 - `reach.ts` is copied and hash-pinned.
-- `docs/reasoning/ROADMAP.md` records that the owner's 24 December approval covered named runs only.
+- `docs/reasoning/ROADMAP.md` records that the Evals run the owner approved on 24 December was a named one.
 - The bible kinds include WORLD_RULE and TIMELINE_EVENT.
 - `scripts/evaluate-packs.ts` runs a throwaway workspace.
 - The help-site test has PAGE_GUIDES and EXEMPT.
-- "Phase 8" occurs only at ROADMAP.md:446.
+- "Phase 8" occurred only in the roadmap's own heading before this phase was added.
 
 The texts:
-- #1727 has START and END lines, "Produced by Jim Tinsley", 57 `[Greek]` placeholders, and Jones's preface thanking Bartholomew and Robertson.
+- #1727 has START and END lines, "Produced by Jim Tinsley", 73 `[Greek]` placeholders on 57 lines, and Jones's preface thanking Bartholomew and Robertson.
 - #1004 has the Small Print, two "prepared by" lines, CREDITS, CONTENTS, the three in-body Digital Dante lines, the milleditio essay and TECHNICAL NOTES.
-- Both files' licence §1.C reads "and you are located in the United States".
+- Only #1727 carries the modern licence, whose §1.C reads "and you are located in the United States". #1004 carries the 1993 Small Print (Ver.04.29.93), with no §1.C.
 
 ## The subphases
 
 Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics, decides what holds, and it never reports an absence it cannot prove.
 
-The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 (docs/ROADMAP.md, section 2). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 (docs/ROADMAP.md, section 2). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
 
-### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64)
+### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64, D65)
 
 ```text
 Build the pattern vocabulary, its reviewed tables and the engine that reasons over them. No model, no database, no page.
@@ -335,7 +331,7 @@ VOCABULARY (`src/lib/patterns/vocabulary.ts`). It is client-safe. Every label an
   - DISTINCT and SAME;
   - INSIDE: an occurrence inside a frame;
   - NOT and NOT_BETWEEN.
-- DOMAINS: NARRATIVE now; EXPOSITORY joins in 8.7.
+- DOMAINS: NARRATIVE now; EXPOSITORY joins in 8.7. Each prompt's static template holds only its own domain's codes, so a domain's codes move only its own prompts' hashes: 8.7's codes move the expository prompt alone, and ABSTRACT stays narrative in Phase 8.
 - The vocabulary is FROZEN once 8.1's records are made (D67). A code added, removed or reworded later moves the prompts' content hashes and re-runs their real-model records.
 
 THE REVIEWED TABLES (D62). One file each, in `src/lib/patterns/relations/`. Each carries its provenance and `reviewedAt` / `reviewedBy`, left empty for the owner. The population is exactly this list:
@@ -470,9 +466,10 @@ WORDING AND REVIEW (D51, D61).
   - the reviewed tables;
   - `src/lib/patterns/catalogue/patterns.json`;
   - `src/lib/patterns/wording.ts`;
-  - `src/lib/patterns/label-refusals.ts`.
-- Add each of those files to the framework-name scan's population.
-- Create `src/lib/patterns/release.ts` with `PATTERNS_RELEASED = false`, and a test that fails any commit setting it true unless counsel's pattern sign-off stands at that commit. The sign-off is read with the trademark gate's own rules (`trademarkSignOffCommit` in `src/lib/launch/review-docs.ts`, then the diff from that commit in `src/lib/launch/repo-facts.ts`), over `PATTERN_REVIEWED_PATHS`.
+  - `src/lib/patterns/label-refusals.ts`;
+  - the help guide, `docs/user/patterns.md` and the pattern how-tos under `docs/user/how-to/` (8.H writes them).
+- Add each of those files to the framework-name scan's population (`tests/unit/framework-names.test.ts`). That test and `banned-framework-terms.ts` are launch-reviewed paths, so this and D61's names are the only changes Phase 8 shares with the launch's review: both merge here, before counsel's launch sign-off, or wait for a re-review. Any other change to a launch-reviewed help page (a long-job sentence, say) is kept out of them: the pattern job's help wording lives in the pattern guide.
+- Create `src/lib/patterns/release.ts` with `PATTERNS_RELEASED = false`, and a test that fails any commit setting it true unless counsel's pattern sign-off stands at that commit and the launch record holds 7.H items 1 and 12 (the `pen-test` and `trademark-review` records), read as the launch checklist reads them. The sign-off is read with the trademark gate's own rules (`trademarkSignOffCommit` in `src/lib/launch/review-docs.ts`, then the diff from that commit in `src/lib/launch/repo-facts.ts`), over `PATTERN_REVIEWED_PATHS`.
 - The product's wording never names the engine; the developer docs credit the paper.
 ```
 
@@ -602,7 +599,7 @@ One strip specification per file:
     - everything from "End of the Project Gutenberg Etext" on.
 - THE ODYSSEY'S FILE is modern-format.
   - Cut between its START and END lines.
-  - Drop "Produced by …", Butler's and Jones's prefaces, the `{n}` footnote markers, the FOOTNOTES block and the 57 `[Greek]` placeholders.
+  - Drop "Produced by …", Butler's and Jones's prefaces, the `{n}` footnote markers, the FOOTNOTES block and the 73 `[Greek]` placeholders (on 57 lines, all in the preface and the FOOTNOTES block).
 
 Record the provenance in `docs/patterns-catalogue.md`. That file sits outside `src`, outside the deploy set and the image, and off the help site. It records:
 - the ebook numbers, commits and hashes;
@@ -642,7 +639,7 @@ THE OWNER'S REVIEW.
   - purged with the workspace.
 - Each verdict is keyed on the occurrence's CONTENT HASH (code, bindings, offsets, quote, gloss), never on its key alone.
 - Verdicts are exported as `review.json`, with `reviewedBy` equal to the owner constant (`src/lib/launch/owner.ts`, D45), and committed by pull request.
-- Only reviewed occurrences mount (D54). The page is EXEMPT in the help-site test, with its reason.
+- The owner reviews the occurrences that witness the patterns (about 200), not the whole run (D54). Only reviewed occurrences mount, and a unit counts as COVERED only when every occurrence the run proposed in it was reviewed. The page is EXEMPT in the help-site test, with its reason.
 
 PATTERNS are written by hand from the reviewed occurrences:
 - in our own labels and definitions (`catalogue/patterns.json`);
@@ -693,7 +690,7 @@ THE PATTERNS PAGE (`/w/[workspaceSlug]/patterns`). It needs `patterns.view` (eve
 - each pattern's roles, steps and constraints, in our words;
 - where it occurs in each work: the passage around the quote, as bounded plain text, with the translator and the citation named on it ("Longfellow's translation, Inferno 5.4–15"). Our labels and glosses are kept visually distinct from the translator's words;
 - which patterns both works share;
-- a work whose coverage is partial says so, and an absence reads "not found in the reviewed dissection".
+- a work whose coverage is partial says so. An absence reads "not found in the reviewed dissection" (NOT_FOUND) only over covered units, and "not checked: these units were not fully reviewed" (UNKNOWN) elsewhere (hazard 12).
 
 Nothing on it is the author's, and nothing on it writes anything. Its messages are `messages/patterns/en.json`, merged under `patterns` (D51). It is EXEMPT in the help-site test until 8.H. Its bundle-budget entry comes from the pull request's artifact, and it gets its `.zap/seeds.txt` line and its ClientMessages namespaces.
 
@@ -882,7 +879,7 @@ TESTS:
 - D3 holds.
 ```
 
-### 8.5a The workspace pattern library: tables, upload and executor (deploy 1 of 2; D57, D58)
+### 8.5a The workspace pattern library: tables, upload and executor (deploy 1 of 2; D57, D58, D66)
 
 ```text
 Lay the workspace pattern library's tables, its upload and its long-job executor. Nothing dispatches a job yet.
@@ -926,6 +923,7 @@ UPLOAD (`…/patterns/works/upload`).
 - The rights declaration is required, and shown with its rule.
 - The work is never stored as a file. It is never part of any book's source set, the retriever, the Facts page or word search.
 - D66 decides each new column's research egress classification.
+- THE EGRESS FILTER (D66). For an OWN_WORK work, the upload builds a keyed shingle filter in its own transaction: the work's text shingled exactly as research's egress index shingles (`src/lib/research/query-egress.ts`), each shingle hashed under a workspace subkey (`workspaceSubkey`), stored in `PatternWorkShingle` (FORCE RLS, `library_full_member`, deleted with its work). The research brief gate reads it beside each book's index, for a full member's brief only: a collaborator's brief is never held to works it is never shown, since a refusal would reveal them, as the bio is handled (A-76). A PUBLIC_DOMAIN work gets none, with the reason recorded. Tests: a full member's brief quoting an own work is refused BRIEF_QUOTES_BIBLE; a public-domain work's words pass; a collaborator's brief is not refused by a work; the filter goes with its work and with the workspace.
 
 THE EXECUTOR. `pattern-work` (payload ids, `attempts: 1`) joins `LONG_JOBS` and the executor registry, with every long-job obligation:
 - `long_jobs_in_flight` extended by a forward migration, with its SECURITY DEFINER census entry updated;
@@ -991,7 +989,7 @@ PLANS.
 - Share links never show plans, patterns or occurrences.
 
 THE AUTHOR'S TEXT.
-- D66's egress treatment applies to OWN_WORK works.
+- D66's egress filter (built at upload in 8.5a) is read by the brief gate from this deploy on.
 - D57's "Discard the text, keep the quotes" is offered per work.
 - A workspace's patterns never leave it, and never feed the built-in catalogue.
 - No library row is a vector source in Phase 8.
@@ -1090,7 +1088,7 @@ DISSECTION. It reuses 8.1's prompt shape, with the expository vocabulary in its 
 - Its bar is graded on original synthetic essays.
 - Gold passages from Mill's On Liberty (1859), chapter 2, stripped as the catalogue's texts are, are a report beside the record.
 
-SHIPS NOW: an author uploads an expository work to the library (8.5a), dissects it (8.5b), and reads its patterns and findings on the work's page ("4 claims where no support was found", each citing its passage).
+SHIPS NOW: an author uploads an expository work to the library (8.5a), dissects it (8.5b), and reads its occurrences and findings on the work's page ("4 claims where no support was found", each citing its passage).
 
 WAITS for Phase 9's non-fiction mode:
 - plans and proposals into a book (the bible's kinds are fiction kinds, so a role has nothing to bind to);
@@ -1172,7 +1170,7 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 11. The penetration test (7.H item 1) covers the pattern surface with PATTERNS on: the library upload route outside the proxy, the review page, plan writes and the engine on the request path. If the launch's test predates Phase 8, that surface is re-tested and its high and medium findings fixed.
 
 12. Release:
-   - `docs/user/patterns.md` and its how-tos are written and published: PAGE_GUIDES entries replace the EXEMPT ones, and `site/manifest.json` is updated;
+   - `docs/user/patterns.md` and its how-tos are written and published (they are in `PATTERN_REVIEWED_PATHS`, so the launch's trademark review is not reopened): PAGE_GUIDES entries replace the EXEMPT ones, and `site/manifest.json` is updated;
    - counsel's pattern sign-off is recorded over PATTERN_REVIEWED_PATHS, the legal pages' pattern sections included;
    - then, in a commit of its own, `PATTERNS_RELEASED` becomes true and the `patterns-off` launch-day gate is removed. The release test refuses that commit unless the sign-off stands at it and 7.H items 1 and 12 are recorded.
    The owner then sets PATTERNS on.

@@ -144,7 +144,7 @@ Plans pin `catalogueKey@contentHash` write-once, like `packPins`.
 - a RESTRICTIVE `book_scope` policy if it has a `bookId` or is reached through one (`tests/helpers/book-scope.ts`; a NULL `bookId` passes);
 - indexed foreign keys (`schema-index-coverage`) and bounded reads (`find-many-bounded`).
 
-**Encryption and sanitising.** Author or third-party text is listed in `src/lib/security/encrypted-fields.ts`. The manifest encrypts every field of that name on models outside it, so pick column names other models do not use (CLAUDE.md, CRM note). Each listed field is classified in `tests/guards/encrypted-field-sanitiser-coverage.test.ts`.
+**Encryption and sanitising.** Author or third-party text is listed in `src/lib/security/encrypted-fields.ts`. (Correction, from the build specification's review: in Inkquisitor a field is encrypted only on the model that lists it (`src/lib/db/encryption-middleware.ts`), so column names need not be unique across models; the "CRM note" this sentence cited is inflect-compliance's.) Each listed field is classified in `tests/guards/encrypted-field-sanitiser-coverage.test.ts`.
 
 **Egress index.** Every encrypted column is classified in `tests/helpers/research-egress-classification.ts`:
 - reference-work instances and entities are `THIRD_PARTY`;
