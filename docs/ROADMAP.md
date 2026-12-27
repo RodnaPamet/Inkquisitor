@@ -1,6 +1,6 @@
 # Inkquisitor — product roadmap
 
-*Written 2026-11-18. Status: proposal, nothing built yet.*
+*Written 2026-11-18. Status: Phases 0–7 built, their launch gates open (the launch checklist, `npm run launch:check`); Phase 8, story patterns, planned on 2026-12-27 with its build specification in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md).*
 
 Inkquisitor takes an author from a book concept to publishing readiness by **reverse prompting**: the product asks, the author answers. Every book element (plot, characters, setting, theme, mood, texture, prose style, and so on) has a **bible entry**. Clicking **Enrich** on an entry starts an interview about it, and the answers are folded back into the bible as changes the author accepts or rejects. The author sets how deep, how detailed and in what manner the questions come.
 
@@ -56,6 +56,18 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 | [retext](https://github.com/retextjs/retext), [write-good](https://github.com/btford/write-good), [alex](https://github.com/get-alex/alex) | MIT | In-process prose checks |
 | [docx](https://github.com/dolanmiu/docx), [epub-gen-memory](https://github.com/cpiber/epub-gen-memory), [pagedjs](https://github.com/pagedjs/pagedjs), [epubcheck](https://github.com/w3c/epubcheck) | MIT / BSD-3 | Manuscript DOCX, EPUB, print PDF, and EPUB validation |
 | [xyflow](https://github.com/xyflow/xyflow) | MIT | Already a dependency of inflect-compliance; the fallback canvas if tldraw terms do not fit |
+| [GITenberg](https://github.com/GITenberg) mirrors of Project Gutenberg #1004 (Longfellow's *Divine Comedy*) and #1727 (Butler's *Odyssey*, 1922 second edition) | Public domain: in the US; in the EU by term, every author and translator having died more than 70 years ago; the 1922 edition's correctors judged to add no original expression, counsel to confirm (hazards 6 and 7, D53). Every Project Gutenberg reference is stripped | The built-in catalogue's two texts (8.2), at pinned commits with their SHA-256. Their provenance is recorded in an internal doc outside the image and the help site |
+| Domingos, *Tensor Logic: The Language of AI* ([arXiv:2510.12269](https://arxiv.org/abs/2510.12269)), a paper | n/a (a paper: ideas, not code) | 8.0's specification: tensor equations, join as einsum, projection, the step, a fixpoint, and the temperature idea behind 8.6. Re-implemented in TypeScript. Each mechanic is mapped to the paper's text before it is built (`docs/tensor-logic.md`), and the paper is credited in the developer docs. It is a position paper with no experiments (hazard 8) |
+
+**Studied, nothing taken (permissive licences)**. No code, test vector or data is copied from these. A later pull request that takes any credits it in NOTICE and in the carve manifest.
+
+| Repo | Licence | What we studied |
+|---|---|---|
+| [activeloopai/tensorlogic](https://github.com/activeloopai/tensorlogic) | Apache-2.0 | Forward chaining to a fixpoint, and backward query evaluation. Python, alpha 0.0.4, no release since November 2025 |
+| [cool-japan/tensorlogic](https://github.com/cool-japan/tensorlogic) | Apache-2.0 (0.0.1 was MIT or Apache-2.0) | Compiling logic expressions to einsum graphs. Rust, 0.1.2; whether it follows Domingos's semantics is unverified |
+| [harshaljanjani/tensor-logic-cpp](https://github.com/harshaljanjani/tensor-logic-cpp), [SirSail/tensor-logic-ai-pytorch](https://github.com/SirSail/tensor-logic-ai-pytorch) | Apache-2.0; MIT | Demonstrations of sparse Boolean relations |
+| [@tensorflow/tfjs-core](https://www.npmjs.com/package/@tensorflow/tfjs-core) 4.22.0 | Apache-2.0 | Not used: its einsum takes at most two inputs and allows no repeated axes |
+| ProppLearner (Finlayson, [MIT DSpace](https://dspace.mit.edu/handle/1721.1/100054)) | Data CC BY 4.0 (the article is NC) | Nothing in Phase 8. A candidate move-tagging evaluation set, mapped onto our labels, once the translation of its tales has been checked |
 
 **Inspiration only (copyleft, source-available or unlicensed — no code, no question text)**
 
@@ -68,6 +80,14 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 | [SillyTavern](https://github.com/SillyTavern/SillyTavern) | AGPL-3.0 | Lorebook activation: keyword-triggered entries under a token budget |
 | [Formbricks](https://github.com/formbricks/formbricks), [Typebot](https://github.com/baptisteArno/typebot.io) | AGPL / FSL | Survey logic and conversational flow UX |
 | Pandoc, LanguageTool, Vale, proselint | GPL / LGPL / MIT / BSD | Usable only as separate processes or services |
+| Thompson's *Motif-Index of Folk-Literature*; Uther's ATU tale-type index | © Indiana University Press / InteLex; © FF Communications (2004, revised 2024) | A motif as a recurring element, and a tale type as a bundle of motifs. No entry text or number is imported (hazard 5) |
+| [TV Tropes](https://tvtropes.org); [All The Tropes](https://allthetropes.org) | CC BY-NC-SA, and a mark; CC BY-SA (its share-alike would bind a shipped library) | Tropes as reusable named devices. Neither their names nor their text is used |
+| Propp, *Morphology of the Folktale*: the 1928 Russian original and the English translations (1958; 1968) | The original: public domain in the US, in copyright in the EU until the end of 2040 (Propp died in 1970). The translations: © American Folklore Society and Indiana University | Functions defined by their place in the plot, and roles as spheres of action. Neither the translators' labels nor the original's are used |
+| [j-hagedorn/trilogy](https://github.com/j-hagedorn/trilogy) | CC BY-SA, its permissions stated vaguely | Tidy motif and tale-type tables. Not imported |
+| [PerseusDL/canonical-greekLit](https://github.com/PerseusDL/canonical-greekLit) (Murray 1919) | CC BY-SA 4.0 for the encoding | Greek line milestones. Not used in v1: the catalogue cites Butler by book and paragraph only (D53) |
+| StoryAnalogy ([EMNLP 2023](https://aclanthology.org/2023.emnlp-main.706)); DramaBank (Elson, [LREC 2012](https://aclanthology.org/L12-1515/)) | Licence unverified; licence not found | Story-level analogy, and goal / plan / affect graphs. The reliability figures behind hazard 9 |
+| MINSTREL (Turner); SME and MAC/FAC (Gentner, Forbus); Lehnert's plot units; Homeric type-scenes (Arend, Reece); Toulmin; Walton's schemes; Rhetorical Structure Theory (Mann and Thompson; its treebank is under the LDC user agreement) | Papers and books; the RST treebank under the LDC licence | Recombination by transform, recall and adapt; a cheap filter before a structural match; scenes as templates whose steps can be omitted, expanded or inverted; the ideas behind 8.7's expository vocabulary. All restated in our own words |
+| Polti, *The Thirty-Six Dramatic Situations* (1895; English 1916); Cook, *Plotto* (1928) | Polti's French original is public domain in the US and the EU (Polti died in 1946); the English translation is public domain in the US, its EU status unknown. *Plotto* is public domain in the US and the EU (Cook died in 1933) | Combinatorial plot catalogues, studied as prior art and not shipped as vocabulary |
 
 ### 1.3 Hazards found
 
@@ -75,6 +95,70 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 2. **inflect-compliance is BUSL-1.1** (Licensor Inflect Ltd). Resolved (D2): Inkquisitor is BUSL-1.1 with the same licensor, Inflect Ltd., which relicenses the lifted code into Inkquisitor under Inkquisitor's own `LICENSE`; recorded in `LICENSING.md` and `NOTICE`, with every lifted file in `docs/carve-manifest.md`.
 3. **Craft-framework brands.** Save the Cat, Story Grid, Dramatica and the Snowflake Method are brand names with authored wording. Structure ideas are free to use; names, beat labels and worksheets are not. Every question in every pack is written by us under neutral labels. Trademark status was not verified; have counsel check before launch.
 4. **Unverified in research:** tldraw pricing (site unreachable from the research session; the 3.x watermark terms are the owner's reading, D1), SillyTavern lorebook details, Plate's suggestion plugins.
+5. **Pattern vocabularies carry authored wording, and possibly marks.**
+   - Propp's English function labels are his translators' words (1958 and 1968; © American Folklore Society and Indiana University).
+   - The Thompson Motif-Index and the ATU index are copyrighted text (Indiana University Press / InteLex; FF Communications, revised 2024).
+   - TV Tropes is a mark, and its content is CC BY-NC-SA. All The Tropes is CC BY-SA, which would attach to a shipped library.
+   - Vogler's Writer's Journey labels, The Pyramid Principle / Minto / SCQ, Seven Basic Plots, Truby's 22 steps and similar named methods are authored and may be marks. That is unverified, and it is counsel's question.
+   - Several of our own move labels coincide with frameworks' labels: depart, cross a threshold, guide, test, tempt, return, recognise, punish.
+
+   The structural ideas themselves are free (17 U.S.C. §102(b); scènes à faire). So:
+   - no entry text, label or index number is imported, and every label is written by us;
+   - D61's names join the scan;
+   - model-written labels are refused by a list of their own;
+   - counsel reads the list and the table of coinciding labels before release.
+6. **Not every translation is free, and a free one has several contributors.**
+   - These translations are in copyright: Fagles, Fitzgerald, Wilson, Mandelbaum, Hollander, Kirkpatrick, Ciardi and Sayers. A translation carries its own term: life + 70 years in the EU, where the operator is.
+   - Murray's 1919 text is free, but Perseus's encoding of it is CC BY-SA 4.0.
+   - The Project Gutenberg Italian rests on an unstated base edition, and some EU states protect critical editions for up to 30 years.
+   - Longfellow (died 1882) and Butler (died 1902) are used, but Butler's 1922 edition names three more contributors:
+     - H. F. Jones, its editor (died 1928);
+     - A. T. Bartholomew (died 1933);
+     - Donald S. Robertson (died 1961), who, in Jones's preface, undertook "the labour of checking and correcting all the quotations from and references to the" *Iliad* and *Odyssey*. If his corrections were original expression, they would be protected in the EU to the end of 2031.
+
+     Corrections of misprints and of references are judged not to be original expression. Counsel confirms; Butler's 1900 first edition is the fallback (D53).
+   - The Commedia's e-text rests on Columbia's Digital Dante transcription (1997) of an unstated printing. A faithful transcription adds no original expression.
+   - Some EU states make the moral right of attribution perpetual. Every passage shown therefore names its translator and work, and our glosses are kept visibly apart from the translator's words.
+7. **The Project Gutenberg trademark, its terms, and two different file formats.**
+   - What the licences say. The two files carry different terms.
+     - #1727 carries the modern licence. Its §1.C reads: "If an individual work is in the public domain in the United States and you are located in the United States, we do not claim a right to prevent you from copying, distributing, performing, displaying or creating derivative works based on the work as long as all references to Project Gutenberg are removed." §1.D adds that the laws of the user's own place also govern. The operator is in Bulgaria, so §1.C's non-claim does not on its face reach it.
+     - #1004 is old-format and carries only the 1993 "Small Print!" (Ver.04.29.93), with no §1.C; counsel reads its terms separately.
+   - Why the texts are still free in the EU:
+     - no copyright survives in them: every author and translator died more than 70 years ago, and a transcription is not original;
+     - as a US maker, PGLAF holds no EU sui generis database right.
+   - Questions for counsel:
+     - for #1727, whether §1.A's contract terms bind an EU operator who strips the text; for #1004, what its Small Print asks of one;
+     - whether naming the source anywhere associated with the shipped text brings §1.E back, including §1.E.8's royalty of 20 % of gross profits.
+   - #1004 (the Commedia) is an old-format file with no START line. Beyond the Small Print, its front and back matter hold:
+     - two "This etext was prepared by" lines;
+     - a CREDITS block naming Columbia's staff;
+     - a CONTENTS block of canto summaries whose author is not stated;
+     - three "(e-text courtesy ILT's Digital Dante Project)" lines inside the body;
+     - a volunteer's note, Longfellow's six sonnets, and a closing essay about Project Gutenberg's milestone;
+     - TECHNICAL NOTES: italics are transcribed as single quotes, and extended characters as 7-bit ASCII.
+   - #1727 (the Odyssey) is a modern-format file. It has START and END lines, a "Produced by" line, two prefaces, `{n}` footnote markers, a FOOTNOTES block and 73 `[Greek]` placeholders on 57 lines, all in the preface and the FOOTNOTES block.
+   - Verse must keep its lines.
+
+   8.2's build strips each file by its own specification and checks the result. The provenance, which names the archive, is kept in an internal document outside the image and the help site.
+8. **Tensor Logic is a position paper with no reference implementation.**
+   - The paper: arXiv:2510.12269 (v1 of 14 October 2025, then v2 and v3) reports no experiments. Its v1 claim of "sound reasoning in embedding space" became v3's "reliable and transparent". One open review recommends rejection. It leaves negation, and safety and termination with nonlinearities, open.
+   - The implementations: there is no official one. The community ones are alpha (activeloop 0.0.4; cool-japan 0.1.2, whose semantics are unverified), and none is JavaScript or TypeScript. tfjs's einsum takes at most two inputs and allows no repeated axes.
+   - The name collides with Cohen's TensorLog and with Logic Tensor Networks.
+   - Neither the research nor the review could reach arxiv.org. So every mechanic is mapped to the paper's text, or marked as ours, before the engine is built (8.0).
+
+   The earlier review still applies (`docs/reasoning/REVIEW.md`, C3 and C7):
+   - "exact" holds only over a named, reviewed relation;
+   - the embedding sections must earn their place. That is why 8.6 is graded substitution over a reviewed table, and not reasoning in embedding space.
+9. **Models are poor at story analogy and motif detection.** StoryAnalogy (EMNLP 2023) reports about 30 % accuracy for ChatGPT against more than 85 % for people, and GOLEM (LREC-COLING 2024) finds few-shot models weak at motif labelling. A model's dissection is therefore only a proposal that a person reviews, and a graded match only a labelled suggestion (8.6).
+10. **The texts rarely name their patterns.** "Contrapasso" occurs once in the Italian (Inf. 28.142), and Longfellow renders it "counterpoise". Butler never writes "xenia". "Siren" is literal in both works where the pattern is not. Detection must therefore rest on role structure, and 8.1's evaluation sets carry these traps.
+11. **Third-party works, and where "public domain" has to hold.**
+    - Dissecting a copyrighted novel the author does not own would store its text (encrypted, private) and derive patterns from it. Whether that is permitted is counsel's question (D57).
+    - "Public domain" must hold in the EU, not only in the US. Hemingway's *The Sun Also Rises* (1926) has been public domain in the US since 2022, but is in copyright in the EU until the end of 2031. So the declaration records the author's and any translator's death years, and the rule is checked.
+    - A pattern is structure and carries no expression, but its occurrences quote the work. So neither leaves the workspace, and the built-in catalogue is made only from public-domain texts.
+12. **A dissection is never a closed world.**
+    - A model's recall is below 100 %. Units can be refused by the guard, declined by the model or cut by a budget, and in the catalogue only reviewed occurrences mount.
+    - So an absence over a dissection is never "false". It is NOT_FOUND ("not found in the reviewed dissection") where the work's coverage is complete, and UNKNOWN otherwise.
+    - Catalogue patterns are written with positive atoms only. The findings over a work (8.7) are worded as not found, never as absent.
 
 ## 2. Decisions the owner must make before Phase 0
 
@@ -130,17 +214,34 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 | D48 | 7.H launch hardening: what a failed payment does, what a refund does, how DAST runs, and what load the test assumes | Keep the plan while Stripe retries; nothing automatic on a refund; DAST in CI; a load figure the owner states | Decided 2026-12-11 by the owner. FAILED PAYMENT: while Stripe retries a failed renewal (`past_due`) the workspace keeps its paid plan, and its OWNER alone sees a banner asking to update the card, which opens the billing portal; no other member or collaborator is told or shown a plan's name (D46). When Stripe gives up (`unpaid`, or the subscription is cancelled or deleted) the workspace drops to Free, its books past Free's limit read-only through the #97 seam and never deleted; an `unpaid` subscription is kept, so paying its invoice brings the plan back. REFUND: nothing automatic; `charge.refunded` is acknowledged and recorded, never acted on; the operator refunds in Stripe's dashboard and, when the workspace should drop, cancels the subscription there too (`docs/operations/incident-response.md`). DAST: the authenticated scan runs in CI against the app booted there (7.H-b). LOAD: about ten concurrent users at launch, so the load test is a hundred concurrent (7.H-b). Also (2026-12-11, on 7.H-a's questions): a source passage the model declines is read and not retried; the background passes record a refusal as a code only, for launch (a per-book notice is an issue); 5 new accounts an hour per address is confirmed; an `UNPAID` subscription does not count as live for the one-subscription rule; `UNPAID` ships in one deploy, as production has never been deployed (the two-deploy rule applies from the first live deploy on). |
 | D49 | In-app notifications (issue #110): which events, how they are delivered and kept, and what a person may turn off | Comments, answers to editor questions and accepted invitations; polled, kept 90 days; one switch a kind, on by default | Decided 2026-12-18 by the owner. EVENTS: a new comment (to the thread's earlier writers and the workspace's full OWNERs, each only while they reach the book and may read comments there), an answer to an editor question (to its asker, once), an accepted invitation (to the workspace's full OWNERs); never the actor, no @mentions. DELIVERY: in-app only, no email or push; the bell asks for the unread count on a page change and when the tab is shown again, at most once a minute, never while hidden, no websockets. A notification is ids and codes; what it shows (a name, a book's title, where it opens) is read live through its reader's own context, so the book scope hides a book outside a collaborator's grants. RETENTION: deleted 90 days after it was made, read or not, by the daily data-retention job (`NOTIFICATION_RETENTION_DAYS`); gone with its comment, editor question, membership, book and workspace. SETTINGS: per person, per workspace, one switch a kind, every kind on until turned off. This replaces D46's "no notifications or mentions now" for notifications; mentions stay out |
 | D50 | Background model refusals (issue #122): how the author learns that a background pass skipped what the model declined | A bell notification to the workspace's OWNERs, at most one a book a day | Decided 2026-12-18 by the owner. A fourth notification kind, BACKGROUND_REFUSED, for the workspace's full OWNERs: "A background check of <book> skipped N entries the model declined. Nothing was changed.", opening the book's Continuity page; one a book and UTC day, a later pass that day adding its count and marking it unread again; its own switch, on by default. The passes it covers (bible fact extraction, the nightly continuity check, the nightly draft reading) skip a declined part as they skip a guard refusal, instead of retrying it. This replaces D48's "the background passes record a refusal as a code only, for launch" for those three passes; the rounds summary and the question tie-break skip nothing (each falls back) and are not covered. |
+| D51 | Where the pattern work goes in the roadmap, how it reads rule 8, how it meets counsel's reviews, and when it is released | A new Phase 8, built now, with the existing Phase 8 renumbered 9. Rule 8 is read as: Phase 8 may be built while 7.H items 1 (penetration test) and 12 (counsel's trademark sign-off) are open, and is released only after they close and 8.H closes. Built dark (D65). The pattern wording lives in files of its own (`PATTERN_REVIEWED_PATHS`: `messages/patterns/en.json`, the vocabulary, the reviewed tables, the catalogue's `patterns.json`, the PATTERNS generator's wording, the label refusal list, and the help guide, `docs/user/patterns.md` and the pattern how-tos under `docs/user/how-to/`), excluded from the launch's trademark diff and signed off by counsel separately. A test refuses any commit that releases the feature unless that sign-off stands at it and 7.H items 1 and 12 are recorded. The shared changes, D61's names in `FRAMEWORK_NAMES` and the pattern files added to the framework-name scan's population (`tests/unit/framework-names.test.ts`), merge in 8.0 before counsel's launch sign-off; any other change to a launch-reviewed help page waits for a re-review. Alternatives: launch first and build after, with counsel reviewing again before release; or a single review after 8.H, so that launch waits about ten weeks | Decided (2026-12-27) by the owner: the recommended default |
+| D52 | What "use TensorLogic" means here | Domingos's tensor equations are the specification and the test oracle: a reference evaluator with join as einsum, projection, the step, stratified negation as 1 − R, and a Boolean fixpoint. Implemented in-house in TypeScript with no dependency. Evaluation uses early projection (the einsum path), semi-join reduction and a backtracking first-witness search over reified relations of arity 2. Truth values are TRUE, FALSE, NOT_FOUND and UNKNOWN. Work is counted and capped, witnesses are stable, and the engine sits beside `reach.ts` without replacing it. Not built: learning, learned embeddings, backward chaining, a sidecar process. Each mechanic is mapped to the paper's text before it is built. 8.6's graded substitution is the project's own design after the paper's temperature, and is not reasoning in embedding space | Decided (2026-12-27) by the owner: the recommended default |
+| D53 | Which texts of the two works | Longfellow's translation (first published 1867; PG #1004, whose base text is Digital Dante's of an unstated printing), all three cantiche, cited by canto and line. Butler's Odyssey in the 1922 second edition (PG #1727). Its editor Jones and its correctors Bartholomew and Robertson are judged to add no original expression; counsel to confirm. Cited by book and paragraph. No Greek line numbers in v1. No Italian or Greek text stored. Fallback if counsel is not satisfied with the 1922 edition: Butler's 1900 first edition, from a scan. Not Murray's Perseus encoding (CC BY-SA 4.0), not Butcher & Lang (marked as needing proofreading), not Norton (no line numbers) | Decided (2026-12-27) by the owner: the recommended default; counsel to confirm the 1922 edition's contributors |
+| D54 | What the built-in catalogue stores, and who reviews it | Committed data; the only table is the operator's review rows. It stores the stripped texts, the occurrences (codes, bindings, verified offsets, quotes of at most 300 characters), the reviewed alias and figure tables, and patterns written by hand in our words with positive atoms. The candidate comes from an Evals run, under the record it pins. The owner reviews it on an operator-only page that is off in production (`PATTERN_CATALOGUE_REVIEW`, with a launch-day gate). Each verdict is keyed on the occurrence's content hash and signed with the owner constant. Only reviewed occurrences mount. The owner reviews about the 200 occurrences that witness the minimum pattern set, not the whole run. The mount gate checks the pinned record, never the live prompt's gate | Decided (2026-12-27) by the owner: the recommended default |
+| D55 | How a plan's structure reaches the bible (amends rules 1 and 2) | Proposals are made by code from a plan's gaps and carry no sentence. The author types every name and title. The choices code has made (act, beat function, relation type, thread kind) are shown pre-filled and editable. Proposals are accepted one by one. Each acceptance writes one version, on BibleEntryVersion or BibleRelationVersion, of a new source PATTERN, naming the plan step and its pattern pin; a thread, which has no version table, is recorded by its audit row naming both. These columns have no foreign key: the history outlives the plan. Every prose field is left for the interview, and content still enters only through answers. Rule 1 gains: "…or, for structure a plan proposes, the plan step and the pattern it came from." Rule 2 gains: "A structural proposal a plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty." Alternative: beats only through step interviews and reconcile | Decided (2026-12-27) by the owner: the recommended default; rules 1 and 2 in section 3 now say so |
+| D56 | Graded substitution: its table, its scale, and what it may do | A sparse substitution table written by hand and reviewed under D62. Each row is a code, the code it may stand for, a slot map, a grade in thousandths (at most 950) and a reason. Embeddings only suggest rows, made offline by the deployment's own TEI model. Scoring: an atom takes its best row; a witness takes the product of its atoms, rounded down to thousandths in atom order; a pattern takes its best witness. Constraints stay hard. Temperature T from 0 to 0.5 shows a match scoring at least 1 − T, so T = 0 shows exact matches only. Grades and the default T are chosen on a development set, then measured once on a holdout frozen first (its digest committed) and reported as k of n. A suggestion only: never evidence, never a check result, never a proposal, never "found" | Decided (2026-12-27) by the owner: the recommended default |
+| D57 | Which works a workspace may dissect, and what is kept | The author's own works, and works out of copyright in the EU: the author and any translator died more than 70 years before 1 January of this year. The death years are declared at upload and checked, and the declaration is recorded on the work. Stored quotes are at most 300 characters, refused if longer, never cut. The kept text stays by default, for re-dissection and context; "Discard the text, keep the quotes" is offered per work. Third-party copyrighted works wait for counsel. Nothing leaves the workspace | Decided (2026-12-27) by the owner: the recommended default |
+| D58 | Plans, features, permissions, downgrade and cost | Plans: the catalogue on every plan (no model); plans and proposals on Author and Pro (`PATTERN_PLANS`); dissection on Pro (`PATTERN_DISSECTION`), with abstraction also needing DEEP_TIER. Keys: `patterns.view` (every member and collaborator; the catalogue only); `patterns.plan` (OWNER, EDITOR, and a co-author on its granted books, catalogue pins only); `patterns.library` (OWNER, EDITOR and READER full members); `patterns.dissect` (OWNER and EDITOR full members). No collaborator kind holds the last two. After a downgrade, plans stay readable, no proposal is made or accepted, and a PATTERNS session pauses (`PLAN_PATTERNS`). Dissection runs on the balanced tier, within a monthly share of 50 % of the month's ceiling, and the estimate shows the expected cost per 100,000 words | Decided (2026-12-27) by the owner: the recommended default |
+| D59 | Who words the PATTERNS generator's questions | Code (`src/lib/patterns/wording.ts`), as D31 keeps the 4.4 generators, never quoting a catalogue work or naming its figures. Model wording would be a later decision, with its own evaluated prompt | Open: the recommended default stands until the owner decides, confirmed when 8.4 starts |
+| D60 | How much non-fiction ships in Phase 8 | 8.7: the expository vocabulary; its own dissection prompt, set and real-model record; dissection into the library; and the engine's findings on a dissected work, worded "not found in the dissection" and given only over complete coverage. Plans and proposals into a book, a built-in expository catalogue and reader promises all wait for Phase 9's non-fiction mode. Gold passages from J. S. Mill's On Liberty (1859), chapter 2, form a report beside the record. A middle option: an expository plan that binds to no bible element | Decided (2026-12-27) by the owner: the recommended default |
+| D61 | Names the scan refuses, model labels refused, and names sent to counsel | Add to `FRAMEWORK_NAMES`: Writer's Journey; The Pyramid Principle, Minto and SCQ(A); TV Tropes; Seven Basic Plots; Anatomy of Story and Truby's 22 steps; Story Genius; Story Engineering; Heroine's Journey. A separate refusal list for model-written labels, definitions and glosses (`label-refusals.ts`), each entry with its reason: Campbell's and Vogler's stage names, Snyder's and Harmon's beat labels, Booker's plot names, Propp's translated multi-word function names, and the number shapes of the tale-type and motif indexes. Single common words (depart, return, recognise) stay usable. Scholarly terms (katabasis, nekyia, nostos, xenia, contrapasso, type-scene, ring composition, frame tale): refused in model labels and definitions, allowed in a gloss, never product labels, and credited in the developer docs with the scholars' names. To counsel: Story Spine, MICE Quotient, They Say / I Say, Vogler's "Herald" and "Shapeshifter", bare ATU or motif numbers, and the table of move labels that coincide with framework labels | Decided (2026-12-27) by the owner: the recommended default; counsel's reviews stay the gates |
+| D62 | Who reviews the named tables, and what an unreviewed one does | The population: role-kinds, move-beat-function, tie-relation-type and role-fields (8.0); aliases and figures (8.2); move-thread (8.4); substitutions (8.6). Each file carries its provenance and its `reviewedAt` / `reviewedBy`, and the owner reviews it. While a table the catalogue or a plan uses is unreviewed, production refuses to mount the catalogue and refuses to make proposals from the plan. Development and test accept it, labelled. This is how D11 treats an unevaluated pack | Open: the recommended default stands until the owner decides, confirmed when 8.0 starts |
+| D63 | Which ways of joining patterns come first, and what a recombination can become | First: CHAIN (every last step of one pattern before every first step of the next, in story order) and OVERLAY (one element plays roles in two patterns; steps merge only when the author says so). FRAME, BRAID, VARY and WRAP come later. A plan can be started in a new book. A plan's composed rule can be saved as a library pattern (COMPOSED), and a catalogue pattern can be copied into the library (ADOPTED) | Open: the recommended default stands until the owner decides, confirmed when 8.3 starts |
+| D64 | Whose order a pattern's "before" means | Every order constraint is tagged TELLING or STORY. TELLING is a work's order of telling (unit, then offset), with frames marking embedded tellings, nested. STORY is used only where a dissection cites the text. A plan checks STORY constraints against the book's one story order (D25), and TELLING constraints against manuscript scene order where its beats have linked scenes; otherwise they are not assessed. A pattern ordered only by TELLING adds no CHAIN order on story order | Open: the recommended default stands until the owner decides, confirmed when 8.0 starts |
+| D65 | How the feature is switched | `PATTERNS` (on or off) in the env schema, on by default outside production. In production it is allowed only when `PATTERNS_RELEASED` (a plain source constant, false) is true, or when APP_URL and NEXTAUTH_URL are both loopback (D13's rule, so that E2E and DAST reach the pages); otherwise production refuses to start. A launch-day gate `patterns-off`. While off, every pattern page and route answers 404, nothing is mounted and no WARN is written. 8.H flips `PATTERNS_RELEASED` in a commit of its own, which a test refuses unless counsel's pattern sign-off stands at that commit and 7.H items 1 and 12 are recorded. The owner then sets PATTERNS on | Open: the recommended default stands until the owner decides, confirmed when 8.0 starts (the owner chose to build dark in D51; this is the mechanism) |
+| D66 | Whether an author's own dissected work counts for research egress (D9, D15) | A keyed shingle filter for each OWN_WORK work: the whole text's shingles, hashed under a workspace subkey, built at upload. The brief gate reads it beside each book's index, so a brief quoting the author's other novel is refused just as one quoting their bible is. PUBLIC_DOMAIN works stay out, with the reason given. Alternatives: index the works' text inline under a budget of its own (a workspace past the budget has every brief refused INDEX_INCOMPLETE); or leave the works out and say so at upload | Decided (2026-12-27) by the owner: the recommended default |
+| D67 | The real-model evaluation runs Phase 8 needs, and freezing the vocabulary | Each prompt's pull request carries its real-model record from a paid Evals dispatch: 8.1 (DISSECT and ABSTRACT), 8.2 (the catalogue run, under the pinned record) and 8.7 (the expository prompt). Each run prints its "at most" first, and the owner approves the total before 8.1. The vocabulary is frozen once 8.1's records are made, and any later change to a code re-runs every pattern record | Decided (2026-12-27) by the owner: the recommended default |
 
 ## 3. Rules every phase obeys
 
-1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from.
-2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened.
+1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8).
+2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8).
 3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
 4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
 6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%.
 7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit.
-8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts.
+8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open).
 9. **Every model feature has an evaluation set** and a cost budget per call, recorded with the prompt version.
 
 ## 4. Phases
@@ -443,13 +544,193 @@ Launch hardening. (1) External penetration test and fix of every high and medium
 
 [Built 2026-12-11, 7.H-b, items 2 and 3 (owner decisions of 2026-12-11: DAST in CI with the app booted, never production; launch concurrency about ten authors, so the load test runs a hundred): the nightly authenticated ZAP baseline scan (`.github/workflows/dast.yml`, `docs/operations/dast.md`) and the HTTP load test (`npm run load:http`, `docs/operations/load-test.md`). Stream capacity is enforced cleanly; at a real model's latency one process's 32 streams could not serve a hundred authors streaming at once, so the owner decided (2026-12-11) on 128 streams a process (4 a workspace unchanged), a `Retry-After` on the `STREAM_CAPACITY` 429 and the interview page waiting it out a bounded number of times; at that bound a hundred authors pass, and a hundred and forty are refused cleanly and served on retry. The load test must be run again on the Mac Mini before launch (the `load-test` gate stays a RECORD).]
 
-### Phase 8 — After launch (unscheduled)
+### Phase 8 — Story patterns: dissection and recombination
+
+Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics (Domingos, arXiv:2510.12269), decides what holds, and it never reports an absence it cannot prove.
+
+The full prompt for each subphase, the design and the research are in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md); give a session its subphase's prompt from there. The decisions are D51–D67 and the hazards 5–12. The phase is built dark behind the `PATTERNS` switch. It is released only once all of these have closed: 8.H, 7.H items 1 and 12, and counsel's sign-off of the pattern wording (D51, D65). A subphase that adds an enum value or a long job ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+
+**8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64, D65)**
+
+```text
+Build the pattern vocabulary, its reviewed tables and the engine that reasons over them. No model, no database, no page.
+
+First, commit `docs/tensor-logic.md`, which maps each mechanic to the paper's own sentence or marks it "ours, not the paper's". The research could not reach arxiv.org.
+
+The vocabulary (`src/lib/patterns/vocabulary.ts`, client-safe, every label and definition our own neutral words) holds:
+- role kinds that bind the bible's existing kinds;
+- about forty move codes, each with 1–4 typed slots and its provenance in the two works;
+- tie codes;
+- constraint kinds, every order constraint tagged TELLING or STORY (D64).
+It is frozen once 8.1's records exist (D67).
+
+The engine (`src/lib/tensor-logic/`, pure TypeScript, no dependency) works over reified relations of arity at most 2:
+- rules H = step(Σ product of the body atoms), as strict JSON;
+- negation only as 1 − R, stratified;
+- Boolean recursion to a fixpoint;
+- an exhaustive `evaluateReference` as the test oracle;
+- early projection, semi-join reduction and a backtracking first-witness search;
+- four truth values (TRUE, FALSE over closed data only, NOT_FOUND, UNKNOWN);
+- stable witnesses, counted work, caps read one past and named, all-integer determinism, `TENSOR_LOGIC_VERSION` pinned.
+It sits beside `src/lib/reasoning/reach.ts` and changes neither it nor the continuity selector.
+
+Wording: D61's names join FRAMEWORK_NAMES and `trademark-review.md`, and the pattern files join the framework-name scan, before counsel's launch sign-off (the only changes Phase 8 shares with the launch's review). `PATTERN_REVIEWED_PATHS` (the pattern wording and its help guide) sits beside `TRADEMARK_REVIEWED_PATHS` and is excluded from it. `PATTERNS_RELEASED = false` is held by a test that refuses its flip unless counsel's pattern sign-off stands and 7.H items 1 and 12 are recorded.
+
+Tests: the engine equals the oracle on seeded programs; the paper's Aunt and Ancestor examples hold; the descent-with-a-guide rule holds for the Inferno and fails for Odyssey 11 and 24; the false-complete and false-presence rates are 0 under cuts.
+```
+
+**8.1 Dissection and abstraction prompts (D11, D52, D54, D61, D67)**
+
+```text
+Build the two model steps, which run offline only until 8.5b.
+
+DISSECT, balanced tier, one call a unit (a canto, a book cut by `chunkBlocks`, a library chunk), with its per-call budget enforced before the call:
+- the unit's text is fenced and guard-scanned; the entity block is chosen by relevance;
+- the output is entities, occurrences (a move code, its slots bound, a quote of at most 300 characters, a gloss), ties, frames and the story order the text states;
+- code refuses, never softens: an unknown code, an illegal slot or kind, a quote not found exactly (a verse fold), an ungrounded or polarity-flipped gloss, a framework or index label (`label-refusals.ts`), a copied instruction, D14 flags;
+- entity identity is resolved by code.
+
+ABSTRACT, deep tier, over windows of accepted occurrences written as codes, tags and citations only (no names, no text):
+- it proposes rules in the engine's format;
+- code verifies each over the whole work at T = 0, refuses one below the generality floor or one that names a figure, minimises it and canonicalises it.
+
+Evaluation (rule 9, D11): the bar (95 % and every adversarial case) is graded on original works written for the set. The two works' gold cases are a report beside it. Both prompts join GATE_REPORTS, the Evals workflow (`patterns`) and the injection corpus. Their REAL-MODEL records land in this pull request, from the paid run the owner approved (D67). `npm run patterns:dissect` runs offline through the usecase wrapper only.
+```
+
+**8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65)**
+
+```text
+Build the built-in catalogue as committed, reviewed, hash-pinned data, mounted at boot only when every check passes and never computed at request time.
+
+Texts (D53): Longfellow's Divine Comedy and Butler's Odyssey (1922 edition), from GITenberg mirrors at pinned commits. Each file is stripped by its own specification, every Project Gutenberg reference with it, with verse kept line by line, one file a canto and a book. A strip, line-count and size test holds them. The provenance is in `docs/patterns-catalogue.md`, outside the image; LICENSING.md and NOTICE credit the translators.
+
+Dissection: 8.1's prompt runs over every unit in the Evals workflow, under the record it pins.
+
+The owner's review (D54) covers the occurrences that witness the patterns (about 200), not the whole run, on an operator-only page, off in production, with a launch-day gate. Its verdicts are keyed on each occurrence's content hash and signed with the owner constant, and only reviewed occurrences mount.
+
+Patterns are written by hand in our words with positive atoms only (at least seventeen: the descent among the dead with a guide, the consultation of the dead from a threshold, the escort of the dead, the welcome honoured and abused, recognition by a sign, the told tale inside the tale, the return to a usurped house, the climb by degrees…). Their witnesses, cross-work sharing and coverage are computed at build and recorded.
+
+The `PATTERNS` switch (D65) and the read-only Patterns page: each pattern's roles, steps and constraints, and its passages with the translator and citation named. An absence reads "not found in the reviewed dissection" only over a unit whose every proposed occurrence was reviewed, and "not checked" (UNKNOWN) elsewhere (hazard 12). No model and no engine run on the request.
+```
+
+**8.3 Recombination plans (deploy 1 of 2; D55, D63, D64)**
+
+```text
+Let the author lay patterns from any work in reach over their own book. Nothing here writes the bible or calls a model.
+
+`prisma/schema/patterns.prisma` (FORCE RLS, book scope, every state a TEXT code under a CHECK):
+- plans, their pinned patterns (`key@contentHash`, write-once, joined CHAIN or OVERLAY, D63), unified roles bound by the author to elements of the book, steps realized by the author's beats, and composed constraints;
+- the composition is held as codes in the plan's own rows, so a check needs no pattern row and no catalogue text.
+
+The engine composes by conjunction and refuses, with a witness, a precedence cycle, a role-kind conflict or a contradicted negation.
+
+The check is computed on read, never stored, as bound evaluation over the book's closed relations, the same statements at 50 beats as at 2,000, under a per-process slot:
+- gaps: unbound roles, unrealized steps, missing ties, empty role fields;
+- conflicts: story order broken, DISTINCT roles on one element.
+- STORY constraints are checked against D25's ranks; TELLING ones against scene order, or not assessed; an unplaced beat is UNKNOWN.
+
+Deploy 1 adds `BibleVersionSource.PATTERN` and `QuestionGenerator.PATTERNS`, with readers only, and the source columns on both version tables (no foreign key), with a guard that nothing writes them yet. Every census (export, deletion, egress, privacy sinks, RLS, indexes) classifies the new tables.
+```
+
+**8.4 Proposals on the plot board, and the PATTERNS generator (deploy 2 of 2; D55, D59, D62)**
+
+```text
+Turn a plan's gaps into structure the author accepts one by one, and into questions.
+
+When the author asks, CODE makes proposals from the gaps, never a model: a PLOT_BEAT placed by D25, an element of a role's kind, a relation of the mapped type, a thread. They are drawn as ghosts on the plot board and listed under "From your patterns" (the list is the record).
+
+Accepting one is one at a time. The author types every name (the field starts empty). The choices code made (act, beat function, relation type, thread kind) are pre-filled and editable. The write goes through the existing paths and writes one version of source PATTERN naming the plan step and its pattern pin (D55, rules 1 and 2); a thread, which has no version table, is recorded by its audit row naming both. No prose field is filled.
+
+No catalogue text reaches an author path: no existing prompt changes, a guard holds the author-path seams off the catalogue, and a planted marker is found in no author table and no model request.
+
+The PATTERNS generator asks only the empty fields of bound roles and realized steps' beats, worded by code (D59). It is scored, held while a proposal is pending, passed through the repetition gate, and can be switched off. A downgrade pauses it by name.
+```
+
+**8.5a The workspace pattern library: tables, upload and executor (deploy 1 of 2; D57, D58, D66)**
+
+```text
+Lay the workspace library's tables, upload and long job. Nothing dispatches yet.
+
+The tables: works, chunks, runs, entities, occurrences, patterns, evidence and matches. They are workspace-scoped and encrypted where they hold text, and a RESTRICTIVE policy refuses every collaborator.
+
+The rights declaration (D57) is OWN_WORK or PUBLIC_DOMAIN, the latter with the author's and any translator's death years, held by a CHECK to more than 70 years ago.
+
+The upload goes outside the proxy through `withSourceUpload` and 4.0's readers, under `patterns.dissect` and Pro's `PATTERN_DISSECTION`, at most 20 works a workspace. A library work is never part of a book's sources, the retriever or search. For an OWN_WORK work the upload also builds its keyed shingle filter (D66) in the same transaction, which the research brief gate reads for a full member's brief.
+
+The `pattern-work` long job carries every long-job obligation: the in-flight bound, the stale bound, deleted workspaces, shutdown, the requester and the plan asked again when it runs. `pattern-match` (no model) is registered too.
+```
+
+**8.5b The workspace pattern library: dissection, review, abstraction and matching (deploy 2 of 2; D57, D58, D63, D66)**
+
+```text
+Turn the library on.
+
+Dissection starts on the author's confirmed "at most". It is held to the long-job bound and to a monthly share of 50 % of the ceiling (D58), resumable, and refused while the prompts are unevaluated (D11).
+
+Occurrences are reviewed one by one, or in bulk for exactly those shown, never a flagged one. "Find patterns" (deep tier) proposes patterns, which enter the library only when the author accepts them. Matching runs in the worker and its results are stored. A catalogue pattern can be adopted into the library, and a plan's composed rule saved as a library pattern.
+
+A collaborator never sees a library pattern's words. Share links show nothing of the library.
+
+D66: the brief gate reads each own work's shingle filter (built at upload, 8.5a), so a full member's brief quoting it never reaches web search. A collaborator's brief is not held to works it is never shown, since a refusal would reveal them.
+
+The public pages, terms, sub-processor wording and GDPR records gain their pattern sections (marked for counsel). The export carries the library, the purge takes it, and removing a work removes everything derived from it.
+```
+
+**8.6 Graded substitution (D56)**
+
+```text
+Add graded substitution, after the paper's temperature, as suggestions only. No model is called.
+
+A sparse substitution table, written by hand and reviewed. Each row gives a code, the code it may stand for, a slot map, a grade of at most 950 in thousandths, and a reason. Embeddings from the deployment's own TEI model may suggest rows offline.
+
+Integer scoring: an atom's best row, a witness's product, a pattern's best witness. Constraints stay hard. The temperature T from 0 to 0.5 shows matches scoring at least 1 − T, and T = 0 is exactly the exact path.
+
+"May also be found in" is labelled "suggested, not checked". A graded match is never evidence, never part of a check, never a proposal. Grades are chosen on a development set and measured once on a holdout frozen first, reported as k of n.
+```
+
+**8.7 Expository works (D60, D61)**
+
+```text
+Bring non-fiction into the same machinery, as far as it goes without non-fiction bible kinds.
+
+An EXPOSITORY vocabulary in our words:
+- roles: the author's voice, the reader, an opposing view, an authority, the subject;
+- moves, for example: make a claim, give a reason, cite evidence, define, illustrate, concede, raise an objection, answer it, qualify, map the field, find the gap in it, take the gap, promise the reader, keep the promise;
+- ties: supports, attacks, elaborates, contrasts.
+
+Its own dissection prompt, set and real-model record (D67), its bar graded on original synthetic essays, with Mill's On Liberty chapter 2 as a report.
+
+Findings over a dissected work, given only over complete coverage and worded "not found in the dissection": a claim where no reason or evidence was found, an objection where no answer or concession was found, a promise to the reader where no keeping was found, a term used before any definition was found. The expository domain's codes sit in its own prompt's template only, and "Find patterns" stays narrative in Phase 8, so the vocabulary frozen after 8.1 does not move (D67).
+
+Plans and proposals into a book, a built-in expository catalogue and reader promises as threads wait for Phase 9's non-fiction mode.
+```
+
+**8.H Hardening**
+
+```text
+Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
+
+(1) Injection: every corpus case through the three pattern prompts, fake, real usecases and nightly real model.
+(2) Bounds by counted work: a 1,500-chunk work, the engine at every cap, a plan's check at 2,000 beats in the same statements as at 50.
+(3) Isolation: the library is unreachable from another workspace and from a collaborator; plans are under book scope; share links show none of it.
+(4) Data: export, purge, a book's deletion and restore, and the backup drill cover the new tables.
+(5) Provenance and D3: no pattern module reaches the scene-text writer, no proposal fills a prose field, and the planted marker reaches no author table or prompt.
+(6) Licence and wording: the strip scan over the built image and the help site, the framework-name scan, the label refusals, the translator named on every passage.
+(7) Rights and takedown, end to end.
+(8) Records and the mount gate, current.
+(9) Zero is never complete, everywhere.
+(10) Pages: axe, keyboard, 360 px, the bundle budget, the DAST seeds.
+(11) The penetration test covers the pattern surface.
+(12) Release: the help guide is published (it is in `PATTERN_REVIEWED_PATHS`), counsel signs off `PATTERN_REVIEWED_PATHS`, then `PATTERNS_RELEASED` turns true in a commit of its own, which the release test refuses unless the sign-off and 7.H items 1 and 12 stand. The owner then sets PATTERNS on.
+```
+
+### Phase 9 — After launch (unscheduled)
 
 - Series: a shared series bible with per-book overlays and cross-book continuity.
 - Realtime co-authoring (Yjs, Hocuspocus).
 - Voice interviews: answer aloud, transcript becomes the answer.
 - Community packs: author-written personas and craft packs, reviewed before they mount.
-- Non-fiction mode: argument, evidence, reader promise, chapter outcomes.
+- Non-fiction mode: argument, evidence, reader promise, chapter outcomes. It adds the bible kinds a non-fiction book needs, and with them plans, proposals and a built-in catalogue of expository patterns. Dissecting expository works into a workspace library is Phase 8.7 (D60).
 - Integrations: Scrivener and Obsidian import, Google Docs sync.
 - Mobile capture: answer today's three questions on a phone.
 
@@ -465,5 +746,8 @@ Launch hardening. (1) External penetration test and fix of every high and medium
 | 5 Manuscript | 4 | 4 weeks |
 | 6 Readiness | 5 | 3 weeks |
 | 7 Launch | 2 onward; 7.1 and 7.2 can start after Phase 2 | 4 weeks |
+| 8 Patterns | 3 (plot board, ghosts), 4 (4.0's readers and chunker, 4.4's generators), 6.H-a (the framework-name scan), 7.1 (plan features); released only after 7.H items 1 and 12 and 8.H; D51–D67 | 10 weeks, plus the owner's review of the catalogue (about 200 occurrences, roughly a working day), the paid Evals runs (D67) and counsel's sign-off of the pattern wording |
 
 Sizes assume one engineer driving Claude Code sessions and are estimates, not measurements. Phases 3 and 4 can run in parallel. A paid private beta is possible after Phase 2 with 7.1 and 7.2 pulled forward: the interview and the bible are the product; everything after deepens it.
+
+Phase 8 can start now, beside the open launch gates (D51). It is built dark behind the `PATTERNS` switch, its wording is reviewed apart from the launch's, and `PATTERNS_RELEASED` turns true only after 8.H, after 7.H items 1 and 12, and once counsel has signed off the pattern wording. 8.0 and 8.1 need no schema change, and 8.2 adds one table, for the operator alone. 8.3 and 8.4 are the two deploys of its enum values, and 8.5a and 8.5b the two deploys of its long job. 8.5a can start once 8.1 lands, beside 8.2 to 8.4. 8.6 and 8.7 can run in parallel after 8.5b. 8.1, 8.2 and 8.7 each need a paid Evals run, and 8.2 needs the owner's review. Phase 9 (after launch) stays unscheduled.
