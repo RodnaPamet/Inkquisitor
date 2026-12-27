@@ -6,7 +6,10 @@ Inkquisitor takes an author from a book concept to publishing readiness by
 reverse prompting: the product asks, the author answers, and the answers become
 the book bible. **`docs/ROADMAP.md` is the source of truth for intent**: the
 owner's decisions are its section 2, the rules every change obeys its section 3,
-and the work is its phases, one pull request per subphase.
+and the work is its phases, one pull request per subphase. Phase 8 (story
+patterns: dissection, a built-in catalogue, recombination, on a Tensor Logic
+engine) keeps each subphase's full prompt and its design in
+`docs/patterns/ROADMAP.md`.
 
 Inkquisitor is carved out of inflect-compliance (same owner, same licensor,
 BUSL-1.1). Code is copied at a recorded commit, never shared as a package
@@ -919,8 +922,8 @@ tests/integration/security-definer-functions.test.ts, migration-scans-under-bloc
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
 if the two ever differ.
 
-1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from.
-2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened.
+1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8).
+2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8).
 3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
 4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.

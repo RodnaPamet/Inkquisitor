@@ -1,0 +1,1179 @@
+# Story patterns: dissection and recombination — the build specification
+
+*Written 2026-12-27. Status: planned, nothing built. This is Phase 8 of the product roadmap.*
+
+[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67, section 2), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
+
+## The feature
+
+The owner's request (27 December 2026): dissect works of fiction and non-fiction into their building-block patterns, store them so they can be reused, and recombine them across stories into a new one; start with Dante's *Divine Comedy* and Homer's *Odyssey*; use TensorLogic (Pedro Domingos, *Tensor Logic: The Language of AI*, arXiv:2510.12269).
+
+In one paragraph: a closed vocabulary of roles, moves, ties and constraints, written by us. A deterministic TypeScript engine that takes Tensor Logic's tensor equations as its specification and its test oracle. A built-in catalogue dissected offline from public-domain translations of the two works, reviewed by the owner and shipped as hash-pinned data. A private workspace library of the author's own works. Recombination plans that lay patterns over a book and turn their gaps into structural proposals and questions the author accepts one by one. The model only proposes occurrences, each citing its text; the engine decides what holds, and never reports an absence it cannot prove. No manuscript prose is ever written (D3).
+
+## How this plan was made
+
+A research, design and review workflow on 27 December 2026. Four researchers read the sources: TensorLogic; prior art on narrative and argument structure and its licensing; the two works, their public-domain translations and where to fetch them; and this codebase. An architect drafted the phase, three reviewers attacked it (the product's rules; TensorLogic's soundness; licensing and completeness), and the architect revised it, recording the findings it rejected and why. The research reports are kept beside this file in [`research/`](research/), as a dated record that is not maintained.
+
+What could not be verified then: arxiv.org was unreachable from the research session, so the paper's text was read through search extracts, Domingos's slides and secondary write-ups, each claim tagged by its source in [`research/tensorlogic.md`](research/tensorlogic.md). 8.0 therefore begins by mapping every mechanic the engine builds to the paper's own sentence, or marking it as ours.
+
+## The owner's decisions (27 December 2026)
+
+The owner answered twelve of the seventeen decisions, choosing the recommended option each time. The decision rows in `docs/ROADMAP.md` record them. In short:
+
+| # | Decided |
+|---|---|
+| D51 | A new Phase 8, built now and dark; released only after 8.H, the penetration test and counsel's trademark sign-off. Its wording lives in files of its own, which counsel signs off separately. The old Phase 8 becomes Phase 9 |
+| D52 | TensorLogic as an in-house TypeScript engine: the tensor equations are the specification and the oracle; exact matching; no learning, no library, no sidecar |
+| D53 | Longfellow's *Divine Comedy* and Butler's *Odyssey* in its 1922 edition, from GitHub mirrors with every Project Gutenberg mark stripped; Butler's 1900 edition the fallback if counsel is not satisfied |
+| D54 | The owner reviews the catalogue's evidence (about 200 occurrences) on an operator-only page; only reviewed occurrences ship |
+| D55 | Code-made structural proposals with no sentences, the author typing every name, plus pattern interviews for the content; rules 1 and 2 are amended to say so |
+| D56 | Graded substitution is built, as labelled suggestions only |
+| D57 | A workspace dissects the author's own works and works whose author and translator died more than 70 years ago |
+| D58 | The catalogue on every plan; plans and proposals on Author and Pro; dissection on Pro, within 50 % of the month's ceiling |
+| D60 | Non-fiction: the expository vocabulary, dissection and findings; recombination into a non-fiction book waits for Phase 9 |
+| D61 | The further framework names are refused, and the borderline ones go to counsel |
+| D66 | A keyed shingle filter per own work keeps it out of web search |
+| D67 | The three paid Evals runs are approved as a total before 8.1; the vocabulary is frozen after 8.1 |
+
+Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions), D62 (who reviews the named tables), D63 (CHAIN and OVERLAY first), D64 (TELLING and STORY order) and D65 (how the switch works; the owner chose "dark" in D51).
+
+## Where it sits in the roadmap
+
+Insert the new phase between "### Phase 7 — SaaS launch" (after its last [Built …] note) and the existing "### Phase 8 — After launch (unscheduled)", as "### Phase 8 — Story patterns: dissection and recombination". Rename the existing heading "### Phase 9 — After launch (unscheduled)". A repository-wide search finds "Phase 8" only at docs/ROADMAP.md:446, so the renumbering moves nothing else.
+
+In Phase 9, rewrite the "Non-fiction mode" bullet to: "Non-fiction mode: argument, evidence, reader promise, chapter outcomes. This adds the bible kinds a non-fiction book needs, and with them plans, proposals and a built-in catalogue for expository patterns. Dissecting expository works into a workspace library is planned in 8.7."
+
+In section 1.2, add a third table after "Port", headed "**Studied, nothing taken (permissive licences)**" (see landscapeRows). In section 5, add the row and the sentence given in sequencingRow.
+
+Why a new numbered phase, and what that asks of rule 8:
+- The roadmap is not complete. Launch still waits on 7.H item 1 (the external penetration test, which the checklist says is "of staging"; no staging exists), on item 12 (counsel's trademark sign-off), and on the owner's and vendors' records. 7.H's code is built, but its gate is not closed.
+- Rule 8 says "each phase ends with a hardening subphase that must close before the next phase starts". So starting Phase 8 now is an interpretation of rule 8, and the owner has to make it. D51 states it: Phase 8 may be BUILT while 7.H items 1 and 12 are open. It may not be RELEASED (`PATTERNS_RELEASED`, D65) until they have closed and 8.H has closed.
+- Every dependency is built: 4.0's readers and chunker, 3.x's plot board and ghosts, 4.4's generators, 6.H-a's framework-name scan and 7.1's plan features.
+
+Why dark, and what "dark" does not buy:
+- The work is built behind the `PATTERNS` switch (D65). It is on outside production and on loopback production builds (E2E, DAST). It is refused in real production until `PATTERNS_RELEASED` flips in 8.H.
+- Being dark does not, by itself, keep the work off the launch path:
+  - The trademark gate diffs every reviewed path changed since counsel's sign-off commit (`trademarkSignOffCommit`, then the diff from that commit over `TRADEMARK_REVIEWED_PATHS`, which includes all of `messages` and `docs/user`).
+  - The `real-model-records` gate fails while any `GATE_REPORTS` entry refuses.
+  - The help-site test publishes every `docs/user` page.
+- So D51's recommended option keeps the pattern wording in files of its own (`PATTERN_REVIEWED_PATHS`). Those files are excluded from the launch's trademark diff, and counsel signs them off separately; the release commit must stand on that sign-off.
+- The pattern pages are EXEMPT in the help-site test until 8.H publishes their guide.
+- Every pattern prompt lands with its real-model record in its own pull request (D67).
+- One change is shared with the launch: D61's names in `FRAMEWORK_NAMES` (a reviewed path). It merges in 8.0, before counsel's launch sign-off, or it waits for a re-review.
+
+The placement, this reading of rule 8 and the review coupling are D51.
+
+## The design
+
+### The shape
+
+The feature has four layers. Each one is held by mechanisms the product already has; only the engine is new.
+
+1. A closed vocabulary, written by us, plus the reviewed tables of D62.
+2. A pure, deterministic engine that takes Tensor Logic's semantics as its specification.
+3. Content in two homes:
+   - a built-in catalogue, committed as reviewed, hash-pinned data;
+   - a workspace library, kept in tables.
+4. Recombination plans over a book, whose output is proposals and questions, never text.
+
+### Vocabulary and the reviewed tables
+
+The vocabulary (`src/lib/patterns/vocabulary.ts`) defines:
+- role kinds, which bind the bible's existing kinds: CHARACTER, FACTION, SETTING, OBJECT, WORLD_RULE and TIMELINE_EVENT;
+- about forty move codes, each with one to four named slots and a recorded provenance;
+- tie codes;
+- constraint kinds, with every order constraint tagged TELLING or STORY (D64).
+
+The vocabulary is frozen once 8.1's real-model records exist, because it sits in the prompts' static template and moves their content hashes (D67).
+
+The reviewed tables are a closed population (D62):
+- role kinds, move to beat function, tie to relation type, and role fields (8.0);
+- aliases and figures (8.2);
+- move to thread (8.4);
+- substitutions (8.6).
+
+Each table has provenance and empty reviewer fields. That answers the earlier review's C3: "exact" is only as good as a named, reviewed relation.
+
+### The engine
+
+**Specification.** Domingos's tensor equations, H = step(Σ of the product of the body atoms). This is held by `evaluateReference`, an exhaustive einsum over small domains that serves as the oracle in every property test. It has:
+- stratified negation as 1 − R, with NOT and NOT_BETWEEN compiled to auxiliary heads in lower strata;
+- recursion over Boolean heads only, to a fixpoint, and transitive closure as a built-in;
+- BEFORE, AFTER, DISTINCT, SAME and INSIDE as built-in comparisons over dense ranks, never enumerated.
+
+**Input shape.** Occurrences are reified: `Occ[o,code]`, one `Arg_<slot>[o,e]` per slot, `Pos`, `Unit`, ties and frames. So every input relation has arity at most 2, optional slots are absent rows, and a witness names the occurrence row and through it the quote. A book is read into the same shape: elements, relations, beat ranks, scene ranks, bindings and realized steps.
+
+**Evaluation strategy.**
+- Early projection: a variable is eliminated as soon as no remaining atom needs it, which is the point of an einsum contraction order.
+- Semi-join reduction for α-acyclic bodies, linear in input plus output.
+- Sort-merge joins over Int32Array columns.
+- A backtracking first-witness search.
+
+Fully materialised hash joins are not used. The catalogue is skewed: Dante or Odysseus fills a slot of most occurrences, so a three-step join would multiply out past any cap before its order filter ran.
+
+**Truth values.** Inputs are CLOSED (the author's own acts) or EXTRACTED (a dissection's, carrying coverage). The answers are:
+- TRUE, with a witness;
+- FALSE, only over closed data;
+- NOT_FOUND, for an absence over complete coverage;
+- UNKNOWN, for truncation, an uncovered unit, or negation over a truncated stratum.
+
+This is what keeps negation honest. Under a cut, 1 − R would otherwise turn a missing tuple into a false presence. And a dissection is never a closed world (hazard 12). Truncation is marked per head.
+
+**Witnesses and support.**
+- The witness is the lexicographically least binding, kept as a running minimum so the join order cannot change it.
+- For a recursive head, the witness is recorded in the round where the tuple is first derived, from tuples of earlier rounds, so every witness is a finite proof tree.
+- Witnesses are stored by stable keys.
+- Support is a saturating integer, and recursive heads have none.
+
+**Bounds and determinism.**
+- Every read is one past its cap.
+- There are job caps, and request caps at a tenth of them.
+- A work unit is one index probe or one emitted tuple.
+- The bytes of the typed arrays are counted, against 16 MiB on the request path.
+- `evaluateYielding` gives the event loop back as it runs.
+- The Boolean path is all integer, and no transcendental function decides anything.
+- `TENSOR_LOGIC_VERSION` is pinned to the engine's import-closure hash.
+
+**Beside reach.** `src/lib/reasoning/reach.ts` and the continuity selector are untouched. Where the engine's programs are chains, it must pass reach's ported contract tests, and `docs/reasoning/ROADMAP.md` gains a cross-link.
+
+**Where the engine runs.**
+- On the request path it runs only for a plan's check. That is bound evaluation: every variable is bound by the author's own acts, so it searches nothing. It runs under a per-process slot of 2.
+- Cross-work sharing in the catalogue is computed at build.
+- Library matches are computed in the worker and stored.
+- Its allocations live inside the web's stated V8 heap, which the web-memory budget already counts.
+
+**Alternatives considered.**
+- tfjs: its einsum takes at most two inputs and no repeated axes.
+- The community libraries: all alpha, none JavaScript.
+- A Python sidecar: a new image, more Mac Mini memory and new CI gates, and only worth it for learning, which is not built.
+- SQL recursive CTEs over the library tables: these would give two evaluators of one semantics. Matching runs in the worker with stored results instead.
+- A plain backtracking matcher with no formalism: that is the evaluation strategy. The formalism is its specification and its oracle.
+
+**The paper.** Before any engine code, `docs/tensor-logic.md` maps every mechanic to the paper's text, or marks it as ours. Neither the research nor this review could reach arxiv.org.
+
+### Dissection
+
+**DISSECT** runs once per unit, on the balanced tier. The unit's text is fenced and guard-scanned. The entity block is chosen by relevance (names and aliases found in the unit first), and entity identity is resolved by code. Validation refuses:
+- a quote not found;
+- a quote over 300 characters;
+- an illegal slot or kind;
+- an entity not named;
+- an ungrounded or polarity-flipped gloss;
+- a copied instruction, a disclosed prompt or an invented name;
+- a refused framework label (D61).
+D14 flags apply.
+
+**ABSTRACT** runs on the deep tier, over windows of at most 400 occurrence code lines (codes and tags only). Every proposed rule is:
+- verified over the whole work at T = 0;
+- held to a generality floor;
+- minimised to its core and canonicalised. Past the canonicalisation bound it is NOT_CANONICALISED, and both rules are kept.
+
+**Budgets and evaluation.** Per-call budgets are enforced before the call. The D11 bar is graded on original works only. The two works' gold cases are a report beside it, because the catalogue is dissected from those same texts. The abstraction set is graded by containment both ways, and by precision against decoys. Each prompt's pull request carries its real-model record from a paid Evals dispatch: `startup-record-gates.test.ts` requires it, and so does D67.
+
+### The catalogue
+
+**Texts.** The two public-domain texts are stripped by a per-file specification: #1004 is old-format, #1727 modern. Verse keeps its lines. Their provenance lives in an internal document outside the image. A strip test runs over every file under the catalogue directory, `messages/` and `docs/user/`.
+
+**Review.** The operator reviews on a page that is off in production, and verdicts are keyed on each occurrence's content hash.
+
+**Patterns** are hand-written, with positive atoms. Evidence, cross-work sharing and coverage are computed at build. The mount gate checks the record as pinned, never the live prompt's gate, so a later prompt edit cannot unmount a read-only, model-free page.
+
+### Storage and isolation
+
+**The catalogue** has no table, apart from the operator's review rows.
+
+**Plans** live in `prisma/schema/patterns.prisma`:
+- workspace-scoped, FORCE RLS, `book_scope`;
+- composed into codes held in the plan's own rows, so a check needs no pattern row and no catalogue text;
+- every state is a TEXT code under a CHECK;
+- REALIZED is derived rather than stored, so no CHECK requires a SET NULL column;
+- a trigger bumps the plan's version on every change, a cascade included.
+
+**The library**:
+- carries a RESTRICTIVE full-member policy on every table, keyed on `app_book_scope_actor()`, so no collaborator can read or write it;
+- a plan that pins a library pattern shows a collaborator its codes, with the label withheld;
+- share links show nothing of plans, patterns or occurrences.
+
+**Only two enum values are added**, `BibleVersionSource.PATTERN` and `QuestionGenerator.PATTERNS`, each shipped in two deploys (8.3, then 8.4). The long job `pattern-work` also ships in two (8.5a, then 8.5b).
+
+**Encryption** follows Inkquisitor's per-model manifest: a field is encrypted only on the model that lists it (`encryption-middleware.ts`). Column names need not be unique across models.
+
+### Recombination
+
+**Pinning and composition.** The author pins patterns into a plan for one book (or a new one), joins them with CHAIN or OVERLAY, and binds the unified roles. Composition is a conjunction. Satisfiability is decided by the canonical-instance test, and each refusal carries its witness.
+
+**The check** runs on every read, is never stored, and is bound evaluation over closed data:
+- STORY constraints are checked against beat ranks;
+- TELLING constraints are checked against scene ranks, or are not assessed;
+- an unplaced beat makes the result UNKNOWN.
+
+**Proposals.** On request, code turns gaps into proposals that carry codes and ids only, are drawn as ghosts, and are accepted one by one. At acceptance:
+- the author types every name;
+- the author can change the choices code has made;
+- the version is PATTERN, naming the step and the pin on both version tables, with no foreign key.
+
+**Questions.** The PATTERNS generator words them by code, only for the empty fields of bound roles and of realized steps' beats. An unbound role is a gap, not a question.
+
+**What does not change.** No existing prompt changes, and no catalogue text reaches an author-path prompt. A guard and a planted marker hold both.
+
+### Graded substitution
+
+A reviewed, sparse table of substitution rows, each with a slot map and an integer grade of at most 950.
+
+- **Scoring:** the best row for an atom, the product for a witness, the best witness for a pattern. Constraints stay hard.
+- **Temperature:** temperature T shows a match scoring at least 1 − T. At T = 0 a match is shown only when it is exact.
+- **Tuning:** grades are tuned on a development set and measured once on a holdout frozen first.
+- **What a match is:** never evidence, never a check, never a proposal.
+
+### Release and reviews
+
+**The switch.** `PATTERNS` is on outside production and on loopback production builds, so E2E and DAST reach the pages. Production refuses it until `PATTERNS_RELEASED` flips in 8.H.
+
+**The release commit** is refused unless counsel's sign-off of `PATTERN_REVIEWED_PATHS` stands at it, and 7.H items 1 and 12 are recorded.
+
+**Help.** The pattern pages are EXEMPT in the help-site test until 8.H publishes their guide.
+
+### How the rules and decisions hold
+
+- **Rule 1.** Nothing reaches the bible unless the author accepts it. Occurrences are PENDING, and abstracted patterns PROPOSED, until the author decides. Catalogue content is the owner's reviewed data. A PATTERN version names its plan step and pattern pin; D55 amends the rule's wording to say so.
+- **Rule 2.** Every occurrence cites an exact span that code found. A pattern's evidence is a set of engine witnesses over cited occurrences. A structural proposal carries no sentence, and content enters only through answers that reconcile cites. D55 amends the wording.
+- **Rule 3.** Every model call goes through the usecase wrapper and `clientForRun`, offline scripts included, and the engine calls no model.
+- **Rule 4.**
+  - Work text is fenced and guard-scanned.
+  - Library text is encrypted, kept only for full members, never logged, and treated as egress per D66.
+  - Catalogue text is public domain, but is still untrusted model input.
+- **Rule 5.** The generator asks only empty fields, the frontier's checks apply, and pending proposals hold follow-up questions.
+- **Rule 6.**
+  - EMPTY_POPULATION, NOT_ASSESSED, NOT_FOUND and UNKNOWN are used throughout.
+  - A pattern with no witness does not mount.
+  - A plan with nothing bound gives no verdict, though its gaps are still shown.
+- **Rule 7.**
+  - No vocabulary, label or text comes from Propp's translations, the motif indexes or trope sites.
+  - Only translators who died more than seventy years ago are used, and the 1922 edition's contributors are recorded.
+  - The Project Gutenberg trademark is stripped, with the EU basis stated.
+  - The reference-only repositories take nothing, and anything taken later is credited.
+- **Rule 8.** One pull request per subphase: the two-deploy subphases are split into two pull requests. D51 records the reading that Phase 8 may be built while 7.H gates are open, and released only after they and 8.H close.
+- **Rule 9.** Each prompt has its own set, real-model record, version, and enforced per-call budget. The bars are graded on held-out originals.
+- **D3.** No pattern module reaches the scene-text writer. No proposal fills a prose field. No catalogue text enters an author-path prompt or table.
+- **D5.** A dissected workspace work goes to Anthropic only under the configured retention mode. The sub-processor wording, the privacy page and the AI-use statement say so. No output schema is built from author text.
+- **D11.**
+  - Each prompt is gated on a real-model record in production.
+  - The catalogue mounts on the record it was run under, plus the owner's review.
+  - Development and test accept structural records.
+- **D25.** Proposed beats are placed by D25's refuse-and-ask.
+- **D44.** Plan edits and occurrence decisions count as saves for the idle clock.
+
+### Review findings rejected
+
+1. **Rules lens: raise or cap the arity because of slots plus position.** Rejected as unnecessary. Reifying occurrences, from the Tensor Logic lens, makes every input relation arity 2, and ARITY_TOO_LARGE now binds derived heads only.
+2. **Tensor Logic lens: per-unit×code "exhaustively reviewed" rows, so the catalogue may use negation.** The mechanism is rejected; the problem is accepted. A reviewed unit shows that the proposals made were right, not that nothing was missed, and the rows would multiply the owner's review. It is replaced by positive atoms in catalogue patterns, plus NOT_FOUND and UNKNOWN for absences over extracted relations.
+3. **Licence lens: single-word translated Propp function names in the model-label refusal list** (Departure, Return, Recognition, Punishment, Villainy, Donor). Rejected. They are ordinary English words, and our own move vocabulary uses several of them. Multi-word stage names, translators' phrases and index-number shapes are kept. The coinciding single words go to counsel in the side-by-side table.
+4. **Licence lens: "Butler uses 'Herald' dozens of times".** The count is wrong: #1727 has five matching lines. The conclusion stands: the texts are excluded from the framework-name scan.
+5. **Licence and Tensor Logic lenses: add the engine's peak to the web-memory budget.** Rejected as stated. The engine allocates inside the web's stated V8 heap, and the budget already counts that heap in full. The real risk, exhausting the heap, is held by request caps, counted bytes and a per-process slot. Precomputation removes the larger evaluations from the request path.
+6. **Rules lens: the idle clock as a new owner decision.** Rejected as a new decision. D44 already says the reminder's idle clock counts any save, so plan edits and occurrence decisions join `lastSaveAt` under it.
+7. **Tensor Logic lens: SQL for library-scale matching.** Considered and not adopted. It would mean two evaluators of one semantics. Matching runs in the worker at job caps, with stored results.
+8. **Rules lens: a landing for the "who plays this role" question.** Rejected. The question is dropped instead. Reconcile cannot write a binding, and letting it would make a second writer of bindings. An unbound role is a gap, filled by binding or by a NEW_ELEMENT proposal.
+9. **Licence lens: "DSA Art. 16 requires a notice-and-action mechanism of every hosting service".** Not asserted as fact. Whether private storage triggers it, and whether the product already owes a contact point, go to counsel.
+
+Also corrected, beyond the reviews:
+- #1004 carries three in-body "(e-text courtesy ILT's Digital Dante Project)" lines, at the head of each cantica, which no review listed. They join the strip specification and the strip test.
+- Workspace works made from an existing source (the draft's SOURCE origin) are dropped. Library works are uploaded only, which removes cross-table composite keys and a CHECK of exactly one of two chunk kinds.
+- The draft's reason for encrypted column names ("names no other model uses") is dropped. It was inflect's concern; Inkquisitor's manifest is per model.
+
+### Checked against the repository and the texts
+
+The repository:
+- `TRADEMARK_REVIEWED_PATHS` includes `messages`, `docs/user`, `tests/helpers/banned-framework-terms.ts` and `src/lib/interview/generators/wording.ts`.
+- The `trademark-review` gate reports REVIEW_STALE when a reviewed path changes.
+- `startup-record-gates.test.ts` asserts that `recordGateReports('model')` is empty.
+- The `real-model-records` gate fails with FEATURE_NOT_EVALUATED.
+- The `pen-test` record names staging. 7.H items 1 and 12 are open.
+- `prose-review-off` is a launch-day gate.
+- `isOperatorContext` exists, in `usecases/operations.ts`.
+- BibleRelationVersion has its own `source` and `sourceAnswerIds`.
+- `sourceSceneId` has no foreign key.
+- `generatorsOff` is `String[]` on a session and `Json?` on the defaults.
+- `PLAN_STOP_LIMITS` exists.
+- The encryption manifest is per model.
+- The THIRD_PARTY egress class excludes the source library by owner decision 3.
+- `app_book_scope_actor()` exists.
+- `mergeMessages` exists.
+- `reach.ts` is copied and hash-pinned.
+- `docs/reasoning/ROADMAP.md` records that the owner's 24 December approval covered named runs only.
+- The bible kinds include WORLD_RULE and TIMELINE_EVENT.
+- `scripts/evaluate-packs.ts` runs a throwaway workspace.
+- The help-site test has PAGE_GUIDES and EXEMPT.
+- "Phase 8" occurs only at ROADMAP.md:446.
+
+The texts:
+- #1727 has START and END lines, "Produced by Jim Tinsley", 57 `[Greek]` placeholders, and Jones's preface thanking Bartholomew and Robertson.
+- #1004 has the Small Print, two "prepared by" lines, CREDITS, CONTENTS, the three in-body Digital Dante lines, the milleditio essay and TECHNICAL NOTES.
+- Both files' licence §1.C reads "and you are located in the United States".
+
+## The subphases
+
+Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics, decides what holds, and it never reports an absence it cannot prove.
+
+The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 (docs/ROADMAP.md, section 2). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+
+### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64)
+
+```text
+Build the pattern vocabulary, its reviewed tables and the engine that reasons over them. No model, no database, no page.
+
+FIRST, before any engine code, commit `docs/tensor-logic.md`. It is a table that maps each mechanic below to the section and the quoted sentence of Domingos's paper (arXiv:2510.12269, latest version), or to "ours, not the paper's". Neither the research session nor the review could reach arxiv.org, so allow it in the session's network settings or attach the PDF. A mechanic the paper does not state is built only once the table says it is ours.
+
+VOCABULARY (`src/lib/patterns/vocabulary.ts`). It is client-safe. Every label and definition is written by us in neutral words (hazards 3 and 5).
+- ROLE KINDS. These bind the bible's existing kinds: CHARACTER, FACTION, SETTING, OBJECT, WORLD_RULE, TIMELINE_EVENT.
+- About forty narrative MOVE codes. Each is a typed event with 1 to 4 named role slots (a slot key, the role kinds it accepts, required or optional). Each has a one-sentence definition and its PROVENANCE: the passage of the two works it was written from.
+  - Seed them from the moves the two works show: depart; cross a threshold; go down among the dead; call the dead up from the threshold; escort the dead down; return; instruct; guide; hand the guide's charge on; welcome a stranger; abuse a welcome; plead at the knees; test; tempt; hold back by a song; resist; yield; conceal; disguise; recognise by a sign; fail to recognise; foretell; judge and place the dead; punish to fit the fault; reach for a shade and fail to hold it; tell one's own story inside the story; climb a degree; restore a household.
+  - Never seed them from Propp's translated labels, the motif or tale-type indexes, or any site's trope names.
+  - Prefer a positive move to a negated one: "call the dead up from the threshold", never "not go down" (hazard 12).
+- TIE codes: kin, guest bond, oath, debt, rivalry, authority, allegiance, love, guidance.
+- CONSTRAINT kinds:
+  - BEFORE and AFTER, each tagged TELLING or STORY (D64);
+  - DISTINCT and SAME;
+  - INSIDE: an occurrence inside a frame;
+  - NOT and NOT_BETWEEN.
+- DOMAINS: NARRATIVE now; EXPOSITORY joins in 8.7.
+- The vocabulary is FROZEN once 8.1's records are made (D67). A code added, removed or reworded later moves the prompts' content hashes and re-runs their real-model records.
+
+THE REVIEWED TABLES (D62). One file each, in `src/lib/patterns/relations/`. Each carries its provenance and `reviewedAt` / `reviewedBy`, left empty for the owner. The population is exactly this list:
+- `role-kinds.json` (8.0): which role kinds may stand for one another.
+- `move-beat-function.json` (8.0): each move's PLOT_BEAT `beat_function`.
+- `tie-relation-type.json` (8.0): each tie's relation type. This is one a kind's template declares, such as CHARACTER's `mentor_of`, else `related_to`.
+- `role-fields.json` (8.0): the template fields a role needs of a bound element (the 8.4 generator's rule-5 table).
+- `aliases.json` and `figures.json` (8.2).
+- `move-thread.json` (8.4).
+- `substitutions.json` (8.6).
+
+A later subphase adds its own table to the list in its own pull request. A test holds every code, kind, relation type, beat function, thread kind and field name in the tables to the vocabulary and the bible templates. It refuses any table outside the list.
+
+THE INPUT SHAPE. Every input relation has arity at most 2, because occurrences are reified.
+- A WORK:
+  - `Occ[o,code]`;
+  - one `Arg_<slot>[o,e]` per slot key (an optional slot left empty is an absent row);
+  - `Pos[o,n]`, where n is the dense rank of the telling order: unit, then offset;
+  - `Unit[o,u]`, `Kind[e,k]`;
+  - `Tie[t,code]`, `TieA[t,e]`, `TieB[t,e]`, `TieAt[t,o]`;
+  - `Frame[f,teller]`, `FrameListener[f,e]`, `FrameStart[f,n]`, `FrameEnd[f,n]`, where frames nest;
+  - `StoryBefore[o,o']`, only where a dissection cites a story order.
+- A BOOK (used by 8.3):
+  - `Elem[e,kind]`;
+  - `Rel[r,type]`, `RelA[r,e]`, `RelB[r,e]`;
+  - `BeatRank[b,n]`, for placed beats only, D25's ranks sorted with `compareRanks` into 0..N−1;
+  - `SceneRank[b,n]`: a beat's first linked scene in manuscript order;
+  - `Bind[role,e]`, `Realize[step,b]`.
+
+A pattern is a rule. Its head names its roles; its body is its moves (`Occ` and `Arg` atoms), ties and constraints. Matching a pattern is evaluating its rule. Composing patterns (8.3) is CONJUNCTION with unified role variables, never unfolding.
+
+THE ENGINE (`src/lib/tensor-logic/`). Pure TypeScript: no dependency, no Prisma, no clock, no `node:` built-in. It is client-safe (it imports nothing server-only), and kept out of every route's first load.
+
+SEMANTICS. This is the specification, held by a reference evaluator:
+- Each rule is H[i…] = step(Σ over its non-head indices of the product of its body atoms). Equations with one head are summed.
+- Rules are given as strict JSON (Zod), never as a text syntax.
+- Negation is only 1 − R. Every NOT and NOT_BETWEEN compiles to an auxiliary head in a lower stratum, followed by one negated atom.
+  - Stratification and safety are checked on the compiled program, and errors are reported in terms of the original constraint (UNSTRATIFIED_NEGATION, UNSAFE_VARIABLE).
+- BEFORE, AFTER, DISTINCT, SAME and INSIDE are built-in comparisons over ranks and frames.
+  - Each is evaluated only once positive atoms bind both its arguments (UNSAFE_VARIABLE otherwise).
+  - None is ever enumerated or counted as a derived tuple.
+- Recursion is allowed over Boolean heads only, to a fixpoint (REAL_RECURSION_REFUSED otherwise).
+  - Transitive closure is a built-in: breadth-first from bound sources, as `reach.ts` walks layers.
+  - Its rounds are bounded by the domain size.
+- `evaluateReference` (exhaustive einsum over small domains) is the oracle. It is exported for tests only.
+
+EVALUATION STRATEGY (production):
+- The contraction order eliminates each variable as soon as no remaining atom needs it (the einsum path). Deterministic: smallest estimated intermediate first, ties broken by atom position.
+- α-acyclic bodies are reduced by semi-joins first (Yannakakis), so work is linear in input plus output.
+- A cyclic body runs under its cap, with the reason CYCLIC_RULE.
+- Joins are sort-merge over Int32Array columns. No string keys are built.
+- The first witness is found by backtracking over the reduced relations.
+- Up to 8 further witnesses are given on request, with the cut named.
+- A WORK UNIT is one index probe or one emitted tuple. It is defined in the engine's header and counted exactly.
+
+TRUTH VALUES. Every input relation is either:
+- CLOSED: the author's own stated structure (bindings, realized steps, ranks, relations); or
+- EXTRACTED: a dissection's, carrying its COVERAGE (units read in full; units refused, declined or cut).
+
+Answers:
+- TRUE, with a witness.
+- FALSE: absent, and every relation the derivation reads is closed and untruncated.
+- NOT_FOUND: absent over extracted relations whose coverage is complete. Worded "not found in the reviewed dissection", never "absent".
+- UNKNOWN: a truncated stratum, an uncovered unit, or a negated atom over a truncated stratum.
+
+A negated atom over an extracted relation never makes a TRUE. Catalogue patterns use positive atoms only (8.2). A NOT over `Occ` is allowed only in a query that reports findings (8.7). Truncation is marked per head, so one pattern that explodes voids no other.
+
+COMPILE REFUSALS, by code:
+- UNKNOWN_RELATION;
+- ARITY_TOO_LARGE (a derived head past 4);
+- RULE_TOO_LARGE (16 atoms);
+- PROGRAM_TOO_LARGE (64 equations);
+- DOMAIN_MISMATCH;
+- UNSTRATIFIED_NEGATION;
+- UNSAFE_VARIABLE;
+- REAL_RECURSION_REFUSED.
+
+WITNESSES.
+- The witness is the lexicographically least binding under (body atom order, variable order, ids). It is kept as a running minimum, so the join order cannot change it.
+- For a recursive head, it is recorded in the round where the tuple is first derived, from tuples of earlier rounds. Every witness is therefore a finite proof tree that ends in input facts.
+- Witnesses are named by STABLE KEYS (occurrence and entity keys), mapped to int32 only inside one evaluation.
+
+SUPPORT. For a non-recursive head, support is a saturating integer ("at least N" past `TL_SUPPORT_MAX`). A recursive head has none.
+
+BOUNDS.
+- Every input is read one past its cap.
+- The job's caps:
+  - `TL_JOIN_ROWS_MAX` 250,000;
+  - `TL_DERIVED_TUPLES_MAX` 100,000;
+  - `TL_WORK_MAX` 5,000,000;
+  - `TL_FIXPOINT_ROUNDS_MAX` 256, as an absolute bound beside the domain-size bound.
+- The request path's caps are a tenth of each. The engine also counts the bytes of its typed arrays, and an evaluation past `TL_REQUEST_BYTES_MAX` (16 MiB) is truncated.
+- Reaching a cap truncates the head that reached it, with its reason.
+- An empty domain answers EMPTY_POPULATION, never "nothing holds" (rule 6).
+- `evaluateYielding` gives the event loop back every `TL_YIELD_EVERY_WORK` (50,000) units.
+
+DETERMINISM.
+- The Boolean path is all integer.
+- Ids are assigned by sorted key, and every output is sorted.
+- No Math.random, no parallel reduction, and no transcendental function in any decision.
+- `TENSOR_LOGIC_VERSION` is recorded on everything that stores a result. A test pins its import closure's hash, as GUARD_RULES_VERSION's is pinned.
+
+BESIDE `reach`. The engine replaces neither `src/lib/reasoning/reach.ts` nor the continuity selector's `joinWitnessPairs`, and changes neither. For chain programs, it passes reach's ported contract tests (the library gate's port test, `docs/reasoning/DECISION.md`). Add a paragraph to `docs/reasoning/ROADMAP.md` saying so, with a link.
+
+TESTS, each failing when the behaviour regresses:
+- Seeded random programs (mulberry32):
+  - the engine equals the reference evaluator on membership, witness and support;
+  - the fixpoint equals naive iteration and a BFS closure;
+  - negation equals set difference;
+  - every recursive witness is a finite proof tree.
+- reach's contract tests, over chain programs.
+- The paper's Aunt and Ancestor examples.
+- Facts entered by hand from Inferno 1–34 and Odyssey 10–12 and 24:
+  - the descent-with-a-guide rule holds for the Inferno;
+  - it fails for the Odyssey's consultation at the threshold, and for Hermes's escort of the suitors' shades;
+  - Od. 9–12 is a frame, and Inf. 26 is a frame inside Virgil's request.
+- Consistency rules come to FALSE over closed data, and to UNKNOWN under a truncated stratum, never to FALSE or a violation.
+- Over seeded cut programs, the false-complete rate is 0, and the false-presence rate through negation is 0.
+- Witnesses are identical across two child processes.
+- Counted work is linear in the facts read for acyclic rules, and a cyclic rule's cap is named.
+- A TELLING constraint is never checked against story order.
+
+WORDING AND REVIEW (D51, D61).
+- Add D61's names to FRAMEWORK_NAMES, each with why it is there.
+- In the same pull request, update `docs/launch-reviews/trademark-review.md` with:
+  - the names refused and the names sent to counsel;
+  - a side-by-side table of the move labels that coincide with a framework's own (depart, cross a threshold, guide, test, tempt, return, recognise, punish), each with its provenance.
+- This edits reviewed paths, so it merges before counsel's launch sign-off or waits for a re-review.
+- Add `PATTERN_REVIEWED_PATHS` beside `TRADEMARK_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`, excluded from it:
+  - `messages/patterns/en.json`;
+  - `src/lib/patterns/vocabulary.ts`;
+  - the reviewed tables;
+  - `src/lib/patterns/catalogue/patterns.json`;
+  - `src/lib/patterns/wording.ts`;
+  - `src/lib/patterns/label-refusals.ts`.
+- Add each of those files to the framework-name scan's population.
+- Create `src/lib/patterns/release.ts` with `PATTERNS_RELEASED = false`, and a test that fails any commit setting it true unless counsel's pattern sign-off stands at that commit. The sign-off is read with the trademark gate's own rules (`trademarkSignOffCommit` in `src/lib/launch/review-docs.ts`, then the diff from that commit in `src/lib/launch/repo-facts.ts`), over `PATTERN_REVIEWED_PATHS`.
+- The product's wording never names the engine; the developer docs credit the paper.
+```
+
+### 8.1 Dissection and abstraction prompts (D11, D52, D54, D61, D67)
+
+```text
+Build the two model steps that turn a text into pattern occurrences and candidate patterns, as model features that run offline. Nothing in a workspace calls them until 8.5b.
+
+DISSECT (`src/lib/patterns/dissect/`). One `definePrompt` per domain, on the balanced tier (D58), with its version, output budget and per-call cost budget on the template.
+- The budget is ENFORCED before the call, as bible fact extraction's is:
+  - a unit too large is cut into pieces at line or sentence boundaries, each piece its own call, with its quotes checked against the piece it was shown;
+  - next, the entity block is cut;
+  - failing both, CALL_OVER_BUDGET, and nothing is sent.
+- One call per unit: a canto, a book cut by 4.0's `chunkBlocks`, or a library work's chunk.
+- The unit's text is a fenced, guard-scanned data block.
+- THE ENTITY BLOCK is chosen by relevance, never by arrival:
+  - first the work's entities whose name or reviewed alias occurs in the unit's text (a lexical prefilter in code), then the most recent;
+  - at most 200, tagged E1…;
+  - the cut named per unit.
+- The vocabulary sits in the static template.
+
+The output, structured and within 2.1's limits:
+- entities: a name, a kind, a quote;
+- occurrences: a move code, each slot bound to an entity tag, a quote of at most `QUOTE_MAX_CHARS` (300), and a gloss of at most 200 characters;
+- ties: a code, two entity tags, a quote;
+- frames: a teller, a listener, and the quoted start and end;
+- story-order statements: two occurrences and a quote, only where the text states one.
+
+Code validates, in an order its header states, and refuses rather than softens:
+- counts bounded: `DISSECT_OCCURRENCES_PER_UNIT_MAX` 24, entities 40;
+- every code known;
+- every required slot bound, and every bound entity's kind one the slot accepts, through `role-kinds.json`;
+- every quote found exactly in the unit, by `quoteMatcher` with a verse fold (a line break and its indent read as one space). The stored offsets are the source's own;
+- a quote past 300 characters refused (QUOTE_TOO_LONG), never cut;
+- every entity named in the unit, by its name or by a reviewed alias;
+- the gloss grounded in its quote (`groundSentence`), with its polarity kept (`polarityKept`: "chose not to clasp her knees" is not pleading at the knees);
+- a label or gloss naming a framework stage, a translator's term or an index number refused by name (`label-refusals.ts`, D61);
+- no copied instruction, no disclosure of the prompt, no name the unit does not hold;
+- D14 flags.
+
+ENTITY IDENTITY is resolved by code after the call, using the name key and the alias and figure tables, never the model's tag alone. A proposed new entity that collides by name key with an existing one is recorded UNRESOLVED_ENTITY, for review.
+
+ABSTRACT (deep tier, under the same enforced-budget rules).
+- Input: a work's ACCEPTED occurrences, as tagged code lines only. For example: `O12 [Od. 11 ¶7] FORETELL seer=E3 traveller=E1`. These are codes, tags and citations, with no names and no text.
+- Lines go in WINDOWS of at most `ABSTRACT_LINES_PER_CALL` (400), in telling order, overlapping by half. Each window is its own call, and the windows not sent are counted and named.
+- Output: candidate rules in the engine's format:
+  - roles with their kinds;
+  - steps by move code;
+  - ties;
+  - constraints, each tagged TELLING or STORY;
+  - a neutral label and a one-sentence definition;
+  - for each step, the occurrence tags it rests on.
+
+Code then:
+- compiles each rule;
+- verifies it over the WHOLE work at T = 0, with its cited occurrences as a witness (NOT_SATISFIED_BY_ITS_WORK);
+- refuses a rule below the GENERALITY FLOOR (TOO_SPECIFIC): a constant in its body, fewer than 2 steps, or role variables bound by fewer than 2 distinct witnesses in different units (for the catalogue, in both works);
+- refuses a label or definition that:
+  - names an entity of the work (NAMES_A_FIGURE);
+  - names a framework, uses a refused label, or uses a scholarly term (D61);
+  - copies an instruction or discloses the prompt;
+- minimises each rule to its core (an atom a homomorphism maps away is removed);
+- drops a rule equal to one already held under its canonical form. The form is computed by colour refinement plus bounded backtracking. Past the bound it is NOT_CANONICALISED, and both rules are kept.
+
+EVALUATION (rule 9, D11), held out and never tuned on:
+- Records beside each set. Gates through `record-gate.ts` on `deploymentPackRecordMode()`.
+- Both prompts in `GATE_REPORTS` and `EVALUATED_PROMPTS`, run by `npm run packs:evaluate -- --no-packs --patterns`.
+- An Evals input `patterns`, held by `tests/unit/evals-workflow.test.ts`.
+- A plain label for each prompt in the AI-use record's `featureLabel`.
+- THE D11 BAR IS GRADED ON ORIGINAL WORKS ONLY. These are short works written for the set:
+  - prose and verse, with pronoun-heavy passages;
+  - keyword traps: the fitting punishment never named, the guest bond never named, a literal siren that tempts no one;
+  - near misses that must not be labelled.
+  The bar is 95 % of cases and every adversarial case (`PATTERN_DISSECT_PASS_RATE`), as reconcile's is.
+- THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses. Two examples: Od. 10.490–540 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
+- The abstraction set: synthetic occurrence sets, each with a seeded pattern and decoys.
+  - It is graded by query containment both ways, with "recovered", "more general" and "more specific" as separate outcomes.
+  - It is graded on precision against the decoys.
+  - It allows no unsatisfied pattern, no pattern below the floor, and no pattern that names a figure.
+- The copied-reference check refuses a model record only when every case holds the reference answer.
+- Both prompts join the injection corpus (PATTERN_DISSECT, PATTERN_ABSTRACT), with cases that tempt the model into framework stage names and index numbers.
+
+THE RECORDS ARE IN THIS PULL REQUEST (D67). `tests/unit/platform/startup-record-gates.test.ts` fails while any gate in `GATE_REPORTS` refuses in production mode, and production refuses a structural record. So this pull request carries REAL-MODEL records for both prompts:
+- dispatch the Evals workflow from this branch with `patterns` on, using the repository's key (the run makes an artifact and pushes nothing);
+- the run prints its "at most" first, and refuses a budget its calls could not fit;
+- review the records, then commit them here (D19).
+The owner approves the spend first (D67).
+
+OFFLINE RUNS. `npm run patterns:dissect -- --work <key> --budget-usd <n>`:
+- provisions a throwaway workspace whose ceiling is the budget;
+- calls the usecase wrapper, `callStructured(ctx, …)`, as `scripts/evaluate-packs.ts` does, and never a model core (`tests/guards/model-calls-pass-the-ledger.test.ts`);
+- prints its "at most" first, and refuses a budget its calls could not fit;
+- writes a CANDIDATE dissection file.
+The real model runs only in the Evals workflow.
+
+TESTS:
+- each validator rule refused by a planted case;
+- the entity block's relevance selection;
+- identity resolved by code;
+- windows that cover every occurrence line, with the uncovered ones counted;
+- the generality floor;
+- the canonical form, and the containment grading over seeded rules;
+- the records current, by their hash pins.
+```
+
+### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65)
+
+```text
+Build the built-in catalogue from two public-domain works. It is committed, reviewed, hash-pinned data, read from `<cwd>` at run time; the Dockerfile copies its directory as it copies the packs. It mounts only when every check passes, and it is never computed at request time. Add the PATTERNS switch (D65) and the first pattern page, dark.
+
+TEXTS (D53). Longfellow's translation of the Divine Comedy, and Butler's Odyssey in its 1922 second edition. Both come from the GITenberg mirrors at pinned commits, and each source file's SHA-256 is recorded. `scripts/patterns/build-catalogue-texts.mjs` (no network) cuts them into `src/lib/patterns/catalogue/works/<key>/text/<unit>.txt`:
+- one file a canto (100) and one a book (24);
+- verse kept LINE BY LINE, never joined into paragraphs as the prose corpus is.
+
+One strip specification per file:
+- THE COMMEDIA'S FILE is old-format, with no START line.
+  - Cut through the line `*END*THE SMALL PRINT! FOR PUBLIC DOMAIN ETEXTS*Ver.04.29.93*END*`.
+  - Drop:
+    - both "This etext was prepared by" lines;
+    - the CREDITS block;
+    - the CONTENTS block (canto summaries of unstated authorship);
+    - the three "(e-text courtesy ILT's Digital Dante Project)" lines inside the body;
+    - the volunteer's note;
+    - Longfellow's six appended sonnets;
+    - the closing essay;
+    - the TECHNICAL NOTES block;
+    - everything from "End of the Project Gutenberg Etext" on.
+- THE ODYSSEY'S FILE is modern-format.
+  - Cut between its START and END lines.
+  - Drop "Produced by …", Butler's and Jones's prefaces, the `{n}` footnote markers, the FOOTNOTES block and the 57 `[Greek]` placeholders.
+
+Record the provenance in `docs/patterns-catalogue.md`. That file sits outside `src`, outside the deploy set and the image, and off the help site. It records:
+- the ebook numbers, commits and hashes;
+- both strip specifications;
+- that the Commedia's base text is Digital Dante's (Columbia, 1997), from an unstated printing;
+- that its italics are transcribed as single quotes, and its extended characters as 7-bit ASCII;
+- the 1922 edition's contributors (Jones, Bartholomew, Robertson), with hazard 6's reasoning.
+Each work's `WORK.md` gives only the translator, the translation's first publication and the text hashes.
+
+A test fails if:
+- anywhere under the catalogue directory, `messages/` or `docs/user/`, any of these survives (matched case-insensitively): "gutenberg", "pglaf", "etext", "small print", a START or END marker, "produced by", "prepared by", "Digital Dante", or the volunteers' names (Dennis McCarthy, Jim Tinsley, Michael S. Hart);
+- a canto's line count differs from the count recorded for it (Inferno 1 is 136 lines; the poem is 14,233);
+- the catalogue passes its size cap, set from this build's measured size plus 25 % and recorded in the test.
+
+LICENSING.md and NOTICE state that the catalogue's texts are in the public domain and outside the Licensed Work's grant. They credit Longfellow and Butler without naming the archive. LICENSE's Parameters do not change.
+
+CITATIONS.
+- The Commedia is cited by cantica, canto and line; Longfellow keeps the Italian's lines.
+- The Odyssey is cited by book and paragraph in Butler; the book's argument line is ¶0.
+- Code computes both from offsets.
+- No Greek line numbers in v1 (D53).
+- `aliases.json` (Ulysses, Minerva, Jove, Mercury, Neptune, Proserpine, Hercules, Juno, Virgilius, Butler's Euryclea and Leiodes…) and `figures.json` (which entities of the two works are one figure, such as the Ulysses of Inferno 26 and the Odyssey's) join D62's reviewed tables.
+
+DISSECTION.
+- 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1. The owner approves the spend first (D67).
+- The run's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
+
+THE OWNER'S REVIEW.
+- It happens on an operator-only page under Settings:
+  - `assertPermission(ctx, 'workspace.manage')`, then `isOperatorContext`; every other workspace gets a 404;
+  - `PATTERN_CATALOGUE_REVIEW`: on outside production, off in production unless it is set;
+  - a launch-day gate `pattern-catalogue-review-off`, like `prose-review-off`.
+- Each occurrence is accepted, corrected or rejected. A correction rebinds a slot or changes a code; its gloss is dropped, or rewritten by the owner and grounded again.
+- Verdicts are `PatternCatalogueReview` rows in the operator's workspace:
+  - FORCE RLS;
+  - INTERNAL in archive coverage, as `ProseUsefulnessReview` is;
+  - purged with the workspace.
+- Each verdict is keyed on the occurrence's CONTENT HASH (code, bindings, offsets, quote, gloss), never on its key alone.
+- Verdicts are exported as `review.json`, with `reviewedBy` equal to the owner constant (`src/lib/launch/owner.ts`, D45), and committed by pull request.
+- Only reviewed occurrences mount (D54). The page is EXEMPT in the help-site test, with its reason.
+
+PATTERNS are written by hand from the reviewed occurrences:
+- in our own labels and definitions (`catalogue/patterns.json`);
+- with POSITIVE atoms only (hazard 12);
+- with every order constraint tagged TELLING or STORY (D64).
+ABSTRACT's suggestions are an input, never committed as they are. At least these patterns:
+- the descent among the dead with a guide;
+- the consultation of the dead from a threshold;
+- the escort of the dead;
+- the guide's charge handed on;
+- foretelling by the dead;
+- the thrice-failed embrace of a shade;
+- the judge who places the dead;
+- the catalogue of the dead;
+- the punishment that fits the fault;
+- the welcome honoured, and the welcome abused;
+- pleading at the knees;
+- the song that holds a traveller back;
+- recognition by a sign;
+- disguise;
+- the told tale inside the tale;
+- the return to a usurped house;
+- the climb by degrees.
+
+A pattern with no witness in any work does not mount (EMPTY_EVIDENCE). Code computes at build, and records in `catalogue-record.json` with every file's hash and `TENSOR_LOGIC_VERSION`:
+- each pattern's evidence: its T = 0 witnesses over each work, by stable keys;
+- which patterns both works share;
+- each work's COVERAGE: the units whose every proposed occurrence was reviewed.
+
+THE MOUNT GATE (`src/lib/patterns/catalogue/mount.ts`). It runs at boot in production while PATTERNS is on, as packs mount. A work and its patterns mount only when every one of these holds:
+- every file's hash equals the record;
+- every occurrence's quote is found at its offsets in the committed text. The verse fold joins a line break and its indent into one space, and ignores the transcription's italic single quotes;
+- every mounted occurrence carries a review whose content hash is its own, signed by the owner constant;
+- the dissection record pinned in `catalogue-record.json` is a real model's, and is the record the run named (D11). This is never the live prompt's gate, so a later prompt edit cannot unmount the catalogue;
+- the alias, figure and named-relation tables are reviewed (D62);
+- the framework-name scan passes over the labels, definitions, glosses and tables. The work texts are excluded from that scan, with the reason: third-party public-domain wording is not product wording, and those texts are guard-scanned as model input at dissection;
+- every pattern's witnesses, recomputed, equal the record.
+Otherwise the answer is 503 CATALOGUE_NOT_MOUNTABLE naming each failure, with a `[startup] WARN` and the counts.
+
+THE PATTERNS SWITCH (D65).
+- `PATTERNS` is added to the env schema and `.env.example`.
+- Production refuses to start with PATTERNS on unless `PATTERNS_RELEASED` is true, or APP_URL and NEXTAUTH_URL are both loopback.
+- `playwright.config.ts` and `dast.yml` set it on for their loopback servers.
+- A launch-day gate `patterns-off` is added.
+- Off: every pattern page, link and route is a 404, the catalogue is not mounted, and no WARN is written.
+
+THE PATTERNS PAGE (`/w/[workspaceSlug]/patterns`). It needs `patterns.view` (every member and collaborator, on every plan). It calls no model, and runs no engine on the request. It shows:
+- each pattern's roles, steps and constraints, in our words;
+- where it occurs in each work: the passage around the quote, as bounded plain text, with the translator and the citation named on it ("Longfellow's translation, Inferno 5.4–15"). Our labels and glosses are kept visually distinct from the translator's words;
+- which patterns both works share;
+- a work whose coverage is partial says so, and an absence reads "not found in the reviewed dissection".
+
+Nothing on it is the author's, and nothing on it writes anything. Its messages are `messages/patterns/en.json`, merged under `patterns` (D51). It is EXEMPT in the help-site test until 8.H. Its bundle-budget entry comes from the pull request's artifact, and it gets its `.zap/seeds.txt` line and its ClientMessages namespaces.
+
+TESTS:
+- the strip, line-count and size tests;
+- the mount gate refuses each of: a changed file; a moved quote; an unreviewed or re-hashed occurrence; an unreviewed table; a structural record in production; a pattern with no witness;
+- the switch: a 404 when off; the production refusal; the loopback rule;
+- the review page is a 404 outside the operator's workspace and in production;
+- rendered tests and an E2E spec that open a pattern and read its passages.
+```
+
+### 8.3 Recombination plans (deploy 1 of 2; D55, D63, D64)
+
+```text
+Let the author lay patterns from any work in reach over their own book. The engine then shows what the book already satisfies, what conflicts and what is missing. Nothing here writes the bible or calls a model.
+
+SCHEMA (`prisma/schema/patterns.prisma`). Workspace-scoped, with FORCE RLS (`workspace_isolation`, `superuser_bypass`) and the RESTRICTIVE `book_scope` policy. Every state is a TEXT code under a CHECK. Every foreign key is indexed, and every read is bounded.
+- RecombinationPlan: bookId; `planTitle` and `planNotes`, encrypted and sanitised; version.
+- RecombinationPlanPattern: the plan's patterns in order.
+  - Each has a WRITE-ONCE pin: a catalogue `key@contentHash` (8.5b adds a library pattern's version).
+  - Each has the operator that joins it to the one before: CHAIN or OVERLAY (D63).
+  - A re-pin replaces the row under `expectedVersion`, and is audited.
+- RecombinationRole: the plan's unified role and its kind. The element bound to it is written only by the author, through a same-book composite foreign key, `ON DELETE SET NULL (col)`, with a kind trigger as a scene's POV has.
+- RecombinationRoleSource: which pattern role each plan role unifies.
+- RecombinationStep, one per pattern step:
+  - its move code and slot-to-role map, copied as codes;
+  - a rank;
+  - the beat that realizes it, set by the author (`SET NULL (col)`);
+  - SKIPPED, the author's choice.
+  REALIZED is derived from the beat being present and is never stored, so no CHECK ever requires a SET NULL column.
+- RecombinationConstraint: the composed constraints, as codes tagged TELLING or STORY.
+
+Because the composition is held as codes in the plan's own rows, the plan's check reads no pattern row and no catalogue text, and a plan still checks when its pattern stops mounting.
+- A trigger bumps RecombinationPlan.version whenever its roles, steps or bindings change, a cascade's SET NULL included, so an open plan page is refused 409 VERSION_CONFLICT, as a map is.
+- Every change names `expectedVersion` and is audited with ids and codes.
+- Bounds: 20 plans a book; 6 patterns, 24 roles and 60 steps a plan.
+
+COMPOSITION, BY THE ENGINE: a conjunction with unified role variables.
+- CHAIN puts every maximal step of the earlier pattern before every minimal step of the later one, in STORY order.
+- OVERLAY shares roles. Its steps merge only when the author says so.
+- A pattern ordered only by TELLING adds no CHAIN order (D64).
+- Satisfiability uses the canonical-instance test:
+  - each unified variable is frozen to its own constant, except where SAME applies;
+  - the steps are ordered by a linear extension of the BEFORE graph;
+  - every constraint is checked, negated ones included.
+- Refusals are 409s, each with its witness: PRECEDENCE_CYCLE, ROLE_KIND_CONFLICT, DISTINCT_ROLES_UNIFIED, SAME_DISTINCT_CONFLICT, NEGATION_CONTRADICTED.
+
+THE CHECK. Computed on read and never stored. It is the engine's bound evaluation: the author's own acts bind every role and every step, so it checks each atom and searches nothing. It reads the book as CLOSED relations, each read one past its cap, and takes the same number of statements at 50 beats as at 2,000. It runs at the request caps, under a per-process slot (`PATTERN_CHECKS_PER_PROCESS` 2; past it 429 PATTERN_CHECK_BUSY with Retry-After).
+- STORY constraints are checked against `BeatRank`.
+- TELLING constraints are checked against `SceneRank` only for steps whose beats have linked scenes; otherwise they are NOT_ASSESSED.
+- Any order constraint that touches an unplaced beat is UNKNOWN ("place the beat to check the order").
+- A constraint about a WORLD_RULE's meaning ("the punishment fits the fault") is NOT_ASSESSED.
+- GAPS:
+  - a role unbound;
+  - a step no beat realizes;
+  - a tie between bound roles with no relation of the mapped type;
+  - a bound role whose `role-fields.json` fields are empty.
+- CONFLICTS:
+  - realized steps out of story order;
+  - two DISTINCT roles bound to one element;
+  - a NOT that the book's closed relations break.
+- Each gap and conflict carries its witness, naming the rows.
+- A plan with no pattern reads NOT_ASSESSED.
+- A plan with nothing bound gives no satisfaction verdict, but still lists its unbound roles as gaps.
+- A truncated check claims no absence.
+- Pinned patterns:
+  - one mounted under the same key and another hash reads "the pattern changed since you added it", and Re-pin is offered;
+  - when the catalogue does not mount, the plan reads NOT_ASSESSED CATALOGUE_NOT_MOUNTABLE, never "changed".
+  Nothing is written unasked.
+
+LOCKS: map → names → order → plan (`recombination-plan:<planId>`) → element → relation, audit last. A plan write locks its bound elements FOR KEY SHARE before touching the plan's own rows.
+
+PAGES.
+- The book's Patterns tab, `/w/[workspaceSlug]/books/[bookId]/patterns`: `bible.view` reads; `patterns.plan` changes.
+- From the catalogue page (8.2), "Use in a book" picks a book; "Use in a new book" creates one (`books.create`, the plan's book limit, the author typing the title).
+- Every write goes through the book scope, 7.1's writability seam, and the `PATTERN_PLANS` feature asked at the usecase.
+- The plan page shows:
+  - its patterns;
+  - its roles, bound through a kind-filtered picker;
+  - its steps, linked to existing beats;
+  - its gaps and conflicts, each linking to the row it names.
+- A screen reader can read it as a list, and it renders at 360 px.
+- A collaborator with `patterns.plan` pins catalogue patterns only.
+
+DEPLOY 1 OF 2 (readers only).
+- `BibleVersionSource.PATTERN` and `QuestionGenerator.PATTERNS`, each in its own `ALTER TYPE … ADD VALUE` file.
+- `sourcePatternStepId` and `sourcePatternPin` on BOTH BibleEntryVersion and BibleRelationVersion.
+  - No foreign key: history outlives the plan, as `sourceSceneId` does.
+  - A CHECK pairs source PATTERN with both columns non-null.
+- Readers are taught:
+  - the history pane;
+  - the AI-use record (a PATTERN entry in `SOURCE_WORDS`; the catalogue patterns a book's plans pin, by key and work title; library patterns counted, never named);
+  - the export;
+  - the setup sheet's generator reader, with no switch offered yet;
+  - the `generatorsOff` CHECKs, widened.
+- A guard fails if any code writes PATTERN, PATTERNS, either column, or PATTERNS into `generatorsOff` before 8.4.
+
+CENSUSES:
+- the D3 guard's header lists the plan modules as non-writers;
+- the research egress classification marks `planTitle` and `planNotes` INDEXED, with the planted-column test;
+- the export, deletion, sanitiser, privacy-sinks, archive-coverage, schema-index, find-many and RLS censuses classify every new model and column;
+- plan edits count as saves for the idle clock (D44), and join `lastSaveAt` with their index;
+- the page is EXEMPT in the help-site test (D51), and gets its bundle-budget entry, its `.zap/seeds.txt` lines and its ClientMessages namespaces.
+
+TESTS:
+- composition refusals, with their witnesses;
+- satisfiability over seeded plans;
+- the check at 50 and at 2,000 beats, in the same statement count;
+- deleting a bound element and a realizing beat: no failure, the plan's version bumps, and the step reads OPEN, "its beat was deleted";
+- an unplaced beat reads UNKNOWN, and TELLING reads NOT_ASSESSED with no scenes;
+- binding a role while its element is deleted: no 40P01;
+- rendered tests and E2E.
+```
+
+### 8.4 Proposals on the plot board, and the PATTERNS generator (deploy 2 of 2; D55, D59, D62)
+
+```text
+Turn a plan's gaps into structure the author accepts one by one, and into questions.
+
+PROPOSALS. `PatternProposal` is workspace- and book-scoped like 8.3's tables. Its kind is a TEXT code under a CHECK: NEW_BEAT, NEW_ELEMENT, NEW_RELATION or NEW_THREAD.
+- Proposals are made by CODE from the check's gaps when the author asks ("Propose structure", `patterns.plan`, `PATTERN_PLANS`). A model never makes one.
+- At most 60 may be pending a plan, one per step, role or tie (a partial unique index).
+- A rejected proposal is not made again unless the author changes its step, role or tie.
+- A proposal holds codes and ids only, and is decided once (by trigger).
+- Production makes no proposal from an unreviewed table (D62).
+
+From each gap:
+- A step no beat realizes proposes a PLOT_BEAT:
+  - its act from the step's place among the realized steps;
+  - its beat function from `move-beat-function.json`;
+  - placed after the beat realizing the step before it and before the next (D25).
+- An unbound role proposes an element of its kind.
+- A tie gap proposes a relation of the mapped type, declared by one of the two kinds, or `related_to`.
+- A move listed in `move-thread.json` (a new table on D62's list) proposes a PROMISE, CLUE or OPEN_QUESTION thread.
+
+Each proposal is shown as a GHOST of a new kind in `GhostLayer`: drawn from React state, never a store record, behind its own error boundary, labelled with the move's neutral label and the bound roles' names. It is also listed under "From your patterns" in `PendingStructureList`, and that list is the record. Every ghost action has an equivalent in the list.
+
+ACCEPTING, one by one and never in bulk (`bible.edit`, the book scope, the writability seam, `PATTERN_PLANS`).
+- The dialog:
+  - the author TYPES the name of a new beat or element, or the title of a new thread. The field starts empty; the pattern's label is shown beside it as a hint and is never put into it;
+  - the choices code has made (act, beat function, relation type, thread kind) are shown pre-filled and editable. What the author leaves or chooses is what is stored (D55).
+- The write goes through the existing paths:
+  - `createElementInTx`, with only the name and the chosen choice fields;
+  - the order move, with D25's refuse-and-ask (409 SLOT_CHANGED, the author choosing the place);
+  - `createRelationInTx`, with no note;
+  - the thread create.
+- It writes one version of source PATTERN on BibleEntryVersion or BibleRelationVersion, naming `sourcePatternStepId` and `sourcePatternPin`.
+  - This is held by the CHECK `BibleEntryVersion_pattern_names_step` and its relation twin.
+  - An insert trigger refuses a step of another book.
+  - A thread has no version table; its audit row names both.
+- The step's beat (REALIZED, derived) and the proposal's decision are written in the same transaction, after the bible writes and before the audit.
+- Locks follow 8.3's order. Reconcile's acceptance of a step session's beat takes the same plan lock.
+- A step holds one beat, whichever route proposed it (409 STEP_TAKEN).
+- No prose field is filled; the frontier asks every one (rule 5).
+
+NO CATALOGUE TEXT ON AN AUTHOR PATH.
+- No word of a catalogue work, a gloss, a definition or a label ever reaches a bible column, a thread, a question or an answer, or the data blocks of any author-path model prompt.
+- QUESTION_PROMPT, RECONCILE_PROMPT and every other existing prompt stay unchanged in Phase 8.
+- A guard holds that no module reachable from an author-path model seam imports the catalogue loaders, the vocabulary's labels or definitions, or a library text reader. The seams covered: interviews, reconcile, research, the draft reading, continuity, the stress test, the gap hunt and materials.
+- A marker is planted in a catalogue fixture's texts, labels, definitions and glosses, and the whole flow is run. The marker must be found in no author table, and in no request body the fake Messages API received from those features.
+
+THE PATTERNS GENERATOR (4.4's machinery). `QuestionGenerator.PATTERNS` is written from here, and the setup sheet now offers it as a switch.
+- A plan session: SELECTION over the plan's bound elements, with `InterviewSession.recombinationPlanId` (a CHECK allows it with SELECTION only).
+- A step session: BETWEEN, over a slot the plan defines:
+  - after the beat realizing the step before it, before the next, in the step's act;
+  - or at the end of the order, when no step is realized.
+  It uses `resolvePlanSlot`, with SLOT_CHANGED as in D25. Its subject is the beat not yet created (`aboutPending`), and it records `InterviewSession.patternStepId`.
+- Candidates:
+  - a bound role's empty `role-fields.json` fields;
+  - the empty fields of a realized step's beat.
+  An unbound role is never asked about. It is a gap the plan shows and a NEW_ELEMENT proposal fills, so the generators' invariant stands: questions only fill template or relation fields, or decide facts.
+- Questions are worded BY CODE (`src/lib/patterns/wording.ts`, D59), never quoting a catalogue work or naming its figures.
+- They are scored by `value.ts`, held while a proposal for their field is pending (D30 A), passed through the hard repetition gate, and can be switched off (`generatorsOff`).
+- A step session's answers may lead reconcile to propose the step's beat as a NEW_ELEMENT citing them (rule 2).
+- Downgrade: after one that removes `PATTERN_PLANS`, a PATTERNS session pauses by name (`PLAN_PATTERNS` in `PLAN_STOP_LIMITS`, worded). Plans stay readable; proposals are neither made nor accepted (PLAN_FEATURE_REQUIRED).
+
+TESTS:
+- each proposal kind accepted by typing, and a changed choice stored as the author chose it;
+- a rejected proposal is not made again;
+- PATTERN versions on both tables name the step and the pin, and outlive the plan's deletion;
+- STEP_TAKEN under concurrency: one wins, the other gets 409, and there is no 40P01;
+- the marker;
+- the generator never asks a stored field;
+- the downgrade pause;
+- rendered and E2E specs that bind a role, accept a proposed beat by typing its name, and answer a step's session;
+- D3 holds.
+```
+
+### 8.5a The workspace pattern library: tables, upload and executor (deploy 1 of 2; D57, D58)
+
+```text
+Lay the workspace pattern library's tables, its upload and its long-job executor. Nothing dispatches a job yet.
+
+SCHEMA (`prisma/schema/patterns.prisma`).
+- Workspace-scoped, with FORCE RLS (`workspace_isolation`, `superuser_bypass`).
+- A RESTRICTIVE policy `library_full_member` on every library table refuses every read and write while `app_book_scope_actor()` is a collaborator.
+- No library row carries a bookId.
+
+The tables:
+- PatternWork:
+  - `workTitle`, encrypted;
+  - domain;
+  - `rightsBasis`, OWN_WORK or PUBLIC_DOMAIN (D57). For PUBLIC_DOMAIN, the declared author's and any translator's death years, which a CHECK holds to more than 70 years before 1 January of the declaring year;
+  - `keepText` (D57).
+- PatternWorkChunk: encrypted text and heading path, offsets, a unit label.
+- PatternRun, one row a run:
+  - kind DISSECT, ABSTRACT or MATCH;
+  - its claim and `heartbeatAt`;
+  - cursor, estimate, the confirmed "at most", spend and outcome;
+  - prompt version, coverage and metrics, as codes.
+- PatternWorkEntity: name (encrypted), kind, a keyed name hash.
+- PatternOccurrence and PatternOccurrenceRole:
+  - a code and a chunk, with verified offsets;
+  - an encrypted quote (at most 300 characters) and gloss;
+  - flags;
+  - PENDING until the author decides.
+- StoryPattern:
+  - label and definition, encrypted;
+  - the rule as codes and role keys;
+  - origin DISSECTED, ADOPTED or COMPOSED;
+  - PROPOSED until accepted. An accepted version is frozen by trigger, and an edit makes a new version.
+- StoryPatternEvidence.
+- PatternMatch: stored witnesses by stable keys, with `TENSOR_LOGIC_VERSION`.
+
+UPLOAD (`…/patterns/works/upload`).
+- The route is outside the proxy. The matcher, `UPLOAD_ROUTE_SOURCES`, `UPLOAD_ROUTE_TEMPLATES` and the upload-routes census change in one commit.
+- It goes through `withSourceUpload` and 4.0's readers (`parseSource` in its workers, `chunkBlocks`, sanitising).
+- It needs `patterns.dissect` and Pro's `PATTERN_DISSECTION`.
+- Limits: 20 MB a file, at most 20 works a workspace.
+- The rights declaration is required, and shown with its rule.
+- The work is never stored as a file. It is never part of any book's source set, the retriever, the Facts page or word search.
+- D66 decides each new column's research egress classification.
+
+THE EXECUTOR. `pattern-work` (payload ids, `attempts: 1`) joins `LONG_JOBS` and the executor registry, with every long-job obligation:
+- `long_jobs_in_flight` extended by a forward migration, with its SECURITY DEFINER census entry updated;
+- a stale bound that ends CLAIM_EXPIRED;
+- `skippedDeletedWorkspace`, with `tests/integration/deleted-workspace-jobs.test.ts` naming the job;
+- `jobShutdownSignal` and `abortRunningJobs`;
+- the requester's membership and `patterns.dissect` read again when it runs (`memberMayStillAct`, REQUESTER_NOT_PERMITTED);
+- the plan asked again (PLAN_EXCLUDES_PATTERN_DISSECTION);
+- the "Releasing" section of `docs/deployment.md` (`tests/unit/platform/jobs.test.ts`);
+- the help page's long-job bound (`long-job-bound-help.test.ts`).
+
+`pattern-match` (on the main queue, no model, job caps) is registered too. Nothing enqueues either job in this deploy.
+
+CENSUSES:
+- the encryption manifest and sanitiser coverage;
+- archive coverage (READ by a workspace reader), deletion, and the privacy-sinks markers through the upload;
+- RLS coverage, the new policy included;
+- the schema index and find-many checks;
+- occurrence decisions count as saves for the idle clock (D44).
+
+TESTS:
+- two-workspace isolation;
+- a collaborator reads and writes no library row, while an OWNER and a READER read it;
+- the rights CHECK;
+- the executor's refusals with no dispatch path: a deleted workspace, a stale claim, a removed requester, a downgraded plan;
+- the upload's refusals, worded.
+```
+
+### 8.5b The workspace pattern library: dissection, review, abstraction and matching (deploy 2 of 2; D57, D58, D63, D66)
+
+```text
+Turn the library on: dissection of the workspace's own works with 8.1's prompts, review, abstraction, matching, adoption and composition.
+
+DISSECTION. A `pattern-work` run of kind DISSECT.
+- It starts only on the author's confirmation of its "at most": 2.1's worst case over the very requests (409 ESTIMATE_CHANGED otherwise). The confirmation is shown with the expected cost per 100,000 words, and becomes the run's budget.
+- It is held to `assertLongJobRoom`.
+- Per unit, it:
+  - charges `chargeModelCalls`;
+  - asks the ceiling and the kill switch;
+  - asks the dissection's MONTHLY SHARE (D58). That share is the purpose `patterns.dissect`, a fraction of the month's ceiling, checked before each call and again by the ledger under its spend lock. Past it the run stops MONTHLY_SHARE, and is resumable.
+- It resumes from its cursor.
+- It refuses unevaluated prompts (503 PATTERN_DISSECTION_NOT_EVALUATED, D11).
+- A unit the model declined is marked read, counted, and worded on the work's page.
+- The work's coverage is recorded.
+
+REVIEW. Occurrences are accepted or rejected one by one, or in bulk for exactly those the page displayed (a signed view token, as 4.0's facts use). A flagged occurrence is never accepted in bulk.
+
+ABSTRACTION ("Find patterns"). A run of kind ABSTRACT:
+- on the deep tier (DEEP_TIER), with its own confirmed "at most";
+- over the accepted occurrences, in 8.1's windows;
+- each proposed pattern verified over the whole work and checked against the generality floor;
+- a pattern enters the library only when the author accepts it (rule 1).
+
+MATCHING. Accepting a pattern, or any change to a work's occurrences, enqueues `pattern-match`. That job evaluates the pattern over the catalogue works and the library's works, at the job caps, and stores PatternMatch rows. Pages read those rows; no match runs on a request.
+
+ADOPT AND COMPOSE (D63).
+- Adopt: copy a catalogue pattern into the library (origin ADOPTED, its `key@hash` kept).
+- Compose: save a plan's composed rule as a library pattern (origin COMPOSED, with its component pins as its evidence).
+
+PLANS.
+- A full member holding `patterns.library` may pin a library pattern's version. A collaborator may not (LIBRARY_NOT_SHARED).
+- A plan pinning one shows a collaborator its steps and gaps as codes, from the plan's own rows. The pattern's label reads "a pattern from the workspace library" (`libraryPatternWithheld`).
+- Share links never show plans, patterns or occurrences.
+
+THE AUTHOR'S TEXT.
+- D66's egress treatment applies to OWN_WORK works.
+- D57's "Discard the text, keep the quotes" is offered per work.
+- A workspace's patterns never leave it, and never feed the built-in catalogue.
+- No library row is a vector source in Phase 8.
+
+PUBLIC PAGES AND LEGAL. Each item is marked [COUNSEL], kept in `messages/patterns/en.json`, and rendered only while PATTERNS is on (D51).
+- Privacy page: what is kept for a dissected work, for how long, and that it is sent to Anthropic under the configured retention mode (D5).
+- Terms:
+  - the upload warranty and declaration, and what a false declaration leads to;
+  - how the built-in catalogue's labels and definitions may be used.
+- The AI-use page, and the record's fixed paragraph.
+- The sub-processor wording (Anthropic receives the works the author chooses to dissect), with `tests/unit/legal/sub-processors.test.ts` updated.
+- `docs/legal/records-of-processing.md` and `dpa.md`.
+- `docs/your-data.md`.
+- The full export carries the works' kept text, the occurrences, the patterns and the plans (archive coverage). The workspace purge takes every row.
+
+TESTS:
+- the privacy-sinks markers through the upload, the dissection and the abstraction;
+- the injection corpus through the real usecases, with two workspaces;
+- a collaborator's view withheld: `api-route-authorization`, and two-reader tests;
+- takedown: removing a work removes every occurrence, every pattern accepted from it, every match and every suggestion; a plan that pinned one reads "removed"; the removal is audited;
+- the monthly share and the downgrade;
+- E2E.
+```
+
+### 8.6 Graded substitution (D56)
+
+```text
+Add graded substitution: the formalism's temperature, as suggestions only. No model is called.
+
+THE TABLE (`src/lib/patterns/relations/substitutions.json`, joining D62's list).
+- Sparse rows, written by hand. Each row gives:
+  - a code, and the code it may stand for;
+  - a slot map (which slot of one is which of the other);
+  - a grade in thousandths, at most 950;
+  - a one-line reason. For example: "instruct" for "guide", traveller and ward mapped, grade 700.
+- A reviewer may lower a grade, saying why.
+- Embeddings may suggest candidate rows offline (`npm run patterns:substitution-candidates`):
+  - from our own definitions only;
+  - through the deployment's own TEI model (nomic-embed-text-v1.5) or a local copy, never an external API.
+  Every row is still the reviewer's.
+
+SCORING, in the engine (8.0's integer path):
+- An atom scores 1,000 when exact; otherwise its best applicable row's grade.
+- A witness scores the product of its atoms, rounded down to thousandths at each step, in atom order.
+- BEFORE, DISTINCT, SAME and INSIDE stay hard (0 or 1).
+- A pattern scores its best witness: a max, never a sum, so weak witnesses do not add up.
+- Rows below the table's floor are absent, so softened relations stay sparse.
+- Every match lists the rows it used.
+- A temperature T from 0 to 0.5, in steps of 0.05, shows a match scoring at least 1,000 × (1 − T).
+- T = 0 shows exact matches only, and a property test holds it equal to the exact path.
+- No transcendental function decides anything.
+
+USES. On a pattern's page, "may also be found in", listing graded matches:
+- across the catalogue works, for every `patterns.view` reader (computed at build and recorded);
+- across the library's works, for `patterns.library` holders only (computed by `pattern-match` and stored).
+Each match shows its substitutions and is labelled "suggested, not checked", with a temperature control. A graded match never enters a pattern's evidence, never satisfies or fails a plan's check, never makes a proposal, and never counts as found.
+
+EVALUATION.
+- A DEVELOPMENT set of reviewed cross-work pairs chooses the grades and the default T:
+  - the consultation at the threshold against the descent with a guide;
+  - the escort of the suitors' shades never pairs with a descent;
+  - 8.1's near misses stay below the bar.
+- A HOLDOUT is frozen, with its digest committed, before any grade is chosen. It is run once per candidate table, and its result is reported as counts with the cases (k of n), not as a rate, while n is small.
+- A counted test pins the holdout's result. A change to the table is measured on a new holdout.
+
+WORDING. The product says "graded substitution over a reviewed table". The developer docs say it is soft unification over predicate symbols, the project's own design after the paper's temperature, and not reasoning in embedding space.
+
+TESTS:
+- every score is at most 1,000;
+- a score is exactly 1,000 when an exact witness exists;
+- adding an unrelated weak witness never raises a score;
+- the slot map is enforced;
+- the table's grades are in range;
+- library suggestions are withheld from a collaborator;
+- the holdout's result is pinned.
+```
+
+### 8.7 Expository works (D60, D61)
+
+```text
+Bring non-fiction into the same machinery, as far as it can go without non-fiction bible kinds.
+
+VOCABULARY (the EXPOSITORY domain, in our own words, scanned):
+- roles: the author's voice, the reader, an opposing view, an authority, the subject;
+- moves: make a claim, give a reason, cite evidence, define, illustrate, concede, raise an objection, answer it, qualify, map the field, find the gap in it, take the gap, promise the reader, keep the promise;
+- ties: supports, attacks, elaborates, contrasts.
+
+FINDINGS. The engine reports these over a dissected work. Each is a query with a negated atom, so it is worded "not found in the dissection", and it is given only over a work whose coverage is complete (hazard 12):
+- a claim where no reason or evidence was found;
+- an objection where no answer or concession was found;
+- a promise to the reader where no keeping was found;
+- a term used before any definition was found.
+Over partial coverage, each reads UNKNOWN, naming the units not read.
+
+DISSECTION. It reuses 8.1's prompt shape, with the expository vocabulary in its template. It therefore has its own prompt version, content hash, set and gate, and its own REAL-MODEL record in this pull request (D67).
+- Its bar is graded on original synthetic essays.
+- Gold passages from Mill's On Liberty (1859), chapter 2, stripped as the catalogue's texts are, are a report beside the record.
+
+SHIPS NOW: an author uploads an expository work to the library (8.5a), dissects it (8.5b), and reads its patterns and findings on the work's page ("4 claims where no support was found", each citing its passage).
+
+WAITS for Phase 9's non-fiction mode:
+- plans and proposals into a book (the bible's kinds are fiction kinds, so a role has nothing to bind to);
+- a built-in expository catalogue;
+- reader promises carried into StoryThread.
+
+TESTS:
+- each finding, over complete and over partial coverage;
+- the records current;
+- the injection corpus's PATTERN_DISSECT surface, run with the expository template;
+- the work's page rendered, and EXEMPT until 8.H.
+```
+
+### 8.H Hardening
+
+```text
+Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
+
+1. Injection. Every case of the corpus goes through PATTERN_DISSECT, PATTERN_ABSTRACT and the expository prompt:
+   - against the compromised fake model;
+   - against the real usecases, with two workspaces;
+   - nightly, against the real model.
+   This includes the cases that tempt a framework stage name or an index number.
+
+2. Bounds, by counted work:
+   - a 1,500-chunk work: its estimate, cursor and abstraction windows;
+   - the engine at every cap, job and request, with the cut named;
+   - a plan's check at 2,000 beats, in the same statements as at 50, and under its per-process slot;
+   - the false-complete and false-presence rates both 0, over seeded cut programs;
+   - witnesses identical across processes, and across releases of one `TENSOR_LOGIC_VERSION`, by stable key.
+
+3. Isolation:
+   - the library is unreachable from another workspace, and to a collaborator, by RLS and through every route;
+   - plans are under `book_scope`, with RLS coverage;
+   - share links show nothing of plans, patterns or occurrences;
+   - a library pattern's words are withheld wherever a collaborator reads a plan;
+   - the privacy-sinks markers go through every new path.
+
+4. Data:
+   - the full export carries the library and the plans, and the import reads neither;
+   - a workspace purge leaves zero rows;
+   - a book's deletion and restore take and return its plans;
+   - the backup and restore drill covers the new tables.
+
+5. Provenance and D3:
+   - no pattern module reaches the scene-text writer;
+   - no proposal fills a prose field;
+   - the marker planted in the catalogue's texts, labels, definitions and glosses, and in a library work, appears in no author table and in no author-path model request;
+   - every PATTERN version names its step and its pin.
+
+6. Licence and wording:
+   - the strip scan, over every file under the catalogue directory in the BUILT IMAGE and over the published help site;
+   - the line counts and the text hashes;
+   - the framework-name scan, over the vocabulary, the tables, the catalogue's patterns, `messages/patterns`, the wording and the help guide;
+   - the label refusal list, against planted index numbers and stage labels;
+   - every passage shown names its translator and its work.
+
+7. Rights and takedown:
+   - the rights declaration and its death years are enforced end to end;
+   - removing a work removes everything derived from it, as 8.5b states, audited.
+
+8. Records:
+   - every prompt's hashes and the catalogue's are current;
+   - the mount gate refuses a changed file, an unreviewed or re-hashed occurrence or table, and a record that is not the one pinned.
+
+9. Zero is never complete:
+   - an empty work;
+   - a plan with nothing bound;
+   - a catalogue that mounts nothing;
+   - a substitution holdout with no pair.
+
+10. Pages:
+   - axe;
+   - the keyboard path, with every ghost action available in the list;
+   - 360 px;
+   - the bundle budget, with the engine out of every route's first load;
+   - the DAST seeds.
+
+11. The penetration test (7.H item 1) covers the pattern surface with PATTERNS on: the library upload route outside the proxy, the review page, plan writes and the engine on the request path. If the launch's test predates Phase 8, that surface is re-tested and its high and medium findings fixed.
+
+12. Release:
+   - `docs/user/patterns.md` and its how-tos are written and published: PAGE_GUIDES entries replace the EXEMPT ones, and `site/manifest.json` is updated;
+   - counsel's pattern sign-off is recorded over PATTERN_REVIEWED_PATHS, the legal pages' pattern sections included;
+   - then, in a commit of its own, `PATTERNS_RELEASED` becomes true and the `patterns-off` launch-day gate is removed. The release test refuses that commit unless the sign-off stands at it and 7.H items 1 and 12 are recorded.
+   The owner then sets PATTERNS on.
+```
