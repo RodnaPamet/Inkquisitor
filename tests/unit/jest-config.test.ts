@@ -4,7 +4,9 @@
  * `/.claude/`: an unanchored pattern made `npm test` there run nothing and report success. Patterns are compiled
  * as Jest compiles them: `<rootDir>` replaced by the root directory, then a RegExp.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -49,4 +51,42 @@ describe('jest.config.js and .claude/ (#103)', () => {
         expect(kept('.claude/worktrees/abc123/.claude/skills/steward/SKILL.md')).toBe(false);
         expect(kept('.claude/settings.local.json')).toBe(false);
     });
+});
+
+describe('the integration project\'s default timeout (27 December 2026)', () => {
+    type Project = { displayName: string; setupFilesAfterEnv?: string[] };
+    const projects = (config as unknown as { projects: Project[] }).projects;
+    const integration = projects.find((p) => p.displayName === 'integration');
+
+    it('the integration project loads the timeout setup, and no other project does', () => {
+        expect(integration?.setupFilesAfterEnv).toContain('<rootDir>/tests/helpers/integration-test-timeout.ts');
+        for (const p of projects.filter((q) => q.displayName !== 'integration')) {
+            expect(p.setupFilesAfterEnv ?? []).not.toContain('<rootDir>/tests/helpers/integration-test-timeout.ts');
+        }
+    });
+
+    it('a test that runs past Jest\'s 5 s default passes under the setup (Jest is spawned with it, as open-handle-environment.test.ts spawns it)', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'integration-timeout-'));
+        try {
+            fs.writeFileSync(path.join(dir, 'slow.test.js'), "it('waits a little past five seconds', () => new Promise((r) => setTimeout(r, 5_500)));\n");
+            fs.writeFileSync(
+                path.join(dir, 'jest.config.js'),
+                `module.exports = ${JSON.stringify({
+                    rootDir: dir,
+                    testEnvironment: 'node',
+                    setupFilesAfterEnv: [path.join(ROOT, 'tests/helpers/integration-test-timeout.ts')],
+                    transform: { '^.+\\.ts$': [require.resolve('ts-jest'), { isolatedModules: true }] },
+                    cacheDirectory: path.join(dir, '.cache'),
+                })};`,
+            );
+            const run = spawnSync(
+                process.execPath,
+                [require.resolve('jest/bin/jest'), '--config', path.join(dir, 'jest.config.js'), '--runInBand', '--forceExit', 'slow.test.js'],
+                { cwd: dir, encoding: 'utf8', timeout: 60_000, env: { ...process.env, CI: '1' } },
+            );
+            expect([run.status, run.stderr]).toEqual([0, expect.stringContaining('1 passed')]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    }, 90_000);
 });

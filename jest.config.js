@@ -165,6 +165,10 @@ module.exports = {
             // a socket, pool, server or timer holding the process fails, named
             // (tests/helpers/open-handle-environment.ts).
             testEnvironment: '<rootDir>/tests/helpers/open-handle-environment.ts',
+            // A 120 s default timeout in place of Jest's 5 s: these tests hit a real
+            // database, so their duration is the machine's, not a verdict
+            // (tests/helpers/integration-test-timeout.ts says why it is a setup file).
+            setupFilesAfterEnv: ['<rootDir>/tests/helpers/integration-test-timeout.ts'],
             testMatch: ['<rootDir>/tests/integration/**/*.test.ts?(x)'],
         },
     ],
