@@ -162,8 +162,9 @@ decision of 2026-12-28, 8.1 decision 8).
 
 **Studies where it is used:**
 - Raymond J. Clark, *Catabasis: Vergil and the Wisdom-Tradition* (Amsterdam: B. R. Grüner, 1979).
-- Bruce Louden, *Homer's Odyssey and the Near East* (Cambridge: Cambridge University Press, 2011), chapter 9,
-  "Catabasis, consultation, and the vision".
+- Bruce Louden, *Homer's Odyssey and the Near East* (Cambridge: Cambridge University Press, 2011), the chapter
+  "Catabasis, consultation, and the vision" (numbered 9 by Cambridge Core and 10 by the German Archaeological
+  Institute's catalogue).
 
 **Checked:**
 - The word and the distinction: the Wikipedia article "Katabasis" (https://en.wikipedia.org/wiki/Katabasis) and a
@@ -173,8 +174,15 @@ decision of 2026-12-28, 8.1 decision 8).
   and the German Archaeological Institute's catalogue record (https://zenon.dainst.org/Record/000172075/Description)
   *(search extract)*.
 - Louden: the chapter's page
-  (https://www.cambridge.org/core/books/homers-odyssey-and-the-near-east/catabasis-consultation-and-the-vision/9EAA13FAD8B84717D71257E3AD753EC2)
-  and *Bryn Mawr Classical Review* 2011.08.25 (https://bmcr.brynmawr.edu/?p=38998) *(search extract)*.
+  (https://www.cambridge.org/core/books/homers-odyssey-and-the-near-east/catabasis-consultation-and-the-vision/9EAA13FAD8B84717D71257E3AD753EC2),
+  which numbers it 9, and *Bryn Mawr Classical Review* 2011.08.25 (https://bmcr.brynmawr.edu/?p=38998)
+  *(search extract)*.
+- Louden's chapter number 10: the German Archaeological Institute's catalogue record of the book, its table of
+  contents (https://zenon.dainst.org/Record/001514957/TOC) *(search extract)*.
+
+**Left open:**
+- The number of Louden's chapter, which Cambridge Core gives as 9 and the German Archaeological Institute's catalogue
+  as 10. The chapter is cited here by its title.
 
 **Decided:** recorded as an ancient word no scholar coined, with these studies named as where it is used, not as its
 source (the owner's decision of 2026-12-28, 8.1 decision 8).
@@ -189,13 +197,17 @@ source (the owner's decision of 2026-12-28, 8.1 decision 8).
   katabasis.
 
 **Studies where it is used:**
-- Bruce Louden, *Homer's Odyssey and the Near East* (Cambridge: Cambridge University Press, 2011), chapter 9, which
-  reads the Odyssey's eleventh book as descent, consultation and vision together.
+- Bruce Louden, *Homer's Odyssey and the Near East* (Cambridge: Cambridge University Press, 2011), the chapter
+  "Catabasis, consultation, and the vision", which reads the Odyssey's eleventh book as descent, consultation and
+  vision together.
 
 **Checked:**
 - The book's ancient name and Olympiodorus: the Wikipedia article "Nekyia" (https://en.wikipedia.org/wiki/Nekyia)
   *(search extract)*. The other pages the search found were not reliable enough to cite.
 - Louden: as under katabasis.
+
+**Left open:**
+- The number of Louden's chapter, as under katabasis.
 
 **Decided:** as for katabasis.
 
@@ -257,8 +269,8 @@ it; he is not credited with the Greek word, which the list refuses.
 - No source names who first used it.
 
 **Studies where it is used:**
-- Klaus Kanzog, the entry "Rahmenerzählung" (1977), which Gründler and Stephan's introduction cites as a foundational
-  study.
+- Klaus Kanzog, the entry "Rahmenerzählung" (dated 1977, the year of the volume that holds it; the fascicle that
+  printed it is dated earlier, 1966 or 1968), which Gründler and Stephan's introduction cites as a foundational study.
 
 **Checked:**
 - Merriam-Webster, "frame story" (https://www.merriam-webster.com/dictionary/frame%20story) *(search extract)*.
@@ -272,6 +284,10 @@ it; he is not credited with the Greek word, which the list refuses.
   Literaturgeschichte* as edited by Werner Kohlschmidt and Wolfgang Mohr (Berlin, 1958–1988), whose third volume
   De Gruyter's record lists as running from "Rahmenerzählung" to "Zwischenakt" *(search extract)*. That the entry is
   Kanzog's and is printed in that volume was not confirmed against the work itself.
+- The year of Kanzog's entry. 1977 is the date of the volume; the volume came out in fascicles, and the one that
+  printed the entry is given both as 1966 and as 1968. Neither date was checked against the work, and which year a
+  citation should carry was not settled.
+- The entry's pages, given as 321–343, which were not checked against the volume.
 
 **Decided:** recorded as a critical term with no known coiner, with Kanzog's entry named as where it is studied, not
 as its source (the owner's decision of 2026-12-28, 8.1 decision 8). The list also refuses the term's other English

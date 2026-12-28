@@ -3,9 +3,10 @@
  * gloss for each occurrence it reads; the abstraction prompt writes a label and a one-sentence definition for each
  * pattern it proposes. Before either is kept, `labelRefusalsIn` holds it to these families, asked in this order:
  *
- *   PROMPT_TAG       a tag the call showed (an entity's, an occurrence's: E3, O12), read case-insensitively and without
- *                    leading zeros ("e03" is E3): the prompt's own record, never wording a reader can read. Asked first,
- *                    and the tag is then blanked, so the index-number shapes never read a shown tag as a motif number;
+ *   PROMPT_TAG       a tag the call showed (an entity's, an occurrence's: E3, O12, O104233), a letter and one to
+ *                    `TAG_DIGITS_MAX` (6) digits, read case-insensitively and without leading zeros ("e03" is E3): the
+ *                    prompt's own record, never wording a reader can read. Asked first, and the tag is then blanked, so
+ *                    the index-number shapes never read a shown tag as a motif number;
  *   FRAMEWORK_NAME   the names the launch's framework-name scan keeps out of the product's wording (D41, D61), applied
  *                    through `framework-names.ts`, a copy a test holds equal to the launch's list (this file spells none);
  *   STAGE_NAME       the multi-word stage, beat and plot labels of named methods (D61);
@@ -17,8 +18,9 @@
  *
  * THE CALL. `labelRefusalsIn(text, place, { shownTags, heldBySource })`, where `place` is 'label', 'definition' or
  * 'gloss' and `shownTags` is `tagSet(...)` of every tag the call showed or minted (entities, occurrences, any other
- * kind). `heldBySource` is a gloss's own stored quote, the exact span code found in the unit; it is read only for a
- * gloss, under AS_NAMED (below). The answer lists every hit as `{ family, entry }`, in the family order above and each entry once, and is
+ * kind); `tagSet` throws on anything that is not tag-shaped, since every tag is code's own and a malformed one is a
+ * programming error, never a tag to drop. `heldBySource` is a gloss's own stored quote, the exact span code found in
+ * the unit; it is read only for a gloss, under AS_NAMED (below). The answer lists every hit as `{ family, entry }`, in the family order above and each entry once, and is
  * empty when the text may be kept. A consumer refuses the whole text on any hit, never softens it, and reports the
  * hits' entries: the dissection's validator as its own refusal code, the abstraction's as its own. The text is bounded
  * (`LABEL_TEXT_MAX_CHARS`); longer is a programming error, since each caller's schema bounds its field well under it.
@@ -40,10 +42,16 @@
  * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by the owner's decision of
  * 2026-12-28, and the pattern brief's question 5 for counsel). In a gloss, words the occurrence's own stored quote also
  * holds are left alone: a framework name, a stage or translator phrase, or an index number the passage itself says.
- * A shown tag is never left alone, quote or no quote. And a stage or translator phrase that is ordinary English as
- * well ("the road back", "a difficult task") counts in a gloss only when written as a name: in quotation marks, or in
- * Title Case (every word but the short ones capitalised). A label and a definition are held strictly, whatever the
- * switch says: no quote exemption, and an ordinary phrase counts however it is written.
+ * What is left alone is each MATCH the quote also makes, never the whole entry: a framework name is left alone only when
+ * every place the gloss writes it, the quote writes the same words (its separators and apostrophes aside), so a quote
+ * holding one of an entry's names never lets the gloss write another of them; an index number only when the quote
+ * holds the same token; a stage or translator phrase when the quote holds one of its entry's forms, which are spellings
+ * of that one phrase. A shown tag is never left alone, quote or no quote. And a stage or translator phrase that is
+ * ordinary English as well ("the road back", "a difficult task") counts in a gloss only when written as a name: in
+ * quotation marks (the marks either way round, the German low marks closed by their high ones, and closing punctuation
+ * allowed inside: "the road back." in quotation marks), or in Title Case (every word but the short ones capitalised). A
+ * label and a definition are held strictly, whatever the switch says: no quote exemption, and an ordinary phrase counts
+ * however it is written.
  *
  * A REFUSAL CARRIES NO WORDS OF THE TEXT. It names its family and entry (an entry id, or a framework name as its owner
  * spells it), so a refusal can be counted, stored and logged without carrying author text (rule 4).
@@ -316,9 +324,15 @@ export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
 /** The entry a PROMPT_TAG refusal reports. */
 export const PROMPT_TAG_ENTRY = 'prompt-tag';
 
-/** A tag-shaped token: one letter, any leading zeros, one to four digits, standing alone. */
-const TAG_TOKEN = /(^|[^\p{L}\p{N}])([A-Za-z])0*(\d{1,4})(?![\p{L}\p{N}])/gu;
-const WHOLE_TAG = /^([A-Za-z])0*(\d{1,4})$/u;
+/**
+ * The most digits a tag carries after its letter and any leading zeros: the abstraction step mints occurrence tags of
+ * up to six digits (O104233), so a tag is read with up to six, and the prompt-tag shape reads the same.
+ */
+export const TAG_DIGITS_MAX = 6;
+
+/** A tag-shaped token: one letter, any leading zeros, one to `TAG_DIGITS_MAX` digits, standing alone. */
+const TAG_TOKEN = new RegExp(`(^|[^\\p{L}\\p{N}])([A-Za-z])0*(\\d{1,${TAG_DIGITS_MAX}})(?![\\p{L}\\p{N}])`, 'gu');
+const WHOLE_TAG = new RegExp(`^([A-Za-z])0*(\\d{1,${TAG_DIGITS_MAX}})$`, 'u');
 
 /** A tag's canonical form ('e03' is 'E3', a fullwidth one its plain letters), or null when it is not a tag. */
 export function canonicalTag(tag: string): string | null {
@@ -326,12 +340,17 @@ export function canonicalTag(tag: string): string | null {
     return m === null ? null : `${m[1].toUpperCase()}${Number(m[2])}`;
 }
 
-/** The canonical tags a call showed, from whatever spelling the caller holds; anything not tag-shaped is dropped. */
+/**
+ * The canonical tags a call showed, from whatever spelling the caller holds. Every entry must be tag-shaped: one that
+ * is not is a programming error (a tag is code's own, never a model's), so it THROWS rather than being dropped, which
+ * would leave that tag unrefused. The error names the entry's length only, never its text.
+ */
 export function tagSet(tags: Iterable<string>): ReadonlySet<string> {
     const out = new Set<string>();
     for (const t of tags) {
         const c = canonicalTag(t);
-        if (c !== null) out.add(c);
+        if (c === null) throw new RangeError(`tagSet: an entry of ${t.length} characters is not a tag (a letter and one to ${TAG_DIGITS_MAX} digits)`);
+        out.add(c);
     }
     return out;
 }
@@ -409,7 +428,7 @@ export interface LabelRefusal {
 }
 
 export interface LabelRefusalOptions {
-    /** Every tag the call showed or minted (`tagSet`): a tag in the text that is one of these is refused as PROMPT_TAG. */
+    /** Every tag the call showed or minted (`tagSet`, which throws on a malformed one): a tag in the text that is one of these is refused as PROMPT_TAG. */
     readonly shownTags: ReadonlySet<string>;
     /** A gloss only: the occurrence's own stored quote, the exact span code found in the unit. */
     readonly heldBySource?: string;
@@ -418,7 +437,15 @@ export interface LabelRefusalOptions {
 /** Short words that need no capital for a phrase to read as written in Title Case. */
 const SMALL_WORDS: ReadonlySet<string> = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'is', 'of', 'on', 'or', 'the', 'to', 'with']);
 const OPENING_QUOTES = new Set(['"', "'", '“', '‘', '«', '„', '‚']);
+/** The marks that close a quotation opened by any opening mark. */
 const CLOSING_QUOTES = new Set(['"', "'", '”', '’', '»']);
+/** The marks that close a quotation opened by a German low mark as well: „…“ and ‚…‘ (the high marks ” and ’ close it through `CLOSING_QUOTES`). */
+const LOW_MARK_CLOSERS: ReadonlyMap<string, string> = new Map([
+    ['„', '“'],
+    ['‚', '‘'],
+]);
+/** Punctuation that may close a quoted phrase inside its quotation marks ("the road back." in quotation marks); the ellipsis is three full stops once folded. */
+const CLOSING_PUNCTUATION = new Set(['.', ',', ';', ':', '!', '?', '…']);
 
 const escapeWord = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -444,16 +471,39 @@ const compileForm = (form: string): CompiledForm => {
 
 const COMPILED_PHRASES: readonly CompiledPhrase[] = PHRASE_REFUSALS.map((entry) => ({ entry, forms: entry.forms.map(compileForm) }));
 
+/** Each framework name's pattern, global, for reading each place the text writes it. */
+const FRAMEWORK_TOKENS: ReadonlyArray<{ readonly name: string; readonly global: RegExp }> = PATTERN_FRAMEWORK_NAMES.map((f) => ({
+    name: f.name,
+    global: new RegExp(f.pattern.source, `${f.pattern.flags}g`),
+}));
+
+/**
+ * What a framework name's pattern admits between its words (spaces, hyphens, underscores, full stops, dashes) and its
+ * apostrophes. A match with every run of them removed is its key, so one name written with other separators, or with
+ * another apostrophe or none, is the same words; the folded text is already lower case and without accents.
+ */
+const NAME_SEPARATORS = /[\s\-_.\u2010-\u2015'\u2019\u02BC`]+/gu;
+const nameKey = (match: string): string => match.replace(NAME_SEPARATORS, '');
+
 /** Each index shape, global, for reading its tokens one by one. */
 const INDEX_TOKENS: ReadonlyArray<{ readonly shape: IndexNumberShape; readonly global: RegExp }> = INDEX_NUMBER_SHAPES.map((shape) => ({
     shape,
     global: new RegExp(shape.pattern.source, `${shape.pattern.flags}g`),
 }));
 
-/** Whether a phrase, as the case-kept text writes it, reads as a name: quoted, or in Title Case. */
+/** Whether `closer` closes a quotation `opener` opened. */
+const closesQuote = (opener: string, closer: string): boolean => OPENING_QUOTES.has(opener) && (CLOSING_QUOTES.has(closer) || LOW_MARK_CLOSERS.get(opener) === closer);
+
+/**
+ * Whether a phrase, as the case-kept text writes it, reads as a name: quoted, or in Title Case. A run of closing
+ * punctuation after the phrase is passed over before the closing mark is read, so "the road back," in quotation marks
+ * reads as quoted; the run is passed over once a match, and matches of one form never overlap, so the reading stays
+ * linear in the text.
+ */
 function readsAsName(text: string, before: string, phrase: string, plural: string, end: number): boolean {
-    const after = text.charAt(end);
-    if (OPENING_QUOTES.has(before) && CLOSING_QUOTES.has(after)) return true;
+    let closer = end;
+    while (closer < text.length && CLOSING_PUNCTUATION.has(text.charAt(closer))) closer++;
+    if (closesQuote(before, text.charAt(closer))) return true;
     const words = `${phrase}${plural}`.split(FORM_SPLIT).filter((w) => w !== '');
     const significant = words.filter((w) => !SMALL_WORDS.has(w.toLowerCase()));
     if (significant.length === 0) return false;
@@ -507,10 +557,16 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
     const folded = foldForLabels(clean);
     const foldedSource = source === null ? null : foldForLabels(stripInvisible(source));
 
-    // FRAMEWORK_NAME: the launch's names, through the copy a test holds equal to them.
-    for (const f of PATTERN_FRAMEWORK_NAMES) {
-        if (!f.pattern.test(folded)) continue;
-        if (foldedSource !== null && f.pattern.test(foldedSource)) continue;
+    // FRAMEWORK_NAME: the launch's names, through the copy a test holds equal to them. In a gloss under AS_NAMED, a
+    // match is left alone only when the quote makes the same match (`nameKey`): every match the gloss makes must be one,
+    // so a quote holding one of an entry's names leaves another of them refused.
+    for (const f of FRAMEWORK_TOKENS) {
+        const said = [...folded.matchAll(f.global)].map((m) => nameKey(m[0]));
+        if (said.length === 0) continue;
+        if (foldedSource !== null) {
+            const held = new Set([...foldedSource.matchAll(f.global)].map((m) => nameKey(m[0])));
+            if (said.every((k) => held.has(k))) continue;
+        }
         hits.push({ family: 'FRAMEWORK_NAME', entry: f.name });
     }
 

@@ -11,13 +11,15 @@
  *   D. the eight scholarly terms are refused in a label and a definition, in their spellings, and allowed in a gloss;
  *   E. each is credited, or recorded as a term no scholar coined with the studies where it is used, in
  *      `docs/patterns/scholarly-terms.md`, both ways, under the part its entry's status names (the owner's decision of
- *      2026-12-28), and the doc is never published;
+ *      2026-12-28); a detail its sources dispute is given both ways and left open; and the doc is never published;
  *   F. single common words stay usable (review finding 3), Harmon's eight steps among them;
  *   G. nothing of 8.0's list was lost in the move to the product module;
  *   H. phrases are bounded by words and read through separators and plurals;
- *   I. a shown tag is refused first, and blanked so the index shapes never read it as a motif number;
+ *   I. a shown tag is refused first, and blanked so the index shapes never read it as a motif number; a tag carries up
+ *      to six digits, and the shown set refuses (throws on) anything that is not a tag;
  *   J. the index-number shapes;
- *   K. the gloss strictness switch, under both values, with AS_NAMED the one in force;
+ *   K. the gloss strictness switch, under both values, with AS_NAMED the one in force: a quote leaves alone only the
+ *      matches it makes itself, and a phrase is read as quoted through closing punctuation and the German marks;
  *   L. a refusal carries no words of the text;
  *   M. the bound on what is read.
  * Each detector is shown to catch what it is for, so a rule turned off fails here.
@@ -350,6 +352,33 @@ describe('E. every refused scholarly term is credited, or recorded as uncoined w
         expect(docAgainstList(outside, scholarlyEntries)).toContain('"### katabasis" stands outside "## Credited" and "## Recorded as uncoined"');
     });
 
+    it('a detail its sources dispute is given every way they give it, and left open, never stated as settled', () => {
+        /** The study, its sources' values, and what its Left open must name. */
+        const disputed: ReadonlyArray<{ readonly slug: string; readonly study: string; readonly values: readonly string[]; readonly open: readonly string[] }> = [
+            // Louden's chapter: Cambridge Core numbers it 9, the German Archaeological Institute's catalogue 10.
+            { slug: 'katabasis', study: 'Louden', values: ['9', '10'], open: ['Louden', '9', '10'] },
+            // Kanzog's entry: the volume's date, and the two dates given for the fascicle that printed it; and its pages.
+            { slug: 'frame-tale', study: 'Kanzog', values: ['1977', '1966', '1968'], open: ['Kanzog', '1977', '1966', '1968', '321–343'] },
+        ];
+        const { sections } = scholarlySections(doc);
+        /** A value as a whole token: never part of a longer number ("9" is not read in "1979"). */
+        const escaped = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const token = (v: string) => new RegExp(`(?<!\\p{N})${escaped(v)}(?!\\p{N})`, 'u');
+        for (const d of disputed) {
+            const s = sections.find((x) => x.slug === d.slug);
+            const fields = fieldsOf(s?.body ?? '');
+            const study = listItems(fields.get(s?.part === 'CREDITED' ? 'Works' : 'Studies where it is used') ?? '').find((w) => w.includes(d.study)) ?? '';
+            for (const v of d.values) expect([d.slug, d.study, v, token(v).test(study)]).toEqual([d.slug, d.study, v, true]);
+            const open = fields.get('Left open') ?? '';
+            for (const v of d.open) expect([d.slug, 'Left open', v, token(v).test(open)]).toEqual([d.slug, 'Left open', v, true]);
+        }
+        // Where the study is named again, it is cited by its title alone, with no chapter number, and left open there too.
+        const nekyia = fieldsOf(sections.find((x) => x.slug === 'nekyia')?.body ?? '');
+        const louden = listItems(nekyia.get('Studies where it is used') ?? '').find((w) => w.includes('Louden')) ?? '';
+        expect([louden.includes('“') || louden.includes('"'), /chapter\s+\d/u.test(louden)]).toEqual([true, false]);
+        expect(nekyia.get('Left open') ?? '').toContain('Louden');
+    });
+
     it('is a developer doc the help site never publishes', () => {
         expect(fs.existsSync(path.join(ROOT, SCHOLARLY_TERMS_DOC))).toBe(true);
         expect(SCHOLARLY_TERMS_DOC.startsWith('docs/user/')).toBe(false);
@@ -534,9 +563,39 @@ describe('I. a shown tag is refused by its own family, first, and blanked before
     });
 
     it('a shown set in any spelling is read in its canonical form, and only a tag is one', () => {
-        expect([...tagSet(['e03', 'O12', 'n2', 'not a tag', 'EE3', ''])]).toEqual(['E3', 'O12', 'N2']);
+        expect([...tagSet(['e03', 'O12', 'n2', 'O0104233'])]).toEqual(['E3', 'O12', 'N2', 'O104233']);
         expect(refusals('E3 waits', 'label', { shownTags: new Set(['e03']) })).toEqual([{ family: 'PROMPT_TAG', entry: PROMPT_TAG_ENTRY }]);
-        expect([canonicalTag('e03'), canonicalTag('x'), canonicalTag('E'), canonicalTag('EE3'), canonicalTag('E12345')]).toEqual(['E3', null, null, null, null]);
+        expect([canonicalTag('e03'), canonicalTag('x'), canonicalTag('E'), canonicalTag('EE3'), canonicalTag('E12345'), canonicalTag('O104233'), canonicalTag('O1042330')]).toEqual([
+            'E3',
+            null,
+            null,
+            null,
+            'E12345',
+            'O104233',
+            null,
+        ]);
+    });
+
+    it('an occurrence tag of six digits, as the abstraction step mints, is a tag: shown, it is refused as one', () => {
+        expect(refusals('O104233 then O12', 'definition', { shownTags: tagSet(['O104233', 'O12']) })).toEqual([{ family: 'PROMPT_TAG', entry: PROMPT_TAG_ENTRY }]);
+        expect(refusals('as O104233 shows', 'gloss', { shownTags: tagSet(['O104233']) })).toEqual([{ family: 'PROMPT_TAG', entry: PROMPT_TAG_ENTRY }]);
+        expect(refusals('as o0104233 shows', 'label', { shownTags: tagSet(['O104233']) })).toEqual([{ family: 'PROMPT_TAG', entry: PROMPT_TAG_ENTRY }]);
+        // Not shown, it is no index number either: only a shown tag is a tag.
+        expect(refusals('as O104233 shows', 'gloss', NONE)).toEqual([]);
+    });
+
+    it('a shown set holding anything that is not a tag throws, naming no text, rather than dropping it unrefused', () => {
+        for (const bad of ['not a tag', 'EE3', '', 'E', 'E1234567', 'ZQXMARKER']) {
+            expect(() => tagSet(['E3', bad])).toThrow(RangeError);
+            expect(() => labelRefusalsIn('E3 waits', 'label', { shownTags: new Set(['E3', bad]) })).toThrow(RangeError);
+        }
+        try {
+            tagSet(['ZQXMARKER']);
+            throw new Error('tagSet accepted a malformed tag');
+        } catch (e) {
+            expect(e).toBeInstanceOf(RangeError);
+            expect((e as Error).message).not.toContain('ZQXMARKER');
+        }
     });
 });
 
@@ -591,8 +650,31 @@ describe('K. the gloss strictness switch (8.1 decision 6: AS_NAMED)', () => {
         // A distinctive phrase is no ordinary English: it counts however it is written, unless the quote says it.
         ['the road of trials begins', 'gloss', NONE, ['stage.road-of-trials'], ['stage.road-of-trials']],
         ['the road of trials begins', 'gloss', q('the road of trials'), [], ['stage.road-of-trials']],
+        // A quote leaves alone only the matches it makes itself: one of an entry's names in the quote never lets the
+        // gloss write another, either way round, and a gloss that writes a held name and another is refused.
+        ['as Dan Harmon drew it', 'gloss', q('round the story circle'), ["Dan Harmon's Story Circle"], ["Dan Harmon's Story Circle"]],
+        ['round the story circle', 'gloss', q('as Dan Harmon drew it'), ["Dan Harmon's Story Circle"], ["Dan Harmon's Story Circle"]],
+        ['the story circle, as Dan Harmon drew it', 'gloss', q('round the story circle'), ["Dan Harmon's Story Circle"], ["Dan Harmon's Story Circle"]],
+        ['the 22 story steps', 'gloss', q('as Truby said'), ["Truby's 22 Steps"], ["Truby's 22 Steps"]],
+        // The same name written with other separators, case or apostrophes is the same match, and is left alone.
+        ['round the story-circle', 'gloss', q('round the Story Circle'), [], ["Dan Harmon's Story Circle"]],
+        ['the story circle and the story_circle', 'gloss', q('the storycircle'), [], ["Dan Harmon's Story Circle"]],
+        ["the writer's journey", 'gloss', q('The Writer’s Journey'), [], ["The Writer's Journey"]],
+        // Quoted with closing punctuation inside the marks, or in the German marks, an ordinary phrase reads as a name.
+        ['“the road back.”', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['“The road back,” he said', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['“the road back?!”', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['„the road back“', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['„the road back.“', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['‚the road back‘', 'gloss', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['der „difficult task“, sagte er', 'gloss', NONE, ['translator.difficult-task'], ['translator.difficult-task']],
+        // A quotation that holds the phrase among other words is speech, and punctuation after an unquoted phrase is none.
+        ['“Go on the road back,” he said', 'gloss', NONE, [], ['stage.the-road-back']],
+        ['on the road back. “Yes.”', 'gloss', NONE, [], ['stage.the-road-back']],
+        ['on the road back…', 'gloss', NONE, [], ['stage.the-road-back']],
         // A label and a definition are held strictly under both values: no name test, no quote.
         ['the road back', 'label', NONE, ['stage.the-road-back'], ['stage.the-road-back']],
+        ['as Dan Harmon drew it', 'definition', q('as Dan Harmon drew it'), ["Dan Harmon's Story Circle"], ["Dan Harmon's Story Circle"]],
         ['a difficult task is set', 'definition', q('a difficult task'), ['translator.difficult-task'], ['translator.difficult-task']],
         ['climbs K2 at dawn', 'label', q('K2'), ['index.motif'], ['index.motif']],
     ];
@@ -616,7 +698,8 @@ describe('K. the gloss strictness switch (8.1 decision 6: AS_NAMED)', () => {
             const f = p.forms[0];
             const title = f.replace(/\b\p{L}/gu, (c) => c.toUpperCase());
             expect([f, entries(`and then ${f} comes`, 'gloss')]).toEqual([f, []]);
-            expect([f, entries(`and then “${f}” comes`, 'gloss')]).toEqual([f, [p.id]]);
+            expect([f, entries(`and then ${f}, it comes`, 'gloss')]).toEqual([f, []]);
+            for (const quoted of [`“${f}”`, `“${f},”`, `„${f}“`, `‚${f}.‘`, `"${f}!"`]) expect([f, quoted, entries(`and then ${quoted} comes`, 'gloss')]).toEqual([f, quoted, [p.id]]);
             expect([f, entries(`and then ${title} comes`, 'gloss')]).toEqual([f, [p.id]]);
         }
     });

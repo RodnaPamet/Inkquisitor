@@ -1,5 +1,5 @@
 /**
- * WHICH KINDS A SLOT TAKES (Phase 8.1; owner decision 2 of 2026-12-28): the one place this is decided.
+ * WHICH KINDS A SLOT TAKES (Phase 8.1; D69, the owner's decision of 2026-12-28): the one place this is decided.
  *
  * A move's slot names the role kinds it ACCEPTS (`MoveSlot.accepts`, `./vocabulary.ts`). The reviewed role-kinds table
  * (`./relations/role-kinds.json`) says which kinds may stand for one another. The owner decided that a slot takes
@@ -36,7 +36,7 @@ import { ROLE_KINDS, type MoveSlot, type RoleKind } from './vocabulary';
 /** The two rules a slot may be read by: the kinds its move accepts, or those and every kind that may stand for one. */
 export type SlotKindRule = 'ACCEPTS' | 'ROLE_KINDS';
 
-/** THE SWITCH (owner decision 2, 2026-12-28): a slot takes exactly the kinds its move accepts. */
+/** THE SWITCH (D69): a slot takes exactly the kinds its move accepts. */
 export const SLOT_KIND_RULE: SlotKindRule = 'ACCEPTS';
 
 /** What a slot is checked against: its move's own list of kinds. */

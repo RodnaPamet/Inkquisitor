@@ -6,7 +6,14 @@
  *     is found, and the span's offsets are the source's own: the slice keeps the source's line break, its italic single
  *     quotes, its double hyphen and its unaccented letters;
  *   - italic single quotes, a double hyphen against an em dash (with or without spaces), straight against curly
- *     quotation marks, and accents written back or left out all read alike;
+ *     quotation marks, and the accents of Latin, Greek and Cyrillic letters written back or left out all read alike;
+ *   - DIFFERENT WORDS NEVER READ ALIKE: no other letter is decomposed and no other mark is dropped, so a Hangul
+ *     syllable is never the first part of another (가 in 갔), a Devanagari vowel sign never drops off its consonant
+ *     (काम is not कम), and a kana keeps its voicing mark (が is not か); such a letter and its marks are one
+ *     character, recomposed, so its decomposed spelling reads as its composed one;
+ *   - a quote is found only as a run of whole characters: never one that ends before a mark the fold kept (करत in
+ *     करता) or begins with one, a later whole occurrence being found past one that is not, so a quote cut anywhere is
+ *     either not found or found as exactly its own characters;
  *   - a quote that folds too short to look for is TOO_SHORT, one that is not there NOT_FOUND, and the two are never
  *     confused; the floor is 4.0's;
  *   - a repeated line is found where the piece it was quoted from names it: the locator gives a text's first
@@ -17,8 +24,9 @@
  *     shared locator answers as a fresh one does, `spanHolds` holds at the span and at no span one character off, and
  *     where the second pass has nothing to do the span is 4.0's own (`locateQuote`);
  *   - COUNTED WORK, never a clock: a locator folds its text once, lazily (not at all for a quote too short to look
- *     for), so fifty quotes cost one fold; the fold does linear work on hostile text; and its module reads characters
- *     only through calls the count sees (`stringElementReads`).
+ *     for), so fifty quotes cost one fold; the fold does linear work on hostile text; a search whose every candidate
+ *     ends inside a character reads the text once, not once for each candidate; and its module reads characters only
+ *     through calls the count sees (`stringElementReads`).
  */
 import { patternFold, PATTERN_QUOTE_MIN_FOLDED_CHARS, spanHolds, spanLocator, type SpanResult } from '@/lib/patterns/quote-span';
 import { FACT_QUOTE_MIN_CHARS, locateQuote } from '@/lib/sources/quote';
@@ -49,12 +57,29 @@ describe('the fold', () => {
         expect(patternFold('la citta\u0300 dolente').text).toBe('la citta dolente');
     });
 
+    it('drops the marks of Latin, Greek and Cyrillic letters only, and keeps every other letter whole with its marks', () => {
+        expect(patternFold('Η θάλασσα ήταν ήσυχη').text).toBe('η θαλασσα ηταν ησυχη');
+        expect(patternFold('Ёлка у дороги').text).toBe('елка у дороги');
+        // Not decomposed: a Hangul syllable, a Devanagari consonant with its vowel sign, a kana with its voicing mark.
+        expect(patternFold('학교에 갔다').text).toBe('학교에 갔다');
+        expect(patternFold('हर दिन काम').text).toBe('हर दिन काम');
+        expect(patternFold('かがみ').text).toBe('かがみ');
+        // A decomposed spelling of such a character is recomposed, so it reads as the composed one.
+        expect(patternFold('か\u3099み').text).toBe('がみ');
+        expect(patternFold('ｶﾞﾗｽ').text).toBe('ガラス');
+        // A mark with no letter before it in the fold is a character of its own, kept.
+        expect(patternFold('\u0301abc').text).toBe('\u0301abc');
+    });
+
     it('gives every folded character the index of the character it came from', () => {
         const text = "it 'was'  — é\u0301x";
         const { text: folded, origin } = patternFold(text);
         expect(folded).toBe('it was-ex');
         expect(origin).toHaveLength(folded.length);
         expect([...folded].map((_, i) => text.slice(origin[i], origin[i] + 1))).toEqual(['i', 't', ' ', 'w', 'a', 's', '—', 'é', 'x']);
+        // A recomposed character comes from where its letter is.
+        expect(patternFold('か\u3099みか').origin).toEqual([0, 2, 3]);
+        expect(patternFold('हर काम').origin).toEqual([0, 1, 2, 3, 3, 5]);
     });
 
     it('keeps 4.0’s floor', () => {
@@ -89,6 +114,54 @@ describe('locating a quote', () => {
         expect(accented.slice(...Object.values(located(accented, 'the citta dolente by the river')))).toBe('the città dolente by the river');
         const decomposed = 'they came at last to the citta\u0300 dolente by the river';
         expect(decomposed.slice(...Object.values(located(decomposed, 'the città dolente by the river')))).toBe('the citta\u0300 dolente by the river');
+    });
+
+    it('finds the accents of Greek and Cyrillic letters either way, as it does Latin ones', () => {
+        const greek = 'Η θάλασσα ήταν ήσυχη το πρωί';
+        expect(greek.slice(...Object.values(located(greek, 'θαλασσα ηταν ησυχη το')))).toBe('θάλασσα ήταν ήσυχη το');
+        const cyrillic = 'Ёлка стояла у самой дороги';
+        expect(cyrillic.slice(...Object.values(located(cyrillic, 'елка стояла у самой')))).toBe('Ёлка стояла у самой');
+    });
+
+    it('never reads two different words of a script whose marks it keeps as alike', () => {
+        // Hangul: 가 is not the first part of 갔 (the quote stops short of the syllable the text holds).
+        const korean = '그는 오늘 아침 일찍 학교에 갔다. 그리고 집에 왔다.';
+        expect(spanLocator(korean)('그는 오늘 아침 일찍 학교에 가')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(korean.slice(...Object.values(located(korean, '오늘 아침 일찍 학교에 갔다')))).toBe('오늘 아침 일찍 학교에 갔다');
+        // Devanagari: काम (work) is not कम (less), in either direction.
+        const hindi = 'वह हर दिन काम करता है और घर जाता है';
+        expect(spanLocator(hindi)('वह हर दिन कम करता है')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(spanLocator('वह हर दिन कम करता है और घर जाता है')('वह हर दिन काम करता है')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(hindi.slice(...Object.values(located(hindi, 'वह हर दिन काम करता है')))).toBe('वह हर दिन काम करता है');
+        // Japanese: が is not か, in either direction.
+        const japanese = 'かがみの中にいる私をじっと見ていた';
+        expect(spanLocator(japanese)('かかみの中にいる私をじっと見ていた')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(spanLocator('かかみの中にいる私をじっと見ていた')('かがみの中にいる私をじっと見ていた')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(japanese.slice(...Object.values(located(japanese, 'がみの中にいる私をじっと')))).toBe('がみの中にいる私をじっと');
+    });
+
+    it('reads a decomposed spelling of a character it keeps whole as the composed one, either way', () => {
+        const decomposed = 'か\u3099みの中にいる私をじっと見ていた';
+        expect(decomposed.slice(...Object.values(located(decomposed, 'がみの中にいる私をじっと')))).toBe('か\u3099みの中にいる私をじっと');
+        const composed = 'かがみの中にいる私をじっと見ていた';
+        expect(composed.slice(...Object.values(located(composed, 'か\u3099みの中にいる私をじっと')))).toBe('がみの中にいる私をじっと');
+    });
+
+    it('finds a quote only as whole characters: never ending before a mark it keeps, nor beginning with one', () => {
+        // करत stops before the vowel sign of करता: no whole run of the text is करत, so it is not found.
+        const hindi = 'वह हर दिन काम करता है और घर जाता है';
+        expect(spanLocator(hindi)('वह हर दिन काम करत')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        // Nor か before a voicing mark written apart, nor a quote that begins with a mark.
+        expect(spanLocator('私はその部屋でじっと見ていたか\u3099みの中')('私はその部屋でじっと見ていたか')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        expect(spanLocator(hindi)('\u093E हर दिन काम करता')).toEqual({ ok: false, reason: 'NOT_FOUND' });
+        // A later occurrence that is whole is found past the first, which is not.
+        const twice = 'वह हर दिन काम करता है और वह हर दिन काम करत';
+        const at = located(twice, 'वह हर दिन काम करत');
+        expect(at).toEqual({ start: twice.lastIndexOf('वह'), end: twice.length });
+        // A stored span that stops before a kept mark does not hold.
+        const whole = located(hindi, 'वह हर दिन काम करता');
+        expect(spanHolds(hindi, whole.start, whole.end, 'वह हर दिन काम करता')).toBe(true);
+        expect(spanHolds(hindi, whole.start, whole.end - 1, 'वह हर दिन काम करत')).toBe(false);
     });
 
     it('tells a quote too short to look for from one that is not there', () => {
@@ -154,9 +227,35 @@ describe('locating a quote', () => {
 
 // ─── Seeded random texts ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Words of the kinds the fold reads past: apostrophes, accents (composed and not), dashes, quotation marks. */
-const WORDS = ['the', 'harbour', 'bell', "o'er", "'tis", 'città', 'citta\u0300', 'naïve', 'café', 'there--silent', 'away—far', '“rise,”', '‘long’', 'Night', 'ROAD', 'slower', 'step', 'and', 'door', 'river', 'é\u0301', 'ﬁre', 'well-known'];
+/**
+ * Words of the kinds the fold reads past (apostrophes, accents composed and not, Greek and Cyrillic accents, dashes,
+ * quotation marks, a voicing mark written apart) and of the kinds it keeps whole (Hangul syllables, Devanagari vowel
+ * signs, kana with and without a voicing mark), the near pairs among them side by side.
+ */
+const WORDS = [
+    'the', 'harbour', 'bell', "o'er", "'tis", 'città', 'citta\u0300', 'naïve', 'café', 'there--silent', 'away—far', '“rise,”', '‘long’', 'Night', 'ROAD',
+    'slower', 'step', 'and', 'door', 'river', 'é\u0301', 'ﬁre', 'well-known', 'θάλασσα', 'Ёлка', '갔다', '가다', '가', 'काम', 'कम', 'करता', 'करत', 'かがみ', 'か\u3099み', 'かかみ',
+];
 const SPACES = [' ', ' ', ' ', '  ', '\n', '\r\n  ', '\n\t'];
+
+const LOSES_MARKS = /^[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]$/u;
+const IS_MARK = /^\p{M}$/u;
+
+/** `q` with the accents of its Latin, Greek and Cyrillic letters left out, and no other mark of it touched. */
+function withoutLetterAccents(q: string): string {
+    let out = '';
+    let drop = false;
+    for (const ch of q) {
+        if (IS_MARK.test(ch)) {
+            if (!drop) out += ch;
+            continue;
+        }
+        const d = ch.normalize('NFD');
+        drop = LOSES_MARKS.test(String.fromCodePoint(d.codePointAt(0)!));
+        out += drop ? [...d].filter((c) => !IS_MARK.test(c)).join('') : ch;
+    }
+    return out;
+}
 
 function pick<T>(r: Rng, list: readonly T[]): T {
     return list[Math.floor(r() * list.length)];
@@ -175,7 +274,8 @@ function respelled(r: Rng, quote: string): string {
     if (r() < 0.5) q = q.replace(/'/g, () => pick(r, ["'", '’', '']));
     if (r() < 0.5) q = q.replace(/[“”]/g, () => pick(r, ['"', '']));
     if (r() < 0.5) q = q.replace(/--|—/g, () => pick(r, ['—', '--', ' — ', ' - ', '-']));
-    if (r() < 0.5) q = q.normalize('NFD').replace(/\p{M}/gu, '');
+    if (r() < 0.5) q = withoutLetterAccents(q);
+    if (r() < 0.5) q = r() < 0.5 ? q.replace(/が/g, 'か\u3099') : q.replace(/か\u3099/g, 'が');
     if (r() < 0.5) q = q.replace(/\s+/g, () => pick(r, [' ', '  ', '\n']));
     return q;
 }
@@ -218,6 +318,33 @@ describe('over seeded random texts', () => {
             expect(spanLocator(text)(absent)).toEqual({ ok: false, reason: 'NOT_FOUND' });
         }
         expect(checked).toBeGreaterThan(1000);
+    });
+
+    it('a quote cut anywhere is either not found or found as exactly its own characters', () => {
+        let found = 0;
+        let refused = 0;
+        for (let seed = 1; seed <= 60; seed += 1) {
+            const r = rng(seed);
+            const text = randomText(r, 40);
+            const chars = [...text];
+            const locate = spanLocator(text);
+            for (let k = 0; k < 40; k += 1) {
+                const from = Math.floor(r() * chars.length);
+                const quote = chars.slice(from, from + 8 + Math.floor(r() * 30)).join('');
+                if (patternFold(quote).text.length < PATTERN_QUOTE_MIN_FOLDED_CHARS) continue;
+                const got = locate(quote);
+                if (!got.ok) {
+                    refused += 1;
+                    continue;
+                }
+                expect([quote, patternFold(text.slice(got.start, got.end)).text]).toEqual([quote, patternFold(quote).text]);
+                expect(spanHolds(text, got.start, got.end, quote)).toBe(true);
+                found += 1;
+            }
+        }
+        // Most cuts are found; the ones that end before a kept mark, or begin with one, are not.
+        expect(found).toBeGreaterThan(1000);
+        expect(refused).toBeGreaterThan(20);
     });
 
     it('where the second pass has nothing to do, the span is 4.0’s own', () => {
@@ -287,6 +414,17 @@ describe('counted work', () => {
         });
         const longWork = countWork(() => void spanLocator(marked(500 * FACTOR))('the long harbour wall e'));
         expect(longWork / shortWork).toBeLessThan(2);
+    });
+
+    it('a search whose every candidate ends inside a character reads the text once, not once for each', () => {
+        // Every candidate of the quote (a consonant with its vowel sign, a hundred times, then the consonant alone) ends
+        // before the text's next vowel sign, so none is whole.
+        const text = 'का'.repeat(8_000);
+        const quote = `${'का'.repeat(100)}क`;
+        const locate = spanLocator(text);
+        expect(locate('का'.repeat(7))).toEqual({ ok: true, start: 0, end: 14 });
+        const work = countWork(() => expect(locate(quote)).toEqual({ ok: false, reason: 'NOT_FOUND' }));
+        expect(work).toBeLessThan(12 * text.length);
     });
 
     it('reads characters only through calls the count sees', () => {
