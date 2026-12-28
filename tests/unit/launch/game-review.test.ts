@@ -62,6 +62,17 @@ describe('counsel\'s brief', () => {
         expect(stage.publicationRefusals({ sections: [{ label: 'X', docs: [BRIEF] }] }, stage.readRepoFile, stage.listRepoFolder)).not.toEqual([]);
     });
 
+    it('puts all 45 cells of the rights table to counsel, nine acts by five grounds, each with one of the four states', () => {
+        const rows = tableAfterHeading(read(BRIEF), 'Questions for counsel') ?? [];
+        expect(rows.map(([act, ...cells]) => ({ act, cells: cells.filter((c) => /^(ALLOW|OWNER|COUNSEL|REFUSE)$/.test(c)).length }))).toEqual(
+            rows.map(([act]) => ({ act, cells: 5 })),
+        );
+        expect(new Set(rows.map((r) => r[0])).size).toBe(9);
+        // Two rows are the product's position (D81): play is open on every ground, a protected file on none.
+        expect(rows[0].slice(1)).toEqual(Array(5).fill('ALLOW'));
+        expect(rows[8].slice(1)).toEqual(Array(5).fill('REFUSE'));
+    });
+
     it('names every place game wording will live', () => {
         const section = read(BRIEF).split('## What counsel reviews')[1].split('\n## ')[0];
         for (const place of ['messages/game/en.json', 'src/lib/bible/templates/game/', 'src/lib/interview/packs/game/', 'src/lib/game/', 'docs/user/how-to/', 'game-<topic>.md']) {
@@ -76,7 +87,7 @@ function privateDetails(text: string): string[] {
     const prose = text.replace(/https?:\/\/[^\s)>\]]+/g, ' ');
     const found: string[] = [];
     if (/[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/.test(prose)) found.push('EMAIL');
-    if (/\+\d[\d ().-]{6,}\d|\(\d{2,4}\)[ -]?\d{3,}|\b\d{2,4}[ .-]\d{3}[ .-]\d{3,4}\b/.test(prose)) found.push('PHONE');
+    if (/\+\d[\d ().-]{6,}\d|\(\d{2,4}\)[ -]?\d{3,}|\b\d{2,4}[ .-]\d{3,4}[ .-]\d{3,4}\b/.test(prose)) found.push('PHONE');
     if (/[$€£¥]\s?\d|\b\d[\d,.]*\s?(?:[$€£¥]|(?:USD|EUR|GBP|BGN|dollars?|euros?|pounds?|leva)\b)|\b(?:USD|EUR|GBP|BGN)\s?\d/i.test(prose)) found.push('PRICE');
     // A registration number (D-U-N-S is nine digits, often 12-345-6789) or an id.
     if (/\b\d{8,}\b|\b\d{2}-\d{3}-\d{4}\b|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/i.test(prose)) found.push('NUMBER');
@@ -90,6 +101,7 @@ describe('the letters and the accounts', () => {
         ['PHONE', 'Call +359 2 123 4567'],
         ['PHONE', 'Call (02) 1234567'],
         ['PHONE', 'Call 555-123-4567'],
+        ['PHONE', 'Call 020 7946 0958'],
         ['PRICE', 'It costs $99 a year'],
         ['PRICE', 'It costs 1,750 EUR'],
         ['PRICE', 'It costs 99 dollars'],
@@ -126,6 +138,9 @@ describe('the letters and the accounts', () => {
         const published: string[] = stage.publishedDocs(stage.readManifest(), stage.listRepoFolder);
         expect(published.length).toBeGreaterThan(1);
         expect(published.filter((d) => d.startsWith('docs/game/') || d === BRIEF)).toEqual([]);
+        // `publishedDocs` skips a folder outside docs/user/ in silence, so the manifest's own entries are read too.
+        const entries: string[] = stage.readManifest().sections.flatMap((section: { docs: string[] }) => section.docs);
+        expect(entries.filter((entry) => !entry.startsWith('docs/user/'))).toEqual([]);
         // And a manifest that names one is refused by the site's own policy.
         for (const entry of ['docs/game/letters/', 'docs/game/letters/unity.md', ACCOUNTS]) {
             expect(stage.publicationRefusals({ sections: [{ label: 'X', docs: [entry] }] }, stage.readRepoFile, stage.listRepoFolder)).not.toEqual([]);
@@ -150,7 +165,7 @@ function lettersProblems(markdown: string): string[] {
         if (!gates) say('GATES');
         if (outcome === 'NOT_SENT' ? sentOn !== '' : !isIsoDate(sentOn ?? '')) say('SENT_ON');
         const answered = outcome !== 'NOT_SENT' && outcome !== 'SENT';
-        if (answered ? !isIsoDate(answeredOn ?? '') : answeredOn !== '') say('ANSWERED_ON');
+        if (answered ? !isIsoDate(answeredOn ?? '') || (isIsoDate(sentOn ?? '') && answeredOn < sentOn) : answeredOn !== '') say('ANSWERED_ON');
         if (outcome === 'ALLOWED_WITH_CONDITIONS' && !conditions) say('CONDITIONS');
     }
     return problems;
@@ -174,6 +189,7 @@ describe('the letters\' outcomes', () => {
         ['| Unity | 2027-01-04 | web form | 2027-02-01 | ALLOWED_WITH_CONDITIONS | sign the package | 16 |', []],
         ['| Unity | 2027-01-04 | web form | 2027-03-01 | WITHDRAWN | | 16 |', []],
         ['| Unity | 2027-01-04 | web form | | WITHDRAWN | | 16 |', ['Unity: ANSWERED_ON']],
+        ['| Unity | 2027-01-04 | web form | 2026-12-30 | REFUSED | | 16 |', ['Unity: ANSWERED_ON']],
         ['| Unity | | web form | | SENT | | 16 |', ['Unity: SENT_ON']],
         ['| Unity | soon | web form | 2027-02-01 | REFUSED | | 16 |', ['Unity: SENT_ON']],
         ['| Unity | 2027-01-04 | web form | | ALLOWED | | 16 |', ['Unity: ANSWERED_ON']],

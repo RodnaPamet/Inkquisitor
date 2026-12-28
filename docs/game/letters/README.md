@@ -25,7 +25,8 @@ The outcome is exactly one of these words, because later subphases read it by co
 - `NOT_SENT`: the letter has not gone out.
 - `SENT`: it has gone out and there is no answer. "Sent on" is filled.
 - `ALLOWED`: the maker said yes, with nothing attached.
-- `ALLOWED_WITH_CONDITIONS`: the maker said yes, with conditions. They are given in one line.
+- `ALLOWED_WITH_CONDITIONS`: the maker said yes, with conditions. They are given in one line. A yes that leaves out part
+  of what the letter describes (the play kit, the code a model writes) is this one too, and the line says which part.
 - `REFUSED`: the maker said no.
 - `WITHDRAWN`: the maker said yes and has taken it back. "Answered on" is the day they did.
 

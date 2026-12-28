@@ -2,8 +2,8 @@
 
 Phases 10 to 19, as decided in D68 to D87 (2026-12-28). Inkquisitor's game side and its desktop edition are built dark.
 Nothing of them is released until counsel has answered the questions below that gate it and has signed off the wording,
-and 7.H items 1 (the penetration test) and 12 (counsel's trademark sign-off,
-`docs/launch-reviews/trademark-review.md`) are recorded.
+and 7.H items 1 (the penetration test) and 12 (counsel's trademark sign-off, `docs/launch-reviews/trademark-review.md`)
+are recorded.
 
 This file is the brief for counsel and the record of their answer. It is internal and is never published on the help
 site. Where it states the law, it states our reading, which is not legal advice.
@@ -18,11 +18,15 @@ the game's design bible. Code turns that bible into one file, the game spec. Sma
 Blender, Unreal, Unity and Maya, read that file and, after the author has approved a plan, make grey-box levels, data
 tables and checked models in the author's own copy of the tool. The author can undo a run. For Unreal and Unity there is
 also a small, fixed play kit: code of ours, the same for every author, that goes into the author's finished game so that
-a level can be played from its start to an ending (15.7, 16.7). No model writes dialogue,
-quest text, item text or interface text (D75).
+a level can be played from its start to an ending (15.7, 16.7).
 
-It ships as a desktop application for Windows and macOS, beside the hosted product, which does not change (D69). It
-runs on the author's own machine, with the author's own key for the model (D71).
+For Unreal and Unity an author may also switch on one thing that is off at first: a model writes a small piece of game
+code for one rule of the game (15.5, 16.5). Our code screens it. The author reads it and approves it before it runs,
+first in a scratch project, where our code builds and tests it, and then in their own. No model writes dialogue, quest
+text, item text or interface text (D75).
+
+It ships as a desktop application for Windows and macOS, beside the hosted product, which does not change (D69). It runs
+on the author's own machine, with the author's own key for the model (D71).
 
 An author can also study a game they may play, to learn how its rules work. They play it and write notes. The notes
 become short concept cards in our own neutral words, and a card becomes a question about the author's own game, never
@@ -33,16 +37,16 @@ Every label and question is written by us in neutral words. None is taken from a
 
 ## What counsel reviews
 
-The game wording has files of its own, so that it does not reopen the launch's trademark review and each sign-off
-covers its own wording. None of these exists yet. 12.1 writes the list into code (`GAME_REVIEWED_PATHS` in
+The game wording has files of its own, so that it does not reopen the launch's trademark review and each sign-off covers
+its own wording. None of these exists yet. 12.1 writes the list into code (`GAME_REVIEWED_PATHS` in
 `src/lib/launch/repo-facts.ts`), and from then on that list is what counts:
 
 - `messages/game/en.json`: every string a game page shows (made in 12.1, added to by each later subphase with a page);
 - `src/lib/bible/templates/game/`: the game kinds, their fields and their relations (12.4, 12.8);
 - `src/lib/interview/packs/game/`: the interview guidance and its example questions (12.5, 12.8);
 - `src/lib/game/`: its vocabulary files, meaning the files that hold words an author reads. The first are the headings
-  and wording (12.1), the readiness labels and the design document's headings (12.9), the study vocabulary and
-  questions (17.1, 17.2), the patterns we write (17.7) and the play-test questions (19.1);
+  and wording (12.1), the readiness labels and the design document's headings (12.9), the study vocabulary and questions
+  (17.1, 17.2), the patterns we write (17.7) and the play-test questions (19.1);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 
@@ -82,67 +86,90 @@ Each is a yes or no question unless it says otherwise. "Until answered" is what 
 
 The rule table, with its sources, is section 3 of `docs/game/research/re-rights-lanes-settlement.md`. The product's
 position: anyone may study a game by playing it and writing notes; files are opened only for the author's own game; a
-protected file is never opened, whoever owns it. The table has 45 cells: nine acts by five grounds.
+protected file is never opened, whoever owns it. The table has 45 cells: nine acts by five grounds. This is the table as
+17.1 builds it:
+
+| Act | The author's own game | With written permission | Open source | Public domain | Someone else's commercial game |
+|---|---|---|---|---|---|
+| Play and take notes | ALLOW | ALLOW | ALLOW | ALLOW | ALLOW |
+| Screenshots and video | ALLOW | OWNER | OWNER | OWNER | COUNSEL |
+| Loose plain-text files | ALLOW | OWNER | OWNER | OWNER | COUNSEL |
+| Official mod kit, editor or data dump | ALLOW | OWNER | OWNER | OWNER | COUNSEL |
+| Unencrypted container data | ALLOW | OWNER | OWNER | OWNER | COUNSEL |
+| Names and strings in compiled files | ALLOW | OWNER | OWNER | OWNER | REFUSE |
+| Decompiled code | ALLOW | OWNER | OWNER | OWNER | REFUSE |
+| Saved games | ALLOW | OWNER | OWNER | OWNER | COUNSEL |
+| Encrypted or protected files | REFUSE | REFUSE | REFUSE | REFUSE | REFUSE |
+
+ALLOW: may be done once Phase 17 is released. OWNER: refused until the owner widens D81. COUNSEL: refused until counsel
+signs off that cell. REFUSE: always refused, with no switch.
 
 **The table as a whole**
 
-0. Is each of the 45 cells right? Please answer cell by cell: a yes opens nothing by itself, since a cell waiting for
-   counsel opens only through the sign-off file of 17.1. The product is stricter than the table in one row: for a work in
-   the public domain it opens no file and takes no picture, because D81 opens files of the author's own games only.
-   *Until answered: every cell marked COUNSEL or OWNER is refused.*
+1. Is each of the 45 cells right? Please answer cell by cell: a yes opens nothing by itself, since a cell waiting for
+   counsel opens only through the sign-off file of 17.1. The research says ALLOW in the public domain column; the
+   product is stricter there, because D81 opens files of the author's own games only. *Until answered: every cell marked
+   COUNSEL or OWNER is refused.*
+2. The research puts five rules above the table. Are they right? The strictest cell counts when a game mixes grounds (a
+   paid plug-in inside the author's own game). Online play, servers and other people's data are out. No tool runs on a
+   game with anti-cheat. A duty not to look (a job, a confidentiality agreement) overrides every ALLOW. An employee's
+   game is the employer's, so it counts as written permission and not as an own game. *That is what the product does.*
 
 **Playing and writing notes**
 
-1. May an author study a bought commercial game by playing it and writing notes, for a commercial product of their own,
+3. May an author study a bought commercial game by playing it and writing notes, for a commercial product of their own,
    when the game's licence says "personal, non-commercial use"? We rely on the Software Directive 2009/24, Article 5(3),
    the Bulgarian Copyright Act, Article 71(2), and *SAS Institute* (C-406/10). *Until answered: built, not released.*
-2. Is that also true for the parts of a game that are not a program: its story, its levels, its look? *Until answered:
-   a card holds ideas and structure only, never expression.*
-3. May we offer it to an author in the United States, or under a licence governed by United States law, after *SAS v
+4. Is that also true for the parts of a game that are not a program: its story, its levels, its look? *Until answered: a
+   card holds ideas and structure only, never expression.*
+5. May we offer it to an author in the United States, or under a licence governed by United States law, after *SAS v
    World Programming* (4th Circuit, 2017)? *Until answered: offered outside the EU only with a notice.* If yes, please
    write the notice. Until then the page says: "The rules where you live may differ. Ask someone who knows them."
-4. May an author keep screenshots or clips of a commercial game as private evidence? *Until answered: refused. A note
+6. May an author keep screenshots or clips of a commercial game as private evidence? *Until answered: refused. A note
    may only point at a picture that stays where it is.*
 
 **Files of the author's own game**
 
-5. Is a build the author made, or that their company owns, enough ground to open its files and read its own compiled
+7. Is a build the author made, or that their company owns, enough ground to open its files and read its own compiled
    code? *Until answered: allowed for the author's own code only.*
-6. Must the engine, paid plug-ins and other people's code inside that build be left out? *Until answered: left out.*
+8. Must the engine, paid plug-ins and other people's code inside that build be left out? *Until answered: left out.*
 
 **Files of other people's games**
 
-7. May the app read a commercial game's plain, unprotected data files when its licence does not forbid data mining?
+9. May the app read a commercial game's plain, unprotected data files when its licence does not forbid data mining?
    *Until answered: refused.*
-8. Is a sentence in a licence a valid reservation against data mining under Directive 2019/790, Article 4(3)? *Until
-   answered: every ban, and silence, counts as one.*
-9. May an official mod kit be used for commercial design study without the owner's consent? *Until answered: refused.*
-10. May an author open their own saved game from a commercial game? *Until answered: refused.*
-11. May files be opened with the owner's written permission, or when code and artwork are under an open licence?
-    *Until answered: refused, and it also needs an owner decision that widens D81.*
-12. Are we right to refuse the names, strings and decompiled code of a commercial game always, with no switch? *That is
+10. Are item and number tables that a studio invented outside the database right (Directive 96/9; *British Horseracing
+    Board*, C-203/02), and may the licence then forbid copying them (*Ryanair*, C-30/14)? *Until answered: no table is
+    read, and a card may say how costs grow but never hold the numbers.*
+11. Is a sentence in a licence a valid reservation against data mining under Directive 2019/790, Article 4(3)? *Until
+    answered: every ban, and silence, counts as one.*
+12. May an official mod kit be used for commercial design study without the owner's consent? *Until answered: refused.*
+13. May an author open their own saved game from a commercial game? *Until answered: refused.*
+14. May files be opened with the owner's written permission, or when code and artwork are under an open licence? *Until
+    answered: refused, and it also needs an owner decision that widens D81.*
+15. Are we right to refuse the names, strings and decompiled code of a commercial game always, with no switch? *That is
     what the product does.*
 
 **Protected files and tools**
 
-13. Are we right to refuse an encrypted or protected file for every game, the author's own included, and to offer no
+16. Are we right to refuse an encrypted or protected file for every game, the author's own included, and to offer no
     field for a key? *That is what the product does.*
-14. Does an unusual but unencrypted packing count as protection? *Until answered: treated as protected.*
-15. Is offering the author a download of REA, a public tool that reads program files, from its own public registry,
+17. Does an unusual but unencrypted packing count as protection? *Until answered: treated as protected.*
+18. Is offering the author a download of REA, a public tool that reads program files, from its own public registry,
     "providing" a tool in the sense of Directive 2001/29, Article 6(2), or of the Bulgarian Act, Article 97(7)? *Until
     answered: offered only on the page for the author's own game.*
-16. Does any act we allow, or our company as the supplier, fall under Articles 172a, 319a or 319b of the Bulgarian
+19. Does any act we allow, or our company as the supplier, fall under Articles 172a, 319a or 319b of the Bulgarian
     Criminal Code? *Until answered: every act waiting for counsel stays shut.*
 
 **What we keep and what we say**
 
-17. Is it enough that what an author learns about someone else's game is kept in its own tables, under its own key, in
+20. Is it enough that what an author learns about someone else's game is kept in its own tables, under its own key, in
     the same database, and never reaches the model calls that work on their own game? *Until answered: built so, and
     described as a wall inside one database, never as a "clean room".*
-18. Is the author's own statement about their right to study the game enough for us to rely on? How long should we keep
-    it? *Until answered: kept until the study is deleted, with the line "Inkquisitor records your answer. It cannot
-    check it."*
-19. May we show an author that a game mechanic may be under a patent? *Until answered: no patent notice of any kind.*
+21. Is the author's own statement about their right to study the game enough for us to rely on? What would prove "my own
+    game" or "written permission", and does a false statement protect us? How long should we keep it? *Until answered:
+    kept until the study is deleted, with the line "Inkquisitor records your answer. It cannot check it."*
+22. May we show an author that a game mechanic may be under a patent? *Until answered: no patent notice of any kind.*
 
 ### 2. The desktop product's papers (D85)
 
@@ -186,6 +213,9 @@ Autodesk's.
 9. Are the folder licences right (D80): GPL-3.0-or-later for the Blender part, which runs as a separate program and
    shares only files with ours, and MIT for the parts that go into an Unreal, Unity or Maya project, the play kits
    included?
+10. Unity and Epic: does it change any answer here that a model may write a small piece of game code, which the author
+    reads and approves (15.5, 16.5), and that names, compiler messages and test results from the project are then sent
+    to the author's model provider?
 
 *Until answered: see `docs/game/letters/README.md`.*
 
