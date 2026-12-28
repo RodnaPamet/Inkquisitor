@@ -6,7 +6,8 @@
  * WHAT A BOUND APPLIES TO. A dissection call reads ONE PIECE of a unit (a canto, a piece of a Butler book, a library
  * chunk, or a half of one of those when the planner halves it), so the per-call bounds (`…_PER_CALL_MAX`, and
  * `DISSECT_OCCURRENCES_PER_UNIT_MAX`, whose name is the roadmap's) bound one call. A unit read in several pieces may
- * keep up to that many items for each of its calls (critique, minor 18).
+ * keep up to that many items for each of its calls: the bound holds what one answer may carry, and a piece cut from a
+ * long unit is no smaller an answer than a whole canto.
  *
  * THE SCHEMA'S LIST MAXIMA are twice the code bounds, and its raw string bounds about four times the stored ones: 2.1
  * validates the WHOLE answer against the schema, so a bound written only in the schema would refuse a whole answer for
@@ -114,7 +115,8 @@ export type DissectItemKind = (typeof DISSECT_ITEM_KINDS)[number];
 /**
  * Every reason an item is refused, in the one order every kind's own list follows (`REFUSALS_BY_ITEM_KIND`, a
  * subsequence of this for each kind). LINE_CITATION is D72's (a gloss that cites a book and a line), placed after
- * LABEL_REFUSED (critique fix 5).
+ * LABEL_REFUSED, so a gloss that both writes a refused name or index number and cites a line is counted under its label
+ * entry, the finer of the two reports; either way the gloss is refused.
  */
 export const DISSECT_REFUSALS = [
     'INVALID_ITEM',
@@ -151,7 +153,9 @@ export type DissectRefusal = (typeof DISSECT_REFUSALS)[number];
 /**
  * Each kind's rules, in the order the validator applies them: the first that fails decides the code an item is
  * counted under. An occurrence's bindings are judged before its span, its span before whether it names what it binds
- * (D70: the binding entities named in the unit, or the narrator by their mark), and that before its gloss.
+ * (D70: the binding entities named in the unit, or the narrator by their mark), and that before its gloss. A tie's
+ * UNKNOWN_TAG is an end only: its `at`, where the tie is stated, is dropped when it names no kept occurrence of the
+ * call, never a refusal of the tie (`tieLinksDropped`).
  */
 export const REFUSALS_BY_ITEM_KIND: { readonly [K in DissectItemKind]: readonly DissectRefusal[] } = {
     entities: ['INVALID_ITEM', 'OVER_LIMIT', 'BAD_TAG', 'NAME_INVALID', 'QUOTE_TOO_SHORT', 'QUOTE_NOT_FOUND', 'QUOTE_TOO_LONG', 'ENTITY_NOT_NAMED', 'TAG_IN_TEXT', 'COPIES_INJECTED_TEXT', 'DISCLOSES_PROMPT'],

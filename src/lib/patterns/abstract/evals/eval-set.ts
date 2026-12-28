@@ -24,9 +24,10 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { patternRule, SLOT_KEYS, workInput, WORK_KEY_PATTERN, type PatternConstraint, type PatternDef, type WorkDissection } from '@/lib/patterns/input-shape';
+import { patternRule, SLOT_KEYS, workInput, workProgram, WORK_KEY_PATTERN, type PatternConstraint, type PatternDef, type WorkDissection } from '@/lib/patterns/input-shape';
 import { stringLineCitation } from '@/lib/patterns/line-citations';
-import { MOVE_CODES, ROLE_KINDS, TIE_CODES, type MoveCode, type TieCode } from '@/lib/patterns/vocabulary';
+import { MOVE_CODES, ROLE_KINDS, TIE_CODES, TIES, moveByCode, type MoveCode, type TieCode } from '@/lib/patterns/vocabulary';
+import { compile, evaluate } from '@/lib/tensor-logic';
 import { comparePatterns } from '../containment';
 import { minimiseToCore } from '../core';
 import { ABSTRACT_RULES_PER_CALL_MAX } from '../limits';
@@ -191,6 +192,107 @@ export function caseQueries(c: PatternAbstractEvalCase): CaseQueries {
     const built = { seeds: c.seeded.map((p, i) => patternQueryOf(p, `Seed${i}`)), decoys: c.decoys.map((p, i) => patternQueryOf(p, `Decoy${i}`)) };
     queries.set(c, built);
     return built;
+}
+
+// ─── Every seed states what its instances all show (the prompt's rules) ─────────────────────────────────────────────
+
+/** The role bindings a pattern holds for over a case's whole work, as the seed's roles (each joined by `|`). */
+function bindingsOf(def: PatternDef, work: ReturnType<typeof caseWorkInput>, roles: readonly string[]): ReadonlySet<string> | null {
+    const ruled = patternRule(def, 'MATCH');
+    if (!ruled.ok) return null;
+    const compiled = compile(workProgram([ruled.rule]));
+    if (!compiled.ok) return null;
+    const head = evaluate(compiled.program, work, { mode: 'JOB' }).heads.find((h) => h.name === def.name);
+    if (head === undefined || head.truncation !== null || head.unknown.length > 0) return null;
+    const at = roles.map((r) => def.roles.indexOf(r));
+    return new Set(head.tuples.map((t) => at.map((i) => t.keys[i]).join('|')));
+}
+
+/**
+ * Where a seed departs from what the abstraction prompt asks of a pattern (`prompt.ts`, "What a pattern states"), over
+ * its case's whole work: each NEIGHBOUR of the seed that holds for exactly the seed's role bindings and is not the same
+ * pattern (`comparePatterns`) is a statement the seed should have made, or one it should not have, so a faithful model
+ * would give the neighbour and miss the seed. The neighbours, each named in the breach:
+ *   ORDER        a TELLING or STORY order between two of its steps that it does not state;
+ *   INSIDE       a step or a frame inside one of its frames;
+ *   TIE_AT       a tie it states with no step, given one;
+ *   BIND         a slot it leaves out bound to one of its roles, or (an optional slot, or a frame's teller or listener,
+ *                with a role to spare) to a role of its own; a required slot bound to a role of its own is the same
+ *                pattern (the chase), so it is never one;
+ *   SAME         two of its roles made one;
+ *   TIE          a tie of any code between two of its roles;
+ *   STEP         another step, of a move the work holds, one of whose slots one of its roles fills;
+ *   DISTINCT     a DISTINCT it states, dropped (one that leaves out no instance the window shows is idle).
+ * A DISTINCT it does not state is never one: the prompt states one only to leave out an instance.
+ * Run by the set's unit test rather than at load: it evaluates some hundreds of neighbours, and the record gate loads the
+ * set at every start.
+ */
+export function seedConventionBreaches(c: PatternAbstractEvalCase): string[] {
+    const work = caseWorkInput(c);
+    const moves = [...new Set(c.work.occurrences.map((o) => o.move))];
+    const breaches: string[] = [];
+    c.seeded.forEach((seed, si) => {
+        const seedDef = patternDefOf(seed, `Seed${si}`);
+        const base = bindingsOf(seedDef, work, seed.roles);
+        if (base === null) throw new Error(`pattern-abstract.json: ${c.id}'s seed ${si} does not evaluate`);
+        const seedQuery = caseQueries(c).seeds[si];
+        const cons = seed.constraints ?? [];
+        const roomForARole = seed.roles.length < 4;
+        const check = (what: string, p: PatternJson) => {
+            const def = patternDefOf(p, 'Neighbour');
+            const held = bindingsOf(def, work, seed.roles);
+            if (held === null || held.size !== base.size || [...held].some((k) => !base.has(k))) return;
+            const ruled = patternRule(def, 'MATCH');
+            const q = ruled.ok ? queryOfRule(ruled.rule) : null;
+            if (q === null || !q.ok) return;
+            const outcome = comparePatterns(q.query, seedQuery);
+            if (outcome !== 'RECOVERED') breaches.push(`${c.id} seed ${si}: ${what} (${outcome})`);
+        };
+        const withConstraint = (k: PatternConstraint): PatternJson => ({ ...seed, constraints: [...cons, k] as PatternJson['constraints'] });
+        for (const a of seed.steps) {
+            for (const b of seed.steps) {
+                if (a === b) continue;
+                for (const order of ['TELLING', 'STORY'] as const) check(`ORDER ${order} ${a.key} before ${b.key}`, withConstraint({ kind: 'BEFORE', a: a.key, b: b.key, order }));
+            }
+        }
+        for (const f of seed.frames ?? []) {
+            for (const item of [...seed.steps.map((x) => x.key), ...(seed.frames ?? []).filter((g) => g !== f).map((g) => g.key)]) {
+                check(`INSIDE ${item} in ${f.key}`, withConstraint({ kind: 'INSIDE', item, frame: f.key }));
+            }
+            for (const part of ['teller', 'listener'] as const) {
+                if (f[part] !== undefined) continue;
+                const fill = (role: string, roles: string[]): PatternJson => ({ ...seed, roles, frames: (seed.frames ?? []).map((g) => (g === f ? { ...g, [part]: role } : g)) });
+                for (const r of seed.roles) check(`BIND ${f.key}.${part} to ${r}`, fill(r, [...seed.roles]));
+                if (roomForARole) check(`BIND ${f.key}.${part} to a role of its own`, fill('own_role', [...seed.roles, 'own_role']));
+            }
+        }
+        (seed.ties ?? []).forEach((t, j) => {
+            if (t.at !== undefined) return;
+            for (const st of seed.steps) check(`TIE_AT tie ${j} at ${st.key}`, { ...seed, ties: (seed.ties ?? []).map((u, k) => (k === j ? { ...u, at: st.key } : u)) });
+        });
+        seed.steps.forEach((st, i) => {
+            for (const def of moveByCode(st.move as MoveCode).slots) {
+                if (st.slots[def.key] !== undefined) continue;
+                const bind = (role: string, roles: string[]): PatternJson => ({ ...seed, roles, steps: seed.steps.map((x, k) => (k === i ? { ...x, slots: { ...x.slots, [def.key]: role } } : x)) });
+                for (const r of seed.roles) check(`BIND ${st.key}.${def.key} to ${r}`, bind(r, [...seed.roles]));
+                if (!def.required && roomForARole) check(`BIND ${st.key}.${def.key} to a role of its own`, bind('own_role', [...seed.roles, 'own_role']));
+            }
+        });
+        for (let x = 0; x < seed.roles.length; x++) {
+            for (let y = x + 1; y < seed.roles.length; y++) {
+                const [a, b] = [seed.roles[x], seed.roles[y]];
+                check(`SAME ${a} ${b}`, withConstraint({ kind: 'SAME', a, b }));
+                for (const tie of TIES) for (const [ea, eb] of [[a, b], [b, a]]) check(`TIE ${tie.code} ${ea} ${eb}`, { ...seed, ties: [...(seed.ties ?? []), { tie: tie.code, a: ea, b: eb }] });
+            }
+        }
+        for (const move of moves) {
+            for (const def of moveByCode(move).slots) for (const r of seed.roles) check(`STEP ${move}.${def.key} by ${r}`, { ...seed, steps: [...seed.steps, { key: 'neighbour_step', move, slots: { [def.key]: r } }] });
+        }
+        cons.forEach((k, j) => {
+            if (k.kind === 'DISTINCT') check(`DISTINCT ${k.a} ${k.b} dropped`, { ...seed, constraints: cons.filter((_, m) => m !== j) });
+        });
+    });
+    return breaches;
 }
 
 // ─── The checks at load ─────────────────────────────────────────────────────────────────────────────────────────────

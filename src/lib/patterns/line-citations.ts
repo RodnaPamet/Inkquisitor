@@ -19,9 +19,14 @@
  *   A GLOSS (`citationIn`): the dissection's gloss is one plain sentence about the passage, so it cites nothing at
  *   all. Every shape above that is a citation is refused there, and so is a Commedia citation by canto and line, a
  *   stable key's form in any case (`od.12.165`, `inf.6.52`: the exemption the strings rule makes for a key is for a
- *   file, never for a gloss), a paragraph mark, and a line number written in words ("line 23"). The Greek's editor is
- *   NOT refused in a gloss: the name is a citation's only beside the poem, and an author's own book may well have a
- *   person of that name.
+ *   file, never for a gloss), a paragraph mark, a line number written in words ("line 23"), and the forms a citation
+ *   takes in lower case or with no full stop: a verse or line number ("verse 165", "vv. 160", "l. 165", "ll. 160"), a
+ *   book with a line or verse after it ("book 12, verse 165"), a number pair joined by a colon that is no clock time
+ *   ("12:165", "XII:165"; "9:45" is let through), a book in roman numerals with its line ("XII.165"), and an Odyssey
+ *   citation whose book and line stand apart ("Od. XII 165"). These gloss shapes are the gloss's alone: the words and
+ *   strings rules above never read them, since a file of the pattern work may well say "verse" or tell a time. The
+ *   Greek's editor is NOT refused in a gloss: the name is a citation's only beside the poem, and an author's own book
+ *   may well have a person of that name.
  *
  * This module spells the refused words, so the guard's word scan leaves it out (its one exemption besides itself).
  * Pure and client-safe.
@@ -118,9 +123,43 @@ const UNIT_KEY_CITATION = /\b(?:od|inf|purg|par)\.\d+/i;
 const PARAGRAPH_MARK = /¶\s*\d+/;
 /** A line number written in words. */
 const LINE_NUMBER_WORDS = /\blines?\s+\d+/i;
+/** A verse or line number in its abbreviated or lower-case forms: "verse 165", "verses 3", "vv. 160", "v. 4", "l. 165", "ll. 160". */
+const VERSE_NUMBER = /\b(?:verses?|vv?\.|ll?\.)\s*\d+/i;
+/** A book, in figures or roman numerals, then a separator and its line or verse: "book 12, verse 165", "bk 12: 165". */
+const BOOK_AND_LINE = /\b(?:books?|bks?\.?)\s*(?:\d+|[ivxlc]+)\b\s*[,.:;]\s*(?:(?:verses?|vv?\.|ll?\.|lines?)\s*)?\d+/i;
+/**
+ * A pair of numbers joined by a colon (its first in figures or roman numerals), standing alone; a clock time is let
+ * through (`clockTime`), and so is a time with its seconds ("12:30:45" is read whole, never as "30:45").
+ */
+const COLON_PAIR = /(?<![\p{L}\p{N}:.])(\d{1,3}|[IVXLC]+):(\d{1,4})(?![\p{L}\p{N}]|:\d)/gu;
+/** A clock time: an hour of the day and two-digit minutes. */
+const clockTime = (first: string, second: string): boolean => /^\d+$/.test(first) && Number(first) <= 23 && /^[0-5]\d$/.test(second);
+/** A book in capital roman numerals with its line after a full stop or a comma: "XII.165", "XII, 165" (two numerals or more when spaced). */
+const ROMAN_BOOK_LINE = /\b(?:[IVXLC]+[.,]\d+|[IVXLC]{2,}\s*[.,]\s*\d+)/;
+/** An Odyssey citation whose book and line stand apart: "Od. XII 165", "Odyssey 12 165". */
+const ODYSSEY_SPACED = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s+\d+/;
+
+/** Whether a text holds a colon pair that is no clock time. */
+function colonPairIn(text: string): boolean {
+    for (const m of text.matchAll(COLON_PAIR)) if (!clockTime(m[1], m[2])) return true;
+    return false;
+}
 
 /** The citation shapes a gloss may not hold, in the order `citationIn` asks them. */
-export const GLOSS_CITATION_SHAPES = ['ODYSSEY_LINE', 'LINE_SOURCE', 'CANTO_LINE', 'UNIT_KEY', 'BARE_BOOK_LINE', 'PARAGRAPH', 'LINE_NUMBER'] as const;
+export const GLOSS_CITATION_SHAPES = [
+    'ODYSSEY_LINE',
+    'LINE_SOURCE',
+    'CANTO_LINE',
+    'UNIT_KEY',
+    'BARE_BOOK_LINE',
+    'PARAGRAPH',
+    'LINE_NUMBER',
+    'VERSE',
+    'BOOK_LINE',
+    'COLON_PAIR',
+    'ROMAN_LINE',
+    'ODYSSEY_SPACED',
+] as const;
 export type GlossCitationShape = (typeof GLOSS_CITATION_SHAPES)[number];
 
 /** The first citation shape a gloss holds (the header's list, in that order), or null when it cites nothing. */
@@ -132,5 +171,10 @@ export function citationIn(text: string): GlossCitationShape | null {
     if (bareBookLineIn(text) !== null) return 'BARE_BOOK_LINE';
     if (PARAGRAPH_MARK.test(text)) return 'PARAGRAPH';
     if (LINE_NUMBER_WORDS.test(text)) return 'LINE_NUMBER';
+    if (VERSE_NUMBER.test(text)) return 'VERSE';
+    if (BOOK_AND_LINE.test(text)) return 'BOOK_LINE';
+    if (colonPairIn(text)) return 'COLON_PAIR';
+    if (ROMAN_BOOK_LINE.test(text)) return 'ROMAN_LINE';
+    if (ODYSSEY_SPACED.test(text)) return 'ODYSSEY_SPACED';
     return null;
 }

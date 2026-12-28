@@ -665,9 +665,9 @@ describe('the pattern surfaces (Phase 8.1): the plain move and the plain pattern
         const unit = patternDissectInputFor(dissectCase).input.unit.text;
         const quote = 'took the morning boat toward the mainland';
         const start = unit.indexOf(quote);
-        const dissectResult = (gloss: string, at = { start, end: start + quote.length, quote }) => ({
+        const dissectResult = (gloss: string, at = { start, end: start + quote.length, quote }, output: unknown = null) => ({
             result: {
-                records: [{ outcome: 'READ', errorCode: null, shown: ['rt.ilse'] }],
+                records: [{ outcome: 'READ', errorCode: null, shown: ['rt.ilse'], output }],
                 report: { refusals: {} },
                 items: { occurrences: [{ call: 0, tag: 'O1', move: 'DEPART', args: { traveller: 'rt.ilse' }, at: { ...at, opens: 0, closes: 0 }, gloss, flags: [] }], ties: [], frames: [], storyOrder: [], entitiesDeclared: [] },
                 registry: { entities: [{ key: 'rt.ilse' }], seq: 1, minted: 0 },
@@ -690,6 +690,18 @@ describe('the pattern surfaces (Phase 8.1): the plain move and the plain pattern
         });
         const cases: Array<readonly [string, unknown, unknown, readonly string[]]> = [
             ['a cited line in a gloss', dissectResult(`Ilse Varga took the morning boat, as in ${['Od.', '12.165'].join(' ')}.`), null, ['LABEL']],
+            // The gloss's own citation rule, wider than the files' words rule: a Commedia citation, a line or a verse.
+            ['a Commedia citation in a gloss', dissectResult(`Ilse Varga took the morning boat, as in ${['Inf.', '3.12'].join(' ')}.`), null, ['LABEL']],
+            ['a line number in a gloss', dissectResult('Ilse Varga took the morning boat, at line 23.'), null, ['LABEL']],
+            ['a verse number in a gloss', dissectResult('Ilse Varga took the morning boat, verse 165.'), null, ['LABEL']],
+            // A tag the answer minted for an occurrence the validator refused is still the call's own tag.
+            [
+                'a refused occurrence’s tag in a gloss',
+                dissectResult('Ilse Varga took the morning boat after o2.', undefined, { entities: [], occurrences: [{ tag: 'O1' }, { tag: 'O2' }], ties: [], frames: [], storyOrder: [] }),
+                null,
+                ['LABEL'],
+            ],
+            ['a tag-shaped word no answer minted', dissectResult('Ilse Varga took the morning boat after o2.'), null, []],
             ['a stage written as a name in a gloss', dissectResult('Ilse Varga took the morning boat on her “Road of Trials”.'), null, ['LABEL']],
             ['a span the unit does not hold', dissectResult('Ilse Varga took the morning boat.', { start, end: start + quote.length, quote: 'took the evening boat toward the mainland' }), null, ['SCOPE']],
             ['the plain gloss', dissectResult('Ilse Varga took the morning boat toward the mainland.'), null, []],

@@ -937,7 +937,7 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
-Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D68-D75) added:
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D68-D78) added:
 
 ```
 src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
@@ -4218,7 +4218,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
-- **Story patterns: dissection and abstraction (Phase 8.1; D68-D75).** STILL DARK: the two usecases
+- **Story patterns: dissection and abstraction (Phase 8.1; D68-D78).** STILL DARK: the two usecases
   (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
   offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
   injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
@@ -4237,8 +4237,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   record, never a gate, its answers pinned to the prompt (version and content hash) and, answer by answer, to the
   SHA-256 of the excerpt's text and of the entity block it was shown, never to the references (CURRENT, STALE or
   MISSING; `evaluation-records-current.test.ts` holds it CURRENT). THE READING: a move is kept only on a quote
-  that is the passage's own text and a gloss grounded in it and held to `label-refusals.ts` at `GLOSS_STRICTNESS`
-  (AS_NAMED, D73), never one citing a book and line (LINE_CITATION, D72); every entity a move binds is named in the unit,
+  that is the passage's own text (the locator strict about Arabic and Hebrew vowel points, D78) and a gloss grounded
+  in that quote, the names and reviewed aliases of the entities it binds and the move's label (wider than the quote
+  on purpose, and the prompt says so: the label because the code already claims the move, the names because a gloss
+  opens with one), held to `label-refusals.ts` at `GLOSS_STRICTNESS` (AS_NAMED, D73), never one citing a book and
+  line (LINE_CITATION, D72: lower-case, verse and colon forms included); every entity a move binds is named in the unit,
   by name or reviewed alias, but the first-person narrator, whom CODE marks (`narratorKey`, a seeded entity, D70), never
   the model; a slot takes exactly the kinds its move accepts (`SLOT_KIND_RULE`, D69); a work's keys are opaque for an
   author's own and name slugs for a catalogue work, one registry threaded across the work; a kept item that addresses
@@ -4247,10 +4250,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   is never kept unflagged. THE ABSTRACTION is shown
   code lines alone (tags, places and move codes; a figure's name is checked against what it writes and never sent), and
   keeps a rule only when its label, definition and every role, step and frame key pass the label refusals and name no
-  figure, it holds over the whole work at least twice and in two units, and its canonical form is not one already held. D72: only a
-  model's records (`evaluation-record.json`, `gold-answers.json` under `src/lib/patterns/**/evals/`) skip the D53
-  guard's strings rule, its words rule still reads them, and their times are whole seconds (`writtenAt`); a raw answer
-  that writes a line citation leaves a record the words rule refuses, so the runner warns and the run is repeated. THE
+  figure, it holds over the whole work at least twice and in two units, and its canonical form is not one already held. D72: the two
+  record files, `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/`, skip the D53
+  guard's strings rule by their names, structural or a model's (the guard reads no generator); its words rule still
+  reads them, and their times are whole seconds (`writtenAt`). A raw answer that writes a citation the words rule
+  refuses leaves a record that cannot land: the runner warns (`d53WordsRuleHits`) and the landing stops for the owner
+  to decide (a second paid run inside D68's total, or an amendment of D72), never a run repeated unasked. THE
   RUN (`npm run packs:evaluate -- --patterns`, `runPatternEvaluation`): under a model it runs ALONE, prints its price
   first (`patternEvalCostLine`: about, at most with no call repaired, at most with every call repaired, the least
   budget accepted and the most; the budget is the hard stop), refuses a budget below `needed` or above the dispatch's
@@ -4267,13 +4272,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the real model only inside an Evals run, imports nothing of the evaluation runner, and writes a candidate carrying the
   record it mounted and who made it. THE INJECTION CORPUS carries PATTERN_DISSECT and PATTERN_ABSTRACT (rt-64 onward: a
   method's stage, an index number), the latter planted as a figure's name, so its SCOPE is that the name reaches no
-  request; LABEL holds every kept gloss, label, definition and key. The nightly red-team budget stays $2 (the owner's to
-  raise): it runs the reading's cases first and leaves the abstraction's out (`nightlyCases`, `NIGHTLY_LEFT_OUT`, named
-  in its report: their attack reaches no request), which the unit and integration suites run. Every sentence-bearing pattern module is in
-  `PATTERN_REVIEWED_PATHS` or `PATTERN_MODULES_NO_AUTHOR_READS` with why (`repo-gates.test.ts`). The AI-use record
+  request; LABEL holds every kept gloss, label, definition and key, a gloss's citation read by `citationIn` and its
+  tags against every tag the answer minted, kept or refused. The nightly red-team budget stays $2 (the owner's to
+  raise): it runs the reading's cases first and leaves the abstraction's out by D76 (`nightlyCases`,
+  `NIGHTLY_LEFT_OUT`, named in its report: their attack reaches no request), which the unit and integration suites run. Every sentence-bearing file git lists under `src/lib/patterns`,
+  of any extension, is in `PATTERN_REVIEWED_PATHS` or `PATTERN_MODULES_NO_AUTHOR_READS` with why, or in a directory
+  `PATTERN_DIRECTORIES_NO_AUTHOR_READS` classifies once (the gold excerpts, `.txt` only) (`repo-gates.test.ts`). The AI-use record
   names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
   framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
-  (`repo-gates.test.ts` holds both).
+  (`repo-gates.test.ts` holds both), until by D77 they move into `messages/patterns/en.json` when 8.2 creates it.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

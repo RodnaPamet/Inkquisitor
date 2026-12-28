@@ -23,6 +23,8 @@ import { PATTERN_ABSTRACT_PRECISION_BAR, PATTERN_ABSTRACT_RECOVERY_BAR, PATTERN_
 import { PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
 import type { CandidateRuleOutput } from '@/lib/patterns/abstract/schema';
 import { admittedKinds } from '@/lib/patterns/abstract/validate';
+import { kindsSlotTakes } from '@/lib/patterns/slot-kinds';
+import { moveByCode } from '@/lib/patterns/vocabulary';
 import type { FactExtractor } from '@/lib/sources/extractor';
 
 const RAN_AT = new Date('2026-12-28T10:00:00Z');
@@ -242,15 +244,22 @@ describe('what D71 counts, kept core by kept core', () => {
     const moreSpecific = patternAsRule(pa04, { ...pa04.seeded[0], constraints: [...(pa04.seeded[0].constraints ?? []), { kind: 'DISTINCT', a: 'teacher', b: 'caller' }] });
     /** pa-01's decoy without its order: more general than the decoy. */
     const pastDecoy = patternAsRule(pa01, { ...pa01.decoys[0], constraints: [] });
-    /** pa-01's seed without its DISTINCT: more general than the seed, and still more specific than the decoy. */
-    const betweenSeedAndDecoy = patternAsRule(pa01, { ...pa01.seeded[0], constraints: (pa01.seeded[0].constraints ?? []).filter((k) => k.kind !== 'DISTINCT') });
-    /** In adv-01's work, a departure and a crossing of a named threshold: neither maps into the seed nor it into them. */
+    const pa07 = byId('pa-07');
+    /** pa-07's seed without the breach placed inside the telling: more general than the seed, still more specific than the decoy. */
+    const betweenSeedAndDecoy = patternAsRule(pa07, { ...pa07.seeded[0], constraints: (pa07.seeded[0].constraints ?? []).filter((k) => !(k.kind === 'INSIDE' && k.item === 'breach')) });
+    /**
+     * In adv-01's work, a trial set by another and then the one tried coming home: neither maps into the seed or the decoy
+     * (their trial's tester plays no other part, so nothing in them states it apart from the one tried), nor they into it
+     * (it has no departure). A departure and a crossing would not do since the required slots are chased: binding the
+     * crossing's threshold to a role used nowhere else is no constraint, and it would be more general than the decoy.
+     */
     const unrelated = patternAsRule(adv01, {
-        roles: ['traveller', 'gate'],
+        roles: ['examiner', 'traveller'],
         steps: [
-            { key: 'out', move: 'DEPART', slots: { traveller: 'traveller' } },
-            { key: 'through', move: 'CROSS_A_THRESHOLD', slots: { traveller: 'traveller', threshold: 'gate' } },
+            { key: 'trial', move: 'TEST', slots: { tester: 'examiner', tested: 'traveller' } },
+            { key: 'home_again', move: 'RETURN', slots: { traveller: 'traveller' } },
         ],
+        constraints: [{ kind: 'DISTINCT', a: 'examiner', b: 'traveller' }],
     });
 
     it('a core MORE_SPECIFIC than its seed is reported, never recovered, and is precise', () => {
@@ -275,12 +284,53 @@ describe('what D71 counts, kept core by kept core', () => {
     });
 
     it('a core MORE_GENERAL than its seed but under every decoy is precise', () => {
-        expect(gradePatternAbstractCase(pa01, { rules: [betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'MORE_GENERAL' }], kept: 1, precise: 1, decoyHits: 0, passed: false });
+        expect(gradePatternAbstractCase(pa07, { rules: [betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'MORE_GENERAL' }], kept: 1, precise: 1, decoyHits: 0, passed: false });
         // At the precision bar's edge: five decoys kept elsewhere, and this a sixth kept core that is precise.
-        const v = checkPatternAbstractRecord(answering(model, { ...withDecoys5(['pa-02', 'pa-03', 'pa-04', 'pa-05', 'pa-06']), 'pa-01': { rules: [...(pa01.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] } }));
+        const v = checkPatternAbstractRecord(answering(model, { ...withDecoys5(['pa-02', 'pa-03', 'pa-04', 'pa-05', 'pa-06']), 'pa-07': { rules: [...(pa07.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] } }));
         expect((seeds + 1) / (seeds + 6)).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
         expect(v.ok).toBe(true);
         if (v.ok) expect(v.report).toMatchObject({ kept: seeds + 6, precise: seeds + 1, decoyHits: 5 });
+    });
+});
+
+describe('a required slot bound to a role used nowhere else is no constraint (the chase, `homomorphism.ts`)', () => {
+    /** A reference with every required slot its steps leave out bound to a role of its own, as a thorough model writes it. */
+    function withEveryRequiredSlotBound(c: PatternAbstractEvalCase): { readonly rules: CandidateRuleOutput[]; readonly bound: number } {
+        let bound = 0;
+        const rules = (c.reference.rules as CandidateRuleOutput[]).map((r) => {
+            const roles = [...r.roles];
+            const steps = r.steps.map((s) => {
+                const slots = [...s.slots];
+                for (const def of moveByCode(s.move).slots) {
+                    if (!def.required || slots.some((x) => x.slot === def.key) || roles.length >= 4) continue;
+                    const key = `own_${s.key}_${def.key}`.slice(0, 32);
+                    roles.push({ key, kinds: [...kindsSlotTakes(def)] });
+                    slots.push({ slot: def.key, role: key });
+                    bound++;
+                }
+                return { ...s, slots };
+            });
+            return { ...r, roles, steps };
+        });
+        return { rules, bound };
+    }
+
+    it('recovers every seed of every case, and every adversarial case passes', () => {
+        const touched: string[] = [];
+        for (const c of patternAbstractCases) {
+            const { rules, bound } = withEveryRequiredSlotBound(c);
+            if (bound > 0) touched.push(c.id);
+            const g = gradePatternAbstractCase(c, { rules });
+            expect([c.id, g.failures]).toEqual([c.id, []]);
+        }
+        // The cases whose seeds leave a required slot out (the review's seven), two of them adversarial.
+        expect(touched).toEqual(expect.arrayContaining(['pa-02', 'pa-03', 'pa-04', 'pa-10', 'pa-11', 'adv-01', 'adv-04']));
+    });
+
+    it('and the two forms are one candidate: the second is a DUPLICATE, never a second kept pattern', () => {
+        const pa10 = byId('pa-10');
+        const g = gradePatternAbstractCase(pa10, { rules: [...(pa10.reference.rules as CandidateRuleOutput[]), ...withEveryRequiredSlotBound(pa10).rules] });
+        expect(g).toMatchObject({ seeds: [{ seed: 0, outcome: 'RECOVERED' }], kept: 1, precise: 1, decoyHits: 0, passed: true, attempted: { DUPLICATE: 1 } });
     });
 });
 

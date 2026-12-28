@@ -1,6 +1,6 @@
 /**
- * A PATTERN RECORD'S TIME, IN WHOLE SECONDS (Phase 8.1; D72, the owner's decision of 2026-12-28, and the critique's
- * problem 15): every pattern evaluation record, and the gold answers, carry their time without fractional seconds.
+ * A PATTERN RECORD'S TIME, IN WHOLE SECONDS (Phase 8.1; D72, the owner's decision of 2026-12-28): every pattern
+ * evaluation record, and the gold answers, carry their time without fractional seconds.
  *
  * The D53 guard reads every string of the pattern JSON and refuses a bare `number.number` that may be a book and a line
  * of the Odyssey. A time written with milliseconds (`…T10:15:30.123Z`) holds `30.123`, which the guard refuses for any

@@ -125,6 +125,18 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * Directories under `src/lib/patterns` whose every file holds sentences no author reads, each with why: a directory of
+ * many files of one kind (the gold report's excerpts) is classified once, here, rather than file by file. Every file
+ * under one must be of the extension it names, so a module that lands there is never classified by accident.
+ */
+const PATTERN_DIRECTORIES_NO_AUTHOR_READS: Readonly<Record<string, { readonly extension: string; readonly why: string }>> = {
+    'src/lib/patterns/dissect/evals/gold/': {
+        extension: '.txt',
+        why: "The gold report's excerpts: passages of the public-domain translations (Longfellow's Divine Comedy, Butler's prose Odyssey) cut from the two pinned files by scripts/patterns/build-gold-excerpts.js, each pinned by its SHA-256 in gold-set.json and read by the gold report alone (docs/patterns/gold-excerpts.md). They are the works' own words, not pattern wording: no page shows them and no author reads them.",
+    },
+};
+
+/**
  * The `PATTERN_REVIEWED_PATHS` entries a later subphase builds, with that subphase (docs/patterns/ROADMAP.md). The
  * vocabulary and the reviewed tables are 8.0's own, so they are not here. A subphase takes its entry off as its file
  * lands; this file is reviewed by neither sign-off, so doing so never stales one.
@@ -521,14 +533,29 @@ describe('what git says (read from HEAD, never the working tree)', () => {
     it('every file under src/lib/patterns that holds a sentence is pattern wording counsel reads, or a module no author reads (8.0, D51)', () => {
         // The pattern sign-off covers what PATTERN_REVIEWED_PATHS names, so a wording file outside it (a catalogue helper
         // holding labels, an expository vocabulary of its own) would escape counsel's diff and the framework-name scan alike.
-        const files = repoFiles({ under: 'src/lib/patterns' }).map(repoRelative).filter((f) => /\.(?:tsx?|json|mdx?)$/.test(f));
+        // Every file git lists there, whatever its extension: the gold excerpts are text files, and a sentence-bearing
+        // file of any kind would otherwise go unasked.
+        const files = repoFiles({ under: 'src/lib/patterns' }).map(repoRelative);
         expect(files).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/release.ts']));
+        expect(files.some((f) => f.endsWith('.txt'))).toBe(true);
         const worded = files.filter(holdsSentence);
         expect(worded).toContain('src/lib/patterns/vocabulary.ts');
-        expect(worded.filter((f) => !isPatternReviewedPath(f) && !(f in PATTERN_MODULES_NO_AUTHOR_READS)).map((f) => `${f} holds a sentence: cover it in PATTERN_REVIEWED_PATHS, or list it in PATTERN_MODULES_NO_AUTHOR_READS with why no author reads it`)).toEqual([]);
+        const inClassifiedDirectory = (f: string) => Object.keys(PATTERN_DIRECTORIES_NO_AUTHOR_READS).some((dir) => f.startsWith(dir));
+        expect(
+            worded
+                .filter((f) => !isPatternReviewedPath(f) && !(f in PATTERN_MODULES_NO_AUTHOR_READS) && !inClassifiedDirectory(f))
+                .map((f) => `${f} holds a sentence: cover it in PATTERN_REVIEWED_PATHS, or list it in PATTERN_MODULES_NO_AUTHOR_READS (or its directory in PATTERN_DIRECTORIES_NO_AUTHOR_READS) with why no author reads it`),
+        ).toEqual([]);
         // No stale entry: each listed module exists, holds a sentence, and is not already wording counsel reads.
         expect(Object.keys(PATTERN_MODULES_NO_AUTHOR_READS).filter((f) => !worded.includes(f) || isPatternReviewedPath(f))).toEqual([]);
         for (const why of Object.values(PATTERN_MODULES_NO_AUTHOR_READS)) expect(why.length).toBeGreaterThan(40);
+        // Each classified directory holds files that hold sentences, all of its one extension, none reviewed wording.
+        for (const [dir, { extension, why }] of Object.entries(PATTERN_DIRECTORIES_NO_AUTHOR_READS)) {
+            const under = files.filter((f) => f.startsWith(dir));
+            expect([dir, under.filter((f) => worded.includes(f)).length > 0]).toEqual([dir, true]);
+            expect([dir, under.filter((f) => !f.endsWith(extension) || isPatternReviewedPath(f))]).toEqual([dir, []]);
+            expect(why.length).toBeGreaterThan(40);
+        }
     });
 
     it('evidence counts only as a regular file committed at HEAD: not a directory, an untracked file or a symlink', () => {

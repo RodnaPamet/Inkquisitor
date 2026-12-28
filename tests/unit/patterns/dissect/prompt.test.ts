@@ -19,6 +19,7 @@ import {
     patternDissectPurpose,
 } from '@/lib/patterns/dissect/prompt';
 import { DissectNarrativeOutputSchema, dissectOutputSchemaFor } from '@/lib/patterns/dissect/schema';
+import { PATTERN_QUOTE_MIN_FOLDED_CHARS } from '@/lib/patterns/quote-span';
 import { kindsSlotTakes, slotKindRuleOf } from '@/lib/patterns/slot-kinds';
 import { MOVES, MOVES_BY_DOMAIN, ORDER_SCALE_DEFINITIONS, PATTERN_DOMAINS, ROLE_KINDS, TIES } from '@/lib/patterns/vocabulary';
 import { frameworkNamesIn } from '../../../helpers/banned-framework-terms';
@@ -38,7 +39,7 @@ describe('the template', () => {
         expect(template.purpose).toBe(template.id);
         expect(patternDissectPurpose('NARRATIVE')).toBe('patterns.dissect.narrative');
         expect(template.version).toBe(PATTERN_DISSECT_PROMPT_VERSION);
-        expect(PATTERN_DISSECT_PROMPT_VERSION).toBe('patterns-dissect.8.1.1');
+        expect(PATTERN_DISSECT_PROMPT_VERSION).toBe('patterns-dissect.8.1.2');
         expect(template.maxOutputTokens).toBe(DISSECT_MAX_OUTPUT_TOKENS);
         expect(template.costBudgetMicroUsd).toBe(DISSECT_CALL_COST_BUDGET_MICRO_USD);
         expect(resolveCall(template).maxOutputTokens).toBe(DISSECT_MAX_OUTPUT_TOKENS);
@@ -104,6 +105,42 @@ describe('the vocabulary sits in the static template (D67, D69)', () => {
         expect(differs.length).toBeGreaterThan(0);
         expect(system).not.toBe(template.system);
         for (const m of MOVES) for (const s of m.slots) expect(system).toContain(`${s.key} [${reading.kinds(s).join(', ')}] ${s.required ? 'required' : 'optional'}`);
+    });
+});
+
+describe('what the prompt asks of an answer (the pre-run review)', () => {
+    const system = template.system;
+    /** The quote floor's number in words, as the prompt writes it; a moved floor fails until the prompt says the new one. */
+    const FLOOR_WORDS: Readonly<Record<number, string>> = { 12: 'twelve' };
+
+    it('one quote rule for every quote, at the validator\'s own floor: a whole clause, unbroken, never with an ellipsis', () => {
+        expect(FLOOR_WORDS[PATTERN_QUOTE_MIN_FOLDED_CHARS]).toBeDefined();
+        expect(system).toContain(
+            `- Every quote (an entity's, an occurrence's, a tie's, a frame's opening and closing words, a story order's) is at least four words, a whole clause, and at least ${FLOOR_WORDS[PATTERN_QUOTE_MIN_FOLDED_CHARS]} characters of the passage, copied exactly as one unbroken run: never leave words out of it, and never mark a cut with an ellipsis.`,
+        );
+        expect(system).not.toContain('at least three words');
+        expect(system).toContain('a quote, the shortest span of the passage that shows the move');
+    });
+
+    it('binds only an entity the passage names, and glosses no one it does not bind (D70, INVENTS_NAME)', () => {
+        expect(system).toContain('bound to the E or N tag of an entity this passage itself names (by its name or one of its other names), or to the narrator where the narration says "I", "me" or "my"');
+        expect(system).toContain('In the gloss, name only the entities this occurrence binds, and refer to anyone else as the quote does (he, she, her brother).');
+    });
+
+    it('reads the narrator\'s mark as a field of its own, and a first person inside quoted speech as its speaker', () => {
+        expect(system).toContain('A line that ends with a field of its own after the name (and after any "also:" field), the single word narrator, is the figure who tells the work in the first person');
+        expect(system).toContain('where the narration says "I", "me" or "my" outside another figure\'s quoted speech, it means that figure');
+        expect(system).toContain('inside a figure\'s quoted speech, "I", "me" and "my" mean that speaker');
+        expect(system).not.toContain('A line that ends with "narrator"');
+    });
+
+    it('names a tie\'s code and reads its two ends in the definition\'s order', () => {
+        expect(system).toContain('- ties: each tie the passage states: its code, one of the ties above; a and b, its two ends (E or N tags), a as End A and b as End B as the tie\'s definition reads them;');
+    });
+
+    it('forbids a published method\'s name, its stage names and an index\'s numbers, without naming any of them', () => {
+        expect(system).toContain('Never name a published story-structure method, never write one of its stage or step names, and never write a number from a motif or tale-type index');
+        expect(frameworkNamesIn(system)).toEqual([]);
     });
 });
 

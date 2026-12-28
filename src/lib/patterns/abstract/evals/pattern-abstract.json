@@ -207,11 +207,6 @@
                             "a": "welcome",
                             "b": "harm",
                             "order": "TELLING"
-                        },
-                        {
-                            "kind": "DISTINCT",
-                            "a": "host",
-                            "b": "stranger"
                         }
                     ]
                 }
@@ -319,12 +314,6 @@
                                 "a": "welcome",
                                 "b": "harm",
                                 "order": "TELLING"
-                            },
-                            {
-                                "kind": "DISTINCT",
-                                "a": "host",
-                                "b": "stranger",
-                                "order": "NONE"
                             }
                         ]
                     }
@@ -823,11 +812,6 @@
                             "a": "cover",
                             "b": "seen",
                             "order": "TELLING"
-                        },
-                        {
-                            "kind": "DISTINCT",
-                            "a": "disguised",
-                            "b": "knower"
                         }
                     ]
                 }
@@ -929,12 +913,6 @@
                                 "a": "cover",
                                 "b": "seen",
                                 "order": "TELLING"
-                            },
-                            {
-                                "kind": "DISTINCT",
-                                "a": "disguised",
-                                "b": "knower",
-                                "order": "NONE"
                             }
                         ]
                     }
@@ -2017,6 +1995,11 @@
                             "kind": "INSIDE",
                             "item": "warning",
                             "frame": "telling"
+                        },
+                        {
+                            "kind": "INSIDE",
+                            "item": "breach",
+                            "frame": "telling"
                         }
                     ]
                 }
@@ -2127,6 +2110,12 @@
                             {
                                 "kind": "INSIDE",
                                 "a": "warning",
+                                "b": "telling",
+                                "order": "NONE"
+                            },
+                            {
+                                "kind": "INSIDE",
+                                "a": "breach",
                                 "b": "telling",
                                 "order": "NONE"
                             }
@@ -2304,6 +2293,12 @@
                             "a": "prophecy",
                             "b": "setting_out",
                             "order": "STORY"
+                        },
+                        {
+                            "kind": "BEFORE",
+                            "a": "setting_out",
+                            "b": "prophecy",
+                            "order": "TELLING"
                         }
                     ]
                 }
@@ -2397,6 +2392,12 @@
                                 "a": "prophecy",
                                 "b": "setting_out",
                                 "order": "STORY"
+                            },
+                            {
+                                "kind": "BEFORE",
+                                "a": "setting_out",
+                                "b": "prophecy",
+                                "order": "TELLING"
                             }
                         ]
                     }

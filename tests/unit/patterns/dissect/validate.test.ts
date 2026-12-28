@@ -126,7 +126,7 @@ const PLANTED: readonly Planted[] = [
     // Ties.
     { code: 'INVALID_ITEM', kind: 'ties', raw: answer({ ties: [{ ...BOND, tie: 'FRIENDSHIP' }] }) },
     { code: 'OVER_LIMIT', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: runOf(DISSECT_TIES_PER_CALL_MAX + 1).map(() => BOND) }), keptBeside: 1 },
-    { code: 'UNKNOWN_TAG', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: [{ ...BOND, at: 'O9' }] }) },
+    { code: 'UNKNOWN_TAG', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: [{ ...BOND, b: 'E9' }] }) },
     { code: 'SELF_REFERENCE', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: [{ ...BOND, a: 'E1', b: 'E1' }] }) },
     { code: 'KIND_NOT_ACCEPTED', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: [{ ...BOND, tie: 'KIN', a: 'E3' }] }) },
     { code: 'QUOTE_TOO_SHORT', kind: 'ties', raw: answer({ occurrences: [PLEAD], ties: [{ ...BOND, quote: 'the ship' }] }) },
@@ -299,6 +299,24 @@ describe('the gloss (D61, D72, D73)', () => {
         expect(v.citations).toEqual({ LINE_NUMBER: 1, CANTO_LINE: 1 });
     });
 
+    it('LINE_CITATION refuses the lower-case and colon forms in a long gloss grounding keeps (D72)', () => {
+        // A gloss grounded well past the bar, so what refuses it is the citation and nothing before it.
+        const grounded = 'Odysseus fell at the knees of Arete, fell at her knees and begged her, begged her for a ship to carry him home';
+        const quote = 'he fell at the knees of Arete and begged her for a ship to carry him home';
+        expect(validateDissectCall(answer({ occurrences: [occ({ quote, gloss: `${grounded}.` })] }), ctxOf()).occurrences).toHaveLength(1);
+        for (const [cited, shape] of [
+            [', verse 165.', 'VERSE'],
+            [' (book 12, verse 165).', 'VERSE'],
+            [' in book 12, 165.', 'BOOK_LINE'],
+            [' (12:165).', 'COLON_PAIR'],
+        ] as const) {
+            const v = validateDissectCall(answer({ occurrences: [occ({ quote, gloss: `${grounded}${cited}` })] }), ctxOf());
+            expect([cited, v.refusals.occurrences, v.citations]).toEqual([cited, { LINE_CITATION: 1 }, { [shape]: 1 }]);
+        }
+        // A clock time is no citation.
+        expect(validateDissectCall(answer({ occurrences: [occ({ quote, gloss: `${grounded} at 9:45.` })] }), ctxOf()).occurrences).toHaveLength(1);
+    });
+
     it('INVENTS_NAME catches a sentence-initial name that grounding lets through', () => {
         const v = validateDissectCall(answer({ occurrences: [occ({ gloss: 'Zeus: Odysseus fell at the knees of Arete and begged her for a ship.' })] }), ctxOf());
         expect(v.refusals.occurrences).toEqual({ INVENTS_NAME: 1 });
@@ -357,6 +375,25 @@ describe('ties, frames and story order', () => {
             [false, true],
             [true, false],
         ]);
+    });
+
+    it('a tie whose `at` names a refused occurrence, or none minted, is kept with `at` null and the link counted', () => {
+        // The tie's own quote grounds it; where it is stated is information, so a refused O1 costs the tie nothing.
+        const refusedPlead = occ({ gloss: 'Odysseus wept beside the wine dark sea for his lost companions.' });
+        const v = validateDissectCall(answer({ occurrences: [refusedPlead], ties: [BOND, { ...BOND, tie: 'RIVALRY', at: 'O9' }] }), ctxOf());
+        expect(v.refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
+        expect(v.refusals.ties).toEqual({});
+        expect(v.ties.map((t) => [t.tie, t.at])).toEqual([
+            ['GUEST_BOND', null],
+            ['RIVALRY', null],
+        ]);
+        expect(v.tieLinksDropped).toBe(2);
+        // A kept occurrence keeps the link, and drops none.
+        const kept = validateDissectCall(answer({ occurrences: [PLEAD], ties: [BOND, { ...BOND, tie: 'RIVALRY', at: '' }] }), ctxOf());
+        expect(kept.ties.map((t) => t.at)).toEqual(['O1', null]);
+        expect(kept.tieLinksDropped).toBe(0);
+        // An end that resolves to nothing is still refused.
+        expect(validateDissectCall(answer({ occurrences: [refusedPlead], ties: [{ ...BOND, a: 'N4' }] }), ctxOf()).refusals.ties).toEqual({ UNKNOWN_TAG: 1 });
     });
 
     it('a tie’s end B is held to its kind, as end A is', () => {

@@ -96,7 +96,7 @@ describe('the committed gold set', () => {
         expect(patternDissectGoldExcerpts.some((e) => e.narratorKey !== undefined)).toBe(true);
         expect(patternDissectGoldExcerpts.some((e) => e.entities.some((x) => x.aliases !== undefined))).toBe(true);
         expect(patternDissectGoldExcerpts.some((e) => e.declares.length > 0)).toBe(true);
-        expect(patternDissectGoldExcerpts.filter((e) => e.expect.occurrences.length === 0 && e.expect.frames.length === 0).map((e) => e.id)).toEqual(['g02c', 'g03c', 'g06c']);
+        expect(patternDissectGoldExcerpts.filter((e) => e.expect.occurrences.length === 0 && e.expect.frames.length === 0).map((e) => e.id)).toEqual(['g02c', 'g03c', 'g06c', 'g10b']);
     });
 
     it('labels case 14 by work: the Odyssey’s Sirens tempt, the Purgatorio’s Siren holds back by song', () => {
@@ -121,6 +121,37 @@ describe('the committed gold set', () => {
             expect(Object.keys(e.work)).toEqual(['catalogue']);
             if (e.passage.work === 'ODYSSEY') expect([e.id, Object.keys(e.passage).sort()]).toEqual([e.id, ['book', 'paragraphs', 'work']]);
         }
+    });
+});
+
+describe('what an excerpt holds a reading to (the pre-run review)', () => {
+    type Ref = { occurrences: { move: string }[] };
+    const without = (e: PatternDissectGoldExcerpt, move: string): unknown => {
+        const ref = e.reference as Ref;
+        return { ...ref, occurrences: ref.occurrences.filter((o) => o.move !== move) };
+    };
+
+    it('g08a: Alberigo tells the punishment as what befalls any soul who betrays, so a reading may leave it out, or keep it', () => {
+        const e = byId('g08a');
+        expect(gradeGoldExcerpt(e, without(e, 'PUNISH_TO_FIT_THE_FAULT'))).toMatchObject({ passed: true, failures: [] });
+        expect(gradeGoldExcerpt(e, e.reference)).toMatchObject({ passed: true, failures: [] });
+    });
+
+    it('g10b: the dog knows his master with no sign handled, so a reading may leave the recognition out, or keep it without a sign', () => {
+        const e = byId('g10b');
+        expect(gradeGoldExcerpt(e, without(e, 'RECOGNISE_BY_A_SIGN'))).toMatchObject({ passed: true, failures: [] });
+        expect(gradeGoldExcerpt(e, e.reference)).toMatchObject({ passed: true, failures: [] });
+    });
+
+    it('g15a: Butler\'s editorial brackets are gone, so a quote across the paragraphs he bracketed is the text\'s own words', () => {
+        const e = byId('g15a');
+        const text = goldExcerptText(e);
+        expect(/[[\]]/.test(text)).toBe(false);
+        const ref = e.reference as { occurrences: Record<string, unknown>[] };
+        const quote = "after losing all your men, in another man's ship, and you will find trouble in your house";
+        const reading = { ...ref, occurrences: [{ ...ref.occurrences[0], quote, gloss: 'Teiresias foretells that Ulysses will come home in another man\'s ship and find trouble in his house.' }] };
+        const { result } = replayGoldExcerpt(e, reading);
+        expect(result.items.occurrences.map((o) => o.at.quote)).toEqual([quote]);
     });
 });
 

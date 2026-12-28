@@ -620,8 +620,8 @@ describe('I. a shown tag is refused by its own family, first, and blanked before
 // ─── J. Index numbers ───────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('J. the index-number shapes', () => {
-    it('are the three named, in order', () => {
-        expect(INDEX_NUMBER_SHAPES.map((s) => s.id)).toEqual(['index.tale-type', 'index.motif', 'index.tale-type-word']);
+    it('are the five named, in order', () => {
+        expect(INDEX_NUMBER_SHAPES.map((s) => s.id)).toEqual(['index.tale-type', 'index.motif', 'index.tale-type-word', 'index.motif-word', 'index.index-name']);
         for (const s of INDEX_NUMBER_SHAPES) expect(s.pattern.flags.includes('g')).toBe(false);
     });
 
@@ -632,12 +632,37 @@ describe('J. the index-number shapes', () => {
         ['Tale-types no. 300', 'index.tale-type-word'],
         ['Ｆ８１', 'index.motif'],
         ['as in F81™', 'index.motif'],
+        // Lower case, spaced and worded: the forms a key, or a gloss written in lower case, takes.
+        ['atu 425', 'index.tale-type'],
+        ['Atu-425', 'index.tale-type'],
+        ['aath 1525', 'index.tale-type'],
+        ['motif h310', 'index.motif-word'],
+        ['Motif H 310', 'index.motif-word'],
+        ['motifs no. k2', 'index.motif-word'],
+        ['Aarne-Thompson type 425', 'index.index-name'],
+        ['aarne thompson 425', 'index.index-name'],
+        ['Aarne–Thompson–Uther 425', 'index.index-name'],
+        ['Thompson motif index no. 310', 'index.index-name'],
     ])('%s is %s', (text, id) => {
         expect(entries(text, 'label')).toContain(id);
     });
 
-    it.each(["at 3 o'clock", 'meets at 9', 'Inf. 26.90', 'Purg. 5.28–30', 'Butler IX ¶12', 'a stage of 3 parts'])('%s is no index number', (text) => {
-        expect(refusals(text, 'label')).toEqual([]);
+    it.each(["at 3 o'clock", 'meets at 9', 'Inf. 26.90', 'Purg. 5.28–30', 'Butler IX ¶12', 'a stage of 3 parts', 'm1 waits', 'Thompson waited 3 days', 'the motif of 3 brothers', 'batu 5'])(
+        '%s is no index number',
+        (text) => {
+            expect(refusals(text, 'label')).toEqual([]);
+        },
+    );
+
+    it('every place reads the lower-case and worded shapes: a gloss, a label, a definition, a key read as words', () => {
+        for (const place of ['gloss', 'label', 'definition'] as const) {
+            for (const text of ['she follows atu 425', 'as motif h310 tells', 'an Aarne-Thompson type 425 tale']) {
+                expect([place, text, refusals(text, place).map((h) => h.family)]).toEqual([place, text, ['INDEX_NUMBER']]);
+            }
+        }
+        // A key, read with its underscores as spaces, as the abstraction's validator reads one.
+        expect(entries('atu_425'.replace(/_/g, ' '), 'label')).toEqual(['index.tale-type']);
+        expect(entries('motif_h310'.replace(/_/g, ' '), 'label')).toEqual(['index.motif-word']);
     });
 });
 

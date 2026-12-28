@@ -680,7 +680,7 @@ async function main(): Promise<void> {
             out(`Story pattern reading: ${patterns.dissect.passed ? 'passed' : 'NOT passed'} (${patterns.dissect.detail}).`);
             out(`Story pattern abstraction: ${patterns.abstract.passed ? 'passed' : 'NOT passed'} (${patterns.abstract.detail}).`);
             out(`Story pattern gold report (a report, never a gate): ${patterns.gold.detail}.`);
-            for (const [file, hits] of Object.entries(patterns.d53)) if (hits > 0) out(`  ${file}: ${hits} lines the D53 guard's words rule refuses: this record would fail the D53 guard, re-run before committing.`);
+            for (const [file, hits] of Object.entries(patterns.d53)) if (hits > 0) out(`  ${file}: ${hits} lines the D53 guard's words rule refuses: this record cannot land as it is. Stop and ask the owner (a second paid run inside D68's total, or an amendment of D72); never re-run on this ground unasked.`);
             if (patterns.callFailures.length > 0) out(`  Pattern calls failed: ${patterns.callFailures.join(', ')}.`);
         }
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);

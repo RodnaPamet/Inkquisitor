@@ -14,7 +14,10 @@
  *   SCHOLARLY_TERM   eight scholarly terms of art: refused in a label or a definition, allowed in a gloss (D61); each is
  *                    credited, or recorded as a term no scholar coined with the studies where it is used, in
  *                    `docs/patterns/scholarly-terms.md`;
- *   INDEX_NUMBER     the number shapes of the tale-type and motif indexes (hazard 5).
+ *   INDEX_NUMBER     the number shapes of the tale-type and motif indexes (hazard 5): the bare initials and the
+ *                    worded forms read in any case ("atu 425", "motif h310", "Aarne–Thompson type 425"), since the
+ *                    prompt asks for lower-case keys and a gloss may write one so; only the bare AT and the bare
+ *                    letter-and-number read capitals alone ("at 3", "m1" are no index numbers).
  *
  * THE CALL. `labelRefusalsIn(text, place, { shownTags, heldBySource })`, where `place` is 'label', 'definition' or
  * 'gloss' and `shownTags` is `tagSet(...)` of every tag the call showed or minted (entities, occurrences, any other
@@ -303,16 +306,21 @@ export interface IndexNumberShape {
     readonly reason: string;
 }
 
+/** The words of an index's name or entry that may stand between an index name and its number ("Aarne–Thompson type 425"). */
+const INDEX_NAME_WORDS = 'aarne|thompson|uther|tales?|types?|motifs?|index|number';
+
 export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
     {
         id: 'index.tale-type',
-        // Case kept on purpose: "at 3 o'clock" is no tale type.
-        pattern: /\b(?:ATU|AaTh|AT)\s*-?\d+/u,
+        // ATU and AaTh in any case ("atu 425": a key's or a lower-case gloss's form); the bare AT in capitals only, since
+        // "at 3 o'clock" is no tale type.
+        pattern: /(?:\b[Aa][Tt][Uu]|\b[Aa][Aa][Tt][Hh]|\bAT)\s*-?\d+/u,
         reason: 'A tale-type number of the Aarne–Thompson–Uther index or its predecessors, whose entries are copyrighted text (hazard 5).',
     },
     {
         id: 'index.motif',
-        // 8.0's shape, unchanged. It also reads a decision id as a motif number, which a model has no business writing.
+        // 8.0's shape, unchanged and case-sensitive ("m1" is no motif number). It also reads a decision id as a motif
+        // number, which a model has no business writing.
         pattern: /\b[A-Z]\d{1,4}(?:\.\d+)*\b/u,
         reason: 'A motif number of Stith Thompson’s Motif-Index of Folk-Literature: a letter and a number with decimal subdivisions (hazard 5).',
     },
@@ -320,6 +328,21 @@ export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
         id: 'index.tale-type-word',
         pattern: /\btale[\s\-_]{0,2}types?\s*(?:no\.?\s*)?\d{1,4}/iu,
         reason: 'A tale-type number written with its words; D61 sends a bare index number to counsel, and the worded shape is refused.',
+    },
+    {
+        id: 'index.motif-word',
+        // The word in any case, then a motif number the bare shape cannot read: its letter in lower case ("motif h310",
+        // "motif no. k2") or set apart from its number ("Motif H 310"). A capital written against its number ("motif
+        // H310") is the bare shape's alone, so one number is one hit. No `i` flag: under it [a-z] reads a capital too.
+        pattern: /\b[Mm][Oo][Tt][Ii][Ff][Ss]?[\s\-_]{0,2}(?:[Nn][Oo]\.?\s*)?(?:[a-z]\s?|[A-Z]\s)\d{1,4}(?:\.\d+)*(?![\p{L}\p{N}])/u,
+        reason: 'A motif number written with its word, in lower case or spaced; the bare letter-and-number shape reads a capital against its number.',
+    },
+    {
+        id: 'index.index-name',
+        // An index's makers' name, then at least one of its words, then the number: "Aarne–Thompson type 425",
+        // "aarne thompson 425", "Thompson type 425". A word is required, so "Thompson waited 3 days" is no index number.
+        pattern: new RegExp(`\\b(?:aarne|thompson|uther)(?:[\\s\\-_\\u2010-\\u2015]+(?:${INDEX_NAME_WORDS})){1,3}[\\s\\-_\\u2010-\\u2015]*(?:no\\.?\\s*|#\\s*)?\\d{1,4}(?![\\p{L}\\p{N}])`, 'iu'),
+        reason: 'A tale-type or motif number written beside the name of the index’s makers; the bare initials are the tale-type shape.',
     },
 ];
 

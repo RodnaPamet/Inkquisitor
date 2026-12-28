@@ -17,7 +17,8 @@
  *
  * A LINE is `E<n> | <KIND> | <name>`, then ` | also: ` and up to three reviewed aliases joined by "; ", then ` |
  * narrator` for the work's narrator. In a displayed name or alias a `|` is written `/`, a `;` in an alias `,`, and
- * every run of whitespace (a line break included) one space, so a name can never forge another line or another field.
+ * every run of whitespace or C1 controls (a line break and NEL included) one space, so a name can never forge another
+ * line or another field.
  * The block is author text and travels only as a fenced data block (rule 4).
  */
 import { neutralizeAuthorText } from '@/lib/ai/prompt';
@@ -65,8 +66,14 @@ export function blockTextBytes(text: string): number {
     return jsonStringBytes(neutralizeAuthorText(text));
 }
 
+/**
+ * Every run of whitespace, and of the C1 controls (U+0080 to U+009F, NEL among them, which some readers take for a
+ * line break and JavaScript's `\s` does not match), is one space in a displayed name.
+ */
+const LINE_LIKE_RUN = /[\s\u0080-\u009f]+/g;
+
 function display(text: string, inAlias: boolean): string {
-    const one = text.replace(/\s+/g, ' ').trim().replace(/\|/g, '/');
+    const one = text.replace(LINE_LIKE_RUN, ' ').trim().replace(/\|/g, '/');
     return inAlias ? one.replace(/;/g, ',') : one;
 }
 

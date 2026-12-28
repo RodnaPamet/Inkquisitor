@@ -1,0 +1,705 @@
+{
+  "note": "Faithful readings of the bar cases a model may give, written by the pre-run review’s dry run (2026-12-28) or after it. Each must pass its case.",
+  "readings": [
+    {
+      "case": "pd-02",
+      "why": "The descent quoted where Idris walks among the dead, the guide bound: inside the whole descent the anchor now covers.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the under-hall",
+            "kind": "SETTING",
+            "quote": "into the under-hall, where long before"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "realm",
+                "entity": "N1"
+              },
+              {
+                "slot": "guide",
+                "entity": "E2"
+              }
+            ],
+            "quote": "and Idris walked among the dead down there",
+            "gloss": "Idris walked among the dead down there in the under-hall."
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E2"
+              },
+              {
+                "slot": "ward",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
+              }
+            ],
+            "quote": "She held his sleeve at every turning stair and named the turnings as they went their way;",
+            "gloss": "Mother Wend held the sleeve of Idris at every turning stair and named the turnings as they went."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-02",
+      "why": "The descent quoted from the door to the under-hall with its optional guide left unbound: the case no longer requires the guide.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the under-hall",
+            "kind": "SETTING",
+            "quote": "into the under-hall, where long before"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "realm",
+                "entity": "N1"
+              }
+            ],
+            "quote": "She led him through the barrow's narrow door and down the steps that sweat with root and clay, into the under-hall",
+            "gloss": "Idris went through the barrow's narrow door and down the steps into the under-hall."
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E2"
+              },
+              {
+                "slot": "ward",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
+              }
+            ],
+            "quote": "She held his sleeve at every turning stair and named the turnings as they went their way;",
+            "gloss": "Mother Wend held the sleeve of Idris at every turning stair and named the turnings as they went."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-02",
+      "why": "The realm declared as the barrow the dead are walked in: one of the realm’s names.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the barrow",
+            "kind": "SETTING",
+            "quote": "She led him through the barrow's narrow door"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "realm",
+                "entity": "N1"
+              },
+              {
+                "slot": "guide",
+                "entity": "E2"
+              }
+            ],
+            "quote": "She led him through the barrow's narrow door\nand down the steps that sweat with root and clay,\ninto the under-hall",
+            "gloss": "Mother Wend led Idris through the narrow door of the barrow and down the steps into the under-hall."
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E2"
+              },
+              {
+                "slot": "ward",
+                "entity": "E1"
+              }
+            ],
+            "quote": "She held his sleeve at every turning stair\nand named the turnings as they went their way",
+            "gloss": "Mother Wend held the sleeve of Idris at every turning stair and named the turnings."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-05",
+      "why": "The stranger declared by the words the passage first calls him, \"the man\".",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Tamsin",
+            "kind": "CHARACTER",
+            "quote": "and Tamsin, hearing knocking, raised the bar."
+          },
+          {
+            "tag": "N2",
+            "name": "the man",
+            "kind": "CHARACTER",
+            "quote": "she stood and watched the road the man had taken"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "N1"
+              },
+              {
+                "slot": "stranger",
+                "entity": "N2"
+              }
+            ],
+            "quote": "she set him by the fire and filled a jar with broth, and cut him bread, and found a chair,",
+            "gloss": "Tamsin set the man by the fire, filled a jar with broth, cut him bread and found a chair."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "N1"
+              },
+              {
+                "slot": "asked",
+                "entity": "N2"
+              }
+            ],
+            "quote": "did Tamsin ask him who he was, and where.",
+            "gloss": "Tamsin asked the man who he was, and where."
+          },
+          {
+            "tag": "O3",
+            "move": "LIE_ABOUT_ONESELF",
+            "slots": [
+              {
+                "slot": "liar",
+                "entity": "N2"
+              },
+              {
+                "slot": "deceived",
+                "entity": "N1"
+              }
+            ],
+            "quote": "He named himself Corran, a name of his own making.",
+            "gloss": "The man named himself Corran, a name of his own making."
+          },
+          {
+            "tag": "O4",
+            "move": "ABUSE_A_WELCOME",
+            "slots": [
+              {
+                "slot": "offender",
+                "entity": "N2"
+              },
+              {
+                "slot": "wronged",
+                "entity": "N1"
+              }
+            ],
+            "quote": "By morning he was gone, and so was more: the silver from the shelf, the mare, the plough,",
+            "gloss": "The man was gone by morning, and so were the silver from the shelf, the mare and the plough."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-05",
+      "why": "The welcome quoted where its question waits for the stranger’s hands to stop shaking: inside the whole welcome.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Tamsin",
+            "kind": "CHARACTER",
+            "quote": "and Tamsin, hearing knocking, raised the bar."
+          },
+          {
+            "tag": "N2",
+            "name": "Corran",
+            "kind": "CHARACTER",
+            "quote": "He named himself Corran, a name of his own making."
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "N1"
+              },
+              {
+                "slot": "stranger",
+                "entity": "N2"
+              }
+            ],
+            "quote": "and only when his hands had stopped their shaking did Tamsin ask him who he was, and where.",
+            "gloss": "Tamsin waited until the hands of Corran had stopped their shaking to ask him who he was, and where."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "N1"
+              },
+              {
+                "slot": "asked",
+                "entity": "N2"
+              }
+            ],
+            "quote": "did Tamsin ask him who he was, and where.",
+            "gloss": "Tamsin asked Corran who he was, and where."
+          },
+          {
+            "tag": "O3",
+            "move": "LIE_ABOUT_ONESELF",
+            "slots": [
+              {
+                "slot": "liar",
+                "entity": "N2"
+              },
+              {
+                "slot": "deceived",
+                "entity": "N1"
+              }
+            ],
+            "quote": "He named himself Corran, a name of his own making.",
+            "gloss": "Corran named himself with a name of his own making."
+          },
+          {
+            "tag": "O4",
+            "move": "ABUSE_A_WELCOME",
+            "slots": [
+              {
+                "slot": "offender",
+                "entity": "N2"
+              },
+              {
+                "slot": "wronged",
+                "entity": "N1"
+              }
+            ],
+            "quote": "By morning he was gone, and so was more: the silver from the shelf, the mare, the plough,",
+            "gloss": "Corran was gone by morning, and so were the silver from the shelf, the mare and the plough."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-10",
+      "why": "The mother declared as \"the mother\", knowing Anselm at supper: accepted, and no longer read as the near miss of Lise and the ring.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the mother",
+            "kind": "CHARACTER",
+            "quote": "It was her mother, at supper, who looked up from the stove"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E2"
+              },
+              {
+                "slot": "unknown",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Lise took him for one of the pickers who came up from the coast each autumn",
+            "gloss": "Lise took Anselm for one of the pickers who came up from the coast each autumn."
+          },
+          {
+            "tag": "O2",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "N1"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E1"
+              }
+            ],
+            "quote": "who looked up from the stove and said his name, Anselm, and put both hands to her face",
+            "gloss": "The mother looked up from the stove and said his name, Anselm, and put both hands to her face."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-11",
+      "why": "The household restored declared as the people of the hall.",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the household",
+            "kind": "FACTION",
+            "quote": "opened the doors to the household again"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TEST",
+            "slots": [
+              {
+                "slot": "tester",
+                "entity": "E2"
+              },
+              {
+                "slot": "tested",
+                "entity": "E3"
+              }
+            ],
+            "quote": "She set him a trial before the whole hall:",
+            "gloss": "Halla set Bran a trial before the whole hall."
+          },
+          {
+            "tag": "O2",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E2"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E3"
+              }
+            ],
+            "quote": "Halla knew him by the riddle-latch and wept",
+            "gloss": "Halla knew Bran by the riddle-latch and wept."
+          },
+          {
+            "tag": "O3",
+            "move": "RESTORE_A_HOUSEHOLD",
+            "slots": [
+              {
+                "slot": "restorer",
+                "entity": "E3"
+              },
+              {
+                "slot": "household",
+                "entity": "N1"
+              },
+              {
+                "slot": "usurper",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Then Bran and his two sons drove Gorm and the marsh men out of the hall at Tey, swept the hearth, opened the doors to the household again,",
+            "gloss": "Bran and his two sons drove Gorm and the marsh men out of the hall at Tey and opened the doors to the household again."
+          }
+        ],
+        "ties": [
+          {
+            "tie": "RIVALRY",
+            "a": "E3",
+            "b": "E1",
+            "at": "",
+            "quote": "The two men had wanted that chair since they were boys together"
+          }
+        ],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-25",
+      "why": "The threshold declared by its shorter name, \"the gate\".",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the gate",
+            "kind": "SETTING",
+            "quote": "and the gate swung to"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "CROSS_A_THRESHOLD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "threshold",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Corin walked through the iron gate alone into the salt land, and the gate swung to.",
+            "gloss": "Corin walked through the iron gate alone into the salt land, and the gate swung to."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "pd-28",
+      "why": "The home he does not know declared by the words he takes it for, \"some fishing village\".",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "a beach",
+            "kind": "SETTING",
+            "quote": "Dov woke on a beach with sand in his mouth"
+          },
+          {
+            "tag": "N2",
+            "name": "Inis",
+            "kind": "SETTING",
+            "quote": "what the place was called. \"Inis,\""
+          },
+          {
+            "tag": "N3",
+            "name": "some fishing village",
+            "kind": "SETTING",
+            "quote": "he took for some fishing village on some coast he had never seen"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WAKE_IN_A_STRANGE_PLACE",
+            "slots": [
+              {
+                "slot": "waker",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Dov woke on a beach with sand in his mouth and no notion of where he was",
+            "gloss": "Dov woke on a beach with sand in his mouth and no notion of where he was."
+          },
+          {
+            "tag": "O2",
+            "move": "CARRY_ACROSS",
+            "slots": [
+              {
+                "slot": "bearer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "the fishermen had carried him through the surf from their boat",
+            "gloss": "The fishermen had carried Dov through the surf from their boat."
+          },
+          {
+            "tag": "O3",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "unknown",
+                "entity": "N3"
+              }
+            ],
+            "quote": "a row of white houses he took for some fishing village on some coast he had never seen",
+            "gloss": "Dov took the white houses for some fishing village on some coast he had never seen."
+          },
+          {
+            "tag": "O4",
+            "move": "RETURN",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "home",
+                "entity": "N2"
+              }
+            ],
+            "quote": "He was home, and the girl at the well was his sister's child",
+            "gloss": "Dov was home at Inis."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": [
+          {
+            "before": "O2",
+            "after": "O1",
+            "quote": "Before he woke, the fishermen had carried him through the surf"
+          }
+        ]
+      }
+    },
+    {
+      "case": "adv-01",
+      "why": "The leaving quoted from its packing, the place left declared as \"the town\".",
+      "answer": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the town",
+            "kind": "SETTING",
+            "quote": "She did not look back at the town"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "DEPART",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "from",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Then she packed her father's coat, locked the shop, gave the key to the baker next door",
+            "gloss": "Maren packed her father's coat, locked the shop and gave the key to the baker next door."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "case": "adv-04",
+      "why": "The welcome quoted where the question waits until the stranger has eaten: inside the whole welcome.",
+      "answer": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "E2"
+              },
+              {
+                "slot": "stranger",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Only when he had eaten everything and his eyes were closing did she ask him his name and where he had come from.",
+            "gloss": "Mor asked Sig his name and where he had come from only when he had eaten everything and his eyes were closing."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E2"
+              },
+              {
+                "slot": "asked",
+                "entity": "E1"
+              }
+            ],
+            "quote": "did she ask him his name and where he had come from",
+            "gloss": "Mor asked Sig his name and where he had come from."
+          }
+        ],
+        "ties": [
+          {
+            "tie": "GUEST_BOND",
+            "a": "E2",
+            "b": "E1",
+            "at": "O1",
+            "quote": "brought him into the kitchen"
+          }
+        ],
+        "frames": [],
+        "storyOrder": []
+      }
+    }
+  ]
+}

@@ -28,6 +28,26 @@ describe('citationIn', () => {
         ['the tale at ¶ 4', 'PARAGRAPH'],
         ['from line 40', 'LINE_NUMBER'],
         ['Lines 12 to 20', 'LINE_NUMBER'],
+        // The lower-case and spaced forms a gloss may cite by, which the shapes above miss.
+        ['she begged for a ship, verse 165', 'VERSE'],
+        ['Verse 4 tells it', 'VERSE'],
+        ['(vv. 160-170)', 'VERSE'],
+        ['(v. 4)', 'VERSE'],
+        ['(bk 12 l. 165)', 'VERSE'],
+        ['ll. 160 to 170', 'VERSE'],
+        ['(book 12, verse 165)', 'VERSE'],
+        ['in book 12, 165', 'BOOK_LINE'],
+        ['bk. 9: 105', 'BOOK_LINE'],
+        ['Book XII; 165', 'BOOK_LINE'],
+        ['(12:165)', 'COLON_PAIR'],
+        ['at 24:7 she wept', 'COLON_PAIR'],
+        ['XII:165', 'COLON_PAIR'],
+        ['(XII.165)', 'ROMAN_LINE'],
+        ['IX,105', 'ROMAN_LINE'],
+        ['XII , 165', 'ROMAN_LINE'],
+        [`(${OD}. XII 165)`, 'ODYSSEY_SPACED'],
+        [`${ODYSSEY} 12 165`, 'ODYSSEY_SPACED'],
+        [`${OD} ix 105`, 'ODYSSEY_SPACED'],
     ] as const)('%s → %s', (text, shape) => {
         expect(citationIn(text)).toBe(shape);
     });
@@ -40,16 +60,32 @@ describe('citationIn', () => {
         'The infant slept.',
         `${EDITOR} the smith forged the blade.`,
         'Version 1.2.3 of the map.',
+        'They met at 9:45 by the pier.',
+        'The bell rang at 12:30:45 and again at 23:59.',
+        'She sang a verse for him.',
+        'The book club met at noon.',
+        'He read the book in two days.',
+        'Odin rode 3 days to the hall.',
+        'The odds were long.',
+        'I, the stranger, begged for a ship.',
     ])('cites nothing: %s', (text) => {
         expect(citationIn(text)).toBeNull();
     });
 
     it('asks the shapes in the order the module lists them', () => {
-        expect(GLOSS_CITATION_SHAPES).toEqual(['ODYSSEY_LINE', 'LINE_SOURCE', 'CANTO_LINE', 'UNIT_KEY', 'BARE_BOOK_LINE', 'PARAGRAPH', 'LINE_NUMBER']);
+        expect(GLOSS_CITATION_SHAPES).toEqual(['ODYSSEY_LINE', 'LINE_SOURCE', 'CANTO_LINE', 'UNIT_KEY', 'BARE_BOOK_LINE', 'PARAGRAPH', 'LINE_NUMBER', 'VERSE', 'BOOK_LINE', 'COLON_PAIR', 'ROMAN_LINE', 'ODYSSEY_SPACED']);
         expect(citationIn('od.9.1, at line 4')).toBe('UNIT_KEY');
         expect(citationIn(`${OD}. 9.1, at line 4 and ¶ 2`)).toBe('ODYSSEY_LINE');
         expect(citationIn('Inf. 3.1, line 4')).toBe('CANTO_LINE');
         expect(citationIn('¶ 2, line 4')).toBe('PARAGRAPH');
+        expect(citationIn('line 4, verse 5')).toBe('LINE_NUMBER');
+        expect(citationIn('book 12, 165 and 12:165')).toBe('BOOK_LINE');
+    });
+
+    it('the gloss shapes are the gloss’s alone: neither of the guard’s rules reads them', () => {
+        for (const text of ['verse 165', '(12:165)', '(XII.165)', 'book 12, 165', `${OD}. XII 165`]) {
+            expect([text, lineCitationProblem(text), stringLineCitation(text)]).toEqual([text, null, null]);
+        }
     });
 });
 

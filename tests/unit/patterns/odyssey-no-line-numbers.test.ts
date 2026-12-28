@@ -32,9 +32,10 @@
  * The shapes the words and strings rules read are defined once, in `src/lib/patterns/line-citations.ts`, which the
  * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D72); that module spells the refused words,
  * so the words rule leaves it out (`WORDS_RULE_EXEMPT`, its one exemption besides this file), and every other rule
- * still reads it. D72 also leaves a model's records out of the STRINGS rule alone: `evaluation-record.json` and
- * `gold-answers.json` under an `evals` directory of `src/lib/patterns` (`STRINGS_RULE_EXEMPT`), which hold a model's
- * raw answers; the words rule and the data walk's member and key rules still read them.
+ * still reads it. D72 also leaves the two record files out of the STRINGS rule alone, BY NAME: `evaluation-record.json`
+ * and `gold-answers.json` under an `evals` directory of `src/lib/patterns` (`STRINGS_RULE_EXEMPT`), whether a
+ * structural record or a model's (the guard reads no generator), since they hold raw answers; the words rule and the
+ * data walk's member and key rules still read them.
  * The population comes from git (`tests/helpers/repo-files.ts`), each scan states how much it read so that reading
  * nothing cannot pass, and each detector is shown to catch what it is for. Like every structural guard here it is
  * written against the honest mistake (owner decision 14, 2026-12-23): a bare `book.line` in a TypeScript comment, or

@@ -23,7 +23,8 @@
  *     not among 8.2's listed strips). A canto is its non-blank lines, each trimmed, one line a line;
  *   - THE ODYSSEY (modern format): cut between the START and END lines; keep only the books, each from its heading
  *     (`Book I` …) to the next, the last ending at the FOOTNOTES heading, so "Produced by" and both prefaces are
- *     dropped by construction; and remove every `{n}` footnote marker. A book is its paragraphs (blank-line separated,
+ *     dropped by construction; remove every `{n}` footnote marker; and remove Butler's editorial square brackets, keeping
+ *     the words inside them (a `[Greek]` placeholder is left for the remnant check). A book is its paragraphs (blank-line separated,
  *     whitespace collapsed to one space), the book's argument line being ¶0;
  *   - the kept text is held to the REMNANTS: no word of the archive, its markers, its licence or its volunteers survives
  *     anywhere in it (8.2's list, matched case-insensitively), nor a `[Greek]` placeholder or a `{n}` marker.
@@ -246,6 +247,13 @@ const ODYSSEY_START = '*** START OF THIS PROJECT GUTENBERG EBOOK THE ODYSSEY ***
 const ODYSSEY_END = '*** END OF THIS PROJECT GUTENBERG EBOOK THE ODYSSEY ***';
 const BOOK_HEADING = /^Book ([IVXL]+)$/;
 const FOOTNOTE_MARKER = /\{\d+\}/g;
+/**
+ * Butler's square brackets: around words he supplied ("[do not]") and around lines he took for an interpolation
+ * ("[in another man's ship, … will come true]"). They are his apparatus, not the story's words, and a bracket opened in
+ * one paragraph and closed in another left a quote that runs across it unlocatable, so the brackets go and their words
+ * stay. A `[Greek]` placeholder is no editorial bracket: it is left whole, so the remnant check still refuses it.
+ */
+const EDITORIAL_BRACKET = /\[(?!Greek\])|(?<!\[Greek)\]/g;
 
 /**
  * The Odyssey's books, stripped (the header's specification): one array a book, of its paragraphs, ¶0 the book's
@@ -272,7 +280,7 @@ function stripOdyssey(raw) {
             .slice(h + 1, stop)
             .join('\n')
             .split(/\n[ \t]*\n/)
-            .map((p) => p.replace(FOOTNOTE_MARKER, '').replace(/\s+/g, ' ').trim())
+            .map((p) => p.replace(FOOTNOTE_MARKER, '').replace(EDITORIAL_BRACKET, '').replace(/\s+/g, ' ').trim())
             .filter((p) => p !== '');
         books.push(paragraphs);
     });

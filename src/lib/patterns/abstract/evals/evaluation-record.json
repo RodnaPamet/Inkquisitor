@@ -1,15 +1,15 @@
 {
   "format": "inkquisitor-pattern-abstract-evaluation/1",
   "set": {
-    "hash": "sha256:1098a913a4145f253c16f34b03eecf0619971306a16180bb75dbb2eb11ace0b7"
+    "hash": "sha256:8892f5974305ceec84f3c464efbe86fbb3e6e1247ed816ce849b8d544b2da2c5"
   },
-  "promptVersion": "pattern-abstract.8.1.2",
-  "promptHash": "sha256:ae3490ef11a1c91c77175fd41e7078f5dfd96d91f3dc7ba9f23363211cdda814",
+  "promptVersion": "pattern-abstract.8.1.3",
+  "promptHash": "sha256:f6c2a545f72d362a1cf441eb13b5d153aa0259493bc2c6ea2eaaf64ee36405da",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-abstracter.1"
   },
-  "ranAt": "2026-12-28T14:28:17Z",
+  "ranAt": "2026-12-28T17:05:05Z",
   "answers": [
     {
       "caseId": "pa-01",
@@ -81,12 +81,6 @@
                 "a": "welcome",
                 "b": "harm",
                 "order": "TELLING"
-              },
-              {
-                "kind": "DISTINCT",
-                "a": "host",
-                "b": "stranger",
-                "order": "NONE"
               }
             ]
           }
@@ -236,12 +230,6 @@
                 "a": "cover",
                 "b": "seen",
                 "order": "TELLING"
-              },
-              {
-                "kind": "DISTINCT",
-                "a": "disguised",
-                "b": "knower",
-                "order": "NONE"
               }
             ]
           }
@@ -548,6 +536,12 @@
                 "a": "warning",
                 "b": "telling",
                 "order": "NONE"
+              },
+              {
+                "kind": "INSIDE",
+                "a": "breach",
+                "b": "telling",
+                "order": "NONE"
               }
             ]
           }
@@ -620,6 +614,12 @@
                 "a": "prophecy",
                 "b": "setting_out",
                 "order": "STORY"
+              },
+              {
+                "kind": "BEFORE",
+                "a": "setting_out",
+                "b": "prophecy",
+                "order": "TELLING"
               }
             ]
           }

@@ -134,7 +134,9 @@
           "kind": "SETTING",
           "names": [
             "the under-hall",
-            "under-hall"
+            "under-hall",
+            "the barrow",
+            "barrow"
           ]
         }
       ],
@@ -144,10 +146,9 @@
             "move": "GO_DOWN_AMONG_THE_DEAD",
             "slots": {
               "traveller": "e.idris",
-              "realm": "n.under-hall",
-              "guide": "e.wend"
+              "realm": "n.under-hall"
             },
-            "anchor": "and down the steps that sweat with root and clay"
+            "anchor": "She led him through the barrow's narrow door\nand down the steps that sweat with root and clay,\ninto the under-hall, where long before\nthe drowned and fevered went to sit and stay.\nShe held his sleeve at every turning stair\nand named the turnings as they went their way;\nand Idris walked among the dead down there"
           },
           {
             "move": "GUIDE",
@@ -445,7 +446,9 @@
           "key": "n.corran",
           "kind": "CHARACTER",
           "names": [
-            "Corran"
+            "Corran",
+            "the man",
+            "A man"
           ]
         }
       ],
@@ -457,7 +460,7 @@
               "host": "n.tamsin",
               "stranger": "n.corran"
             },
-            "anchor": "she set him by the fire and filled a jar"
+            "anchor": "she set him by the fire and filled a jar\nwith broth, and cut him bread, and found a chair,\nand only when his hands had stopped their shaking\ndid Tamsin ask him who he was, and where"
           },
           {
             "move": "ASK_A_NAME",
@@ -1121,7 +1124,9 @@
           "key": "n.mother",
           "kind": "CHARACTER",
           "names": [
-            "her mother"
+            "her mother",
+            "the mother",
+            "mother"
           ]
         },
         {
@@ -1174,6 +1179,7 @@
           "slots": {
             "recogniser": "e.lise"
           },
+          "anchor": "though she saw the silver ring on his finger, the one with the crooked green stone, and thought nothing of it",
           "why": "She sees his ring and thinks nothing of it; she does not know him by it."
         }
       ],
@@ -1247,6 +1253,14 @@
             "the riddle-latch",
             "riddle-latch"
           ]
+        },
+        {
+          "key": "n.household",
+          "kind": "FACTION",
+          "names": [
+            "the household",
+            "household"
+          ]
         }
       ],
       "expect": {
@@ -1271,7 +1285,10 @@
             "move": "RESTORE_A_HOUSEHOLD",
             "slots": {
               "restorer": "e.bran",
-              "household": "n.hall-at-tey"
+              "household": [
+                "n.hall-at-tey",
+                "n.household"
+              ]
             },
             "anchor": "Then Bran and his two sons drove Gorm and the marsh men out of the hall at Tey, swept the hearth, opened the doors to the household again, and Bran sat down in the high chair that had always been his"
           }
@@ -1571,10 +1588,10 @@
     {
       "id": "pd-13",
       "form": "PROSE",
-      "tests": "Telling one's own story inside the story, a frame that opens and closes, and the first-person narrator named only by the mark",
+      "tests": "Telling one's own story inside the story, a frame that opens and closes, the first-person narrator named only by the mark, and another figure's own I inside his quoted words",
       "unit": {
         "key": "u1",
-        "text": "The cage stopped at the third level and the lamps went out, all of them at once, and we sat in the dark to wait for the fan to start again. Doyle, the shift boss, asked me what I was called, since I was new to his crew and he had only my tally number. I told the miners my name, and then, because the dark was long and somebody had to talk, I told them how I came to the pit: the farm that failed, my mother's cough, the ride north on the coal train in a borrowed coat. They listened without a word. When I had finished I said that was the whole of it, and one of the miners laughed and said it was a better tale than the ones he heard at chapel. Then the fan coughed and turned, and the lamps came up one by one."
+        "text": "The cage stopped at the third level and the lamps went out, all of them at once, and we sat in the dark to wait for the fan to start again. Doyle, the shift boss, said into the dark, \"I am Doyle, and I have kept this crew nine years,\" and then he asked me what I was called, since I was new to his crew and he had only my tally number. I told the miners my name, and then, because the dark was long and somebody had to talk, I told them how I came to the pit: the farm that failed, my mother's cough, the ride north on the coal train in a borrowed coat. They listened without a word. When I had finished I said that was the whole of it, and one of the miners laughed and said it was a better tale than the ones he heard at chapel. Then the fan coughed and turned, and the lamps came up one by one."
       },
       "narratorKey": "e.pell",
       "entities": [
@@ -1603,7 +1620,7 @@
               "asker": "e.doyle",
               "asked": "e.pell"
             },
-            "anchor": "asked me what I was called"
+            "anchor": "and then he asked me what I was called, since I was new to his crew and he had only my tally number"
           },
           {
             "move": "NAME_ONESELF",
@@ -1619,7 +1636,7 @@
               "teller": "e.pell",
               "listener": "e.miners"
             },
-            "anchor": "I told them how I came to the pit"
+            "anchor": "I told them how I came to the pit: the farm that failed, my mother's cough, the ride north on the coal train in a borrowed coat"
           }
         ],
         "ties": [],
@@ -1636,7 +1653,15 @@
         "storyOrder": []
       },
       "alsoAccepted": {
-        "occurrences": [],
+        "occurrences": [
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.doyle"
+            },
+            "anchor": "I am Doyle, and I have kept this crew nine years"
+          }
+        ],
         "ties": []
       },
       "nearMisses": [
@@ -1644,6 +1669,15 @@
           "kind": "move",
           "code": "LIE_ABOUT_ONESELF",
           "why": "The narrator gives his own name and his own story; nothing he says of himself is false."
+        },
+        {
+          "kind": "move",
+          "code": "NAME_ONESELF",
+          "slots": {
+            "namer": "e.pell"
+          },
+          "anchor": "I am Doyle, and I have kept this crew nine years",
+          "why": "The I inside Doyle’s own quoted words is Doyle naming himself; the narrator does not name himself there."
         }
       ],
       "reference": {
@@ -1662,8 +1696,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Doyle, the shift boss, asked me what I was called",
-            "gloss": "Doyle, the shift boss, asked Pell what he was called."
+            "quote": "and then he asked me what I was called, since I was new to his crew",
+            "gloss": "Doyle asked Pell what he was called, since he was new to his crew."
           },
           {
             "tag": "O2",
@@ -1696,6 +1730,22 @@
             ],
             "quote": "I told them how I came to the pit",
             "gloss": "Pell told the miners how he came to the pit."
+          },
+          {
+            "tag": "O4",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E2"
+              }
+            ],
+            "quote": "I am Doyle, and I have kept this crew nine years",
+            "gloss": "Doyle named himself Doyle and had kept this crew nine years."
           }
         ],
         "ties": [],
@@ -2975,7 +3025,9 @@
           "kind": "SETTING",
           "names": [
             "the iron gate",
-            "iron gate"
+            "iron gate",
+            "the gate",
+            "that gate"
           ]
         }
       ],
@@ -3282,7 +3334,8 @@
           "key": "n.inis",
           "kind": "SETTING",
           "names": [
-            "Inis"
+            "Inis",
+            "the place"
           ]
         },
         {
@@ -3298,7 +3351,9 @@
           "key": "n.home",
           "kind": "SETTING",
           "names": [
-            "home"
+            "home",
+            "some fishing village",
+            "fishing village"
           ]
         }
       ],
@@ -3624,7 +3679,8 @@
           "key": "n.hollin",
           "kind": "SETTING",
           "names": [
-            "Hollin"
+            "Hollin",
+            "the town"
           ]
         }
       ],
@@ -3635,7 +3691,7 @@
             "slots": {
               "traveller": "e.maren"
             },
-            "anchor": "took the morning coach out of Hollin toward the coast"
+            "anchor": "Then she packed her father's coat, locked the shop, gave the key to the baker next door, and took the morning coach out of Hollin toward the coast"
           }
         ],
         "ties": [],
@@ -3912,7 +3968,7 @@
               "host": "e.mor",
               "stranger": "e.sig"
             },
-            "anchor": "Then she put down the basket, brought him into the kitchen, sat him at the end of the table nearest the stove, and set in front of him a bowl of mutton broth, half a loaf and a mug of cider"
+            "anchor": "Then she put down the basket, brought him into the kitchen, sat him at the end of the table nearest the stove, and set in front of him a bowl of mutton broth, half a loaf and a mug of cider. She made up the box bed by the chimney with a clean blanket. Only when he had eaten everything and his eyes were closing did she ask him his name and where he had come from"
           }
         ],
         "ties": [],

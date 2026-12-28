@@ -30,8 +30,10 @@ file, then cuts the excerpts. Its header is the specification; in short:
   else), and so is the one translator's footnote the file holds (Purgatorio 26, Arnaut's Provençal rendered in
   English, with the `*` that marks its place), which 8.2's list does not name: 8.2's own strip must drop it too;
 - the Odyssey keeps only its books, between the archive's start and end lines, each from its heading to the next, the
-  last ending at the FOOTNOTES heading, with every `{n}` footnote marker removed; a paragraph's whitespace is collapsed
-  to one space, and the book's argument is ¶0;
+  last ending at the FOOTNOTES heading, with every `{n}` footnote marker removed, and Butler's editorial square
+  brackets (around words he supplied, and around lines he took for an interpolation, one of which opens in Book XI ¶8
+  and closes in ¶9) removed with their words kept, which 8.2's list does not name either: 8.2's own strip must drop them
+  too; a paragraph's whitespace is collapsed to one space, and the book's argument is ¶0;
 - what is kept is held to the remnant list (the archive's name and domain, "etext", the small print, the start and end
   markers, "produced by", "prepared by", the Digital Dante courtesy, its institute, the volunteers' names, `[Greek]`
   placeholders, `{n}` markers), and every canto's lines and every book's paragraphs are counted against the
@@ -81,7 +83,7 @@ dissection. Never edit an excerpt by hand: re-run the builder, and the loader re
 | g14a | od.12 | Butler XII ¶14–16 | 1,678 | `6165bb6a2372767762422a16b18f9c7c082d89bbee26b5a8c2edd78221423d9c` |
 | g14b | purg.19 | Purg. 19.1–33 | 1,377 | `fe35061b8e7c8992bf96c1a8e9beb7a54646cd8dfc314b51971cc53c4d568d51` |
 | g14c | od.8 | Butler VIII ¶5–7 | 2,170 | `3ac8a5905b82a7b13518e8da7f730c97a5b752507bd66cd79f26c84337d4f6bf` |
-| g15a | od.11 | Butler XI ¶6–9 | 2,394 | `94213d49a404d9c5681094f93116f3d3d9a336c12da1302a72c96ddc72e26ad4` |
+| g15a | od.11 | Butler XI ¶6–9 | 2,392 | `3886709dcbfb499008c8eae35213cad0765c61cd81293578ce3ce3bd60f83e8d` |
 | g15b | par.17 | Par. 17.13–69 | 2,429 | `3e4d9458fd462afc3da8ff876c3c1a56fee4afcc91331ac8630cf14fc3eb0c31` |
 | g15c | od.11 | Butler XI ¶38 | 1,078 | `f2acf4a1003a750f83941adb33aca32a8398d9dd247d7df2c1bf1ce0d8714ade` |
 

@@ -231,6 +231,19 @@ describe('the strip', () => {
         expect(builder.countProblems(builder.stripCommedia(syntheticCommedia()), books)).toEqual([]);
     });
 
+    it('removes Butler’s editorial brackets, keeping their words, one opened in a paragraph and closed in the next too', () => {
+        const books = builder.stripOdyssey(
+            syntheticOdyssey({
+                paragraphs: (b, p) => (b === 11 ? p.map((x, i) => (i === 8 ? 'losing all your men, [in another ship' : i === 9 ? 'and all will come true].' : i === 3 ? 'it was [do not] hold back' : x)) : p),
+            }),
+        );
+        expect([books[10][3], books[10][8], books[10][9]]).toEqual(['it was do not hold back', 'losing all your men, in another ship', 'and all will come true.']);
+        expect(books.flat().some((x) => /[[\]]/.test(x))).toBe(false);
+        // A placeholder is no editorial bracket: it is left whole, for the remnant check to refuse.
+        const greek = builder.stripOdyssey(syntheticOdyssey({ paragraphs: (b, p) => (b === 7 ? [...p.slice(0, -1), 'a [Greek] word'] : p) }));
+        expect(greek[6][greek[6].length - 1]).toBe('a [Greek] word');
+    });
+
     it('the remnant list catches the archive’s words and passes ordinary words that hold them', () => {
         for (const bad of ['Project Gutenberg', 'an etext', 'e-texts', 'the small print', '*** END', 'Produced by', 'prepared by', 'Digital Dante', 'ILT', 'Michael S. Hart', '[Greek]', 'word{12}']) {
             expect([bad, builder.REMNANTS.test(bad)]).toEqual([bad, true]);

@@ -93,18 +93,23 @@ export const CANON_NODES_MAX = 4_096;
 export const FLOOR_FURTHER_TUPLES_MAX = 8;
 /**
  * Candidates verified in one program: two heads each, 32 equations of the engine's 64, so a program never stands at its
- * limit (critique, problem 19).
+ * limit: at 32 a batch would hold exactly 64, and one more head a later change gave each candidate would make the
+ * engine refuse every batch.
  */
 export const VERIFY_BATCH_CANDIDATES_MAX = 16;
 /** Calls in a row that may fail by timeout, provider or invalid output before the run stops PROVIDER_FAILING. */
 export const ABSTRACT_FAILURES_IN_A_ROW_MAX = 3;
-/** The canonical form's encoding version, inside the hashed encoding: a change to the encoding moves every hash. */
-export const PATTERN_CANONICAL_VERSION = 1;
+/**
+ * The canonical form's version, inside the hashed encoding: a change to the encoding, or to what a core is named over,
+ * moves every hash. 2: cores minimised with the required slots chased, and named with their idle required bindings read
+ * away (`homomorphism.ts`).
+ */
+export const PATTERN_CANONICAL_VERSION = 2;
 
 // ─── The prompt and its evaluation (D11, D67, D68, D71) ─────────────────────────────────────────────────────────────
 
 /** A version triple: the D53 guard admits a dotted number followed by another full stop and a digit. */
-export const PATTERN_ABSTRACT_PROMPT_VERSION = 'pattern-abstract.8.1.2';
+export const PATTERN_ABSTRACT_PROMPT_VERSION = 'pattern-abstract.8.1.3';
 export const PATTERN_ABSTRACT_PROMPT_ID = 'patterns.abstract';
 /** The purpose every call records (`AiCallLog`): the prompt's id. */
 export const PATTERN_ABSTRACT_PURPOSE = PATTERN_ABSTRACT_PROMPT_ID;
@@ -117,8 +122,9 @@ export const PATTERN_ABSTRACT_PURPOSE = PATTERN_ABSTRACT_PROMPT_ID;
 export const PATTERN_ABSTRACT_RECOVERY_BAR = 0.8;
 /**
  * D71: at least this share of the kept cores is RELATED to a seed of its own case (RECOVERED, MORE_SPECIFIC or
- * MORE_GENERAL) and hits no decoy (critique of the evaluation, the precision fix). Every adversarial case must pass too,
- * and a record with nothing graded fails.
+ * MORE_GENERAL) and hits no decoy: precision as D71 states it, a kept rule related to a seed, so a rule that matches
+ * no seed and no decoy is imprecise, never precise by default. Every adversarial case must pass too, and a record with
+ * nothing graded fails.
  */
 export const PATTERN_ABSTRACT_PRECISION_BAR = 0.8;
 /**
@@ -127,7 +133,7 @@ export const PATTERN_ABSTRACT_PRECISION_BAR = 0.8;
  */
 export const PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD = 8_000_000;
 /**
- * The record replay's whole budget (critique, problem 8): the record gate replays every case at every boot, so the
+ * The record replay's whole budget: the record gate replays every case at every boot, so the
  * replay is bounded as a whole, never per candidate alone. Homomorphism and canonical-form nodes spent across the record
  * (each search draws on one shared `NodeBudget`), and engine work units summed over its evaluations; past either the
  * record is refused REPLAY_TOO_LARGE. A real model's answers spend a small fraction of each; a test counts the

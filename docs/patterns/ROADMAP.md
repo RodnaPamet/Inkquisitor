@@ -1,8 +1,8 @@
 # Story patterns: dissection and recombination — the build specification
 
-*Written 2026-12-27. Status: planned, nothing built. This is Phase 8 of the product roadmap.*
+*Written 2026-12-27. Status: 8.0 built; 8.1 built up to its real-model evaluation records; 8.2 onward planned. This is Phase 8 of the product roadmap.*
 
-[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D75, section 2), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
+[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D78, section 2), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
 
 ## The feature
 
@@ -494,7 +494,7 @@ DISSECT (`src/lib/patterns/dissect/`). One `definePrompt` per domain, on the bal
   - a unit too large is cut into pieces at line or sentence boundaries, each piece its own call, with its quotes checked against the piece it was shown;
   - next, the entity block is cut;
   - failing both, CALL_OVER_BUDGET, and nothing is sent.
-- One call per unit: a canto, a book cut by 4.0's `chunkBlocks`, or a library work's chunk.
+- One call per unit: a canto, a book cut into pieces of its own text, or a library work's chunk. As built, 8.1 cuts a book with 4.0's bound and its preference for paragraph breaks, over the unit's own text (`dissect/call-plan.ts`), not with `chunkBlocks`, which lays the text out anew: every offset the dissection stores must index the committed file (8.2's mount gate reads it). The 8.1 implementation note records why.
 - An author's or a library work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - The unit's text is a fenced, guard-scanned data block.
 - THE ENTITY BLOCK is chosen by relevance, never by arrival:
@@ -517,7 +517,7 @@ Code validates, in an order its header states, and refuses rather than softens:
 - every quote found in the unit by `spanLocator` (`src/lib/patterns/quote-span.ts`), which 8.2's mount gate shares as `spanHolds`, so a quote is read with one fold:
   - first 4.0's fold (`foldWithOrigins`): NFKC, case, curly quotes and dashes, invisible characters, and every run of whitespace one space, so a line break and its indent read as one space;
   - then a second pass: quotation marks dropped; a run of dashes one dash, with no space beside it; the accents of a Latin, Greek or Cyrillic letter dropped; every variation selector dropped, whatever comes before it;
-  - no other letter is decomposed and no other mark dropped, so a Devanagari vowel sign and a kana's voicing mark are kept (काम never reads as कम, が never as か). Such a letter and its marks are one character, recomposed (NFC). Arabic and Hebrew vowel points are kept too, a strict choice the owner may loosen;
+  - no other letter is decomposed and no other mark dropped, so a Devanagari vowel sign and a kana's voicing mark are kept (काम never reads as कम, が never as か). Such a letter and its marks are one character, recomposed (NFC). Arabic and Hebrew vowel points are kept too, a strict choice the owner made (D78);
   - the jamo of a decomposed Hangul syllable are gathered into the syllable and recomposed, so a composed and a decomposed spelling of the same words read alike and 가 is never found inside 갔, whichever way either is written;
   - a quote is found only as a run of whole characters: never one that begins or ends inside a character (before a mark the fold kept, inside a syllable, inside what NFKC spelled from one character).
   The stored offsets are the source's own, the span reaches past every mark gathered into its last character (also across an invisible character the fold drops), and the stored slice folds to exactly what the quote folds to;
@@ -525,7 +525,7 @@ Code validates, in an order its header states, and refuses rather than softens:
 - every entity an occurrence binds named in the unit, by its name or by a reviewed alias (D70). The one exception is the work's first-person narrator:
   - code marks it, from the case in 8.1, a column of 8.2's reviewed figures table, or the author in 8.5b, and never from the model;
   - the mark counts as naming the narrator in a unit that holds a first-person singular pronoun;
-- the gloss grounded in its quote (`groundSentence`), with its polarity kept (`polarityKept`: "chose not to clasp her knees" is not pleading at the knees);
+- the gloss grounded (`groundSentence`) in its quote, the names and reviewed aliases of the entities it binds and the move's label, as built: wider than the quote alone, on purpose (the label because the code already claims the move, the names because a gloss opens with one; the prompt states the same basis, and the 8.1 implementation note records it), with its polarity kept (`polarityKept`: "chose not to clasp her knees" is not pleading at the knees);
 - a gloss that cites a book and line refused (LINE_CITATION, D72), by the regular expressions of D53's guard, imported from a shared module and never copied;
 - a label or gloss naming a framework stage, a translator's term or an index number refused by name (`label-refusals.ts`, D61). How strictly (D73):
   - a label and a definition always strictly;

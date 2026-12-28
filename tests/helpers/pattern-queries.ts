@@ -8,6 +8,10 @@
  *   (a symmetric tie's `TieA` and `TieB` each holding both of its ends, as a work lists them) and every comparison on a
  *   pair the target entails, the entailment closed HERE (Floyd–Warshall over the target's stored pairs), so a query
  *   that forgot to close its comparisons disagrees with it;
+ *   a homomorphism reads its target CHASED: every required slot of a move that an occurrence atom of the target leaves
+ *   without an `Arg_<slot>` atom gets one, to a fresh entity of its own (the input shape refuses an occurrence that
+ *   leaves a required slot empty, so the target holds exactly where its chase does); the chase is read HERE off the
+ *   target's `Occ` and `Arg_` atoms and the vocabulary, not off the search's own;
  *   an isomorphism is a bijection per domain under which the atoms (a symmetric tie's ends as one relation) and the
  *   comparisons are the same sets.
  */
@@ -16,6 +20,7 @@ import { join } from 'node:path';
 import { compile, evaluate, holds, type Rule } from '@/lib/tensor-logic';
 import { passagePlaces, patternRule, workInput, workProgram, type CitedPassage, type PatternDef, type WorkDissection } from '@/lib/patterns/input-shape';
 import type { PatternQuery, QueryDomain } from '@/lib/patterns/abstract/query';
+import { isMoveCode, moveByCode } from '@/lib/patterns/vocabulary';
 import { rng, type Rng } from './random-graph';
 
 export { rng, type Rng };
@@ -255,23 +260,50 @@ function expandedAtoms(q: PatternQuery): Set<string> {
     return out;
 }
 
+/**
+ * The target's chase, read off its atoms (the header): for every `Occ(o, move)` atom, each required slot of the move with
+ * no `Arg_<slot>(o, _)` atom gets a fresh entity variable, numbered after the target's own.
+ */
+function bruteChase(q: PatternQuery): { readonly domains: readonly QueryDomain[]; readonly atoms: Set<string> } {
+    const atoms = expandedAtoms(q);
+    const domains: QueryDomain[] = q.vars.map((v) => v.domain);
+    for (const a of q.atoms) {
+        if (a.rel !== 'Occ') continue;
+        const [occ, move] = a.args;
+        if (!('v' in occ) || !('c' in move) || !isMoveCode(move.c)) continue;
+        for (const def of moveByCode(move.c).slots) {
+            if (!def.required) continue;
+            const bound = q.atoms.some((b) => b.rel === `Arg_${def.key}` && 'v' in b.args[0] && b.args[0].v === occ.v);
+            if (bound) continue;
+            const fresh = domains.length;
+            domains.push('entity');
+            atoms.add(atomString(`Arg_${def.key}`, [occ.v, fresh]));
+        }
+    }
+    return { domains, atoms };
+}
+
 /** Whether a homomorphism from src to dst exists, by trying every map the definition allows (pruned atom by atom). */
 export function bruteHomomorphism(src: PatternQuery, dst: PatternQuery): boolean {
-    const atoms = expandedAtoms(dst);
+    const chased = bruteChase(dst);
+    const atoms = chased.atoms;
     const e = bruteEntailment(dst);
     const n = src.vars.length;
+    const known = dst.vars.length;
     const byDomain = new Map<QueryDomain, number[]>();
-    dst.vars.forEach((v, i) => (byDomain.get(v.domain) ?? byDomain.set(v.domain, []).get(v.domain)!).push(i));
+    chased.domains.forEach((d, i) => (byDomain.get(d) ?? byDomain.set(d, []).get(d)!).push(i));
     const map = new Array<number>(n).fill(-1);
     const checks: { vars: number[]; ok: () => boolean }[] = [];
     for (const a of src.atoms) {
         const vars = a.args.flatMap((t) => ('v' in t ? [t.v] : []));
         checks.push({ vars, ok: () => atoms.has(atomString(a.rel, a.args.map((t) => ('v' in t ? map[t.v] : `c:${t.c}`)))) });
     }
-    for (const [x, y] of src.before) checks.push({ vars: [x, y], ok: () => e.before[map[x]][map[y]] });
-    for (const [x, y] of src.story) checks.push({ vars: [x, y], ok: () => e.story[map[x]][map[y]] });
-    for (const [x, y] of src.inside) checks.push({ vars: [x, y], ok: () => e.inside[map[x]][map[y]] });
-    for (const [x, y] of src.distinct) checks.push({ vars: [x, y], ok: () => map[x] !== map[y] && e.distinct[map[x]][map[y]] });
+    // A fresh variable of the chase is entailed in no comparison.
+    const entails = (m: boolean[][], a: number, b: number) => a < known && b < known && m[a][b];
+    for (const [x, y] of src.before) checks.push({ vars: [x, y], ok: () => entails(e.before, map[x], map[y]) });
+    for (const [x, y] of src.story) checks.push({ vars: [x, y], ok: () => entails(e.story, map[x], map[y]) });
+    for (const [x, y] of src.inside) checks.push({ vars: [x, y], ok: () => entails(e.inside, map[x], map[y]) });
+    for (const [x, y] of src.distinct) checks.push({ vars: [x, y], ok: () => map[x] !== map[y] && entails(e.distinct, map[x], map[y]) });
     const due: (typeof checks)[] = Array.from({ length: n }, () => []);
     for (const c of checks) due[Math.max(...c.vars)].push(c);
     const go = (v: number): boolean => {

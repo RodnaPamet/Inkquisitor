@@ -15,9 +15,8 @@
  *     decomposed text of the same words and the other way round;
  *   - a variation selector is dropped whatever comes before it (an emoji's, a CJK ideograph's, a Latin letter's), so a
  *     quote that leaves one out or writes one in is found;
- *   - A CHOICE PINNED FOR THE OWNER: the vowel points of Arabic and Hebrew are kept, so a quote that leaves them out of
- *     a pointed text (or writes them into an unpointed one) is NOT_FOUND, while points written in another order read
- *     alike;
+ *   - KEPT STRICT BY D78: the vowel points of Arabic and Hebrew are kept, so a quote that leaves them out of a pointed
+ *     text (or writes them into an unpointed one) is NOT_FOUND, while points written in another order read alike;
  *   - a quote is found only as a run of whole characters: never one that ends before a mark the fold kept (करत in
  *     करता) or begins with one, nor one that begins or ends inside what NFKC spelled from one character (f of ﬁ), a
  *     later whole occurrence being found past one that is not, so a quote cut anywhere is either not found or found as
@@ -245,7 +244,7 @@ describe('locating a quote', () => {
         expect(spanHolds(ivs, end.start, end.end - 2, '城へ向かって歩いていった葛')).toBe(false);
     });
 
-    it('A CHOICE FOR THE OWNER: keeps the vowel points of Arabic and Hebrew, so a quote must write them as the text does', () => {
+    it('kept strict by D78: keeps the vowel points of Arabic and Hebrew, so a quote must write them as the text does', () => {
         const arabic = 'قَالَ الرَّجُلُ إِنَّهُ سَيَعُودُ غَدًا';
         const hebrew = 'וַיֹּאמֶר אֱלֹהִים יְהִי אוֹר וַיְהִי אוֹר';
         const unpointed = (t: string) => [...t].filter((c) => !/\p{M}/u.test(c)).join('');

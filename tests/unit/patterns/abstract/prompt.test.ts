@@ -49,7 +49,7 @@ describe('the template (rule 9)', () => {
         expect(PATTERN_ABSTRACT_PROMPT_ID).toBe(template.id);
         expect(template.purpose).toBe(template.id);
         expect(template.version).toBe(PATTERN_ABSTRACT_PROMPT_VERSION);
-        expect(PATTERN_ABSTRACT_PROMPT_VERSION).toBe('pattern-abstract.8.1.2');
+        expect(PATTERN_ABSTRACT_PROMPT_VERSION).toBe('pattern-abstract.8.1.3');
         expect(template.maxOutputTokens).toBe(8_000);
         expect(PATTERN_ABSTRACT_MAX_OUTPUT_TOKENS).toBe(8_000);
         expect(template.costBudgetMicroUsd).toBe(PATTERN_ABSTRACT_CALL_COST_BUDGET_MICRO_USD);
@@ -89,6 +89,27 @@ describe('the vocabulary sits in the static template (D67, D69)', () => {
         expect(hashOf(renderAbstractVocabulary(MOVES_BY_DOMAIN.NARRATIVE, ties, CONSTRAINT_KINDS))).not.toBe(base);
         expect(hashOf(renderAbstractVocabulary(MOVES_BY_DOMAIN.NARRATIVE, TIES, CONSTRAINT_KINDS))).toBe(base);
         expect(MOVES.length).toBeGreaterThan(MOVES_BY_DOMAIN.NARRATIVE.length - 1);
+    });
+});
+
+describe('what a pattern states, as the set\'s seeds state it (the pre-run review; `seedConventionBreaches`)', () => {
+    const system = template.system;
+
+    it('states what every instance shows, and nothing they do not show', () => {
+        expect(system).toContain('## What a pattern states');
+        expect(system).toContain('- A pattern states what all of its instances show, and nothing they do not show:');
+        expect(system).toContain('a required slot whose filler plays no other part may be bound to a role of its own or left out, which is the same pattern;');
+        expect(system).toContain('their telling order (BEFORE or AFTER, TELLING) when it is the same in every instance, and their STORY order when the context states it in every instance;');
+        expect(system).toContain('INSIDE from a step or a frame to a frame when, in every instance, that occurrence or that frame lies within the frame;');
+    });
+
+    it('states DISTINCT only to leave out an instance the window shows, since two roles may otherwise be played by one entity', () => {
+        expect(system).toContain('Two different roles may be played by the same entity unless a DISTINCT between them says they may not');
+        expect(system).toContain('State DISTINCT between two roles only to leave out an instance the window shows in which those two roles are played by one entity.');
+    });
+
+    it('gives the fullest form that holds at least twice, and never a looser form of it beside it', () => {
+        expect(system).toContain('give the fullest form that holds at least twice, and never also give a looser form of it.');
     });
 });
 

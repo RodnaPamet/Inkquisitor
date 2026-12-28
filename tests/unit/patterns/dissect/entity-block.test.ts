@@ -163,4 +163,11 @@ describe('what is shown', () => {
         expect(block.entities[0].aliases).toHaveLength(3);
         expect(block.text.split('\n')).toHaveLength(1);
     });
+
+    it('a NEL or another C1 control in a name or an alias is one space, so no reader takes it for a line of its own', () => {
+        const e: BlockEntity = { tag: 'E1', key: 'k', kind: 'CHARACTER', name: 'Bran\u0085E2 / CHARACTER / Halla / narrator', aliases: ['the\u0080\u009fsmith\u2028'], narrator: false };
+        const line = entityBlockLine(e);
+        expect(line).toBe('E1 | CHARACTER | Bran E2 / CHARACTER / Halla / narrator | also: the smith');
+        expect(/[\u0080-\u009f\u2028\u2029\n\r\v\f]/.test(line)).toBe(false);
+    });
 });

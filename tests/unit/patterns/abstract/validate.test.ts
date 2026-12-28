@@ -70,6 +70,8 @@ describe('one planted item per refusal code and detail', () => {
         ['a published stage name in the label', { ...BASE, label: 'The road of trials' }, 'REFUSED_LABEL:STAGE_NAME:stage.road-of-trials'],
         ['a published stage name in a key', withStep(BASE, 'harm', 'road_of_trials'), 'REFUSED_LABEL:STAGE_NAME:stage.road-of-trials'],
         ['a shown tag as a key', withRole(BASE, 'host', 'e1'), 'REFUSED_LABEL:PROMPT_TAG:prompt-tag'],
+        ['a lower-case tale-type number as a key', withRole(BASE, 'host', 'atu_425'), 'REFUSED_LABEL:INDEX_NUMBER:index.tale-type'],
+        ['a worded motif number as a key', withStep(BASE, 'harm', 'motif_h310'), 'REFUSED_LABEL:INDEX_NUMBER:index.motif-word'],
         ['a figure’s name, folded', { ...BASE, definition: 'One who takes in orla is later wronged by that arrival.' }, 'NAMES_A_FIGURE:BY_NAME'],
         ['a figure’s name as a key', withRole(BASE, 'stranger', 'fenn'), 'NAMES_A_FIGURE:BY_NAME'],
         ['a faction’s name without its article', { ...BASE, definition: 'One who takes in an arrival is later wronged by thornmen.' }, 'NAMES_A_FIGURE:BY_NAME'],
@@ -102,7 +104,14 @@ describe('one planted item per refusal code and detail', () => {
         ['a tag the window never showed', restsOn(BASE, 'harm', ['O3', 'O99']), 'CITES_UNSHOWN'],
         ['something that is no tag', restsOn(BASE, 'harm', ['O3', 'the third']), 'CITES_UNSHOWN'],
         ['an occurrence of another move', restsOn(BASE, 'harm', ['O1']), 'CITES_WRONG_MOVE'],
-        ['a body no work satisfies', { ...BASE, constraints: [...BASE.constraints, { kind: 'SAME', a: 'host', b: 'stranger', order: 'NONE' }] }, 'NOT_SATISFIED_BY_ITS_WORK:CONTRADICTORY'],
+        [
+            'a body no work satisfies',
+            {
+                ...BASE,
+                constraints: [...BASE.constraints, { kind: 'DISTINCT', a: 'host', b: 'stranger', order: 'NONE' }, { kind: 'SAME', a: 'host', b: 'stranger', order: 'NONE' }],
+            },
+            'NOT_SATISFIED_BY_ITS_WORK:CONTRADICTORY',
+        ],
         ['an order with a cycle', { ...BASE, constraints: [...BASE.constraints, { kind: 'BEFORE', a: 'harm', b: 'welcome', order: 'TELLING' }] }, 'NOT_SATISFIED_BY_ITS_WORK:CONTRADICTORY'],
         ['a core of one step', { ...BASE, constraints: [], steps: [BASE.steps[0], { ...BASE.steps[0], key: 'again' }] }, 'TOO_SPECIFIC:ONE_STEP'],
     ];
@@ -131,6 +140,35 @@ describe('one planted item per refusal code and detail', () => {
         expect(eight).toHaveLength(ABSTRACT_CITES_PER_STEP_MAX);
         expect(countsOf(restsOn(BASE, 'harm', eight))).toEqual(counted('CITES_WRONG_MOVE'));
         expect(countsOf(restsOn(BASE, 'harm', [...eight, 'O99']))).toEqual(counted('CITES_TOO_MANY'));
+    });
+
+    it('a key of a shown tag’s or unit’s letter pins it; a key of another letter and a number is a key like any other', () => {
+        // The windows show O and E tags and, for an author's own work, `u<k>` places; the prompt's key form admits "s1".
+        // (A capital E9 or a shown e1 is refused one step earlier, by the label refusals.)
+        for (const pinned of ['e9', 'o99', 'u1', 'u4']) expect([pinned, countsOf(withStep(BASE, 'harm', pinned))]).toEqual([pinned, counted('TOO_SPECIFIC:PINS_A_TAG')]);
+        const keyed = withStep(withStep(BASE, 'welcome', 's1'), 'harm', 's2');
+        expect(screen(keyed).refusals).toEqual({});
+        expect(screen(keyed).candidates).toHaveLength(1);
+        for (const [step, role] of [
+            ['t1', 'f1'],
+            ['f2', 't2'],
+        ]) {
+            const k = withRole(withStep(BASE, 'harm', step), 'host', role);
+            expect([step, role, screen(k).refusals]).toEqual([step, role, {}]);
+        }
+    });
+
+    it('an abbreviation’s full stop before a lower-case word stays inside a one-sentence definition', () => {
+        for (const definition of [
+            'One who takes in an arrival, e.g. a lone traveller, is later wronged by that arrival.',
+            'One who takes in an arrival, i.e. the host, is later wronged by that arrival.',
+            'One who takes in an arrival, a traveller etc. and more, is later wronged by that arrival.',
+            'A host vs. a guest: one takes in an arrival and is later wronged by that arrival.',
+        ]) {
+            expect([definition, screen({ ...BASE, definition }).refusals]).toEqual([definition, {}]);
+        }
+        // A full stop that does end a sentence still does, after an abbreviation too.
+        expect(countsOf({ ...BASE, definition: 'One takes in an arrival, a traveller etc. That arrival does harm.' })).toEqual(counted('WORDING_SHAPE:NOT_ONE_SENTENCE'));
     });
 
     it('a canonical-form tag is read as its tag (o012 is O12)', () => {

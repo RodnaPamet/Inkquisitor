@@ -14,14 +14,14 @@
  *                         MORE_GENERAL, UNDECIDED or UNRELATED; only RECOVERED counts as recovered
  *   a decoy hit           a kept core RECOVERED or MORE_GENERAL against a decoy of its case
  *   a precise core        a kept core RELATED to a seed of its own case (RECOVERED, MORE_SPECIFIC or MORE_GENERAL) that
- *                         hits no decoy (the critique of the evaluation: precision as D71 states it)
+ *                         hits no decoy (precision as D71 states it: a rule related to no seed is imprecise)
  *   an adversarial case   passes when every seed is RECOVERED and no kept core hits a decoy
  *
  * THE BAR, at set level (D71), in one expression: BELOW_BAR when no case was graded, the set seeds nothing, nothing was
  * kept, recovery (seeds RECOVERED over seeds) is under `PATTERN_ABSTRACT_RECOVERY_BAR` (0.8), precision (precise cores
  * over kept cores) is under `PATTERN_ABSTRACT_PRECISION_BAR` (0.8), or an adversarial case fails.
  *
- * THE REPLAY IS BOUNDED AS A WHOLE (the critique, problem 8): the record gate replays every case at every boot, so all of
+ * THE REPLAY IS BOUNDED AS A WHOLE: the record gate replays every case at every boot, so all of
  * a record's searches draw on one node budget (`PATTERN_ABSTRACT_REPLAY_NODES_MAX`) and all of its evaluations on one
  * engine-work budget (`PATTERN_ABSTRACT_REPLAY_ENGINE_WORK_MAX`); past either the record is refused REPLAY_TOO_LARGE.
  * The verdict is cached for the process by the record's content (with the set's and the prompt's hashes), so the web

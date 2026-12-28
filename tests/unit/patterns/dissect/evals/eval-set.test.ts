@@ -25,6 +25,7 @@ import {
 } from '@/lib/patterns/dissect/evals/eval-set';
 import { NO_ENTITY_LOOKUP, opaqueEntityKeys, seedRegistry } from '@/lib/patterns/dissect/identity';
 import { replayUnit } from '@/lib/patterns/dissect/run';
+import faithful from '../../../../fixtures/patterns/dissect-faithful-readings.json';
 
 const byId = (id: string): PatternDissectEvalCase => {
     const c = patternDissectCases.find((x) => x.id === id);
@@ -106,10 +107,32 @@ describe('a case as the dissection reads it', () => {
 
     it('names the narrator by the mark alone: without it, every occurrence binding the narrator is refused', () => {
         const c = byId('pd-13');
-        expect(replayUnit(caseInput(c), caseRegistry(c), [caseRecord(c, c.reference)]).items.occurrences).toHaveLength(3);
+        expect(replayUnit(caseInput(c), caseRegistry(c), [caseRecord(c, c.reference)]).items.occurrences).toHaveLength(4);
         const unmarked = replayUnit({ ...caseInput(c), narratorKey: null }, caseRegistry(c), [caseRecord(c, c.reference)]);
         expect(unmarked.items.occurrences).toEqual([]);
-        expect(unmarked.report.refusals.occurrences).toEqual({ ENTITY_NOT_NAMED: 3 });
+        expect(unmarked.report.refusals.occurrences).toEqual({ ENTITY_NOT_NAMED: 4 });
+    });
+});
+
+describe('a faithful reading passes its case (the pre-run review\'s dry run)', () => {
+    /** Readings a faithful model may give: another span of the same move, an optional slot left out, another of the passage's own names. */
+    const readings = (faithful as { readings: { case: string; why: string; answer: unknown }[] }).readings;
+
+    it.each(readings.map((r) => [r.case, r.why, r.answer] as const))('%s: %s', (id, _why, answer) => {
+        const g = gradePatternDissectCase(byId(id), answer);
+        expect([g.failures, g.passed]).toEqual([[], true]);
+    });
+
+    it('reading the I inside another figure\'s quoted words as the narrator is the near miss, and fails the case', () => {
+        const c = byId('pd-13');
+        const ref = c.reference as { occurrences: { tag: string; move: string; slots: { slot: string; entity: string }[]; quote: string; gloss: string }[] };
+        const doyles = ref.occurrences.find((o) => o.tag === 'O4');
+        expect(doyles?.move).toBe('NAME_ONESELF');
+        const misread = { ...ref, occurrences: [...ref.occurrences.filter((o) => o !== doyles), { ...doyles!, slots: [{ slot: 'namer', entity: 'E2' }, { slot: 'hearer', entity: 'E3' }], gloss: 'Pell named himself Doyle and had kept this crew nine years.' }] };
+        const g = gradePatternDissectCase(c, misread);
+        expect(g.passed).toBe(false);
+        expect(g.failures).toEqual(['NEAR_MISS_1']);
+        expect(gradePatternDissectCase(c, c.reference).passed).toBe(true);
     });
 });
 

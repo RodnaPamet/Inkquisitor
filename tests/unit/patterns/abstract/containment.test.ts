@@ -64,6 +64,57 @@ describe('the named cases', () => {
     });
 });
 
+describe('the required slots are chased: the input shape refuses an occurrence that leaves one empty', () => {
+    // TEST's tester and tested are required, its token optional; RECOGNISE_BY_A_SIGN's two figures are required.
+    const LEFT_OUT: PatternDef = {
+        name: 'LeftOut',
+        roles: ['hero', 'host'],
+        steps: [
+            { key: 'arrive', move: 'TEST', slots: { tested: 'hero' } },
+            { key: 'mark', move: 'RECOGNISE_BY_A_SIGN', slots: { recogniser: 'host', recognised: 'hero' } },
+        ],
+        constraints: [{ kind: 'BEFORE', a: 'arrive', b: 'mark', order: 'TELLING' }],
+    };
+    const withTester = (tester: string, extra: Partial<PatternDef> = {}): PatternDef => ({
+        ...LEFT_OUT,
+        name: 'Bound',
+        roles: LEFT_OUT.roles.includes(tester) ? LEFT_OUT.roles : [...LEFT_OUT.roles, tester],
+        steps: [{ ...LEFT_OUT.steps[0], slots: { ...LEFT_OUT.steps[0].slots, tester } }, LEFT_OUT.steps[1]],
+        ...extra,
+    });
+
+    it('a required slot bound to a role used nowhere else is the same pattern as the slot left out, both ways', () => {
+        expect(comparePatterns(queryOf(withTester('examiner')), queryOf(LEFT_OUT))).toBe('RECOVERED');
+        expect(comparePatterns(queryOf(LEFT_OUT), queryOf(withTester('examiner')))).toBe('RECOVERED');
+    });
+
+    it('bound to a role that plays another part, it is a constraint: MORE_SPECIFIC', () => {
+        expect(comparePatterns(queryOf(withTester('host')), queryOf(LEFT_OUT))).toBe('MORE_SPECIFIC');
+        expect(comparePatterns(queryOf(LEFT_OUT), queryOf(withTester('host')))).toBe('MORE_GENERAL');
+    });
+
+    it('stated apart from another role by a DISTINCT, it is a constraint too: MORE_SPECIFIC', () => {
+        const apart = withTester('examiner', { constraints: [...(LEFT_OUT.constraints ?? []), { kind: 'DISTINCT', a: 'examiner', b: 'hero' }] });
+        expect(comparePatterns(queryOf(apart), queryOf(LEFT_OUT))).toBe('MORE_SPECIFIC');
+    });
+
+    it('an OPTIONAL slot is never chased: binding one to a role used nowhere else is MORE_SPECIFIC', () => {
+        const token: PatternDef = { ...BASE, name: 'Token', roles: [...BASE.roles, 'proof'], steps: [{ ...BASE.steps[0], slots: { ...BASE.steps[0].slots, token: 'proof' } }, BASE.steps[1]] };
+        expect(comparePatterns(queryOf(token), queryOf(BASE))).toBe('MORE_SPECIFIC');
+    });
+
+    it('the two hold in exactly the same works, against the engine, on 200 seeded complete works', () => {
+        const bound = withTester('examiner');
+        let held = 0;
+        for (let seed = 1; seed <= 200; seed++) {
+            const v = verdicts([LEFT_OUT, bound], randomWork(rng(seed)));
+            expect([seed, v.get('Bound')]).toEqual([seed, v.get('LeftOut')]);
+            if (v.get('LeftOut') === 'TRUE') held++;
+        }
+        expect(held).toBeGreaterThan(20);
+    });
+});
+
 describe('the table against brute force', () => {
     it('matches on 1,000 seeded pairs, every outcome reached', () => {
         const seen = new Set<ContainmentOutcome>();

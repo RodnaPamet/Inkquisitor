@@ -1969,7 +1969,7 @@
           150
         ]
       },
-      "tests": "A traitor names himself, and his punishment answers the betrayal: the soul falls while the body still lives",
+      "tests": "A traitor names himself and tells, as what befalls any soul who betrays, how the soul falls while the body still lives; his own punishment is told as that rule, so it is accepted, never required",
       "narratorKey": "e.dante",
       "entities": [
         {
@@ -2001,13 +2001,6 @@
               "hearer": "e.dante"
             },
             "anchor": "I am Friar Alberigo"
-          },
-          {
-            "move": "PUNISH_TO_FIT_THE_FAULT",
-            "slots": {
-              "punished": "e.alberigo"
-            },
-            "anchor": "as soon as any soul betrays As I have done, his body by a demon Is taken from him"
           }
         ],
         "ties": [],
@@ -2016,6 +2009,13 @@
       },
       "alsoAccepted": {
         "occurrences": [
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "e.alberigo"
+            },
+            "anchor": "as soon as any soul betrays As I have done, his body by a demon Is taken from him"
+          },
           {
             "move": "ASK_A_NAME",
             "slots": {
@@ -2494,7 +2494,7 @@
           30
         ]
       },
-      "tests": "Recognition with no trial and no sign handled: an old dog knows his master",
+      "tests": "Recognition with no trial and no sign handled: an old dog knows his master on sight, which no move states exactly, so the recognition is accepted, never required, and no trial or sign may be kept",
       "entities": [
         {
           "key": "e.argos",
@@ -2514,6 +2514,12 @@
       ],
       "declares": [],
       "expect": {
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
         "occurrences": [
           {
             "move": "RECOGNISE_BY_A_SIGN",
@@ -2521,14 +2527,7 @@
               "recogniser": "e.argos",
               "recognised": "e.ulysses"
             }
-          }
-        ],
-        "ties": [],
-        "frames": [],
-        "storyOrder": []
-      },
-      "alsoAccepted": {
-        "occurrences": [
+          },
           {
             "move": "FAIL_TO_RECOGNISE",
             "slots": {
@@ -3924,7 +3923,7 @@
     {
       "id": "g15a",
       "file": "g15a.txt",
-      "sha256": "94213d49a404d9c5681094f93116f3d3d9a336c12da1302a72c96ddc72e26ad4",
+      "sha256": "3886709dcbfb499008c8eae35213cad0765c61cd81293578ce3ce3bd60f83e8d",
       "work": {
         "catalogue": "ODYSSEY"
       },

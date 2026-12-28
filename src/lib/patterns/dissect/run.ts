@@ -125,6 +125,8 @@ export interface CallReport {
     readonly refusals: DissectRefusalCounts | null;
     readonly labelTerms: Readonly<Record<string, number>>;
     readonly citations: Readonly<Record<string, number>>;
+    /** Kept ties whose `at` named no kept occurrence of the call, kept with `at` null (`tieLinksDropped`). */
+    readonly tieLinksDropped: number;
     /** Entities minted, and of those the ones minted unresolved (their name met another's). */
     readonly created: number;
     readonly unresolved: number;
@@ -294,7 +296,7 @@ function applyRecord(state: UnitAccumulator, input: DissectUnitInput, index: Uni
         costMicroUsd: record.costMicroUsd,
     };
     if (record.outcome !== 'READ') {
-        state.calls.push({ ...base, kept: NOTHING_KEPT, refusals: null, labelTerms: {}, citations: {}, created: 0, unresolved: 0 });
+        state.calls.push({ ...base, kept: NOTHING_KEPT, refusals: null, labelTerms: {}, citations: {}, tieLinksDropped: 0, created: 0, unresolved: 0 });
         return;
     }
     const narratorKey = input.narratorKey ?? null;
@@ -341,6 +343,7 @@ function applyRecord(state: UnitAccumulator, input: DissectUnitInput, index: Uni
         refusals: v.refusals,
         labelTerms: v.labelTerms,
         citations: v.citations,
+        tieLinksDropped: v.tieLinksDropped,
         created: resolved.created.length,
         unresolved: resolved.unresolved.length,
     });

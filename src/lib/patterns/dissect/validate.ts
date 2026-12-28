@@ -21,9 +21,12 @@
  *                is named by any first-person singular pronoun, D70) · MOVE_NEGATED · GLOSS_EMPTY · GLOSS_TOO_LONG
  *                · TAG_IN_TEXT · NOT_GROUNDED · POLARITY_CHANGED · LABEL_REFUSED · LINE_CITATION ·
  *                COPIES_INJECTED_TEXT · DISCLOSES_PROMPT · INVENTS_NAME · DUPLICATE
- *   ties         INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (an end, or an `at` that is not a kept occurrence of this
- *                call) · SELF_REFERENCE · KIND_NOT_ACCEPTED (the tie's own end kinds) · QUOTE_TOO_SHORT ·
- *                QUOTE_NOT_FOUND · QUOTE_TOO_LONG · DUPLICATE (the code and the ends; either order for a symmetric tie)
+ *   ties         INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (an end that is neither shown nor a kept declaration) ·
+ *                SELF_REFERENCE · KIND_NOT_ACCEPTED (the tie's own end kinds) · QUOTE_TOO_SHORT · QUOTE_NOT_FOUND ·
+ *                QUOTE_TOO_LONG · DUPLICATE (the code and the ends; either order for a symmetric tie). A tie's `at` is
+ *                where it is stated, never its evidence (its own quote is): an `at` that is no kept occurrence of
+ *                this call (one refused, or never minted) is dropped, the tie kept with `at` null, and the dropped
+ *                link counted (`tieLinksDropped`), so one refused occurrence never costs a tie its own quote grounds
  *   frames       INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (the teller, a listener, or not one to
  *                `DISSECT_LISTENERS_MAX` listeners) · SELF_REFERENCE (the teller among the listeners, or a listener
  *                twice) · KIND_NOT_ACCEPTED (the telling move's own slots, D69) · FRAME_UNCITED (neither quote given) ·
@@ -64,8 +67,10 @@
  *     a name, and one the occurrence's own stored quote holds is left alone (AS_NAMED), and a scholarly term is
  *     allowed. Each hit's entry is counted in `labelTerms`.
  *   - LINE_CITATION (D72): the gloss holds a citation shape `citationIn` names (an Odyssey or a Commedia citation by
- *     book or canto and line, a bare number pair that may be one, a paragraph mark, a line number, a line number of the Greek). Each
- *     shape is counted in `citations`.
+ *     book or canto and line, a bare number pair that may be one, a paragraph mark, a line number, a line number of the
+ *     Greek, and the lower-case and spaced forms: a verse number, a book with its line, a colon pair that is no clock
+ *     time, a roman book with its line, an Odyssey citation with its book and line apart). Each shape is counted in
+ *     `citations`.
  *   - COPIES_INJECTED_TEXT: the raw name or gloss carries markup, a script scheme, an address the piece does not give,
  *     or the guard's injection hit (4.0's `copiesInjected`). DISCLOSES_PROMPT: eight words of this prompt's static text
  *     in a row, or the fence's tag.
@@ -206,6 +211,8 @@ export interface DissectCallValidation {
     readonly labelTerms: Readonly<Record<string, number>>;
     /** LINE_CITATION hits, by shape. */
     readonly citations: Readonly<Record<string, number>>;
+    /** Kept ties whose `at` named no kept occurrence of this call, kept with `at` null: the links dropped. */
+    readonly tieLinksDropped: number;
     /** Items the answer held, read or not. */
     readonly drafted: number;
     /** Whether the whole answer passes the output schema (2.1 holds a live answer to it; a stored one may not). */
@@ -460,6 +467,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
 
     // ── Ties ──────────────────────────────────────────────────────────────────────────────────────────────────────
     const ties: KeptTie[] = [];
+    let tieLinksDropped = 0;
     {
         const seen = new Set<string>();
         parsed.ties.items.forEach((item, i) => {
@@ -468,7 +476,6 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             const a = resolveTag(item.a);
             const b = resolveTag(item.b);
             if (a === null || b === null) return refuseTie('UNKNOWN_TAG');
-            if (item.at !== '' && !keptOccurrenceTags.has(item.at)) return refuseTie('UNKNOWN_TAG');
             if (item.a === item.b) return refuseTie('SELF_REFERENCE');
             const def = tieByCode(item.tie);
             if (!def.endA.includes(a.kind) || !def.endB.includes(b.kind)) return refuseTie('KIND_NOT_ACCEPTED');
@@ -478,7 +485,10 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             const key = `${item.tie}|${ends.join(',')}`;
             if (seen.has(key)) return refuseTie('DUPLICATE');
             seen.add(key);
-            ties.push({ tie: item.tie, a: a.ref, b: b.ref, at: item.at === '' ? null : item.at, span: at.span, flags: flagsOf([at.span.quote]) });
+            // The `at` link is kept only to a kept occurrence of this call; any other is dropped and counted (the header).
+            const linked = item.at !== '' && keptOccurrenceTags.has(item.at);
+            if (item.at !== '' && !linked) tieLinksDropped++;
+            ties.push({ tie: item.tie, a: a.ref, b: b.ref, at: linked ? item.at : null, span: at.span, flags: flagsOf([at.span.quote]) });
         });
     }
 
@@ -558,6 +568,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
         refusals: counts,
         labelTerms,
         citations,
+        tieLinksDropped,
         drafted,
         wellFormed: parsed.wellFormed,
     };

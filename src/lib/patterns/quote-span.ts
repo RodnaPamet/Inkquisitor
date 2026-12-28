@@ -36,11 +36,10 @@
  * apart, as in año and ano, they read alike: the looseness the 7-bit transcriptions need). No rule reads two different
  * characters of any other script as one.
  *
- * A CHOICE, kept strict for the owner to decide: the marks of every other script are kept, Arabic harakat and Hebrew
+ * KEPT STRICT BY D78 (the owner, 2026-12-28): the marks of every other script are kept, Arabic harakat and Hebrew
  * niqqud among them, so a quote that leaves out the vowel points of a pointed text, or writes points into an unpointed
  * one, is NOT_FOUND. It refuses some true copies of the same words (the points are often optional) and never reads two
- * different words alike; loosening it, as rule 3 loosens Latin, Greek and Cyrillic, is the owner's decision, and a test
- * pins it until then.
+ * different words alike, which is why it was kept; a test pins it.
  *
  * THE CHARACTERS of the fold are what each rule gathers: a letter of the three alphabets (with the marks and variation
  * selectors it dropped), a character with its kept marks, a Hangul syllable, a space, a dash, and every piece of one

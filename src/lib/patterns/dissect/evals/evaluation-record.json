@@ -2,15 +2,15 @@
   "format": "inkquisitor-pattern-dissect-evaluation/2",
   "domain": "NARRATIVE",
   "set": {
-    "hash": "sha256:e5233558163c128f69349555e40590f040f9d60d949b9863eee31e9cb942ac9b"
+    "hash": "sha256:8d1a9f5b04110ee951cf5e3141488247b7f55ada2d24a06661d7efa7bbb18df7"
   },
-  "promptVersion": "patterns-dissect.8.1.1",
-  "promptHash": "sha256:f722aad411dd64035c9ecb71593da9bda6786888a0d92e59ef38fb12463a4648",
+  "promptVersion": "patterns-dissect.8.1.2",
+  "promptHash": "sha256:b0a5b77146c3cfccab9cdb37920d4d3e2f146b68432ff1e5a11ada3a97216a06",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-dissector.1"
   },
-  "ranAt": "2026-12-28T13:27:05Z",
+  "ranAt": "2026-12-28T17:05:05Z",
   "answers": [
     {
       "caseId": "pd-01",
@@ -681,8 +681,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Doyle, the shift boss, asked me what I was called",
-            "gloss": "Doyle, the shift boss, asked Pell what he was called."
+            "quote": "and then he asked me what I was called, since I was new to his crew",
+            "gloss": "Doyle asked Pell what he was called, since he was new to his crew."
           },
           {
             "tag": "O2",
@@ -715,6 +715,22 @@
             ],
             "quote": "I told them how I came to the pit",
             "gloss": "Pell told the miners how he came to the pit."
+          },
+          {
+            "tag": "O4",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E2"
+              }
+            ],
+            "quote": "I am Doyle, and I have kept this crew nine years",
+            "gloss": "Doyle named himself Doyle and had kept this crew nine years."
           }
         ],
         "ties": [],

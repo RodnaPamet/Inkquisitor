@@ -1,13 +1,13 @@
 {
   "format": "inkquisitor-pattern-dissect-gold-answers/1",
   "domain": "NARRATIVE",
-  "promptVersion": "patterns-dissect.8.1.1",
-  "promptHash": "sha256:f722aad411dd64035c9ecb71593da9bda6786888a0d92e59ef38fb12463a4648",
+  "promptVersion": "patterns-dissect.8.1.2",
+  "promptHash": "sha256:b0a5b77146c3cfccab9cdb37920d4d3e2f146b68432ff1e5a11ada3a97216a06",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-dissector.1"
   },
-  "ranAt": "2026-12-28T14:28:17Z",
+  "ranAt": "2026-12-28T17:05:05Z",
   "answers": [
     {
       "excerptId": "g01a",
@@ -1329,7 +1329,7 @@
     {
       "excerptId": "g15a",
       "shown": {
-        "text": "sha256:94213d49a404d9c5681094f93116f3d3d9a336c12da1302a72c96ddc72e26ad4",
+        "text": "sha256:3886709dcbfb499008c8eae35213cad0765c61cd81293578ce3ce3bd60f83e8d",
         "block": "sha256:fa6740b5f0b8f476dfb6a387162673e173615e730f3ec49a0a153bbacc788c99"
       },
       "output": {

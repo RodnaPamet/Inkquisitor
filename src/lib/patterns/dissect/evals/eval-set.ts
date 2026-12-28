@@ -97,7 +97,13 @@ const KeyOrAny = z.union([CaseKey, z.literal(ANY_ENTITY)]);
 const MoveEnum = z.enum(MOVE_CODES as unknown as readonly [MoveCode, ...MoveCode[]]);
 const TieEnum = z.enum(TIE_CODES as unknown as readonly [TieCode, ...TieCode[]]);
 const SlotKey = z.string().regex(/^[a-z_]{1,32}$/);
-const Anchor = z.string().min(1).max(240);
+/**
+ * An anchor names where in the unit a move is shown, and the kept quote must overlap it. It covers the WHOLE span the
+ * move is shown over (a welcome to the question it waits for, a descent from its door to the dead), so any faithful
+ * quote of the move overlaps it; so it may be longer than a quote may be (`QUOTE_ASK_CHARS`).
+ */
+export const PATTERN_DISSECT_ANCHOR_MAX_CHARS = 400;
+const Anchor = z.string().min(1).max(PATTERN_DISSECT_ANCHOR_MAX_CHARS);
 const Why = z.string().min(1).max(200);
 
 const OccurrenceSchema = z.object({ move: MoveEnum, slots: z.record(SlotKey, z.union([CaseKey, z.array(CaseKey).min(1).max(8)])), anchor: Anchor }).strict();
@@ -148,7 +154,10 @@ export function caseUnit(c: PatternDissectEvalCase): DissectUnitText {
     return { key: c.unit.key, text: c.unit.text };
 }
 
-/** The case's reviewed names: each known entity with its aliases (critique of the evaluation, blocking 2). */
+/**
+ * The case's reviewed names: each known entity with its aliases, so the validator's naming rule (D70) and the grader
+ * read a figure the unit calls by an alias as named, as the product reads a catalogue figure by its reviewed aliases.
+ */
 export function caseLookup(c: PatternDissectEvalCase): EntityLookup {
     let l = lookups.get(c);
     if (l === undefined) {

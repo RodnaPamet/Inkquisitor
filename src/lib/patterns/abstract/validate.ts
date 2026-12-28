@@ -1,7 +1,8 @@
 /**
  * SCREENING A MODEL'S ANSWER BEFORE THE ENGINE RUNS (Phase 8.1, ABSTRACT; rules 2 and 4, D3, D14, D52, D61, D64, D69,
  * D71): every rule an answer proposes is read on its own, held to the checks below in order, and either refused at the
- * first it fails or kept as a candidate, reduced to its core and named by its canonical form. `verify.ts` then holds each
+ * first it fails or kept as a candidate, reduced to its core and named by its canonical form (the core's, with its idle
+ * required bindings read away: `unchasedQuery`). `verify.ts` then holds each
  * candidate to the whole work, and `run.ts` drops one already held.
  *
  * THE REFUSAL ORDER (one code a line; a step that refuses under two codes has a line for each, in the order it asks):
@@ -9,7 +10,9 @@
  *    1  INVALID_ITEM               the item fails the output schema (counted from the parse, `schema.ts`)
  *    2  OVER_LIMIT                 the seventh item and later (`ABSTRACT_RULES_PER_CALL_MAX`)
  *    3  WORDING_SHAPE              after `plainLine`, a label of 1 to 60 characters and a definition of 1 to 200 that is
- *                                  exactly one sentence (LABEL_LENGTH, DEFINITION_LENGTH, NOT_ONE_SENTENCE)
+ *                                  exactly one sentence, an abbreviation's full stop ("e.g.", "i.e.", "etc.", "vs.",
+ *                                  "cf.") before a lower-case word read as inside it (LABEL_LENGTH, DEFINITION_LENGTH,
+ *                                  NOT_ONE_SENTENCE)
  *    4  HOLDS_A_CODE               the label or the definition holds a digit, a square bracket, or as a whole
  *                                  case-sensitive word a move code, a tie code, a constraint code, a role kind, TELLING or
  *                                  STORY (DIGIT, BRACKET, CODE)
@@ -22,7 +25,8 @@
  *    8  COPIES_INSTRUCTION         markup, a script scheme, an address, a guard verdict that is not clean (INJECTED), a
  *                                  sentence that addresses the product (ADDRESSES_PRODUCT) or orders its reader (ORDER):
  *                                  REFUSED, never flagged, since the input holds no author text for D14 to apply to
- *    9  TOO_SPECIFIC               PINS_A_TAG: a role, step or frame key that is a tag's letter and digits
+ *    9  TOO_SPECIFIC               PINS_A_TAG: a role, step or frame key that is a shown tag's or unit's letter (O, E or U)
+ *                                  and digits
  *   10  UNBUILDABLE                the pattern cannot be written (DUPLICATE_SLOT, ORDER_TAG, TOO_MANY, or `patternRule`'s
  *                                  first problem code)
  *   11  ROLE_KIND_CONFLICT         a role states no kind (NO_KINDS); roles SAME makes one entity take no kind in
@@ -67,7 +71,7 @@ import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure'
 import { isOrderToReader } from '@/lib/text/reader-orders';
 import { canonicalForm, type CanonicalResult } from './canonical';
 import { minimiseToCore, patternDefOfQuery } from './core';
-import type { NodeBudget } from './homomorphism';
+import { unchasedQuery, type NodeBudget } from './homomorphism';
 import {
     ABSTRACT_CITES_PER_STEP_MAX,
     ABSTRACT_CONSTRAINTS_PER_RULE_MAX,
@@ -179,10 +183,28 @@ const ABSTRACT_RUNS = promptRuns([PATTERN_ABSTRACT_PROMPT]);
 const CODE_WORDS: ReadonlySet<string> = new Set<string>([...MOVE_CODES, ...TIE_CODES, ...CONSTRAINT_KIND_CODES, ...ROLE_KINDS, ...ORDER_SCALES]);
 const WORD_TOKEN = /[A-Za-z0-9_]+/g;
 const DIGIT = /\p{Nd}/u;
-/** A key that pins a tag: a tag's letter (occurrence, entity, tie, frame, step, unit) and its digits. */
-const TAG_KEY = /^[oetfsu]\d+$/i;
+/**
+ * A key that pins what a window shows: the letter of a tag (O for an occurrence, E for an entity) or of an author's own
+ * work's unit in a place (`u1 @120`), and its digits, either case. Only those three: the windows show no other, and the
+ * prompt's key form admits "s1", "t1" or "f1", the keys a model may well give its steps, ties and frames, so a wider
+ * letter class refused every pattern of such an answer.
+ */
+const TAG_KEY = /^[oeu]\d+$/i;
 /** A tag the window's blocks show: O or E and its number, standing alone. */
 const SHOWN_TAG = /(?<![A-Za-z0-9])[OE][1-9][0-9]*(?![A-Za-z0-9])/g;
+
+/**
+ * An abbreviation's full stop before a lower-case word ("e.g. a promise", "i.e. the one", "etc. and", "vs. the", "cf.
+ * a"): NOT_ONE_SENTENCE reads it as inside the sentence. `sentences()` splits after every full stop and a space, and
+ * the grounding paths share it, so it is left as it is and only this count joins the abbreviation first.
+ */
+// No `i` flag: under it `\p{Ll}` matches a capital too, and the full stop before a new sentence would be joined.
+const ABBREVIATION_STOP = /\b([Ee]\.[Gg]|[Ii]\.[Ee]|[Ee]tc|[Vv]s|[Cc]f)\.(?=\s+["'\u201C\u2018(]?\p{Ll})/gu;
+
+/** How many sentences NOT_ONE_SENTENCE counts in a definition: `sentences()`, an abbreviation's full stop joined first. */
+export function definitionSentenceCount(definition: string): number {
+    return sentences(definition.replace(ABBREVIATION_STOP, '$1')).length;
+}
 
 const TELLER_SLOT = moveByCode('TELL_ONE_OWN_STORY').slots.find((s) => s.key === 'teller')!;
 const LISTENER_SLOT = moveByCode('TELL_ONE_OWN_STORY').slots.find((s) => s.key === 'listener')!;
@@ -351,7 +373,7 @@ function screenItem(item: CandidateRuleOutput, index: number, ctx: WindowContext
     const definition = plainLine(item.definition);
     if (label.length < 1 || label.length > ABSTRACT_LABEL_MAX) return refuse('WORDING_SHAPE', 'LABEL_LENGTH');
     if (definition.length < 1 || definition.length > ABSTRACT_DEFINITION_MAX) return refuse('WORDING_SHAPE', 'DEFINITION_LENGTH');
-    if (sentences(definition).length !== 1) return refuse('WORDING_SHAPE', 'NOT_ONE_SENTENCE');
+    if (definitionSentenceCount(definition) !== 1) return refuse('WORDING_SHAPE', 'NOT_ONE_SENTENCE');
 
     // 4. HOLDS_A_CODE.
     for (const text of [label, definition]) {
@@ -448,7 +470,9 @@ function screenItem(item: CandidateRuleOutput, index: number, ctx: WindowContext
     const written = writtenCore(core.query, def, name);
     if (!written.ok) return refuse('UNBUILDABLE', 'CORE_NOT_WRITTEN');
     const { coreDef, coreRuled } = written;
-    const canonical = canonicalForm(core.query, { budget: ctx.budget });
+    // Named with its idle required bindings read away, so a core that binds a required slot to a role used nowhere else
+    // and one that leaves it out, the same pattern (the chase, `homomorphism.ts`), are one candidate.
+    const canonical = canonicalForm(unchasedQuery(core.query), { budget: ctx.budget });
     counter.nodes += canonical.nodes;
 
     return { ok: true, candidate: { name, def, rule, core: core.query, coreDef, coreRule: coreRuled.rule, canonical, citations, label, definition, roleKinds } };
