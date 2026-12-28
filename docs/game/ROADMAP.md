@@ -49,13 +49,13 @@ Not proven: anything on Windows or macOS, and anything in Unreal, Unity or Maya.
 
 The rest have a default that stands until the owner says otherwise, confirmed when the subphase that needs it starts.
 
-**Three letters and three accounts in the first week.** They are slower than the code:
+**Three letters and three accounts in the first week.** They are slower than the code. The texts and where each stands are in [`letters/`](letters/README.md) and [`accounts.md`](accounts.md):
 - Unity: may we build and ship an integration (its terms, 17.2(p), (q), (ff) and (gg))? The terms name *developing* one, not only shipping it, so Phase 16 waits for the answer.
 - Autodesk: does section 8.3 of its General Terms ask for a developer licence? Phase 18 may be built, not released, without the answer.
 - Epic: is our plugin an "Engine Product"? Phase 15 may be built, not released, without the answer.
 - Accounts: Windows signing, the Apple developer programme, a company number for both.
 
-**One brief for counsel**, written in 10.0: studying games, the product's licence and end-user terms, the vendors' clauses, AI marks.
+**[One brief for counsel](../launch-reviews/game-review.md)**, written in 10.0: studying games, the product's licence and end-user terms, the vendors' clauses, AI marks.
 
 The other questions, Q5 to Q31, with their defaults and what each one blocks, are in [decision-ledger](research/decision-ledger-and-phase-order.md) section 5.
 

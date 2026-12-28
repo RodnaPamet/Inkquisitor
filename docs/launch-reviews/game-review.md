@@ -1,0 +1,231 @@
+# Game review: the game wording, the desktop product and the tools it drives
+
+Phases 10 to 19, as decided in D68 to D87 (2026-12-28). Inkquisitor's game side and its desktop edition are built dark.
+Nothing of them is released until counsel has answered the questions below that gate it and has signed off the wording,
+and 7.H items 1 (the penetration test) and 12 (counsel's trademark sign-off,
+`docs/launch-reviews/trademark-review.md`) are recorded.
+
+This file is the brief for counsel and the record of their answer. It is internal and is never published on the help
+site. Where it states the law, it states our reading, which is not legal advice.
+
+*Written before the wording exists. Send questions in groups 1 to 7 now. Ask for the sign-off at the end only once the
+files named under "What counsel reviews" are written.*
+
+## What the feature does
+
+An author plans a game the way they plan a book: the product asks questions, the author answers, and the answers become
+the game's design bible. Code turns that bible into one file, the game spec. Small add-ons of ours, one each for
+Blender, Unreal, Unity and Maya, read that file and, after the author has approved a plan, make grey-box levels, data
+tables and checked models in the author's own copy of the tool. The author can undo a run. No model writes dialogue,
+quest text, item text or interface text (D75).
+
+It ships as a desktop application for Windows and macOS, beside the hosted product, which does not change (D69). It
+runs on the author's own machine, with the author's own key for the model (D71).
+
+An author can also study a game they may play, to learn how its rules work. They play it and write notes. The notes
+become short concept cards in our own neutral words, and a card becomes a question about the author's own game, never
+content in it. A tool that reads program files (REA) may be used on the author's own game only (D81, D83).
+
+Every label and question is written by us in neutral words. None is taken from a published design method.
+`tests/unit/framework-names.test.ts` scans the wording for such names; 12.1 widens it to the files below.
+
+## What counsel reviews
+
+The game wording has files of its own, so that it does not reopen the launch's trademark review and each sign-off
+covers its own wording. None of these exists yet. 12.1 writes the list into code (`GAME_REVIEWED_PATHS` in
+`src/lib/launch/repo-facts.ts`), and from then on that list is what counts:
+
+- `messages/game/en.json`: every string a game page shows (made in 12.1, added to by each later subphase with a page);
+- `src/lib/bible/templates/game/`: the game kinds, their fields and their relations (12.4, 12.8);
+- `src/lib/interview/packs/game/`: the interview guidance and its example questions (12.5, 12.8);
+- `src/lib/game/`: its vocabulary files, meaning the files that hold words an author reads. The first are the headings
+  and wording (12.1), the readiness labels and the design document's headings (12.9), the study vocabulary and
+  questions (17.1, 17.2), the patterns we write (17.7) and the play-test questions (19.1);
+- `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
+  (each written by the subphase that builds what it explains).
+
+Counsel also reads the three letters in `docs/game/letters/` with group 4, and the marking table of 19.3 with group 5.
+
+## The release waits for this sign-off
+
+Nothing here reads this file yet. 12.1 adds `GAME_RELEASED` (`src/lib/game/release.ts`, false) and the test that refuses
+to set it true unless, at that commit:
+
+1. the newest row of the Sign-off table below names counsel, the date, the commit reviewed and the changes asked for,
+   and, when changes were asked, the pull request that made them;
+2. that commit is in the history of the commit being released, and nothing in `GAME_REVIEWED_PATHS` has changed since;
+3. the penetration test (7.H item 1) and counsel's trademark sign-off (7.H item 12) stand.
+
+A question group may gate less than the whole. An answer is needed before:
+
+| Group | Gates |
+|---|---|
+| 1 Studying games | the release of Phase 17, which also has a sign-off of its own, cell by cell (`docs/launch-reviews/game-study-review.md`, made in 17.1) |
+| 2 The desktop product's papers | the first public desktop build |
+| 3 The sentence about the author's own model key | the release of 11.4 |
+| 4 The makers' clauses | what each letter gates (`docs/game/letters/README.md`) |
+| 5 Marks on generated assets | 19.3 |
+| 6 Security reports | the release of 11.8 |
+| 7 The canvas library's licence | the first public desktop build |
+| 8 The game wording | this file's sign-off |
+
+## Questions for counsel
+
+Each is a yes or no question unless it says otherwise. "Until answered" is what the product does meanwhile.
+
+### 1. Studying games (D81, D83; before the release of Phase 17)
+
+The rule table, with its sources, is section 3 of `docs/game/research/re-rights-lanes-settlement.md`. The product's
+position: anyone may study a game by playing it and writing notes; files are opened only for the author's own game; a
+protected file is never opened, whoever owns it.
+
+**Playing and writing notes**
+
+1. May an author study a bought commercial game by playing it and writing notes, for a commercial product of their own,
+   when the game's licence says "personal, non-commercial use"? We rely on the Software Directive 2009/24, Article 5(3),
+   the Bulgarian Copyright Act, Article 71(2), and *SAS Institute* (C-406/10). *Until answered: built, not released.*
+2. Is that also true for the parts of a game that are not a program: its story, its levels, its look? *Until answered:
+   a card holds ideas and structure only, never expression.*
+3. May we offer it to an author in the United States, or under a licence governed by United States law, after *SAS v
+   World Programming* (4th Circuit, 2017)? *Until answered: offered outside the EU only with a notice.* If yes, please
+   write the notice. Until then the page says: "The rules where you live may differ. Ask someone who knows them."
+4. May an author keep screenshots or clips of a commercial game as private evidence? *Until answered: refused. A note
+   may only point at a picture that stays where it is.*
+
+**Files of the author's own game**
+
+5. Is a build the author made, or that their company owns, enough ground to open its files and read its own compiled
+   code? *Until answered: allowed for the author's own code only.*
+6. Must the engine, paid plug-ins and other people's code inside that build be left out? *Until answered: left out.*
+
+**Files of other people's games**
+
+7. May the app read a commercial game's plain, unprotected data files when its licence does not forbid data mining?
+   *Until answered: refused.*
+8. Is a sentence in a licence a valid reservation against data mining under Directive 2019/790, Article 4(3)? *Until
+   answered: every ban, and silence, counts as one.*
+9. May an official mod kit be used for commercial design study without the owner's consent? *Until answered: refused.*
+10. May an author open their own saved game from a commercial game? *Until answered: refused.*
+11. May files be opened with the owner's written permission, or when code and artwork are under an open licence?
+    *Until answered: refused, and it also needs an owner decision that widens D81.*
+12. Are we right to refuse the names, strings and decompiled code of a commercial game always, with no switch? *That is
+    what the product does.*
+
+**Protected files and tools**
+
+13. Are we right to refuse an encrypted or protected file for every game, the author's own included, and to offer no
+    field for a key? *That is what the product does.*
+14. Does an unusual but unencrypted packing count as protection? *Until answered: treated as protected.*
+15. Is offering the author a download of REA, a public tool that reads program files, from its own public registry,
+    "providing" a tool in the sense of Directive 2001/29, Article 6(2), or of the Bulgarian Act, Article 97(7)? *Until
+    answered: offered only on the page for the author's own game.*
+16. Does any act we allow, or our company as the supplier, fall under Articles 172a, 319a or 319b of the Bulgarian
+    Criminal Code? *Until answered: every act waiting for counsel stays shut.*
+
+**What we keep and what we say**
+
+17. Is it enough that what an author learns about someone else's game is kept in its own tables, under its own key, in
+    the same database, and never reaches the model calls that work on their own game? *Until answered: built so, and
+    described as a wall inside one database, never as a "clean room".*
+18. Is the author's own statement about their right to study the game enough for us to rely on? How long should we keep
+    it? *Until answered: kept until the study is deleted, with the line "Inkquisitor records your answer. It cannot
+    check it."*
+19. May we show an author that a game mechanic may be under a patent? *Until answered: no patent notice of any kind.*
+
+### 2. The desktop product's papers (D85)
+
+1. Please draft the licence words, the end-user terms and the options for the seller and the price. The owner picks.
+
+### 3. The sentence about the author's own model key (D71)
+
+In the desktop edition the author brings their own key for the model provider. The app shows this where the key is
+entered and at the first interview:
+
+> What you send to the model goes to the provider under your own account and your own terms with them.
+
+1. May the app rely on this sentence, or must it say more: how long the provider keeps the text, whether it may train on
+   it, who is the controller of any personal data in it?
+2. Does our privacy page need a section for the desktop edition?
+
+*Until answered: the sentence is a draft, and the desktop edition is not released.*
+
+### 4. The makers' clauses (D77, D79, D80)
+
+The letters ask each maker. These are the same points for counsel, who should read the original pages. We could not open
+Autodesk's.
+
+1. Unity, Terms of Service 17.2(gg): is Unity's own documentation page on shipping commands inside a package the "prior
+   written authorization" the clause asks for? The clause accepts authorisation given "through ... Documentation".
+2. Unity, 17.2(ff) and the definition of "Authorized Agentic Access" in section 26: is a run that a model planned, the
+   author approved and our app started through the author's own Unity CLI an agent "that you operate"?
+3. Unity, 17.2(p) and (q): is a product that plans a game with its author, and prepares a first level in Unity, "similar
+   to" or in competition with a Unity offering?
+4. Unity, 17.2(gg) again: does a private trial on our own machine already need the authorisation? The clause says
+   "develop, distribute, or use".
+5. Autodesk, General Terms 8.3: does a Maya module and a batch worker, sold with a commercial product, need a separate
+   developer licence?
+6. Epic, Unreal Engine EULA section 7: is our plug-in, in Python, with none of Epic's code, an "Engine Product"? Is our
+   desktop app one? If so, must either say it is "a fork of Unreal Engine"?
+7. Are the folder licences right (D80): GPL-3.0-or-later for the Blender part, which runs as a separate program and
+   shares only files with ours, and MIT for the parts that go into an Unreal, Unity or Maya project?
+
+*Until answered: see `docs/game/letters/README.md`.*
+
+### 5. Marks and disclosure on generated assets (D87; before 19.3)
+
+Our reading of the duty to mark what a model made is the table in 19.3. It is written before 19.3 starts and goes to
+counsel then.
+
+1. Must a texture carry a mark when it sits inside a model file, which cannot hold a signed record? *Until answered:
+   the texture is marked.*
+2. May an image of 128 pixels or less on its longer side go unmarked, as an icon? That limit is our own reading.
+   *Until answered: built as in the table.*
+3. May a map that an engine reads as numbers (a normal map, a mask) go unmarked inside when the mark changes the
+   numbers, with a note in the model file instead?
+4. Is the shape of a model alone outside the duty?
+5. Is our duty met by the files we hand over, when an engine's import then removes the mark?
+6. Is the statement for a game store, which the app builds from the record of where each asset came from, one an author
+   may rely on?
+
+### 6. Reports of security holes (Regulation (EU) 2024/2847; before the release of 11.8)
+
+The desktop edition is a product with digital elements that people install.
+
+1. Do our two dates hold: the duty to report has applied since 2026-09-11, and the rest applies from 2027-12-11?
+2. Who must report, and may the person who files a report act through a deputy?
+3. Does the first report have to be made within 24 hours of learning that a hole is being exploited? What has to follow
+   it, and when?
+4. What must the public contact page say, and in which languages?
+5. Is it enough to state one support period of five years, with free security fixes?
+6. Is the product in the ordinary class, though it contains a browser engine?
+7. Does adding a tool bridge, or REA, to a released app make it a new product under the Regulation?
+
+### 7. The canvas library's licence (D1)
+
+The story maps use tldraw 3.x under its own licence, with its watermark left on. That licence allows it to be bundled
+with our product and asks for "a verbatim copy of this License in any distribution of the Software".
+
+1. In an installed desktop program, is anything needed beyond the word-for-word copy in the installer and the visible
+   watermark?
+2. Must the end-user terms repeat any of its conditions?
+
+### 8. The game wording
+
+1. Is any kind, field, relation or question close enough to a published game-design method's own labels to be a problem,
+   even without its name?
+2. The product names Blender, Unreal, Unity and Maya in its own text and says it is not connected with their makers. Is
+   that enough, with no logo used?
+3. Is anything needed in the terms of service, the privacy policy or the help site?
+
+## Sign-off
+
+The game release test (12.1) will read the last row of this table AS COMMITTED (at HEAD, never an uncommitted edit),
+with the launch checklist's rules for the trademark brief: counsel's name (never an email address), the date
+(`YYYY-MM-DD`), the commit reviewed (a git hash), the changes asked for (`none` when none) and, when changes were asked,
+the pull request that made them (an https URL). The commit must be in the history of what ships, and nothing counsel
+reviewed (the files listed above) may change after it: a later change means the sign-off no longer covers what ships,
+and counsel reviews again. Keep the column order.
+
+| Counsel | Date | Commit reviewed | Changes asked for | Done (pull request) |
+|---|---|---|---|---|
+| | | | | |
