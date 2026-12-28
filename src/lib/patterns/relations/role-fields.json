@@ -1,0 +1,17 @@
+{
+  "$comment": "The template fields a role needs of a bound element (Phase 8.0, D62): the 8.4 PATTERNS generator's rule-5 table. For each role kind, the fields of the kind's bible template that a pattern step needs filled on the element bound to a role of that kind; the generator asks only those of them that are empty. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again.",
+  "table": "role-fields",
+  "version": 1,
+  "provenance": "Written for Phase 8.0 from the bible templates (src/lib/bible/templates/): for each role kind of src/lib/patterns/vocabulary.ts, the fields that say what the element is, what it wants or does, and what it is for in the story, which a step that names the element relies on.",
+  "reviewedAt": null,
+  "reviewedBy": null,
+  "reviewedHash": null,
+  "rows": [
+    { "kind": "CHARACTER", "fields": ["role", "want", "need"], "reason": "A step that casts a character needs their part in the story, what they want and what they lack." },
+    { "kind": "FACTION", "fields": ["purpose", "membership", "power_base"], "reason": "A step that casts a group needs what it is for, who belongs to it and where its power comes from." },
+    { "kind": "SETTING", "fields": ["place_type", "story_purpose", "access"], "reason": "A step set in a place needs what kind of place it is, what it does for the story and how one gets in or out." },
+    { "kind": "OBJECT", "fields": ["physical_description", "current_holder", "significance"], "reason": "A step that uses a thing needs what it looks like, who holds it and why it matters." },
+    { "kind": "WORLD_RULE", "fields": ["rule_statement", "cost_or_limit", "who_knows"], "reason": "A step that turns on a rule needs the rule itself, what it costs and who knows it." },
+    { "kind": "TIMELINE_EVENT", "fields": ["what_happens", "story_time", "consequences"], "reason": "A step that names an event needs what happens, when in the story, and what follows from it." }
+  ]
+}

@@ -4,7 +4,7 @@
  * mode (`'model'`: only a real model's record counts); the trademark brief and the launch record AS COMMITTED; and what
  * git says of the commit counsel signed off.
  *
- * READ FROM HEAD, never the working tree: the launch record and the trademark brief are read with
+ * READ FROM HEAD, never the working tree: the launch record and the review briefs are read with
  * `git cat-file blob HEAD:<path>`, and repository evidence counts only when it is a regular file in HEAD's tree (not
  * untracked, ignored, a directory or a symlink). A record or sign-off is therefore judged as it was reviewed and
  * merged; an edit not yet committed is not read, and the report says so when there is one.
@@ -19,6 +19,8 @@
 import type { GateReport } from '@/lib/evals/record-gate-reports';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import type { RepoFacts, TrademarkCommitStanding } from './checklist';
+import { parseLaunchRecord, type ParsedLaunchRecord } from './record';
+import { LAUNCH_RECORD_OWNER } from './owner';
 import { APPLY_TIME_VARIABLES, COMPOSE_FILE, ComposeEnvError, composeServiceEnvironment } from './compose-env';
 import { realGit, type GitRunner } from './git';
 import { trademarkSignOffCommit } from './review-docs';
@@ -36,7 +38,8 @@ export const TRADEMARK_REVIEW_PATH = 'docs/launch-reviews/trademark-review.md';
  * generators' `wording.ts`: their other files score and select and hold no wording, so a change to the arithmetic never
  * asks counsel to read again; `tests/unit/launch/repo-gates.test.ts` fails if one of them gains a sentence), the message
  * catalogue and the help site. A change to any of them after the sign-off's commit means the sign-off no longer covers
- * what ships.
+ * what ships. The pattern wording inside `messages` and `docs/user` is not among them: it is `PATTERN_REVIEWED_PATHS`,
+ * which counsel signs off in a brief of its own (Phase 8, D51).
  */
 export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'tests/helpers/banned-framework-terms.ts',
@@ -51,6 +54,61 @@ export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'messages',
     'docs/user',
 ];
+
+/** Counsel's brief for the pattern wording (Phase 8; D51, D65): the trademark brief's shape, signed off apart from it. */
+export const PATTERN_REVIEW_PATH = 'docs/launch-reviews/pattern-review.md';
+
+/**
+ * What counsel reviews in the pattern wording (Phase 8; D51, D61; `docs/launch-reviews/pattern-review.md`): the pattern
+ * message catalogue, the vocabulary, the reviewed tables (every file in `src/lib/patterns/relations/`, so a loader lives
+ * outside it), the built-in catalogue's patterns, the PATTERNS generator's wording, the model-label refusal list, and
+ * the help guide with the pattern how-tos. An entry is a file, a directory (every file under it), or the one glob: the
+ * pattern how-tos are the files of `docs/user/how-to/` named `patterns-<topic>.md`, the convention 8.H names them by
+ * (`*` stands for one or more characters of one path segment), so a how-to named otherwise would be the launch's to
+ * review; `tests/unit/launch/repo-gates.test.ts` refuses a help page that reads as a pattern page and is not covered.
+ *
+ * EXCLUDED FROM `TRADEMARK_REVIEWED_PATHS`, though `messages` and `docs/user` hold some of them: each sign-off covers its
+ * own wording, so a change to the pattern wording never asks counsel to review the launch's again, and the reverse
+ * (`trademarkCommitStanding`, `patternCommitStanding`). Most of these are built by later subphases:
+ * `tests/unit/framework-names.test.ts` scans each one the day it lands (it reads `isPatternReviewedPath`, so it is never
+ * edited for one), and `tests/unit/launch/repo-gates.test.ts`, which neither sign-off covers, lists which are built yet.
+ */
+export const PATTERN_REVIEWED_PATHS: readonly string[] = [
+    'messages/patterns/en.json',
+    'src/lib/patterns/vocabulary.ts',
+    'src/lib/patterns/relations',
+    'src/lib/patterns/catalogue/patterns.json',
+    'src/lib/patterns/wording.ts',
+    'src/lib/patterns/label-refusals.ts',
+    'docs/user/patterns.md',
+    'docs/user/how-to/patterns-*.md',
+];
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** A glob entry as a pattern over whole paths: each `*` is one or more characters of one path segment. */
+const globPattern = (entry: string): RegExp => new RegExp('^' + entry.split('*').map(escapeRegExp).join('[^/]+') + '$');
+
+/** Whether a repository path is covered by a reviewed-path entry (a file, a directory, or a one-segment glob). */
+export function reviewedPathCovers(entry: string, file: string): boolean {
+    if (entry.includes('*')) return globPattern(entry).test(file);
+    return file === entry || file.startsWith(`${entry}/`);
+}
+
+/** Whether a repository path is pattern wording counsel reviews apart from the launch's (`PATTERN_REVIEWED_PATHS`). */
+export function isPatternReviewedPath(file: string): boolean {
+    return PATTERN_REVIEWED_PATHS.some((entry) => reviewedPathCovers(entry, file));
+}
+
+/**
+ * The pathspecs git is asked with for the pattern wording. Git is asked with LITERAL pathspecs (`git.ts`), which turn
+ * globs and pathspec magic off, so a glob entry is asked as the directory that holds it and the answer is narrowed to
+ * `isPatternReviewedPath`; for the same reason the trademark diff's exclusion is made on git's answer, not in its
+ * arguments (an `:(exclude)` would be read as a file name).
+ */
+export const PATTERN_REVIEWED_PATHSPECS: readonly string[] = PATTERN_REVIEWED_PATHS.map((entry) =>
+    entry.includes('*') ? entry.slice(0, entry.lastIndexOf('/', entry.indexOf('*'))) : entry,
+);
 
 /** The deploy set (7.4): the files a release puts on the VM, one path a line. */
 export const DEPLOY_SET_PATH = 'deploy/deploy-set.txt';
@@ -167,16 +225,58 @@ export function repoPathCommittedAt(root: string, git: GitRunner = realGit): (re
     };
 }
 
-/** What git says of the commit the trademark sign-off names. */
-export function trademarkCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+/**
+ * What git says of a reviewed commit: whether it is a commit, in HEAD's history, and which of the reviewed files have
+ * changed between it and HEAD (asked of `pathspecs`, then narrowed to the files `counts`).
+ *
+ * The names are asked NUL-terminated (`-z`), so each is the file's own name: without it git prints a name holding a
+ * non-ASCII byte, a quote, a backslash or a control character C-quoted (`"docs/user/how-to/patterns-caf\303\251.md"`),
+ * which `counts` would judge as some other path, and the narrowing would then drop a changed pattern file (a COVERS
+ * that is false) and hand it to the launch's standing instead.
+ */
+function reviewedCommitStanding(root: string, sha: string, pathspecs: readonly string[], counts: (file: string) => boolean, git: GitRunner): TrademarkCommitStanding {
     if (git(['cat-file', '-e', `${sha}^{commit}`], root).code !== 0) return { standing: 'NOT_A_COMMIT' };
     const ancestor = git(['merge-base', '--is-ancestor', sha, 'HEAD'], root).code;
     if (ancestor === 1) return { standing: 'NOT_IN_HISTORY' };
     if (ancestor !== 0) return { standing: 'UNANSWERED' };
-    const diff = git(['diff', '--name-only', '--no-renames', sha, 'HEAD', '--', ...TRADEMARK_REVIEWED_PATHS], root);
+    const diff = git(['diff', '--name-only', '-z', '--no-renames', sha, 'HEAD', '--', ...pathspecs], root);
     if (diff.code !== 0) return { standing: 'UNANSWERED' };
-    const changed = diff.stdout.split('\n').filter(Boolean);
+    const changed = diff.stdout.split('\0').filter(Boolean).filter(counts);
     return changed.length ? { standing: 'REVIEWED_PATHS_CHANGED', changed } : { standing: 'COVERS' };
+}
+
+/** What git says of the commit the trademark sign-off names: the pattern wording is not the launch's (D51). */
+export function trademarkCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+    return reviewedCommitStanding(root, sha, TRADEMARK_REVIEWED_PATHS, (file) => !isPatternReviewedPath(file), git);
+}
+
+/** What git says of the commit counsel's pattern sign-off names (`PATTERN_REVIEWED_PATHS`, D51, D65): the same rules. */
+export function patternCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+    return reviewedCommitStanding(root, sha, PATTERN_REVIEWED_PATHSPECS, isPatternReviewedPath, git);
+}
+
+/** The trademark brief as committed at HEAD, and what git says of the commit its newest sign-off names. */
+export function trademarkFacts(root: string, git: GitRunner = realGit): Pick<RepoFacts, 'trademarkReview' | 'trademarkCommit'> {
+    const trademarkReview = readAtHead(root, TRADEMARK_REVIEW_PATH, git);
+    const sha = trademarkReview === null ? null : trademarkSignOffCommit(trademarkReview);
+    return { trademarkReview, trademarkCommit: sha === null ? null : trademarkCommitStanding(root, sha, git) };
+}
+
+/**
+ * The launch record as committed at HEAD, parsed for `today` as the checklist parses it: a record HEAD does not hold,
+ * or that is not JSON, is a file problem that fails every RECORD gate.
+ */
+export function readLaunchRecordAtHead(root: string, today: string, git: GitRunner = realGit, owner: string | null = LAUNCH_RECORD_OWNER): ParsedLaunchRecord {
+    const text = readAtHead(root, LAUNCH_RECORD_PATH, git);
+    let raw: unknown;
+    try {
+        if (text === null) throw new Error('absent');
+        raw = JSON.parse(text);
+    } catch (err) {
+        const why = text === null ? 'is not committed at HEAD' : err instanceof SyntaxError ? 'is not valid JSON' : 'cannot be read';
+        return { ...parseLaunchRecord(null, today, owner), fileProblems: [`the launch record ${why}`] };
+    }
+    return parseLaunchRecord(raw, today, owner);
 }
 
 export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> {
@@ -196,15 +296,12 @@ export async function gatherRepoFacts(src: RepoFactSources): Promise<RepoFacts> 
             featureGates.push({ feature, report: `the gate could not be read (${err instanceof Error ? err.name : 'Error'})` });
         }
     }
-    const trademarkReview = readAtHead(src.repoRoot, TRADEMARK_REVIEW_PATH, git);
     const legalPagesDraft = legalPagesDraftIn(readAtHead(src.repoRoot, LEGAL_STATUS_PATH, git));
     const backupsInService = backupsInServiceIn(readAtHead(src.repoRoot, BACKUPS_STATUS_PATH, git));
-    const sha = trademarkReview === null ? null : trademarkSignOffCommit(trademarkReview);
     return {
         packs,
         featureGates,
-        trademarkReview,
-        trademarkCommit: sha === null ? null : trademarkCommitStanding(src.repoRoot, sha, git),
+        ...trademarkFacts(src.repoRoot, git),
         deployment: deploymentFacts(src.repoRoot, git),
         recordInputsUncommitted: uncommittedUnder(src.repoRoot, RECORD_GATE_INPUT_PATHS, git),
         legalPagesDraft,

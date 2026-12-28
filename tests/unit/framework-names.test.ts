@@ -8,16 +8,30 @@
  * evals.json, situations.json), every bible template, the readiness model (its vocabulary, checklist and the genre
  * ranges' sources and notes), the materials' questions, the questions code words itself (4.4's generators: the
  * ladder, pair, source and continuity templates an author is asked; audit A-103), the whole message catalogue (every
- * page's wording, the readiness items' and the materials' included) and the published help site (`docs/user/`). A new
- * pack, template, generator or catalogue key is scanned the day it lands.
+ * page's wording, the readiness items' and the materials' included), the published help site (`docs/user/`), and from
+ * Phase 8 the pattern wording (`PATTERN_REVIEWED_PATHS`, D51 and D61: every file git lists that `isPatternReviewedPath`
+ * covers, whatever its extension). A new pack, template, generator, catalogue key or pattern file is scanned the day it
+ * lands, with no edit here.
+ *
+ * Each file is read as its reader sees it (`frameworkNamesInFile`): a JSON file's strings once parsed, a TypeScript
+ * file's literals once cooked, and HTML character references decoded, as well as the raw text, so a name written with
+ * an escape (`Writer\u2019s Journey`) or a reference (`Writer&rsquo;s Journey`) is found.
+ *
+ * This file is launch-reviewed (`TRADEMARK_REVIEWED_PATHS`), so it holds nothing that a later subphase must edit as it
+ * lands: which `PATTERN_REVIEWED_PATHS` entries are built yet, and what each covers, are `repo-gates.test.ts`'s, so
+ * building the pattern wording never stales counsel's launch sign-off (D51).
  */
 import * as fs from 'node:fs';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
-import { FRAMEWORK_NAMES, foldForScan, frameworkNamesIn, stringsIn } from '../helpers/banned-framework-terms';
+import { FRAMEWORK_NAMES, foldForScan, frameworkNamesIn, frameworkNamesInFile, stringsIn } from '../helpers/banned-framework-terms';
 import { MATERIAL_KINDS, MATERIAL_QUESTIONS } from '@/lib/materials/vocabulary';
 import { RAW_TEMPLATES } from '@/lib/bible/templates';
+import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
 
 const TEXT = /\.(?:md|json|ts|tsx)$/;
+
+/** Every file git lists that the pattern wording covers (`isPatternReviewedPath`), whatever its extension. */
+const PATTERN_FILES = repoFiles().filter((f) => isPatternReviewedPath(repoRelative(f)));
 
 const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'interview and craft packs', files: repoFiles({ under: 'src/lib/interview/packs' }).filter((f) => TEXT.test(f)) },
@@ -28,6 +42,7 @@ const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'the code-worded questions (the generators)', files: repoFiles({ under: 'src/lib/interview/generators' }).filter((f) => TEXT.test(f)) },
     { area: 'the message catalogue', files: repoFiles({ under: 'messages' }).filter((f) => f.endsWith('.json')) },
     { area: 'the help site', files: repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)) },
+    { area: 'the pattern wording (PATTERN_REVIEWED_PATHS)', files: PATTERN_FILES },
 ];
 
 describe('no craft-framework name in the product’s wording (6.H-a, D41)', () => {
@@ -42,7 +57,7 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
     });
 
     it.each(POPULATION.map((p) => [p.area, p.files] as const))('%s name none', (_area, files) => {
-        const hits = files.flatMap((f) => frameworkNamesIn(fs.readFileSync(f, 'utf8')).map((h) => `${repoRelative(f)}: ${h.name} ("${h.match}")`));
+        const hits = files.flatMap((f) => frameworkNamesInFile(f, fs.readFileSync(f, 'utf8')).map((h) => `${repoRelative(f)}: ${h.name} ("${h.match}")`));
         expect(hits).toEqual([]);
     });
 
@@ -52,6 +67,43 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
         expect(templates.length).toBeGreaterThan(100);
         expect(questions.length).toBeGreaterThan(20);
         expect(frameworkNamesIn([...templates, ...questions].join('\n'))).toEqual([]);
+    });
+
+    describe('a file is read as its reader sees it, never as written alone', () => {
+        const names = (file: string, text: string) => frameworkNamesInFile(file, text).map((h) => h.name).sort();
+
+        it.each([
+            // A JSON escape, as Python's json.dumps writes a curly apostrophe; in a value and in a key.
+            ['x.json', '{"rows":[{"reason":"after The Writer\\u2019s Journey"}]}', ["The Writer's Journey"]],
+            ['x.json', '{"The Heroine\\u2019s Journey":"a key"}', ["The Heroine's Journey"]],
+            ['x.json', '{"a":"Save\\u0020the cat, Mint\\u006f"}', ['Minto', 'Save the Cat']],
+            // A TypeScript string escape, in a string and in a template literal around a substitution.
+            ['x.ts', "export const A = 'the Heroine\\u2019s Journey';", ["The Heroine's Journey"]],
+            ['x.ts', 'export const B = `${x} Story\\x20Grid ${y}`;', ['Story Grid']],
+            // An HTML character reference, which Markdown and JSX decode.
+            ['x.md', 'Not the Writer&rsquo;s Journey, nor a F&iacute;chtean curve.', ['Fichtean Curve', "The Writer's Journey"]],
+            ['x.md', 'The Heroine&#8217;s Journey and the Writer&#x2019;s Journey.', ["The Heroine's Journey", "The Writer's Journey"]],
+            ['x.tsx', 'export const P = () => <p title="Story&#32;Genius">The Writer&rsquo;s Journey</p>;', ['Story Genius', "The Writer's Journey"]],
+        ])('%s: %s', (file, text, expected) => {
+            // The raw text holds the escape, not the character: written alone, these pass the scan unseen.
+            expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
+            expect(names(file, text)).toEqual(expected);
+        });
+
+        it('and makes no name across two strings, nor out of ordinary escaped text', () => {
+            for (const [file, text] of [
+                ['x.ts', "export const PARTS = ['the heroine', 'journey'];"],
+                ['x.json', '["save the", "cat"]'],
+                ['x.json', '{"a":"The writer\\u2019s journal, a heroine\\u2019s journeys"}'],
+                ['x.md', 'The writer&rsquo;s journal; Tom &amp; Jerry; 3 &lt; 4.'],
+            ] as const) {
+                expect([text, frameworkNamesInFile(file, text)]).toEqual([text, []]);
+            }
+        });
+
+        it('refuses a .json file that does not parse, by name, rather than scan it as text alone', () => {
+            expect(() => frameworkNamesInFile('messages/broken.json', '{ "a": "x", }')).toThrow(/messages\/broken\.json: not valid JSON/);
+        });
     });
 
     describe('the scan finds each name in its variants', () => {
@@ -73,6 +125,35 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
             ['Dramatica', 'Dramatica Pro'],
             ['Save the Cat', 'Sa­ve the C​at'],
             ['Fichtean Curve', 'Fíchtean'],
+            ["The Writer's Journey", 'Vogler’s The Writer’s Journey'],
+            ["The Writer's Journey", 'a writers-journey stage'],
+            ['The Pyramid Principle', 'the PYRAMID PRINCIPLE'],
+            ['Minto', 'the Minto pyramid'],
+            ['SCQ(A)', 'open with SCQ(A)'],
+            ['SCQ(A)', 'an S-C-Q-A frame'],
+            ['SCQ(A)', 'a scqa intro'],
+            ['TV Tropes', 'see TV Tropes'],
+            ['TV Tropes', 'tvtropes.org'],
+            ['TV Tropes', 'as TV Tropes™ lists it'],
+            ['The Seven Basic Plots', 'The Seven Basic Plots'],
+            ['The Seven Basic Plots', 'one of the 7 basic plots'],
+            ['The Anatomy of Story', 'The Anatomy of Story'],
+            ["Truby's 22 Steps", 'Truby’s 22 steps'],
+            ["Truby's 22 Steps", 'the twenty-two building blocks'],
+            ["Truby's 22 Steps", 'the 22 story steps'],
+            ["Truby's 22 Steps", 'a 22-step story structure'],
+            ["Truby's 22 Steps", '22 Steps to Becoming a Master Storyteller'],
+            ['Story Genius', 'a Story Genius blueprint'],
+            ['Story Engineering', 'Story-Engineering'],
+            ["The Heroine's Journey", 'the heroine’s journey'],
+            ["The Heroine's Journey", 'a heroines journey'],
+            // A trademark sign folds to letters under NFKD ("tm", "sm"), so the scan removes it first.
+            ["The Writer's Journey", 'The Writer’s Journey™'],
+            ["The Heroine's Journey", 'The Heroine’s Journey™'],
+            ["The Heroine's Journey", 'Heroine’s Journey℠'],
+            ['Minto', 'the Minto™ method'],
+            ['Seven-Point Story Structure', 'a Seven-Point™ plot'],
+            ['The Seven Basic Plots', 'The Seven Basic Plots®'],
         ])('%s in “%s”', (name, text) => {
             expect(frameworkNamesIn(text).map((h) => h.name)).toContain(name);
         });
@@ -86,6 +167,22 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
                 'Kishōtenketsu: four parts, a turn without conflict.',
                 'Rate it from 1 to 5 (a five-point scale).',
                 'A story told on a grid of streets.',
+                'The writer keeps a journal of the journey.',
+                'A pyramid of principles, stated plainly.',
+                'Mint tea; the minutes of the meeting.',
+                'Scenes, chapters and questions.',
+                'A TV series full of tropes.',
+                'Seven plots, all basic.',
+                'The anatomy of a scene.',
+                'Her 22 cats took two steps.',
+                'She climbed 22 steps to the door.',
+                'About 22 steps away, a Catch-22 steps in.',
+                'The 22-step method.',
+                'A familiar TV trope.',
+                'A genius for story.',
+                'The engineering of the story.',
+                'The heroine journeys home.',
+                'The hero, a heroine, and their journeys.',
             ]) {
                 expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
             }

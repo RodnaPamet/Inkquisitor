@@ -917,6 +917,23 @@ tests/integration/security-definer-functions.test.ts, migration-scans-under-bloc
                                DEFINER function held to one shape; no SourceChunk scan under a lock that blocks a read or write
 ```
 
+Phase 8.0 (story patterns: the vocabulary, the reviewed tables and the logic engine; D52, D61, D62, D64, D65) added:
+
+```
+docs/tensor-logic.md         → each engine mechanic mapped to Domingos's paper (section, quoted sentence) or marked ours
+src/lib/tensor-logic/        → THE engine (pure TypeScript, Zod the one package): schema (strict JSON rules), compile (strata,
+                               NOT guards, refusals by code), load (stable keys → int32 ids, CLOSED / EXTRACTED inputs and their
+                               coverage), engine (evaluate, evaluateYielding, furtherWitnesses), closure, results (four truth
+                               values), sort (the one sort: native runs, merges that yield), constants (job and request caps),
+                               version (TENSOR_LOGIC_VERSION); reference.ts (the exhaustive oracle, tests only)
+src/lib/patterns/            → vocabulary (role kinds, moves, ties, constraints; client-safe), relations/*.json (the reviewed
+                               tables) + relations.ts (loader, review state, content hash), input-shape (a work's dissection and a
+                               book's structure as engine relations; patternRule), release (PATTERNS_RELEASED = false)
+src/lib/launch/pattern-release.ts → what stands before the release, judged by the launch checklist's own gates
+docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-off table
+tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -3644,8 +3661,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `useFormatter()`, dates through `formatDate` / `formatDateTime` (pinned en-GB, UTC). FRAMEWORK NAMES: the product's
   wording (packs, templates, readiness, materials' questions, the questions code words itself in
   `src/lib/interview/generators/`, `messages/en.json`, `docs/user/`) names none of
-  `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`); a new name joins the list with why, and
-  counsel's sign-off is a Phase 7 gate.
+  `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`), each file read as its reader sees it as well
+  as raw (`frameworkNamesInFile`: a JSON file's parsed strings, a TypeScript file's cooked literals and JSX text, HTML
+  character references decoded), so a name behind a `\u2019` or an `&rsquo;` is found; a new name joins the list with
+  why, and counsel's sign-off is a Phase 7 gate.
 - **Hardening Phase 6: the output (6.H-b; D42).** GOLDENS: ten synthetic manuscripts of original text
   (`tests/fixtures/export-golden/manuscripts/`) run through the product's own path (the scene sanitiser, `sceneBlocks`,
   the builders) into reviewable goldens: DOCX and EPUB as every archive part in name order, XML one element a line,
@@ -4131,6 +4150,42 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   compared exactly as the workflow does (`'true'`, no trim). A malformed variable refuses start-up (`src/env.ts`);
   only one without the other is a `[startup] WARN`. A new operator control reaches GitHub through that module, the
   same gate and, if it writes, the same lock.
+- **Story patterns: the engine and the vocabulary (Phase 8.0; D52, D61, D62, D64, D65).** BUILT DARK: no page, route or
+  job imports the engine or the pattern modules yet, and the feature is released only when `PATTERNS_RELEASED`
+  (`src/lib/patterns/release.ts`, a plain constant) flips in 8.H; `tests/unit/patterns/release.test.ts` refuses that
+  while counsel's pattern sign-off (`docs/launch-reviews/pattern-review.md`, read with the trademark gate's own rules
+  over `PATTERN_REVIEWED_PATHS`), the launch record's `pen-test` entry (7.H item 1) or counsel's launch sign-off in
+  `docs/launch-reviews/trademark-review.md` (7.H item 12, the `trademark-review` REPO gate, which reads the brief's
+  Sign-off table; the launch record has no `trademark-review` entry, and one written there makes the record file
+  invalid) does not stand, each judged by the launch checklist's own gate (`pattern-release.ts`, never a copy).
+  THE ENGINE (`src/lib/tensor-logic/`) is pure TypeScript, client-safe, Zod its one package, no `node:` built-in, no
+  clock, random source or transcendental function in a decision (`determinism.test.ts` scans it); its specification is
+  `evaluateReference` (exhaustive, imported by tests alone: `reference-imports.test.ts`), held equal on membership,
+  witness and support over seeded random programs. BUILD NO MECHANIC `docs/tensor-logic.md` does not list: add its row
+  (the paper's sentence, or "ours") first. An edit to the engine's import closure moves `TENSOR_LOGIC_VERSION` and
+  records the new hash in `tests/unit/tensor-logic/version.test.ts`, as `GUARD_RULES_VERSION` is held. FOUR TRUTH VALUES:
+  TRUE with a witness; FALSE only over CLOSED, untruncated relations; NOT_FOUND over EXTRACTED relations read in full
+  (worded "not found in the reviewed dissection", never "absent"); UNKNOWN with its reason otherwise, coverage judged per
+  relation; an empty domain is EMPTY_POPULATION (rule 6); a negated atom over extracted data never makes a TRUE.
+  Truncation is per head: work is an allowance per head's evaluation (a recursive stratum's heads share one), bytes are
+  what the evaluation holds at once, and a head cut on either keeps the true tuples its rules derived in full. The
+  witness is the lexicographically least binding, whatever the join order. THE VOCABULARY
+  (`src/lib/patterns/vocabulary.ts`, client-safe) is our own neutral wording, every move with its provenance in the two
+  works; never Propp's translated labels, the motif or tale-type indexes, a trope site's names or a framework's stage
+  names (D61; FRAMEWORK_NAMES holds D61's names), and it is FROZEN once 8.1's records are made (D67). CITATIONS: the
+  Divine Comedy by cantica, canto and line; the Odyssey by book and Butler paragraph, never a Greek line number (D53).
+  THE REVIEWED TABLES are exactly the list in `relations.ts` (four in 8.0; a later subphase adds its own), each holding
+  provenance and `reviewedAt` / `reviewedBy` / `reviewedHash`: an edit after its review reads as unreviewed, and while a
+  table the catalogue or a plan uses is unreviewed production mounts no catalogue and proposes nothing from a plan (D62).
+  THE INPUT SHAPE (`input-shape.ts`) gives every input relation arity at most 2 (occurrences reified), tags every order
+  constraint TELLING or STORY and checks each against its own order only (D64), and enters a unit the dissection did not
+  read as uncovered, never as read; a built-in work's `workUnits` must be exactly its real units (`WORK_UNITS_MISMATCH`),
+  and a role-kinds row carries checked `shownBy` examples (a move, a slot that does not already take the kind, a
+  passage). WORDING REVIEW: `PATTERN_REVIEWED_PATHS` (beside `TRADEMARK_REVIEWED_PATHS`, in
+  `src/lib/launch/repo-facts.ts`) is excluded from the launch's trademark diff and has its own standing, git asked
+  NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
+  `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
+  product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

@@ -1,0 +1,46 @@
+{
+  "$comment": "Each tie's bible relation type (Phase 8.0, D62): for every pair of role kinds the tie's two ends accept, the relation type a plan proposes for it (D55), named by its key, and the end the stored relation starts from (`from`, A or B). A type is one a kind's template declares (src/lib/bible/templates/), else the built-in related_to. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again.",
+  "table": "tie-relation-type",
+  "version": 1,
+  "provenance": "Written for Phase 8.0: each tie of src/lib/patterns/vocabulary.ts matched against the relation types the CHARACTER and FACTION templates declare. Where no declared type says what the tie says, related_to is used rather than a type that would claim more. A row exists only for a pair of kinds the tie's own ends accept; a pair reached only through a role-kinds stand-in (a faction standing for a character at an end of KIN, LOVE or GUIDANCE) has none, and relationForTie answers undefined for it until 8.3 and 8.4 decide what such a binding proposes (`tiePairsOnlyByStandIn`).",
+  "reviewedAt": null,
+  "reviewedBy": null,
+  "reviewedHash": null,
+  "rows": [
+    { "tie": "KIN", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "Kin may be a parent, a child, a sibling or a spouse; the tie does not say which, so neither parent_of nor sibling_of is claimed." },
+
+    { "tie": "GUEST_BOND", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a relation between host and guest." },
+    { "tie": "GUEST_BOND", "endA": "CHARACTER", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a relation between host and guest." },
+    { "tie": "GUEST_BOND", "endA": "FACTION", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a relation between host and guest." },
+    { "tie": "GUEST_BOND", "endA": "FACTION", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a relation between host and guest." },
+
+    { "tie": "OATH", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a sworn relation." },
+    { "tie": "OATH", "endA": "CHARACTER", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a sworn relation." },
+    { "tie": "OATH", "endA": "FACTION", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a sworn relation." },
+    { "tie": "OATH", "endA": "FACTION", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a sworn relation." },
+
+    { "tie": "DEBT", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a relation of what one owes another." },
+    { "tie": "DEBT", "endA": "CHARACTER", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a relation of what one owes another." },
+    { "tie": "DEBT", "endA": "FACTION", "endB": "CHARACTER", "relationType": "related_to", "from": "A", "reason": "No template declares a relation of what one owes another." },
+    { "tie": "DEBT", "endA": "FACTION", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "No template declares a relation of what one owes another." },
+
+    { "tie": "RIVALRY", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "opposes", "from": "A", "reason": "Rivals stand against each other; CHARACTER declares opposes towards a character." },
+    { "tie": "RIVALRY", "endA": "CHARACTER", "endB": "FACTION", "relationType": "opposes", "from": "A", "reason": "CHARACTER declares opposes towards a faction." },
+    { "tie": "RIVALRY", "endA": "FACTION", "endB": "CHARACTER", "relationType": "opposes", "from": "B", "reason": "A rivalry runs both ways, so it is stored from the character, whose template declares opposes towards a faction." },
+    { "tie": "RIVALRY", "endA": "FACTION", "endB": "FACTION", "relationType": "opposes", "from": "A", "reason": "FACTION declares opposes towards a faction." },
+
+    { "tie": "AUTHORITY", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "answers_to", "from": "B", "reason": "A has authority over B, so B answers to A; CHARACTER declares answers_to, read from A as has authority over." },
+    { "tie": "AUTHORITY", "endA": "CHARACTER", "endB": "FACTION", "relationType": "related_to", "from": "A", "reason": "A faction answering to a person is declared by no template (FACTION's answers_to reaches only a faction), so no direction is claimed." },
+    { "tie": "AUTHORITY", "endA": "FACTION", "endB": "CHARACTER", "relationType": "answers_to", "from": "B", "reason": "The character answers to the faction; CHARACTER declares answers_to towards a faction." },
+    { "tie": "AUTHORITY", "endA": "FACTION", "endB": "FACTION", "relationType": "answers_to", "from": "B", "reason": "The faction B answers to the faction A; FACTION declares answers_to towards a faction." },
+
+    { "tie": "ALLEGIANCE", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "allied_with", "from": "A", "reason": "Keeping faith with someone is an alliance; CHARACTER declares allied_with towards a character. Who leads is not claimed." },
+    { "tie": "ALLEGIANCE", "endA": "CHARACTER", "endB": "FACTION", "relationType": "allied_with", "from": "A", "reason": "CHARACTER declares allied_with towards a faction; member_of would claim a membership the tie does not state." },
+    { "tie": "ALLEGIANCE", "endA": "FACTION", "endB": "CHARACTER", "relationType": "allied_with", "from": "B", "reason": "allied_with reads the same both ways and is declared from the character, so it is stored from the character." },
+    { "tie": "ALLEGIANCE", "endA": "FACTION", "endB": "FACTION", "relationType": "allied_with", "from": "A", "reason": "FACTION declares allied_with towards a faction." },
+
+    { "tie": "LOVE", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "loves", "from": "A", "reason": "A loves B; CHARACTER declares loves, read from B as loved by." },
+
+    { "tie": "GUIDANCE", "endA": "CHARACTER", "endB": "CHARACTER", "relationType": "mentor_of", "from": "A", "reason": "A guides or teaches B; CHARACTER declares mentor_of, read from B as mentored by." }
+  ]
+}

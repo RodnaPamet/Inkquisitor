@@ -1,0 +1,38 @@
+{
+  "$comment": "Facts entered by hand for tests/unit/patterns/works-facts.test.ts (Phase 8.0): stable keys, move and tie codes, and passage locators only, never a word of the work. workUnits is the poem's every book, in telling order; units are the books this hand dissection read: Book 9 only for the opening of Odysseus's own telling (the frame of Books 9 to 12), Books 10 to 12 and 24 for the moves. The other nineteen books were not read, so the coverage is incomplete and an absence over the Odyssey reads UNKNOWN (UNCOVERED_UNIT, naming those books), never NOT_FOUND: what this dissection did not find it cannot say the poem lacks. A passage is cited as D53 cites it, by book and Butler's inclusive paragraph range (1922 edition, counted within the book with the argument as paragraph 0), and carries no line number. A telling place is the book and the paragraph: an occurrence's is its passage's first paragraph, a frame opens at its 'opens' passage's first paragraph and closes at its 'closes' passage's last, and places in one paragraph share a telling rank. A key names the book and the first paragraph. Every locator was checked against Butler's paragraphs. The Sirens' song (Book 12, paragraphs 14 to 16) is entered as a temptation: it draws Odysseus to stay, and his men row him out of hearing, so it does not hold him back.",
+  "source": "Homer, Odyssey, tr. S. Butler (1900; 2nd ed. 1922): GITenberg 1727.txt, sha256 e8adbea2fc5284d1eeb338bc2fa2b937084608700f0058b69fe03feef23fb568. Cited by book and paragraph.",
+  "workUnits": ["od.1", "od.2", "od.3", "od.4", "od.5", "od.6", "od.7", "od.8", "od.9", "od.10", "od.11", "od.12", "od.13", "od.14", "od.15", "od.16", "od.17", "od.18", "od.19", "od.20", "od.21", "od.22", "od.23", "od.24"],
+  "units": [
+    {"key": "od.9", "state": "READ"},
+    {"key": "od.10", "state": "READ"},
+    {"key": "od.11", "state": "READ"},
+    {"key": "od.12", "state": "READ"},
+    {"key": "od.24", "state": "READ"}
+  ],
+  "entities": [
+    {"key": "odysseus", "kind": "CHARACTER"},
+    {"key": "alcinous", "kind": "CHARACTER"},
+    {"key": "circe", "kind": "CHARACTER"},
+    {"key": "anticleia", "kind": "CHARACTER"},
+    {"key": "hermes", "kind": "CHARACTER"},
+    {"key": "sirens", "kind": "FACTION"},
+    {"key": "suitors", "kind": "FACTION"},
+    {"key": "the_dead", "kind": "FACTION"},
+    {"key": "hades", "kind": "SETTING"}
+  ],
+  "occurrences": [
+    {"key": "od.9.1.tell", "move": "TELL_ONE_OWN_STORY", "passage": {"work": "ODYSSEY", "book": 9, "paragraphs": [1, 2]}, "args": {"teller": "odysseus", "listener": "alcinous"}},
+    {"key": "od.10.43.instruct", "move": "INSTRUCT", "passage": {"work": "ODYSSEY", "book": 10, "paragraphs": [43, 45]}, "args": {"instructor": "circe", "instructed": "odysseus", "matter": "hades"}},
+    {"key": "od.11.2.call", "move": "CALL_UP_THE_DEAD", "passage": {"work": "ODYSSEY", "book": 11, "paragraphs": [2, 2]}, "args": {"caller": "odysseus", "dead": "the_dead"}},
+    {"key": "od.11.15.reach", "move": "REACH_FOR_A_SHADE", "passage": {"work": "ODYSSEY", "book": 11, "paragraphs": [15, 15]}, "args": {"reacher": "odysseus", "shade": "anticleia"}},
+    {"key": "od.12.14.song", "move": "TEMPT", "passage": {"work": "ODYSSEY", "book": 12, "paragraphs": [14, 16]}, "args": {"tempter": "sirens", "tempted": "odysseus"}},
+    {"key": "od.24.1.escort", "move": "ESCORT_THE_DEAD", "passage": {"work": "ODYSSEY", "book": 24, "paragraphs": [1, 1]}, "args": {"escort": "hermes", "dead": "suitors", "realm": "hades"}}
+  ],
+  "ties": [
+    {"key": "od.11.15.kin", "tie": "KIN", "a": "odysseus", "b": "anticleia", "at": "od.11.15.reach", "passage": {"work": "ODYSSEY", "book": 11, "paragraphs": [15, 15]}}
+  ],
+  "frames": [
+    {"key": "od.9.1.tale", "teller": "odysseus", "listeners": ["alcinous"], "opens": {"work": "ODYSSEY", "book": 9, "paragraphs": [1, 1]}, "closes": {"work": "ODYSSEY", "book": 12, "paragraphs": [39, 39]}}
+  ],
+  "storyOrder": []
+}
