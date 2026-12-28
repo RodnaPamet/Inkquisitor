@@ -56,7 +56,7 @@ import { AnswerRepository, InterviewRoundRepository, InterviewSessionRepository,
 import { CloseRoundInput, InterviewStartInput, NextRoundInput, RoundNumberParam } from '@/app-layer/schemas/interview';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { kindsForMedium, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
 import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
@@ -161,7 +161,7 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
     deps = { ...deps, packs: packContext.registry };
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        const book = await requireWritableBook(db, ctx, bookId);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
         let slot: BetweenSlot | null = null;
@@ -189,7 +189,9 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
         } else {
             const any = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { kind: parsed.kind, take: 1 });
             if (any.length === 0) throw new ValidationError('There is nothing in this book to ask about yet.', { reason: 'SCOPE_EMPTY' });
-            kinds = parsed.scope === 'KIND' ? [parsed.kind!] : [...BIBLE_KINDS];
+            // A whole-book session pins the packs of the kinds its project's medium holds, and no others (12.1): one
+            // refused game pack must never answer 503 PACKS_NOT_MOUNTABLE for a novel.
+            kinds = parsed.scope === 'KIND' ? [parsed.kind!] : [...kindsForMedium(mediumOf(book.medium))];
         }
         // A grill on what changed asks at the deepest level, so the stale fields can be challenged (`interview-rounds.ts`).
         const resolved = resolveDials({ session: parsed.staleFlagId ? { ...parsed, depth: 5 } : parsed, ...(await defaultLayersFor(db, ctx, bookId)) });

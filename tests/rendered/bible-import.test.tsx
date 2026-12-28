@@ -26,7 +26,7 @@ const BOOK: BookView = {
     id: 'book_1',
     title: 'The Salt Roads',
     logline: null,
-    penName: null,
+    penName: null, medium: 'BOOK',
     genre: null,
     audience: null,
     targetLength: null,
@@ -52,7 +52,7 @@ const REPORT: BundleImportReport = {
 beforeEach(() => refresh.mockClear());
 
 function board(canEdit = true, canExportBible = true) {
-    return render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={canEdit} canExportBible={canExportBible} />);
+    return render(<BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries('BOOK')} board={boardOf([])} canEdit={canEdit} canExportBible={canExportBible} />);
 }
 
 function openImport() {
@@ -110,7 +110,7 @@ describe('export', () => {
         const calls = exportFetch({ status: 200, body: 'PK', type: 'application/zip', disposition: 'attachment; filename="the-salt-roads-bible.zip"' });
         render(
             <>
-                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries('BOOK')} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );
@@ -127,7 +127,7 @@ describe('export', () => {
         });
         render(
             <>
-                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries()} board={boardOf([])} canEdit={false} canExportBible />
+                <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={BOOK} kinds={kindSummaries('BOOK')} board={boardOf([])} canEdit={false} canExportBible />
                 <Toaster />
             </>,
         );

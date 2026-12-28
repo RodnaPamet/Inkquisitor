@@ -22,7 +22,7 @@ import { relationPickerChoices } from '@/lib/canvas/relation-picker';
 import { API, BOOK, KIND_LABELS, SLUG, elementView, mockFetch } from '../helpers/bible-ui';
 
 describe('RelationTypePicker', () => {
-    const choices = relationPickerChoices({ a: { id: 'guild', kind: 'FACTION' }, b: { id: 'mara', kind: 'CHARACTER' } }, relationOptionsFor('FACTION'), []);
+    const choices = relationPickerChoices({ a: { id: 'guild', kind: 'FACTION' }, b: { id: 'mara', kind: 'CHARACTER' } }, relationOptionsFor('FACTION', 'BOOK'), []);
 
     it('offers only what the two kinds declare (and related to), as sentences, and creates the chosen one from its declaring end', async () => {
         const { requests } = mockFetch({

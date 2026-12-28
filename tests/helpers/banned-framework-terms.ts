@@ -49,6 +49,11 @@ export interface FrameworkName {
 const SEP = '[\\s\\-_.‐-―]{0,3}';
 const APOS = "['’ʼ`]?";
 
+/** What stands between two items of one list, in prose or in code: commas, quotes, slashes, a line wrap, an "and". */
+const LIST = '[\\s,;:/|&"\'\\-]{1,12}(?:and\\s{1,3}["\']?)?';
+const MDA_LABEL = '(?:sensation|fantasy|narrative|challenge|fellowship|discovery|expression|submission)';
+const BARTLE_LABEL = '(?:achievers?|explorers?|sociali[sz]ers?|killers?)';
+
 export const FRAMEWORK_NAMES: readonly FrameworkName[] = [
     { name: 'Save the Cat', why: 'Blake Snyder’s screenwriting method and its beat sheet, sold as books, software and courses under the name.', pattern: new RegExp(`\\bsave${SEP}the${SEP}cat`, 'u') },
     { name: "Hero's Journey", why: 'Joseph Campbell’s monomyth as Christopher Vogler adapted it; the name of books and courses with their own stage labels.', pattern: new RegExp(`\\bhero(?:${APOS}s|es)?${SEP}journey`, 'u') },
@@ -72,6 +77,16 @@ export const FRAMEWORK_NAMES: readonly FrameworkName[] = [
     { name: 'Story Genius', why: 'Lisa Cron’s book and the method and courses she teaches under its title.', pattern: new RegExp(`\\bstory${SEP}genius`, 'u') },
     { name: 'Story Engineering', why: 'Larry Brooks’s book and his structure taught under its title.', pattern: new RegExp(`\\bstory${SEP}engineering`, 'u') },
     { name: "The Heroine's Journey", why: 'Maureen Murdock’s book (and Gail Carriger’s, later) answering Campbell’s structure with stages of its own, known by the title.', pattern: new RegExp(`\\bheroine(?:${APOS}s|s${APOS})?${SEP}journey(?!\\p{L})`, 'u') },
+    // Phase 12's names (D74; docs/game/research/game-dissection.md 6.5): the published methods of game design a game
+    // project's wording stands next to. Its plain words are not on the list: loop, mechanic, economy, quest, boss.
+    { name: 'MDA framework', why: 'Hunicke, LeBlanc and Zubek’s framework (mechanics, dynamics, aesthetics), taught under its initials.', pattern: new RegExp(`\\b(?:mda\\b|mechanics${LIST}dynamics${LIST}aesthetics\\b)`, 'u') },
+    { name: 'Sensation, fantasy, narrative, challenge, fellowship, discovery, expression, submission', why: 'The eight kinds of fun the MDA paper names, a set of labels of its own: each word alone is plain English, so four of them listed together is what is refused.', pattern: new RegExp(`\\b${MDA_LABEL}(?:${LIST}${MDA_LABEL}){3}\\b`, 'u') },
+    { name: 'Machinations', why: 'Joris Dormans’s diagrams for game economies, and the commercial tool sold under the name. The plural alone: one machination passes.', pattern: /\bmachinations\b/u },
+    { name: 'Octalysis', why: 'Yu-kai Chou’s gamification framework, sold as a book, courses and certificates under the name.', pattern: /\boctalysis/u },
+    { name: 'A Book of Lenses', why: 'Jesse Schell’s design book and the deck of cards sold with it, whose numbered lenses are its own.', pattern: new RegExp(`\\b(?:book|deck)${SEP}of${SEP}lenses\\b`, 'u') },
+    { name: 'Bartle’s player types', why: 'Richard Bartle’s four kinds of player, taught and tested for under his name; the four labels listed together are the same set.', pattern: new RegExp(`\\b(?:bartle|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
+    { name: 'Quantic Foundry', why: 'The company whose Gamer Motivation Profile sorts players by its own named motivations.', pattern: new RegExp(`\\b(?:quantic${SEP}foundry|gamer${SEP}motivation${SEP}(?:profile|model)\\b)`, 'u') },
+    { name: 'Ludii', why: 'A general game system and the language of named game parts it describes games in.', pattern: /\bludii\b/u },
 ];
 
 /** The trademark signs (™ ℠ ® and the raised MC, MD and MR signs), removed before NFKD folds ™ and ℠ into letters. */

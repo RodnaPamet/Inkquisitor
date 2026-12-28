@@ -43,7 +43,7 @@ const BOOK: BookView = {
     id: 'book_1',
     title: 'The Salt Roads',
     logline: null,
-    penName: null,
+    penName: null, medium: 'BOOK',
     genre: null,
     audience: null,
     targetLength: null,
@@ -52,7 +52,7 @@ const BOOK: BookView = {
     createdAt: '2026-11-19T10:00:00.000Z',
     updatedAt: '2026-11-19T10:00:00.000Z',
 };
-const KINDS = kindSummaries();
+const KINDS = kindSummaries('BOOK');
 const entry = (id: string, name: string, filledFieldCount = 0): ElementListItemView => ({
     id,
     bookId: BOOK.id,
@@ -367,7 +367,7 @@ describe('the books list and the recently deleted', () => {
             <>
                 <DeletedBooksList
                     workspaceSlug={SLUG}
-                    books={[{ id: 'book_1', title: BOOK.title, deletedAt: '2026-11-10T10:00:00.000Z', restorableUntil: '2026-12-10T10:00:00.000Z' }]}
+                    books={[{ id: 'book_1', title: BOOK.title, medium: 'BOOK', deletedAt: '2026-11-10T10:00:00.000Z', restorableUntil: '2026-12-10T10:00:00.000Z' }]}
                 />
                 <Toaster />
             </>,

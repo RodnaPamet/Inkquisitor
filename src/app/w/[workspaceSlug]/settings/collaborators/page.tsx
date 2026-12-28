@@ -28,12 +28,12 @@ export default async function CollaboratorsPage({ params }: { params: Promise<{ 
     // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
     if (!access) notFound();
     return (
-        <ClientMessages namespaces={['billing', 'collaboration', 'ui.combobox']}>
+        <ClientMessages namespaces={['billing', 'collaboration', 'game.project', 'ui.combobox']}>
             <div className="space-y-section" data-testid="collaborators-page">
                 <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: tSettings('backToSettings') }} title={t('title')} description={t('description')} />
                 <CollaboratorsPanel
                     workspaceSlug={ctx.workspaceSlug}
-                    books={books.books.filter((b) => !b.sample).map((b) => ({ id: b.id, title: b.title }))}
+                    books={books.books.filter((b) => !b.sample).map((b) => ({ id: b.id, title: b.title, medium: b.medium }))}
                     invites={invites.invites}
                     collaborators={collaborators}
                     allowed={planAllows(access.plan, 'COLLABORATORS')}

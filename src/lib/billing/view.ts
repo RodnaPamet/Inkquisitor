@@ -4,6 +4,7 @@
  */
 import type { BillingMode } from './billing-config';
 import type { PaidPlan, Plan, PlanFeature } from './plans';
+import type { ProjectMedium } from '../bible/kinds';
 
 /** The month's metered figures (a calendar month in UTC, as the ledger's). */
 export interface UsageMeter {
@@ -90,7 +91,7 @@ export interface WritableBooksView {
     /** Whether the writable ones are the OWNER's choice (false: the most recently worked on). */
     readonly chosen: boolean;
     /** The live books, writable first, then by title (at most `WRITABLE_BOOKS_LISTED_MAX`). */
-    readonly books: ReadonlyArray<{ readonly id: string; readonly title: string; readonly writable: boolean }>;
+    readonly books: ReadonlyArray<{ readonly id: string; readonly title: string; readonly medium: ProjectMedium; readonly writable: boolean }>;
     /** More live books than are listed. */
     readonly truncated: boolean;
 }

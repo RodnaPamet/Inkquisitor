@@ -52,7 +52,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup } from '@/components/ui/toggle-group';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { kindsForMedium, type ProjectMedium } from '@/lib/bible/kinds';
 import { MANUSCRIPT_API, type SceneTextResult, type SceneView } from '@/lib/manuscript/api-client';
 import { SCENE_PANEL_TABS, type ScenePanelTab } from '@/lib/manuscript/vocabulary';
 import { CommentsPanel } from '@/components/collaboration/CommentsPanel';
@@ -81,7 +81,7 @@ const SceneTextEditor = dynamic(() => import('./SceneTextEditor'), {
 
 export interface SceneEditorPageProps {
     workspaceSlug: string;
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     initial: SceneView;
     canEdit: boolean;
     kindLabels: Record<string, string>;
@@ -97,9 +97,15 @@ export interface SceneEditorPageProps {
 
 type PanelTab = ScenePanelTab;
 const PANEL_TABS = SCENE_PANEL_TABS;
+/** A game's script is not read against its bible (12.1), so its panel has no draft notes. */
+const GAME_PANEL_TABS = SCENE_PANEL_TABS.filter((v) => v !== 'draft');
 
 export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLabels, openAt = null, initialPanel = 'details', userId = null, collaboration }: SceneEditorPageProps) {
     const t = useTranslations('manuscript.editor');
+    const tGame = useTranslations('game.project');
+    const medium = book.medium ?? 'BOOK';
+    /** 12.1 (D74): a game's script has no prose checks and no draft notes; the rest of the editor is a book's. */
+    const game = medium === 'GAME';
     const tAi = useTranslations('aiUse');
     const reasonText = useManuscriptReason();
     const [scene, setScene] = useState<SceneView>(initial);
@@ -107,7 +113,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     const [editorHtml, setEditorHtml] = useState(initial.text);
     const [words, setWords] = useState(initial.wordCount);
     const [focus, setFocus] = useState(false);
-    const [tab, setTab] = useState<PanelTab>(initialPanel);
+    const [tab, setTab] = useState<PanelTab>(game && initialPanel === 'draft' ? 'details' : initialPanel);
     /** The card panel, once opened, stays mounted (hidden on another tab) so an unsaved card is never dropped (A-81). */
     const [cardOpened, setCardOpened] = useState(initialPanel === 'card');
     const [detailsError, setDetailsError] = useState<string | null>(null);
@@ -171,7 +177,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     const session = useSessionGoal(book.id, initial.id, initial.wordCount);
 
     // The prose notes (5.2, D34): read after each save, placed by the editor, acted on here.
-    const notes = useProseNotes({ workspaceSlug, bookId: book.id, sceneId: initial.id, canEdit, revision: autosave.revision });
+    const notes = useProseNotes({ workspaceSlug, bookId: book.id, sceneId: initial.id, canEdit, revision: autosave.revision, enabled: !game });
     const editorApi = useRef<SceneEditorApi | null>(null);
     const [placedIds, setPlacedIds] = useState<string[]>([]);
     const [unplaced, setUnplaced] = useState(0);
@@ -229,7 +235,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
     );
 
     // The draft notes (5.3, D35): read when the page opens and after a decision; placed by the editor.
-    const draft = useSceneDraftNotes({ workspaceSlug, bookId: book.id, sceneId: initial.id });
+    const draft = useSceneDraftNotes({ workspaceSlug, bookId: book.id, sceneId: initial.id, enabled: !game });
     const onDraftNotesPlaced = useCallback((ids: string[]) => setDraftPlaced(ids), []);
     const revealDraft = useCallback((id: string) => {
         setActiveNote(id);
@@ -389,7 +395,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                     <div className="flex min-w-0 flex-wrap items-center gap-tight">
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className="inline-flex items-center gap-1 text-sm font-medium text-content-brand hover:underline" id="scene-back">
                             <ArrowLeft className="size-4" aria-hidden="true" />
-                            {t('back')}
+                            {game ? tGame('script') : t('back')}
                         </Link>
                         <span className="text-sm text-content-muted">
                             {scene.chapterTitle ?? t('untitledChapter')} · {book.title}
@@ -448,7 +454,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                         {tAi('editorLine')}
                     </p>
                     <Card className="p-6">
-                        <div className="gap-default lg:grid lg:grid-cols-[minmax(0,1fr)_14rem]">
+                        <div className={game ? undefined : 'gap-default lg:grid lg:grid-cols-[minmax(0,1fr)_14rem]'}>
                             <SceneTextEditor
                                 key={editorKey}
                                 workspaceSlug={workspaceSlug}
@@ -475,28 +481,30 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                 onNoteActivate={onNoteActivate}
                                 onApi={onApi}
                             />
-                            <div className="mt-section lg:mt-0">
-                                <ProseNotesMargin
-                                    view={notes.view}
-                                    placedIds={placedIds}
-                                    unplaced={unplaced}
-                                    layout={layout}
-                                    activeId={activeNote}
-                                    canEdit={canEdit}
-                                    textEditable={textEditable}
-                                    loadError={notes.loadError}
-                                    scheduled={notes.scheduled}
-                                    stalled={notes.stalled}
-                                    onActivate={(id) => {
-                                        setActiveNote(id);
-                                        if (id) editorApi.current?.revealNote(id);
-                                    }}
-                                    onDismiss={dismissNote}
-                                    onRuleOff={ruleOff}
-                                    onAccept={acceptNote}
-                                    onCheckNow={() => void notes.checkNow()}
-                                />
-                            </div>
+                            {game ? null : (
+                                <div className="mt-section lg:mt-0">
+                                    <ProseNotesMargin
+                                        view={notes.view}
+                                        placedIds={placedIds}
+                                        unplaced={unplaced}
+                                        layout={layout}
+                                        activeId={activeNote}
+                                        canEdit={canEdit}
+                                        textEditable={textEditable}
+                                        loadError={notes.loadError}
+                                        scheduled={notes.scheduled}
+                                        stalled={notes.stalled}
+                                        onActivate={(id) => {
+                                            setActiveNote(id);
+                                            if (id) editorApi.current?.revealNote(id);
+                                        }}
+                                        onDismiss={dismissNote}
+                                        onRuleOff={ruleOff}
+                                        onAccept={acceptNote}
+                                        onCheckNow={() => void notes.checkNow()}
+                                    />
+                                </div>
+                            )}
                         </div>
                     </Card>
                     <div className="flex flex-wrap items-center justify-between gap-default text-sm text-content-muted" data-testid="scene-status">
@@ -571,7 +579,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                 <aside className="space-y-default" aria-label={t('panel')} data-testid="scene-panel" hidden={focus}>
                     <ToggleGroup
                         ariaLabel={t('panel')}
-                        options={PANEL_TABS.map((v) => ({ value: v, label: t(`tab.${v}`) }))}
+                        options={(game ? GAME_PANEL_TABS : PANEL_TABS).map((v) => ({ value: v, label: t(`tab.${v}`) }))}
                         selected={tab}
                         selectAction={(v) => {
                             setTab(v as PanelTab);
@@ -725,7 +733,7 @@ export function SceneEditorPage({ workspaceSlug, book, initial, canEdit, kindLab
                                         id="scene-link-add"
                                         workspaceSlug={workspaceSlug}
                                         bookId={book.id}
-                                        kinds={BIBLE_KINDS}
+                                        kinds={kindsForMedium(medium)}
                                         selected={null}
                                         exclude={explicitIds}
                                         kindLabel={kindLabel}

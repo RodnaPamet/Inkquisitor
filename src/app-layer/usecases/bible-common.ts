@@ -31,6 +31,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue, encodeFieldValue, normaliseFieldValue, sameFieldValue, type FieldValue, type FieldValueRefusal } from '@/lib/bible/field-values';
 import type { BibleVersionSource } from '@/lib/bible/kinds';
+import { mediumOf } from '@/lib/bible/kinds';
 import { buildSnapshot, serialiseSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { slugCandidates } from '@/lib/bible/slug';
@@ -44,6 +45,17 @@ export async function requireBook(db: PrismaTx, ctx: WorkspaceRequestContext, bo
     assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
+    return book;
+}
+
+/**
+ * `requireBook` for what a game does not have (12.1, D74): the Readiness checklist, the submission materials, the
+ * manuscript import, the prose checks, an EPUB's cover. A game answers the 404 a book that is not there gets, so the
+ * route says nothing a missing page would not. The write's twin is `requireWritableNovel` (`book-writability.ts`).
+ */
+export async function requireNovel(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    const book = await requireBook(db, ctx, bookId);
+    if (mediumOf(book.medium) !== 'BOOK') throw new NotFoundError('Book not found.');
     return book;
 }
 

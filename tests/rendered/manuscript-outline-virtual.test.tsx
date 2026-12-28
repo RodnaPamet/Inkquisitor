@@ -29,7 +29,7 @@ function outline(chapters: number, scenesPerChapter: number): OutlineView {
 beforeEach(() => mockFetch({}));
 
 it('a thousand scenes: a windowed list of a screenful of rows, each with its controls', () => {
-    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Long' }} initial={outline(50, 20)} canEdit />);
+    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Long', medium: 'BOOK' }} initial={outline(50, 20)} canEdit />);
     const list = screen.getByTestId('manuscript-outline-virtual');
     const scenes = within(list).getAllByTestId('manuscript-scene');
     expect(scenes.length).toBeGreaterThan(0);
@@ -42,14 +42,14 @@ it('a thousand scenes: a windowed list of a screenful of rows, each with its con
 });
 
 it(`${OUTLINE_VIRTUALIZE_SCENES} scenes or fewer: the nested outline, every row in the page`, () => {
-    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Short' }} initial={outline(5, 6)} canEdit={false} />);
+    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Short', medium: 'BOOK' }} initial={outline(5, 6)} canEdit={false} />);
     expect(screen.queryByTestId('manuscript-outline-virtual')).toBeNull();
     expect(screen.getAllByTestId('manuscript-scene')).toHaveLength(30);
     expect(screen.getAllByTestId('manuscript-chapter')).toHaveLength(5);
 });
 
 it('a book read-only on the plan: an editor may delete parts, chapters and scenes to make room, and nothing else (owner decision 2026-12-05)', () => {
-    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Read-only' }} initial={outline(2, 2)} canEdit={false} canDelete />);
+    render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'Read-only', medium: 'BOOK' }} initial={outline(2, 2)} canEdit={false} canDelete />);
     const scene = screen.getAllByTestId('manuscript-scene')[0];
     expect(within(scene).getByRole('button', { name: /delete/i })).toBeInTheDocument();
     expect(within(scene).queryByRole('button', { name: /later|earlier/i })).toBeNull();

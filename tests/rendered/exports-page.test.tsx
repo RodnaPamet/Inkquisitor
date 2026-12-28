@@ -19,7 +19,7 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ExportsPageView, ExportView } from '@/lib/export/api-client';
 import { mockFetch } from '../helpers/bible-ui';
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 const API = '/api/w/ada/books/book_1/exports';
 
 function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | 'status'>): ExportView {

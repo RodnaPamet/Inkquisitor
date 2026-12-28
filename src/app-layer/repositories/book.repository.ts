@@ -13,6 +13,7 @@
  * 404 for it.
  */
 import type { BookStage, Prisma, PublishingPath } from '@prisma/client';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { roundRobin } from './job-cursor.repository';
 
 type Db = Prisma.TransactionClient;
@@ -20,6 +21,8 @@ type Db = Prisma.TransactionClient;
 export const BOOK_SELECT = {
     id: true,
     title: true,
+    /** 12.1 (D74): BOOK or GAME (`mediumOf`), fixed when the project is made. */
+    medium: true,
     logline: true,
     penName: true,
     genre: true,
@@ -97,9 +100,9 @@ export const BookRepository = {
     },
 
     /** 7.1 review (#97): the live books among `ids`, with their titles. */
-    titlesOf(db: Db, workspaceId: string, ids: readonly string[]): Promise<Array<{ id: string; title: string }>> {
+    titlesOf(db: Db, workspaceId: string, ids: readonly string[]): Promise<Array<{ id: string; title: string; medium: string }>> {
         if (ids.length === 0) return Promise.resolve([]);
-        return db.book.findMany({ where: { workspaceId, deletedAt: null, id: { in: [...ids] } }, select: { id: true, title: true }, take: ids.length });
+        return db.book.findMany({ where: { workspaceId, deletedAt: null, id: { in: [...ids] } }, select: { id: true, title: true, medium: true }, take: ids.length });
     },
 
     /**
@@ -161,7 +164,7 @@ export const BookRepository = {
             where: { workspaceId, deletedAt: { gt: since } },
             orderBy: [{ deletedAt: 'desc' }, { id: 'asc' }],
             take,
-            select: { id: true, title: true, deletedAt: true },
+            select: { id: true, title: true, medium: true, deletedAt: true },
         });
     },
 
@@ -235,8 +238,8 @@ export const BookRepository = {
     },
 
     /** `sample` (Phase 7.2, D44) labels the sample book's row; only `createSampleBook` passes it. */
-    create(db: Db, workspaceId: string, data: BookWrite & { title: string }, options: { sample?: boolean } = {}) {
-        return db.book.create({ data: { ...data, workspaceId, sample: options.sample === true }, select: BOOK_SELECT });
+    create(db: Db, workspaceId: string, data: BookWrite & { title: string }, options: { sample?: boolean; medium?: ProjectMedium } = {}) {
+        return db.book.create({ data: { ...data, workspaceId, sample: options.sample === true, medium: options.medium ?? 'BOOK' }, select: BOOK_SELECT });
     },
 
     /** The workspace's live sample book, if it has one (at most one: `createSampleBook` asks under the book lock). */

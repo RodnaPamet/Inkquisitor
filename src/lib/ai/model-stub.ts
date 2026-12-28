@@ -48,6 +48,7 @@
  * scope element. The product's validation still judges every word.
  */
 import type { AiEnvRecord } from './config';
+import { isLoopbackUrl } from '@/lib/http/loopback';
 
 /** How long the stub takes to answer (ms): long enough for a stream to show its progress, short enough for a test. */
 export const STUB_LATENCY_MS = 250;
@@ -70,16 +71,7 @@ export function stubModelEnabled(e: Pick<AiEnvRecord, 'AI_MODEL_STUB'>): boolean
     return e.AI_MODEL_STUB?.trim() === '1';
 }
 
-/** A loopback host: `localhost`, `127.0.0.0/8`, `::1`. */
-export function isLoopbackUrl(raw: string | undefined): boolean {
-    if (!present(raw)) return false;
-    try {
-        const host = new URL(raw).hostname.replace(/^\[|\]$/g, '').toLowerCase();
-        return host === 'localhost' || host === '::1' || /^127(\.\d{1,3}){3}$/.test(host);
-    } catch {
-        return false;
-    }
-}
+export { isLoopbackUrl };
 
 /**
  * THE LOOPBACK-ONLY STUB (decision D13, 2026-11-20): the stubbed model is

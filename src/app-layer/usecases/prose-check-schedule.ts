@@ -21,11 +21,12 @@
  */
 import { env } from '@/env';
 import { enqueue } from '@/app-layer/jobs/queue';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
 import { PROSE_CHECK_DEBOUNCE_MS } from '@/lib/prose-checks/vocabulary';
 
-/** SCHEDULED; UNAVAILABLE (the queue could not be reached); OFF (`PROSE_CHECKS=off`: nothing is queued). */
+/** SCHEDULED; UNAVAILABLE (the queue could not be reached); OFF (`PROSE_CHECKS=off`, or the project is a game (12.1): nothing is queued). */
 export type ProseCheckScheduled = 'SCHEDULED' | 'UNAVAILABLE' | 'OFF';
 
 export type EnqueueProseCheck = (payload: { workspaceId: string; sceneId: string }, opts: { delay: number; deduplication: { id: string; reschedule: true; keepLastIfActive: true } }) => Promise<unknown>;
@@ -40,8 +41,9 @@ export const defaultEnqueueProseCheck: EnqueueProseCheck = (payload, opts) => en
 export async function scheduleProseCheck(
     workspaceId: string,
     sceneId: string,
-    opts: { delayMs?: number; enqueue?: EnqueueProseCheck } = {},
+    opts: { delayMs?: number; enqueue?: EnqueueProseCheck; medium?: ProjectMedium } = {},
 ): Promise<ProseCheckScheduled> {
+    if (opts.medium === 'GAME') return 'OFF';
     if (!opts.enqueue && env.PROSE_CHECKS === 'off') return 'OFF';
     try {
         await (opts.enqueue ?? defaultEnqueueProseCheck)(

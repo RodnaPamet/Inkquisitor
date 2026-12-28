@@ -46,9 +46,9 @@ import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/l
 import type { ReportMeta } from '@/lib/pdf/types';
 import { drawableText, PDF_FONT } from '@/lib/pdf/fonts';
 import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BIBLE_PDF_MAX_PAGES } from './transfer-limits';
-import { BIBLE_KINDS } from './kinds';
+import { kindsForMedium, SHIPPED_KINDS } from './kinds';
 import { getTemplate } from './templates';
-import { readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
+import { bundleMedium, readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
 
 const STAGE_WORDS: Readonly<Record<string, string>> = {
     CONCEPT: 'Concept',
@@ -150,7 +150,8 @@ export function laidOutAtLeast(elements: readonly BundleElement[], lines: Relati
     const perPage = BIBLE_PDF_PAGE_TEXT_HEIGHT + GAP_RUN_MAX_LINES * smallestLine;
     let chars = 0;
     let pages = 1;
-    for (const kind of BIBLE_KINDS) {
+    // Every kind, whichever medium: a kind the project does not hold has no entry and counts nothing.
+    for (const kind of SHIPPED_KINDS) {
         const ofKind = elements.filter((e) => e.kind === kind);
         if (ofKind.length === 0) continue;
         const template = getTemplate(kind);
@@ -243,7 +244,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     const report: ReportMeta = {
         workspaceName: meta.workspaceName,
         reportTitle: bundle.book.title,
-        reportSubtitle: 'Book bible',
+        reportSubtitle: bundleMedium(bundle) === 'GAME' ? 'Game bible' : 'Book bible',
         generatedAt: meta.generatedAt,
     };
     // Read at call time, so a test may lower them.
@@ -305,7 +306,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     doc.fontSize(9).fillColor(PALETTE.muted);
     for (const d of details) write(d);
 
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of kindsForMedium(bundleMedium(bundle))) {
         // Plot beats and timeline events in their story order (Phase 3.2).
         const ofKind = readingOrder(elements.filter((e) => e.kind === kind));
         if (ofKind.length === 0) continue;

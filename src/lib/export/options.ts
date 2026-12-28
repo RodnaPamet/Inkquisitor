@@ -15,6 +15,7 @@
  * Client-safe: no server import, so the exports page builds its form from the same lists.
  */
 import { z } from 'zod';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
 export const EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
@@ -22,6 +23,15 @@ export type ExportKindCode = (typeof EXPORT_KINDS)[number];
 
 export const EXPORT_STATUSES = ['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED'] as const;
 export type ExportStatusCode = (typeof EXPORT_STATUSES)[number];
+
+/**
+ * What a project of each medium may export (12.1, D74). A game has no store edition and no print interior: its script
+ * leaves as DOCX or Markdown and its bible as before.
+ */
+const NOT_A_GAMES: readonly ExportKindCode[] = ['EPUB', 'PRINT_PDF'];
+export function exportKindsForMedium(medium: ProjectMedium): readonly ExportKindCode[] {
+    return medium === 'GAME' ? EXPORT_KINDS.filter((k) => !NOT_A_GAMES.includes(k)) : EXPORT_KINDS;
+}
 
 /** The DOCX fonts (D39): named in the document, not embedded — the reader's word processor supplies them. */
 export const DOCX_FONTS = ['TIMES_NEW_ROMAN', 'COURIER_NEW', 'GARAMOND'] as const;

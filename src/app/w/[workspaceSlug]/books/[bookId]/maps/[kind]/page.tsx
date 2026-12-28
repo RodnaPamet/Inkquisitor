@@ -32,7 +32,7 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadStoryMapPage(ctx, bookId, kind));
-    const kinds = kindSummaries();
+    const kinds = kindSummaries(data.book.medium);
     const drawn = MAP_ELEMENT_KINDS[data.kind];
     return (
         <ClientMessages
@@ -59,7 +59,7 @@ export default async function StoryMapPage({ params }: { params: Promise<{ works
                 initialMap={data.map}
                 kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))}
                 fieldCounts={Object.fromEntries(kinds.map((k) => [k.kind, k.fieldCount]))}
-                relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k)]))}
+                relationOptions={Object.fromEntries(drawn.map((k) => [k, relationOptionsFor(k, data.book.medium)]))}
                 fieldDefs={Object.fromEntries(drawn.map((k) => [k, fieldDefsFor(k)]))}
                 canEdit={canEdit}
                 showPresence

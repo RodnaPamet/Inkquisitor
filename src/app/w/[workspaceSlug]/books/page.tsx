@@ -5,6 +5,8 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadBooksPage } from '@/app-layer/usecases/bible-pages';
 import { getPlanAccess } from '@/app-layer/usecases/billing';
 import { readOnlyBookIds } from '@/app-layer/usecases/book-writability';
+import { env } from '@/env';
+import { gameSwitchOn } from '@/lib/game/switch';
 import { ClientMessages } from '@/lib/i18n/client-messages';
 
 export const dynamic = 'force-dynamic';
@@ -33,6 +35,8 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
                 'bible.errors',
                 'bible.stage',
                 'billing',
+                'game.create',
+                'game.project',
                 'onboarding.sample',
                 'sources',
             ]}
@@ -46,6 +50,7 @@ export default async function BooksPage({ params }: { params: Promise<{ workspac
                 canManageDeleted={ctx.permissions.books.delete}
                 planAccess={planAccess}
                 readOnlyIds={readOnlyIds}
+                canMakeGame={gameSwitchOn(env.GAME)}
             />
         </ClientMessages>
     );

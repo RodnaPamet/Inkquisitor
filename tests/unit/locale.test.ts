@@ -72,6 +72,9 @@ describe('the next-intl request config (src/i18n.ts)', () => {
         const config = await runRequestConfig();
         expect(config.locale).toBe('en');
         const en = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../messages/en.json'), 'utf8'));
-        expect(config.messages).toEqual(en);
+        // The game's catalogue is a file of its own, under one key (12.1), and the core catalogue is never shadowed by it.
+        const game = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../messages/game/en.json'), 'utf8'));
+        expect(en).not.toHaveProperty('game');
+        expect(config.messages).toEqual({ ...en, game });
     });
 });

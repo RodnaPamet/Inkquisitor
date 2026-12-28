@@ -33,6 +33,7 @@ const ENUMERATED_VARIABLES: ReadonlySet<string> = new Set([
     'AUTH_TEST_SIGN_IN',
     'EXPORT_SANDBOX',
     'PROSE_REVIEW',
+    'GAME',
     'EMBEDDING_PROVIDER',
     'STORAGE_PROVIDER',
     'AV_SCAN_MODE',

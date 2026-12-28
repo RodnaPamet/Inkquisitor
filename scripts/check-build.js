@@ -119,8 +119,31 @@ const LIBRARY_CLIENT_READS = {
     NEXTAUTH_URL: 'next-auth/react resolves its base URL from process.env.NEXTAUTH_URL.',
 };
 
+/**
+ * Server variable names that are ALSO a value the product's own client code
+ * compares with. Closed, each with the value's owner. For these alone, the
+ * whole string literal and nothing else (`"GAME"===e`) is the value; every
+ * form a read or a declaration of the variable takes still counts: a member
+ * (`env.GAME`), a computed member (`env["GAME"]`), a key or a destructured
+ * name (`{GAME:e}`), and the name inside a longer string.
+ */
+const CLIENT_VALUES = {
+    GAME: "a project's medium (`Book.medium`, src/lib/bible/kinds.ts), which its pages compare with.",
+};
+
 function findServerEnvNames(chunk, keys) {
-    return keys.filter((k) => !(k in LIBRARY_CLIENT_READS) && new RegExp(`\\b${k}\\b`).test(chunk));
+    return keys.filter((k) => {
+        if (k in LIBRARY_CLIENT_READS) return false;
+        if (!(k in CLIENT_VALUES)) return new RegExp(`\\b${k}\\b`).test(chunk);
+        const text = chunk.replace(new RegExp(`(["'\`])${k}\\1`, 'g'), (literal, _quote, at) => {
+            const before = chunk.slice(Math.max(0, at - 40), at);
+            const after = chunk.slice(at + literal.length, at + literal.length + 40);
+            const isKey = /[{,]\s*$/.test(before) && /^\s*:/.test(after);
+            const isMember = /[\w$)\].]\s*\[\s*$/.test(before) && /^\s*\]/.test(after);
+            return isKey || isMember ? literal : '""';
+        });
+        return new RegExp(`\\b${k}\\b`).test(text);
+    });
 }
 
 function filesUnder(dir, ext) {
@@ -345,4 +368,4 @@ if (require.main === module) {
     });
 }
 
-module.exports = { BUDGET_HEADROOM, budgetFor, findBudgetProblems, firstLoadSizes, rootMainFiles, ON_DEMAND_ONLY, findOnDemandInFirstLoad, firstLoadFilesByRoute, LIBRARY_CLIENT_READS, findWarnings, findProxyNodeOnlyModules, findServerEnvNames, serverEnvKeys, checkBuild, PROXY_FORBIDDEN };
+module.exports = { BUDGET_HEADROOM, budgetFor, findBudgetProblems, firstLoadSizes, rootMainFiles, ON_DEMAND_ONLY, findOnDemandInFirstLoad, firstLoadFilesByRoute, LIBRARY_CLIENT_READS, CLIENT_VALUES, findWarnings, findProxyNodeOnlyModules, findServerEnvNames, serverEnvKeys, checkBuild, PROXY_FORBIDDEN };

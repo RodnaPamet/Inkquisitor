@@ -4,8 +4,8 @@ import { ElementPage } from '@/components/bible/ElementPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadElementPage, VERSION_PAGE_SIZE } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
-import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { fieldDefsFor, relationOptionsFor } from '@/lib/bible/ui-model';
+import { kindLabels } from '@/lib/interview/page-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { ClientMessages } from '@/lib/i18n/client-messages';
 
@@ -28,7 +28,6 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit, canDeleteParts, canComment } = await bookEditAccess(ctx, bookId);
     const { book, element, versions, maps } = await orNotFound(loadElementPage(ctx, bookId, elementId));
-    const kindLabels = Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
     return (
         <ClientMessages
             namespaces={[
@@ -59,8 +58,8 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 book={{ id: book.id, title: book.title }}
                 element={element}
                 fieldDefs={fieldDefsFor(element.kind)}
-                kindLabels={kindLabels}
-                relationOptions={relationOptionsFor(element.kind)}
+                kindLabels={kindLabels()}
+                relationOptions={relationOptionsFor(element.kind, book.medium)}
                 initialVersions={versions}
                 versionPageSize={VERSION_PAGE_SIZE}
                 mapPreviews={maps}

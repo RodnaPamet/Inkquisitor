@@ -223,6 +223,8 @@ describe('CONFIG gates', () => {
         ['no-test-sign-in', { AUTH_TEST_SIGN_IN: '1' }, 'TEST_SIGN_IN_SET'],
         ['export-sandbox-on', { EXPORT_SANDBOX: 'off' }, 'EXPORT_SANDBOX_OFF'],
         ['prose-review-off', { PROSE_REVIEW: 'on' }, 'PROSE_REVIEW_ON'],
+        ['game-off', { GAME: 'on' }, 'GAME_ON'],
+        ['game-off', { GAME: 'yes' }, 'GAME_INVALID'],
         ['billing-live', { STRIPE_SECRET_KEY: undefined }, 'BILLING_SELF_HOSTED'],
         ['billing-live', { STRIPE_SECRET_KEY: ['sk', 'test', 'launchtestkey0001'].join('_') }, 'STRIPE_TEST_KEY'],
         ['billing-live', { STRIPE_PRICE_PRO: undefined }, 'BILLING_INCOMPLETE'],

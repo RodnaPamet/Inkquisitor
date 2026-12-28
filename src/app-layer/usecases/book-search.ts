@@ -49,7 +49,7 @@ import { BookSearchRequest } from '@/app-layer/schemas/search';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { kindsForMedium, mediumOf, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import { createAnalyzer, SEARCH_ANALYZER_VERSION, type Analyzer, type SearchLanguage } from '@/lib/search/analyse';
@@ -91,16 +91,18 @@ export function searchLanguageOf(language: string | null | undefined): SearchLan
 }
 
 /**
- * Field keys that hold no searchable text in ANY template that declares them
- * (scales: a number from 1 to 5). Their values are not read, so not
- * decrypted. A key that is a scale in one template and text in another is
- * read.
+ * Field keys that hold no searchable text in ANY template of the project's
+ * medium that declares them (scales: a number from 1 to 5). Their values are
+ * not read, so not decrypted. A key that is a scale in one template and text
+ * in another is read.
  */
-export const NON_TEXT_FIELD_KEYS: readonly string[] = (() => {
+function nonTextFieldKeysOf(medium: ProjectMedium): readonly string[] {
     const types = new Map<string, Set<string>>();
-    for (const kind of BIBLE_KINDS) for (const f of getTemplate(kind).fields) types.set(f.key, (types.get(f.key) ?? new Set()).add(f.type));
+    for (const kind of kindsForMedium(medium)) for (const f of getTemplate(kind).fields) types.set(f.key, (types.get(f.key) ?? new Set()).add(f.type));
     return [...types].filter(([, t]) => t.size === 1 && t.has('scale')).map(([key]) => key).sort();
-})();
+}
+
+export const NON_TEXT_FIELD_KEYS: Readonly<Record<ProjectMedium, readonly string[]>> = { BOOK: nonTextFieldKeysOf('BOOK'), GAME: nonTextFieldKeysOf('GAME') };
 
 /** A relation's note or one of its fields, sized and not yet read: what an end's search document will carry. */
 export interface RelationRef {
@@ -171,9 +173,10 @@ export const SEARCH_READ_LIMITS: SearchReadLimits = {
 export async function readSearchDocuments(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
-    book: { id: string; title: string; logline: string | null },
+    book: { id: string; title: string; logline: string | null; medium: string },
     limits: SearchReadLimits = SEARCH_READ_LIMITS,
 ): Promise<BookSearchDocuments> {
+    const nonText = NON_TEXT_FIELD_KEYS[mediumOf(book.medium)];
     let budget = limits.textChars;
     let cut: SearchCoverageCut | null = null;
     const take = (text: string): string => {
@@ -212,7 +215,7 @@ export async function readSearchDocuments(
     }
     const refsOf = relationRefsByEnd(relationRefs, names);
     const ids = elements.map((e) => e.id);
-    const fieldBytes = await BibleFieldRepository.storedBytesForSearch(db, ctx.workspaceId, ids, NON_TEXT_FIELD_KEYS);
+    const fieldBytes = await BibleFieldRepository.storedBytesForSearch(db, ctx.workspaceId, ids, nonText);
     const summaryBytes = await BibleElementRepository.summaryBytesForSearch(db, ctx.workspaceId, ids);
 
     const html = new HtmlTextReader();
@@ -244,7 +247,7 @@ export async function readSearchDocuments(
         const chunk = elements.slice(start, i);
         const chunkIds = chunk.map((e) => e.id);
         const withFields = chunkIds.filter((id) => (fieldBytes.get(id) ?? 0) > 0);
-        const fields = withFields.length === 0 ? [] : await BibleFieldRepository.listForSearch(db, ctx.workspaceId, withFields, SEARCH_FIELDS_PER_ELEMENT, NON_TEXT_FIELD_KEYS);
+        const fields = withFields.length === 0 ? [] : await BibleFieldRepository.listForSearch(db, ctx.workspaceId, withFields, SEARCH_FIELDS_PER_ELEMENT, nonText);
         const fieldsOf = new Map<string, Array<(typeof fields)[number]>>();
         for (const f of fields) {
             const list = fieldsOf.get(f.elementId);

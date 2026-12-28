@@ -45,6 +45,8 @@ export interface UseProseNotesOptions {
     canEdit: boolean;
     /** The scene's revision as the autosave knows it: a change means a save landed. */
     revision: number;
+    /** False for a project with no prose checks (a game, 12.1): nothing is read or asked for. */
+    enabled?: boolean;
     /** Test seam: the waits (ms). */
     firstReadMs?: number;
     rereadMs?: number;
@@ -67,7 +69,7 @@ export interface ProseNotes {
 }
 
 export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
-    const { workspaceSlug, bookId, sceneId, canEdit, revision } = opts;
+    const { workspaceSlug, bookId, sceneId, canEdit, revision, enabled = true } = opts;
     const firstReadMs = opts.firstReadMs ?? FIRST_READ_AFTER_SAVE_MS;
     const rereadMs = opts.rereadMs ?? REREAD_MS;
     const [view, setView] = useState<SceneProseChecksView | null>(null);
@@ -162,6 +164,7 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
 
     // Open: read (after a tick, never inside the effect's own turn), and ask for a check of a scene never checked or out of date.
     useEffect(() => {
+        if (!enabled) return;
         live.current = true;
         const opening = setTimeout(() => {
             void read().then((v) => {
@@ -184,16 +187,16 @@ export function useProseNotes(opts: UseProseNotesOptions): ProseNotes {
             live.current = false;
             clearTimer();
         };
-    }, [read, canEdit, checkNow, readSoon, rereadMs]);
+    }, [enabled, read, canEdit, checkNow, readSoon, rereadMs]);
 
     // A save landed: the worker checks it after the debounce.
     const lastRevision = useRef(revision);
     useEffect(() => {
-        if (revision === lastRevision.current) return;
+        if (!enabled || revision === lastRevision.current) return;
         lastRevision.current = revision;
         rereads.current = 0;
         readSoon(firstReadMs);
-    }, [revision, readSoon, firstReadMs]);
+    }, [enabled, revision, readSoon, firstReadMs]);
 
     const dismiss = useCallback(
         async (findingId: string) => {

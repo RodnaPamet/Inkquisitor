@@ -25,7 +25,7 @@ export default async function BillingPage({ params, searchParams }: { params: Pr
     const raw = (await searchParams).checkout;
     const checkout = raw === 'success' || raw === 'cancelled' ? raw : null;
     return (
-        <ClientMessages namespaces={['billing']}>
+        <ClientMessages namespaces={['billing', 'game.project']}>
             <div className="space-y-section" data-testid="billing-page">
                 <PageHeader back={{ href: APP_ROUTES.settings(ctx.workspaceSlug), label: t('backToSettings') }} title={t('pageTitle')} description={t('pageDescription')} />
                 <BillingPanel workspaceSlug={ctx.workspaceSlug} initial={view} checkout={checkout} />

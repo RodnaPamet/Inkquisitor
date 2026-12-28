@@ -56,7 +56,7 @@ describe('the welcome form', () => {
         const href = String(push.mock.calls[0][0]);
         expect(href.startsWith('/w/ada/books/book_9/interviews/new?')).toBe(true);
         // The address is the ordinary setup query: five questions about the premise entry, recommendations offered.
-        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(href.split('?')[1])));
+        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(href.split('?')[1])), 'BOOK');
         expect(parsed?.target).toEqual({ scope: 'ELEMENT', elementId: 'el_9' });
         expect(parsed?.setup.length).toEqual({ mode: 'QUESTIONS', questions: 5 });
         expect(parsed?.setup.offerRecommended).toBe(true);

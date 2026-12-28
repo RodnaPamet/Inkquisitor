@@ -30,7 +30,7 @@
  * earlier kind's template, and stored once (`BibleRelation`, from the
  * declaring kind's element to the target), then read from both ends.
  */
-import { BIBLE_KINDS, type BibleKind } from './kinds';
+import { kindsForMedium, SHIPPED_GAME_KINDS, SHIPPED_KINDS, type BibleKind, type ProjectMedium } from './kinds';
 import { BUILT_IN_RELATION_KEY, relationFieldsSchema, templateSchema, type BibleTemplate, type FieldDef, type RelationFieldDef, type RelationTypeDef } from './template-schema';
 
 import character from './templates/character.json';
@@ -83,8 +83,8 @@ export const RAW_TEMPLATES: Readonly<Record<BibleKind, unknown>> = Object.freeze
  */
 export function relationLookupCollisions(templates: Readonly<Record<BibleKind, { relationTypes: ReadonlyArray<Pick<RelationTypeDef, 'key' | 'targetKinds'>> }>>): string[] {
     const out: string[] = [];
-    for (const [i, k1] of BIBLE_KINDS.entries()) {
-        for (const k2 of BIBLE_KINDS.slice(i + 1)) {
+    for (const [i, k1] of SHIPPED_KINDS.entries()) {
+        for (const k2 of SHIPPED_KINDS.slice(i + 1)) {
             for (const d1 of templates[k1].relationTypes) {
                 const d2 = templates[k2].relationTypes.find((r) => r.key === d1.key);
                 if (d2 && d1.targetKinds.includes(k2) && d2.targetKinds.includes(k1)) out.push(`${d1.key}: ${k1} and ${k2}`);
@@ -97,7 +97,7 @@ export function relationLookupCollisions(templates: Readonly<Record<BibleKind, {
 /** Parse every raw template, refusing one whose `kind` is not the slot it is filed under. */
 export function loadTemplates(raw: Readonly<Record<BibleKind, unknown>>): Readonly<Record<BibleKind, BibleTemplate>> {
     const out = {} as Record<BibleKind, BibleTemplate>;
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of SHIPPED_KINDS) {
         const parsed = templateSchema.safeParse(raw[kind]);
         if (!parsed.success) {
             const where = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -138,7 +138,7 @@ export const BUILT_IN_RELATION: RelationTypeDef = deepFreeze({
     key: BUILT_IN_RELATION_KEY,
     label: 'related to',
     inverseLabel: 'related to',
-    targetKinds: [...BIBLE_KINDS],
+    targetKinds: [...SHIPPED_KINDS],
     fields: [...BUILT_IN_RELATION_FIELDS],
 });
 
@@ -169,14 +169,16 @@ export function getRelationFieldDef(fromKind: BibleKind, key: string, fieldKey: 
 }
 
 /**
- * Every relation field key any type declares (built-in included), each once,
- * in kind order then declaration order: the relations interview pack covers
- * all of them (Phase 3.3).
+ * The relation field keys one medium's relations pack covers (Phase 3.3; by medium since 12.1), each once, in kind
+ * order then declaration order. BOOK: every key a story template's relations declare, and the built-in relation's,
+ * exactly as before a project had a medium (the book's pack and its real-model record are pinned to that list). GAME:
+ * the keys the game templates declare; a game's relations of the story kinds are the book pack's.
  */
-export function allRelationFieldKeys(): { keys: string[]; required: string[] } {
+export function relationFieldKeysFor(medium: ProjectMedium): { keys: string[]; required: string[] } {
     const keys: string[] = [];
     const required: string[] = [];
-    const types = [...BIBLE_KINDS.flatMap((k) => TEMPLATES[k].relationTypes), BUILT_IN_RELATION];
+    const declaring: readonly BibleKind[] = medium === 'BOOK' ? kindsForMedium('BOOK') : SHIPPED_GAME_KINDS;
+    const types = [...declaring.flatMap((k) => TEMPLATES[k].relationTypes), ...(medium === 'BOOK' ? [BUILT_IN_RELATION] : [])];
     for (const t of types) {
         for (const f of t.fields) {
             if (!keys.includes(f.key)) keys.push(f.key);
@@ -196,7 +198,7 @@ export interface IncomingRelationType {
 }
 
 export function relationTypesInto(kind: BibleKind): readonly IncomingRelationType[] {
-    return BIBLE_KINDS.flatMap((fromKind) =>
+    return SHIPPED_KINDS.flatMap((fromKind) =>
         TEMPLATES[fromKind].relationTypes.filter((r) => r.targetKinds.includes(kind)).map((type) => ({ fromKind, type })),
     );
 }

@@ -1,0 +1,15 @@
+{
+    "project": {
+        "badge": "Game",
+        "script": "Script",
+        "scriptEmptyHelp": "Add a chapter to start writing."
+    },
+    "create": {
+        "legend": "What are you making?",
+        "book": "A book",
+        "bookHelp": "A novel, or another story told in prose.",
+        "game": "A game",
+        "gameHelp": "Its story and its script. It has no manuscript import, prose checks, readiness checklist or submission materials.",
+        "fixed": "This cannot be changed later."
+    }
+}

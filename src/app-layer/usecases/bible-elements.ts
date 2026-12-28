@@ -48,7 +48,7 @@ import {
 } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
 import { openPageCursor, sealPageCursor } from '@/lib/bible/page-cursor';
 import { slugify } from '@/lib/bible/slug';
 import { getFieldDef, getRelationType } from '@/lib/bible/templates';
@@ -281,7 +281,7 @@ export interface BoardKindView {
 export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string): Promise<BoardKindView[]> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         const counts = await BibleElementRepository.countByKind(db, ctx.workspaceId, bookId);
         const filled = new Map<BibleElementKind, number>();
         for (const { kind, key, n } of await BibleFieldRepository.filledKeysByKind(db, ctx.workspaceId, bookId)) {
@@ -290,7 +290,7 @@ export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string)
         // The first page of every kind in one query, and their filled counts in one more.
         const first = await BibleElementRepository.firstPerKind(db, ctx.workspaceId, bookId, BOARD_ENTRIES_PER_KIND);
         const filledById = await filledCounts(db, ctx, first);
-        return BIBLE_KINDS.map((kind) => {
+        return kindsForMedium(mediumOf(book.medium)).map((kind) => {
             const entryCount = counts.get(kind) ?? 0;
             const shown = first.filter((r) => r.kind === kind);
             return {

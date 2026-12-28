@@ -37,6 +37,7 @@ import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { CheckpointInput, ManuscriptIdParam, RestoreSceneInput, SaveSceneNoteInput, SaveSceneTextInput, SceneMetaInput } from '@/app-layer/schemas/manuscript';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
 import { compareRanks } from '@/lib/bible/story-order';
 import { sanitiseManuscriptTitle, sanitiseStoryTime } from '@/lib/manuscript/storage';
 import { BEAT_SCENES_MAX, PARTS_PER_MANUSCRIPT_MAX, SCENE_BEATS_MAX, SCENE_LINKS_MAX, SCENE_VERSION_PAGE_SIZE, type SceneVersionSource } from '@/lib/manuscript/vocabulary';
@@ -181,10 +182,12 @@ export async function saveSceneText(ctx: WorkspaceRequestContext, bookId: string
     await assertPermission(ctx, 'bible.edit');
     const id = ManuscriptIdParam.parse(sceneId);
     const parsed = SaveSceneTextInput.parse(input);
+    // A game's script takes no prose checks (12.1), so its save queues none.
+    let medium: ProjectMedium = 'BOOK';
     const result = await runInWorkspaceContext(
         ctx,
         async (db) => {
-            await requireWritableBook(db, ctx, bookId);
+            medium = mediumOf((await requireWritableBook(db, ctx, bookId)).medium);
             await ManuscriptRepository.lockScene(db, id);
             const head = await requireScene(db, ctx, bookId, id);
             assertRevision(head, parsed.baseRevision);
@@ -193,7 +196,7 @@ export async function saveSceneText(ctx: WorkspaceRequestContext, bookId: string
         { timeout: 30_000 },
     );
     const changed = result.revision !== parsed.baseRevision;
-    const proseCheck = changed ? await scheduleProseCheck(ctx.workspaceId, id, { enqueue: deps.enqueueProseCheck }) : null;
+    const proseCheck = changed ? await scheduleProseCheck(ctx.workspaceId, id, { enqueue: deps.enqueueProseCheck, medium }) : null;
     return { ...result, proseCheck };
 }
 
@@ -364,10 +367,11 @@ export async function restoreSceneVersion(
     const id = ManuscriptIdParam.parse(sceneId);
     const n = VersionNumberParam.parse(versionNumber);
     const parsed = RestoreSceneInput.parse(input);
+    let medium: ProjectMedium = 'BOOK';
     const restored = await runInWorkspaceContext(
         ctx,
         async (db) => {
-            await requireWritableBook(db, ctx, bookId);
+            medium = mediumOf((await requireWritableBook(db, ctx, bookId)).medium);
             await ManuscriptRepository.lockScene(db, id);
             const head = await requireScene(db, ctx, bookId, id);
             assertRevision(head, parsed.baseRevision);
@@ -383,7 +387,7 @@ export async function restoreSceneVersion(
         },
         { timeout: 30_000 },
     );
-    return { ...restored, proseCheck: await scheduleProseCheck(ctx.workspaceId, id, { enqueue: deps.enqueueProseCheck }) };
+    return { ...restored, proseCheck: await scheduleProseCheck(ctx.workspaceId, id, { enqueue: deps.enqueueProseCheck, medium }) };
 }
 
 // ─── A beat's scenes ────────────────────────────────────────────────

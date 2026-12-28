@@ -21,10 +21,10 @@
  * or returning the books list's tree outside its `<ClientMessages>` each turns this red.
  */
 import * as fs from 'node:fs';
-import * as path from 'node:path';
 import {
     MESSAGE_MERGE_MODULE,
     ROOT_LAYOUT,
+    messageCatalogue,
     namespacePathOf,
     namespacePlan,
     pathCovers,
@@ -32,11 +32,11 @@ import {
     rootRenderedModules,
     unwrappedReturns,
 } from '../helpers/client-namespaces';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf } from '../helpers/source-blocks';
 import * as ts from 'typescript';
 
-const catalogue = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'messages/en.json'), 'utf8')) as Record<string, unknown>;
+const catalogue = messageCatalogue();
 
 function inCatalogue(p: string): boolean {
     let node: unknown = catalogue;
@@ -76,7 +76,7 @@ describe('each client tree is sent only the catalogue paths it reads (#120)', ()
         expect(problems).toEqual([]);
     });
 
-    it('every declared path is in messages/en.json', () => {
+    it('every declared path is in the catalogue (messages/en.json, and messages/game/en.json under `game`)', () => {
         const missing = plan.flatMap((p) => (p.declared ?? []).filter((d) => !inCatalogue(d)).map((d) => `${p.segment}: '${d}'`));
         expect(missing).toEqual([]);
     });

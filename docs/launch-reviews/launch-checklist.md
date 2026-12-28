@@ -339,7 +339,15 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 32. Rate limits on
+### 32. Game projects are off
+
+`game-off` · CONFIG · D68, D74
+
+**What you do.** Leave GAME unset (or off): the launch is of books. Games have a release of their own.
+
+**Evidence.** The production env file.
+
+### 33. Rate limits on
 
 `rate-limits-on` · CONFIG · 0.4 (the three rate-limit tiers); 2.H (model calls a minute)
 
@@ -347,7 +355,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 33. Virus scanning strict
+### 34. Virus scanning strict
 
 `av-scan-strict` · CONFIG · 0.4 (ClamAV); 1.3; 6.2
 
@@ -355,7 +363,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 34. Emails on, and delivered
+### 35. Emails on, and delivered
 
 `emails-on` · CONFIG · D44
 
@@ -363,7 +371,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 35. Prose checks on
+### 36. Prose checks on
 
 `prose-checks-on` · CONFIG · D34
 
@@ -371,7 +379,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 36. Errors reported (Sentry)
+### 37. Errors reported (Sentry)
 
 `error-reporting` · CONFIG · 7.4 (uptime and error alerts); 0.4
 
@@ -379,7 +387,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 37. The exporter's start-up checks accept the environment
+### 38. The exporter's start-up checks accept the environment
 
 `exporter-starts` · CONFIG · D39; D42; src/lib/startup-checks.ts (exporterConfigProblems)
 
@@ -387,7 +395,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 38. At least one sign-in provider fully configured, none in part
+### 39. At least one sign-in provider fully configured, none in part
 
 `sign-in-providers` · CONFIG · D44
 
@@ -395,7 +403,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 39. Stripe in SaaS mode with a live key, its webhook secret and both prices
+### 40. Stripe in SaaS mode with a live key, its webhook secret and both prices
 
 `billing-live` · CONFIG · D43; issue #100
 
@@ -403,7 +411,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 40. The master keys are set, long enough, and not the development fallbacks
+### 41. The master keys are set, long enough, and not the development fallbacks
 
 `secrets` · CONFIG · 0.3
 
@@ -411,7 +419,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 41. Embeddings from TEI, on the production model, with calibrated thresholds
+### 42. Embeddings from TEI, on the production model, with calibrated thresholds
 
 `embeddings-production` · CONFIG · D8; D41; issue #89; 7.4
 
@@ -419,7 +427,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 42. APP_URL and NEXTAUTH_URL are the public https origin
+### 43. APP_URL and NEXTAUTH_URL are the public https origin
 
 `public-urls` · CONFIG · 0.3; 7.4
 
@@ -427,7 +435,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 43. The env file holds what the production compose file requires
+### 44. The env file holds what the production compose file requires
 
 `compose-variables` · CONFIG · 7.4 (D47); deploy/docker-compose.prod.yml
 
@@ -435,7 +443,7 @@ runs exactly that; it is not a required check and holds no secret.
 
 **Evidence.** The production env file.
 
-### 44. The production start-up checks accept the environment
+### 45. The production start-up checks accept the environment
 
 `production-starts` · CONFIG · src/lib/startup-checks.ts; src/env-schema.ts (the schema src/env.ts validates at load)
 

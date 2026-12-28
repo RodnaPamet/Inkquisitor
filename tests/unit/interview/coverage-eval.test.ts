@@ -13,7 +13,7 @@
 import { expectedCoverage, loadCoverageEval, runCoverageEvaluation } from '@/lib/interview/evals/coverage';
 import { getPacks } from '@/lib/interview/packs';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { callStructured as callStructuredCore } from '@/lib/ai/call-structured';
 import { questionGeneratorOver } from '@/lib/interview/model-seam';
 import { QUESTION_CALL_COST_BUDGET_MICRO_USD, QUESTION_PROMPT } from '@/lib/interview/prompt';
@@ -29,7 +29,7 @@ describe('the evaluation set', () => {
     it('holds ten book concepts, every kind, every dial value, four audiences', () => {
         expect(cases).toHaveLength(10);
         const sessions = cases.flatMap((c) => c.sessions);
-        expect(new Set(sessions.map((s) => s.kind))).toEqual(new Set(BIBLE_KINDS));
+        expect(new Set(sessions.map((s) => s.kind))).toEqual(new Set(BOOK_KINDS));
         expect(new Set(sessions.map((s) => s.dials.depth))).toEqual(new Set([1, 2, 3, 4, 5]));
         expect(new Set(sessions.map((s) => s.dials.detail))).toEqual(new Set([1, 2, 3, 4, 5]));
         expect(new Set(cases.map((c) => c.audience)).size).toBe(4);

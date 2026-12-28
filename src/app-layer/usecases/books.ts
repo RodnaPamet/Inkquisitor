@@ -36,7 +36,10 @@ import {
     type BookUpdateInput,
 } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { ConflictError, NotFoundError } from '@/lib/errors/types';
+import { env } from '@/env';
+import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { GAME_NOT_AVAILABLE, gameSwitchOn } from '@/lib/game/switch';
 import { restorableUntil, restoreCutoff } from '@/lib/bible/book-retention';
 import { optionalBlock, optionalLine, requireBook, requiredLine } from './bible-common';
 import { assertWithinLimit } from './entitlements';
@@ -45,6 +48,8 @@ import { requireWritableBook } from './book-writability';
 export interface BookView {
     id: string;
     title: string;
+    /** 12.1 (D74): a book or a game, chosen when the project is made and never changed. */
+    medium: ProjectMedium;
     logline: string | null;
     /** The author's name as published (6.2): the byline of every export; null prints the OWNER's account name. */
     penName: string | null;
@@ -66,6 +71,7 @@ export function toView(b: BookRow): BookView {
     return {
         id: b.id,
         title: b.title,
+        medium: mediumOf(b.medium),
         logline: b.logline,
         penName: b.penName,
         genre: b.genre,
@@ -113,16 +119,33 @@ export async function getBook(ctx: WorkspaceRequestContext, bookId: string): Pro
     return toView(await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId)));
 }
 
+/** The details a game does not have (12.1): a printed book's length and the name on its cover. */
+export const GAME_DETAIL_NOT_AVAILABLE = 'GAME_DETAIL_NOT_AVAILABLE';
+
+/** Refuse a value for a detail a game does not have; clearing one (null) changes nothing and passes. */
+function assertDetailsOfMedium(medium: ProjectMedium, input: BookUpdateInput): void {
+    if (medium !== 'GAME') return;
+    const fields = (['penName', 'targetLength'] as const).filter((k) => input[k] !== undefined && input[k] !== null);
+    if (fields.length > 0) throw new ValidationError('A game has no pen name and no target length.', { reason: GAME_DETAIL_NOT_AVAILABLE, fields });
+}
+
+/**
+ * Make a book, or a game (12.1, D74) where the GAME switch is on (`src/lib/game/switch.ts`): off, a game is refused 403
+ * `GAME_NOT_AVAILABLE` and nothing is written, while one made before stays open. Either takes one place of the plan's
+ * book limit.
+ */
 export async function createBook(ctx: WorkspaceRequestContext, input: unknown): Promise<BookView> {
     await assertPermission(ctx, 'books.create');
-    const parsed = BookCreateInput.parse(input);
-    const data = bookWrite(parsed) as BookWrite & { title: string };
+    const { medium, ...details } = BookCreateInput.parse(input);
+    if (medium === 'GAME' && !gameSwitchOn(env.GAME)) throw new ForbiddenError('A game cannot be made here yet.', { reason: GAME_NOT_AVAILABLE });
+    assertDetailsOfMedium(medium, details);
+    const data = bookWrite(details) as BookWrite & { title: string };
     return runInWorkspaceContext(ctx, async (db) => {
         // Phase 7.1 (D43): the plan's book limit, counted under the workspace's book lock.
         await BookRepository.lockBookCount(db, ctx.workspaceId);
         await assertWithinLimit(db, ctx, 'BOOKS', await BookRepository.countLive(db, ctx.workspaceId));
-        const book = await BookRepository.create(db, ctx.workspaceId, data);
-        await logEvent(ctx, { action: 'BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { stage: book.stage } }, { db });
+        const book = await BookRepository.create(db, ctx.workspaceId, data, { medium });
+        await logEvent(ctx, { action: 'BOOK_CREATED', entityType: 'Book', entityId: book.id, details: { stage: book.stage, medium: book.medium } }, { db });
         return toView(book);
     });
 }
@@ -146,7 +169,7 @@ export async function updateBook(ctx: WorkspaceRequestContext, bookId: string, i
     const { baseVersion, ...details } = BookPatchInput.parse(input);
     const data = bookWrite(details);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        assertDetailsOfMedium(mediumOf((await requireWritableBook(db, ctx, bookId)).medium), details);
         await BookRepository.lockDetails(db, bookId);
         const current = await requireBook(db, ctx, bookId);
         if (current.version !== baseVersion) {
@@ -167,6 +190,7 @@ export async function updateBook(ctx: WorkspaceRequestContext, bookId: string, i
 export interface DeletedBookView {
     id: string;
     title: string;
+    medium: ProjectMedium;
     deletedAt: string;
     /** After this the book can no longer be restored; the next daily purge deletes it. */
     restorableUntil: string;
@@ -186,7 +210,7 @@ export async function deleteBook(ctx: WorkspaceRequestContext, bookId: string): 
             { action: 'BOOK_DELETED', entityType: 'Book', entityId: bookId, details: { ...contents, restorableUntil: until.toISOString() } },
             { db },
         );
-        return { id: bookId, title: book.title, deletedAt: at.toISOString(), restorableUntil: until.toISOString() };
+        return { id: bookId, title: book.title, medium: mediumOf(book.medium), deletedAt: at.toISOString(), restorableUntil: until.toISOString() };
     });
 }
 
@@ -201,6 +225,7 @@ export async function listDeletedBooks(ctx: WorkspaceRequestContext): Promise<{ 
         books: rows.slice(0, DELETED_BOOK_LIST_MAX).map((b) => ({
             id: b.id,
             title: b.title,
+            medium: mediumOf(b.medium),
             deletedAt: b.deletedAt!.toISOString(),
             restorableUntil: restorableUntil(b.deletedAt!).toISOString(),
         })),

@@ -14,7 +14,7 @@ import { createBook } from '@/app-layer/usecases/books';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { encodeFieldValue } from '@/lib/bible/field-values';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { buildSnapshot, serialiseSnapshot } from '@/lib/bible/snapshot';
 import { getTemplate } from '@/lib/bible/templates';
 import { rebalancedRanks } from '@/lib/bible/story-order';
@@ -49,7 +49,7 @@ function valueFor(type: string, options: ReadonlyArray<{ value: string }>, i: nu
 export async function seedLoadBook(ctx: WorkspaceRequestContext, options: { elements: number; versions: number }): Promise<LoadBook> {
     const { elements, versions } = options;
     const book = await createBook(ctx, { title: `Load ${randomBytes(3).toString('hex')}` });
-    const kinds = BIBLE_KINDS.filter((k) => k !== 'CUSTOM') as BibleKind[];
+    const kinds = BOOK_KINDS.filter((k) => k !== 'CUSTOM') as BibleKind[];
     const rows = Array.from({ length: elements }, (_, i) => {
         const kind = kinds[i % kinds.length];
         return { id: `ld${randomBytes(10).toString('hex')}`, kind, name: `${kind.toLowerCase()} entry ${String(i).padStart(5, '0')}`, slug: `entry-${i}` };

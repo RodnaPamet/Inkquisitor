@@ -200,7 +200,7 @@ describe('the stub’s book-level answers (Phase 4.3), each kept whole by the pr
     });
 
     it('the gap ranking: the first three candidates, each reason naming its own field', () => {
-        const candidates = computeGapCandidates({ elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: new Map(), template: getTemplate });
+        const candidates = computeGapCandidates({ medium: 'BOOK', elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: new Map(), template: getTemplate });
         const blocks = gapRankBlocks({ candidates, book: { title: 'The Lamp Room', logline: null }, elements: [] });
         const out = stubGapRankAnswer(body('OPEN', Object.fromEntries(blocks.map((b) => [b.label, b.text]))));
         const v = validateGapPicks(out, { candidates, text: blocks.map((b) => b.text).join('\n') });

@@ -24,7 +24,7 @@ import { noMaterialsRead, type ReadinessReadModel } from '@/lib/readiness/read-m
 import type { BookReadinessView } from '@/lib/readiness/vocabulary';
 import { mockFetch } from '../helpers/bible-ui';
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 const API = '/api/w/ada/books/book_1';
 
 function model(over: Partial<ReadinessReadModel> = {}): ReadinessReadModel {

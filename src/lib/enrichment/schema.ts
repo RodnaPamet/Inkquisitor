@@ -23,7 +23,7 @@
  * answers. Still within 2.1's limits: every member required, one more nullable.
  */
 import { z } from 'zod';
-import { BIBLE_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
+import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { RECONCILE_OPS } from './vocabulary';
 
 /** Operations one call may return (a round targets at most a few dozen fields). */
@@ -40,7 +40,7 @@ export const NEW_NAME_RAW_MAX = 240;
 export const NEW_SUMMARY_RAW_MAX = 2_000;
 
 /** The kinds a reconcile step may propose as a new element: every kind but CUSTOM, which needs a label of the author's. */
-export const PROPOSABLE_KINDS = BIBLE_KINDS.filter((k) => k !== 'CUSTOM');
+export const PROPOSABLE_KINDS = BOOK_KINDS.filter((k) => k !== 'CUSTOM');
 
 const fieldKey = z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN);
 const answerId = z.string().min(1).max(64);
@@ -60,7 +60,7 @@ export type ReconcileOperation = z.infer<typeof ReconcileOperationSchema>;
 /** A new element an answer names that the book lacks. */
 export const NewElementSchema = z
     .object({
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(BOOK_KINDS),
         name: z.string().max(NEW_NAME_RAW_MAX),
         summary: z.string().max(NEW_SUMMARY_RAW_MAX).nullable(),
         /** Phase 3.3: it is the BETWEEN session's element not yet created (its fields are the operations on the slot). */

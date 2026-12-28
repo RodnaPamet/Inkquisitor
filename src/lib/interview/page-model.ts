@@ -5,10 +5,12 @@
  * server (`src/lib/bible/ui-model.ts`), never the registry in the browser.
  */
 import type { BibleKind } from '@/lib/bible/kinds';
-import { fieldDefsFor, kindSummaries } from '@/lib/bible/ui-model';
+import { SHIPPED_KINDS } from '@/lib/bible/kinds';
+import { getTemplate } from '@/lib/bible/templates';
+import { fieldDefsFor } from '@/lib/bible/ui-model';
 
 export function kindLabels(): Record<BibleKind, string> {
-    return Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
+    return Object.fromEntries(SHIPPED_KINDS.map((k) => [k, getTemplate(k).label])) as Record<BibleKind, string>;
 }
 
 export function fieldLabelsFor(kinds: Iterable<BibleKind>): Partial<Record<BibleKind, Record<string, string>>> {

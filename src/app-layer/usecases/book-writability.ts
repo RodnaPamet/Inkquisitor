@@ -15,6 +15,7 @@
  *                        a book a swap or a downgrade makes read-only takes no write that started after it — then
  *                        refuses 403 BOOK_READ_ONLY_ON_PLAN for a book outside the writable set
  *   requireWritableBook  the seam and `requireBook` in one: the shared lock, the book (404), then the check
+ *   requireWritableNovel the same for what a game does not have (12.1): a game is the 404 a missing book gets
  *   runInWritableBook    `runInWorkspaceContext` whose transaction starts with the seam
  *
  * Reads, exports, search and the book's own deletion stay allowed; so does the deletion of the workspace. Everything
@@ -31,6 +32,7 @@ import { assertBookInScope } from '@/app-layer/policies/book-scope.policy';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { BookWritableChoiceRepository } from '@/app-layer/repositories/billing.repository';
 import { env } from '@/env';
+import { mediumOf } from '@/lib/bible/kinds';
 import type { BillingEnvRecord } from '@/lib/billing/billing-config';
 import { bookReadOnlyDetails } from '@/lib/billing/plan-refusal';
 import { planAllowing, planLimit, type Plan } from '@/lib/billing/plans';
@@ -127,6 +129,20 @@ export async function requireWritableBook(db: PrismaTx, ctx: WorkspaceRequestCon
     assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
+    if (book.sample) throw sampleRefusal();
+    await refuseReadOnly(db, ctx.workspaceId, bookId, e);
+    return book;
+}
+
+/**
+ * `requireWritableBook` for a write only a BOOK takes (12.1, D74: the publishing path, the materials, the manuscript
+ * import, the prose checks). A game is the 404 a missing book gets, before anything is said of the plan.
+ */
+export async function requireWritableNovel(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, e: BillingEnvRecord = env) {
+    await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    assertBookInScope(ctx, bookId);
+    const book = await BookRepository.find(db, ctx.workspaceId, bookId);
+    if (!book || mediumOf(book.medium) !== 'BOOK') throw new NotFoundError('Book not found.');
     if (book.sample) throw sampleRefusal();
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
     return book;

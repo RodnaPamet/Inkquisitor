@@ -104,7 +104,7 @@ import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-lay
 import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
 import { decodeMaterialContent } from '@/lib/materials/storage';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import type { BibleElementStatus, BookStage } from '@/lib/bible/kinds';
+import { mediumOf, type BibleElementStatus, type BookStage } from '@/lib/bible/kinds';
 import { slugify } from '@/lib/bible/slug';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef } from '@/lib/bible/templates';
@@ -231,6 +231,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     }));
     const materials = await readBundleMaterials(db, ctx, bookId, read.authorBio !== false);
     return {
+        ...(mediumOf(book.medium) === 'GAME' ? { medium: 'GAME' as const } : {}),
         book: {
             title: book.title,
             logline: book.logline,
@@ -373,7 +374,9 @@ interface FilesBudget {
  */
 export function bundleWithoutAuthorBio(bundle: BibleBundle): BibleBundle {
     const kept = (bundle.materials ?? []).filter((m) => m.kind !== 'AUTHOR_BIO');
-    return { book: bundle.book, elements: bundle.elements, ...(kept.length > 0 ? { materials: kept } : {}) };
+    const rest = { ...bundle };
+    delete rest.materials;
+    return kept.length > 0 ? { ...rest, materials: kept } : rest;
 }
 
 /**

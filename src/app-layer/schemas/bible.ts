@@ -11,7 +11,7 @@
  * runs in the usecase.
  */
 import { z } from 'zod';
-import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BOOK_STAGES, ELEMENT_NAME_MAX, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
+import { BIBLE_ELEMENT_STATUSES, SHIPPED_KINDS, BOOK_STAGES, ELEMENT_NAME_MAX, IDENTIFIER_MAX, IDENTIFIER_PATTERN, PROJECT_MEDIUMS } from '@/lib/bible/kinds';
 import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
 import { LIST_ITEMS_MAX, RAW_INPUT_FACTOR, rawListItemMax, rawStringMax } from '@/lib/bible/field-values';
 
@@ -54,7 +54,7 @@ const hasSomeKey =
 
 // ─── Books ──────────────────────────────────────────────────────────
 
-export const BookCreateInput = z
+const BookDetailsInput = z
     .object({
         title: raw(BOOK_TITLE_MAX).min(1),
         logline: raw(BOOK_LOGLINE_MAX).nullish(),
@@ -65,16 +65,19 @@ export const BookCreateInput = z
         stage: z.enum(BOOK_STAGES).optional(),
     })
     .strict();
+
+/** A new project's details and its medium (12.1, D74): BOOK when none is named. Only the create takes one: it never changes. */
+export const BookCreateInput = BookDetailsInput.extend({ medium: z.enum(PROJECT_MEDIUMS).default('BOOK') }).strict();
 export type BookCreateInput = z.infer<typeof BookCreateInput>;
 
-export const BookUpdateInput = BookCreateInput.partial().strict().refine(hasSomeKey(), { message: 'Nothing to change.' });
+export const BookUpdateInput = BookDetailsInput.partial().strict().refine(hasSomeKey(), { message: 'Nothing to change.' });
 export type BookUpdateInput = z.infer<typeof BookUpdateInput>;
 
 /**
  * The book PATCH (Phase 6.H-a, #82): the details to change and the version the edit began from. `baseVersion` is
  * REQUIRED (an omitted one is a 400, so no request skips the check), as for a bible entry.
  */
-export const BookPatchInput = BookCreateInput.partial()
+export const BookPatchInput = BookDetailsInput.partial()
     .extend({ baseVersion: z.number().int().min(1) })
     .strict()
     .refine(hasSomeKey('baseVersion'), { message: 'Nothing to change.' });
@@ -102,7 +105,7 @@ export type FieldEntryInput = z.infer<typeof FieldEntryInput>;
 
 export const ElementCreateInput = z
     .object({
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(SHIPPED_KINDS),
         name: raw(ELEMENT_NAME_MAX).min(1),
         slug: z.string().max(SLUG_MAX).regex(SLUG_PATTERN).optional(),
         status: z.enum(BIBLE_ELEMENT_STATUSES).optional(),
@@ -148,8 +151,8 @@ export const ELEMENT_PAGE_MAX = 200;
  */
 export const ElementListQuery = z
     .object({
-        kind: z.enum(BIBLE_KINDS).optional(),
-        kinds: z.array(z.enum(BIBLE_KINDS)).min(1).max(BIBLE_KINDS.length).optional(),
+        kind: z.enum(SHIPPED_KINDS).optional(),
+        kinds: z.array(z.enum(SHIPPED_KINDS)).min(1).max(SHIPPED_KINDS.length).optional(),
         q: z.string().max(ELEMENT_NAME_MAX).optional(),
         after: z.string().max(1_000).optional(),
         take: z.coerce.number().int().min(1).max(ELEMENT_PAGE_MAX).optional(),

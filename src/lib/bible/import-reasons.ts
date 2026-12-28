@@ -43,6 +43,8 @@ export const IMPORT_REASONS = [
     'MANIFEST_MISSING',
     'MANIFEST_INVALID',
     'FORMAT_VERSION_UNSUPPORTED',
+    // A game's bundle into a book, or a book's into a game (12.1, D74): two kinds of project, two bibles.
+    'BUNDLE_MEDIUM_MISMATCH',
     'BOOK_INVALID',
     'BOOK_FILE_MISSING',
     'UNEXPECTED_ENTRY',

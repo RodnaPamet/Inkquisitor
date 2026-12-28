@@ -2,7 +2,7 @@
  * The bible's Markdown bundle (Phase 1.3): what a book's bible looks like as
  * files, and how a file's frontmatter is read back safely.
  *
- *   manifest.json            {"format":"inkquisitor-bible","version":1,"templateFields":{…}}
+ *   manifest.json            {"format":"inkquisitor-bible","version":1,"templateFields":{…}} (a game's also "medium":"GAME", 12.1)
  *   book.md                  the book's details as frontmatter; a contents list
  *   <kind>/_index.md         one per kind that has entries: the entries, linked
  *   <kind>/<slug>.md         one per element
@@ -81,7 +81,7 @@
 import { isAlias, isMap, isNode, isScalar, parseDocument, stringify, visit } from 'yaml';
 import { sanitizePlainText } from '@/lib/security/sanitize';
 import type { FieldValue } from './field-values';
-import { BIBLE_KINDS, kindRank, type BibleElementStatus, type BibleKind, type BookStage } from './kinds';
+import { kindRank, kindsForMedium, SHIPPED_KINDS, type BibleElementStatus, type BibleKind, type BookStage, type ProjectMedium } from './kinds';
 import { MATERIAL_KINDS, materialSlug, type MaterialKind } from '@/lib/materials/vocabulary';
 import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from './templates';
 
@@ -97,9 +97,9 @@ export function kindDirectory(kind: BibleKind): string {
     return kind.toLowerCase();
 }
 
-/** The kind a directory name stands for, or null. */
+/** The kind a directory name stands for, in either medium, or null (whether a project holds it is the importer's to ask). */
 export function kindOfDirectory(dir: string): BibleKind | null {
-    return BIBLE_KINDS.find((k) => kindDirectory(k) === dir) ?? null;
+    return SHIPPED_KINDS.find((k) => kindDirectory(k) === dir) ?? null;
 }
 
 export function elementPath(kind: BibleKind, slug: string): string {
@@ -161,10 +161,20 @@ export interface BundleMaterial {
 }
 
 export interface BibleBundle {
+    /**
+     * 12.1 (D74): present only for a GAME, so a book's bundle, its manifest and its recorded bible version hold exactly
+     * what they did before a project had a medium. Read it through `bundleMedium`.
+     */
+    medium?: 'GAME';
     book: BundleBook;
     elements: readonly BundleElement[];
     /** Export-only: present only when the book has a material version or the workspace an author bio, so a bundle (and a recorded bible version) without one is unchanged. */
     materials?: readonly BundleMaterial[];
+}
+
+/** The medium of the project a bundle was written from: absent is a book's (every bundle before 12.1 is one). */
+export function bundleMedium(bundle: { readonly medium?: ProjectMedium }): ProjectMedium {
+    return bundle.medium ?? 'BOOK';
 }
 
 /** The export-only directory: written for reading, never imported (the manifest's `exportOnly`). */
@@ -212,13 +222,16 @@ export function materialMarkdown(m: BundleMaterial): string {
 
 // ─── Writing ────────────────────────────────────────────────────────
 
-/** The manifest: the format, its version, and every kind's template field keys as of now. */
-export function bundleManifest(): { format: string; version: number; templateFields: Record<string, string[]>; exportOnly: string[] } {
+/**
+ * The manifest: the format, its version, and the template field keys as of now of every kind a project of this medium
+ * holds. A game's names its medium (12.1); a book's says nothing new, so its bytes are what they were.
+ */
+export function bundleManifest(medium: ProjectMedium): { format: string; version: number; medium?: 'GAME'; templateFields: Record<string, string[]>; exportOnly: string[] } {
     const templateFields: Record<string, string[]> = {};
-    for (const kind of BIBLE_KINDS) templateFields[kindDirectory(kind)] = getTemplate(kind).fields.map((f) => f.key);
+    for (const kind of kindsForMedium(medium)) templateFields[kindDirectory(kind)] = getTemplate(kind).fields.map((f) => f.key);
     // Always declared (6.H-a), materials or none: so an export, imported into an empty book and exported again, keeps
     // its manifest byte for byte, and the second export differs from the first only in the export-only files.
-    return { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, templateFields, exportOnly: [...EXPORT_ONLY_DIRECTORIES] };
+    return { format: BUNDLE_FORMAT, version: BUNDLE_VERSION, ...(medium === 'GAME' ? { medium } : {}), templateFields, exportOnly: [...EXPORT_ONLY_DIRECTORIES] };
 }
 
 export const STATUS_WORDS: Readonly<Record<BibleElementStatus, string>> = { DRAFT: 'Draft', IN_PROGRESS: 'In progress', SETTLED: 'Settled' };
@@ -528,13 +541,14 @@ export function* bundleFileEntries(bundle: BibleBundle): Generator<readonly [str
  */
 export function* bundleBuildSteps(bundle: BibleBundle): Generator<BundleBuildStep, void, void> {
     const elements = sortElements(bundle.elements);
+    const medium = bundleMedium(bundle);
 
-    yield [MANIFEST_FILE, `${JSON.stringify(bundleManifest(), null, 2)}\n`];
+    yield [MANIFEST_FILE, `${JSON.stringify(bundleManifest(medium), null, 2)}\n`];
 
     const lines = yield* relationLineSteps(elements);
 
     const contents: string[] = [];
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of kindsForMedium(medium)) {
         const ofKind = elements.filter((e) => e.kind === kind);
         if (ofKind.length === 0) continue;
         const template = getTemplate(kind);

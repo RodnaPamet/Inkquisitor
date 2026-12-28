@@ -22,8 +22,8 @@ import type { PromptTemplate } from '@/lib/ai/prompt';
 import { writeZip } from '@/lib/archive/zip';
 import { renderBiblePdf } from '@/lib/bible/bible-pdf';
 import { bundleFiles } from '@/lib/bible/bundle-format';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
-import { allRelationFieldKeys, relationTypesInto } from '@/lib/bible/templates';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
+import { relationFieldKeysFor, relationTypesInto } from '@/lib/bible/templates';
 import { kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import { CONTINUITY_PROMPT } from '@/lib/continuity/prompt';
 import { ContinuityOutputSchema } from '@/lib/continuity/schema';
@@ -100,12 +100,12 @@ function now(): Baseline {
     return {
         prompts: Object.fromEntries(PROMPTS.map(([name, template, schema]) => [name, promptContentHash(template, schema)])),
         questionPromptHash: questionPromptHash(),
-        kinds: [...BIBLE_KINDS],
-        relationFieldKeys: allRelationFieldKeys(),
-        kindSummaries: sha(kindSummaries()),
-        relationOptions: Object.fromEntries(STORY_KINDS_BEFORE_12_1.map((k) => [k, sha(relationOptionsFor(k))])),
+        kinds: [...BOOK_KINDS],
+        relationFieldKeys: relationFieldKeysFor('BOOK'),
+        kindSummaries: sha(kindSummaries('BOOK')),
+        relationOptions: Object.fromEntries(STORY_KINDS_BEFORE_12_1.map((k) => [k, sha(relationOptionsFor(k, 'BOOK'))])),
         relationsInto: Object.fromEntries(STORY_KINDS_BEFORE_12_1.map((k) => [k, sha(relationTypesInto(k))])),
-        wholeBookPins: Object.fromEntries(packNamesFor([...BIBLE_KINDS], [], { relations: true }).map((name) => [name, files[name].contentHash])),
+        wholeBookPins: Object.fromEntries(packNamesFor([...BOOK_KINDS], [], { relations: true }).map((name) => [name, files[name].contentHash])),
     };
 }
 

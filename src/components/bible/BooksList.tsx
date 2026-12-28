@@ -25,6 +25,7 @@ import { createColumns } from '@/components/ui/table';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { BookView } from '@/lib/bible/api-client';
+import { GameBadge } from '@/components/game/GameBadge';
 import { CreateBookModal } from './CreateBookModal';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { planAllowing, planLimit } from '@/lib/billing/plans';
@@ -45,9 +46,11 @@ export interface BooksListProps {
     liveBooks?: number;
     /** The 7.1 review (#97): the books read-only on the plan (past its book limit, not among the writable ones). */
     readOnlyIds?: readonly string[];
+    /** 12.1 (D74): the deployment makes games (the GAME switch), so New book offers the choice. */
+    canMakeGame?: boolean;
 }
 
-export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canSeeSeries = true, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [] }: BooksListProps) {
+export function BooksList({ workspaceSlug, books, truncated = false, canEdit, canSeeSeries = true, canManageDeleted = false, planAccess = null, liveBooks = books.filter((b) => !b.sample).length, readOnlyIds = [], canMakeGame = false }: BooksListProps) {
     const readOnly = useMemo(() => new Set(readOnlyIds), [readOnlyIds]);
     const booksAllowed = planAccess ? planLimit(planAccess.plan, 'BOOKS') : null;
     const tSources = useTranslations('sources');
@@ -68,6 +71,7 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                             <Link href={APP_ROUTES.book(workspaceSlug, row.original.id)} className="font-medium text-content-emphasis hover:underline">
                                 {row.original.title}
                             </Link>
+                            <GameBadge medium={row.original.medium} />
                             {row.original.sample ? (
                                 <StatusBadge variant="info" data-testid="sample-book-badge">
                                     {tSample('badge')}
@@ -137,7 +141,7 @@ export function BooksList({ workspaceSlug, books, truncated = false, canEdit, ca
                 'data-testid': 'books-table',
             }}
         >
-            {canEdit ? <CreateBookModal open={creating} setOpen={setCreating} workspaceSlug={workspaceSlug} /> : null}
+            {canEdit ? <CreateBookModal open={creating} setOpen={setCreating} workspaceSlug={workspaceSlug} canMakeGame={canMakeGame} /> : null}
         </EntityListPage>
     );
 }

@@ -42,7 +42,7 @@
  */
 import type { DefaultsView } from '@/app-layer/usecases/interview-defaults';
 import type { PacksView } from '@/app-layer/usecases/interview-packs';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { isBibleKind, kindInMedium, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { bibleFetch } from '@/lib/bible/api-client';
 import { CODE_DEFAULT_DIALS, PERSONAS_PER_SESSION_MAX, dialEffects, isGeneratorList, type DialEffects } from './dial-settings';
 import { DETAIL, DIAL_MAX, DIAL_MIN, isDial } from './dials';
@@ -266,7 +266,8 @@ export function packOfName(name: string): { group: 'persona'; key: PersonaKey } 
     }
     if (name.startsWith('craft-')) {
         const kind = name.slice('craft-'.length).toUpperCase();
-        return (BIBLE_KINDS as readonly string[]).includes(kind) ? { group: 'craft', kind: kind as BibleKind } : null;
+        // A name, whichever medium's pack it is: the 503 names only packs the server asked for.
+        return isBibleKind(kind) ? { group: 'craft', kind } : null;
     }
     return null;
 }
@@ -305,11 +306,12 @@ const one = (q: Query, key: string): string | undefined => {
 };
 
 /**
- * The target and setup a query names, or null when it names no valid target.
+ * The target and setup a query names, or null when it names no valid target (a kind the project's medium does not hold
+ * is none, 12.1).
  * A dial out of range falls back to the code default (the server checks
  * everything again; this only decides what the page asks for).
  */
-export function setupFromQuery(q: Query): { target: InterviewTarget; setup: InterviewSetup } | null {
+export function setupFromQuery(q: Query, medium: ProjectMedium): { target: InterviewTarget; setup: InterviewSetup } | null {
     const scope = one(q, 'scope');
     if (!scope || !(INTERVIEW_SCOPES as readonly string[]).includes(scope)) return null;
     let target: InterviewTarget;
@@ -319,8 +321,8 @@ export function setupFromQuery(q: Query): { target: InterviewTarget; setup: Inte
         target = { scope: 'ELEMENT', elementId };
     } else if (scope === 'KIND') {
         const kind = one(q, 'kind');
-        if (!kind || !(BIBLE_KINDS as readonly string[]).includes(kind)) return null;
-        target = { scope: 'KIND', kind: kind as BibleKind };
+        if (!kind || !kindInMedium(medium, kind)) return null;
+        target = { scope: 'KIND', kind };
     } else if (scope === 'SELECTION') {
         const ids = (key: string) => (one(q, key) ?? '').split(',').filter((id) => id.length > 0 && id.length <= 64);
         const elementIds = [...new Set(ids('elements'))];

@@ -32,7 +32,7 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { bookVersionMark, existingRefs, gapSignals, GapHuntRepository, type GapHuntRow } from '@/app-layer/repositories/interrogation.repository';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, RateLimitedError } from '@/lib/errors/types';
@@ -87,7 +87,7 @@ async function readGapInput(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     const filled = new Map<string, Set<string>>(elements.map((e) => [e.id, new Set(stored.get(e.id)?.keys() ?? [])]));
     for (const r of answered) filled.get(r.elementId)?.add(r.fieldKey);
     const signals = new Map<BibleKind, GapKindSignals>((await gapSignals(db, ctx.workspaceId, bookId)).map((s) => [s.kind as BibleKind, { relations: s.relations, facts: s.facts, citations: s.citations }]));
-    const candidates = computeGapCandidates({ elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: filled.get(e.id) ?? new Set() })), signals, template: getTemplate });
+    const candidates = computeGapCandidates({ medium: mediumOf(book.medium), elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: filled.get(e.id) ?? new Set() })), signals, template: getTemplate });
     const view = [...elements].sort((a, b) => rank(a.kind) - rank(b.kind));
     return {
         candidates,

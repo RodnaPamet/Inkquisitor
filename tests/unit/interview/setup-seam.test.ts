@@ -127,14 +127,14 @@ describe('loadSetupOptions (2.3: the packs and the book defaults)', () => {
         expect(isPanelSetup(setup)).toBe(true);
         expect(isPanelSetup({ personaKeys: ['panel-target-reader', 'panel-ruthless-editor'] })).toBe(false);
         // The panel travels through the new-interview query and the start body the server accepts.
-        const back = setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery({ scope: 'BOOK' }, setup))));
+        const back = setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery({ scope: 'BOOK' }, setup))), 'BOOK');
         expect(back?.setup.personaKeys).toEqual([...PANEL_PERSONA_KEYS]);
         expect(InterviewStartInput.parse(startRequestBody({ scope: 'BOOK' }, setup)).personaKeys).toEqual([...PANEL_PERSONA_KEYS]);
     });
 
     it('carries a stress test session through the query (Phase 4.3) and the server’s schema', () => {
         const target = { scope: 'SELECTION' as const, elementIds: ['e1', 'e2'], relationIds: [], stressTestId: 'st1' };
-        const back = setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery(target, CODE_SETUP_DEFAULTS))));
+        const back = setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery(target, CODE_SETUP_DEFAULTS))), 'BOOK');
         expect(back?.target).toEqual(target);
         expect(InterviewStartInput.parse(startRequestBody(target, CODE_SETUP_DEFAULTS)).stressTestId).toBe('st1');
         expect(() => InterviewStartInput.parse({ scope: 'SELECTION', elementIds: ['e1'], relationIds: ['r1'], stressTestId: 'st1' })).toThrow();
@@ -186,12 +186,12 @@ it('names the persona or kind of a pack, and nothing for a name it does not know
 it('round-trips a setup through the query, and refuses a query that names no interview', () => {
     const target = { scope: 'KIND' as const, kind: 'CHARACTER' as const };
     const setup = { depth: 5, detail: 1, personaKeys: ['ruthless-editor' as const, 'socratic' as const], offerRecommended: false, preferChoice: true, generatorsOff: ['LADDER' as const, 'SOURCES' as const], length: { mode: 'QUESTIONS' as const, questions: 40 } };
-    expect(setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery(target, setup))))).toEqual({ target, setup });
-    expect(setupFromQuery({})).toBeNull();
-    expect(setupFromQuery({ scope: 'ELEMENT' })).toBeNull();
-    expect(setupFromQuery({ scope: 'KIND', kind: 'NOT_A_KIND' })).toBeNull();
-    expect(setupFromQuery({ scope: 'BOOK', depth: '9', personas: 'nobody,socratic,socratic' })?.setup).toMatchObject({ depth: CODE_SETUP_DEFAULTS.depth, personaKeys: ['socratic'] });
-    expect(setupFromQuery({ scope: 'BOOK', personas: PERSONA_KEYS.join(',') })?.setup.personaKeys).toHaveLength(PERSONAS_PER_SESSION_MAX);
+    expect(setupFromQuery(Object.fromEntries(new URLSearchParams(interviewSetupQuery(target, setup))), 'BOOK')).toEqual({ target, setup });
+    expect(setupFromQuery({}, 'BOOK')).toBeNull();
+    expect(setupFromQuery({ scope: 'ELEMENT' }, 'BOOK')).toBeNull();
+    expect(setupFromQuery({ scope: 'KIND', kind: 'NOT_A_KIND' }, 'BOOK')).toBeNull();
+    expect(setupFromQuery({ scope: 'BOOK', depth: '9', personas: 'nobody,socratic,socratic' }, 'BOOK')?.setup).toMatchObject({ depth: CODE_SETUP_DEFAULTS.depth, personaKeys: ['socratic'] });
+    expect(setupFromQuery({ scope: 'BOOK', personas: PERSONA_KEYS.join(',') }, 'BOOK')?.setup.personaKeys).toHaveLength(PERSONAS_PER_SESSION_MAX);
 });
 
 it('shows a rephrase in the place of the question it replaced, and never the replaced one', () => {

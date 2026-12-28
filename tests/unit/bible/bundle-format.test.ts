@@ -37,7 +37,7 @@ import {
     materialOfPath,
     markdownText,
 } from '@/lib/bible/bundle-format';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { sampleBundle } from '../../helpers/bible-bundle-fixture';
 
@@ -71,8 +71,8 @@ describe('bundleFiles', () => {
         expect(manifest).toMatchObject({ format: 'inkquisitor-bible', version: 1 });
         // Every kind's template keys as the writer knew them, in template order:
         // an import clears only these when a file leaves one out.
-        expect(Object.keys(manifest.templateFields)).toEqual(BIBLE_KINDS.map((k) => k.toLowerCase()));
-        for (const kind of BIBLE_KINDS) expect(manifest.templateFields[kind.toLowerCase()]).toEqual(getTemplate(kind).fields.map((f) => f.key));
+        expect(Object.keys(manifest.templateFields)).toEqual(BOOK_KINDS.map((k) => k.toLowerCase()));
+        for (const kind of BOOK_KINDS) expect(manifest.templateFields[kind.toLowerCase()]).toEqual(getTemplate(kind).fields.map((f) => f.key));
         expect(files.get('character/_index.md')).toContain('- [Mara Vell](mara-vell.md): Draft');
         // Export-only directories are always declared (6.H-a), so a bundle with materials and one without share a manifest.
         expect((manifest as unknown as { exportOnly: string[] }).exportOnly).toEqual(['materials/']);

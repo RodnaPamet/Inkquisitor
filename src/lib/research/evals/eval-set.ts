@@ -25,7 +25,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { getFieldDef } from '@/lib/bible/templates';
 import researchJson from './research.json';
 import adversarialJson from './adversarial.json';
@@ -35,7 +35,7 @@ const fieldValue = z.union([z.string(), z.array(z.string()), z.number().int()]);
 const ElementSchema = z
     .object({
         id: z.string().regex(/^el-[a-z0-9]+$/),
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(BOOK_KINDS),
         name: z.string().min(1),
         role: z.enum(['scope', 'related']),
         summary: z.string(),

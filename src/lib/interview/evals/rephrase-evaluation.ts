@@ -35,7 +35,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import type { BibleKind } from '@/lib/bible/kinds';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { roundGuidanceFingerprint } from '../prompt';
@@ -58,7 +58,7 @@ const hash = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8
 const CaseSchema = z
     .object({
         id: z.string().regex(/^rp-\d{2}$/),
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(BOOK_KINDS),
         elementName: z.string().min(1).max(120),
         detail: z.number().int().min(1).max(5),
         stored: z.record(z.string(), z.string().max(500)),
