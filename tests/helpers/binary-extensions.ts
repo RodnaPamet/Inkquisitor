@@ -9,10 +9,15 @@
  *   - `tests/guards/no-secrets.test.ts` — scans every tracked file for
  *     secret-shaped strings. A PNG's entropy trips pattern matchers.
  *
- * It is its only consumer today. In inflect-compliance a second sweep (a
- * control-byte guard, not carried) reads it too; a second sweep here must
- * import this set rather than copy it, because divergence between two copies
- * would make one sweep narrower than it claims without anything failing.
+ *   - `.gitattributes` (Phase 10.1) — every extension here is `binary` there, so
+ *     git never changes a byte of one in a Windows checkout
+ *     (`tests/unit/line-endings.test.ts` holds the two lists equal).
+ *   - `tests/guards/model-provider-host-single-seam.test.ts` — reads every other
+ *     file of the first-party roots, whatever its language.
+ *
+ * A further sweep must import this set rather than copy it, because divergence
+ * between two copies would make one sweep narrower than it claims without
+ * anything failing.
  *
  * SCOPE. Extension-only, deliberately. The tempting second test — "read the
  * first KB and look for a NUL" — is how `no-secrets.test.ts` additionally
@@ -32,4 +37,8 @@ export const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
     '.mp3', '.mp4', '.webm', '.mov', '.wav',
     '.so', '.dll', '.dylib', '.exe', '.wasm',
     '.psd', '.sketch', '.fig',
+    // 3D and engine assets (Phase 10.1): FBX and .blend also have text forms, and are never read as source here.
+    '.glb', '.fbx', '.blend', '.usdc', '.uasset', '.umap', '.mb',
+    // Certificate and key containers, which the file-name guard refuses by name as well.
+    '.p12', '.pfx',
 ]);

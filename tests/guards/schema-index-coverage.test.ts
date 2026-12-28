@@ -18,8 +18,8 @@
  *   Layer C  [curated]  `LIST_QUERY_INDEXES`: the composite index each list
  *                       query's filter and order stand on, asserted to exist
  *                       exactly.
- *   C-completeness      every model a `findMany` or `groupBy` in `src/` reads
- *            [auto]     is in Layer C or in `LIST_MODELS_INDEX_SUFFICIENT`
+ *   C-completeness      every model a `findMany` or `groupBy` in first-party code
+ *            [auto]     (`FIRST_PARTY_ROOTS`) reads is in Layer C or in `LIST_MODELS_INDEX_SUFFICIENT`
  *                       with a reason: a new list query on a new model fails
  *                       until somebody looks at its index.
  *
@@ -30,7 +30,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { leadingIndexedFields, parseSchemaModels, type SchemaModel } from '../helpers/prisma-schema-models';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
 const MODELS = parseSchemaModels();
 const MODEL_BY_NAME = new Map(MODELS.map((m) => [m.name, m]));
@@ -314,17 +315,31 @@ describe('the author activity a lifecycle email reads stands on author-led index
 });
 
 describe('Layer C-completeness: every model a list query reads is triaged', () => {
-    const sources = repoRelativeFiles()
-        .filter((f) => /^src\/.*\.tsx?$/.test(f))
-        .map((f) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8'));
-    const queried = listQueriedModels(sources, new Set(MODEL_BY_NAME.keys()));
+    const known = new Set(MODEL_BY_NAME.keys());
     const curated = new Set(LIST_QUERY_INDEXES.map((i) => i.model));
+    /** Each model a population's list queries read, with the first-party files that read it. */
+    const readersOf = (p: Population): Map<string, string[]> => {
+        const readers = new Map<string, string[]>();
+        for (const rel of firstPartyModules(p.files).map(repoRelative)) {
+            for (const model of listQueriedModels([p.textOf(rel)], known)) readers.set(model, [...(readers.get(model) ?? []), rel]);
+        }
+        return readers;
+    };
+    const untriagedIn = (p: Population): string[] =>
+        [...readersOf(p)].filter(([m]) => !curated.has(m) && !(m in LIST_MODELS_INDEX_SUFFICIENT)).map(([m, files]) => `${m}: ${files.join(', ')}`).sort();
+    const queried = new Set(readersOf(GIT_POPULATION).keys());
 
     it('finds the list queries (a scan that found none would pass vacuously)', () => {
         expect([...queried]).toEqual(expect.arrayContaining(['Book', 'BibleElement', 'BibleEntryVersion']));
     });
     it('each is in LIST_QUERY_INDEXES or LIST_MODELS_INDEX_SUFFICIENT', () => {
-        expect([...queried].filter((m) => !curated.has(m) && !(m in LIST_MODELS_INDEX_SUFFICIENT)).sort()).toEqual([]);
+        expect(untriagedIn(GIT_POPULATION)).toEqual([]);
+    });
+    it('a desktop module that lists a model nobody triaged fails by its file name (Phase 10.1)', () => {
+        const model = [...known].find((m) => !queried.has(m) && !curated.has(m) && !(m in LIST_MODELS_INDEX_SUFFICIENT));
+        if (model === undefined) throw new Error('every model is list-queried or curated: plant an unread one another way');
+        const planted = withPlants({ 'desktop/x.ts': `export const all = (db: Db) => db.${model[0].toLowerCase()}${model.slice(1)}.findMany({ take: 5 });` });
+        expect(untriagedIn(planted)).toEqual([`${model}: desktop/x.ts`]);
     });
     it('no stale entry: every curated model is still list-queried', () => {
         expect([...curated, ...Object.keys(LIST_MODELS_INDEX_SUFFICIENT)].filter((m) => !queried.has(m))).toEqual([]);

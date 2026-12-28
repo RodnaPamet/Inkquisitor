@@ -43,6 +43,11 @@ README.md
 # Environment files (secrets — never bake into image)
 .env*
 !.env.example
+# Signing certificates and keys (Phase 10.1)
+**/*.p12
+**/*.pfx
+**/*.p8
+**/*.ulf
 
 # Docker-compose (not needed inside image)
 docker-compose*.yml
@@ -60,3 +65,11 @@ dist/
 # Local tool downloads (CI's EPUBCheck) and the dev stack's export storage (6.2)
 .tools/
 .storage/
+# The CI scanner's vulnerability databases (trivy-action's cache, in the workspace): 3.6 GB that the exporter's image
+# build, which runs after the first scan, sent as its context, copied into its builder and exported to the layer cache
+# (measured on main, 2026-12-25 to 2026-12-28: up to five minutes of the Docker check; Phase 10.1).
+.cache/
+
+# The desktop application and the add-ons for other programs (Phase 10.1, D68): never part of a server image
+desktop/
+bridges/

@@ -1,0 +1,51 @@
+# Line endings (Phase 10.1). Every text file is stored and checked out with LF on every machine: a Windows checkout with
+# core.autocrlf on would otherwise rewrite each migration, whose SHA-256 Prisma records, and each file a test pins by hash.
+* text=auto eol=lf
+
+# A migration's checksum is part of the database's history: LF whatever git would guess about the file.
+*.sql text eol=lf
+
+# Bytes, never text: tests/helpers/binary-extensions.ts, extension by extension (tests/unit/line-endings.test.ts).
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.bmp binary
+*.ico binary
+*.tiff binary
+*.pdf binary
+*.zip binary
+*.tar binary
+*.gz binary
+*.tgz binary
+*.bz2 binary
+*.xz binary
+*.7z binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.mp3 binary
+*.mp4 binary
+*.webm binary
+*.mov binary
+*.wav binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.exe binary
+*.wasm binary
+*.psd binary
+*.sketch binary
+*.fig binary
+*.glb binary
+*.fbx binary
+*.blend binary
+*.usdc binary
+*.uasset binary
+*.umap binary
+*.mb binary
+*.p12 binary
+*.pfx binary

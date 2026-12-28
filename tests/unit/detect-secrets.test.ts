@@ -239,7 +239,7 @@ describe('detect-secrets — secret classes', () => {
 interface CredentialCase { pattern?: string; why?: string; parts: string[] }
 const CREDENTIALS = JSON.parse(
     fs.readFileSync(path.join(REPO_ROOT, 'tests/fixtures/secrets/deployment-credentials.json'), 'utf8'),
-) as { positives: CredentialCase[]; negatives: CredentialCase[] };
+) as { positives: CredentialCase[]; negatives: CredentialCase[]; refusedFileNames: string[]; allowedFileNames: string[] };
 
 describe('detect-secrets — the deployment\'s credential formats', () => {
     it.each(CREDENTIALS.positives.map((c, i) => [c.pattern!, i, c.parts.join('')] as const))('flags %s (case %i)', (pattern, i, line) => {
@@ -262,6 +262,17 @@ describe('detect-secrets — the deployment\'s credential formats', () => {
             expect(r.stdout).toMatch(/Refusing to commit env file/);
         }
         expect(run(fixture('production.env.example', 'AUTH_SECRET=\n')).status).toBe(0);
+    });
+
+    it('refuses a signing certificate, a key or a Unity licence by name, whatever it holds, never a name that only mentions one (Phase 10.1)', () => {
+        expect(CREDENTIALS.refusedFileNames.length).toBeGreaterThan(3);
+        for (const name of CREDENTIALS.refusedFileNames) {
+            const r = run(fixture(path.basename(name), 'nothing secret\n'));
+            expect([name, r.status]).toEqual([name, 1]);
+            expect(r.stdout).toMatch(/Refusing to commit signing key or licence file/);
+            expect(r.stdout).toContain(path.basename(name));
+        }
+        for (const name of CREDENTIALS.allowedFileNames) expect([name, run(fixture(path.basename(name), 'nothing secret\n')).status]).toEqual([name, 0]);
     });
 });
 

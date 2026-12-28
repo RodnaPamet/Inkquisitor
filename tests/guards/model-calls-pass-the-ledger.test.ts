@@ -8,7 +8,8 @@
  * `@/lib/ai/server-tool-loop`) take a ledger from their caller and call the model with whatever they are handed. So a
  * path that reached a core directly, or reached `clientForRun` itself, would call the model under no ceiling at all.
  *
- * This guard holds that no product or script module does: a VALUE import of either core is allowed only in the usecase
+ * This guard holds that no first-party module does (every root of `FIRST_PARTY_ROOTS`, the desktop application's and the
+ * bridges' included: Phase 10.1): a VALUE import of either core is allowed only in the usecase
  * wrapper (and the server-tool loop's own use of the core's settle helpers), and `clientForRun` is named only by the
  * two cores and its own file. A type-only import is fine (every model seam types its deps through them).
  */
@@ -16,7 +17,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { resolveSpecifier } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
 const CORES = ['@/lib/ai/call-structured', '@/lib/ai/server-tool-loop'];
 /** Each core's FILE, by the alias it is reported under: a specifier counts by what it resolves to, however it is spelt. */
@@ -24,7 +26,7 @@ const CORE_FILES = new Map(CORES.map((alias) => [path.join(REPO_ROOT, 'src', `${
 const VALUE_IMPORTERS_ALLOWED = new Set(['src/app-layer/usecases/model-calls.ts', 'src/lib/ai/server-tool-loop.ts']);
 const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
 
-const SOURCES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(ts|tsx|mts|js|mjs)$/.test(rel));
+const sourcesOf = (p: Population): string[] => firstPartyModules(p.files).map(repoRelative);
 
 /**
  * The core a specifier in `rel` names, as its alias, or the specifier itself. Resolved as the bundler resolves it —
@@ -61,6 +63,10 @@ function valueImportsOfCores(rel: string, text: string): string[] {
             const spec = specifierOf(rel, node.moduleSpecifier.text);
             if (CORES.includes(spec)) found.push(spec);
         }
+        if (ts.isImportEqualsDeclaration(node) && !node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference) && ts.isStringLiteral(node.moduleReference.expression)) {
+            const spec = specifierOf(rel, node.moduleReference.expression.text);
+            if (CORES.includes(spec)) found.push(spec);
+        }
         if (ts.isCallExpression(node) && node.arguments.length > 0 && ts.isStringLiteral(node.arguments[0])) {
             const isDynamic = node.expression.kind === ts.SyntaxKind.ImportKeyword;
             const isRequire = ts.isIdentifier(node.expression) && node.expression.text === 'require';
@@ -73,11 +79,26 @@ function valueImportsOfCores(rel: string, text: string): string[] {
     return found;
 }
 
-it('only the usecase wrapper reaches the model-call cores as a value', () => {
-    const offenders = SOURCES.filter((rel) => !VALUE_IMPORTERS_ALLOWED.has(rel))
-        .map((rel) => ({ rel, cores: valueImportsOfCores(rel, fs.readFileSync(rel, 'utf8')) }))
+const coreOffenders = (p: Population) =>
+    sourcesOf(p)
+        .filter((rel) => !VALUE_IMPORTERS_ALLOWED.has(rel))
+        .map((rel) => ({ rel, cores: valueImportsOfCores(rel, p.textOf(rel)) }))
         .filter((o) => o.cores.length > 0);
-    expect(offenders).toEqual([]);
+
+it('only the usecase wrapper reaches the model-call cores as a value', () => {
+    expect(coreOffenders(GIT_POPULATION)).toEqual([]);
+});
+
+it('a desktop or bridge module that calls a core, or takes the client, fails by its file name (Phase 10.1)', () => {
+    const planted = withPlants({
+        'desktop/x.ts': "import { callStructured } from '../src/lib/ai/call-structured';\nvoid callStructured;",
+        'bridges/unity/tool.mjs': "const m = await import('../../src/lib/ai/server-tool-loop.js');",
+        'desktop/client.cts': "import { clientForRun } from '@/lib/ai/client';\nvoid clientForRun;",
+        'desktop/w.cts': "import core = require('../src/lib/ai/call-structured');\nvoid core;",
+        'desktop/type-only.ts': "import type { StructuredCallInput } from '@/lib/ai/call-structured';",
+    });
+    expect(coreOffenders(planted).map((o) => o.rel)).toEqual(['bridges/unity/tool.mjs', 'desktop/w.cts', 'desktop/x.ts']);
+    expect(clientOffenders(planted)).toEqual(['desktop/client.cts']);
 });
 
 /** Whether code in `rel` (not a comment) names `clientForRun`. */
@@ -95,9 +116,13 @@ function namesClientForRun(rel: string, text: string): boolean {
     return named;
 }
 
+const clientOffenders = (p: Population): string[] =>
+    sourcesOf(p)
+        .filter((rel) => !CLIENT_FOR_RUN_ALLOWED.has(rel))
+        .filter((rel) => namesClientForRun(rel, p.textOf(rel)));
+
 it('only the two cores name clientForRun', () => {
-    const offenders = SOURCES.filter((rel) => !CLIENT_FOR_RUN_ALLOWED.has(rel)).filter((rel) => namesClientForRun(rel, fs.readFileSync(rel, 'utf8')));
-    expect(offenders).toEqual([]);
+    expect(clientOffenders(GIT_POPULATION)).toEqual([]);
     expect(namesClientForRun('src/x.ts', "// clientForRun is the seam\nconst a = 1;")).toBe(false);
     expect(namesClientForRun('src/x.ts', "import { clientForRun } from '@/lib/ai/client';")).toBe(true);
 });

@@ -5,7 +5,7 @@
  *      route handlers, usecases, the proxy, the auth configuration, the
  *      worker — and off only for the edge logger, which redacts before it
  *      writes (linted with the real config, at paths planted in memory);
- *   2. no file git lists under `src/` or `scripts/` calls the console in
+ *   2. no file git lists under `src/`, `scripts/` or `desktop/` calls the console in
  *      code, which also catches a call hidden behind an `eslint-disable`
  *      comment (comments are blanked before matching).
  *
@@ -15,7 +15,7 @@
 import * as fs from 'node:fs';
 import { lintWithRepoConfig } from './helpers/lint-with-repo-config';
 import * as path from 'node:path';
-import { REPO_ROOT, repoFiles, repoRelative } from '../../tests/helpers/repo-files';
+import { codeModuleFiles, REPO_ROOT, repoFiles, repoRelative } from '../../tests/helpers/repo-files';
 import { codeOf } from '../../tests/helpers/source-blocks';
 
 const SERVER_PATHS = [
@@ -27,6 +27,10 @@ const SERVER_PATHS = [
     'src/instrumentation-node.ts',
     'scripts/worker.ts',
     'scripts/worker-healthcheck.ts',
+    // the desktop application's processes, whatever their extension (Phase 10.1)
+    'desktop/x.ts',
+    'desktop/src/preload.cts',
+    'desktop/src/main.mjs',
 ];
 
 const EDGE_LOGGER = 'src/lib/observability/edge-logger.ts';
@@ -52,6 +56,7 @@ describe('the source', () => {
         const files = [
             ...repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }),
             ...repoFiles({ under: 'scripts', extensions: ['.ts'] }),
+            ...codeModuleFiles({ tests: false }).filter((f) => repoRelative(f).startsWith('desktop/')),
         ].filter((f) => repoRelative(f) !== EDGE_LOGGER);
         expect(files.length).toBeGreaterThan(100);
         const offenders = files.filter((f) => CONSOLE_CALL.test(codeOf(fs.readFileSync(f, 'utf8')))).map(repoRelative);
