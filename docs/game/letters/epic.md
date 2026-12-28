@@ -22,6 +22,11 @@ can read, under the MIT licence. A second small plug-in holds content assets of 
 fixed list of commands: check the project, describe a level, import an asset, fill data tables, place a simple grey-box
 level, run the project's tests. Each command takes values. None takes program code.
 
+**And a small kit in C++.** It is our own source under the MIT licence, the same for every author: data table rows, and
+a simple play loop (pick up, open a way, talk, finish a quest, save). It includes the engine's public headers by name and
+holds no copy of them. When the author agrees, it is copied into their own project as source, compiled there with their
+own copy of the engine, and becomes part of the game they build. We never distribute it compiled.
+
 **How it would run.**
 
 - The author installs Unreal Engine 5.9 or later from Epic, under their own agreement with you. They install our plug-in
@@ -37,10 +42,11 @@ level, run the project's tests. Each command takes values. None takes program co
    create, build, package, or export their own Products". We found no exception for plug-ins or scripts. Is a plug-in
    like ours, which is our own source and holds none of Epic's code, an Engine Product?
 2. Is our desktop application, which runs beside the editor and sends it commands, an Engine Product?
-3. If either is, does the duty to say that it "is a fork of Unreal Engine that is independently maintained" apply to it?
-   It is not a fork, and saying so would mislead people. Which wording would you accept instead?
-4. If either is, do we have to send a Release Form before we distribute it, and what does it cover?
-5. May we give the plug-in to authors from our own website, or only through Fab?
+3. Is the C++ kit an Engine Product, given that it uses the engine's headers and is compiled in the author's project?
+4. If any of the three is, does the duty to say that it "is a fork of Unreal Engine that is independently maintained"
+   apply to it? It is not a fork, and saying so would mislead people. Which wording would you accept instead?
+5. If any is, do we have to send a Release Form before we distribute it, and what does it cover?
+6. May we give the plug-ins and the kit to authors from our own website, or only through Fab?
 
 A short written answer is enough. We will not release this part before we have one.
 

@@ -23,6 +23,10 @@ are writing before we build anything for Unity, because your terms ask for autho
 list of typed commands to a Unity project: check the project, describe a scene, import an asset, write data assets, place
 a simple grey-box level, run the project's tests. Each command takes values. None takes program code.
 
+The package would also hold a small runtime kit of ours, in C#, the same for every author: walk through the level, pick
+things up, open a way, talk, finish a quest, save. It is off until the author turns it on in their project. Then it goes
+into the game they build and release.
+
 **How it would run.**
 
 - The author installs Unity, the Unity CLI and the Unity Pipeline package from Unity, under their own account and
@@ -47,9 +51,11 @@ a simple grey-box level, run the project's tests. Each command takes values. Non
 3. **Clauses 17.2(p) and 17.2(q)** concern products similar to, competing with or replicating an Offering. Inkquisitor is
    not a game engine or an editor. It does plan a game with its author and can prepare a first level for them to work on
    in Unity. Do you see a conflict with either clause, given your own AI tools?
-4. May the author run these commands with no Editor window open, in batch mode, on their own computer, with a Personal or
-   a Pro seat? Or does that need a Build Server licence?
-5. Would a private trial on our own computer, before you have answered the first question, already need your
+4. May the package also hold the runtime kit described above, which becomes part of the author's finished game and is
+   given to its players? Does your answer to the first question cover it, or does it need one of its own?
+5. May the author run the package's commands and tests with no Editor window open, in batch mode, on their own computer,
+   with a Personal or a Pro seat? Or does that need a Build Server licence?
+6. Would a private trial on our own computer, before you have answered the first question, already need your
    authorisation?
 
 If there is a programme or a form for this request, please point us to it. We would be glad to show the design, and later

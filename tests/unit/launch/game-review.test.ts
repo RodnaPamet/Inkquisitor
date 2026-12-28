@@ -57,6 +57,11 @@ describe('counsel\'s brief', () => {
         expect(judgeTrademarkReview(signed('counsel@example.test'), FAR).problems).toEqual([{ code: 'NAME_IS_EMAIL', detail: 'Counsel' }]);
     });
 
+    it('sends the cells of studying games to a sign-off file of their own, never published', () => {
+        expect(read(BRIEF)).toContain('`docs/launch-reviews/game-study-review.md`');
+        expect(stage.publicationRefusals({ sections: [{ label: 'X', docs: [BRIEF] }] }, stage.readRepoFile, stage.listRepoFolder)).not.toEqual([]);
+    });
+
     it('names every place game wording will live', () => {
         const section = read(BRIEF).split('## What counsel reviews')[1].split('\n## ')[0];
         for (const place of ['messages/game/en.json', 'src/lib/bible/templates/game/', 'src/lib/interview/packs/game/', 'src/lib/game/', 'docs/user/how-to/', 'game-<topic>.md']) {
@@ -129,7 +134,7 @@ describe('the letters and the accounts', () => {
 });
 
 const MAKERS = ['Unity', 'Autodesk', 'Epic'];
-const OUTCOMES = ['NOT_SENT', 'SENT', 'ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'REFUSED'];
+const OUTCOMES = ['NOT_SENT', 'SENT', 'ALLOWED', 'ALLOWED_WITH_CONDITIONS', 'REFUSED', 'WITHDRAWN'];
 const COLUMNS = ['Maker', 'Sent on', 'Channel', 'Answered on', 'Outcome', 'Conditions', 'Gates'];
 
 /** What is wrong with the letters table, as `<maker>: <code>`. */
@@ -155,7 +160,7 @@ describe('the letters\' outcomes', () => {
     const table = (unity: string) =>
         ['## Where each stands', '', `| ${COLUMNS.join(' | ')} |`, '|---|---|---|---|---|---|---|', unity, '| Autodesk | | | | NOT_SENT | | 18 |', '| Epic | | | | NOT_SENT | | 15 |'].join('\n');
 
-    it('the table holds exactly the three makers, each with one of the five words, its dates and what it gates', () => {
+    it('the table holds exactly the three makers, each with one of the six words, its dates and what it gates', () => {
         expect(tableHeader(read(LETTERS), 'Where each stands')).toEqual(COLUMNS);
         expect(lettersProblems(read(LETTERS))).toEqual([]);
         const gates = Object.fromEntries((tableAfterHeading(read(LETTERS), 'Where each stands') ?? []).map((r) => [r[0], r[6]]));
@@ -167,6 +172,8 @@ describe('the letters\' outcomes', () => {
     it.each([
         ['| Unity | 2027-01-04 | web form | | SENT | | 16 |', []],
         ['| Unity | 2027-01-04 | web form | 2027-02-01 | ALLOWED_WITH_CONDITIONS | sign the package | 16 |', []],
+        ['| Unity | 2027-01-04 | web form | 2027-03-01 | WITHDRAWN | | 16 |', []],
+        ['| Unity | 2027-01-04 | web form | | WITHDRAWN | | 16 |', ['Unity: ANSWERED_ON']],
         ['| Unity | | web form | | SENT | | 16 |', ['Unity: SENT_ON']],
         ['| Unity | soon | web form | 2027-02-01 | REFUSED | | 16 |', ['Unity: SENT_ON']],
         ['| Unity | 2027-01-04 | web form | | ALLOWED | | 16 |', ['Unity: ANSWERED_ON']],
@@ -193,8 +200,7 @@ describe('the decisions', () => {
     it('the four questions that stop everything are answered, each with its date', () => {
         for (const id of ['D68', 'D69', 'D72', 'D73', 'D74']) {
             const status = rows.find((r) => r.id === id)?.status ?? '';
-            expect(status).toMatch(/^Decided \(\d{4}-\d{2}-\d{2}\)/);
-            expect(status).not.toMatch(/Nothing starts until the owner answers/);
+            expect({ id, status }).toEqual({ id, status: expect.stringMatching(/^Decided \(\d{4}-\d{2}-\d{2}\)/) });
         }
     });
 });

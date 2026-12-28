@@ -16,7 +16,9 @@ files named under "What counsel reviews" are written.*
 An author plans a game the way they plan a book: the product asks questions, the author answers, and the answers become
 the game's design bible. Code turns that bible into one file, the game spec. Small add-ons of ours, one each for
 Blender, Unreal, Unity and Maya, read that file and, after the author has approved a plan, make grey-box levels, data
-tables and checked models in the author's own copy of the tool. The author can undo a run. No model writes dialogue,
+tables and checked models in the author's own copy of the tool. The author can undo a run. For Unreal and Unity there is
+also a small, fixed play kit: code of ours, the same for every author, that goes into the author's finished game so that
+a level can be played from its start to an ending (15.7, 16.7). No model writes dialogue,
 quest text, item text or interface text (D75).
 
 It ships as a desktop application for Windows and macOS, beside the hosted product, which does not change (D69). It
@@ -43,6 +45,9 @@ covers its own wording. None of these exists yet. 12.1 writes the list into code
   questions (17.1, 17.2), the patterns we write (17.7) and the play-test questions (19.1);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
+
+Studying games also has a sign-off file of its own, `docs/launch-reviews/game-study-review.md`, whose skeleton 17.1
+writes: counsel's answers on what may be opened go there, cell by cell.
 
 Counsel also reads the three letters in `docs/game/letters/` with group 4, and the marking table of 19.3 with group 5.
 
@@ -77,7 +82,14 @@ Each is a yes or no question unless it says otherwise. "Until answered" is what 
 
 The rule table, with its sources, is section 3 of `docs/game/research/re-rights-lanes-settlement.md`. The product's
 position: anyone may study a game by playing it and writing notes; files are opened only for the author's own game; a
-protected file is never opened, whoever owns it.
+protected file is never opened, whoever owns it. The table has 45 cells: nine acts by five grounds.
+
+**The table as a whole**
+
+0. Is each of the 45 cells right? Please answer cell by cell: a yes opens nothing by itself, since a cell waiting for
+   counsel opens only through the sign-off file of 17.1. The product is stricter than the table in one row: for a work in
+   the public domain it opens no file and takes no picture, because D81 opens files of the author's own games only.
+   *Until answered: every cell marked COUNSEL or OWNER is refused.*
 
 **Playing and writing notes**
 
@@ -166,25 +178,39 @@ Autodesk's.
    developer licence?
 6. Epic, Unreal Engine EULA section 7: is our plug-in, in Python, with none of Epic's code, an "Engine Product"? Is our
    desktop app one? If so, must either say it is "a fork of Unreal Engine"?
-7. Are the folder licences right (D80): GPL-3.0-or-later for the Blender part, which runs as a separate program and
-   shares only files with ours, and MIT for the parts that go into an Unreal, Unity or Maya project?
+7. Epic, section 7 again: is the play kit for Unreal an "Engine Product"? It is our own C++ source under the MIT
+   licence. It uses the engine's headers, and it is copied into the author's project and compiled there. So are the
+   table definitions of 15.5.
+8. Unity: does an answer about typed commands in the Editor also cover the play kit for Unity, which runs inside the
+   author's finished game?
+9. Are the folder licences right (D80): GPL-3.0-or-later for the Blender part, which runs as a separate program and
+   shares only files with ours, and MIT for the parts that go into an Unreal, Unity or Maya project, the play kits
+   included?
 
 *Until answered: see `docs/game/letters/README.md`.*
 
 ### 5. Marks and disclosure on generated assets (D87; before 19.3)
 
-Our reading of the duty to mark what a model made is the table in 19.3. It is written before 19.3 starts and goes to
-counsel then.
+Our reading of the duty to mark what a model made is the table below, which 19.3 puts into code with a source for each
+row. The mark is a hidden one in the picture, and a signed record in the file where the format can hold one.
 
-1. Must a texture carry a mark when it sits inside a model file, which cannot hold a signed record? *Until answered:
-   the texture is marked.*
-2. May an image of 128 pixels or less on its longer side go unmarked, as an icon? That limit is our own reading.
-   *Until answered: built as in the table.*
+| Row | What a model made | Do we mark it? |
+|---|---|---|
+| a | A finished picture, concept art, a texture | Yes |
+| b | A texture inside a model file (Q16) | Yes, until counsel says otherwise |
+| c | Sound, voice (none is made in this version) | Yes, when a later subphase makes any |
+| d | The shape of a model alone | No duty as we read it; a note in the file |
+| e | Code, settings, layout data, labels | No |
+| f | A graphic of icon size: 128 pixels or less on its longer side | No |
+| g | A picture taken in the engine or rendered from the scene (no model made it) | No |
+
+1. Is each row right? *Until answered: built as in the table.*
+2. Row b: must a texture carry a mark when it sits inside a model file, which cannot hold a signed record? Row f: is 128
+   pixels a safe limit for an icon? No text gives a number; it is our own reading.
 3. May a map that an engine reads as numbers (a normal map, a mask) go unmarked inside when the mark changes the
    numbers, with a note in the model file instead?
-4. Is the shape of a model alone outside the duty?
-5. Is our duty met by the files we hand over, when an engine's import then removes the mark?
-6. Is the statement for a game store, which the app builds from the record of where each asset came from, one an author
+4. Is our duty met by the files we hand over, when an engine's import then removes the mark?
+5. Is the statement for a game store, which the app builds from the record of where each asset came from, one an author
    may rely on?
 
 ### 6. Reports of security holes (Regulation (EU) 2024/2847; before the release of 11.8)

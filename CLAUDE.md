@@ -941,7 +941,8 @@ Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no prod
 ```
 docs/launch-reviews/game-review.md → counsel's brief for Phases 10–19 and its Sign-off table (12.1 adds the code that reads it)
 docs/game/letters/           → the letters to Unity, Autodesk and Epic, and README.md's table: each outcome is exactly NOT_SENT,
-                               SENT, ALLOWED, ALLOWED_WITH_CONDITIONS or REFUSED, because later subphases read the word by code
+                               SENT, ALLOWED, ALLOWED_WITH_CONDITIONS, REFUSED or WITHDRAWN, because later subphases read the word
+                               by code (and 15.1's src/lib/tools/vendor-standing.ts is held to it)
 docs/game/accounts.md        → the signing accounts and the security-report duty: by role, never a name, number, login or price
 tests/unit/launch/game-review.test.ts → holds their shape, and that nothing private or published is in them
 ```

@@ -27,13 +27,20 @@ The outcome is exactly one of these words, because later subphases read it by co
 - `ALLOWED`: the maker said yes, with nothing attached.
 - `ALLOWED_WITH_CONDITIONS`: the maker said yes, with conditions. They are given in one line.
 - `REFUSED`: the maker said no.
+- `WITHDRAWN`: the maker said yes and has taken it back. "Answered on" is the day they did.
 
-The three answers need both dates. An automatic reply, or a general "third-party tools are welcome", is not an answer:
+The four answers need both dates. An automatic reply, or a general "third-party tools are welcome", is not an answer:
 leave the word at `SENT`.
 
 **The answer itself is not committed.** It may be confidential. Record the word, the dates and the conditions in one line
 of our own, and keep the original with the company's papers. If the conditions themselves are confidential, write "see
 the company's papers".
+
+**The app does not read this file.** It reads a constant, `src/lib/tools/vendor-standing.ts` (15.1), which a test holds
+to this table. So a change here is a change there, in the same pull request.
+
+**Read the conditions before 16.7.** Unity's letter also asks about the play kit, code of ours that goes into the
+author's finished game. An answer that covers typed commands alone does not cover it.
 
 ## The owner's acceptance of the risk for 16.1
 
