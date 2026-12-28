@@ -1,0 +1,55 @@
+/**
+ * THE LAUNCH'S FRAMEWORK NAMES, FOR PRODUCT CODE (Phase 8.1; D41, D61). The names `tests/helpers/banned-framework-terms.ts`
+ * keeps out of the product's own wording, each with its pattern, copied here so that product code can refuse them in
+ * what a model writes: `label-refusals.ts` applies them to a model's gloss, label and definition, and the catalogue's
+ * mount gate may apply them too (8.2). Product code cannot import a test helper, so the list is held here.
+ *
+ * WHY IT IS A FILE OF ITS OWN, OUTSIDE `PATTERN_REVIEWED_PATHS` (`src/lib/launch/repo-facts.ts`): the framework-name
+ * scan reads every pattern-reviewed file, and it would find every name below. So the names live in this data module,
+ * which neither counsel's launch sign-off nor the pattern sign-off covers. Counsel reads the names once, in the launch's
+ * brief, where the helper is reviewed; following a change to that list here never stales either sign-off.
+ *
+ * HELD EQUAL TO THE LAUNCH'S LIST, BOTH WAYS: `tests/unit/patterns/label-refusals.test.ts` compares the two entry by
+ * entry, the name, the pattern's source and its flags, and the order, and fails on an entry missing here, an entry
+ * here the launch's list does not hold, or any difference. A change to the launch's list therefore fails that test
+ * until this copy follows it. Why each name is on the list stays in the launch-reviewed helper, beside the name.
+ *
+ * Data only: no fold and no matcher (the folding and the matching are `label-refusals.ts`'s). No page shows these
+ * names, and nothing here is pattern wording. Client-safe.
+ */
+
+/** Any spacing, hyphen, underscore or full stop between a name's words, at most three: the launch helper's own. */
+const SEP = '[\\s\\-_.‐-―]{0,3}';
+/** A straight or curly apostrophe, a modifier letter apostrophe, a backtick, or none: the launch helper's own. */
+const APOS = "['’ʼ`]?";
+
+export interface PatternFrameworkName {
+    /** The name as its owner spells it: the entry a refusal reports. */
+    readonly name: string;
+    /** The pattern, matched against text folded as the framework-name scan folds it (lower case, accents removed). */
+    readonly pattern: RegExp;
+}
+
+export const PATTERN_FRAMEWORK_NAMES: readonly PatternFrameworkName[] = [
+    { name: 'Save the Cat', pattern: new RegExp(`\\bsave${SEP}the${SEP}cat`, 'u') },
+    { name: "Hero's Journey", pattern: new RegExp(`\\bhero(?:${APOS}s|es)?${SEP}journey`, 'u') },
+    { name: 'Monomyth', pattern: /\bmonomyth/u },
+    { name: 'Snowflake Method', pattern: /\bsnowflake/u },
+    { name: 'Story Grid', pattern: new RegExp(`\\bstory${SEP}grid`, 'u') },
+    { name: 'Seven-Point Story Structure', pattern: new RegExp(`\\b(?:seven|7)${SEP}point\\b`, 'u') },
+    { name: "Dan Harmon's Story Circle", pattern: new RegExp(`\\b(?:story${SEP}circle|dan${SEP}harmon)`, 'u') },
+    { name: 'Freytag’s Pyramid', pattern: /\bfreytag/u },
+    { name: 'Fichtean Curve', pattern: /\bfichtean/u },
+    { name: 'Dramatica', pattern: /\bdramatica/u },
+    { name: "The Writer's Journey", pattern: new RegExp(`\\bwriter(?:${APOS}s|s${APOS})?${SEP}journey(?!\\p{L})`, 'u') },
+    { name: 'The Pyramid Principle', pattern: new RegExp(`\\bpyramid${SEP}principle`, 'u') },
+    { name: 'Minto', pattern: /\bminto\b/u },
+    { name: 'SCQ(A)', pattern: new RegExp(`\\bs${SEP}c${SEP}q(?:${SEP}a)?(?![\\p{L}\\p{N}])`, 'u') },
+    { name: 'TV Tropes', pattern: new RegExp(`\\btv${SEP}tropes\\b`, 'u') },
+    { name: 'The Seven Basic Plots', pattern: new RegExp(`\\b(?:seven|7)${SEP}basic${SEP}plots?\\b`, 'u') },
+    { name: 'The Anatomy of Story', pattern: new RegExp(`\\banatomy${SEP}of${SEP}story\\b`, 'u') },
+    { name: "Truby's 22 Steps", pattern: new RegExp(`\\b(?:truby|(?:22|twenty${SEP}two)${SEP}(?:story${SEP}steps?\\b|steps?${SEP}(?:story\\b|to${SEP}becoming\\b)|building${SEP}blocks?\\b))`, 'u') },
+    { name: 'Story Genius', pattern: new RegExp(`\\bstory${SEP}genius`, 'u') },
+    { name: 'Story Engineering', pattern: new RegExp(`\\bstory${SEP}engineering`, 'u') },
+    { name: "The Heroine's Journey", pattern: new RegExp(`\\bheroine(?:${APOS}s|s${APOS})?${SEP}journey(?!\\p{L})`, 'u') },
+];

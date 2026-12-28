@@ -17,10 +17,23 @@ one. The built-in catalogue is read from two works, the *Odyssey* and the *Divin
 provenance names.
 
 Every label and definition in its vocabulary is written by us in neutral words, and none is taken from a published
-framework, a motif or tale-type index, or a site's trope names. What a model writes about a passage is held to a
-refusal list of framework stage names, beat labels and index-number shapes (8.1). The framework names the launch's
-brief lists, D61's among them, are refused in this wording too: `tests/unit/framework-names.test.ts` scans every file
-below the day it lands.
+framework, a motif or tale-type index, or a site's trope names. What a model writes about a passage (a gloss), and the
+labels and definitions it proposes for a pattern, are held to `src/lib/patterns/label-refusals.ts` (8.1). That list
+refuses:
+
+- a tag the model was shown, the prompt's own record of an entity or an occurrence;
+- the framework names the launch's brief lists;
+- the multi-word stage, beat and plot labels of named methods;
+- the multi-word function names of the English translation of Propp;
+- the number shapes of the tale-type and motif indexes;
+- in a label or a definition only, the scholarly terms of question 3.
+
+The framework names themselves are applied through a copy of the launch's list (`src/lib/patterns/framework-names.ts`)
+that a test holds equal to it, so counsel reads the names once, in the launch's brief; `label-refusals.ts` spells none
+of them. It also lists, with why, the single common words and ordinary renderings it leaves usable (review finding 3
+of `docs/patterns/ROADMAP.md`), Harmon's eight single-word steps among them. A gloss is held to the list as question 5
+describes. Our own pattern wording is held to the same names, D61's among them: `tests/unit/framework-names.test.ts`
+scans every file below the day it lands.
 
 ## What counsel reviews
 
@@ -67,9 +80,17 @@ any commit that sets it true unless, at that commit (`patternReleaseRefusals` in
 3. The scholarly terms the vocabulary stands near (katabasis, nekyia, nostos, xenia, contrapasso, type-scene, ring
    composition, frame tale) are never product labels; a model may use one in a gloss but never in a label or a
    definition (`label-refusals.ts`). D61 also has each credited in the developer documentation with the scholars'
-   names. Those credits are not written yet: 8.1 writes them, in `docs/patterns/scholarly-terms.md` beside the refusal
-   list, before this brief reaches counsel. Is that enough?
+   names. `docs/patterns/scholarly-terms.md` credits each term a source attributes to a scholar: type-scene, ring
+   composition and contrapasso. It records the other five as terms no scholar coined, naming the studies where each
+   is used and never as its source: katabasis, nekyia, nostos and xenia, Greek words of the poems' own culture, and
+   frame tale, the English rendering of a German critical term (the owner's decision of 2026-12-28). Is that enough?
 4. Anything for the terms of service, the privacy policy or the help site.
+5. A gloss describes a passage in plain English, so the refusal list holds it less tightly than a label or a
+   definition (`GLOSS_STRICTNESS` in `label-refusals.ts`, set by the owner's decision of 2026-12-28). In a gloss the
+   list leaves alone words the quoted passage itself holds (a framework name, a stage or translator phrase, an index
+   number the passage says), never a tag the model was shown. It also counts an ordinary English phrase that a method
+   uses as a stage name ("the road back", "all is lost", "a difficult task") only when the phrase is written as a
+   name, in quotation marks or in Title Case. Labels and definitions are held strictly. Is that enough?
 
 ## Sign-off
 

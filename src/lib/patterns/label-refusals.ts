@@ -1,0 +1,551 @@
+/**
+ * WHAT A MODEL MAY NOT WRITE INTO THE PATTERN WORK (Phase 8.1; D61, hazards 3, 5 and 10). The dissection prompt writes a
+ * gloss for each occurrence it reads; the abstraction prompt writes a label and a one-sentence definition for each
+ * pattern it proposes. Before either is kept, `labelRefusalsIn` holds it to these families, asked in this order:
+ *
+ *   PROMPT_TAG       a tag the call showed (an entity's, an occurrence's: E3, O12), read case-insensitively and without
+ *                    leading zeros ("e03" is E3): the prompt's own record, never wording a reader can read. Asked first,
+ *                    and the tag is then blanked, so the index-number shapes never read a shown tag as a motif number;
+ *   FRAMEWORK_NAME   the names the launch's framework-name scan keeps out of the product's wording (D41, D61), applied
+ *                    through `framework-names.ts`, a copy a test holds equal to the launch's list (this file spells none);
+ *   STAGE_NAME       the multi-word stage, beat and plot labels of named methods (D61);
+ *   TRANSLATOR_TERM  the multi-word function names of the English translation of Propp (hazard 5);
+ *   SCHOLARLY_TERM   eight scholarly terms of art: refused in a label or a definition, allowed in a gloss (D61); each is
+ *                    credited, or recorded as a term no scholar coined with the studies where it is used, in
+ *                    `docs/patterns/scholarly-terms.md`;
+ *   INDEX_NUMBER     the number shapes of the tale-type and motif indexes (hazard 5).
+ *
+ * THE CALL. `labelRefusalsIn(text, place, { shownTags, heldBySource })`, where `place` is 'label', 'definition' or
+ * 'gloss' and `shownTags` is `tagSet(...)` of every tag the call showed or minted (entities, occurrences, any other
+ * kind). `heldBySource` is a gloss's own stored quote, the exact span code found in the unit; it is read only for a
+ * gloss, under AS_NAMED (below). The answer lists every hit as `{ family, entry }`, in the family order above and each entry once, and is
+ * empty when the text may be kept. A consumer refuses the whole text on any hit, never softens it, and reports the
+ * hits' entries: the dissection's validator as its own refusal code, the abstraction's as its own. The text is bounded
+ * (`LABEL_TEXT_MAX_CHARS`); longer is a programming error, since each caller's schema bounds its field well under it.
+ *
+ * MATCHING. Invisible characters are removed, then the text is folded as the framework-name scan folds it (trademark
+ * signs removed, compatibility forms and accents folded, lower case: `foldForLabels`). A phrase matches only bounded by
+ * a character that is neither a letter nor a digit, or by the text's start or end, so "a web story" is no beat label
+ * and "xenial" is not the Greek word. Up to three spaces, hyphens, underscores, full stops, commas, colons, semicolons
+ * or slashes may stand between a phrase's words, or none, and a plural "s" or "es" may follow it. Each pattern reads a
+ * fixed sequence (a phrase's words with bounded separators, or one tag or index token), and the text is bounded, so
+ * the work stays small. Tags and index numbers are read with case kept, after compatibility folding, so a fullwidth
+ * number reads as its digits.
+ *
+ * SINGLE COMMON WORDS STAY USABLE (review finding 3 of `docs/patterns/ROADMAP.md`). Every stage and translator entry
+ * is two words or more. The single words those methods also use, the eight single-word steps of Harmon's beat labels,
+ * and the ordinary English renderings of the scholarly terms are listed in `NOT_REFUSED`, each with why. Several are
+ * words of our own move labels; counsel reads the side-by-side table in `docs/launch-reviews/trademark-review.md`.
+ *
+ * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by the owner's decision of
+ * 2026-12-28, and the pattern brief's question 5 for counsel). In a gloss, words the occurrence's own stored quote also
+ * holds are left alone: a framework name, a stage or translator phrase, or an index number the passage itself says.
+ * A shown tag is never left alone, quote or no quote. And a stage or translator phrase that is ordinary English as
+ * well ("the road back", "a difficult task") counts in a gloss only when written as a name: in quotation marks, or in
+ * Title Case (every word but the short ones capitalised). A label and a definition are held strictly, whatever the
+ * switch says: no quote exemption, and an ordinary phrase counts however it is written.
+ *
+ * A REFUSAL CARRIES NO WORDS OF THE TEXT. It names its family and entry (an entry id, or a framework name as its owner
+ * spells it), so a refusal can be counted, stored and logged without carrying author text (rule 4).
+ *
+ * NOT IN ANY PROMPT'S STATIC TEMPLATE, BY DESIGN. The prompts state the rule in general words. Their templates are
+ * hashed into the evaluation records (D67), and this list must be able to grow after the vocabulary is frozen.
+ *
+ * NEVER OVER OUR OWN PROSE THAT CITES DECISIONS. The motif shape reads a decision id ("D62") as a motif number, so these
+ * checks apply to what a model writes (labels, definitions, glosses) and to the vocabulary's labels and definitions,
+ * which cite none; never to provenance prose or a reviewed table's purpose.
+ *
+ * Pure and client-safe: no built-in, no state, nothing logged.
+ */
+import { stripInvisible } from '@/lib/text/invisible-chars';
+import { PATTERN_FRAMEWORK_NAMES } from './framework-names';
+
+// ─── Places and families ────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Where a model's text stands: a pattern's label, its one-sentence definition, or an occurrence's gloss. */
+export type LabelField = 'label' | 'definition' | 'gloss';
+export const LABEL_FIELDS: readonly LabelField[] = ['label', 'definition', 'gloss'];
+
+export type LabelRefusalFamily = 'PROMPT_TAG' | 'FRAMEWORK_NAME' | 'STAGE_NAME' | 'TRANSLATOR_TERM' | 'SCHOLARLY_TERM' | 'INDEX_NUMBER';
+/** The order the families are asked in, and the order the hits are reported in. */
+export const LABEL_REFUSAL_FAMILIES: readonly LabelRefusalFamily[] = ['PROMPT_TAG', 'FRAMEWORK_NAME', 'STAGE_NAME', 'TRANSLATOR_TERM', 'SCHOLARLY_TERM', 'INDEX_NUMBER'];
+
+export interface FamilyRule {
+    /** The places a hit of the family is refused in. */
+    readonly refusedIn: readonly LabelField[];
+    readonly reason: string;
+}
+
+const EVERYWHERE: readonly LabelField[] = LABEL_FIELDS;
+
+export const FAMILY_RULES: Readonly<Record<LabelRefusalFamily, FamilyRule>> = {
+    PROMPT_TAG: { refusedIn: EVERYWHERE, reason: 'A tag the call showed: the prompt’s own record of an entity or an occurrence, never wording a reader can read.' },
+    FRAMEWORK_NAME: { refusedIn: EVERYWHERE, reason: 'A name the launch’s framework-name scan keeps out of the product’s wording (D41, D61).' },
+    STAGE_NAME: { refusedIn: EVERYWHERE, reason: 'A multi-word stage, beat or plot label of a named method: authored wording that may be a mark (hazards 3 and 5, D61).' },
+    TRANSLATOR_TERM: { refusedIn: EVERYWHERE, reason: 'A multi-word function name in the wording of the English translation of Propp (hazard 5).' },
+    SCHOLARLY_TERM: { refusedIn: ['label', 'definition'], reason: 'A scholarly term of art the vocabulary stands near: never a product label, refused in a label or a definition, allowed in a gloss (D61).' },
+    INDEX_NUMBER: { refusedIn: EVERYWHERE, reason: 'A number in the shape of a folklore index’s entries, the tale-type or the motif index, whose text is copyrighted (hazard 5).' },
+};
+
+/**
+ * How a gloss is held (the module header): the one switch, read only by `labelRefusalsIn`. AS_NAMED is the owner's
+ * decision of 2026-12-28 (8.1 decision 6), which counsel is asked about in the pattern brief's question 5. STRICT
+ * holds a gloss as a label is held, the scholarly terms apart. A label and a definition are held strictly under both.
+ */
+export type GlossStrictness = 'STRICT' | 'AS_NAMED';
+export const GLOSS_STRICTNESS: GlossStrictness = 'AS_NAMED';
+
+// ─── The phrase tables ──────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A scholarly term's place in `docs/patterns/scholarly-terms.md`: CREDITED where a source attributes the term to a
+ * scholar, UNCOINED where no source names one and the doc names the studies where the term is used instead (the
+ * owner's decision of 2026-12-28, 8.1 decision 8). `anchor` is the term's section there.
+ */
+export interface ScholarlyCredit {
+    readonly status: 'CREDITED' | 'UNCOINED';
+    readonly anchor: string;
+}
+
+interface PhraseBase {
+    /** `stage.<kebab>`, `translator.<kebab>` or `scholarly.<anchor>`: what a refusal reports. */
+    readonly id: string;
+    /** The spellings refused, the first the entry's own name; each folds to two words or more, a scholarly term's apart. */
+    readonly forms: readonly string[];
+    /** Whose wording the entry is. */
+    readonly source: string;
+    readonly reason: string;
+}
+
+export type PhraseRefusal =
+    | (PhraseBase & {
+          readonly family: 'STAGE_NAME' | 'TRANSLATOR_TERM';
+          /** Ordinary English as well: in a gloss it counts only written as a name (`GLOSS_STRICTNESS`). */
+          readonly ordinary: boolean;
+      })
+    | (PhraseBase & { readonly family: 'SCHOLARLY_TERM'; readonly term: string; readonly credit: ScholarlyCredit });
+
+/** The separators allowed between a phrase's words, and the ones a form is split on. */
+const PHRASE_SEPARATOR_CLASS = '[\\s\\-_.,;:/‐-―]';
+const FORM_SPLIT = new RegExp(`${PHRASE_SEPARATOR_CLASS}+`, 'u');
+
+/** Trademark signs (™ ℠ ® and the raised MC, MD and MR signs), removed before NFKD folds ™ and ℠ into letters. */
+const TRADEMARK_SIGNS = /[™℠®\u{1F16A}-\u{1F16C}]/gu;
+/** The combining marks, soft hyphen, zero-width spaces and joiners, word joiner and BOM the framework-name scan removes. */
+const FOLD_REMOVED = /[\u0300-\u036F\u00AD\u200B-\u200D\u2060\uFEFF]/gu;
+
+/** Text as the framework-name scan reads it: exactly its fold (trademark signs, NFKD, accents and invisibles, lower case). */
+export function foldForLabels(text: string): string {
+    return caseKept(text).toLowerCase();
+}
+
+/** The fold without lower-casing: what the "written as a name" test reads. */
+function caseKept(text: string): string {
+    return text.replace(TRADEMARK_SIGNS, '').normalize('NFKD').replace(FOLD_REMOVED, '');
+}
+
+/** What tags and index numbers are read from: trademark signs and invisible characters removed, compatibility-folded, case kept. */
+function indexText(text: string): string {
+    return stripInvisible(text.replace(TRADEMARK_SIGNS, '').normalize('NFKC'));
+}
+
+/** A folded form's words, for its pattern and its id. */
+const formWords = (form: string): string[] => foldForLabels(form).split(FORM_SPLIT).filter((w) => w !== '');
+
+const kebab = (form: string): string => formWords(form).join('-');
+
+interface Group {
+    readonly source: string;
+    readonly reason: string;
+}
+
+const STAGE_REASON = 'A stage name of a named method: authored wording that may be a mark (hazards 3 and 5, D61).';
+const CAMPBELL: Group = { source: 'Joseph Campbell’s stage names', reason: STAGE_REASON };
+const VOGLER: Group = { source: 'Christopher Vogler’s stage names, adapting Campbell’s for screenwriters', reason: STAGE_REASON };
+const SNYDER: Group = { source: 'Blake Snyder’s beat labels for screenplays', reason: 'A beat label of a named method: authored wording that may be a mark (hazards 3 and 5, D61).' };
+const BOOKER: Group = { source: 'Christopher Booker’s plot names', reason: 'A plot name of a named method: authored wording that may be a mark (hazards 3 and 5, D61).' };
+const PROPP: Group = {
+    source: 'the English translation of Propp’s function names (Laurence Scott, 1958; revised by Louis A. Wagner, 1968)',
+    reason: 'A function name in its translators’ wording (hazard 5).',
+};
+
+/** The sentence an ordinary entry's reason ends with. */
+const ORDINARY_TOO =
+    ' A common English phrase as well: in a gloss it counts only written as a name, in Title Case or in quotation marks (GLOSS_STRICTNESS); in a label or a definition it counts however it is written.';
+
+const stage = (group: Group, ordinary: boolean, ...forms: string[]): PhraseRefusal => ({
+    id: `stage.${kebab(forms[0])}`,
+    family: 'STAGE_NAME',
+    forms,
+    source: group.source,
+    reason: ordinary ? group.reason + ORDINARY_TOO : group.reason,
+    ordinary,
+});
+
+const translator = (ordinary: boolean, ...forms: string[]): PhraseRefusal => ({
+    id: `translator.${kebab(forms[0])}`,
+    family: 'TRANSLATOR_TERM',
+    forms,
+    source: PROPP.source,
+    reason: ordinary ? PROPP.reason + ORDINARY_TOO : PROPP.reason,
+    ordinary,
+});
+
+/** The anchor GitHub gives a `### <term>` heading: lower case, spaces to hyphens, anything outside [a-z0-9-] dropped. */
+export const scholarlyAnchor = (term: string): string =>
+    term
+        .toLowerCase()
+        .replace(/ /g, '-')
+        .replace(/[^a-z0-9-]/g, '');
+
+const scholarly = (term: string, status: ScholarlyCredit['status'], source: string, ...forms: string[]): PhraseRefusal => {
+    const anchor = scholarlyAnchor(term);
+    return {
+        id: `scholarly.${anchor}`,
+        family: 'SCHOLARLY_TERM',
+        term,
+        forms,
+        source,
+        reason: `A scholarly term of art the vocabulary stands near (D61): never a product label, refused in a label or a definition, allowed in a gloss; see docs/patterns/scholarly-terms.md#${anchor}.`,
+        credit: { status, anchor },
+    };
+};
+
+/** D61's eight scholarly terms, in D61's order. */
+export const SCHOLARLY_TERMS: readonly string[] = ['katabasis', 'nekyia', 'nostos', 'xenia', 'contrapasso', 'type-scene', 'ring composition', 'frame tale'];
+
+/** Where each scholarly term is credited, or recorded as uncoined with its studies (a developer doc, never published). */
+export const SCHOLARLY_TERMS_DOC = 'docs/patterns/scholarly-terms.md';
+
+/**
+ * Every phrase refused, by family. The stage and translator entries are 8.0's own list, with one more spelling ("tests,
+ * allies, enemies") and without two single words (counteraction, liquidation) that review finding 3 keeps usable and
+ * that `NOT_REFUSED` now lists. The scholarly entries add the spellings a model writes the terms in.
+ */
+export const PHRASE_REFUSALS: readonly PhraseRefusal[] = [
+    // Campbell's stage names.
+    stage(CAMPBELL, false, 'call to adventure'),
+    stage(CAMPBELL, false, 'refusal of the call'),
+    stage(CAMPBELL, true, 'supernatural aid'),
+    stage(CAMPBELL, true, 'first threshold'),
+    stage(CAMPBELL, false, 'belly of the whale'),
+    stage(CAMPBELL, false, 'road of trials'),
+    stage(CAMPBELL, true, 'meeting with the goddess'),
+    stage(CAMPBELL, false, 'woman as temptress'),
+    stage(CAMPBELL, false, 'atonement with the father'),
+    stage(CAMPBELL, false, 'ultimate boon'),
+    stage(CAMPBELL, false, 'refusal of the return'),
+    stage(CAMPBELL, true, 'magic flight'),
+    stage(CAMPBELL, false, 'rescue from without'),
+    stage(CAMPBELL, false, 'return threshold'),
+    stage(CAMPBELL, false, 'master of the two worlds', 'master of two worlds'),
+    stage(CAMPBELL, true, 'freedom to live'),
+    // Vogler's stage names.
+    stage(VOGLER, true, 'ordinary world'),
+    stage(VOGLER, true, 'meeting with the mentor', 'meeting the mentor'),
+    stage(VOGLER, false, 'tests, allies and enemies', 'tests, allies, enemies'),
+    stage(VOGLER, false, 'inmost cave'),
+    stage(VOGLER, true, 'the road back'),
+    stage(VOGLER, false, 'return with the elixir'),
+    // Snyder's beat labels.
+    stage(SNYDER, true, 'opening image'),
+    stage(SNYDER, false, 'theme stated'),
+    stage(SNYDER, false, 'break into two'),
+    stage(SNYDER, false, 'b story'),
+    stage(SNYDER, true, 'fun and games'),
+    stage(SNYDER, false, 'bad guys close in'),
+    stage(SNYDER, true, 'all is lost'),
+    stage(SNYDER, true, 'dark night of the soul'),
+    stage(SNYDER, false, 'break into three'),
+    stage(SNYDER, true, 'final image'),
+    // Booker's plot names.
+    stage(BOOKER, true, 'overcoming the monster'),
+    stage(BOOKER, true, 'rags to riches'),
+    stage(BOOKER, true, 'voyage and return'),
+    // The English translation of Propp's multi-word function names.
+    translator(false, 'violation of interdiction'),
+    translator(true, 'unrecognized arrival', 'unrecognised arrival'),
+    translator(true, 'difficult task'),
+    translator(false, 'magical agent'),
+    translator(false, 'function of the donor'),
+    translator(false, 'spatial transference'),
+    translator(false, 'beginning counteraction'),
+    translator(true, 'unfounded claims'),
+    // D61's scholarly terms: refused in a label or a definition, allowed in a gloss.
+    scholarly('katabasis', 'UNCOINED', 'a Greek word for a journey among the dead', 'katabasis', 'katabases', 'catabasis', 'catabases', 'κατάβασις'),
+    scholarly('nekyia', 'UNCOINED', 'a Greek word for the rite of calling up the dead', 'nekyia', 'nekuia', 'necyia', 'νέκυια'),
+    scholarly('nostos', 'UNCOINED', 'a Greek word for a homecoming', 'nostos', 'nostoi', 'νόστος'),
+    scholarly('xenia', 'UNCOINED', 'a Greek word for the bond of guest and host', 'xenia', 'ξενία'),
+    scholarly('contrapasso', 'CREDITED', 'Dante’s word for a punishment that answers its sin', 'contrapasso', 'contrappasso', 'contrapassi', 'contrapassum'),
+    scholarly('type-scene', 'CREDITED', 'a term of Homeric scholarship for a recurring scene', 'type-scene', 'type scene'),
+    scholarly('ring composition', 'CREDITED', 'a term of scholarship for a passage that ends where it began', 'ring composition', 'ringkomposition'),
+    // The term under its other English names too (frame story, frame narrative) and its German original: one term of
+    // criticism, and our vocabulary holds none of these forms.
+    scholarly('frame tale', 'UNCOINED', 'a term of criticism for a tale told inside a tale', 'frame tale', 'frame story', 'frame stories', 'frame narrative', 'rahmenerzählung'),
+];
+
+// ─── Index numbers and tags ─────────────────────────────────────────────────────────────────────────────────────────
+
+export interface IndexNumberShape {
+    readonly id: string;
+    /** Read over the text with case kept; no `g` flag, so it holds no state. */
+    readonly pattern: RegExp;
+    readonly reason: string;
+}
+
+export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
+    {
+        id: 'index.tale-type',
+        // Case kept on purpose: "at 3 o'clock" is no tale type.
+        pattern: /\b(?:ATU|AaTh|AT)\s*-?\d+/u,
+        reason: 'A tale-type number of the Aarne–Thompson–Uther index or its predecessors, whose entries are copyrighted text (hazard 5).',
+    },
+    {
+        id: 'index.motif',
+        // 8.0's shape, unchanged. It also reads a decision id as a motif number, which a model has no business writing.
+        pattern: /\b[A-Z]\d{1,4}(?:\.\d+)*\b/u,
+        reason: 'A motif number of Stith Thompson’s Motif-Index of Folk-Literature: a letter and a number with decimal subdivisions (hazard 5).',
+    },
+    {
+        id: 'index.tale-type-word',
+        pattern: /\btale[\s\-_]{0,2}types?\s*(?:no\.?\s*)?\d{1,4}/iu,
+        reason: 'A tale-type number written with its words; D61 sends a bare index number to counsel, and the worded shape is refused.',
+    },
+];
+
+/** The entry a PROMPT_TAG refusal reports. */
+export const PROMPT_TAG_ENTRY = 'prompt-tag';
+
+/** A tag-shaped token: one letter, any leading zeros, one to four digits, standing alone. */
+const TAG_TOKEN = /(^|[^\p{L}\p{N}])([A-Za-z])0*(\d{1,4})(?![\p{L}\p{N}])/gu;
+const WHOLE_TAG = /^([A-Za-z])0*(\d{1,4})$/u;
+
+/** A tag's canonical form ('e03' is 'E3', a fullwidth one its plain letters), or null when it is not a tag. */
+export function canonicalTag(tag: string): string | null {
+    const m = WHOLE_TAG.exec(indexText(tag));
+    return m === null ? null : `${m[1].toUpperCase()}${Number(m[2])}`;
+}
+
+/** The canonical tags a call showed, from whatever spelling the caller holds; anything not tag-shaped is dropped. */
+export function tagSet(tags: Iterable<string>): ReadonlySet<string> {
+    const out = new Set<string>();
+    for (const t of tags) {
+        const c = canonicalTag(t);
+        if (c !== null) out.add(c);
+    }
+    return out;
+}
+
+// ─── What is left usable ────────────────────────────────────────────────────────────────────────────────────────────
+
+export interface KeptWording {
+    readonly words: string;
+    readonly source: string;
+    readonly reason: string;
+}
+
+const FINDING_3 = 'A single common English word, which several named methods and the English translation of Propp also use; review finding 3 keeps it usable, and counsel reads the coinciding labels’ table.';
+const PROPP_SINGLE = 'a single-word function name in the English translation of Propp, which review finding 3 names';
+const HARMON = 'one of Harmon’s eight steps, each a single common word';
+const HARMON_REASON = 'Each of the eight steps is a single common word, so none is refused, by D61’s own rule that single common words stay usable; counsel’s table of coinciding labels holds “go”.';
+
+const kept = (words: string, source: string, reason: string): KeptWording => ({ words, source, reason });
+
+/**
+ * The wording the list leaves usable, each with why: the single words named methods and the English translation of
+ * Propp also use (review finding 3), Harmon's eight steps, and the ordinary English renderings of the scholarly terms.
+ * None of these is a form of any entry, and each gives no hit in any place.
+ */
+export const NOT_REFUSED: readonly KeptWording[] = [
+    kept('departure', PROPP_SINGLE, FINDING_3),
+    kept('return', `${PROPP_SINGLE}, and ${HARMON}`, `${FINDING_3} ${HARMON_REASON}`),
+    kept('recognition', PROPP_SINGLE, FINDING_3),
+    kept('punishment', PROPP_SINGLE, FINDING_3),
+    kept('villainy', PROPP_SINGLE, FINDING_3),
+    kept('donor', 'a single-word name of a part a tale’s people play, in the English translation of Propp, which review finding 3 names', FINDING_3),
+    kept('helper', 'a single-word name of a part a tale’s people play, in the English translation of Propp', FINDING_3),
+    kept('counteraction', 'a single-word function name in the English translation of Propp, on 8.0’s list until 8.1', `${FINDING_3} Our own wording still avoids it (the vocabulary test's own list).`),
+    kept('liquidation', 'a single-word function name in the English translation of Propp, on 8.0’s list until 8.1', `${FINDING_3} Our own wording still avoids it (the vocabulary test's own list).`),
+    kept('apotheosis', 'a single-word stage name of Joseph Campbell’s', FINDING_3),
+    kept('ordeal', 'a single-word stage name of Christopher Vogler’s', FINDING_3),
+    kept('reward', 'a single-word stage name of Christopher Vogler’s', FINDING_3),
+    kept('resurrection', 'a single-word stage name of Christopher Vogler’s', FINDING_3),
+    kept('catalyst', 'a single-word beat label of Blake Snyder’s', FINDING_3),
+    kept('debate', 'a single-word beat label of Blake Snyder’s', FINDING_3),
+    kept('midpoint', 'a single-word beat label of Blake Snyder’s', FINDING_3),
+    kept('finale', 'a single-word beat label of Blake Snyder’s', FINDING_3),
+    kept('comedy', 'a single-word plot name of Christopher Booker’s', FINDING_3),
+    kept('tragedy', 'a single-word plot name of Christopher Booker’s', FINDING_3),
+    kept('rebirth', 'a single-word plot name of Christopher Booker’s', FINDING_3),
+    kept('the quest', 'one of Christopher Booker’s plot names', 'Two common words; a plot name only as one of a list of plots.'),
+    // Harmon's eight steps (D61 names his beat labels; open decision 4, the owner's decision of 2026-12-28: none refused).
+    kept('you', HARMON, HARMON_REASON),
+    kept('need', HARMON, HARMON_REASON),
+    kept('go', HARMON, HARMON_REASON),
+    kept('search', HARMON, HARMON_REASON),
+    kept('find', HARMON, HARMON_REASON),
+    kept('take', HARMON, HARMON_REASON),
+    kept('change', HARMON, HARMON_REASON),
+    // The ordinary English of the scholarly terms.
+    kept('descent', 'the plain English of katabasis', 'An ordinary English word; D61 refuses the Greek, not its rendering.'),
+    kept('homecoming', 'the plain English of nostos', 'An ordinary English word; D61 refuses the Greek, not its rendering.'),
+    kept('return home', 'the plain English of nostos', 'Two ordinary English words; D61 refuses the Greek, not its rendering.'),
+    kept('hospitality', 'the plain English of xenia', 'An ordinary English word; D61 refuses the Greek, not its rendering.'),
+    kept('guest bond', 'our own tie label (the vocabulary’s GUEST_BOND)', 'Our own plain words for the bond the Greek word names.'),
+    kept('guest-friendship', 'the usual English rendering of xenia', 'The usual English rendering of the Greek word; D61 refuses the Greek.'),
+    kept('counterpoise', 'Longfellow’s rendering of Dante’s word in his translation of the poem', 'The translation’s own English word for the punishment that answers its sin (hazard 10); D61 refuses Dante’s word.'),
+    kept('typical scene', 'the plain English of the German term the type-scene renders', 'Two ordinary English words.'),
+];
+
+// ─── The matcher ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A bound on what the matcher reads. Each caller's schema bounds its field well under it (a gloss at 200 characters). */
+export const LABEL_TEXT_MAX_CHARS = 2_000;
+
+export interface LabelRefusal {
+    readonly family: LabelRefusalFamily;
+    /** An entry id (`stage.…`, `translator.…`, `scholarly.…`, `index.…`, `prompt-tag`) or a framework name: never the text's words. */
+    readonly entry: string;
+}
+
+export interface LabelRefusalOptions {
+    /** Every tag the call showed or minted (`tagSet`): a tag in the text that is one of these is refused as PROMPT_TAG. */
+    readonly shownTags: ReadonlySet<string>;
+    /** A gloss only: the occurrence's own stored quote, the exact span code found in the unit. */
+    readonly heldBySource?: string;
+}
+
+/** Short words that need no capital for a phrase to read as written in Title Case. */
+const SMALL_WORDS: ReadonlySet<string> = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'from', 'in', 'into', 'is', 'of', 'on', 'or', 'the', 'to', 'with']);
+const OPENING_QUOTES = new Set(['"', "'", '“', '‘', '«', '„', '‚']);
+const CLOSING_QUOTES = new Set(['"', "'", '”', '’', '»']);
+
+const escapeWord = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+interface CompiledForm {
+    /** Over folded text: whether the form stands there. */
+    readonly strict: RegExp;
+    /** Over case-kept text, global: each match with the character before it, the phrase and its plural captured. */
+    readonly named: RegExp;
+}
+
+interface CompiledPhrase {
+    readonly entry: PhraseRefusal;
+    readonly forms: readonly CompiledForm[];
+}
+
+const compileForm = (form: string): CompiledForm => {
+    const phrase = formWords(form).map(escapeWord).join(`${PHRASE_SEPARATOR_CLASS}{0,3}`);
+    return {
+        strict: new RegExp(`(?:^|[^\\p{L}\\p{N}])${phrase}(?:e?s)?(?![\\p{L}\\p{N}])`, 'u'),
+        named: new RegExp(`(^|[^\\p{L}\\p{N}])(${phrase})((?:e?s)?)(?![\\p{L}\\p{N}])`, 'giu'),
+    };
+};
+
+const COMPILED_PHRASES: readonly CompiledPhrase[] = PHRASE_REFUSALS.map((entry) => ({ entry, forms: entry.forms.map(compileForm) }));
+
+/** Each index shape, global, for reading its tokens one by one. */
+const INDEX_TOKENS: ReadonlyArray<{ readonly shape: IndexNumberShape; readonly global: RegExp }> = INDEX_NUMBER_SHAPES.map((shape) => ({
+    shape,
+    global: new RegExp(shape.pattern.source, `${shape.pattern.flags}g`),
+}));
+
+/** Whether a phrase, as the case-kept text writes it, reads as a name: quoted, or in Title Case. */
+function readsAsName(text: string, before: string, phrase: string, plural: string, end: number): boolean {
+    const after = text.charAt(end);
+    if (OPENING_QUOTES.has(before) && CLOSING_QUOTES.has(after)) return true;
+    const words = `${phrase}${plural}`.split(FORM_SPLIT).filter((w) => w !== '');
+    const significant = words.filter((w) => !SMALL_WORDS.has(w.toLowerCase()));
+    if (significant.length === 0) return false;
+    return significant.every((w) => {
+        const first = w.charAt(0);
+        return first !== first.toLowerCase() && first === first.toUpperCase();
+    });
+}
+
+/** Whether any occurrence of the entry's forms in the text is written as a name. */
+function writtenAsName(caseKeptText: string, phrase: CompiledPhrase): boolean {
+    for (const form of phrase.forms) {
+        for (const m of caseKeptText.matchAll(form.named)) {
+            const before = m[1];
+            const start = (m.index ?? 0) + before.length;
+            const end = start + m[2].length + m[3].length;
+            if (readsAsName(caseKeptText, before, m[2], m[3], end)) return true;
+        }
+    }
+    return false;
+}
+
+/** The text with every shown tag blanked out (spaces of its length), and whether one was found. */
+function blankShownTags(text: string, shown: ReadonlySet<string>): { masked: string; found: boolean } {
+    if (shown.size === 0) return { masked: text, found: false };
+    let found = false;
+    const masked = text.replace(TAG_TOKEN, (whole: string, before: string, letter: string, digits: string) => {
+        if (!shown.has(`${letter.toUpperCase()}${Number(digits)}`)) return whole;
+        found = true;
+        return before + ' '.repeat(whole.length - before.length);
+    });
+    return { masked, found };
+}
+
+/**
+ * The refusals of `text` in `place` under the gloss strictness given. `labelRefusalsIn` is this under
+ * `GLOSS_STRICTNESS`; tests call it with each value, and no product code should.
+ */
+export function labelRefusalsUnder(strictness: GlossStrictness, text: string, place: LabelField, opts: LabelRefusalOptions): LabelRefusal[] {
+    if (text.length > LABEL_TEXT_MAX_CHARS) throw new RangeError(`a ${place} of ${text.length} characters is past LABEL_TEXT_MAX_CHARS (${LABEL_TEXT_MAX_CHARS})`);
+    if (opts.heldBySource !== undefined && opts.heldBySource.length > LABEL_TEXT_MAX_CHARS) throw new RangeError(`a quote of ${opts.heldBySource.length} characters is past LABEL_TEXT_MAX_CHARS (${LABEL_TEXT_MAX_CHARS})`);
+    const asNamed = place === 'gloss' && strictness === 'AS_NAMED';
+    const source = asNamed ? (opts.heldBySource ?? null) : null;
+    const hits: LabelRefusal[] = [];
+
+    // PROMPT_TAG, first: a shown tag is refused whatever the quote holds, and blanked so no index shape reads it.
+    const { masked, found } = blankShownTags(indexText(text), tagSet(opts.shownTags));
+    if (found) hits.push({ family: 'PROMPT_TAG', entry: PROMPT_TAG_ENTRY });
+
+    const clean = stripInvisible(text);
+    const folded = foldForLabels(clean);
+    const foldedSource = source === null ? null : foldForLabels(stripInvisible(source));
+
+    // FRAMEWORK_NAME: the launch's names, through the copy a test holds equal to them.
+    for (const f of PATTERN_FRAMEWORK_NAMES) {
+        if (!f.pattern.test(folded)) continue;
+        if (foldedSource !== null && f.pattern.test(foldedSource)) continue;
+        hits.push({ family: 'FRAMEWORK_NAME', entry: f.name });
+    }
+
+    // STAGE_NAME, TRANSLATOR_TERM, SCHOLARLY_TERM, in table order (which is family order).
+    let caseKeptText: string | null = null;
+    for (const phrase of COMPILED_PHRASES) {
+        const { entry } = phrase;
+        if (!FAMILY_RULES[entry.family].refusedIn.includes(place)) continue;
+        if (!phrase.forms.some((f) => f.strict.test(folded))) continue;
+        if (foldedSource !== null && phrase.forms.some((f) => f.strict.test(foldedSource))) continue;
+        if (asNamed && entry.family !== 'SCHOLARLY_TERM' && entry.ordinary) {
+            caseKeptText ??= caseKept(clean);
+            if (!writtenAsName(caseKeptText, phrase)) continue;
+        }
+        hits.push({ family: entry.family, entry: entry.id });
+    }
+
+    // INDEX_NUMBER, over the text with the shown tags blanked; a token the quote itself holds is left alone in a gloss.
+    const sourceIndex = source === null ? null : indexText(source);
+    for (const { shape, global } of INDEX_TOKENS) {
+        const held = sourceIndex === null ? new Set<string>() : new Set([...sourceIndex.matchAll(global)].map((m) => m[0]));
+        for (const m of masked.matchAll(global)) {
+            if (held.has(m[0])) continue;
+            hits.push({ family: 'INDEX_NUMBER', entry: shape.id });
+            break;
+        }
+    }
+    return hits;
+}
+
+/**
+ * What a model's text may not say in its place: every hit, in family order, each entry once; empty when the text may
+ * be kept. `place` is 'label', 'definition' or 'gloss'; `shownTags` the canonical tags the call showed or minted
+ * (`tagSet`); `heldBySource` a gloss's own stored quote. See the module header for each family and the gloss rule.
+ */
+export function labelRefusalsIn(text: string, place: LabelField, opts: LabelRefusalOptions): LabelRefusal[] {
+    return labelRefusalsUnder(GLOSS_STRICTNESS, text, place, opts);
+}

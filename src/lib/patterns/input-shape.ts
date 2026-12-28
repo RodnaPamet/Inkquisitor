@@ -79,9 +79,11 @@
  * VALIDATION. `workInput` and `bookInput` check what they are given against the vocabulary (`./vocabulary.ts`: move
  * codes, slot keys, the role kinds each slot accepts, tie codes and their ends) and the bible's kinds and ranks, and
  * refuse with EVERY problem at once, each a named code with the path it was found at (`ShapeProblem`); nothing is
- * built from a refused input. A slot is checked against the kinds its move ACCEPTS, never against the reviewed
- * role-kinds table: that table is about which element may be bound to a role (8.3), not about what a dissection may
- * state.
+ * built from a refused input. A slot (an occurrence's, and a frame's teller and listeners, which are
+ * TELL_ONE_OWN_STORY's) is checked by `slotTakesKind` (`./slot-kinds.ts`, the one switch point): by owner decision 2 of
+ * 2026-12-28, the kinds its move ACCEPTS, and nothing else. The reviewed role-kinds table is about which book element
+ * may be bound to a role (8.3), not about what a dissection may state. A tie's ends are checked against the tie's own
+ * `endA` and `endB`.
  *
  * A PATTERN IS A RULE (`patternRule`): its head names its roles (at most TL_HEAD_ARITY_MAX), and its body is its
  * steps (an `Occ` atom and one `Arg_<slot>` atom per slot it binds), its ties, its frames and its constraints. Matching a
@@ -93,13 +95,15 @@
  * so (`truncated`, on a work and on a book alike: every relation and rank built from a cut read is truncated, so a
  * consistency rule over it reads UNKNOWN, never FALSE); the engine applies its own caps on top.
  *
- * Client-safe: pure functions over plain data; it imports the vocabulary, the bible's kinds and ranks, and the engine's
- * types and constants, nothing server-only.
+ * Client-safe: pure functions over plain data; it imports the vocabulary, the slot-kind switch (and through it the
+ * reviewed tables, `./relations.ts`), the bible's kinds and ranks, and the engine's types and constants, nothing
+ * server-only.
  */
 import { isBibleKind, isOrderedKind } from '@/lib/bible/kinds';
 import { compareRanks, isRank } from '@/lib/bible/story-order';
 import type { BodyItem, Coverage, EvaluationInput, InnerItem, InputDecl, Program, RankData, RelationData, Rule, Term, UnitState } from '@/lib/tensor-logic';
 import { TL_HEAD_ARITY_MAX } from '@/lib/tensor-logic/constants';
+import { kindsSlotTakes, slotTakesKind } from './slot-kinds';
 import { BUTLER_PARAGRAPHS, CANTO_LINES, CANTOS_OF, isMoveCode, isRoleKind, isTieCode, moveByCode, MOVES, ODYSSEY_BOOKS, tieByCode, type Cantica, type MoveSlot, type OrderScale, type RoleKind } from './vocabulary';
 
 // ─── Names ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -139,9 +143,9 @@ function cmp(a: string, b: string): number {
 /** Every slot key the vocabulary names, sorted; each is one `Arg_<slot>` relation of a work. */
 export const SLOT_KEYS: readonly string[] = [...new Set(MOVES.flatMap((m) => m.slots.map((s) => s.key)))].sort(cmp);
 
-/** The kinds a frame's teller and listeners may be: those TELL_ONE_OWN_STORY's teller and listener slots accept. */
-const TELLER_KINDS: readonly RoleKind[] = slotOf('TELL_ONE_OWN_STORY', 'teller').accepts;
-const LISTENER_KINDS: readonly RoleKind[] = slotOf('TELL_ONE_OWN_STORY', 'listener').accepts;
+/** A frame's teller and listeners are TELL_ONE_OWN_STORY's teller and listener: each is checked as that slot is (`slotTakesKind`). */
+const TELLER_SLOT: MoveSlot = slotOf('TELL_ONE_OWN_STORY', 'teller');
+const LISTENER_SLOT: MoveSlot = slotOf('TELL_ONE_OWN_STORY', 'listener');
 
 function slotOf(move: 'TELL_ONE_OWN_STORY', key: string): MoveSlot {
     const slot = moveByCode(move).slots.find((s) => s.key === key);
@@ -227,11 +231,14 @@ export interface ShapeProblem {
     readonly path: string;
 }
 
-/** A stable key: an id, a slug or a code. Never author text: a key is a witness's name and reaches logs as one. */
-const KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+/**
+ * A stable key: an id, a slug or a code. Never author text: a key is a witness's name and reaches logs as one. Every key
+ * a work's dissection names (its units, entities, occurrences, ties and frames) must match it.
+ */
+export const WORK_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 function isKey(value: unknown): value is string {
-    return typeof value === 'string' && KEY_PATTERN.test(value);
+    return typeof value === 'string' && WORK_KEY_PATTERN.test(value);
 }
 
 function sortProblems(problems: ShapeProblem[]): ShapeProblem[] {
@@ -506,20 +513,24 @@ function buildWork(d: WorkDissection): { problems: ShapeProblem[]; input: Evalua
         return [u, place.offset];
     };
 
-    /** An entity of one of `kinds`, or a named problem. */
-    const entityAs = (key: string, kinds: readonly RoleKind[], path: string, kindCode: ShapeProblemCode): boolean => {
+    /** An entity of a kind `takes` admits, or a named problem. */
+    const entityAs = (key: string, takes: (kind: RoleKind) => boolean, path: string, kindCode: ShapeProblemCode): boolean => {
         if (typeof key !== 'string' || !entityIndex.has(key)) {
             problems.push({ code: 'UNKNOWN_ENTITY', path });
             return false;
         }
         const kind = kindOf.get(key);
         if (kind === undefined) return false; // its own UNKNOWN_KIND is reported
-        if (!kinds.includes(kind)) {
+        if (!takes(kind)) {
             problems.push({ code: kindCode, path });
             return false;
         }
         return true;
     };
+    /** A slot's test: the switch point's (`slotTakesKind`), never the slot's list read here. */
+    const slotTest = (slot: MoveSlot) => (kind: RoleKind) => slotTakesKind(slot, kind);
+    /** A tie end's test: the tie's own list of kinds for that end. */
+    const tieEndTest = (kinds: readonly RoleKind[]) => (kind: RoleKind) => kinds.includes(kind);
 
     const occPlaces: (readonly [number, number] | null)[] = d.occurrences.map((o, i) => {
         const path = `occurrences[${i}]`;
@@ -533,7 +544,7 @@ function buildWork(d: WorkDissection): { problems: ShapeProblem[]; input: Evalua
         for (const key of Object.keys(args).sort(cmp)) {
             const slot = slots.find((s) => s.key === key);
             if (slot === undefined) problems.push({ code: 'UNKNOWN_SLOT', path: `${path}.args.${key}` });
-            else entityAs(args[key], slot.accepts, `${path}.args.${key}`, 'KIND_NOT_ACCEPTED');
+            else entityAs(args[key], slotTest(slot), `${path}.args.${key}`, 'KIND_NOT_ACCEPTED');
         }
         for (const slot of slots) {
             if (slot.required && !Object.prototype.hasOwnProperty.call(args, slot.key)) problems.push({ code: 'SLOT_REQUIRED', path: `${path}.args.${slot.key}` });
@@ -546,8 +557,8 @@ function buildWork(d: WorkDissection): { problems: ShapeProblem[]; input: Evalua
         if (!isTieCode(t.tie)) problems.push({ code: 'UNKNOWN_TIE', path: `${path}.tie` });
         else {
             const def = tieByCode(t.tie);
-            entityAs(t.a, def.endA, `${path}.a`, 'TIE_END_KIND');
-            entityAs(t.b, def.endB, `${path}.b`, 'TIE_END_KIND');
+            entityAs(t.a, tieEndTest(def.endA), `${path}.a`, 'TIE_END_KIND');
+            entityAs(t.b, tieEndTest(def.endB), `${path}.b`, 'TIE_END_KIND');
         }
         if (t.a === t.b) problems.push({ code: 'TIE_SELF', path: `${path}.b` });
         if (t.at !== undefined && !occIndex.has(t.at)) problems.push({ code: 'UNKNOWN_OCCURRENCE', path: `${path}.at` });
@@ -555,12 +566,12 @@ function buildWork(d: WorkDissection): { problems: ShapeProblem[]; input: Evalua
 
     const frameSpans: ({ start: readonly [number, number]; end: readonly [number, number]; i: number } | null)[] = d.frames.map((f, i) => {
         const path = `frames[${i}]`;
-        entityAs(f.teller, TELLER_KINDS, `${path}.teller`, 'FRAME_TELLER_KIND');
+        entityAs(f.teller, slotTest(TELLER_SLOT), `${path}.teller`, 'FRAME_TELLER_KIND');
         const seen = new Set<string>();
         (f.listeners ?? []).forEach((l, j) => {
             if (seen.has(l)) problems.push({ code: 'DUPLICATE_LISTENER', path: `${path}.listeners[${j}]` });
             seen.add(l);
-            entityAs(l, LISTENER_KINDS, `${path}.listeners[${j}]`, 'FRAME_LISTENER_KIND');
+            entityAs(l, slotTest(LISTENER_SLOT), `${path}.listeners[${j}]`, 'FRAME_LISTENER_KIND');
         });
         const start = placeOf(f.opens, `${path}.opens`);
         const end = placeOf(f.closes, `${path}.closes`);
@@ -1027,10 +1038,10 @@ export function patternRule(def: PatternDef, purpose: PatternPurpose = 'MATCH'):
     def.steps.forEach((s, i) => part(s.key, `steps[${i}].key`, stepKeys));
     frames.forEach((f, i) => part(f.key, `frames[${i}].key`, frameKeys));
 
-    /** The kinds each role may be, narrowed by every positive use. */
+    /** The kinds each role may be, narrowed by every positive use: a slot by the kinds it takes (`kindsSlotTakes`), a tie end by its own list. */
     const kinds = new Map<string, Set<RoleKind>>();
     const bound = new Set<string>();
-    const noteRole = (role: string, accepts: readonly RoleKind[], path: string, positive: boolean) => {
+    const noteRole = (role: string, admitted: readonly RoleKind[], path: string, positive: boolean) => {
         if (!roles.has(role)) {
             problems.push({ code: 'UNDECLARED_ROLE', path });
             return;
@@ -1038,7 +1049,7 @@ export function patternRule(def: PatternDef, purpose: PatternPurpose = 'MATCH'):
         if (!positive) return;
         bound.add(role);
         const prior = kinds.get(role);
-        kinds.set(role, new Set(prior === undefined ? accepts : accepts.filter((k) => prior.has(k))));
+        kinds.set(role, new Set(prior === undefined ? admitted : admitted.filter((k) => prior.has(k))));
     };
     const slotsOf = (move: string, slots: Readonly<Record<string, string>>, path: string, positive: boolean): [MoveSlot, string][] => {
         if (!isMoveCode(move)) {
@@ -1053,7 +1064,7 @@ export function patternRule(def: PatternDef, purpose: PatternPurpose = 'MATCH'):
         // In the move's own slot order, so the body (and so the witness's variable order) is fixed by the vocabulary.
         for (const slot of moveByCode(move).slots) {
             if (!Object.prototype.hasOwnProperty.call(slots, slot.key)) continue;
-            noteRole(slots[slot.key], slot.accepts, `${path}.slots.${slot.key}`, positive);
+            noteRole(slots[slot.key], kindsSlotTakes(slot), `${path}.slots.${slot.key}`, positive);
             out.push([slot, slots[slot.key]]);
         }
         return out;
@@ -1089,10 +1100,10 @@ export function patternRule(def: PatternDef, purpose: PatternPurpose = 'MATCH'):
     });
     frames.forEach((f, i) => {
         const path = `frames[${i}]`;
-        if (f.teller !== undefined) noteRole(f.teller, TELLER_KINDS, `${path}.teller`, true);
+        if (f.teller !== undefined) noteRole(f.teller, kindsSlotTakes(TELLER_SLOT), `${path}.teller`, true);
         body.push(atom(WORK_RELATIONS.FRAME, v(frameVar(f.key)), v(f.teller !== undefined ? roleVar(f.teller) : `x_${f.key}_teller`)));
         if (f.listener !== undefined) {
-            noteRole(f.listener, LISTENER_KINDS, `${path}.listener`, true);
+            noteRole(f.listener, kindsSlotTakes(LISTENER_SLOT), `${path}.listener`, true);
             body.push(atom(WORK_RELATIONS.FRAME_LISTENER, v(frameVar(f.key)), v(roleVar(f.listener))));
         }
     });

@@ -3,7 +3,9 @@
  * kinds, the nine ties, the seven constraint kinds with every one that reads an order tagged TELLING or STORY, and the
  * pattern shape agreeing with it, one domain), its moves are
  * about forty, each seeded move is present and every code is unique; its wording names no framework, no method's
- * stage or beat label, no scholarly term and no index number, and states moves positively; and every passage a move
+ * stage or beat label, no scholarly term and no index number, and states moves positively (the lists are the product's
+ * own since 8.1, `src/lib/patterns/label-refusals.ts`, which holds a model's labels to them; our wording is held to
+ * them in the strictest place, and to 8.0's stricter substring rule beside it); and every passage a move
  * or a tie was written from is a real place in the two works, by their own line and paragraph counts, and is cited as
  * D53 cites it (the Odyssey by book and Butler's paragraph and nothing else: no Odyssey passage carries a line).
  *
@@ -42,7 +44,8 @@ import {
     type Passage,
 } from '@/lib/patterns/vocabulary';
 import type { PatternConstraint } from '@/lib/patterns/input-shape';
-import { frameworkNamesIn, foldForScan, stringsIn } from '../../helpers/banned-framework-terms';
+import { foldForLabels, labelRefusalsIn, PHRASE_REFUSALS } from '@/lib/patterns/label-refusals';
+import { frameworkNamesIn, stringsIn } from '../../helpers/banned-framework-terms';
 
 /** True exactly when two types are the same (the checker, not the test run, holds this). */
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
@@ -225,76 +228,18 @@ describe('every move is a typed event', () => {
 
 // ─── Wording (hazards 3 and 5, D61) ─────────────────────────────────────────────────────────────────────────────────
 
-/** Multi-word stage and beat labels of named methods, translators' function names and other terms the wording must not use. */
-const REFUSED_PHRASES: readonly string[] = [
-    // Stage names of the monomyth and its adaptations.
-    'call to adventure',
-    'refusal of the call',
-    'supernatural aid',
-    'first threshold',
-    'belly of the whale',
-    'road of trials',
-    'meeting with the goddess',
-    'woman as temptress',
-    'atonement with the father',
-    'ultimate boon',
-    'refusal of the return',
-    'magic flight',
-    'rescue from without',
-    'return threshold',
-    'master of two worlds',
-    'master of the two worlds',
-    'freedom to live',
-    'ordinary world',
-    'meeting with the mentor',
-    'meeting the mentor',
-    'tests, allies and enemies',
-    'inmost cave',
-    'the road back',
-    'return with the elixir',
-    // Beat-sheet labels.
-    'opening image',
-    'theme stated',
-    'break into two',
-    'b story',
-    'fun and games',
-    'bad guys close in',
-    'all is lost',
-    'dark night of the soul',
-    'break into three',
-    'final image',
-    // Plot names.
-    'overcoming the monster',
-    'rags to riches',
-    'voyage and return',
-    // Translators' multi-word function names.
-    'violation of interdiction',
-    'unrecognized arrival',
-    'unrecognised arrival',
-    'difficult task',
-    'magical agent',
-    'function of the donor',
-    'spatial transference',
-    'beginning counteraction',
-    'counteraction',
-    'unfounded claims',
-    'liquidation',
-    // Scholarly terms of art: allowed in a gloss, never in a label or a definition (D61).
-    'katabasis',
-    'nekyia',
-    'nekuia',
-    'nostos',
-    'xenia',
-    'contrapasso',
-    'type-scene',
-    'type scene',
-    'ring composition',
-    'frame tale',
-    'monomyth',
-];
+/**
+ * Single words of the English translation of Propp that our own wording avoids, though a model's may use them: review
+ * finding 3 of docs/patterns/ROADMAP.md keeps them usable in what a model writes, so they left the product's list in
+ * 8.1, and this file still holds the vocabulary to 8.0's stricter rule.
+ */
+const OWN_WORDING_ALSO_AVOIDS: readonly string[] = ['counteraction', 'liquidation'];
 
-/** Index-number shapes: a tale-type number or a motif number. */
-const INDEX_NUMBER = /\b(?:ATU|AaTh|AT)\s*-?\d+|\b[A-Z]\d{1,4}(?:\.\d+)*\b/;
+/** Every refused phrase's every spelling, folded: our own wording holds none of them, even inside a longer word. */
+const REFUSED_FORMS: readonly string[] = PHRASE_REFUSALS.flatMap((p) => p.forms.map(foldForLabels));
+
+/** No tag shown: the vocabulary is held as the strictest place, a label. */
+const NO_TAGS = { shownTags: new Set<string>() };
 
 const WORDING: ReadonlyArray<readonly [string, string]> = [
     ...MOVES.flatMap((m) => [[`${m.code} label`, m.label] as const, [`${m.code} definition`, m.definition] as const, ...m.slots.map((s) => [`${m.code} slot`, s.key] as const)]),
@@ -309,26 +254,21 @@ describe('the wording is our own, in neutral words', () => {
         expect(all.flatMap((s) => frameworkNamesIn(s).map((h) => `${s}: ${h.name}`))).toEqual([]);
     });
 
-    it('uses no method’s stage or beat label, no translator’s function name and no scholarly term', () => {
-        const hits = WORDING.flatMap(([where, text]) => REFUSED_PHRASES.filter((p) => foldForScan(text).includes(p)).map((p) => `${where}: "${p}"`));
+    it('gives no refusal of the product’s list in the strictest place, a label (every family)', () => {
+        const hits = WORDING.flatMap(([where, text]) => labelRefusalsIn(text, 'label', NO_TAGS).map((h) => `${where}: ${h.family} ${h.entry}`));
         expect(hits).toEqual([]);
     });
 
-    it('carries no index number', () => {
-        expect(WORDING.filter(([, text]) => INDEX_NUMBER.test(text)).map(([where]) => where)).toEqual([]);
+    it('holds no refused phrase, scholarly term or avoided single word even inside a longer word (8.0’s stricter rule)', () => {
+        const hits = WORDING.flatMap(([where, text]) => [...REFUSED_FORMS, ...OWN_WORDING_ALSO_AVOIDS].filter((p) => foldForLabels(text).includes(p)).map((p) => `${where}: "${p}"`));
+        expect(hits).toEqual([]);
+        // The hold reads what it is for: a phrase inside a label is found, as is an avoided word inside a longer one.
+        expect([...REFUSED_FORMS, ...OWN_WORDING_ALSO_AVOIDS].filter((p) => foldForLabels('Answer the Call to Adventure; the counteractions begin.').includes(p))).toEqual(['call to adventure', 'counteraction']);
     });
 
-    it('the refusal checks themselves catch what they are for', () => {
-        expect(REFUSED_PHRASES.filter((p) => foldForScan('Answer the Call to Adventure, then the Road of Trials.').includes(p))).toEqual(['call to adventure', 'road of trials']);
-        expect(REFUSED_PHRASES.some((p) => foldForScan('A Katábasis of sorts.').includes(p))).toBe(true);
-        expect(INDEX_NUMBER.test('ATU 425A')).toBe(true);
-        expect(INDEX_NUMBER.test('motif F81.1')).toBe(true);
-        expect(INDEX_NUMBER.test('motif F81')).toBe(true);
-        expect(INDEX_NUMBER.test('Q580 punishment')).toBe(true);
-        expect(INDEX_NUMBER.test('a descent (F81)')).toBe(true);
-        expect(INDEX_NUMBER.test('Inf. 3.1-21')).toBe(false);
-        expect(INDEX_NUMBER.test('Butler XI ¶2')).toBe(false);
-        expect(INDEX_NUMBER.test('A traveller leaves.')).toBe(false);
+    it('carries no index number', () => {
+        expect(WORDING.filter(([, text]) => labelRefusalsIn(text, 'label', NO_TAGS).some((h) => h.family === 'INDEX_NUMBER')).map(([where]) => where)).toEqual([]);
+        expect(labelRefusalsIn('a descent (F81)', 'label', NO_TAGS)).toEqual([{ family: 'INDEX_NUMBER', entry: 'index.motif' }]);
     });
 
     it('states moves positively (hazard 12): no label is a negation', () => {

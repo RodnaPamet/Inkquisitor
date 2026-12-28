@@ -505,7 +505,7 @@ The output, structured and within 2.1's limits:
 Code validates, in an order its header states, and refuses rather than softens:
 - counts bounded: `DISSECT_OCCURRENCES_PER_UNIT_MAX` 24, entities 40;
 - every code known;
-- every required slot bound, and every bound entity's kind one the slot accepts, through `role-kinds.json`;
+- every required slot bound, and every bound entity's kind one of exactly the kinds the slot's move accepts (owner decision 2026-12-28: `slotTakesKind` in `src/lib/patterns/slot-kinds.ts`, the one switch point, which the input shape and `patternRule` read too). The role-kinds table stays 8.3's rule for binding a book's elements to roles;
 - every quote found exactly in the unit, by `quoteMatcher` with a verse fold (a line break and its indent read as one space). The stored offsets are the source's own;
 - a quote past 300 characters refused (QUOTE_TOO_LONG), never cut;
 - every entity named in the unit, by its name or by a reviewed alias;
