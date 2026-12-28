@@ -123,6 +123,20 @@ describe('the least witness and the further witnesses', () => {
         if (!one.ok) throw new Error(JSON.stringify(one.refusals));
         const capped: EvaluationInput = { relations: { E: { tuples: [['a', 'b'], ['a', 'c']], cap: 1 } } };
         expect(furtherWitnesses(one.program, capped, 'H', ['a'])).toEqual({ status: 'OK', witnesses: [], cut: 'READS_CUT' });
+        // An EXTRACTED input not read in full is the same as one cut: rows exist that were never handed in. A unit the
+        // dissection did not read, and no coverage at all, each make H(a)'s count "at least" and its list incomplete.
+        const extracted = compile({ version: 1, inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'EXTRACTED' }], rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('E', 'x', 'y')] }] });
+        if (!extracted.ok) throw new Error(JSON.stringify(extracted.refusals));
+        const unread: EvaluationInput = { relations: { E: { tuples: [['a', 'c']], coverage: { units: [{ key: 'u0', state: 'READ' }, { key: 'u1', state: 'CUT' }] } } } };
+        const noCoverage: EvaluationInput = { relations: { E: { tuples: [['a', 'c']], coverage: { units: [] } } } };
+        const readInFull: EvaluationInput = { relations: { E: { tuples: [['a', 'c']], coverage: { units: [{ key: 'u0', state: 'READ' }] } } } };
+        for (const partial of [unread, noCoverage]) {
+            expect(evaluate(extracted.program, partial).heads.find((h) => h.name === 'H')!.tuples[0].support).toEqual({ count: 1, atLeast: true });
+            expect(furtherWitnesses(extracted.program, partial, 'H', ['a'])).toEqual({ status: 'OK', witnesses: [], cut: 'READS_CUT' });
+        }
+        // Read in full, nothing is missing: the count is exact and the list complete.
+        expect(evaluate(extracted.program, readInFull).heads.find((h) => h.name === 'H')!.tuples[0].support).toEqual({ count: 1, atLeast: false });
+        expect(furtherWitnesses(extracted.program, readInFull, 'H', ['a'])).toEqual({ status: 'OK', witnesses: [], cut: null });
         // A truncated head: H(x) ← R(x, y), S(y, z) is cut by its join rows and H(x) ← U(x) shows H(a)'s witness. The
         // search finds the cut rule's bindings, the least of them first; the shown one is not listed again.
         const truncated = compile({

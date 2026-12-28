@@ -2550,7 +2550,8 @@ export type FurtherWitnesses =
  * Up to TL_FURTHER_WITNESSES_MAX witnesses of one true tuple beside the one its evaluation shows (its least, unless the
  * head rests on something cut), in binding order; `cut` names why there may be more: MORE_WITNESSES (there are), a cap
  * (the search stopped), the head's own truncation (a rule cut there may hold bindings never seen) or READS_CUT (the
- * head reads a relation or head that was cut, so bindings through the rows it left out were never seen). The search
+ * head reads a relation or head that was cut, or an EXTRACTED relation not read in full, so bindings through the rows
+ * never handed in were never seen). The search
  * backtracks over each rule's reduced atoms with the head's variables bound and stops once it holds the shown one, the
  * ones it shows beside it and one more, so a tuple with a million bindings costs what its first ten do. It has a work
  * allowance of its own. A recursive head's witnesses are its proof rounds, and are not enumerated.

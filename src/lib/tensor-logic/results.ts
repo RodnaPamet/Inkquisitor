@@ -50,8 +50,8 @@ export interface Support {
     readonly count: number;
     /**
      * True when the count is a lower bound: saturated, or the head rests on something cut (the head truncated, or a
-     * relation or rank it reads, a NOT's auxiliary head included, cut or truncated): the cut rows' bindings were never
-     * counted.
+     * relation or rank it reads, a NOT's auxiliary head included, cut, truncated, or EXTRACTED with a unit not read or
+     * no coverage): bindings through the rows never handed in were never counted.
      */
     readonly atLeast: boolean;
 }
@@ -78,9 +78,10 @@ export interface HeadResult {
     readonly real: boolean;
     readonly population: 'EMPTY' | 'PRESENT';
     /**
-     * Sorted by keys. On a head that rests on something cut (truncated itself, or reading a cut or truncated relation or
-     * rank: its absence then names a TRUNCATED reason) these are a lower bound: each witness holds but may not be the
-     * least, and each support reads "at least".
+     * Sorted by keys. On a head that rests on something cut (truncated itself, or reading a relation or rank that was
+     * cut, truncated, or EXTRACTED with a unit not read or no coverage: its absence then names a TRUNCATED,
+     * UNCOVERED_UNIT or NO_COVERAGE reason) these are a lower bound: each witness holds but may not be the least, and
+     * each support reads "at least".
      */
     readonly tuples: readonly TrueTuple[];
     readonly unknown: readonly UnknownTuple[];
@@ -226,14 +227,23 @@ export function formatHead(ctx: FormatContext, head: IdHeadResult): HeadResult {
 }
 
 /**
+ * The reasons that say rows exist the engine was never handed: a read cut by its cap (TRUNCATED), and an EXTRACTED
+ * relation or rank whose dissection did not read every unit (UNCOVERED_UNIT) or states no coverage (NO_COVERAGE). The
+ * other reasons (a negation over extracted or undecided data, an unranked item) are about bindings the engine HAS, so
+ * they leave a count over the given rows whole.
+ */
+const ROWS_NOT_HANDED_IN: ReadonlySet<UnknownReasonCode> = new Set<UnknownReasonCode>(['TRUNCATED', 'UNCOVERED_UNIT', 'NO_COVERAGE']);
+
+/**
  * Whether a head's tuples rest on something CUT: the head itself was truncated, or a relation or rank it reads (a NOT's
- * auxiliary head included, at any depth) was. Every such cut folds a TRUNCATED reason into the head's absence (an
- * input's on loading, a head's when its stratum ends), so the absence says it. Its supports are then lower bounds and
- * its witnesses may not be the least: the cut rows' bindings were never seen.
+ * auxiliary head included, at any depth) was cut, truncated, or is EXTRACTED and not read in full. Each folds its reason
+ * into the head's absence (an input's on loading, a head's when its stratum ends), so the absence says it. Its supports
+ * are then lower bounds and its witnesses may not be the least: bindings through the rows never handed in were never
+ * seen.
  */
 export function readsCut(ctx: FormatContext, head: { readonly absence: IdAbsence; readonly truncation: TruncationReason | null }): boolean {
     if (head.truncation !== null) return true;
-    return head.absence.kind === ABSENT_UNKNOWN && ctx.reasons.list(head.absence.reasons).some((r) => r.code === 'TRUNCATED');
+    return head.absence.kind === ABSENT_UNKNOWN && ctx.reasons.list(head.absence.reasons).some((r) => ROWS_NOT_HANDED_IN.has(r.code));
 }
 
 /**
