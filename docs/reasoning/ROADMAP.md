@@ -573,6 +573,19 @@ as reach: one call per new fact, two layers (new fact → `predicate|word` → o
 
 Verdict, in `DECISION.md`: met for membership and support, not met for witnesses. Production keeps `joinWitnessPairs`.
 
+**Beside `reach`: the pattern engine (Phase 8.0).** The Tensor Logic engine in `src/lib/tensor-logic/` (what it takes
+from the paper, and what is ours: [docs/tensor-logic.md](../tensor-logic.md)) replaces neither `src/lib/reasoning/reach.ts`
+nor the continuity selector's `joinWitnessPairs`, and changes neither: the continuity check does not import it. For
+chain programs (a source relation and, per layer, `F_{l+1}(y) ← From_l(e, x), F_l(x), To_l(e, y)`), it passes reach's
+contract tests, ported in `tests/unit/tensor-logic/reach-port.test.ts`: an empty population is a named refusal that
+reads nothing, reaching nothing is a different answer, a cut is found at one past its cap and never answers absent, and
+over seeded graphs it gives reach's reached nodes, supports and witness paths. It differs in two places. Its population
+is a domain: an empty domain is `EMPTY_POPULATION`, but no sources over a node domain that some layer populates is
+judged, and answers FALSE, still reading no layer, where reach refuses an empty source list whatever its layers hold.
+And a cap applies elsewhere: reach reads each layer for the frontier, one past its cap, and the engine is handed whole
+relations, so a cap bounds a layer's relation, judged on the rows handed in (a repeated row counted).
+`memoisedLayerRead` has no counterpart, since the engine reads nothing itself.
+
 ## Rules this experiment keeps
 
 No manuscript edits, no automatic canon changes, no model call on author data, no change to the deterministic rule

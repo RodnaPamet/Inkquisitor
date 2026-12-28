@@ -1,4 +1,4 @@
-> **A research record of 27 December 2026, not maintained.** Written for the story patterns phase ([`../ROADMAP.md`](../ROADMAP.md)) by one of four research agents. It records what was found and how sure each finding is; where it differs from the build specification or `docs/ROADMAP.md`, those win.
+> **A research record of 27 December 2026, not maintained.** Written for the story patterns phase ([`../ROADMAP.md`](../ROADMAP.md)) by one of four research agents. It records what was found and how sure each finding is; where it differs from the build specification or `docs/ROADMAP.md`, those win. In particular, D53 (decided after this record) cites the Odyssey by book and Butler paragraph only, with no Greek line number in v1; the Greek line references below were the research's own way of checking places, and none is stored in the product (Phase 8.0).
 
 # Dissecting the Divine Comedy and the Odyssey: texts, structure, patterns and gold cases
 

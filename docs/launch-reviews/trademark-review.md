@@ -15,18 +15,28 @@ trademarks.
 
 A test, `tests/unit/framework-names.test.ts`, scans everything the product shows or asks with and fails the build when
 it finds one of the names below, case-insensitively and in its common variants (spacing, hyphens, apostrophes,
-possessives, accents). The list, and why each name is on it, lives in `tests/helpers/banned-framework-terms.ts`. What is
-scanned:
+possessives, accents, a trademark sign after the name). Each file is read as its reader sees it as well as it is
+written: a JSON file's strings once parsed and a code file's strings with their escapes read (so an apostrophe written
+`\u2019` is an apostrophe), and HTML character references such as `&rsquo;` decoded. A name made of ordinary words is
+matched in its own wording only, so plain English passes ("a TV trope", "climbed 22 steps to the door"); "seven-point"
+is refused in any use, being the method's whole name. The list, and why each name is on it, lives in
+`tests/helpers/banned-framework-terms.ts`.
+What is scanned:
 
 - every interview and craft pack (its guidance, evaluation cases and persona situations);
 - every bible template (field labels, help, options);
 - the readiness model: its items, their wording and the genre word ranges' labels and notes;
 - the materials' interview questions;
 - the whole message catalogue (`messages/en.json`, every string a page shows);
-- the published help site (`docs/user/`).
+- the published help site (`docs/user/`);
+- from Phase 8, the pattern wording (`PATTERN_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`): the pattern
+  vocabulary and its reviewed tables now, and the built-in catalogue's patterns, the pattern message catalogue, the
+  questions the pattern generator words, the model-label refusal list and the pattern help pages as later subphases
+  build them. The scan reads each the day it lands; counsel reviews that wording in a brief of its own (below, "What
+  this review does not cover").
 
 The evaluation judge, which grades model-worded questions in the Evals workflow only, fails a question that names one
-of the same frameworks.
+of the frameworks listed before Phase 8 (its own list, in `src/lib/evals/judge.ts`); D61's names are held by the scan.
 
 ## The names refused
 
@@ -41,11 +51,101 @@ of the same frameworks.
 | Freytag's Pyramid | Gustav Freytag's five-part analysis of drama, taught under his name with its own labels. |
 | Fichtean Curve | John Gardner's named shape (after Fichte), taught under the name with its own labels. |
 | Dramatica | A story theory sold as commercial software under the name; named in roadmap hazard 3. |
+| The Writer's Journey | Christopher Vogler's book and course adapting Campbell's structure for writers, sold under the title with its own stage and character labels. (D61) |
+| The Pyramid Principle | Barbara Minto's method for structuring business writing: the title of her book and the name of the courses she teaches it in. (D61) |
+| Minto | The same method under its author's name ("the Minto Pyramid", "the Minto method"). (D61) |
+| SCQ(A) | Minto's Situation–Complication–Question(–Answer) opening, taught under its initials as part of her method. (D61) |
+| TV Tropes | A wiki whose trope names and pages are its contributors' own, published under the site's name; the pattern work never seeds from it. (D61) |
+| The Seven Basic Plots | Christopher Booker's book naming seven plots with its own labels, known by its title. (D61) |
+| The Anatomy of Story | John Truby's book and the screenwriting courses he teaches under the title. (D61) |
+| Truby's 22 Steps | Truby's twenty-two-step structure from the same book, taught under his name and as the 22 steps or building blocks. (D61) |
+| Story Genius | Lisa Cron's book and the method and courses she teaches under its title. (D61) |
+| Story Engineering | Larry Brooks's book and his structure taught under its title. (D61) |
+| The Heroine's Journey | Maureen Murdock's book (and Gail Carriger's, later) answering Campbell's structure with stages of its own, known by the title. (D61) |
+
+The rows marked D61 joined the list on 2026-12-27 (owner decision D61), with Phase 8: the pattern work recombines
+story structure, so the frameworks it stands nearest to are held out of the product's wording before it ships. Phase 8
+also adds a separate refusal list for the labels, definitions and glosses a model writes for a pattern
+(`src/lib/patterns/label-refusals.ts`, 8.1): Campbell's and Vogler's stage names, Snyder's and Harmon's beat labels,
+Booker's plot names, Propp's translated multi-word function names, and the number shapes of the tale-type and motif
+indexes. Single common words ("depart", "return", "recognise") stay usable. That list is pattern wording, reviewed in
+the pattern brief.
 
 Not listed, by judgement: **Kishōtenketsu** (a four-part form of East Asian narrative, a genre term with no author or
 brand, like "three-act structure"), and craft words in general use ("inciting incident", "midpoint", "climax").
 
 None of the trademark statuses above has been verified; that is counsel's question.
+
+## Names sent to counsel, not refused (D61)
+
+D61 (2026-12-27) sends these to counsel rather than refusing them: each is close to a published method, and whether
+the product may use it is counsel's question. The scan does not refuse them.
+
+| Name | Whose, and why it is a question |
+|---|---|
+| Story Spine | Kenn Adams's improvisation exercise ("Once upon a time… Every day… But one day…"), widely taught under the name. Is the name his to keep out of a product's wording, and is the sequence itself free to use? |
+| MICE Quotient | Orson Scott Card's four story elements (milieu, idea, character, event), known by the name. May the product use the four words as its own neutral labels, as long as it never uses the name? |
+| They Say / I Say | Gerald Graff and Cathy Birkenstein's book on the moves of academic argument, which the expository work (8.7) stands near. Is the title, or its phrasing as a label, a problem? |
+| Vogler's "Herald" and "Shapeshifter" | Two of the character labels in *The Writer's Journey* that are also ordinary English words. May a pattern role carry either word, or should the vocabulary avoid both? |
+| Bare ATU or motif numbers | The tale-type numbers of the Aarne–Thompson–Uther index (such as "ATU 425") and the numbers of Thompson's motif index (such as "F81"). The pattern work never seeds from either index, and the label refusal list (8.1) refuses their number shapes in model-written labels. May the product show such a number at all, for example in a citation? |
+
+None of these statuses has been verified either; that is counsel's question.
+
+## Move labels that coincide with a framework's own (D61)
+
+The pattern vocabulary (`src/lib/patterns/vocabulary.ts`) writes about forty moves in plain words of our own, each from
+the passages of the two built-in works it names as its provenance. A few of its labels are ordinary words that a
+framework also uses as, or inside, one of its own labels, and five come near the wording of motifs, or of a section
+heading, in Thompson's *Motif-Index of Folk-Literature*, as the index is commonly cited (not checked against the index
+itself). They are
+listed here side by side, so counsel can say whether the product may keep each as its own neutral label. None of them
+is a framework's name (the names are refused above), and no row gives a motif's number.
+
+| Our code | Our label | The framework label it coincides with | Provenance (`vocabulary.ts`: the passages it was written from) |
+|---|---|---|---|
+| `DEPART` | depart | "Departure": the name of the first of the three parts of Campbell's monomyth, and a function label (XI) in the English translation of Propp's *Morphology of the Folktale* | Inf. 2.139–142; Inf. 26.90–102; Butler V ¶21 |
+| `CROSS_A_THRESHOLD` | cross a threshold | A stage label in Campbell's and Vogler's structures ("the crossing of the first threshold", "crossing the first threshold"); "threshold guardian" is also a character label in Vogler's | Inf. 3.1–21; Purg. 9.127–132 |
+| `GO_DOWN_AMONG_THE_DEAD` | go down among the dead | Near "a descent to the world of the dead", the wording of a motif in Thompson's *Motif-Index* | Inf. 4.13–24 |
+| `GUIDE` | guide | "Guidance": the last word of a function label (XV, "spatial transference between two kingdoms, guidance") in the English translation of Propp | Inf. 1.112–117; Butler VII ¶2–5 |
+| `TEST` | test | A stage label in Vogler's structure ("tests, allies, enemies"); and "Testing", the one-word gloss commonly given to a function (XII, where the hero is tested; "the first function of the donor" in the English translation of Propp) | Butler XXIII ¶17–18; Par. 24.52–66 |
+| `TEMPT` | tempt | A stage label in Campbell's structure ("woman as the temptress") | Butler V ¶17; Butler XII ¶15 |
+| `RETURN` | return | "Return": the name of the third part of Campbell's monomyth and the first word of Vogler's last stage label ("return with the elixir"); also a function label (XX) in the English translation of Propp | Butler XIII ¶29; Inf. 34.133–139 |
+| `RECOGNISE_BY_A_SIGN` | recognise by a sign | "Recognition": a function label (XXVII) in the English translation of Propp; and near "recognition by bodily marks or by tokens", the wording of motifs in Thompson's *Motif-Index* | Butler XIX ¶29; Purg. 23.40–48; Purg. 30.46–48 |
+| `SEND_A_HELPER` | send a helper | "Helper": one of the parts a tale's people play in the English translation of Propp (beside "dispatcher", which its `sender` slot comes near); and "Helpers", the heading of a section of Thompson's *Motif-Index* | Inf. 2.52–72; Butler V ¶4 |
+| `BREAK_A_BAN` | break a ban | Near "violation of interdiction", a function label (III) in the English translation of Propp; and near the *Motif-Index*'s chapter on tabus | Butler XII ¶28–29; Inf. 26.106–126 |
+| `FAIL_TO_RECOGNISE` | fail to recognise | Near "unrecognized arrival", a function label (XXIII) in the English translation of Propp | Butler XXIII ¶9; Butler XIII ¶19; Inf. 6.40–45 |
+| `PUNISH_TO_FIT_THE_FAULT` | punish to fit the fault | "Punishment": a function label (XXX) in the English translation of Propp; and near "a punishment fitted to the crime", the wording of a motif in Thompson's *Motif-Index* | Inf. 28.139–142; Inf. 20.37–39 |
+
+One tie label coincides the same way:
+
+| Our tie code | Our label | The framework label it coincides with | Provenance (`vocabulary.ts`: the passages it was written from) |
+|---|---|---|---|
+| `GUIDANCE` | guidance | "Guidance": the same last word of Propp's function XV as `GUIDE` above | Inf. 2.139–140; Butler II ¶19 |
+
+Both tables are held to the vocabulary by a test (`tests/unit/launch/repo-gates.test.ts`): a row whose code, label or
+provenance differs from `vocabulary.ts` fails it, so a label or a passage changed before the vocabulary is frozen (8.1,
+D67) is changed here too, and counsel reads what ships.
+
+The framework labels and the motifs' wording are given as the English editions of Campbell, Vogler and Propp and the
+Motif-Index are commonly quoted; they were not checked against the books for these tables. Our labels were written from
+the passages in the last column, which were checked against the texts (Longfellow's *Divine Comedy*, cited by canto and
+line; the *Odyssey* in Butler's 1922 edition, cited by book and paragraph), and their definitions are our own
+sentences.
+
+## What this review does not cover: the pattern wording
+
+The pattern wording (`PATTERN_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`) is excluded from this review, though
+some of it lives in the message catalogue and the help site: `messages/patterns/en.json`, the pattern vocabulary and its
+reviewed tables, the built-in catalogue's `patterns.json`, the pattern generator's wording, the model-label refusal
+list, `docs/user/patterns.md` and the pattern how-tos (the files of `docs/user/how-to/` named `patterns-<topic>.md`).
+Counsel signs it off in a brief of its own, `docs/launch-reviews/pattern-review.md`, and the pattern feature is released
+only once that sign-off and this one both stand (D51, D65). A change to the pattern wording therefore never asks counsel
+to review this brief again, and a change to the wording this brief covers never asks for the pattern brief again. The
+framework-name list and its scan stay here: the scan reads the pattern wording too, by what `PATTERN_REVIEWED_PATHS`
+covers, so a pattern file is scanned the day it lands with no edit to the scan. D61's names, the scan's reading of the
+pattern wording and its reading of escaped text (a JSON or code escape, an HTML character reference), all made in 8.0,
+are the only changes Phase 8 makes to what this brief covers; the record of which pattern files are built yet is kept
+outside it (`tests/unit/launch/repo-gates.test.ts`).
 
 ## Questions for counsel
 
@@ -58,6 +158,10 @@ None of the trademark statuses above has been verified; that is counsel's questi
    answer)? Today the author's own text is stored and shown back to them as written, and the product's wording never
    names one.
 5. Anything for the terms of service or the help site.
+6. The names sent above, not refused (Story Spine, MICE Quotient, They Say / I Say, Vogler's "Herald" and
+   "Shapeshifter", bare ATU or motif numbers): should any of them be refused, and in what form?
+7. The move labels that coincide with a framework's own, or come near a motif's wording (the tables above): may the
+   product use each as its own neutral label, with its provenance in the two works it was written from?
 
 ## Sign-off
 
