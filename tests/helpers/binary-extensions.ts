@@ -37,8 +37,8 @@ export const BINARY_EXTENSIONS: ReadonlySet<string> = new Set([
     '.mp3', '.mp4', '.webm', '.mov', '.wav',
     '.so', '.dll', '.dylib', '.exe', '.wasm',
     '.psd', '.sketch', '.fig',
-    // 3D and engine assets (Phase 10.1): FBX and .blend also have text forms, and are never read as source here.
-    '.glb', '.fbx', '.blend', '.usdc', '.uasset', '.umap', '.mb',
+    // 3D and engine assets and their images (Phase 10.1): some FBX files are text, and none is ever read as source here.
+    '.glb', '.hdr', '.exr', '.fbx', '.blend', '.usdc', '.uasset', '.umap', '.mb',
     // Certificate and key containers, which the file-name guard refuses by name as well.
     '.p12', '.pfx',
 ]);

@@ -34,6 +34,8 @@ it('marks exactly the extensions of BINARY_EXTENSIONS as binary, once each, afte
     const binary = rules.filter((r) => /\sbinary$/.test(r)).map((r) => r.replace(/^\*(\S+)\s+binary$/, '$1'));
     expect([...binary].sort()).toEqual([...BINARY_EXTENSIONS].sort());
     expect(rules).toHaveLength(binary.length + 2);
+    // what the bridges and the desktop application will bring, before the first of them lands: a text guess corrupts one
+    expect(binary).toEqual(expect.arrayContaining(['.glb', '.hdr', '.exr', '.fbx', '.blend', '.usdc', '.uasset', '.umap', '.mb', '.p12', '.pfx']));
 });
 
 it('the index holds no CRLF, so a renormalised tree is clean', () => {

@@ -9,7 +9,8 @@
 #     licence and its test, this file), and by hand.
 #   - `core.autocrlf` is set to `true` BEFORE the checkout, as Git for Windows
 #     installs it, so the answer never rests on the runner image's own setting.
-#   - READ ONLY. `contents: read`, no secret, nothing uploaded.
+#   - READ ONLY. `contents: read`, no secret, nothing uploaded: no npm cache
+#     either, whose room the required checks' own caches use.
 #
 # Pinned by tests/unit/windows-checkout-workflow.test.ts.
 name: Windows checkout
@@ -59,7 +60,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: npm
       # Before anything is installed: every migration, and LICENSE, against git's own blob.
       - run: node scripts/compare-checkout.js
       - run: node scripts/check-lock.js

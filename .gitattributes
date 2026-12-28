@@ -41,6 +41,8 @@
 *.sketch binary
 *.fig binary
 *.glb binary
+*.hdr binary
+*.exr binary
 *.fbx binary
 *.blend binary
 *.usdc binary

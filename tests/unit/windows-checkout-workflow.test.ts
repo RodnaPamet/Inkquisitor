@@ -34,6 +34,8 @@ it('reads the repository and nothing more, with no secret', () => {
     expect(wf.permissions).toEqual({ contents: 'read' });
     expect(job.permissions).toBeUndefined();
     expect(job.steps.find((s) => s.uses?.startsWith('actions/checkout@'))?.with).toEqual({ 'persist-credentials': false });
+    // nothing is uploaded, npm's cache included: it would take room the required checks' own caches use
+    expect(job.steps.find((s) => s.uses?.startsWith('actions/setup-node@'))?.with).toEqual({ 'node-version': '${{ env.NODE_VERSION }}' });
     expect(text).not.toMatch(/\bsecrets\.|\bvars\.|GITHUB_TOKEN|github\.token|upload-artifact|pull_request_target|continue-on-error/);
 });
 

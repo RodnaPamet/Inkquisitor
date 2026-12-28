@@ -42,7 +42,7 @@ const PYTHON_RULES: readonly Rule[] = [
     { refused: 'text run as code (eval, exec or compile)', pattern: /(?<![\w.])(?<!\bdef\s)(?:eval|exec|compile)\b(?!\s*=[^=])/g },
     { refused: 'text run as code (eval, exec or compile)', pattern: /\b(?:builtins|__builtins__)\s*\.\s*(?:eval|exec|compile)\b/g },
     { refused: 'a shell line (os.system or os.popen)', pattern: /\bos\s*\.\s*(?:system|popen)\b/g },
-    { refused: 'a shell line (os.system or os.popen)', pattern: /\bfrom\s+os\s+import\b[^\n;]*\b(?:system|popen)\b/g },
+    { refused: 'a shell line (os.system or os.popen)', pattern: /\bfrom\s+os\s+import\s*(?:\([^)]*|[^\n;]*)\b(?:system|popen)\b/g },
     { refused: 'a shell line (shell=True)', pattern: /[(,]\s*shell\s*=(?!\s*False\b)/g },
     { refused: 'a shell line (getoutput or create_subprocess_shell)', pattern: /\b(?:getoutput|getstatusoutput|create_subprocess_shell)\b/g },
 ];
@@ -156,6 +156,7 @@ describe('a bridge’s Python', () => {
             'import builtins\nbuiltins.exec(text)',
             'import os\nos.system("dir " + path)',
             'from os import path, system',
+            'from os import (\n    path,\n    system,\n)',
             'os.popen(cmd)',
             'subprocess.run(cmd, shell=True)',
             'subprocess.Popen(\n    args,\n    shell = flag,\n)',

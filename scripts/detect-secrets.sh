@@ -301,9 +301,9 @@ is_forbidden_env_file() {
 # ─── Signing-key filename guard (Phase 10.1) ────────────────────────
 #
 # The desktop application is signed with a certificate and the bridges are
-# built with licence files: key CONTAINERS, which are bytes, so the content
-# scan below skips them and no pattern could read one. They are refused by
-# name, in any case, wherever they sit:
+# built with licence files. A certificate container is bytes, which the
+# content scan below skips, and a licence file holds nothing a pattern would
+# know. They are refused by name, in any case, wherever they sit:
 #
 #   *.p12, *.pfx   a certificate with its private key (PKCS#12)
 #   *.p8           a private key (App Store Connect, notarisation)
