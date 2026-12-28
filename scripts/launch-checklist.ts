@@ -33,9 +33,9 @@ import { repoAndRecordStanding, runChecklist } from '../src/lib/launch/checklist
 import { utcToday } from '../src/lib/launch/dates';
 import { ENV_FORMAT_TEXT, EnvFileFormatError, envPathRefusal, parseEnvText } from '../src/lib/launch/env-file';
 import { ComposeEnvError, COMPOSE_FILE, containerEnvironment } from '../src/lib/launch/compose-env';
-import { parseLaunchRecord, type ParsedLaunchRecord } from '../src/lib/launch/record';
+import type { ParsedLaunchRecord } from '../src/lib/launch/record';
 import { CHECKLIST_DOC, renderChecklistDoc, reportLines } from '../src/lib/launch/render';
-import { differsFromHead, gatherRepoFacts, LAUNCH_RECORD_PATH, readAtHead, repoPathCommittedAt } from '../src/lib/launch/repo-facts';
+import { differsFromHead, gatherRepoFacts, LAUNCH_RECORD_PATH, readAtHead, readLaunchRecordAtHead, repoPathCommittedAt } from '../src/lib/launch/repo-facts';
 import type { EnvRecord } from '../src/lib/startup-checks';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -100,18 +100,9 @@ function containerEnv(envFile: EnvRecord): EnvRecord {
     }
 }
 
+/** The launch record as committed at HEAD, read by the same function the pattern release reads it with. */
 function readRecord(today: string): { parsed: ParsedLaunchRecord; recorded: number } {
-    const text = readAtHead(REPO_ROOT, LAUNCH_RECORD_PATH);
-    let raw: unknown;
-    try {
-        if (text === null) throw new Error('absent');
-        raw = JSON.parse(text);
-    } catch (err) {
-        const why = text === null ? 'is not committed at HEAD' : err instanceof SyntaxError ? 'is not valid JSON' : 'cannot be read';
-        const parsed = parseLaunchRecord(null, today);
-        return { parsed: { ...parsed, fileProblems: [`the launch record ${why}`] }, recorded: 0 };
-    }
-    const parsed = parseLaunchRecord(raw, today);
+    const parsed = readLaunchRecordAtHead(REPO_ROOT, today);
     return { parsed, recorded: Object.values(parsed.entries).filter((e) => e.status !== 'ABSENT').length };
 }
 

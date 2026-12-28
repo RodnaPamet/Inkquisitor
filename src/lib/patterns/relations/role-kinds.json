@@ -1,0 +1,20 @@
+{
+  "$comment": "Which role kinds may stand for one another (Phase 8.0, D62): a row lets an element of `kind` fill a slot that accepts `standsFor`, and `shownBy` gives the examples the works show it by. Rows are directed; a pair that works both ways has two rows. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again.",
+  "table": "role-kinds",
+  "version": 1,
+  "provenance": "Written for Phase 8.0 from the moves of the two built-in works (src/lib/patterns/vocabulary.ts). Each row is shown by examples (`shownBy`): a move, one of its slots that accepts `standsFor` and not `kind`, and a passage where a work gives that part to an entity of `kind`; the loader refuses an example whose slot already takes `kind`, since it shows no stand-in. A character standing for a faction, and an object for a setting, have no row: no passage was found where either work gives such an entity a part the vocabulary writes for the other kind. A stand-in fills a move's slot; it does not widen a tie: KIN, LOVE and GUIDANCE join two characters only, and the tie-relation-type table has no row for a faction standing at either end, so what a plan proposes for such a tie is for 8.3 and 8.4 to decide (`tiePairsOnlyByStandIn`).",
+  "reviewedAt": null,
+  "reviewedBy": null,
+  "reviewedHash": null,
+  "rows": [
+    {
+      "kind": "FACTION",
+      "standsFor": "CHARACTER",
+      "reason": "A group acting as one body can play a part the vocabulary writes for one person. Asking a stranger who they are falls to a queen in one work (Butler VII ¶20) and in the other to a host of fallen spirits at a city's gates, who ask who it is that comes there alive (Inf. 8.82–85); telling travellers the way falls to an enchantress (Butler X ¶43–45) and to a whole throng of souls (Purg. 3.100–102).",
+      "shownBy": [
+        { "move": "ASK_A_NAME", "slot": "asker", "passage": { "work": "COMMEDIA", "cantica": "INFERNO", "canto": 8, "lines": [82, 85] } },
+        { "move": "INSTRUCT", "slot": "instructor", "passage": { "work": "COMMEDIA", "cantica": "PURGATORIO", "canto": 3, "lines": [100, 102] } }
+      ]
+    }
+  ]
+}

@@ -1,14 +1,40 @@
 /**
  * The REPO gates read what production reads: each D11 gate's verdict in production's mode, through
- * `gatherRepoFacts`, with FIXTURE records (a structural one, a missing one), never the committed records; and the
- * trademark brief's Sign-off table.
+ * `gatherRepoFacts`, with FIXTURE records (a structural one, a missing one), never the committed records; the
+ * trademark brief's Sign-off table; and which reviewed wording each sign-off covers (the launch's, and the pattern
+ * wording counsel signs off apart from it, Phase 8, D51).
+ *
+ * The pattern wording's bookkeeping lives here, not in the launch-reviewed `framework-names.test.ts`: which
+ * `PATTERN_REVIEWED_PATHS` entries are built yet, which pattern modules hold no wording, and that the product's wording
+ * never names the engine. Each later subphase edits this file as its wording lands, and this file is reviewed by
+ * neither sign-off, so building the pattern wording never stales counsel's launch sign-off (D51).
  */
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { committedRegularFiles, DEPLOYMENT_TOOLING, deploymentFacts, gatherRepoFacts, LAUNCH_RECORD_MODE, readAtHead, RECORD_GATE_INPUT_PATHS, repoPathCommittedAt, TRADEMARK_REVIEWED_PATHS, trademarkCommitStanding, uncommittedUnder } from '@/lib/launch/repo-facts';
+import {
+    committedRegularFiles,
+    DEPLOYMENT_TOOLING,
+    deploymentFacts,
+    gatherRepoFacts,
+    isPatternReviewedPath,
+    LAUNCH_RECORD_MODE,
+    PATTERN_REVIEWED_PATHS,
+    PATTERN_REVIEWED_PATHSPECS,
+    patternCommitStanding,
+    readAtHead,
+    readLaunchRecordAtHead,
+    RECORD_GATE_INPUT_PATHS,
+    repoPathCommittedAt,
+    reviewedPathCovers,
+    TRADEMARK_REVIEW_PATH,
+    TRADEMARK_REVIEWED_PATHS,
+    trademarkCommitStanding,
+    uncommittedUnder,
+} from '@/lib/launch/repo-facts';
+import { MOVES, passageLocator, TIES } from '@/lib/patterns/vocabulary';
 import { realGit, type GitRunner } from '@/lib/launch/git';
 import { judgeGate, LAUNCH_GATES, type ChecklistInputs } from '@/lib/launch/checklist';
 import { parseLaunchRecord } from '@/lib/launch/record';
@@ -18,11 +44,90 @@ import { structuralQuestionOrderRecord } from '@/lib/interview/question-order/ev
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { DONE_TRADEMARK_REVIEW, fullRecord, passingEnv, TEST_OWNER, TODAY } from '../../helpers/launch';
 import { REPO_ROOT, repoFiles, repoRelative } from '../../helpers/repo-files';
+import { foldForScan, stringsIn } from '../../helpers/banned-framework-terms';
 import { reachFrom } from '../../helpers/client-import-graph';
 import { PACKS_DIR } from '@/lib/interview/packs';
 
 /** Real git, but a working tree that matches HEAD: these tests judge fixtures, whatever this checkout holds uncommitted. */
 const cleanTree: GitRunner = (args, cwd) => (args[0] === 'status' ? { code: 0, stdout: '' } : realGit(args, cwd));
+
+/** A scratch repository with real git, for the tests that need git's own answers. */
+function scratchRepo(prefix: string) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    const run = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const write = (rel: string, text: string) => {
+        fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+        fs.writeFileSync(path.join(root, rel), text);
+    };
+    const commit = (message: string) => {
+        run('add', '-A');
+        run('-c', 'commit.gpgsign=false', 'commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+        return run('rev-parse', 'HEAD');
+    };
+    run('init', '-q');
+    run('config', 'user.email', 'launch-test@example.invalid');
+    run('config', 'user.name', 'Launch test');
+    return { root, run, write, commit, remove: () => fs.rmSync(root, { recursive: true, force: true }) };
+}
+
+/** Words a reader would read: two words of two letters or more. */
+const SENTENCE = /\p{L}{2,}\s+\p{L}{2,}/u;
+
+/** Whether a repository file holds wording: a TypeScript string literal, a JSON string (keys included) or a Markdown line that reads as words. */
+function holdsSentence(file: string): boolean {
+    const text = fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+    if (file.endsWith('.json')) return stringsIn(JSON.parse(text)).some((t) => SENTENCE.test(t));
+    if (!/\.tsx?$/.test(file)) return SENTENCE.test(text);
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+    let found = false;
+    const visit = (n: ts.Node) => {
+        const literal = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) ? n.text : null;
+        if (literal !== null && SENTENCE.test(literal)) found = true;
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return found;
+}
+
+/**
+ * The modules under `src/lib/patterns` that hold sentences no author reads, each with why: they are not pattern
+ * wording, so they are outside `PATTERN_REVIEWED_PATHS` and a change to them never asks counsel to read again. A module
+ * whose sentences a page shows belongs in `PATTERN_REVIEWED_PATHS` instead.
+ */
+const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
+    'src/lib/patterns/relations.ts': "The reviewed tables' loader: each table's purpose, for developers and for the owner reviewing the table, and the problems a malformed table or vocabulary is refused with at module load. No page shows either.",
+    'src/lib/patterns/input-shape.ts': "The engine's input builder: the refusals a malformed work or pattern is met with, which a developer reads in a test or a log. No page shows them.",
+};
+
+/**
+ * The `PATTERN_REVIEWED_PATHS` entries a later subphase builds, with that subphase (docs/patterns/ROADMAP.md). The
+ * vocabulary and the reviewed tables are 8.0's own, so they are not here. A subphase takes its entry off as its file
+ * lands; this file is reviewed by neither sign-off, so doing so never stales one.
+ */
+const PATTERN_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
+    'src/lib/patterns/label-refusals.ts': '8.1',
+    'src/lib/patterns/catalogue/patterns.json': '8.2',
+    'messages/patterns/en.json': '8.2',
+    'src/lib/patterns/wording.ts': '8.4',
+    'docs/user/patterns.md': '8.H',
+    'docs/user/how-to/patterns-*.md': '8.H',
+};
+
+/** The pattern help guide, and the glob its how-tos are found by. */
+const PATTERN_GUIDE = 'docs/user/patterns.md';
+const PATTERN_HOW_TOS = 'docs/user/how-to/patterns-*.md';
+
+/**
+ * Help pages that are pattern wording but escape `PATTERN_REVIEWED_PATHS`: a Markdown page under `docs/user` whose
+ * name says "pattern" and that no entry covers. The how-tos are found by the `patterns-<topic>.md` convention alone,
+ * so one named otherwise (`recombine-patterns.md`) would be the launch's to review, reopening its sign-off, and outside
+ * the pattern standing.
+ */
+const misnamedPatternPages = (files: readonly string[]): string[] => files.filter((f) => f.startsWith('docs/user/') && /\.mdx?$/.test(f) && /pattern/i.test(path.posix.basename(f)) && !isPatternReviewedPath(f));
+
+/** The engine's name and its paper's author, which the product's wording never says (8.0); folded text, lower case. */
+const ENGINE_NAME = /tensor[\s\-_.‐-―]{0,3}logic|domingos|einsum/u;
+const engineNameIn = (text: string): string | null => ENGINE_NAME.exec(foldForScan(text))?.[0] ?? null;
 
 /** A gate report built on the real tie-break gate's verdict over a FIXTURE record, as `questionOrderGateReport` builds its own. */
 const reportOver = (record: unknown) => (mode: PackRecordMode) => {
@@ -152,6 +257,97 @@ describe('the trademark brief', () => {
         expect(judgeTrademarkReview(DONE_TRADEMARK_REVIEW.replace('| Rename', '| Rename').replace('| none | |', '| Rename a label | https://example.test/pull/9 |'), TODAY).done).toBe(true);
         expect(judgeTrademarkReview(DONE_TRADEMARK_REVIEW.replace('Example LLP', 'counsel@example.test'), TODAY).problems).toEqual([{ code: 'NAME_IS_EMAIL', detail: 'Counsel' }]);
     });
+
+    it('the table of move and tie labels that coincide with a framework\'s own is the vocabulary\'s: code, label and provenance (D61)', () => {
+        const brief = fs.readFileSync(path.join(REPO_ROOT, TRADEMARK_REVIEW_PATH), 'utf8');
+        const start = brief.indexOf("\n## Move labels that coincide with a framework's own");
+        expect(start).toBeGreaterThan(0);
+        const end = brief.indexOf('\n## ', start + 1);
+        const rows = brief
+            .slice(start, end < 0 ? undefined : end)
+            .split('\n')
+            .filter((line) => line.startsWith('| `'))
+            .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+            .map(([code, label, , provenance]) => ({ code, label, provenance }));
+        const definitions = new Map<string, { label: string; provenance: readonly Parameters<typeof passageLocator>[0][] }>([...MOVES, ...TIES].map((d) => [`\`${d.code}\``, d]));
+        expect(rows.length).toBeGreaterThanOrEqual(9);
+        // Each row as the vocabulary has it now: a label or a passage reworded there (before 8.1 freezes it, D67) fails here.
+        expect(rows).toEqual(
+            rows.map((r) => {
+                const d = definitions.get(r.code);
+                return d ? { code: r.code, label: d.label, provenance: d.provenance.map(passageLocator).join('; ') } : { code: r.code, label: 'no move or tie has this code', provenance: '' };
+            }),
+        );
+        // The labels 8.0 names for counsel each have a row (a move whose label begins with the word counts), and so do the
+        // labels the vocabulary names as near a motif's wording.
+        const named = ['depart', 'cross a threshold', 'guide', 'test', 'tempt', 'return', 'recognise', 'punish', 'guidance', 'go down among the dead', 'send a helper', 'break a ban', 'call the dead up from the threshold'];
+        expect(named.filter((w) => !rows.some((r) => r.label === w || r.label.startsWith(`${w} `)))).toEqual([]);
+        // The framework words the brief's rows name, each with the forms a label may hold it in (an inflection or a
+        // derived form: "returns" is "return", "departure" is "depart"; `said` is what the row's framework cell must
+        // hold). A move or tie label holding one of them in any of its forms has a row naming where the framework uses
+        // it, so a label written later with one of them ("returns home", "guides the dead") cannot be left out of
+        // counsel's table unseen. The rule holds the words it lists and no others: a framework word no row names is not
+        // found by it (counsel's question 3 asks after those).
+        const frameworkWords: ReadonlyArray<{ word: string; forms: RegExp; said: string }> = [
+            { word: 'depart', forms: /^depart/, said: 'departure' },
+            { word: 'threshold', forms: /^threshold/, said: 'threshold' },
+            { word: 'call', forms: /^call(?:s|ed|ing|er|ers)?$/, said: 'call to adventure' },
+            { word: 'go', forms: /^(?:go|goes|going|gone|went)$/, said: '"go"' },
+            { word: 'guide', forms: /^guid(?:e|es|ed|ing|ance|er|ers)$/, said: 'guidance' },
+            { word: 'test', forms: /^test(?:s|ed|ing|er|ers)?$/, said: 'tests' },
+            { word: 'tempt', forms: /^tempt/, said: 'temptress' },
+            { word: 'return', forms: /^return/, said: 'return' },
+            { word: 'recognise', forms: /^recogni(?:[sz]|tion)/, said: 'recogni' },
+            { word: 'help', forms: /^help/, said: 'helper' },
+            { word: 'break', forms: /^(?:break|broke)/, said: 'break into' },
+            { word: 'punish', forms: /^punish/, said: 'punishment' },
+            { word: 'back', forms: /^back/, said: 'the road back' },
+            { word: 'story', forms: /^stor(?:y|ies)/, said: 'b story' },
+            { word: 'overcome', forms: /^overc[oa]m/, said: 'overcoming the monster' },
+            { word: 'wake', forms: /^a?w[ao]k(?:e|ing)/, said: 'awakening' },
+        ];
+        // Each word's forms take its inflections and derived forms, and no other word that only begins like it.
+        const formsOf = (word: string) => frameworkWords.find((w) => w.word === word)!.forms;
+        for (const [word, holds, passes] of [
+            ['depart', ['departs', 'departed', 'departure'], ['deep']],
+            ['call', ['calls', 'called', 'calling'], ['callous', 'recall']],
+            ['go', ['go', 'goes', 'going', 'gone', 'went'], ['god', 'good', 'gold', 'goddess']],
+            ['guide', ['guide', 'guides', 'guided', 'guiding', 'guidance'], ['guild', 'guise']],
+            ['test', ['test', 'tests', 'tested', 'testing'], ['testify', 'testament']],
+            ['return', ['returns', 'returned', 'returning'], ['retort']],
+            ['recognise', ['recognise', 'recognize', 'recognised', 'recognition'], ['recoil']],
+            ['help', ['help', 'helper', 'helps', 'helped'], ['helm', 'hello']],
+            ['break', ['break', 'breaks', 'broke', 'broken'], ['bread', 'brook']],
+            ['story', ['story', 'stories', 'storyteller'], ['storey', 'store', 'storm']],
+            ['overcome', ['overcome', 'overcomes', 'overcoming', 'overcame'], ['overcast', 'overcoat']],
+            ['wake', ['wake', 'wakes', 'waking', 'woke', 'woken', 'awake', 'awaken', 'awakening', 'awoke'], ['walk', 'wax', 'awkward']],
+        ] as const) {
+            expect(holds.filter((w) => !formsOf(word).test(w))).toEqual([]);
+            expect(passes.filter((w) => formsOf(word).test(w))).toEqual([]);
+        }
+        const framework = new Map(
+            brief
+                .slice(start, end < 0 ? undefined : end)
+                .split('\n')
+                .filter((line) => line.startsWith('| `'))
+                .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+                .map(([code, , coincides]) => [code, coincides.toLowerCase()] as const),
+        );
+        const wordsOf = (label: string): string[] => label.toLowerCase().split(/[^a-z']+/).map((w) => w.replace(/'s$/, ''));
+        const unlistedIn = (defs: ReadonlyArray<{ code: string; label: string }>): string[] =>
+            defs.flatMap((d) =>
+                frameworkWords
+                    .filter(({ forms }) => wordsOf(d.label).some((w) => forms.test(w)))
+                    .filter(({ said }) => !(framework.get(`\`${d.code}\``) ?? '').includes(said))
+                    .map(({ word, said }) => `${d.code} ("${d.label}") holds "${word}": its row must say ${said}`),
+            );
+        expect(unlistedIn([...MOVES, ...TIES])).toEqual([]);
+        // A label holding a listed word in another form is found too (a planted label with no row).
+        expect(unlistedIn([{ code: 'PLANTED', label: 'returns home and guides the dead' }])).toEqual([
+            'PLANTED ("returns home and guides the dead") holds "guide": its row must say guidance',
+            'PLANTED ("returns home and guides the dead") holds "return": its row must say return',
+        ]);
+    });
 });
 
 describe('what git says (read from HEAD, never the working tree)', () => {
@@ -175,12 +371,115 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         const seen: string[][] = [];
         const changed: GitRunner = (args, cwd) => {
             seen.push([...args]);
-            return scripted({ diff: { code: 0, stdout: 'messages/en.json\ndocs/user/readiness.md\n' } })(args, cwd);
+            return scripted({ diff: { code: 0, stdout: 'messages/en.json\0docs/user/readiness.md\0' } })(args, cwd);
         };
         expect(trademarkCommitStanding(REPO_ROOT, 'abc1234', changed)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/en.json', 'docs/user/readiness.md'] });
         const diff = seen.find((a) => a[0] === 'diff')!;
-        expect(diff.slice(diff.indexOf('--') + 1)).toEqual([...TRADEMARK_REVIEWED_PATHS]);
-        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators/wording.ts', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+        expect(diff).toEqual(['diff', '--name-only', '-z', '--no-renames', 'abc1234', 'HEAD', '--', ...TRADEMARK_REVIEWED_PATHS]);
+        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators/wording.ts', 'messages', 'docs/user', 'site/manifest.json', 'site/astro.config.mjs']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+    });
+
+    it('the pattern wording is its own sign-off\'s: the trademark diff leaves it out, the pattern diff asks for it alone (D51)', () => {
+        expect(PATTERN_REVIEWED_PATHS).toEqual([
+            'messages/patterns/en.json',
+            'src/lib/patterns/vocabulary.ts',
+            'src/lib/patterns/relations',
+            'src/lib/patterns/catalogue/patterns.json',
+            'src/lib/patterns/wording.ts',
+            'src/lib/patterns/label-refusals.ts',
+            'docs/user/patterns.md',
+            'docs/user/how-to/patterns-*.md',
+        ]);
+        // Git is asked with literal pathspecs (git.ts): the how-to glob is asked as its directory, the answer narrowed.
+        expect(PATTERN_REVIEWED_PATHSPECS).toEqual([...PATTERN_REVIEWED_PATHS.slice(0, -1), 'docs/user/how-to']);
+        const answer = ['messages/patterns/en.json', 'docs/user/how-to/patterns-recombine.md', 'docs/user/how-to/run-an-interview.md', 'messages/en.json'].join('\0') + '\0';
+        const seen: string[][] = [];
+        const scripted: GitRunner = (args) => {
+            seen.push([...args]);
+            return args[0] === 'diff' ? { code: 0, stdout: answer } : { code: 0, stdout: '' };
+        };
+        expect(trademarkCommitStanding(REPO_ROOT, 'abc1234', scripted)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['docs/user/how-to/run-an-interview.md', 'messages/en.json'] });
+        expect(patternCommitStanding(REPO_ROOT, 'abc1234', scripted)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/patterns/en.json', 'docs/user/how-to/patterns-recombine.md'] });
+        expect(seen.filter((a) => a[0] === 'diff')).toEqual([
+            ['diff', '--name-only', '-z', '--no-renames', 'abc1234', 'HEAD', '--', ...TRADEMARK_REVIEWED_PATHS],
+            ['diff', '--name-only', '-z', '--no-renames', 'abc1234', 'HEAD', '--', ...PATTERN_REVIEWED_PATHSPECS],
+        ]);
+        // What each entry covers: a file, a directory's files, and one segment of the how-to glob (never an empty one).
+        expect(reviewedPathCovers('src/lib/patterns/relations', 'src/lib/patterns/relations/role-kinds.json')).toBe(true);
+        expect(reviewedPathCovers('src/lib/patterns/relations', 'src/lib/patterns/relations-loader.ts')).toBe(false);
+        expect(reviewedPathCovers('messages/patterns/en.json', 'messages/patterns/en.json.bak')).toBe(false);
+        expect(['docs/user/how-to/patterns-x.md', 'docs/user/patterns.md'].every(isPatternReviewedPath)).toBe(true);
+        expect(['docs/user/how-to/patterns-.md', 'docs/user/how-to/patterns-x.mdx', 'docs/user/how-to/a/patterns-x.md', 'docs/user/how-to/my-patterns-x.md'].some(isPatternReviewedPath)).toBe(false);
+    });
+
+    it('asks real git: a pattern file\'s change moves the pattern standing alone; any other wording\'s, the trademark standing alone', () => {
+        const repo = scratchRepo('launch-reviewed-');
+        try {
+            const files = [
+                'messages/en.json',
+                'messages/patterns/en.json',
+                'docs/user/index.md',
+                'docs/user/patterns.md',
+                'docs/user/how-to/run-an-interview.md',
+                'docs/user/how-to/patterns-recombine.md',
+                'src/lib/patterns/vocabulary.ts',
+                'src/lib/patterns/relations/role-kinds.json',
+                'src/lib/patterns/engine.ts',
+            ];
+            for (const f of files) repo.write(f, 'reviewed\n');
+            const reviewed = repo.commit('the wording counsel reviewed');
+            const standings = () => ({ trademark: trademarkCommitStanding(repo.root, reviewed), pattern: patternCommitStanding(repo.root, reviewed) });
+            expect(standings()).toEqual({ trademark: { standing: 'COVERS' }, pattern: { standing: 'COVERS' } });
+
+            // Every pattern file, the one under `messages` and the two under `docs/user` among them: the pattern sign-off alone.
+            for (const f of ['messages/patterns/en.json', 'docs/user/patterns.md', 'docs/user/how-to/patterns-recombine.md', 'src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations/role-kinds.json']) repo.write(f, 'changed\n');
+            repo.write('docs/user/how-to/patterns-new-topic.md', 'new\n');
+            repo.write('src/lib/patterns/engine.ts', 'arithmetic, not wording\n');
+            repo.commit('pattern wording changes');
+            expect(standings()).toEqual({
+                trademark: { standing: 'COVERS' },
+                pattern: {
+                    standing: 'REVIEWED_PATHS_CHANGED',
+                    changed: ['docs/user/how-to/patterns-new-topic.md', 'docs/user/how-to/patterns-recombine.md', 'docs/user/patterns.md', 'messages/patterns/en.json', 'src/lib/patterns/relations/role-kinds.json', 'src/lib/patterns/vocabulary.ts'],
+                },
+            });
+
+            // Any other file under `messages` or `docs/user`, a how-to not named patterns-<topic>.md included: the launch's alone.
+            for (const f of ['messages/en.json', 'docs/user/index.md', 'docs/user/how-to/run-an-interview.md']) repo.write(f, 'changed\n');
+            repo.commit('launch wording changes');
+            const after = standings();
+            expect(after.trademark).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['docs/user/how-to/run-an-interview.md', 'docs/user/index.md', 'messages/en.json'] });
+            expect(after.pattern.standing).toBe('REVIEWED_PATHS_CHANGED');
+            expect(after.pattern.standing === 'REVIEWED_PATHS_CHANGED' && after.pattern.changed.filter((f) => !isPatternReviewedPath(f))).toEqual([]);
+        } finally {
+            repo.remove();
+        }
+    });
+
+    it('asks real git for names as they are (`-z`): a file name git would quote is still judged by what it names', () => {
+        // Without -z, git prints a name holding a non-ASCII byte, a quote, a backslash or a control character C-quoted
+        // ("docs/user/how-to/patterns-caf\303\251.md"), which no reviewed-path entry covers: the pattern standing would
+        // drop it and read COVERS while the file had changed, and the trademark standing would count it as launch wording.
+        const repo = scratchRepo('launch-quoted-');
+        try {
+            repo.run('config', 'core.quotePath', 'true');
+            const pattern = ['docs/user/how-to/patterns-café.md', 'src/lib/patterns/relations/rôle.json', 'src/lib/patterns/relations/with"quote.json', 'src/lib/patterns/relations/two\nlines.json'];
+            const launch = ['docs/user/how-to/thé.md', 'messages/x"y.json'];
+            for (const f of [...pattern, ...launch]) repo.write(f, 'reviewed\n');
+            const reviewed = repo.commit('the wording counsel reviewed');
+            const standings = () => ({ trademark: trademarkCommitStanding(repo.root, reviewed), pattern: patternCommitStanding(repo.root, reviewed) });
+            expect(standings()).toEqual({ trademark: { standing: 'COVERS' }, pattern: { standing: 'COVERS' } });
+
+            for (const f of pattern) repo.write(f, 'changed\n');
+            repo.commit('pattern wording changes');
+            expect(standings()).toEqual({ trademark: { standing: 'COVERS' }, pattern: { standing: 'REVIEWED_PATHS_CHANGED', changed: [...pattern].sort() } });
+
+            for (const f of launch) repo.write(f, 'changed\n');
+            repo.commit('launch wording changes');
+            expect(standings().trademark).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: [...launch].sort() });
+        } finally {
+            repo.remove();
+        }
     });
 
     it('names the generators\' wording alone, and every generators file that holds a sentence is named (round 2)', () => {
@@ -188,22 +487,24 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         // must not mark counsel's sign-off as no longer covering what ships; a file there that gains a sentence must.
         const covered = (file: string) => TRADEMARK_REVIEWED_PATHS.some((p) => file === p || file.startsWith(`${p}/`));
         expect(TRADEMARK_REVIEWED_PATHS).not.toContain('src/lib/interview/generators');
-        const sentenceIn = (file: string): boolean => {
-            const sf = ts.createSourceFile(file, fs.readFileSync(path.join(REPO_ROOT, file), 'utf8'), ts.ScriptTarget.Latest, true);
-            let found = false;
-            const visit = (n: ts.Node) => {
-                const text = ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) ? n.text : null;
-                if (text !== null && /\p{L}{2,}\s+\p{L}{2,}/u.test(text)) found = true;
-                ts.forEachChild(n, visit);
-            };
-            visit(sf);
-            return found;
-        };
         const files = repoFiles({ under: 'src/lib/interview/generators', extensions: ['.ts'] }).map(repoRelative);
         expect(files).toEqual(expect.arrayContaining(['src/lib/interview/generators/index.ts', 'src/lib/interview/generators/select.ts', 'src/lib/interview/generators/wording.ts']));
-        const worded = files.filter(sentenceIn);
+        const worded = files.filter(holdsSentence);
         expect(worded).toEqual(['src/lib/interview/generators/wording.ts']);
         expect(worded.filter((f) => !covered(f))).toEqual([]);
+    });
+
+    it('every file under src/lib/patterns that holds a sentence is pattern wording counsel reads, or a module no author reads (8.0, D51)', () => {
+        // The pattern sign-off covers what PATTERN_REVIEWED_PATHS names, so a wording file outside it (a catalogue helper
+        // holding labels, an expository vocabulary of its own) would escape counsel's diff and the framework-name scan alike.
+        const files = repoFiles({ under: 'src/lib/patterns' }).map(repoRelative).filter((f) => /\.(?:tsx?|json|mdx?)$/.test(f));
+        expect(files).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/release.ts']));
+        const worded = files.filter(holdsSentence);
+        expect(worded).toContain('src/lib/patterns/vocabulary.ts');
+        expect(worded.filter((f) => !isPatternReviewedPath(f) && !(f in PATTERN_MODULES_NO_AUTHOR_READS)).map((f) => `${f} holds a sentence: cover it in PATTERN_REVIEWED_PATHS, or list it in PATTERN_MODULES_NO_AUTHOR_READS with why no author reads it`)).toEqual([]);
+        // No stale entry: each listed module exists, holds a sentence, and is not already wording counsel reads.
+        expect(Object.keys(PATTERN_MODULES_NO_AUTHOR_READS).filter((f) => !worded.includes(f) || isPatternReviewedPath(f))).toEqual([]);
+        for (const why of Object.values(PATTERN_MODULES_NO_AUTHOR_READS)) expect(why.length).toBeGreaterThan(40);
     });
 
     it('evidence counts only as a regular file committed at HEAD: not a directory, an untracked file or a symlink', () => {
@@ -235,6 +536,80 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         const facts = await gatherRepoFacts({ repoRoot: REPO_ROOT, gateReports: {}, packVerdicts: async () => [] });
         expect(facts.trademarkReview).toBe(readAtHead(REPO_ROOT, 'docs/launch-reviews/trademark-review.md'));
         expect(facts.trademarkCommit).toBeNull(); // the committed brief names no commit yet
+    });
+
+    it('the launch record is read from HEAD as the checklist reads it: absent or not JSON fails every RECORD gate', () => {
+        const committed = readLaunchRecordAtHead(REPO_ROOT, TODAY, realGit, TEST_OWNER);
+        expect(committed.fileProblems).toEqual([]);
+        const at = (text: string | null): GitRunner => (args, cwd) => (args[0] === 'cat-file' && args[1] === 'blob' ? (text === null ? { code: 128, stdout: '' } : { code: 0, stdout: text }) : realGit(args, cwd));
+        expect(readLaunchRecordAtHead(REPO_ROOT, TODAY, at(null), TEST_OWNER).fileProblems).toEqual(['the launch record is not committed at HEAD']);
+        expect(readLaunchRecordAtHead(REPO_ROOT, TODAY, at('{ not json'), TEST_OWNER).fileProblems).toEqual(['the launch record is not valid JSON']);
+        const parsed = readLaunchRecordAtHead(REPO_ROOT, TODAY, at(JSON.stringify(fullRecord())), TEST_OWNER);
+        expect(parsed.entries['pen-test'].status).toBe('VALID');
+    });
+});
+
+describe('the pattern wording counsel reviews apart (PATTERN_REVIEWED_PATHS; D51, D61)', () => {
+    const listed = repoFiles().map(repoRelative);
+    const patternFiles = listed.filter(isPatternReviewedPath);
+    const built = (entry: string) => patternFiles.some((f) => reviewedPathCovers(entry, f));
+
+    it('every entry is built, or listed with the subphase that builds it; 8.0\'s own are built', () => {
+        // Built and still listed: take it off the list. Neither built nor listed: build it, or say which subphase will.
+        expect(PATTERN_REVIEWED_PATHS.filter((e) => built(e) && e in PATTERN_PATHS_NOT_BUILT).map((e) => `${e} is built (${PATTERN_PATHS_NOT_BUILT[e]}): take it off PATTERN_PATHS_NOT_BUILT`)).toEqual([]);
+        expect(PATTERN_REVIEWED_PATHS.filter((e) => !built(e) && !(e in PATTERN_PATHS_NOT_BUILT)).map((e) => `${e} is neither built nor listed with the subphase that builds it`)).toEqual([]);
+        expect(Object.keys(PATTERN_PATHS_NOT_BUILT).filter((e) => !PATTERN_REVIEWED_PATHS.includes(e))).toEqual([]);
+        // 8.0's own: the vocabulary and at least one reviewed table are read now.
+        expect(patternFiles).toContain('src/lib/patterns/vocabulary.ts');
+        expect(patternFiles.some((f) => f.startsWith('src/lib/patterns/relations/'))).toBe(true);
+    });
+
+    it('no launch-reviewed test names a pattern entry, so none is edited as the pattern wording lands (D51)', () => {
+        // The scan reads the pattern wording through isPatternReviewedPath; a launch-reviewed file that spelled an entry
+        // out (a list of what is not built yet, say) would be edited by 8.1, 8.2, 8.4 and 8.H, each edit staling counsel's
+        // launch sign-off. Such bookkeeping lives here instead.
+        const launchTests = TRADEMARK_REVIEWED_PATHS.filter((p) => p.startsWith('tests/'));
+        expect(launchTests).toEqual(['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts']);
+        const named = launchTests.flatMap((f) => {
+            const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+            return PATTERN_REVIEWED_PATHS.filter((entry) => text.includes(entry)).map((entry) => `${f} names ${entry}`);
+        });
+        expect(named).toEqual([]);
+    });
+
+    it('the help guide and its how-tos land together, each how-to named patterns-<topic>.md (8.H)', () => {
+        // The how-tos are found by their names alone, so the guide built with none found means one was named otherwise.
+        expect(PATTERN_REVIEWED_PATHS).toEqual(expect.arrayContaining([PATTERN_GUIDE, PATTERN_HOW_TOS]));
+        expect(built(PATTERN_GUIDE) && !built(PATTERN_HOW_TOS) ? [`${PATTERN_GUIDE} is built but no how-to is: name each pattern how-to docs/user/how-to/patterns-<topic>.md`] : []).toEqual([]);
+        expect(misnamedPatternPages(listed).map((f) => `${f} reads as a pattern page but PATTERN_REVIEWED_PATHS does not cover it: name a how-to docs/user/how-to/patterns-<topic>.md`)).toEqual([]);
+        // The rule bites: a how-to named verb first, a guide of another name or another case is refused; the convention passes.
+        expect(misnamedPatternPages(['docs/user/how-to/recombine-patterns.md', 'docs/user/story-patterns.md', 'docs/user/how-to/Patterns-recombine.md', 'docs/user/how-to/patterns-x.mdx'])).toEqual([
+            'docs/user/how-to/recombine-patterns.md',
+            'docs/user/story-patterns.md',
+            'docs/user/how-to/Patterns-recombine.md',
+            'docs/user/how-to/patterns-x.mdx',
+        ]);
+        expect(misnamedPatternPages(['docs/user/patterns.md', 'docs/user/how-to/patterns-recombine.md', 'docs/user/how-to/run-an-interview.md', 'src/lib/patterns/vocabulary.ts'])).toEqual([]);
+    });
+
+    it('the product\'s wording never names the engine or its paper\'s author (8.0); the developer docs credit the paper', () => {
+        expect(['Powered by Tensor Logic.', 'the tensor-logic engine', 'TensorLogic', 'as Domingos shows', 'an einsum over the facts', 'TENSOR_LOGIC'].map(engineNameIn)).toEqual([
+            'tensor logic',
+            'tensor-logic',
+            'tensorlogic',
+            'domingos',
+            'einsum',
+            'tensor_logic',
+        ]);
+        expect(['The logic of the story’s tensions.', 'A tensor of logic.', 'Santo Domingo.', 'Einstein summed it up.'].map(engineNameIn)).toEqual([null, null, null, null]);
+        // The product's wording is what counsel reads: the launch's reviewed paths (not their tests) and the pattern wording.
+        const wording = listed.filter((f) => (!f.startsWith('tests/') && TRADEMARK_REVIEWED_PATHS.some((p) => reviewedPathCovers(p, f))) || isPatternReviewedPath(f));
+        expect(wording).toEqual(expect.arrayContaining(['messages/en.json', 'docs/user/index.md', 'src/lib/patterns/vocabulary.ts', 'src/lib/interview/generators/wording.ts']));
+        const hits = wording.flatMap((f) => {
+            const name = engineNameIn(fs.readFileSync(path.join(REPO_ROOT, f), 'utf8'));
+            return name === null ? [] : [`${f}: "${name}"`];
+        });
+        expect(hits).toEqual([]);
     });
 });
 

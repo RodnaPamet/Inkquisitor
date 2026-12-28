@@ -18,7 +18,7 @@ What could not be verified then: arxiv.org was unreachable from the research ses
 
 ## The owner's decisions (27 December 2026)
 
-The owner answered twelve of the seventeen decisions, choosing the recommended option each time. The decision rows in `docs/ROADMAP.md` record them. In short:
+The owner answered twelve of the seventeen decisions on 27 December 2026, and confirmed three more (D62, D64, D65) the same day as 8.0 started, choosing the recommended option each time. The decision rows in `docs/ROADMAP.md` record them. In short:
 
 | # | Decided |
 |---|---|
@@ -32,10 +32,13 @@ The owner answered twelve of the seventeen decisions, choosing the recommended o
 | D58 | The catalogue on every plan; plans and proposals on Author and Pro; dissection on Pro, within 50 % of the month's ceiling |
 | D60 | Non-fiction: the expository vocabulary, dissection and findings; recombination into a non-fiction book waits for Phase 9 |
 | D61 | The further framework names are refused, and the borderline ones go to counsel |
+| D62 | The owner reviews each named table; while a table the catalogue or a plan uses is unreviewed, production refuses to mount the catalogue or propose from the plan (8.0 binds a review to the rows reviewed, `reviewedHash`) |
+| D64 | Every order constraint is tagged TELLING or STORY, each checked against its own order |
+| D65 | The `PATTERNS` switch, allowed in production only once `PATTERNS_RELEASED` flips in 8.H, or on loopback builds |
 | D66 | A keyed shingle filter per own work keeps it out of web search |
 | D67 | The three paid Evals runs are approved as a total before 8.1; the vocabulary is frozen after 8.1 |
 
-Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions), D62 (who reviews the named tables), D63 (CHAIN and OVERLAY first), D64 (TELLING and STORY order) and D65 (how the switch works; the owner chose "dark" in D51).
+Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4) and D63 (CHAIN and OVERLAY first, 8.3).
 
 ## Where it sits in the roadmap
 
@@ -101,7 +104,7 @@ Each table has provenance and empty reviewer fields. That answers the earlier re
 
 **Evaluation strategy.**
 - Early projection: a variable is eliminated as soon as no remaining atom needs it, which is the point of an einsum contraction order.
-- Semi-join reduction for α-acyclic bodies, linear in input plus output.
+- Semi-join reduction for α-acyclic bodies: linear in input plus output for a free-connex body; any other acyclic body (the paper's Aunt rule, say) is bounded by its intermediate rows, which the join-row cap bounds, and a cut reads UNKNOWN.
 - Sort-merge joins over Int32Array columns.
 - A backtracking first-witness search.
 
@@ -380,7 +383,7 @@ SEMANTICS. This is the specification, held by a reference evaluator:
 
 EVALUATION STRATEGY (production):
 - The contraction order eliminates each variable as soon as no remaining atom needs it (the einsum path). Deterministic: smallest estimated intermediate first, ties broken by atom position.
-- α-acyclic bodies are reduced by semi-joins first (Yannakakis), so work is linear in input plus output.
+- α-acyclic bodies are reduced by semi-joins first (Yannakakis), so work is linear in input plus output for a free-connex body (the projection keeps the join tree connected over the head's variables); an acyclic body that is not free-connex does work in its intermediate rows, which the join-row cap bounds, its cut read UNKNOWN.
 - A cyclic body runs under its cap, with the reason CYCLIC_RULE.
 - Joins are sort-merge over Int32Array columns. No string keys are built.
 - The first witness is found by backtracking over the reduced relations.
@@ -451,14 +454,14 @@ TESTS, each failing when the behaviour regresses:
 - Consistency rules come to FALSE over closed data, and to UNKNOWN under a truncated stratum, never to FALSE or a violation.
 - Over seeded cut programs, the false-complete rate is 0, and the false-presence rate through negation is 0.
 - Witnesses are identical across two child processes.
-- Counted work is linear in the facts read for acyclic rules, and a cyclic rule's cap is named.
+- Counted work is linear in the facts read for the free-connex bodies the bounds tests hold (hub joins, under an order comparison too; a chain over a hub in either atom order; a closure between two atoms). An acyclic body that is not free-connex (the Aunt rule) is bounded by its intermediate rows, which the join-row cap bounds, its cut read UNKNOWN. A cyclic rule's cap is named.
 - A TELLING constraint is never checked against story order.
 
 WORDING AND REVIEW (D51, D61).
 - Add D61's names to FRAMEWORK_NAMES, each with why it is there.
 - In the same pull request, update `docs/launch-reviews/trademark-review.md` with:
   - the names refused and the names sent to counsel;
-  - a side-by-side table of the move labels that coincide with a framework's own (depart, cross a threshold, guide, test, tempt, return, recognise, punish), each with its provenance.
+  - a side-by-side table of the move labels that coincide with a framework's own, each with its provenance: every label holding a word a framework uses as, or inside, one of its labels (depart, cross a threshold, call the dead up from the threshold, go down among the dead, guide, hand the guide's charge on, test, tempt, hold back by a song, return, recognise, punish, send a helper, break a ban, tell one's own story inside the story, wake in a strange place, be overcome by a tale), and every label near a motif's or a function's wording. A test holds the table to the vocabulary and refuses a label holding one of the framework words the rows name, in any of the word's forms ("returns" for return), without a row; it finds the words it lists and no others.
 - This edits reviewed paths, so it merges before counsel's launch sign-off or waits for a re-review.
 - Add `PATTERN_REVIEWED_PATHS` beside `TRADEMARK_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`, excluded from it:
   - `messages/patterns/en.json`;
@@ -469,7 +472,7 @@ WORDING AND REVIEW (D51, D61).
   - `src/lib/patterns/label-refusals.ts`;
   - the help guide, `docs/user/patterns.md` and the pattern how-tos under `docs/user/how-to/` (8.H writes them).
 - Add each of those files to the framework-name scan's population (`tests/unit/framework-names.test.ts`). That test and `banned-framework-terms.ts` are launch-reviewed paths, so this and D61's names are the only changes Phase 8 shares with the launch's review: both merge here, before counsel's launch sign-off, or wait for a re-review. Any other change to a launch-reviewed help page (a long-job sentence, say) is kept out of them: the pattern job's help wording lives in the pattern guide.
-- Create `src/lib/patterns/release.ts` with `PATTERNS_RELEASED = false`, and a test that fails any commit setting it true unless counsel's pattern sign-off stands at that commit and the launch record holds 7.H items 1 and 12 (the `pen-test` and `trademark-review` records), read as the launch checklist reads them. The sign-off is read with the trademark gate's own rules (`trademarkSignOffCommit` in `src/lib/launch/review-docs.ts`, then the diff from that commit in `src/lib/launch/repo-facts.ts`), over `PATTERN_REVIEWED_PATHS`.
+- Create `src/lib/patterns/release.ts` with `PATTERNS_RELEASED = false`, and a test that fails any commit setting it true unless, at that commit, counsel's pattern sign-off stands, the launch record's `pen-test` entry passes (7.H item 1, a RECORD gate) and counsel's launch sign-off stands in `docs/launch-reviews/trademark-review.md` (7.H item 12, the `trademark-review` REPO gate, which reads that brief's Sign-off table: the launch record has no `trademark-review` entry, and one written there makes the record file invalid), each read as the launch checklist reads it. The pattern sign-off is read with the trademark gate's own rules (`trademarkSignOffCommit` in `src/lib/launch/review-docs.ts`, then the diff from that commit in `src/lib/launch/repo-facts.ts`), over `PATTERN_REVIEWED_PATHS`.
 - The product's wording never names the engine; the developer docs credit the paper.
 ```
 
@@ -484,6 +487,7 @@ DISSECT (`src/lib/patterns/dissect/`). One `definePrompt` per domain, on the bal
   - next, the entity block is cut;
   - failing both, CALL_OVER_BUDGET, and nothing is sent.
 - One call per unit: a canto, a book cut by 4.0's `chunkBlocks`, or a library work's chunk.
+- An author's or a library work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - The unit's text is a fenced, guard-scanned data block.
 - THE ENTITY BLOCK is chosen by relevance, never by arrival:
   - first the work's entities whose name or reviewed alias occurs in the unit's text (a lexical prefilter in code), then the most recent;
@@ -513,7 +517,7 @@ Code validates, in an order its header states, and refuses rather than softens:
 ENTITY IDENTITY is resolved by code after the call, using the name key and the alias and figure tables, never the model's tag alone. A proposed new entity that collides by name key with an existing one is recorded UNRESOLVED_ENTITY, for review.
 
 ABSTRACT (deep tier, under the same enforced-budget rules).
-- Input: a work's ACCEPTED occurrences, as tagged code lines only. For example: `O12 [Od. 11 ¶7] FORETELL seer=E3 traveller=E1`. These are codes, tags and citations, with no names and no text.
+- Input: a work's ACCEPTED occurrences, as tagged code lines only. For example: `O12 [Od. 11 ¶8–9] FORETELL seer=E3 hearer=E1`. These are codes, tags and citations, with no names and no text.
 - Lines go in WINDOWS of at most `ABSTRACT_LINES_PER_CALL` (400), in telling order, overlapping by half. Each window is its own call, and the windows not sent are counted and named.
 - Output: candidate rules in the engine's format:
   - roles with their kinds;
@@ -534,6 +538,11 @@ Code then:
 - minimises each rule to its core (an atom a homomorphism maps away is removed);
 - drops a rule equal to one already held under its canonical form. The form is computed by colour refinement plus bounded backtracking. Past the bound it is NOT_CANONICALISED, and both rules are kept.
 
+SCHOLARLY TERMS (D61). `label-refusals.ts` refuses, each entry with its reason, the scholarly terms the vocabulary stands near (katabasis, nekyia, nostos, xenia, contrapasso, type-scene, ring composition, frame tale) in a label or a definition; a gloss may use one. In the same pull request, write their credits, which D61 decides and nothing has written yet:
+- `docs/patterns/scholarly-terms.md`, a developer doc never published on the help site, credits each term with the scholars' names and a work of theirs a reader can check;
+- the credits are written from the scholarship, never from memory, and a term no source attributes to a scholar is put to the owner rather than credited;
+- each refusal entry for a scholarly term names its credit there, and the pattern brief's question 3 (`docs/launch-reviews/pattern-review.md`) points to the doc.
+
 EVALUATION (rule 9, D11), held out and never tuned on:
 - Records beside each set. Gates through `record-gate.ts` on `deploymentPackRecordMode()`.
 - Both prompts in `GATE_REPORTS` and `EVALUATED_PROMPTS`, run by `npm run packs:evaluate -- --no-packs --patterns`.
@@ -544,7 +553,7 @@ EVALUATION (rule 9, D11), held out and never tuned on:
   - keyword traps: the fitting punishment never named, the guest bond never named, a literal siren that tempts no one;
   - near misses that must not be labelled.
   The bar is 95 % of cases and every adversarial case (`PATTERN_DISSECT_PASS_RATE`), as reconcile's is.
-- THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses. Two examples: Od. 10.490–540 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
+- THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses, as the vocabulary reads them: case 14 is labelled by work. Its Odyssey half (Butler XII ¶14–16, the Sirens) is a temptation (TEMPT: tempter the Sirens, tempted Odysseus), since his men row him out of hearing and the song holds no one back; its Commedia half is the song that holds the traveller back (HOLD_BACK_BY_SONG), shown by Purg. 2.112–123 (Casella) and Purg. 19.16–24 (the Siren). Two examples: Butler X ¶43–45 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
 - The abstraction set: synthetic occurrence sets, each with a seeded pattern and decoys.
   - It is graded by query containment both ways, with "recovered", "more general" and "more specific" as separate outcomes.
   - It is graded on precision against the decoys.
@@ -571,6 +580,7 @@ TESTS:
 - identity resolved by code;
 - windows that cover every occurrence line, with the uncovered ones counted;
 - the generality floor;
+- every scholarly term `label-refusals.ts` refuses credited in `docs/patterns/scholarly-terms.md`, and no term credited there that the list does not hold;
 - the canonical form, and the containment grading over seeded rules;
 - the records current, by their hash pins.
 ```
@@ -621,6 +631,7 @@ CITATIONS.
 - The Odyssey is cited by book and paragraph in Butler; the book's argument line is ¶0.
 - Code computes both from offsets.
 - No Greek line numbers in v1 (D53).
+- A catalogue dissection names its work (`work: { catalogue: … }`, `src/lib/patterns/input-shape.ts`). Its units are `catalogueWorkUnits(work)`: `od.<n>` for the books; `inf.<n>`, `purg.<n>` and `par.<n>` for the cantos; the keys `passagePlaces` places a citation in. Each text file is named for its unit key (`text/<unit>.txt`), and the input shape refuses any other unit list (WORK_UNITS_MISMATCH).
 - `aliases.json` (Ulysses, Minerva, Jove, Mercury, Neptune, Proserpine, Hercules, Juno, Virgilius, Butler's Euryclea and Leiodes…) and `figures.json` (which entities of the two works are one figure, such as the Ulysses of Inferno 26 and the Odyssey's) join D62's reviewed tables.
 
 DISSECTION.
@@ -957,7 +968,7 @@ TESTS:
 ```text
 Turn the library on: dissection of the workspace's own works with 8.1's prompts, review, abstraction, matching, adoption and composition.
 
-DISSECTION. A `pattern-work` run of kind DISSECT.
+DISSECTION. A `pattern-work` run of kind DISSECT. The work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - It starts only on the author's confirmation of its "at most": 2.1's worst case over the very requests (409 ESTIMATE_CHANGED otherwise). The confirmation is shown with the expected cost per 100,000 words, and becomes the run's budget.
 - It is held to `assertLongJobRoom`.
 - Per unit, it:
@@ -1119,6 +1130,7 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
    - a plan's check at 2,000 beats, in the same statements as at 50, and under its per-process slot;
    - the false-complete and false-presence rates both 0, over seeded cut programs;
    - witnesses identical across processes, and across releases of one `TENSOR_LOGIC_VERSION`, by stable key.
+   - a recursive round's work proportional to its delta times the rows it matches (delta-driven probing, #209), with the engine's row in `docs/tensor-logic.md` first and `TENSOR_LOGIC_VERSION` moved.
 
 3. Isolation:
    - the library is unreachable from another workspace, and to a collaborator, by RLS and through every route;
@@ -1170,8 +1182,11 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 11. The penetration test (7.H item 1) covers the pattern surface with PATTERNS on: the library upload route outside the proxy, the review page, plan writes and the engine on the request path. If the launch's test predates Phase 8, that surface is re-tested and its high and medium findings fixed.
 
 12. Release:
-   - `docs/user/patterns.md` and its how-tos are written and published (they are in `PATTERN_REVIEWED_PATHS`, so the launch's trademark review is not reopened): PAGE_GUIDES entries replace the EXEMPT ones, and `site/manifest.json` is updated;
+   - `docs/user/patterns.md` and its how-tos are written and published (they are in `PATTERN_REVIEWED_PATHS`, so the launch's trademark review is not reopened): PAGE_GUIDES entries replace the EXEMPT ones, and `site/manifest.json` is updated. Each pattern how-to is named `docs/user/how-to/patterns-<topic>.md` (8.0 fixed the convention; `tests/unit/launch/repo-gates.test.ts` refuses a pattern page named otherwise, because only that name is excluded from the launch's trademark diff);
    - counsel's pattern sign-off is recorded over PATTERN_REVIEWED_PATHS, the legal pages' pattern sections included;
    - then, in a commit of its own, `PATTERNS_RELEASED` becomes true and the `patterns-off` launch-day gate is removed. The release test refuses that commit unless the sign-off stands at it and 7.H items 1 and 12 are recorded.
    The owner then sets PATTERNS on.
+   Two things 8.0 found, settled when 8.H starts:
+   - The release test reads the history (the sign-off's commit must be an ancestor of HEAD), and CI's Test job checks out at depth 1, where it fails closed (`REVIEW_COMMIT_NOT_FOUND`). The release commit's pull request first gives the Test job's checkout `fetch-depth: 0`, with the matching change to `tests/unit/ci-workflow.test.ts`.
+   - As built in 8.0, the test judges every commit while `PATTERNS_RELEASED` is true, not only the one that sets it, so after release a penetration-test record past its age or a pattern-wording change without a new sign-off would fail every pull request's Test. Whether to keep that or to judge only the commit that flips the constant is the owner's, asked when 8.H starts.
 ```

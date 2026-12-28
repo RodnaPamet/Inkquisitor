@@ -650,7 +650,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         title: 'Counsel signs off the craft-framework list and the wording',
         source: '7.H item 12; D41; 6.H item 5',
         whatYouDo:
-            'Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table by a merged pull request. The commit they reviewed must be in the history of what ships, and nothing they reviewed (the framework-name list and its scan, the packs, templates, readiness model, materials vocabulary, sample book, message catalogue and help site) may change after it, or the sign-off no longer covers what ships.',
+            'Send docs/launch-reviews/trademark-review.md to counsel, make any change they ask for, and record their sign-off in its Sign-off table by a merged pull request. The commit they reviewed must be in the history of what ships, and nothing they reviewed (the framework-name list and its scan, the packs, templates, readiness model, materials vocabulary, sample book, message catalogue and help site) may change after it, or the sign-off no longer covers what ships. The pattern wording is not part of it: it is reviewed in its own brief, docs/launch-reviews/pattern-review.md, before the pattern feature is released.',
         evidence: 'The brief\'s Sign-off table as committed (this gate reads it, and asks git about its commit).',
         judge: (repo, today) => {
             if (repo.trademarkReview === null) return { reasons: [{ code: 'REVIEW_MISSING' }] };

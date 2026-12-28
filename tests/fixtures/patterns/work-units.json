@@ -1,0 +1,17 @@
+{
+    "about": "The two works' units, counted by hand from the pinned texts and kept apart from the vocabulary, so a count changed in src/lib/patterns/vocabulary.ts fails tests/unit/patterns/vocabulary.test.ts. Each text is the file named in docs/patterns/research/two-works.md, section 2, by its SHA-256. A canto's lines are its verse lines, without the translator's footnotes (Purgatorio XXVI translates Arnaut Daniel's lines in eight) or the file's running heads between cantiche. A book's paragraphs are Butler's, the argument line (paragraph 0) and the footnotes not counted.",
+    "commedia": {
+        "text": "Longfellow's Divine Comedy, GITenberg's 1004.txt",
+        "sha256": "1027a101aebb0902ce1a767267e5ee4090549042cc8ccce810762ec379b431ad",
+        "cantoLines": {
+            "INFERNO": [136, 142, 136, 151, 142, 115, 130, 130, 133, 136, 115, 139, 151, 142, 124, 136, 136, 136, 133, 130, 139, 151, 148, 151, 151, 142, 136, 142, 139, 148, 145, 139, 157, 139],
+            "PURGATORIO": [136, 133, 145, 139, 136, 151, 136, 139, 145, 139, 142, 136, 154, 151, 145, 145, 139, 145, 145, 151, 136, 154, 133, 154, 139, 148, 142, 148, 154, 145, 145, 160, 145],
+            "PARADISO": [142, 148, 130, 142, 139, 142, 148, 148, 142, 148, 139, 145, 142, 139, 148, 154, 142, 136, 148, 148, 142, 154, 139, 154, 139, 142, 148, 139, 145, 148, 142, 151, 145]
+        }
+    },
+    "odyssey": {
+        "text": "Butler's Odyssey (second edition of 1922), GITenberg's 1727.txt",
+        "sha256": "e8adbea2fc5284d1eeb338bc2fa2b937084608700f0058b69fe03feef23fb568",
+        "bookParagraphs": [32, 35, 38, 81, 37, 26, 29, 50, 44, 49, 54, 39, 38, 35, 48, 45, 63, 41, 39, 36, 42, 52, 29, 45]
+    }
+}

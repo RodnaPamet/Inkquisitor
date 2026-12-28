@@ -1,0 +1,497 @@
+/**
+ * NO LINE NUMBER OF THE ODYSSEY COMES BACK (D53). The owner's decision cites Butler's Odyssey by book and paragraph,
+ * with no Greek line numbers in v1, and uses nothing of Perseus's CC BY-SA encoding of the Greek. Phase 8.0 first kept
+ * a Greek line range on every Odyssey passage as a checking fact, and the hand-entered Odyssey dissection placed each
+ * occurrence by its first Greek line. Both were removed; this test fails when a line range returns, in each way an
+ * honest edit would bring one back:
+ *   - the type: `OdysseyPassage` has exactly `work`, `book` and `paragraphs` (the checker holds it);
+ *   - the data: every Odyssey passage of the vocabulary, and every one in a JSON file under `src/lib/patterns` or
+ *     `tests/fixtures/patterns`, has exactly those members at run time, and no JSON key there speaks of the Greek;
+ *   - the source: no object literal under `src/lib/patterns` that says `work: 'ODYSSEY'` holds any other member (read
+ *     from the syntax tree, so formatting cannot move one and a comment cannot pass for one; a spread it cannot read
+ *     fails it), and the vocabulary's `od` helper is never called with more than a book and two paragraphs;
+ *   - the words: no file of the pattern work (everything under `src/lib/patterns`, `tests/fixtures/patterns` and
+ *     `tests/unit/patterns`, this one apart, and the pattern wording counsel reviews wherever it lives, every file
+ *     `isPatternReviewedPath` covers: the pattern messages, the help guide and its how-tos, each held the day it
+ *     lands) names Murray, speaks of a Greek line, or writes a citation of the Odyssey by book and line in the form the
+ *     research cites the poem (`Od. 12.165–200`) or a classical edition does (`Odyssey 12.165`, `Od. XII.165`,
+ *     `Od. xii.165`, `Od. 12, 165`: a book in figures or in roman numerals of either case, a full stop, colon or comma,
+ *     a line), which is how one came back in a reviewed table's reason: copied from
+ *     `docs/patterns/research/two-works.md`, which cites the Greek lines first and Butler's paragraphs after;
+ *   - the strings: every string value of the pattern JSON (the same population's), read once parsed (so an escape
+ *     cannot hide one), and every string and template literal of the pattern work's TypeScript (`src/lib/patterns`:
+ *     the vocabulary's definitions today, the generator's wording and the label refusals once built), read once
+ *     cooked, is held to the same citation shape, and a bare `number.number` there ("as Circe warns
+ *     (12.39–54)", the research's other form) is refused as one that may be a book and line of the Odyssey, unless it
+ *     is a Commedia citation (`Inf.`, `Purg.` or `Par.`, or the cantica's name, before it), a stable key's own number
+ *     (`od.12.14.song`, `inf.3`), a subphase or a range of them (`8.0`, `8.3–8.4`), or a number no book or canto has
+ *     (`0.75`, `35.2`, a version `1.2.3`). A follow-on `canto.line` after a Commedia citation ("Purg. 5.28–30 and
+ *     3.100–102") is refused too: read alone it is a book and line, so the fix is to write its cantica again;
+ *   - the refusals: the input shape (ODYSSEY_CITED_BY_LINE) and the vocabulary's structural rules each refuse an
+ *     Odyssey passage that carries a line range, by name.
+ * The population comes from git (`tests/helpers/repo-files.ts`), each scan states how much it read so that reading
+ * nothing cannot pass, and each detector is shown to catch what it is for. Like every structural guard here it is
+ * written against the honest mistake (owner decision 14, 2026-12-23): a bare `book.line` in a TypeScript comment, or
+ * a citation spelled out in words ("book twelve, line 165"), is the review's to catch, not this test's.
+ */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import * as ts from 'typescript';
+import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
+import { passagePlaces } from '@/lib/patterns/input-shape';
+import { vocabularyProblems } from '@/lib/patterns/relations';
+import { MOVES, TIES, type OdysseyPassage } from '@/lib/patterns/vocabulary';
+import { repoFiles, repoRelative } from '../../helpers/repo-files';
+
+/** True exactly when two types are the same (the checker, not the test run, holds this). */
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+
+/** The members an Odyssey passage holds, and nothing else (D53). */
+const ODYSSEY_MEMBERS: readonly string[] = ['book', 'paragraphs', 'work'];
+
+/** Words that may not return beside the pattern work: the Greek's editor, and a line of the Greek. */
+const REFUSED_WORDS = /murray|greek[\s_-]*lines?\b/i;
+
+/**
+ * A citation of the Odyssey by book and line, as the research writes one (`Od. 12.165–200`) and as an editor or a
+ * classical edition might (`Odyssey 12.165`, `Od. XII.165`, `Od. xii.165`, `Od.xi.23`, `Od. 12, 165`): the book in
+ * figures or in roman numerals of either case, then a full stop, a colon or a comma, then the line. `Od` itself is
+ * case-sensitive on purpose: the fixtures' stable keys (`od.12.14.song`) are lower case and name a book and a Butler
+ * paragraph. `Od. 11`, `Od. 9–12` and `Butler XI ¶2` are not book-and-line; a list of books after a comma
+ * (`Od. 11, 12`) reads as one and is written as a range (`Od. 11–12`) instead.
+ */
+const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s*[.,:]\s*\d+/;
+
+/** A `book.line` (or `canto.line`) shape anywhere in a string. */
+const DOTTED_NUMBER = /\b\d+\.\d+/g;
+
+/**
+ * What may stand before a `canto.line` in a pattern string: a Commedia citation, by its cantica's abbreviation or its
+ * name with any spacing (`Inf. 26.90`, `Inf.26.90`, `Inferno 26.90`), or a stable key's prefix (`od.12.14.song`).
+ */
+const OWNED_DOTTED_NUMBER = /(?:\b(?:Inf|Purg|Par)\.\s*|\b(?:Inferno|Purgatorio|Paradiso)\s+|\b(?:od|inf|purg|par)\.)$/;
+
+/** A roadmap subphase's number (`8.0`, `8.3`): one digit, a full stop and one digit. */
+const SUBPHASE_NUMBER = /^([1-9])\.\d$/;
+
+/** The highest book or canto number of either work: the Inferno's 34 cantos (the Odyssey has 24 books, a cantica at most 34). */
+const HIGHEST_UNIT = 34;
+
+/**
+ * Whether a bare `number.number` is plainly no book and line of the Odyssey: a number no book or canto has, a version,
+ * a subphase or a range of one phase's subphases. A bare subphase number stays accepted, as before: `8.3` reads as a
+ * subphase in this work's wording before it reads as a line of Book 8.
+ */
+function plainlyNoBookLine(value: string, m: RegExpMatchArray & { index: number }): boolean {
+    const rest = value.slice(m.index + m[0].length);
+    const book = Number(m[0].slice(0, m[0].indexOf('.')));
+    // A number no book or canto has: no work of the two has a unit 0 or one past the Inferno's 34th canto.
+    if (book === 0 || book > HIGHEST_UNIT) return true;
+    // A version's dotted triple (`1.2.3`): a citation's line is never followed by another full stop and a digit.
+    if (/^\.\d/.test(rest)) return true;
+    const subphase = SUBPHASE_NUMBER.exec(m[0]);
+    if (subphase === null) return false;
+    // A subphase alone (`8.3`), or the start of a range of subphases of one phase (`8.3–8.4`).
+    if (!/^[\d\-–]/.test(rest)) return true;
+    const range = /^[-–]([1-9])\.\d(?![\d\-–.])/.exec(rest);
+    return range !== null && range[1] === subphase[1];
+}
+
+/** Why a string value of the pattern JSON brings a line of the Odyssey back, or null. */
+function stringLineProblem(value: string): string | null {
+    if (ODYSSEY_LINE_CITATION.test(value)) return 'cites the Odyssey by book and line';
+    for (const m of value.matchAll(DOTTED_NUMBER)) {
+        const at = m as RegExpMatchArray & { index: number };
+        if (OWNED_DOTTED_NUMBER.test(value.slice(0, at.index)) || plainlyNoBookLine(value, at)) continue;
+        return `holds a bare number.number (${m[0]}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
+    }
+    return null;
+}
+
+const THIS_FILE = repoRelative(__filename);
+
+// ─── The detectors ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Every object in a JSON value that names the Odyssey as its work, every key that speaks of the Greek, and every string
+ * value that cites the poem by line (`stringLineProblem`): the problems, how many passages and how many strings were read.
+ */
+function odysseyDataProblems(where: string, root: unknown): { problems: string[]; passages: number; strings: number } {
+    const problems: string[] = [];
+    let passages = 0;
+    let strings = 0;
+    const walk = (v: unknown, path: string) => {
+        if (typeof v === 'string') {
+            strings++;
+            const why = stringLineProblem(v);
+            if (why !== null) problems.push(`${where} ${path}: a string that ${why}`);
+        } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+        else if (v !== null && typeof v === 'object') {
+            const record = v as Record<string, unknown>;
+            if (record.work === 'ODYSSEY') {
+                passages++;
+                const extra = Object.keys(record).filter((k) => !ODYSSEY_MEMBERS.includes(k));
+                const missing = ODYSSEY_MEMBERS.filter((k) => !Object.prototype.hasOwnProperty.call(record, k));
+                if (extra.length > 0 || missing.length > 0) problems.push(`${where} ${path}: an Odyssey passage with ${[...extra.map((k) => `a ${k} member`), ...missing.map((k) => `no ${k}`)].join(', ')}`);
+            }
+            for (const [k, x] of Object.entries(record)) {
+                if (/greek|murray/i.test(k)) problems.push(`${where} ${path}.${k}: a key that speaks of the Greek`);
+                walk(x, `${path}.${k}`);
+            }
+        }
+    };
+    walk(root, '$');
+    return { problems, passages, strings };
+}
+
+/** Every Odyssey object literal in a TypeScript source with a member beyond `ODYSSEY_MEMBERS`, and every `od(...)` call of more than three arguments. */
+function odysseySourceProblems(file: string, text: string): { problems: string[]; literals: number; odCalls: number } {
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const problems: string[] = [];
+    let literals = 0;
+    let odCalls = 0;
+    const at = (n: ts.Node) => `${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+    const nameOf = (n: ts.PropertyName): string | null => (ts.isIdentifier(n) || ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isNumericLiteral(n) ? n.text : null);
+    const memberName = (p: ts.ObjectLiteralElementLike): string | null => (ts.isSpreadAssignment(p) ? null : nameOf(p.name));
+    const saysOdyssey = (p: ts.ObjectLiteralElementLike) =>
+        ts.isPropertyAssignment(p) && nameOf(p.name) === 'work' && (ts.isStringLiteral(p.initializer) || ts.isNoSubstitutionTemplateLiteral(p.initializer)) && p.initializer.text === 'ODYSSEY';
+    const visit = (node: ts.Node) => {
+        if (ts.isObjectLiteralExpression(node) && node.properties.some(saysOdyssey)) {
+            literals++;
+            for (const p of node.properties) {
+                const name = memberName(p);
+                if (name === null) problems.push(`${at(p)}: an Odyssey passage with a member that cannot be read`);
+                else if (!ODYSSEY_MEMBERS.includes(name)) problems.push(`${at(p)}: an Odyssey passage with a ${name} member`);
+            }
+        }
+        if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'od') {
+            odCalls++;
+            if (node.arguments.length > 3) problems.push(`${at(node)}: od(…) with ${node.arguments.length} arguments, not a book and at most two paragraphs`);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return { problems, literals, odCalls };
+}
+
+/**
+ * Every string and template literal of a TypeScript source, read once cooked (so an escape cannot hide a citation),
+ * held to `stringLineProblem`: the problems and how many literals were read. A comment is not a string and is the
+ * word scan's (`refusedWordsIn`); an import's module specifier is no wording and is not read.
+ */
+function odysseyStringLiteralProblems(file: string, text: string): { problems: string[]; strings: number } {
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const problems: string[] = [];
+    let strings = 0;
+    const at = (n: ts.Node) => `${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+    const visit = (node: ts.Node) => {
+        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined) return;
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+            strings++;
+            const why = stringLineProblem(node.text);
+            if (why !== null) problems.push(`${at(node)}: a string that ${why}`);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return { problems, strings };
+}
+
+function refusedWordsIn(file: string, text: string): string[] {
+    return text
+        .split('\n')
+        .map((line, i) => [i + 1, line] as const)
+        .filter(([, line]) => REFUSED_WORDS.test(line) || ODYSSEY_LINE_CITATION.test(line))
+        .map(([n, line]) => `${file}:${n}: ${line.trim().slice(0, 120)}`);
+}
+
+// ─── The population ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The trees of the pattern work, by repository path. */
+const PATTERN_TREES: readonly string[] = ['src/lib/patterns/', 'tests/fixtures/patterns/', 'tests/unit/patterns/'];
+
+/**
+ * Of the repository's paths, the ones each scan reads: the word scan reads every file of the pattern work (its trees,
+ * this file apart, and every file the pattern wording covers, `isPatternReviewedPath`, wherever it lives); the string
+ * scan reads that population's JSON, which is where the reviewed tables, the fixtures and the pattern messages live.
+ * A file the wording covers is held the day it lands, with no edit here.
+ */
+function scanPopulation(paths: readonly string[]): { words: string[]; json: string[] } {
+    const words = paths.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+    return { words, json: words.filter((p) => p.endsWith('.json')) };
+}
+
+const PATTERN_SOURCES = repoFiles({ under: 'src/lib/patterns' });
+const POPULATION = scanPopulation(repoFiles().map(repoRelative));
+/** The repository's root: this file is three directories below it. */
+const ROOT = join(__dirname, '..', '..', '..');
+const readRepo = (relative: string) => readFileSync(join(ROOT, relative), 'utf8');
+const read = (f: string) => readFileSync(f, 'utf8');
+
+describe('an Odyssey passage is its book and Butler paragraphs, and nothing of the Greek comes back (D53)', () => {
+    it('the type has exactly work, book and paragraphs', () => {
+        const exact: Equal<keyof OdysseyPassage, 'work' | 'book' | 'paragraphs'> = true;
+        expect(exact).toBe(true);
+    });
+
+    it("every Odyssey passage of the vocabulary's moves and ties has exactly those members at run time", () => {
+        const odyssey = [...MOVES, ...TIES].flatMap((d) => d.provenance.map((p) => [d.code, p] as const)).filter(([, p]) => p.work === 'ODYSSEY');
+        expect(odyssey.length).toBeGreaterThan(40);
+        expect(odyssey.filter(([, p]) => Object.keys(p).sort().join() !== ODYSSEY_MEMBERS.join()).map(([code]) => code)).toEqual([]);
+    });
+
+    it('every Odyssey passage in the pattern JSON (the reviewed tables, the hand-entered fixtures) has exactly those members, no key speaks of the Greek, and no string cites the poem by line', () => {
+        const json = POPULATION.json;
+        expect(json).toEqual(expect.arrayContaining(['tests/fixtures/patterns/odyssey.json', 'tests/fixtures/patterns/inferno.json', 'src/lib/patterns/relations/role-kinds.json']));
+        let passages = 0;
+        let strings = 0;
+        const problems: string[] = [];
+        for (const f of json) {
+            const r = odysseyDataProblems(f, JSON.parse(readRepo(f)));
+            passages += r.passages;
+            strings += r.strings;
+            problems.push(...r.problems);
+        }
+        expect(problems).toEqual([]);
+        // The Odyssey fixture's six occurrences, one tie and one frame's two ends: a scan that read none would pass on nothing.
+        expect(passages).toBeGreaterThanOrEqual(9);
+        // Every reason of every reviewed table, and every key and comment of the fixtures, is a string the scan read.
+        expect(strings).toBeGreaterThan(200);
+    });
+
+    it("no Odyssey object literal under src/lib/patterns holds any other member, and od(...) takes a book and at most two paragraphs", () => {
+        const sources = PATTERN_SOURCES.filter((f) => f.endsWith('.ts'));
+        expect(sources.map(repoRelative)).toContain('src/lib/patterns/vocabulary.ts');
+        let literals = 0;
+        let odCalls = 0;
+        const problems: string[] = [];
+        for (const f of sources) {
+            const r = odysseySourceProblems(repoRelative(f), read(f));
+            literals += r.literals;
+            odCalls += r.odCalls;
+            problems.push(...r.problems);
+        }
+        expect(problems).toEqual([]);
+        // The `od` helper's own literal, and every Odyssey passage the vocabulary cites through it.
+        expect(literals).toBeGreaterThanOrEqual(1);
+        expect(odCalls).toBe([...MOVES, ...TIES].flatMap((d) => d.provenance).filter((p) => p.work === 'ODYSSEY').length);
+    });
+
+    it('no string or template literal of the pattern work\'s TypeScript cites the poem by line, or holds a bare number.number that may be one', () => {
+        const sources = POPULATION.words.filter((f) => f.startsWith('src/lib/patterns/') && f.endsWith('.ts'));
+        expect(sources).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/input-shape.ts']));
+        let strings = 0;
+        const problems: string[] = [];
+        for (const f of sources) {
+            const r = odysseyStringLiteralProblems(f, readRepo(f));
+            strings += r.strings;
+            problems.push(...r.problems);
+        }
+        expect(problems).toEqual([]);
+        // Every label and definition of the vocabulary is a literal the walk read: a walk that read none would pass on nothing.
+        expect(strings).toBeGreaterThan(2 * ([...MOVES, ...TIES].length));
+    });
+
+    it('no file of the pattern work names Murray or speaks of a Greek line', () => {
+        const files = POPULATION.words;
+        expect(files.length).toBeGreaterThan(10);
+        expect(files).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'tests/fixtures/patterns/odyssey.json', 'tests/unit/patterns/works-facts.test.ts']));
+        expect(files.flatMap((f) => refusedWordsIn(f, readRepo(f)))).toEqual([]);
+    });
+
+    it('the scans read every file of the pattern work: its trees, and the pattern wording counsel reviews wherever it lives', () => {
+        const planted = [
+            'src/lib/patterns/vocabulary.ts',
+            'src/lib/patterns/relations/role-kinds.json',
+            'tests/fixtures/patterns/odyssey.json',
+            'tests/unit/patterns/works-facts.test.ts',
+            THIS_FILE,
+            // The pattern wording outside those trees, as 8.2 and 8.H will write it: held the day it lands.
+            'messages/patterns/en.json',
+            'docs/user/patterns.md',
+            'docs/user/how-to/patterns-recombine.md',
+            'src/lib/patterns/catalogue/patterns.json',
+            // Not the pattern work's.
+            'messages/en.json',
+            'docs/user/the-bible.md',
+            'docs/user/how-to/start-an-interview.md',
+            'docs/patterns/research/two-works.md',
+        ];
+        expect(scanPopulation(planted)).toEqual({
+            words: [
+                'src/lib/patterns/vocabulary.ts',
+                'src/lib/patterns/relations/role-kinds.json',
+                'tests/fixtures/patterns/odyssey.json',
+                'tests/unit/patterns/works-facts.test.ts',
+                'messages/patterns/en.json',
+                'docs/user/patterns.md',
+                'docs/user/how-to/patterns-recombine.md',
+                'src/lib/patterns/catalogue/patterns.json',
+            ],
+            json: ['src/lib/patterns/relations/role-kinds.json', 'tests/fixtures/patterns/odyssey.json', 'messages/patterns/en.json', 'src/lib/patterns/catalogue/patterns.json'],
+        });
+        // And what the repository holds today is read: every file of the trees and every reviewed-path file git lists.
+        const listed = repoFiles().map(repoRelative);
+        const expected = listed.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+        expect(POPULATION.words).toEqual(expected);
+        expect(listed.filter((p) => isPatternReviewedPath(p)).every((p) => POPULATION.words.includes(p))).toBe(true);
+    });
+
+    it('the input shape and the vocabulary each refuse an Odyssey passage that carries a line range, by name', () => {
+        const old = { work: 'ODYSSEY', book: 11, lines: [23, 50], paragraphs: [2, 2] };
+        expect(passagePlaces(old, 'passage')).toEqual({ ok: false, problems: [{ code: 'ODYSSEY_CITED_BY_LINE', path: 'passage.lines' }] });
+        const move = { code: 'CALL_UP', label: 'call up', definition: 'A figure calls the dead up.', slots: [{ key: 'caller', accepts: ['CHARACTER'], required: true }], provenance: [old] };
+        expect(vocabularyProblems({ moves: [move], ties: [], constraints: [] })).toEqual(['move CALL_UP: an Odyssey passage is cited by book and paragraph, never by line']);
+        // Without the line range both take it.
+        const cited = { work: 'ODYSSEY', book: 11, paragraphs: [2, 2] };
+        expect(passagePlaces(cited, 'passage')).toEqual({ ok: true, opens: { unit: 'od.11', offset: 2 }, closes: { unit: 'od.11', offset: 2 } });
+        expect(vocabularyProblems({ moves: [{ ...move, provenance: [cited] }], ties: [], constraints: [] })).toEqual([]);
+    });
+});
+
+describe('each detector catches what it is for', () => {
+    it('the data walk finds a line range, a missing paragraph range and a key that speaks of the Greek, at any depth', () => {
+        const planted = {
+            occurrences: [{ key: 'od.11.23.call', passage: { work: 'ODYSSEY', book: 11, lines: [23, 50], paragraphs: [2, 2] } }],
+            frames: [{ opens: { work: 'ODYSSEY', book: 9 } }],
+            notes: { greekLine: 12 },
+            inferno: { work: 'COMMEDIA', cantica: 'INFERNO', canto: 1, lines: [1, 3] },
+        };
+        expect(odysseyDataProblems('planted.json', planted)).toEqual({
+            passages: 2,
+            strings: 5,
+            problems: ['planted.json $.occurrences[0].passage: an Odyssey passage with a lines member', 'planted.json $.frames[0].opens: an Odyssey passage with no paragraphs', 'planted.json $.notes.greekLine: a key that speaks of the Greek'],
+        });
+    });
+
+    it('the source walk finds a line member however it is written, a spread it cannot read, and an od(...) call of the old arity', () => {
+        const planted = [
+            "const a = { work: 'ODYSSEY', book: 5, lines: [262, 277], paragraphs: [21, 21] };",
+            "const b = { 'work': `ODYSSEY`, book, 'lines': range, paragraphs };",
+            "const c = { ...base, work: 'ODYSSEY' };",
+            "const d = { work: 'COMMEDIA', cantica: 'INFERNO', canto: 3, lines: [1, 21] };",
+            '// { work: "ODYSSEY", lines: [1, 2] } in a comment is not code',
+            'const e = [od(5, 262, 277, 21), od(5, 21), od(10, 43, 45)];',
+        ].join('\n');
+        expect(odysseySourceProblems('planted.ts', planted)).toEqual({
+            literals: 3,
+            odCalls: 3,
+            problems: [
+                'planted.ts:1: an Odyssey passage with a lines member',
+                'planted.ts:2: an Odyssey passage with a lines member',
+                'planted.ts:3: an Odyssey passage with a member that cannot be read',
+                'planted.ts:6: od(…) with 4 arguments, not a book and at most two paragraphs',
+            ],
+        });
+    });
+
+    it('the word scan finds the editor and a Greek line in any spelling, and passes the Butler citation', () => {
+        expect(refusedWordsIn('a.ts', "the line range (as Murray's text is numbered)\nfine: Butler XI ¶2\nthe Greek line range\ngreek_lines: []\nGreekLines")).toEqual([
+            "a.ts:1: the line range (as Murray's text is numbered)",
+            'a.ts:3: the Greek line range',
+            'a.ts:4: greek_lines: []',
+            'a.ts:5: GreekLines',
+        ]);
+    });
+
+    it('the word scan finds a citation of the Odyssey by book and line, as the research writes one and as an editor might, and passes what is not one', () => {
+        const planted = [
+            '"reason": "a pair of singers holds the traveller back (Od. 12.165-200)"',
+            'in Od. 7.142–152 and Od. 7.155-166',
+            'Odyssey 12.165',
+            'Od.12.165',
+            'Od. XII.165',
+            'Od. xii.165',
+            'Od. xii. 165',
+            'Od. 12, 165',
+            'Odyssey XII, 165',
+            'Od.xi.23',
+            'Odyssey xi.23–50',
+            'Od. 11: the consultation, cited Butler XI ¶2',
+            'Od. 9–12 is a frame',
+            'the key od.12.14.song names a book and a paragraph',
+            'Inf. 3.1-21 and Purg. 19.16–24',
+            'Odysseus 12.4 is no citation of the poem',
+        ].join('\n');
+        expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, h.indexOf(':', 5) + 1))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:', 'a.ts:6:', 'a.ts:7:', 'a.ts:8:', 'a.ts:9:', 'a.ts:10:', 'a.ts:11:']);
+    });
+
+    it('the string scan reads every JSON string once parsed: a book-and-line citation, a bare number.number, and an escaped one are refused; a Commedia citation and a key pass', () => {
+        const planted = JSON.parse(
+            JSON.stringify({
+                rows: [
+                    { reason: 'a pair of singers (Od. 12.165-200)' },
+                    { reason: 'as the enchantress warns (12.39–54)' },
+                    { reason: 'fine: Butler XII ¶14–16, Purg. 19.16–24, Inf. 8.13-30 and Par. 31.58–69, for 8.3 and 8.4 to decide (Phase 8.0)' },
+                    { reason: 'a one-digit book and line with its range is still a line (9.5–12)' },
+                    { key: 'od.12.14.song', unit: 'inf.26', at: 'inf.5.121.francesca' },
+                ],
+            }).replace('12.39', '12\\u002e39'),
+        ) as unknown;
+        const ambiguous = (n: string) =>
+            `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
+        expect(odysseyDataProblems('planted.json', planted)).toEqual({
+            passages: 0,
+            strings: 7,
+            problems: [
+                'planted.json $.rows[0].reason: a string that cites the Odyssey by book and line',
+                `planted.json $.rows[1].reason: a string that ${ambiguous('12.39')}`,
+                `planted.json $.rows[3].reason: a string that ${ambiguous('9.5')}`,
+            ],
+        });
+    });
+
+    it('the literal walk reads every string and template literal of a TypeScript source once cooked, and leaves comments and module specifiers to the word scan', () => {
+        const planted = [
+            "import { x } from './12.39';",
+            "const a = 'as Circe warns (12.39–54)';",
+            "const b = `Odyssey (12.165) and ${x}, and Od. xii.165`;",
+            "const c = 'as the Sirens sing (12\\u002e165)';",
+            "const d = 'fine: Inf. 26.90–142, Butler XII ¶14–16, for 8.3';",
+            '// a bare 12.39 in a comment is the word scan\'s, not a string',
+            "const e = { definition: 'a key, od.12.14.song, and Purgatorio 19.16–24 are no line of the poem' };",
+        ].join('\n');
+        const ambiguous = (n: string) =>
+            `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
+        expect(odysseyStringLiteralProblems('planted.ts', planted)).toEqual({
+            strings: 6,
+            problems: [
+                `planted.ts:2: a string that ${ambiguous('12.39')}`,
+                // A template's head and its tail are each read: the bare number in one, the citation in the other.
+                `planted.ts:3: a string that ${ambiguous('12.165')}`,
+                'planted.ts:3: a string that cites the Odyssey by book and line',
+                `planted.ts:4: a string that ${ambiguous('12.165')}`,
+            ],
+        });
+    });
+
+    it('the string scan passes what is plainly no book and line: a Commedia citation however its cantica is written, a subphase or a range of them, and a number no book or canto has', () => {
+        const passes = [
+            'Inferno 26.90–142',
+            'Purgatorio 19.16-24 and Paradiso 33.145',
+            'Inf.  26.90 and Inf.26.90',
+            'built in 8.0, read by 8.3 and 8.4',
+            'since 8.0–8.2, and in 8.3-8.4',
+            'a grade of 0.75',
+            'pgvector 0.8.7, version 1.2.3',
+            'canto 35.2 is no canto, and nor is 100.4',
+        ];
+        expect(passes.map((v) => [v, stringLineProblem(v)])).toEqual(passes.map((v) => [v, null]));
+    });
+
+    it('the string scan refuses, as ambiguous, what may be a book and line: a follow-on citation without its cantica, a range across phases, and a bare number in range', () => {
+        const refused: [string, string][] = [
+            // Read alone, the second citation is Odyssey 3.100–102; the fix is to write its cantica again.
+            ['Purg. 5.28–30 and 3.100–102', '3.100'],
+            ['Inferno 26.90–142, and the Sirens at 12.165', '12.165'],
+            ['a range across phases, 7.4–8.0', '7.4'],
+            ['a subphase number followed by a line range, 8.1–12', '8.1'],
+            ['Node 24.1', '24.1'],
+            ['phase 8.10', '8.10'],
+            ['the inferno 26.90 in lower case', '26.90'],
+        ];
+        expect(refused.map(([v]) => [v, stringLineProblem(v)])).toEqual(
+            refused.map(([v, n]) => [v, `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`]),
+        );
+    });
+});

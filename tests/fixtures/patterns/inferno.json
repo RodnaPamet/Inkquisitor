@@ -1,0 +1,74 @@
+{
+  "$comment": "Facts entered by hand for tests/unit/patterns/works-facts.test.ts (Phase 8.0): stable keys, move and tie codes, and passage locators only, never a word of the work. work names the catalogue work it is a dissection of, so the input shape holds workUnits to that work's own units. workUnits is the Inferno's every canto, in telling order, and units mark each READ. Those READ marks are the tests' premise, not a claim that the cantica was dissected: the occurrences here are a sample of nine entered by hand, and many moves the vocabulary itself cites in the Inferno (judging the dead, the ferry over the marsh, a warning, the gate) are not among them. So a NOT_FOUND over this fixture means 'not found in this dissection', never 'absent from the poem', and the tests ask for one only of a move the vocabulary does not place in the Inferno, or of an order or a frame these occurrences decide. An occurrence's telling place is its passage's canto and first line; a frame opens at its 'opens' passage's first line and closes at its 'closes' passage's last line. Every locator was checked against Longfellow's text, which keeps the Italian's line numbers.",
+  "source": "Dante, Inferno, tr. H. W. Longfellow (1867): GITenberg 1004.txt, sha256 1027a101aebb0902ce1a767267e5ee4090549042cc8ccce810762ec379b431ad. Cited by canto and line.",
+  "work": {"catalogue": "INFERNO"},
+  "workUnits": ["inf.1", "inf.2", "inf.3", "inf.4", "inf.5", "inf.6", "inf.7", "inf.8", "inf.9", "inf.10", "inf.11", "inf.12", "inf.13", "inf.14", "inf.15", "inf.16", "inf.17", "inf.18", "inf.19", "inf.20", "inf.21", "inf.22", "inf.23", "inf.24", "inf.25", "inf.26", "inf.27", "inf.28", "inf.29", "inf.30", "inf.31", "inf.32", "inf.33", "inf.34"],
+  "units": [
+    {"key": "inf.1", "state": "READ"},
+    {"key": "inf.2", "state": "READ"},
+    {"key": "inf.3", "state": "READ"},
+    {"key": "inf.4", "state": "READ"},
+    {"key": "inf.5", "state": "READ"},
+    {"key": "inf.6", "state": "READ"},
+    {"key": "inf.7", "state": "READ"},
+    {"key": "inf.8", "state": "READ"},
+    {"key": "inf.9", "state": "READ"},
+    {"key": "inf.10", "state": "READ"},
+    {"key": "inf.11", "state": "READ"},
+    {"key": "inf.12", "state": "READ"},
+    {"key": "inf.13", "state": "READ"},
+    {"key": "inf.14", "state": "READ"},
+    {"key": "inf.15", "state": "READ"},
+    {"key": "inf.16", "state": "READ"},
+    {"key": "inf.17", "state": "READ"},
+    {"key": "inf.18", "state": "READ"},
+    {"key": "inf.19", "state": "READ"},
+    {"key": "inf.20", "state": "READ"},
+    {"key": "inf.21", "state": "READ"},
+    {"key": "inf.22", "state": "READ"},
+    {"key": "inf.23", "state": "READ"},
+    {"key": "inf.24", "state": "READ"},
+    {"key": "inf.25", "state": "READ"},
+    {"key": "inf.26", "state": "READ"},
+    {"key": "inf.27", "state": "READ"},
+    {"key": "inf.28", "state": "READ"},
+    {"key": "inf.29", "state": "READ"},
+    {"key": "inf.30", "state": "READ"},
+    {"key": "inf.31", "state": "READ"},
+    {"key": "inf.32", "state": "READ"},
+    {"key": "inf.33", "state": "READ"},
+    {"key": "inf.34", "state": "READ"}
+  ],
+  "entities": [
+    {"key": "dante", "kind": "CHARACTER"},
+    {"key": "virgil", "kind": "CHARACTER"},
+    {"key": "charon", "kind": "CHARACTER"},
+    {"key": "francesca", "kind": "CHARACTER"},
+    {"key": "ulysses", "kind": "CHARACTER"},
+    {"key": "diomedes", "kind": "CHARACTER"},
+    {"key": "the_damned", "kind": "FACTION"},
+    {"key": "hell", "kind": "SETTING"}
+  ],
+  "occurrences": [
+    {"key": "inf.1.112.guide", "move": "GUIDE", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 1, "lines": [112, 117]}, "args": {"guide": "virgil", "ward": "dante", "place": "hell"}},
+    {"key": "inf.2.139.depart", "move": "DEPART", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 2, "lines": [139, 142]}, "args": {"traveller": "dante"}},
+    {"key": "inf.3.82.escort", "move": "ESCORT_THE_DEAD", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 3, "lines": [82, 111]}, "args": {"escort": "charon", "dead": "the_damned", "realm": "hell"}},
+    {"key": "inf.4.13.descend", "move": "GO_DOWN_AMONG_THE_DEAD", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 4, "lines": [13, 24]}, "args": {"traveller": "dante", "realm": "hell", "guide": "virgil"}},
+    {"key": "inf.5.121.tell", "move": "TELL_ONE_OWN_STORY", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 5, "lines": [121, 138]}, "args": {"teller": "francesca", "listener": "dante"}},
+    {"key": "inf.5.127.yield", "move": "YIELD", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 5, "lines": [127, 138]}, "args": {"yielder": "francesca"}},
+    {"key": "inf.26.90.tell", "move": "TELL_ONE_OWN_STORY", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [90, 142]}, "args": {"teller": "ulysses", "listener": "virgil"}},
+    {"key": "inf.26.90.depart", "move": "DEPART", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [90, 102]}, "args": {"traveller": "ulysses"}},
+    {"key": "inf.26.106.ban", "move": "BREAK_A_BAN", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [106, 126]}, "args": {"breaker": "ulysses"}}
+  ],
+  "ties": [
+    {"key": "inf.2.139.guidance", "tie": "GUIDANCE", "a": "virgil", "b": "dante", "at": "inf.2.139.depart", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 2, "lines": [139, 140]}}
+  ],
+  "frames": [
+    {"key": "inf.5.121.francesca", "teller": "francesca", "listeners": ["dante"], "opens": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 5, "lines": [121, 121]}, "closes": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 5, "lines": [138, 138]}},
+    {"key": "inf.26.79.request", "teller": "virgil", "listeners": ["ulysses", "diomedes"], "opens": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [79, 84]}, "closes": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [142, 142]}},
+    {"key": "inf.26.90.tale", "teller": "ulysses", "listeners": ["virgil", "dante"], "opens": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [90, 90]}, "closes": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 26, "lines": [142, 142]}}
+  ],
+  "storyOrder": [
+    {"before": "inf.5.127.yield", "after": "inf.5.121.tell", "passage": {"work": "COMMEDIA", "cantica": "INFERNO", "canto": 5, "lines": [127, 127]}}
+  ]
+}
