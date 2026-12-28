@@ -9,7 +9,9 @@ owner's decisions are its section 2, the rules every change obeys its section 3,
 and the work is its phases, one pull request per subphase. Phase 8 (story
 patterns: dissection, a built-in catalogue, recombination, on a Tensor Logic
 engine) keeps each subphase's full prompt and its design in
-`docs/patterns/ROADMAP.md`.
+`docs/patterns/ROADMAP.md`. Phases 10–19 (the desktop application, and game
+development with Blender, Unreal, Unity and Maya; planned, nothing built) keep
+theirs in `docs/game/ROADMAP.md` and `docs/game/phases/`.
 
 Inkquisitor is carved out of inflect-compliance (same owner, same licensor,
 BUSL-1.1). Code is copied at a recorded commit, never shared as a package
@@ -946,7 +948,7 @@ if the two ever differ.
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
 6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%.
 7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit.
-8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open).
+8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open; D68: so may Phases 10–19, where a phase waits for the hardening of the phases it depends on, not for every lower number).
 9. **Every model feature has an evaluation set** and a cost budget per call, recorded with the prompt version.
 
 And the owner's standing positions: the AI never writes manuscript prose (D3);
