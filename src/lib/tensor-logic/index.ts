@@ -38,7 +38,7 @@ export {
     type RelationStatus,
 } from './schema';
 export type { Coverage, EvaluationInput, RankData, RelationData, UnitState } from './load';
-export { evaluate, evaluateYielding, furtherWitnesses, type EvaluateOptions, type FurtherWitnesses, type YieldingOptions, type YieldPhase } from './engine';
+export { evaluate, evaluateYielding, furtherWitnesses, furtherWitnessesYielding, type EvaluateOptions, type FurtherWitnesses, type YieldingOptions, type YieldPhase } from './engine';
 export {
     answer,
     holds,

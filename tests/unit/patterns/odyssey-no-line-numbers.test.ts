@@ -10,15 +10,20 @@
  *   - the source: no object literal under `src/lib/patterns` that says `work: 'ODYSSEY'` holds any other member (read
  *     from the syntax tree, so formatting cannot move one and a comment cannot pass for one; a spread it cannot read
  *     fails it), and the vocabulary's `od` helper is never called with more than a book and two paragraphs;
- *   - the words: no file under `src/lib/patterns`, `tests/fixtures/patterns` or `tests/unit/patterns` (this one apart)
- *     names Murray, speaks of a Greek line, or writes a citation of the Odyssey by book and line in the form the
+ *   - the words: no file of the pattern work (everything under `src/lib/patterns`, `tests/fixtures/patterns` and
+ *     `tests/unit/patterns`, this one apart, and the pattern wording counsel reviews wherever it lives, every file
+ *     `isPatternReviewedPath` covers: the pattern messages, the help guide and its how-tos, each held the day it
+ *     lands) names Murray, speaks of a Greek line, or writes a citation of the Odyssey by book and line in the form the
  *     research cites the poem (`Od. 12.165–200`, `Odyssey 12.165`, `Od. XII.165`: a book, a full stop or colon, a
  *     line), which is how one came back in a reviewed table's reason: copied from
  *     `docs/patterns/research/two-works.md`, which cites the Greek lines first and Butler's paragraphs after;
- *   - the strings: every string value of the pattern JSON, read once parsed (so an escape cannot hide one), is held to
- *     the same citation shape, and a bare `book.line` there ("as Circe warns (12.39–54)", the research's other form)
- *     is refused unless it is a Commedia citation (`Inf.`, `Purg.` or `Par.` before it) or a stable key's own number
- *     (`od.12.14.song`, `inf.3`);
+ *   - the strings: every string value of the pattern JSON (the same population's), read once parsed (so an escape
+ *     cannot hide one), is held to the same citation shape, and a bare `number.number` there ("as Circe warns
+ *     (12.39–54)", the research's other form) is refused as one that may be a book and line of the Odyssey, unless it
+ *     is a Commedia citation (`Inf.`, `Purg.` or `Par.`, or the cantica's name, before it), a stable key's own number
+ *     (`od.12.14.song`, `inf.3`), a subphase or a range of them (`8.0`, `8.3–8.4`), or a number no book or canto has
+ *     (`0.75`, `35.2`, a version `1.2.3`). A follow-on `canto.line` after a Commedia citation ("Purg. 5.28–30 and
+ *     3.100–102") is refused too: read alone it is a book and line, so the fix is to write its cantica again;
  *   - the refusals: the input shape (ODYSSEY_CITED_BY_LINE) and the vocabulary's structural rules each refuse an
  *     Odyssey passage that carries a line range, by name.
  * The population comes from git (`tests/helpers/repo-files.ts`), each scan states how much it read so that reading
@@ -27,7 +32,9 @@
  * a citation spelled out in words ("book twelve, line 165"), is the review's to catch, not this test's.
  */
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as ts from 'typescript';
+import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
 import { passagePlaces } from '@/lib/patterns/input-shape';
 import { vocabularyProblems } from '@/lib/patterns/relations';
 import { MOVES, TIES, type OdysseyPassage } from '@/lib/patterns/vocabulary';
@@ -52,19 +59,45 @@ const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXL]+)\s*[.:]\s*\d+/
 /** A `book.line` (or `canto.line`) shape anywhere in a string. */
 const DOTTED_NUMBER = /\b\d+\.\d+/g;
 
-/** What may stand before a `canto.line` in a pattern string: a Commedia citation's abbreviation, or a stable key's prefix. */
-const OWNED_DOTTED_NUMBER = /(?:\b(?:Inf|Purg|Par)\.\s?|\b(?:od|inf|purg|par)\.)$/;
+/**
+ * What may stand before a `canto.line` in a pattern string: a Commedia citation, by its cantica's abbreviation or its
+ * name with any spacing (`Inf. 26.90`, `Inf.26.90`, `Inferno 26.90`), or a stable key's prefix (`od.12.14.song`).
+ */
+const OWNED_DOTTED_NUMBER = /(?:\b(?:Inf|Purg|Par)\.\s*|\b(?:Inferno|Purgatorio|Paradiso)\s+|\b(?:od|inf|purg|par)\.)$/;
 
-/** A roadmap subphase's number (`8.0`, `8.3`): one digit, a full stop and one digit, with no range after it. */
-const SUBPHASE_NUMBER = /^[1-9]\.\d$/;
+/** A roadmap subphase's number (`8.0`, `8.3`): one digit, a full stop and one digit. */
+const SUBPHASE_NUMBER = /^([1-9])\.\d$/;
+
+/** The highest book or canto number of either work: the Inferno's 34 cantos (the Odyssey has 24 books, a cantica at most 34). */
+const HIGHEST_UNIT = 34;
+
+/**
+ * Whether a bare `number.number` is plainly no book and line of the Odyssey: a number no book or canto has, a version,
+ * a subphase or a range of one phase's subphases. A bare subphase number stays accepted, as before: `8.3` reads as a
+ * subphase in this work's wording before it reads as a line of Book 8.
+ */
+function plainlyNoBookLine(value: string, m: RegExpMatchArray & { index: number }): boolean {
+    const rest = value.slice(m.index + m[0].length);
+    const book = Number(m[0].slice(0, m[0].indexOf('.')));
+    // A number no book or canto has: no work of the two has a unit 0 or one past the Inferno's 34th canto.
+    if (book === 0 || book > HIGHEST_UNIT) return true;
+    // A version's dotted triple (`1.2.3`): a citation's line is never followed by another full stop and a digit.
+    if (/^\.\d/.test(rest)) return true;
+    const subphase = SUBPHASE_NUMBER.exec(m[0]);
+    if (subphase === null) return false;
+    // A subphase alone (`8.3`), or the start of a range of subphases of one phase (`8.3–8.4`).
+    if (!/^[\d\-–]/.test(rest)) return true;
+    const range = /^[-–]([1-9])\.\d(?![\d\-–.])/.exec(rest);
+    return range !== null && range[1] === subphase[1];
+}
 
 /** Why a string value of the pattern JSON brings a line of the Odyssey back, or null. */
 function stringLineProblem(value: string): string | null {
     if (ODYSSEY_LINE_CITATION.test(value)) return 'cites the Odyssey by book and line';
     for (const m of value.matchAll(DOTTED_NUMBER)) {
-        const after = value.charAt(m.index + m[0].length);
-        if (SUBPHASE_NUMBER.test(m[0]) && !/[\d\-–]/.test(after)) continue;
-        if (!OWNED_DOTTED_NUMBER.test(value.slice(0, m.index))) return `holds a bare book.line (${m[0]}) that is no Commedia citation, no key and no subphase`;
+        const at = m as RegExpMatchArray & { index: number };
+        if (OWNED_DOTTED_NUMBER.test(value.slice(0, at.index)) || plainlyNoBookLine(value, at)) continue;
+        return `holds a bare number.number (${m[0]}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
     }
     return null;
 }
@@ -145,9 +178,25 @@ function refusedWordsIn(file: string, text: string): string[] {
 
 // ─── The population ─────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** The trees of the pattern work, by repository path. */
+const PATTERN_TREES: readonly string[] = ['src/lib/patterns/', 'tests/fixtures/patterns/', 'tests/unit/patterns/'];
+
+/**
+ * Of the repository's paths, the ones each scan reads: the word scan reads every file of the pattern work (its trees,
+ * this file apart, and every file the pattern wording covers, `isPatternReviewedPath`, wherever it lives); the string
+ * scan reads that population's JSON, which is where the reviewed tables, the fixtures and the pattern messages live.
+ * A file the wording covers is held the day it lands, with no edit here.
+ */
+function scanPopulation(paths: readonly string[]): { words: string[]; json: string[] } {
+    const words = paths.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+    return { words, json: words.filter((p) => p.endsWith('.json')) };
+}
+
 const PATTERN_SOURCES = repoFiles({ under: 'src/lib/patterns' });
-const PATTERN_FIXTURES = repoFiles({ under: 'tests/fixtures/patterns' });
-const PATTERN_TESTS = repoFiles({ under: 'tests/unit/patterns' }).filter((f) => repoRelative(f) !== THIS_FILE);
+const POPULATION = scanPopulation(repoFiles().map(repoRelative));
+/** The repository's root: this file is three directories below it. */
+const ROOT = join(__dirname, '..', '..', '..');
+const readRepo = (relative: string) => readFileSync(join(ROOT, relative), 'utf8');
 const read = (f: string) => readFileSync(f, 'utf8');
 
 describe('an Odyssey passage is its book and Butler paragraphs, and nothing of the Greek comes back (D53)', () => {
@@ -163,15 +212,13 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
     });
 
     it('every Odyssey passage in the pattern JSON (the reviewed tables, the hand-entered fixtures) has exactly those members, no key speaks of the Greek, and no string cites the poem by line', () => {
-        const json = [...PATTERN_SOURCES, ...PATTERN_FIXTURES].filter((f) => f.endsWith('.json'));
-        expect(json.map(repoRelative)).toEqual(
-            expect.arrayContaining(['tests/fixtures/patterns/odyssey.json', 'tests/fixtures/patterns/inferno.json', 'src/lib/patterns/relations/role-kinds.json']),
-        );
+        const json = POPULATION.json;
+        expect(json).toEqual(expect.arrayContaining(['tests/fixtures/patterns/odyssey.json', 'tests/fixtures/patterns/inferno.json', 'src/lib/patterns/relations/role-kinds.json']));
         let passages = 0;
         let strings = 0;
         const problems: string[] = [];
         for (const f of json) {
-            const r = odysseyDataProblems(repoRelative(f), JSON.parse(read(f)));
+            const r = odysseyDataProblems(f, JSON.parse(readRepo(f)));
             passages += r.passages;
             strings += r.strings;
             problems.push(...r.problems);
@@ -202,9 +249,48 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
     });
 
     it('no file of the pattern work names Murray or speaks of a Greek line', () => {
-        const files = [...PATTERN_SOURCES, ...PATTERN_FIXTURES, ...PATTERN_TESTS];
+        const files = POPULATION.words;
         expect(files.length).toBeGreaterThan(10);
-        expect(files.flatMap((f) => refusedWordsIn(repoRelative(f), read(f)))).toEqual([]);
+        expect(files).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'tests/fixtures/patterns/odyssey.json', 'tests/unit/patterns/works-facts.test.ts']));
+        expect(files.flatMap((f) => refusedWordsIn(f, readRepo(f)))).toEqual([]);
+    });
+
+    it('the scans read every file of the pattern work: its trees, and the pattern wording counsel reviews wherever it lives', () => {
+        const planted = [
+            'src/lib/patterns/vocabulary.ts',
+            'src/lib/patterns/relations/role-kinds.json',
+            'tests/fixtures/patterns/odyssey.json',
+            'tests/unit/patterns/works-facts.test.ts',
+            THIS_FILE,
+            // The pattern wording outside those trees, as 8.2 and 8.H will write it: held the day it lands.
+            'messages/patterns/en.json',
+            'docs/user/patterns.md',
+            'docs/user/how-to/patterns-recombine.md',
+            'src/lib/patterns/catalogue/patterns.json',
+            // Not the pattern work's.
+            'messages/en.json',
+            'docs/user/the-bible.md',
+            'docs/user/how-to/start-an-interview.md',
+            'docs/patterns/research/two-works.md',
+        ];
+        expect(scanPopulation(planted)).toEqual({
+            words: [
+                'src/lib/patterns/vocabulary.ts',
+                'src/lib/patterns/relations/role-kinds.json',
+                'tests/fixtures/patterns/odyssey.json',
+                'tests/unit/patterns/works-facts.test.ts',
+                'messages/patterns/en.json',
+                'docs/user/patterns.md',
+                'docs/user/how-to/patterns-recombine.md',
+                'src/lib/patterns/catalogue/patterns.json',
+            ],
+            json: ['src/lib/patterns/relations/role-kinds.json', 'tests/fixtures/patterns/odyssey.json', 'messages/patterns/en.json', 'src/lib/patterns/catalogue/patterns.json'],
+        });
+        // And what the repository holds today is read: every file of the trees and every reviewed-path file git lists.
+        const listed = repoFiles().map(repoRelative);
+        const expected = listed.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+        expect(POPULATION.words).toEqual(expected);
+        expect(listed.filter((p) => isPatternReviewedPath(p)).every((p) => POPULATION.words.includes(p))).toBe(true);
     });
 
     it('the input shape and the vocabulary each refuse an Odyssey passage that carries a line range, by name', () => {
@@ -280,7 +366,7 @@ describe('each detector catches what it is for', () => {
         expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, 7))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:']);
     });
 
-    it('the string scan reads every JSON string once parsed: a book-and-line citation, a bare book.line, and an escaped one are refused; a Commedia citation and a key pass', () => {
+    it('the string scan reads every JSON string once parsed: a book-and-line citation, a bare number.number, and an escaped one are refused; a Commedia citation and a key pass', () => {
         const planted = JSON.parse(
             JSON.stringify({
                 rows: [
@@ -292,14 +378,46 @@ describe('each detector catches what it is for', () => {
                 ],
             }).replace('12.39', '12\\u002e39'),
         ) as unknown;
+        const ambiguous = (n: string) =>
+            `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
         expect(odysseyDataProblems('planted.json', planted)).toEqual({
             passages: 0,
             strings: 7,
             problems: [
                 'planted.json $.rows[0].reason: a string that cites the Odyssey by book and line',
-                'planted.json $.rows[1].reason: a string that holds a bare book.line (12.39) that is no Commedia citation, no key and no subphase',
-                'planted.json $.rows[3].reason: a string that holds a bare book.line (9.5) that is no Commedia citation, no key and no subphase',
+                `planted.json $.rows[1].reason: a string that ${ambiguous('12.39')}`,
+                `planted.json $.rows[3].reason: a string that ${ambiguous('9.5')}`,
             ],
         });
+    });
+
+    it('the string scan passes what is plainly no book and line: a Commedia citation however its cantica is written, a subphase or a range of them, and a number no book or canto has', () => {
+        const passes = [
+            'Inferno 26.90–142',
+            'Purgatorio 19.16-24 and Paradiso 33.145',
+            'Inf.  26.90 and Inf.26.90',
+            'built in 8.0, read by 8.3 and 8.4',
+            'since 8.0–8.2, and in 8.3-8.4',
+            'a grade of 0.75',
+            'pgvector 0.8.7, version 1.2.3',
+            'canto 35.2 is no canto, and nor is 100.4',
+        ];
+        expect(passes.map((v) => [v, stringLineProblem(v)])).toEqual(passes.map((v) => [v, null]));
+    });
+
+    it('the string scan refuses, as ambiguous, what may be a book and line: a follow-on citation without its cantica, a range across phases, and a bare number in range', () => {
+        const refused: [string, string][] = [
+            // Read alone, the second citation is Odyssey 3.100–102; the fix is to write its cantica again.
+            ['Purg. 5.28–30 and 3.100–102', '3.100'],
+            ['Inferno 26.90–142, and the Sirens at 12.165', '12.165'],
+            ['a range across phases, 7.4–8.0', '7.4'],
+            ['a subphase number followed by a line range, 8.1–12', '8.1'],
+            ['Node 24.1', '24.1'],
+            ['phase 8.10', '8.10'],
+            ['the inferno 26.90 in lower case', '26.90'],
+        ];
+        expect(refused.map(([v]) => [v, stringLineProblem(v)])).toEqual(
+            refused.map(([v, n]) => [v, `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`]),
+        );
     });
 });

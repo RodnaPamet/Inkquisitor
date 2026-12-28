@@ -41,7 +41,8 @@ import roleFieldsRaw from './relations/role-fields.json';
 import roleKindsRaw from './relations/role-kinds.json';
 import tieRelationTypeRaw from './relations/tie-relation-type.json';
 import {
-    CANTOS_OF,
+    BUTLER_PARAGRAPHS,
+    CANTO_LINES,
     CONSTRAINT_KINDS,
     isMoveCode,
     isRoleKind,
@@ -49,11 +50,12 @@ import {
     MOVE_CODES,
     moveByCode,
     MOVES,
-    ODYSSEY_BOOKS,
+    passageLocator,
     ROLE_KINDS,
     TIES,
     type Cantica,
     type MoveCode,
+    type Passage,
     type RoleKind,
     type TieCode,
 } from './vocabulary';
@@ -194,6 +196,17 @@ export function parseReviewedTables(raw: Readonly<Record<BuiltTableName, unknown
 
 // ─── The rules every table is held to ───────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A passage locator in a row's reason, in the form `passageLocator` writes one (`Purg. 3.100–102`, `Butler VII ¶20`),
+ * read loosely as to spaces and the dash, so a reason's citation is held to a place the row is shown by (`citable`).
+ */
+const REASON_LOCATOR = /\b(?:Inf|Purg|Par)\.\s*\d+\.\d+(?:\s*[\u2013-]\s*\d+)?|\bButler\s+[IVXL]+\s*\u00b6\s*\d+(?:\s*[\u2013-]\s*\d+)?/g;
+
+/** A locator compared by its place alone: spaces dropped, a hyphen read as the en dash `passageLocator` writes. */
+function locatorKey(locator: string): string {
+    return locator.replace(/\s+/g, '').replace(/-/g, '\u2013');
+}
+
 /** The beat functions PLOT_BEAT's template offers, read from the template itself. */
 export function plotBeatFunctions(): readonly string[] {
     const def = getFieldDef('PLOT_BEAT', 'beat_function');
@@ -220,7 +233,9 @@ function reviewProblems(name: string, table: ReviewFields, owner: string | null)
  *   - review fields all three set or all null, and the reviewer the owner (whether the stored hash still matches the
  *     content is not a break but a review gone stale: `tableReview`, `staleReviews`);
  *   - role-kinds: two different role kinds a row, each pair once, and every example it is shown by (`shownBy`) a slot
- *     of its move that accepts `standsFor` and not `kind`, at a real place in the two works cited as D53 cites it;
+ *     of its move that accepts `standsFor` and not `kind`, at a real place in the two works cited as D53 cites it
+ *     (within its canto's lines or its book's paragraphs, `passageProblems`); and every passage its reason cites, in the
+ *     form `passageLocator` writes, is one of those examples' or one their moves were written from;
  *   - move-beat-function: exactly one row per move, each a beat function PLOT_BEAT's template offers;
  *   - tie-relation-type: exactly one row for every pair of kinds a tie's two ends accept, and none for any other pair;
  *     the relation type is one the kind at its `from` end may start towards the other end (a declared type of that
@@ -237,14 +252,23 @@ export function reviewedTableProblems(tables: ReviewedTables, owner: string | nu
         const key = `${r.kind}>${r.standsFor}`;
         if (pairs.has(key)) out.push(`role-kinds: a second row for ${r.kind} standing for ${r.standsFor}`);
         pairs.add(key);
+        // The places the row's reason may cite: each passage it is shown by, and each its examples' moves were written from.
+        const citable = new Set<string>();
         r.shownBy.forEach((e, i) => {
             const where = `role-kinds: ${r.kind} standing for ${r.standsFor}: shownBy ${i}`;
-            const slot = moveByCode(e.move).slots.find((x) => x.key === e.slot);
+            const move = moveByCode(e.move);
+            const slot = move.slots.find((x) => x.key === e.slot);
             if (slot === undefined) out.push(`${where}: ${e.move} has no slot ${e.slot}`);
             else if (slot.accepts.includes(r.kind)) out.push(`${where}: ${e.move}'s ${e.slot} already accepts ${r.kind}, so it shows no stand-in`);
             else if (!slot.accepts.includes(r.standsFor)) out.push(`${where}: ${e.move}'s ${e.slot} does not accept ${r.standsFor}`);
-            out.push(...citedPassageProblems(where, e.passage));
+            const passage = citedPassageProblems(where, e.passage);
+            out.push(...passage);
+            if (passage.length === 0) citable.add(locatorKey(passageLocator(checkedPassage(e.passage))));
+            for (const p of move.provenance) citable.add(locatorKey(passageLocator(p)));
         });
+        for (const cited of r.reason.match(REASON_LOCATOR) ?? []) {
+            if (!citable.has(locatorKey(cited))) out.push(`role-kinds: ${r.kind} standing for ${r.standsFor}: its reason cites ${cited}, which is neither a passage it is shown by nor one its moves were written from`);
+        }
     }
 
     const beatFunctions = plotBeatFunctions();
@@ -341,19 +365,41 @@ function citedPassageProblems(owner: string, p: PassageShape): string[] {
     return [...extra.map((k) => `${owner}: ${label} passage with a ${k} member`), ...passageProblems(owner, p)];
 }
 
+/**
+ * Why a passage is no real place in the two works, as problems (empty when it is one): its work, its cantica and canto
+ * or its book, and its range, held to the works' own counts (`CANTO_LINES`, `BUTLER_PARAGRAPHS`), so a line or a
+ * paragraph past its canto's or its book's end is refused as surely as a canto the cantica does not have.
+ */
+/** A passage `passageProblems` found no fault with, in the vocabulary's own type, so `passageLocator` can name it. */
+function checkedPassage(p: PassageShape): Passage {
+    const range = (r: readonly number[] | undefined): readonly [number, number] => {
+        if (!isRange(r)) throw new Error('checkedPassage: a passage with a fault');
+        return [r[0], r[1]];
+    };
+    if (p.work === 'COMMEDIA' && p.cantica !== undefined && Object.prototype.hasOwnProperty.call(CANTO_LINES, p.cantica) && p.canto !== undefined) {
+        return { work: 'COMMEDIA', cantica: p.cantica as Cantica, canto: p.canto, lines: range(p.lines) };
+    }
+    if (p.work === 'ODYSSEY' && p.book !== undefined) return { work: 'ODYSSEY', book: p.book, paragraphs: range(p.paragraphs) };
+    throw new Error('checkedPassage: a passage with a fault');
+}
+
 function passageProblems(owner: string, p: PassageShape): string[] {
     if (p.work === 'COMMEDIA') {
-        const cantos = p.cantica !== undefined && Object.prototype.hasOwnProperty.call(CANTOS_OF, p.cantica) ? CANTOS_OF[p.cantica as Cantica] : undefined;
+        const cantos = p.cantica !== undefined && Object.prototype.hasOwnProperty.call(CANTO_LINES, p.cantica) ? CANTO_LINES[p.cantica as Cantica] : undefined;
         if (cantos === undefined) return [`${owner}: a Commedia passage names no cantica`];
-        if (p.canto === undefined || !Number.isInteger(p.canto) || p.canto < 1 || p.canto > cantos) return [`${owner}: ${p.cantica} has no canto ${p.canto}`];
+        if (p.canto === undefined || !Number.isInteger(p.canto) || p.canto < 1 || p.canto > cantos.length) return [`${owner}: ${p.cantica} has no canto ${p.canto}`];
         if (!isRange(p.lines) || p.lines[0] < 1) return [`${owner}: a Commedia passage needs a line range`];
+        const last = cantos[p.canto - 1];
+        if (p.lines[1] > last) return [`${owner}: ${p.cantica} ${p.canto} has ${last} lines, not ${p.lines[1]}`];
         return [];
     }
     if (p.work === 'ODYSSEY') {
-        if (p.book === undefined || !Number.isInteger(p.book) || p.book < 1 || p.book > ODYSSEY_BOOKS) return [`${owner}: the Odyssey has no book ${p.book}`];
+        if (p.book === undefined || !Number.isInteger(p.book) || p.book < 1 || p.book > BUTLER_PARAGRAPHS.length) return [`${owner}: the Odyssey has no book ${p.book}`];
         // D53: the Odyssey is cited by book and Butler paragraph alone. A line range is refused, never read or kept.
         if (Object.prototype.hasOwnProperty.call(p, 'lines')) return [`${owner}: an Odyssey passage is cited by book and paragraph, never by line`];
         if (!isRange(p.paragraphs)) return [`${owner}: an Odyssey passage needs a paragraph range`];
+        const last = BUTLER_PARAGRAPHS[p.book - 1];
+        if (p.paragraphs[1] > last) return [`${owner}: book ${p.book} has ${last} paragraphs in Butler, not ${p.paragraphs[1]}`];
         return [];
     }
     return [`${owner}: a passage of an unknown work ${p.work}`];
@@ -363,7 +409,8 @@ function passageProblems(owner: string, p: PassageShape): string[] {
  * The vocabulary's structural rules, as problems (empty when they hold): codes upper snake and unique across moves,
  * ties and constraints; every label and definition non-empty; a move has one to four slots with unique lower-snake
  * keys, at least one required, each accepting at least one role kind and only role kinds; a tie's two ends accept only
- * role kinds; every move and tie has provenance, each passage a real place in one of the two works.
+ * role kinds; every move and tie has provenance, each passage a real place in one of the two works, by their own line
+ * and paragraph counts (`passageProblems`).
  */
 export function vocabularyProblems(v: VocabularyShape): string[] {
     const out: string[] = [];

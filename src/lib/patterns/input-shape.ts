@@ -30,13 +30,17 @@
  * coverage as CUT (the read stopped short of it), so an absence over the work reads UNKNOWN (UNCOVERED_UNIT, naming
  * it), never NOT_FOUND (hazard 12). NOT_FOUND therefore means "not found in a dissection that read every unit in
  * `workUnits`", and it is as good as that list: a list of only the units that were read would make any dissection
- * complete. So the list must come from the WORK, never from the dissection. For the catalogue's two works the shape
- * knows the units and holds the list to them: a dissection whose units are in a catalogue scheme (`od.<n>`,
- * `inf.<n>`, `purg.<n>`, `par.<n>`, the units `passagePlaces` places a cited passage in) must name exactly the
- * Odyssey's 24 books, one cantica's cantos, or the whole Divine Comedy's 100 in its order, and nothing beside them
- * (WORK_UNITS_MISMATCH otherwise). Those four prefixes are the catalogue's, so no other work's unit keys may use them.
- * For any other work (an author's own, from 8.1) the shape cannot know the units: the caller passes the work's stored
- * unit list and vouches for it.
+ * complete. So the list must come from the WORK, never from the dissection.
+ *
+ * WHICH WORK is stated, never inferred from the keys (`work`, a `DissectedWork`). A dissection of one of the built-in
+ * catalogue's works names it (`{ catalogue: 'ODYSSEY' }`, one cantica, or `'COMMEDIA'` for the whole poem), and the
+ * shape knows that work's units (`catalogueWorkUnits`): its `workUnits` must be exactly them, in their order and
+ * nothing beside them, whatever keys it was written with (WORK_UNITS_MISMATCH otherwise). Those units are the keys
+ * `passagePlaces` places a cited passage in (`od.<n>` for the Odyssey's 24 books; `inf.<n>`, `purg.<n>`, `par.<n>` for
+ * the cantos, the whole poem's 100 in the cantiche's order), so a catalogue dissection keyed any other way (by its
+ * files' names, in another case, naming only what it read) is refused rather than made complete. An author's own work
+ * (`{ own: true }`, from 8.1 and 8.5) may be keyed any way, those prefixes included: the shape cannot know its units,
+ * so the caller passes the work's stored unit list and vouches for it. A `work` that is neither is UNKNOWN_WORK.
  *
  * The TELLING ORDER is the work's units in the order `workUnits` gives, then the offset within a unit. Every place
  * the dissection names (each occurrence's, each frame's opening and closing) is ranked densely in one order, so two
@@ -96,7 +100,7 @@ import { isBibleKind, isOrderedKind } from '@/lib/bible/kinds';
 import { compareRanks, isRank } from '@/lib/bible/story-order';
 import type { BodyItem, Coverage, EvaluationInput, InnerItem, InputDecl, Program, RankData, RelationData, Rule, Term, UnitState } from '@/lib/tensor-logic';
 import { TL_HEAD_ARITY_MAX } from '@/lib/tensor-logic/constants';
-import { CANTOS_OF, isMoveCode, isRoleKind, isTieCode, moveByCode, MOVES, ODYSSEY_BOOKS, tieByCode, type Cantica, type MoveSlot, type OrderScale, type RoleKind } from './vocabulary';
+import { BUTLER_PARAGRAPHS, CANTO_LINES, CANTOS_OF, isMoveCode, isRoleKind, isTieCode, moveByCode, MOVES, ODYSSEY_BOOKS, tieByCode, type Cantica, type MoveSlot, type OrderScale, type RoleKind } from './vocabulary';
 
 // ─── Names ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -270,25 +274,61 @@ export interface CitedPassage {
 const CANTICA_UNIT: Readonly<Record<Cantica, string>> = { INFERNO: 'inf', PURGATORIO: 'purg', PARADISO: 'par' };
 const ODYSSEY_UNIT = 'od';
 
-/** A unit key in one of the catalogue's schemes. */
-const CATALOGUE_UNIT_KEY = /^(?:od|inf|purg|par)\./;
-
-function unitsOf(prefix: string, count: number): string[] {
-    return Array.from({ length: count }, (_, i) => `${prefix}.${i + 1}`);
+function unitsOf(prefix: string, count: number): readonly string[] {
+    return Object.freeze(Array.from({ length: count }, (_, i) => `${prefix}.${i + 1}`));
 }
 
-const CANTICA_UNITS: readonly (readonly string[])[] = (['INFERNO', 'PURGATORIO', 'PARADISO'] as const).map((c) => unitsOf(CANTICA_UNIT[c], CANTOS_OF[c]));
+/**
+ * The built-in catalogue's works a dissection may be of (8.2, D53): the Odyssey, one cantica of the Divine Comedy, or
+ * the whole poem.
+ */
+export const CATALOGUE_WORKS = ['ODYSSEY', 'INFERNO', 'PURGATORIO', 'PARADISO', 'COMMEDIA'] as const;
+export type CatalogueWork = (typeof CATALOGUE_WORKS)[number];
+
+function isCatalogueWork(value: unknown): value is CatalogueWork {
+    return typeof value === 'string' && (CATALOGUE_WORKS as readonly string[]).includes(value);
+}
 
 /**
- * Every unit population a dissection in the catalogue's schemes may name as its work, each in telling order: the
- * Odyssey's books, each cantica's cantos alone, and the Divine Comedy's three cantiche in their order.
+ * Which work a dissection is of: one of the catalogue's, named, or an author's own. It is stated, never read off the
+ * unit keys, so a catalogue work is held to its real units however it was keyed, and an author's work may be keyed
+ * any way at all.
  */
-const CATALOGUE_WORK_UNITS: readonly (readonly string[])[] = [unitsOf(ODYSSEY_UNIT, ODYSSEY_BOOKS), ...CANTICA_UNITS, CANTICA_UNITS.flat()];
+export type DissectedWork = { readonly catalogue: CatalogueWork } | { readonly own: true };
 
-/** Does a work's unit list (its good keys, in order) name catalogue units without being exactly one catalogue work? */
-function catalogueUnitsMismatch(units: readonly string[]): boolean {
-    if (!units.some((u) => CATALOGUE_UNIT_KEY.test(u))) return false;
-    return !CATALOGUE_WORK_UNITS.some((work) => work.length === units.length && work.every((u, i) => u === units[i]));
+const CANTICA_UNITS: Readonly<Record<Cantica, readonly string[]>> = {
+    INFERNO: unitsOf(CANTICA_UNIT.INFERNO, CANTOS_OF.INFERNO),
+    PURGATORIO: unitsOf(CANTICA_UNIT.PURGATORIO, CANTOS_OF.PURGATORIO),
+    PARADISO: unitsOf(CANTICA_UNIT.PARADISO, CANTOS_OF.PARADISO),
+};
+
+/** Each catalogue work's units, in telling order: the keys `passagePlaces` places a cited passage of it in. */
+const CATALOGUE_WORK_UNITS: Readonly<Record<CatalogueWork, readonly string[]>> = {
+    ODYSSEY: unitsOf(ODYSSEY_UNIT, ODYSSEY_BOOKS),
+    INFERNO: CANTICA_UNITS.INFERNO,
+    PURGATORIO: CANTICA_UNITS.PURGATORIO,
+    PARADISO: CANTICA_UNITS.PARADISO,
+    COMMEDIA: Object.freeze([...CANTICA_UNITS.INFERNO, ...CANTICA_UNITS.PURGATORIO, ...CANTICA_UNITS.PARADISO]),
+};
+
+/**
+ * A catalogue work's whole unit population, in telling order: what its dissection's `workUnits` must be. The
+ * Odyssey's 24 books (`od.1` … `od.24`), a cantica's cantos (`inf.1` … `inf.34`, `purg.1` … `purg.33`, `par.1` …
+ * `par.33`), or the Divine Comedy's 100, cantica by cantica.
+ */
+export function catalogueWorkUnits(work: CatalogueWork): readonly string[] {
+    return CATALOGUE_WORK_UNITS[work];
+}
+
+/** The work a dissection states, read loosely (it arrives as data), or null when it states none the shape knows. */
+function dissectedWork(value: unknown): DissectedWork | null {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    if (keys.length !== 1) return null;
+    if (keys[0] === 'catalogue' && isCatalogueWork(record.catalogue)) return { catalogue: record.catalogue };
+    if (keys[0] === 'own' && record.own === true) return { own: true };
+    return null;
 }
 
 /** The members each work's passage holds. Any other is refused; a line range on an Odyssey passage by a code of its own. */
@@ -305,7 +345,9 @@ export type PassagePlacesResult =
  * Where a cited passage stands in its work's telling order: the unit it is told in, and the offset it opens at (its
  * first line, or for the Odyssey its first Butler paragraph) and closes at (its last). The Odyssey's offset is the
  * paragraph and nothing else (D53): a passage that carries a line range is ODYSSEY_CITED_BY_LINE. Every problem is
- * named, each path under `path`; whether the unit is one of the work's is `workInput`'s to say (UNKNOWN_UNIT).
+ * named, each path under `path`; whether the unit is one of the work's is `workInput`'s to say (UNKNOWN_UNIT). In a
+ * canto or a book the work has, a line past the canto's last (`CANTO_LINES`) or a paragraph past the book's last
+ * (`BUTLER_PARAGRAPHS`) is BAD_PASSAGE: it is no place in the work.
  */
 export function passagePlaces(p: CitedPassage, path: string): PassagePlacesResult {
     if (typeof p !== 'object' || p === null) return { ok: false, problems: [{ code: 'BAD_PASSAGE', path }] };
@@ -329,6 +371,10 @@ export function passagePlaces(p: CitedPassage, path: string): PassagePlacesResul
         if (prefix === null) problems.push({ code: 'BAD_PASSAGE', path: `${path}.cantica` });
         if (canto === null) problems.push({ code: 'BAD_PASSAGE', path: `${path}.canto` });
         if (lines === null) problems.push({ code: 'BAD_PASSAGE', path: `${path}.lines` });
+        if (prefix !== null && canto !== null && lines !== null) {
+            const cantos = CANTO_LINES[p.cantica as Cantica];
+            if (canto <= cantos.length && lines[1] > cantos[canto - 1]) problems.push({ code: 'BAD_PASSAGE', path: `${path}.lines` });
+        }
         if (problems.length > 0 || prefix === null || canto === null || lines === null) return refused();
         return placed(`${prefix}.${canto}`, lines);
     }
@@ -339,6 +385,7 @@ export function passagePlaces(p: CitedPassage, path: string): PassagePlacesResul
         const paragraphs = range(p.paragraphs, 0) ? p.paragraphs : null;
         if (book === null) problems.push({ code: 'BAD_PASSAGE', path: `${path}.book` });
         if (paragraphs === null) problems.push({ code: 'BAD_PASSAGE', path: `${path}.paragraphs` });
+        if (book !== null && paragraphs !== null && book <= BUTLER_PARAGRAPHS.length && paragraphs[1] > BUTLER_PARAGRAPHS[book - 1]) problems.push({ code: 'BAD_PASSAGE', path: `${path}.paragraphs` });
         if (problems.length > 0 || book === null || paragraphs === null) return refused();
         return placed(`${ODYSSEY_UNIT}.${book}`, paragraphs);
     }
@@ -353,10 +400,12 @@ export function passagePlaces(p: CitedPassage, path: string): PassagePlacesResul
  * a CUT unit (a cut read keeps what it read), never in one refused, declined or not listed.
  */
 export interface WorkDissection {
+    /** Which work this is a dissection of: a catalogue work, named, or an author's own (`DissectedWork`). */
+    readonly work: DissectedWork;
     /**
      * Every unit of the work, in telling order: the population the coverage is judged against. It comes from the work,
-     * never from the dissection: a catalogue work's is held to its real units (WORK_UNITS_MISMATCH), any other is the
-     * work's stored unit list, which the caller vouches for.
+     * never from the dissection: a catalogue work's must be exactly its real units (`catalogueWorkUnits`,
+     * WORK_UNITS_MISMATCH otherwise), an author's own is the work's stored unit list, which the caller vouches for.
      */
     readonly workUnits: readonly string[];
     /** The units the dissection read, and how; each a unit of the work. */
@@ -415,8 +464,15 @@ function buildWork(d: WorkDissection): { problems: ShapeProblem[]; input: Evalua
         else if (workIndex.has(key)) problems.push({ code: 'DUPLICATE_KEY', path: `workUnits[${i}]` });
         else workIndex.set(key, i);
     });
-    // A catalogue work's units come from the work, never from what was read (the header's COVERAGE).
-    if (catalogueUnitsMismatch([...workIndex.keys()])) problems.push({ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' });
+    // Which work it is, stated; a catalogue work's units come from the work, never from what was read (the header's
+    // COVERAGE and WHICH WORK). The good keys are compared: a bad or repeated one is refused by its own code.
+    const work = dissectedWork(d.work);
+    if (work === null) problems.push({ code: 'UNKNOWN_WORK', path: 'work' });
+    else if ('catalogue' in work) {
+        const real = catalogueWorkUnits(work.catalogue);
+        const named = [...workIndex.keys()];
+        if (named.length !== real.length || named.some((u, i) => u !== real[i])) problems.push({ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' });
+    }
     const unitIndex = keyed(d.units, 'units', problems);
     d.units.forEach((u, i) => {
         if (!isUnitState(u.state)) problems.push({ code: 'BAD_UNIT_STATE', path: `units[${i}].state` });

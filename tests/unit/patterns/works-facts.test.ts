@@ -19,8 +19,10 @@
  *   - an absence over complete extracted coverage reads NOT_FOUND, and over partial coverage UNKNOWN; coverage is the
  *     WHOLE work's, so the Odyssey, read here in five of its twenty-four books, answers UNKNOWN for an absence and
  *     names the nineteen books not read, a dissection that leaves a unit of the work off its list is no more
- *     complete than one that says it was not read, and a catalogue work's list is held to the work's own units, so one
- *     that names only what it read is refused (WORK_UNITS_MISMATCH) rather than made complete;
+ *     complete than one that says it was not read, and a dissection states which work it is: a catalogue work's list
+ *     is held to that work's own units whatever keys it was written with, so one that names only what it read, or is
+ *     keyed another way, is refused (WORK_UNITS_MISMATCH) rather than made complete, and an author's own work may be
+ *     keyed any way;
  *   - the shapes refuse a malformed dissection, pattern or book by named code, every problem at once.
  *
  * The works' structure used to check the locators (canto line counts and Butler's paragraph count of each book) is the
@@ -34,6 +36,8 @@ import {
     bookInput,
     bookProblems,
     bookProgram,
+    CATALOGUE_WORKS,
+    catalogueWorkUnits,
     frameVar,
     passagePlaces,
     patternProgram,
@@ -45,23 +49,22 @@ import {
     workProgram,
     type BookStructure,
     type CitedPassage,
+    type DissectedWork,
     type PatternDef,
     type PatternPurpose,
     type ShapeProblem,
     type TellingPlace,
     type WorkDissection,
 } from '@/lib/patterns/input-shape';
-import { isMoveCode, isRoleKind, isTieCode, moveByCode, type Passage } from '@/lib/patterns/vocabulary';
+import { BUTLER_PARAGRAPHS, CANTO_LINES, isMoveCode, isRoleKind, isTieCode, moveByCode, type Passage } from '@/lib/patterns/vocabulary';
 import { answer, compile, evaluate, holds, type BodyItem, type Evaluation, type EvaluationInput, type Program, type Rule, type Term, type TlCaps } from '@/lib/tensor-logic';
 
 // ─── The works' structure ───────────────────────────────────────────────────────────────────────────────────────────
 
-/** Lines in each canto of the Inferno (Longfellow keeps the Italian's): 4,720 in all. */
-const INFERNO_CANTO_LINES: readonly number[] = [
-    136, 142, 136, 151, 142, 115, 130, 130, 133, 136, 115, 139, 151, 142, 124, 136, 136, 136, 133, 130, 139, 151, 148, 151, 151, 142, 136, 142, 139, 148, 145, 139, 157, 139,
-];
-/** Butler's paragraphs in each book (1922), not counting the argument (¶0): 1,027 in all. */
-const BUTLER_BOOK_PARAGRAPHS: readonly number[] = [32, 35, 38, 81, 37, 26, 29, 50, 44, 49, 54, 39, 38, 35, 48, 45, 63, 41, 39, 36, 42, 52, 29, 45];
+/** Lines in each canto of the Inferno (Longfellow keeps the Italian's): 4,720 in all. The vocabulary's own count. */
+const INFERNO_CANTO_LINES: readonly number[] = CANTO_LINES.INFERNO;
+/** Butler's paragraphs in each book (1922), not counting the argument (¶0): 1,027 in all. The vocabulary's own count. */
+const BUTLER_BOOK_PARAGRAPHS: readonly number[] = BUTLER_PARAGRAPHS;
 
 // ─── The fixtures ───────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -75,6 +78,7 @@ const FixtureSchema = z
     .object({
         $comment: z.string(),
         source: z.string(),
+        work: z.object({ catalogue: z.enum(['INFERNO', 'ODYSSEY']) }).strict(),
         workUnits: z.array(z.string()),
         units: z.array(z.object({ key: z.string(), state: z.string() }).strict()),
         entities: z.array(z.object({ key: z.string(), kind: z.string() }).strict()),
@@ -107,6 +111,7 @@ const closing = (p: Passage): TellingPlace => placesOf(p).closes;
 /** A fixture as the dissection the input shape reads: each place is its passage's unit and first (or last) line or paragraph. */
 function dissectionOf(f: Fixture): WorkDissection {
     return {
+        work: f.work,
         workUnits: f.workUnits,
         units: f.units,
         entities: f.entities,
@@ -243,6 +248,9 @@ describe('the hand-entered facts', () => {
         expect(passagePlaces({ work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 9, lines: [127, 132] }, 'p')).toMatchObject({ ok: true, opens: { unit: 'purg.9', offset: 127 } });
         expect(passagePlaces({ work: 'COMMEDIA', cantica: 'PARADISO', canto: 31, lines: [58, 69] }, 'p')).toMatchObject({ ok: true, closes: { unit: 'par.31', offset: 69 } });
         expect(passagePlaces({ work: 'ODYSSEY', book: 10, paragraphs: [43, 45] }, 'p')).toEqual({ ok: true, opens: { unit: 'od.10', offset: 43 }, closes: { unit: 'od.10', offset: 45 } });
+        // A canto's last line and a book's last paragraph are places; one past either is not (the refusals below).
+        expect(passagePlaces({ work: 'COMMEDIA', cantica: 'INFERNO', canto: 6, lines: [CANTO_LINES.INFERNO[5], CANTO_LINES.INFERNO[5]] }, 'p')).toMatchObject({ ok: true, closes: { unit: 'inf.6', offset: 115 } });
+        expect(passagePlaces({ work: 'ODYSSEY', book: 7, paragraphs: [BUTLER_PARAGRAPHS[6], BUTLER_PARAGRAPHS[6]] }, 'p')).toMatchObject({ ok: true, closes: { unit: 'od.7', offset: 29 } });
         // A book's argument line is ¶0, a place like any other.
         expect(passagePlaces({ work: 'ODYSSEY', book: 9, paragraphs: [0, 0] }, 'p')).toEqual({ ok: true, opens: { unit: 'od.9', offset: 0 }, closes: { unit: 'od.9', offset: 0 } });
         // Every fixture place is the paragraph, never anything finer: the frame of Books 9 to 12 opens at Book 9 ¶1.
@@ -276,6 +284,9 @@ describe('the hand-entered facts', () => {
         ['a paragraph range backwards', { work: 'ODYSSEY', book: 9, paragraphs: [3, 1] }, [{ code: 'BAD_PASSAGE', path: 'p.paragraphs' }]],
         ['a book that is none', { work: 'ODYSSEY', book: 0, paragraphs: [1, 1] }, [{ code: 'BAD_PASSAGE', path: 'p.book' }]],
         ['an Odyssey passage naming a canto', { work: 'ODYSSEY', book: 9, canto: 9, paragraphs: [1, 1] }, [{ code: 'BAD_PASSAGE', path: 'p.canto' }]],
+        ['a line past its canto\'s last (Inferno 6 has 115)', { work: 'COMMEDIA', cantica: 'INFERNO', canto: 6, lines: [100, 116] }, [{ code: 'BAD_PASSAGE', path: 'p.lines' }]],
+        ['a line past its canto\'s last, a range that opens there', { work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 5, lines: [200, 210] }, [{ code: 'BAD_PASSAGE', path: 'p.lines' }]],
+        ['a paragraph past its book\'s last (Book 7 has 29)', { work: 'ODYSSEY', book: 7, paragraphs: [28, 30] }, [{ code: 'BAD_PASSAGE', path: 'p.paragraphs' }]],
     ])('a passage with %s is refused by name', (_name, p, problems) => {
         expect(passagePlaces(p, 'p')).toEqual({ ok: false, problems });
     });
@@ -888,16 +899,67 @@ describe('an absence and its coverage', () => {
         const whole: WorkDissection = { ...readOnly, workUnits: ODYSSEY_D.workUnits };
         expect(workProblems(whole)).toEqual([]);
         expect(holds(matchWork([ESCORT], whole), 'EscortOfTheDead').value).toBe('UNKNOWN');
-        // One cantica is a work, and so is the whole poem in its order; any other list of catalogue units is not.
+        // One cantica is a work, and so is the whole poem in its order; a list that is not the named work's is not.
         const cantos = (prefix: string, n: number) => Array.from({ length: n }, (_, i) => `${prefix}.${i + 1}`);
-        const empty = (workUnits: string[]): WorkDissection => ({ workUnits, units: [], entities: [], occurrences: [], ties: [], frames: [], storyOrder: [] });
-        expect(workProblems(empty(cantos('purg', 33)))).toEqual([]);
-        expect(workProblems(empty([...cantos('inf', 34), ...cantos('purg', 33), ...cantos('par', 33)]))).toEqual([]);
-        expect(workProblems(empty([...cantos('inf', 34), ...cantos('par', 33)]))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
-        expect(workProblems(empty([...cantos('purg', 33), ...cantos('inf', 34), ...cantos('par', 33)]))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
-        // A work outside the catalogue's schemes (an author's own, 8.1) is the caller's to vouch for: the shape cannot
-        // know its units, so the caller passes the work's stored unit list, never the units it read.
-        expect(workProblems(empty(['ch.1', 'ch.2']))).toEqual([]);
+        const empty = (work: DissectedWork, workUnits: readonly string[]): WorkDissection => ({ work, workUnits, units: [], entities: [], occurrences: [], ties: [], frames: [], storyOrder: [] });
+        expect(workProblems(empty({ catalogue: 'PURGATORIO' }, cantos('purg', 33)))).toEqual([]);
+        expect(workProblems(empty({ catalogue: 'COMMEDIA' }, [...cantos('inf', 34), ...cantos('purg', 33), ...cantos('par', 33)]))).toEqual([]);
+        expect(workProblems(empty({ catalogue: 'COMMEDIA' }, [...cantos('inf', 34), ...cantos('par', 33)]))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
+        expect(workProblems(empty({ catalogue: 'COMMEDIA' }, [...cantos('purg', 33), ...cantos('inf', 34), ...cantos('par', 33)]))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
+        expect(workProblems(empty({ catalogue: 'INFERNO' }, cantos('purg', 33)))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
+        expect(workProblems(empty({ catalogue: 'PURGATORIO' }, [...cantos('inf', 34), ...cantos('purg', 33), ...cantos('par', 33)]))).toEqual([{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]);
+        // An author's own work (8.1, 8.5) is the caller's to vouch for: the shape cannot know its units, so the caller
+        // passes the work's stored unit list, never the units it read.
+        expect(workProblems(empty({ own: true }, ['ch.1', 'ch.2']))).toEqual([]);
+    });
+
+    it('which work it is is stated, not read off the keys: a catalogue dissection keyed any other way is refused, and an author\'s may be keyed any way', () => {
+        // The Odyssey fixture as it would be keyed by a catalogue cut into files named for their books, or in another
+        // case, listing only the five books read as the work: with every place moved to the same keys the dissection is
+        // consistent with itself, so only its stated work can refuse it. Unrefused, the escort's absence would read
+        // NOT_FOUND over a poem four-fifths unread.
+        const rekeyed = (rename: (unit: string) => string, work: DissectedWork): WorkDissection => ({
+            ...ODYSSEY_D,
+            work,
+            workUnits: ODYSSEY_D.units.map((u) => rename(u.key)),
+            units: ODYSSEY_D.units.map((u) => ({ ...u, key: rename(u.key) })),
+            occurrences: ODYSSEY_D.occurrences.map((o) => ({ ...o, at: { ...o.at, unit: rename(o.at.unit) } })),
+            frames: ODYSSEY_D.frames.map((f) => ({ ...f, opens: { ...f.opens, unit: rename(f.opens.unit) }, closes: { ...f.closes, unit: rename(f.closes.unit) } })),
+        });
+        const renames: [string, (unit: string) => string][] = [
+            ['in title case', (u) => u.replace(/^od\./, 'Od.')],
+            ['in upper case', (u) => u.replace(/^od\./, 'OD.')],
+            ['by book number', (u) => u.replace(/^od\./, 'book.')],
+            ['by the files of a cut catalogue', (u) => u.replace(/^od\.(\d+)$/, 'odyssey-$1')],
+            ['in the scheme itself', (u) => u],
+        ];
+        for (const [how, rename] of renames) {
+            expect([how, workProblems(rekeyed(rename, { catalogue: 'ODYSSEY' }))]).toEqual([how, [{ code: 'WORK_UNITS_MISMATCH', path: 'workUnits' }]]);
+        }
+        // Stated as an author's own, the same lists are the caller's to vouch for, under any key, the catalogue's
+        // prefixes included: a three-part book may be keyed par.1 to par.3.
+        for (const [how, rename] of renames) expect([how, workProblems(rekeyed(rename, { own: true }))]).toEqual([how, []]);
+        const threeParts: WorkDissection = { work: { own: true }, workUnits: ['par.1', 'par.2', 'par.3'], units: [{ key: 'par.1', state: 'READ' }], entities: [], occurrences: [], ties: [], frames: [], storyOrder: [] };
+        expect(workProblems(threeParts)).toEqual([]);
+        // The catalogue's units are the keys passagePlaces places a cited passage in, for every work it names.
+        expect(catalogueWorkUnits('ODYSSEY')).toEqual(BUTLER_BOOK_PARAGRAPHS.map((_, i) => `od.${i + 1}`));
+        expect(catalogueWorkUnits('INFERNO')).toEqual(INFERNO_CANTO_LINES.map((_, i) => `inf.${i + 1}`));
+        expect(catalogueWorkUnits('COMMEDIA')).toEqual([...catalogueWorkUnits('INFERNO'), ...catalogueWorkUnits('PURGATORIO'), ...catalogueWorkUnits('PARADISO')]);
+        const lastOf: Record<(typeof CATALOGUE_WORKS)[number], Passage> = {
+            ODYSSEY: { work: 'ODYSSEY', book: 24, paragraphs: [45, 45] },
+            INFERNO: { work: 'COMMEDIA', cantica: 'INFERNO', canto: 34, lines: [139, 139] },
+            PURGATORIO: { work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 33, lines: [145, 145] },
+            PARADISO: { work: 'COMMEDIA', cantica: 'PARADISO', canto: 33, lines: [145, 145] },
+            COMMEDIA: { work: 'COMMEDIA', cantica: 'PARADISO', canto: 33, lines: [145, 145] },
+        };
+        for (const work of CATALOGUE_WORKS) expect([work, catalogueWorkUnits(work).at(-1)]).toEqual([work, unitOf(lastOf[work])]);
+    });
+
+    it('a dissection that states no work the shape knows is refused, by name', () => {
+        const stating = (work: unknown): WorkDissection => ({ ...INFERNO_D, work: work as DissectedWork });
+        for (const work of [undefined, null, 'INFERNO', { catalogue: 'ILIAD' }, { catalogue: 'inferno' }, { own: false }, { own: 'true' }, { catalogue: 'INFERNO', own: true }, {}, ['INFERNO']]) {
+            expect([JSON.stringify(work), workProblems(stating(work))]).toEqual([JSON.stringify(work), [{ code: 'UNKNOWN_WORK', path: 'work' }]]);
+        }
     });
 
     it('over partial coverage the same absence reads UNKNOWN, naming the uncovered unit, and what was found stays TRUE', () => {
@@ -939,7 +1001,7 @@ describe('an absence and its coverage', () => {
     });
 
     it('an empty dissection answers EMPTY_POPULATION, never "nothing holds"', () => {
-        const empty: WorkDissection = { workUnits: [], units: [], entities: [], occurrences: [], ties: [], frames: [], storyOrder: [] };
+        const empty: WorkDissection = { work: { own: true }, workUnits: [], units: [], entities: [], occurrences: [], ties: [], frames: [], storyOrder: [] };
         expect(holds(matchWork([DESCENT_WITH_A_GUIDE], empty), 'DescentWithAGuide')).toEqual({ value: 'EMPTY_POPULATION' });
     });
 });

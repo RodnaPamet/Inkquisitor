@@ -19,7 +19,7 @@ import type { CompiledProgram, CItem, CRule } from './compiled';
 import { isGuard } from './compiled';
 import { TL_JOB_CAPS, TL_REQUEST_CAPS, TL_SUPPORT_MAX, type TlCaps } from './constants';
 import { pathTo, reachedIndex, walk, type Adjacency, type Walk } from './closure';
-import { load, worstAbsence, type EvaluationInput, type Loaded } from './load';
+import { constId, load, worstAbsence, type EvaluationInput, type Loaded } from './load';
 import { TENSOR_LOGIC_VERSION } from './version';
 import {
     ABSENT_FALSE,
@@ -137,7 +137,7 @@ export function evaluateReference(compiled: CompiledProgram, input: EvaluationIn
         return [...state[rel].values()];
     }
 
-    const constIdOf = (rel: number, col: number, key: string) => loaded.domainIds[compiled.relations[rel].domains[col]].get(key) ?? -1;
+    const constIdOf = (rel: number, col: number, key: string) => constId(loaded, compiled.relations[rel].domains[col], key);
 
     /** Value one item under a binding; recursive atoms read `view` (the tuples of earlier rounds). */
     function valueItem(rule: CRule, item: CItem, b: Int32Array, anyMode: boolean, view: (rel: number, key: string) => Entry | undefined): [number, number] {
@@ -370,7 +370,7 @@ export function evaluateReference(compiled: CompiledProgram, input: EvaluationIn
         truncation: truncations[h],
         work: 0,
     }));
-    const ctx = { compiled, domainKeys: loaded.domainKeys, reasons: R, supportMax: TL_SUPPORT_MAX };
+    const ctx = { compiled, domainKeys: loaded.domainKeys, domainPopulated: loaded.domainPopulated, reasons: R, supportMax: TL_SUPPORT_MAX };
     const heads = idHeads.map((h) => formatHead(ctx, h));
     return {
         version: TENSOR_LOGIC_VERSION,

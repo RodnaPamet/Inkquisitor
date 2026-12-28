@@ -17,16 +17,23 @@ A test, `tests/unit/framework-names.test.ts`, scans everything the product shows
 it finds one of the names below, case-insensitively and in its common variants (spacing, hyphens, apostrophes,
 possessives, accents, a trademark sign after the name). Each file is read as its reader sees it as well as it is
 written: a JSON file's strings once parsed and a code file's strings with their escapes read (so an apostrophe written
-`\u2019` is an apostrophe), and HTML character references such as `&rsquo;` decoded. A name made of ordinary words is
-matched in its own wording only, so plain English passes ("a TV trope", "climbed 22 steps to the door"); "seven-point"
-is refused in any use, being the method's whole name. The list, and why each name is on it, lives in
-`tests/helpers/banned-framework-terms.ts`.
+`\u2019` is an apostrophe), strings joined with `+` read as the one string they make, a page's JSX text as React
+renders it, HTML character references such as `&rsquo;` decoded, and a line wrap with the indentation after it read as
+one space (so a name split across two lines of a help page's list item is found; a paragraph break is not a wrap). A
+name made of ordinary words is matched in its own wording only, so plain English passes ("a TV trope", "climbed 22
+steps to the door"); "seven-point" is refused in any use, being the method's whole name. The list, and why each name is
+on it, lives in `tests/helpers/banned-framework-terms.ts`.
+
 What is scanned:
 
 - every interview and craft pack (its guidance, evaluation cases and persona situations);
 - every bible template (field labels, help, options);
 - the readiness model: its items, their wording and the genre word ranges' labels and notes;
-- the materials' interview questions;
+- the materials' interview questions, and the store limits they are checked against (`store-limits.json`);
+- onboarding (`src/lib/onboarding`): the sample book (its premise, its entries and their fields) and the welcome's
+  genre and audience choices;
+- the questions the product words itself (`src/lib/interview/generators/wording.ts`: the deepening, pair, source and
+  continuity questions an author is asked in code's words, not a model's);
 - the whole message catalogue (`messages/en.json`, every string a page shows);
 - the published help site (`docs/user/`);
 - from Phase 8, the pattern wording (`PATTERN_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`): the pattern
@@ -105,14 +112,16 @@ is a framework's name (the names are refused above), and no row gives a motif's 
 |---|---|---|---|
 | `DEPART` | depart | "Departure": the name of the first of the three parts of Campbell's monomyth, and a function label (XI) in the English translation of Propp's *Morphology of the Folktale* | Inf. 2.139–142; Inf. 26.90–102; Butler V ¶21 |
 | `CROSS_A_THRESHOLD` | cross a threshold | A stage label in Campbell's and Vogler's structures ("the crossing of the first threshold", "crossing the first threshold"); "threshold guardian" is also a character label in Vogler's | Inf. 3.1–21; Purg. 9.127–132 |
-| `GO_DOWN_AMONG_THE_DEAD` | go down among the dead | Near "a descent to the world of the dead", the wording of a motif in Thompson's *Motif-Index* | Inf. 4.13–24 |
+| `GO_DOWN_AMONG_THE_DEAD` | go down among the dead | Near "a descent to the world of the dead", the wording of a motif in Thompson's *Motif-Index*; and "Go", the label of the third of the eight steps of Dan Harmon's story circle | Inf. 4.13–24 |
+| `CALL_UP_THE_DEAD` | call the dead up from the threshold | "Threshold", as in `CROSS_A_THRESHOLD` above ("crossing the first threshold" in Campbell's and Vogler's structures, "threshold guardian" in Vogler's); and "call", the noun of the first stage label in both ("the call to adventure"; "refusal of the call" in Campbell's) | Butler XI ¶2 |
 | `GUIDE` | guide | "Guidance": the last word of a function label (XV, "spatial transference between two kingdoms, guidance") in the English translation of Propp | Inf. 1.112–117; Butler VII ¶2–5 |
+| `HAND_ON_THE_CHARGE` | hand the guide's charge on | "Guidance", the same last word of Propp's function XV as `GUIDE` above, which this label's "guide" comes near | Par. 31.58–69 |
 | `TEST` | test | A stage label in Vogler's structure ("tests, allies, enemies"); and "Testing", the one-word gloss commonly given to a function (XII, where the hero is tested; "the first function of the donor" in the English translation of Propp) | Butler XXIII ¶17–18; Par. 24.52–66 |
 | `TEMPT` | tempt | A stage label in Campbell's structure ("woman as the temptress") | Butler V ¶17; Butler XII ¶15 |
-| `RETURN` | return | "Return": the name of the third part of Campbell's monomyth and the first word of Vogler's last stage label ("return with the elixir"); also a function label (XX) in the English translation of Propp | Butler XIII ¶29; Inf. 34.133–139 |
+| `RETURN` | return | "Return": the name of the third part of Campbell's monomyth and the first word of Vogler's last stage label ("return with the elixir"); also a function label (XX) in the English translation of Propp, the label of the seventh step of Harmon's story circle, and the last word of "Voyage and Return", one of the plots of Booker's *The Seven Basic Plots* | Butler XIII ¶29; Inf. 34.133–139 |
 | `RECOGNISE_BY_A_SIGN` | recognise by a sign | "Recognition": a function label (XXVII) in the English translation of Propp; and near "recognition by bodily marks or by tokens", the wording of motifs in Thompson's *Motif-Index* | Butler XIX ¶29; Purg. 23.40–48; Purg. 30.46–48 |
 | `SEND_A_HELPER` | send a helper | "Helper": one of the parts a tale's people play in the English translation of Propp (beside "dispatcher", which its `sender` slot comes near); and "Helpers", the heading of a section of Thompson's *Motif-Index* | Inf. 2.52–72; Butler V ¶4 |
-| `BREAK_A_BAN` | break a ban | Near "violation of interdiction", a function label (III) in the English translation of Propp; and near the *Motif-Index*'s chapter on tabus | Butler XII ¶28–29; Inf. 26.106–126 |
+| `BREAK_A_BAN` | break a ban | Near "violation of interdiction", a function label (III) in the English translation of Propp; near the *Motif-Index*'s chapter on tabus; and "break", the first word of two of Blake Snyder's beat labels ("Break into Two", "Break into Three") | Butler XII ¶28–29; Inf. 26.106–126 |
 | `FAIL_TO_RECOGNISE` | fail to recognise | Near "unrecognized arrival", a function label (XXIII) in the English translation of Propp | Butler XXIII ¶9; Butler XIII ¶19; Inf. 6.40–45 |
 | `PUNISH_TO_FIT_THE_FAULT` | punish to fit the fault | "Punishment": a function label (XXX) in the English translation of Propp; and near "a punishment fitted to the crime", the wording of a motif in Thompson's *Motif-Index* | Inf. 28.139–142; Inf. 20.37–39 |
 
@@ -124,7 +133,9 @@ One tie label coincides the same way:
 
 Both tables are held to the vocabulary by a test (`tests/unit/launch/repo-gates.test.ts`): a row whose code, label or
 provenance differs from `vocabulary.ts` fails it, so a label or a passage changed before the vocabulary is frozen (8.1,
-D67) is changed here too, and counsel reads what ships.
+D67) is changed here too, and counsel reads what ships. The same test lists the framework words these rows name
+(threshold, call, go, guide, break and the rest), and fails for a move or tie label holding one of them that has no row
+here saying where the framework uses it, so no such label is left out of this table unseen.
 
 The framework labels and the motifs' wording are given as the English editions of Campbell, Vogler and Propp and the
 Motif-Index are commonly quoted; they were not checked against the books for these tables. Our labels were written from
@@ -143,9 +154,10 @@ only once that sign-off and this one both stand (D51, D65). A change to the patt
 to review this brief again, and a change to the wording this brief covers never asks for the pattern brief again. The
 framework-name list and its scan stay here: the scan reads the pattern wording too, by what `PATTERN_REVIEWED_PATHS`
 covers, so a pattern file is scanned the day it lands with no edit to the scan. D61's names, the scan's reading of the
-pattern wording and its reading of escaped text (a JSON or code escape, an HTML character reference), all made in 8.0,
-are the only changes Phase 8 makes to what this brief covers; the record of which pattern files are built yet is kept
-outside it (`tests/unit/launch/repo-gates.test.ts`).
+pattern wording, its reading of escaped text (a JSON or code escape, an HTML character reference) and its reading of
+text as laid out (a line wrap, strings joined with `+`, JSX text as React renders it), all made in 8.0, are the only
+changes Phase 8 makes to what this brief covers; the record of which pattern files are built yet is kept outside it
+(`tests/unit/launch/repo-gates.test.ts`).
 
 ## Questions for counsel
 

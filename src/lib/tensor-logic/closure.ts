@@ -14,7 +14,8 @@
  * has nodes: a layer that reaches nothing new ends it.
  *
  * The walk is a generator (`walkSteps`) told what it reads: every adjacency probe and edge looked at, every node a
- * layer's sort or the final sort places, and every node written into the result is one unit given to the meter's
+ * layer's sort or the final sort places, every node written into the next frontier, and every node written into the
+ * result is one unit given to the meter's
  * `read`, which answers whether the event loop is to be given back now; and each node is announced to `reach` BEFORE
  * it is added, so an evaluator can hold (or refuse) its bytes first. `walk` drives it to the end with no meter, for the
  * reference evaluator.
@@ -114,9 +115,15 @@ export function* walkSteps(adj: Adjacency, source: number, layersMax: number, un
                 nextReasons.push(r);
             }
         }
+        // The next frontier in node order, a unit a node written.
         const order = yield* byNode(next);
-        frontier = order.map((i) => next[i]);
-        frontierReasons = order.map((i) => nextReasons[i]);
+        frontier = [];
+        frontierReasons = [];
+        for (let k = 0; k < order.length; k++) {
+            frontier.push(next[order[k]]);
+            frontierReasons.push(nextReasons[order[k]]);
+            if (meter.read(1)) yield;
+        }
     }
     const order = yield* byNode(nodes);
     const n = order.length;

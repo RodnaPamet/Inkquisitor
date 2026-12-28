@@ -10,9 +10,9 @@
     {
       "kind": "FACTION",
       "standsFor": "CHARACTER",
-      "reason": "A group acting as one body can play a part the vocabulary writes for one person. Asking strangers who or what they are falls to a queen in one work (Butler VII ¶20) and to a band of souls in the other, who send two of their number to ask (Purg. 5.28–30); telling travellers the way falls to an enchantress (Butler X ¶43–45) and to a whole throng of souls (Purg. 3.100–102).",
+      "reason": "A group acting as one body can play a part the vocabulary writes for one person. Asking a stranger who they are falls to a queen in one work (Butler VII ¶20) and in the other to a host of fallen spirits at a city's gates, who ask who it is that comes there alive (Inf. 8.82–85); telling travellers the way falls to an enchantress (Butler X ¶43–45) and to a whole throng of souls (Purg. 3.100–102).",
       "shownBy": [
-        { "move": "ASK_A_NAME", "slot": "asker", "passage": { "work": "COMMEDIA", "cantica": "PURGATORIO", "canto": 5, "lines": [28, 30] } },
+        { "move": "ASK_A_NAME", "slot": "asker", "passage": { "work": "COMMEDIA", "cantica": "INFERNO", "canto": 8, "lines": [82, 85] } },
         { "move": "INSTRUCT", "slot": "instructor", "passage": { "work": "COMMEDIA", "cantica": "PURGATORIO", "canto": 3, "lines": [100, 102] } }
       ]
     }

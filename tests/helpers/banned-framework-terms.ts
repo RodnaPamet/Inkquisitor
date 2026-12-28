@@ -18,10 +18,17 @@
  * whole name, so a seven-point scale is refused and is worded otherwise.
  *
  * A FILE IS READ AS ITS READER SEES IT (`frameworkNamesInFile`), never as written alone: a JSON file's strings once
- * parsed, a TypeScript file's string and template literals once cooked, and every reading again with its HTML character
- * references decoded (Markdown and JSX decode them). An escape is an ordinary way to write an apostrophe (Python's
- * `json.dumps` writes ’ as `\u2019`), and the raw text holds the escape, not the character, so a raw scan alone passes
- * `Writer\u2019s Journey` unseen. The raw text is still scanned, so a decoded reading only ever adds a hit.
+ * parsed; a TypeScript file's string and template literals once cooked, each chain of literals joined with `+` as the
+ * one string it makes, and its JSX text as React renders it (each line trimmed, blank lines dropped, the lines joined by
+ * one space); every reading again with its HTML character references decoded (Markdown and JSX decode them); and each
+ * of those again with every run of whitespace that holds at most one line break read as one space, as a browser,
+ * Starlight and React read a line wrap and its indentation. An escape is an ordinary way to write an apostrophe
+ * (Python's `json.dumps` writes ’ as `\u2019`), and the raw text holds the escape, not the character, so a raw scan
+ * alone passes `Writer\u2019s Journey` unseen; a wrapped line (`Story\n   Grid`, a help page's list item continued
+ * under its text) and a concatenation (`'Story ' +\n 'Grid'`) put more between the words than a separator admits. The
+ * fold leaves a run of two or more line breaks as it is (a paragraph break in Markdown), so it makes no name across two
+ * paragraphs; JSX drops a blank line, and its rendered text does too. The raw text is still scanned, so a reading only
+ * ever adds a hit.
  *
  * NOT ON THE LIST, by judgement: Kishōtenketsu (a four-part form of East Asian narrative, a genre term with no
  * author or brand, like "three-act structure" or "in medias res"); "inciting incident", "midpoint", "climax" and
@@ -100,17 +107,107 @@ export function stringsIn(value: unknown): string[] {
 /** A reading's strings joined by a character no pattern's separator admits, so no name is made across two strings. */
 const STRING_JOIN = '\u0000';
 
-/** Every cooked string a TypeScript (or JavaScript) source shows: its string and template literals, and JSX text. */
+/** One line break: CR LF, LF, CR, or a Unicode line or paragraph separator. */
+const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/g;
+
+/**
+ * `text` with every run of whitespace that holds at most one line break read as one space (a line wrap and the
+ * indentation after it, as a browser, Starlight and React read them). A run holding two or more is a paragraph break
+ * and is left as it is, so no name is made across two paragraphs.
+ */
+export function whitespaceFolded(text: string): string {
+    return text.replace(/\s+/gu, (run) => ((run.match(LINE_BREAK)?.length ?? 0) <= 1 ? ' ' : run));
+}
+
+/** A JSX text's spaces and tabs, the only characters JSX trims around a line break. */
+const isJsxIndent = (c: string): boolean => c === ' ' || c === '\t';
+
+/**
+ * JSX text as React renders it (JSX's own rule, Babel's `cleanJSXElementLiteralChild` and TypeScript's emitter alike):
+ * the text cut at its line breaks, each line's spaces and tabs trimmed where it meets a break, the lines holding nothing
+ * else dropped, and the rest joined by one space. Character references are left as written, as JSX trims before it
+ * decodes them; the reading decoded later reads them.
+ */
+export function jsxRenderedText(raw: string): string {
+    const lines = raw.split(/\r\n|\n|\r/);
+    const kept: string[] = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        let from = 0;
+        let to = line.length;
+        if (i > 0) while (from < to && isJsxIndent(line[from])) from++;
+        if (i < lines.length - 1) while (to > from && isJsxIndent(line[to - 1])) to--;
+        const trimmed = line.slice(from, to).replace(/\t/g, ' ');
+        if (trimmed !== '') kept.push(trimmed);
+    }
+    return kept.join(' ');
+}
+
+/** An expression with its parentheses taken off. */
+function unparenthesised(node: ts.Expression): ts.Expression {
+    let e = node;
+    while (ts.isParenthesizedExpression(e)) e = e.expression;
+    return e;
+}
+
+const isPlus = (node: ts.Node): node is ts.BinaryExpression => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken;
+
+/** The operands of a chain of `+`, in order, through parentheses: `a + ('b' + c)` is `a`, `'b'`, `c`. */
+function plusOperands(node: ts.Expression, out: ts.Expression[]): void {
+    const e = unparenthesised(node);
+    if (isPlus(e)) {
+        plusOperands(e.left, out);
+        plusOperands(e.right, out);
+    } else {
+        out.push(e);
+    }
+}
+
+/**
+ * The text a chain of `+` shows its reader, as one string: each string or template literal's cooked text where it
+ * stands, a template literal's substitutions and every other operand a break (a `STRING_JOIN`), since the reader sees a
+ * value there, not the literals' words side by side. Two literals next to each other in a chain are next to each other
+ * in the string it makes, whatever its parentheses.
+ */
+function plusChainText(chain: ts.BinaryExpression): string {
+    const operands: ts.Expression[] = [];
+    plusOperands(chain, operands);
+    return operands
+        .map((e) => {
+            if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+            if (ts.isTemplateExpression(e)) return [e.head.text, ...e.templateSpans.map((s) => s.literal.text)].join(STRING_JOIN);
+            return STRING_JOIN;
+        })
+        .join('');
+}
+
+/** Whether a `+` is an operand of a larger chain of `+` (through parentheses), which reads it with the rest. */
+function insidePlusChain(node: ts.Node): boolean {
+    let p = node.parent;
+    while (p && ts.isParenthesizedExpression(p)) p = p.parent;
+    return p !== undefined && isPlus(p);
+}
+
+/**
+ * Every cooked string a TypeScript (or JavaScript) source shows: its string and template literals, each chain of `+`
+ * as the one string it makes (beside its literals one by one), and JSX text as React renders it.
+ */
 function sourceStrings(file: string, text: string): string[] {
     const kind = /\.tsx$/i.test(file) ? ts.ScriptKind.TSX : /\.jsx$/i.test(file) ? ts.ScriptKind.JSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
     const out: string[] = [];
     const visit = (node: ts.Node): void => {
-        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node) || ts.isJsxText(node)) {
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
             out.push(node.text);
+        } else if (ts.isJsxText(node)) {
+            const rendered = jsxRenderedText(node.text);
+            if (rendered !== '') out.push(rendered);
+        } else if (isPlus(node) && !insidePlusChain(node)) {
+            out.push(plusChainText(node));
         }
         ts.forEachChild(node, visit);
     };
-    visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, false, kind));
+    // Parent links on, so a `+` knows whether it is an operand of a larger chain.
+    visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, kind));
     return out;
 }
 
@@ -130,8 +227,9 @@ export function htmlReferencesDecoded(text: string): string {
 
 /**
  * Every framework name in a file of the product's wording, read as its reader sees it (the header): the raw text, a
- * JSON file's parsed strings, a TypeScript file's cooked literals and JSX text, and each of those with its HTML
- * character references decoded. A `.json` file that does not parse is refused by name, never scanned as text alone.
+ * JSON file's parsed strings, a TypeScript file's cooked literals, `+` chains and rendered JSX text, each of those with
+ * its HTML character references decoded, and every one of them again with its line wraps read as one space. A `.json`
+ * file that does not parse is refused by name, never scanned as text alone.
  */
 export function frameworkNamesInFile(file: string, text: string): Array<{ name: string; match: string }> {
     const readings = [text];
@@ -148,7 +246,8 @@ export function frameworkNamesInFile(file: string, text: string): Array<{ name: 
     }
     const seen = new Set<string>();
     const out: Array<{ name: string; match: string }> = [];
-    for (const reading of [...readings, ...readings.map(htmlReferencesDecoded)]) {
+    const decoded = [...readings, ...readings.map(htmlReferencesDecoded)];
+    for (const reading of [...decoded, ...decoded.map(whitespaceFolded)]) {
         for (const hit of frameworkNamesIn(reading)) {
             const key = `${hit.name}\u0000${hit.match}`;
             if (seen.has(key)) continue;

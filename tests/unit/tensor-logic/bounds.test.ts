@@ -19,6 +19,7 @@ import {
     evaluate,
     evaluateYielding,
     furtherWitnesses,
+    furtherWitnessesYielding,
     TL_DERIVED_TUPLES_MAX,
     TL_FIXPOINT_ROUNDS_MAX,
     TL_JOB_CAPS,
@@ -37,10 +38,18 @@ import {
     type EvaluationInput,
     type Program,
 } from '@/lib/tensor-logic';
-import { loadSteps, type Loaded } from '@/lib/tensor-logic/load';
+import { keyListBytes, loadSteps, loadWorkBound, type Loaded } from '@/lib/tensor-logic/load';
 
 const atom = (rel: string, ...args: (string | { const: string })[]): Extract<BodyItem, { kind: 'ATOM' }> => ({ kind: 'ATOM', rel, args: args.map((a) => (typeof a === 'string' ? { var: a } : a)) });
 const pad = (i: number) => String(i).padStart(7, '0');
+
+/** A generator driven to its end. */
+function driven<T>(gen: Generator<void, T>): T {
+    for (;;) {
+        const step = gen.next();
+        if (step.done) return step.value;
+    }
+}
 
 function compiled(p: Program) {
     const c = compile(p);
@@ -126,6 +135,65 @@ describe('caps', () => {
         expect(capped.stats.bytesPeak).toBeLessThanOrEqual(20_000);
         expect(capped.heads.find((h) => h.name === 'Small')!.truncation).toBeNull();
         expect(answer(capped, 'Small', ['c']).value).toBe('TRUE');
+    });
+
+    it('a closure’s adjacency is held whole or not at all, and given back once no later head reads it, so an independent head after it has the room', () => {
+        // H1's first rule is P × Q (its 90,000 rows held while the second rule runs); its second walks E (50,000 nodes,
+        // a cycle of steps of 7) from one source. H2, after it, is A × B. Under every byte cap from what H2 needs over
+        // the same inputs on its own (`alone`) up, H1 stops at the cap while it holds its rows and builds the adjacency
+        // (whose offsets fit at some of these caps, and its edges not), and H2 is decided: nothing H1 asked for stays
+        // held past it.
+        const inputs: Program['inputs'] = [
+            { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+            { name: 'S', columns: ['n'], kind: 'CLOSED' },
+            { name: 'P', columns: ['n'], kind: 'CLOSED' },
+            { name: 'Q', columns: ['n'], kind: 'CLOSED' },
+            { name: 'A', columns: ['e'], kind: 'CLOSED' },
+            { name: 'B', columns: ['f'], kind: 'CLOSED' },
+        ];
+        const h2 = { head: { rel: 'H2', args: ['x', 'y'] }, body: [atom('A', 'x'), atom('B', 'y')] };
+        const p = compiled({
+            version: 1,
+            inputs,
+            rules: [
+                { head: { rel: 'H1', args: ['x', 'y'] }, body: [atom('P', 'x'), atom('Q', 'y')] },
+                { head: { rel: 'H1', args: ['x', 'y'] }, body: [atom('S', 'x'), { kind: 'CLOSURE', rel: 'E', from: 'x', to: 'y' }] },
+                h2,
+            ],
+        });
+        const alone = compiled({ version: 1, inputs, rules: [h2] });
+        const N = 50_000;
+        const input: EvaluationInput = {
+            relations: {
+                S: { tuples: [[`k${pad(0)}`]] },
+                P: { tuples: Array.from({ length: 300 }, (_, i) => [`p${pad(i)}`]) },
+                Q: { tuples: Array.from({ length: 300 }, (_, i) => [`q${pad(i)}`]) },
+                E: { tuples: Array.from({ length: N }, (_, i) => [`k${pad(i)}`, `k${pad((i * 7 + 1) % N)}`]) },
+                A: { tuples: Array.from({ length: 136 }, (_, i) => [`a${pad(i)}`]) },
+                B: { tuples: Array.from({ length: 136 }, (_, i) => [`b${pad(i)}`]) },
+            },
+        };
+        let lo = 0;
+        let hi = 20_000_000;
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2);
+            if (evaluate(alone, input, { caps: { bytes: mid } }).heads[0].truncation) lo = mid + 1;
+            else hi = mid;
+        }
+        // Every cap from there up while H1 still stops at the byte cap (past them it is cut by the walk's round cap,
+        // and keeps a head of its own).
+        const starved: number[] = [];
+        let caps = 0;
+        for (let bytes = lo; ; bytes += 25_000) {
+            const e = evaluate(p, input, { caps: { bytes } });
+            if (e.heads.find((h) => h.name === 'H1')!.truncation?.reason !== 'BYTES') break;
+            caps++;
+            const h = e.heads.find((x) => x.name === 'H2')!;
+            if (h.truncation !== null || h.tuples.length !== 136 * 136) starved.push(bytes);
+            expect(e.stats.bytesPeak).toBeLessThanOrEqual(bytes);
+        }
+        expect(caps).toBeGreaterThan(20);
+        expect(starved).toEqual([]);
     });
 
     it('a truncated head keeps the true tuples its completed rules derived, each with a witness that holds', () => {
@@ -388,7 +456,7 @@ describe('counted work', () => {
                 const e = evaluate(p, hubChain(n), { mode: 'REQUEST' });
                 const h = e.heads[0];
                 expect({ order, n, truncation: h.truncation, tuples: h.tuples.length }).toEqual({ order, n, truncation: null, tuples: n });
-                expect({ order, n, linear: h.work <= 40 * n }).toEqual({ order, n, linear: true });
+                expect({ order, n, linear: h.work <= 48 * n }).toEqual({ order, n, linear: true });
                 if (n === 1_000) answers.push(h.tuples.map((t) => [t.keys, t.support]));
             }
         }
@@ -460,6 +528,123 @@ describe('counted work', () => {
         for (let i = 1; i < work.length; i++) expect(work[i] / work[i - 1]).toBeLessThan(2.3);
     });
 
+    it('a closure that generates its target semi-joins the pairs with every atom naming the target before it joins them', () => {
+        // H(x, z) ← A(x, z), B(y), CLOSURE(E, x, y): each x has K z's and reaches K nodes, one of them in B. Unreduced, the
+        // (x, y) pairs meet A's K rows of each x: n·K² rows. Semi-joined with B first, one pair an x: n·K, the output.
+        const K = 20;
+        const p = compiled({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['n', 'z'], kind: 'CLOSED' },
+                { name: 'B', columns: ['n'], kind: 'CLOSED' },
+                { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x', 'z'] }, body: [atom('A', 'x', 'z'), atom('B', 'y'), { kind: 'CLOSURE', rel: 'E', from: 'x', to: 'y' }] }],
+        });
+        const input = (n: number): EvaluationInput => ({
+            relations: {
+                A: { tuples: Array.from({ length: n * K }, (_, i) => [`x${pad(Math.floor(i / K))}`, `z${pad(i % K)}`]) },
+                B: { tuples: Array.from({ length: n }, (_, i) => [`m${pad(i)}.${pad(0)}`]) },
+                E: { tuples: Array.from({ length: n * K }, (_, i) => [`x${pad(Math.floor(i / K))}`, `m${pad(Math.floor(i / K))}.${pad(i % K)}`]) },
+            },
+        });
+        for (const [mode, sizes] of [
+            ['JOB', [200, 400, 800]],
+            ['REQUEST', [100, 200, 400]],
+        ] as const) {
+            const work = sizes.map((n) => {
+                const h = evaluate(p, input(n), { mode }).heads[0];
+                const facts = 2 * n * K + n + h.tuples.length;
+                expect({ mode, n, truncation: h.truncation, tuples: h.tuples.length, linear: h.work <= 18 * facts }).toEqual({ mode, n, truncation: null, tuples: n * K, linear: true });
+                return h.work;
+            });
+            for (let i = 1; i < work.length; i++) expect({ mode, ratio: work[i] / work[i - 1] < 2.1 }).toEqual({ mode, ratio: true });
+        }
+        // A hub source: 600 x's each on one node that reaches 600, one of which is in B. Unreduced, 600 × 600 rows pass
+        // the join cap; reduced, one pair meets the 600 x's.
+        const hub = compiled({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['x', 'n'], kind: 'CLOSED' },
+                { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+                { name: 'B', columns: ['n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('A', 'x', 's'), { kind: 'CLOSURE', rel: 'E', from: 's', to: 't' }, atom('B', 't')] }],
+        });
+        const h = evaluate(hub, {
+            relations: {
+                A: { tuples: Array.from({ length: 600 }, (_, i) => [`x${pad(i)}`, 'hub']) },
+                E: { tuples: Array.from({ length: 600 }, (_, i) => ['hub', `n${pad(i)}`]) },
+                B: { tuples: [[`n${pad(0)}`]] },
+            },
+        }).heads[0];
+        expect({ truncation: h.truncation, tuples: h.tuples.length, linear: h.work <= 40 * 1_800 }).toEqual({ truncation: null, tuples: 600, linear: true });
+    });
+
+    it('a node’s children are joined smallest reduced atom first: a filter one of them brings meets the parent before the large ones multiply it', () => {
+        // H(x, y, b, d) ← A(x, y), D(x, d), B(x, b), C(y, c), BEFORE(c, x): A is the root, with D (2n), B (10n) and C (n)
+        // its children, written in that order. C brings c, and BEFORE(c, x) keeps one x in a hundred. Joined first, C
+        // keeps the intermediate at n rows; joined in written order or largest first, it is 20n before C cuts it.
+        const p = compiled({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['e', 'f'], kind: 'CLOSED' },
+                { name: 'D', columns: ['e', 'g'], kind: 'CLOSED' },
+                { name: 'B', columns: ['e', 'g'], kind: 'CLOSED' },
+                { name: 'C', columns: ['f', 'e'], kind: 'CLOSED' },
+            ],
+            ranks: [{ name: 'Pos', domain: 'e', kind: 'CLOSED' }],
+            orders: { TELLING: 'Pos' },
+            rules: [{ head: { rel: 'H', args: ['x', 'y', 'b', 'd'] }, body: [atom('A', 'x', 'y'), atom('D', 'x', 'd'), atom('B', 'x', 'b'), atom('C', 'y', 'c'), { kind: 'BEFORE', a: 'c', b: 'x', order: 'TELLING' }] }],
+        });
+        const n = 2_000;
+        const entries = Array.from({ length: n }, (_, i) => [
+            { key: `x${pad(i)}`, rank: 2 * i + 1 },
+            { key: `c${pad(i)}`, rank: i % 100 === 0 ? 2 * i : 2 * i + 2 },
+        ]).flat();
+        const input: EvaluationInput = {
+            relations: {
+                A: { tuples: Array.from({ length: n }, (_, i) => [`x${pad(i)}`, `y${pad(i)}`]) },
+                D: { tuples: Array.from({ length: 2 * n }, (_, i) => [`x${pad(Math.floor(i / 2))}`, `d${i % 2}`]) },
+                B: { tuples: Array.from({ length: 10 * n }, (_, i) => [`x${pad(Math.floor(i / 10))}`, `b${pad(i % 10)}`]) },
+                C: { tuples: Array.from({ length: n }, (_, i) => [`y${pad(i)}`, `c${pad(i)}`]) },
+            },
+            ranks: { Pos: { entries } },
+        };
+        expect(p.rules[0].joinTree).toEqual([
+            { item: 1, parent: 0 },
+            { item: 2, parent: 0 },
+            { item: 0, parent: 3 },
+        ]);
+        // Under a join cap of 5n, the largest intermediate smallest-first: what B makes of C's survivors (20 × 10 × 2).
+        const e = evaluate(p, input, { caps: { joinRows: 5 * n } });
+        expect(e.heads[0].truncation).toBeNull();
+        expect(e.heads[0].tuples.length).toBe((n / 100) * 10 * 2);
+        expect(e.heads[0].work).toBeLessThan(400_000);
+    });
+
+    it('a recursive round costs what it derives, not the whole head: a chain’s reachability grows with its output, not its rounds times its output', () => {
+        // R(x, y) ← E(x, y); R(x, z) ← R(x, y), E(y, z) over a chain of L edges: L rounds, L(L + 1)/2 tuples. Each round
+        // reads only the last round's run and adds its own; rewriting the head every round would cost about L³/6.
+        const p = compiled({
+            version: 1,
+            inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }],
+            rules: [
+                { head: { rel: 'R', args: ['x', 'y'] }, body: [atom('E', 'x', 'y')] },
+                { head: { rel: 'R', args: ['x', 'z'] }, body: [atom('R', 'x', 'y'), atom('E', 'y', 'z')] },
+            ],
+        });
+        const chain = (L: number): EvaluationInput => ({ relations: { E: { tuples: Array.from({ length: L }, (_, i) => [`n${pad(i)}`, `n${pad(i + 1)}`]) } } });
+        const work = [100, 200, 250].map((L) => {
+            const h = evaluate(p, chain(L)).heads[0];
+            expect({ L, truncation: h.truncation, tuples: h.tuples.length }).toEqual({ L, truncation: null, tuples: (L * (L + 1)) / 2 });
+            expect({ L, perTuple: h.work / h.tuples.length <= 120 }).toEqual({ L, perTuple: true });
+            return h.work;
+        });
+        // Doubling L quadruples the output: the work follows it (a log factor beside it), not the eightfold of L³.
+        expect(work[1] / work[0]).toBeLessThan(5);
+    });
+
     it('a cyclic rule runs under its cap, and the cap it reaches is named CYCLIC_RULE', () => {
         const triangle = compiled({
             version: 1,
@@ -515,12 +700,80 @@ describe('work is counted exactly', () => {
     it('loading reads every row given in each of its passes, duplicates included, and every rank entry given', () => {
         // A row given is checked, placed by the sort and read in key order (where a duplicate is dropped): 3 units.
         expect(run([...rows, ...rows.slice(0, 7)], 0) - run(rows, 0)).toBe(3 * 7);
-        // A rank entry given is checked, placed by the sort of its keys and read in that order, and a kept one is
-        // written into its typed array: 4 units (these keys are the rows' own, so the domain is the same).
-        expect(run(rows, 30) - run(rows, 0)).toBe(4 * 30);
+        // A rank entry given is checked, placed by the sort of its keys and read in that order; a kept one's key is an
+        // occurrence of its domain, placed by the domain's sort and read once in that order, and its rank is written
+        // into its typed array: 6 units (these keys are the rows' own, so the domain's distinct keys are the same).
+        expect(run(rows, 30) - run(rows, 0)).toBe(6 * 30);
         // A row past the input's cap is checked and sorted too (the cut is found by reading one past it), and never kept.
         const capped = (n: number) => evaluate(p, { relations: { A: { tuples: rows.slice(0, n), cap: 10 } }, ranks: { Unused: { entries: [] } } }).stats.work;
         expect(capped(12) - capped(11)).toBe(2);
+    });
+
+    it('loading’s allowance is what the caps admit: an input of cap + 1 rows always loads, and one given far past it spends the allowance and truncates every head', () => {
+        // The bound is exact: an input at the caps' worst (every row and entry read, one repeated, units all uncovered,
+        // past SORT_RUN so merges count) spends exactly what `loadWorkBound` allows it.
+        const p2 = compiled({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['e', 'f'], kind: 'EXTRACTED' },
+                { name: 'B', columns: ['f'], kind: 'CLOSED' },
+            ],
+            ranks: [{ name: 'Order', domain: 'e', kind: 'CLOSED' }],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('A', 'x', 'y'), atom('B', 'y')] }],
+        });
+        const caps = { ...TL_JOB_CAPS, inputRows: 40_000 };
+        const worst: EvaluationInput = {
+            relations: {
+                A: {
+                    tuples: [...Array.from({ length: 40_000 }, (_, i) => [`a${pad(i)}`, `f${pad(i)}`]), [`a${pad(0)}`, `f${pad(0)}`]],
+                    coverage: { units: Array.from({ length: 40_001 }, (_, i) => ({ key: `u${pad(i % 40_000)}`, state: 'CUT' as const })) },
+                },
+                B: { tuples: [...Array.from({ length: 40_000 }, (_, i) => [`f${pad(i)}`]), [`f${pad(7)}`]] },
+            },
+            ranks: { Order: { entries: [...Array.from({ length: 40_000 }, (_, i) => ({ key: `a${pad(i)}`, rank: i })), { key: `a${pad(3)}`, rank: 3 }] } },
+        };
+        let read = 0;
+        driven(loadSteps(p2, worst, caps, { read: (n) => ((read += n), false), hold: () => true, release: () => undefined }));
+        expect(read).toBe(loadWorkBound(p2, worst, caps));
+        // A JOB input of 250,000 binary rows (every key distinct) loads, and a one-row head over it is decided.
+        const one = compiled({
+            version: 1,
+            inputs: [
+                { name: 'E', columns: ['n', 'm'], kind: 'CLOSED' },
+                { name: 'T', columns: ['n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('T', 'x'), atom('E', 'x', { const: `m${pad(0)}` })] }],
+        });
+        const big = (n: number): EvaluationInput => ({ relations: { E: { tuples: Array.from({ length: n }, (_, i) => [`n${pad(i)}`, `m${pad(i)}`]) }, T: { tuples: [[`n${pad(0)}`]] } } });
+        const job = evaluate(one, big(TL_JOIN_ROWS_MAX));
+        expect({ truncation: job.heads[0].truncation, h: answer(job, 'H', [`n${pad(0)}`]).value }).toEqual({ truncation: null, h: 'TRUE' });
+        // The request path: two binary inputs of 25,000 rows each.
+        const two = compiled({
+            version: 1,
+            inputs: [
+                { name: 'E', columns: ['n', 'm'], kind: 'CLOSED' },
+                { name: 'F', columns: ['n', 'm'], kind: 'CLOSED' },
+                { name: 'T', columns: ['n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('T', 'x'), atom('E', 'x', { const: `m${pad(0)}` })] }],
+        });
+        const pair = (n: number): EvaluationInput => ({
+            relations: {
+                E: { tuples: Array.from({ length: n }, (_, i) => [`n${pad(i)}`, `m${pad(i)}`]) },
+                F: { tuples: Array.from({ length: n }, (_, i) => [`p${pad(i)}`, `q${pad(i)}`]) },
+                T: { tuples: [[`n${pad(0)}`]] },
+            },
+        });
+        const request = evaluate(two, pair(TL_REQUEST_JOIN_ROWS_MAX), { mode: 'REQUEST' });
+        expect({ truncation: request.heads[0].truncation, h: answer(request, 'H', [`n${pad(0)}`]).value }).toEqual({ truncation: null, h: 'TRUE' });
+        // Given far past its cap, an input spends loading's allowance: every head says WORK, and none reads FALSE.
+        const small = { inputRows: 10, work: 1_000 };
+        const over = evaluate(two, { relations: { E: { tuples: Array.from({ length: 2_000 }, (_, i) => [`n${pad(i)}`, `m${pad(i)}`]) }, F: { tuples: [] }, T: { tuples: [[`n${pad(0)}`]] } } }, { caps: small });
+        expect(over.heads.map((h) => h.truncation)).toEqual([{ reason: 'WORK' }]);
+        expect(answer(over, 'H', [`n${pad(5)}`]).value).toBe('UNKNOWN');
+        // And just past its cap it is cut, not spent: the head is decided over what was kept.
+        const cut = evaluate(two, { relations: { E: { tuples: Array.from({ length: 11 }, (_, i) => [`n${pad(i)}`, `m${pad(i)}`]) }, F: { tuples: [] }, T: { tuples: [[`n${pad(0)}`]] } } }, { caps: small });
+        expect(cut.heads[0].truncation).toBeNull();
     });
 
     it('every step of a closure’s path is a probe: a chain’s paths are quadratic in it, and so is the work', () => {
@@ -564,6 +817,77 @@ describe('evaluateYielding', () => {
         expect(pauses).toBeLessThanOrEqual(most);
         expect(pauses).toBeGreaterThanOrEqual(Math.floor(most * 0.9));
         expect(most).toBeGreaterThan(5);
+    });
+
+    it('formatting the answer is counted by the elements it writes: heads of long paths give the event loop back while they are formatted', async () => {
+        // Five closure heads over 30 chains of 25 edges: about 50,000 tuples, each of whose witness carries its path.
+        const heads = 5;
+        const chains = 30;
+        const length = 25;
+        const program = compiled({
+            version: 1,
+            inputs: [
+                { name: 'S', columns: ['n'], kind: 'CLOSED' },
+                { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+            ],
+            rules: Array.from({ length: heads }, (_, h) => ({ head: { rel: `C${h}`, args: ['x', 'y'] }, body: [atom('S', 'x'), { kind: 'CLOSURE' as const, rel: 'E', from: 'x', to: 'y' }] })),
+        });
+        const S: string[][] = [];
+        const E: string[][] = [];
+        for (let k = 0; k < chains; k++) {
+            for (let i = 0; i <= length; i++) S.push([`c${pad(k)}.${pad(i)}`]);
+            for (let i = 0; i < length; i++) E.push([`c${pad(k)}.${pad(i)}`, `c${pad(k)}.${pad(i + 1)}`]);
+        }
+        let answering = 0;
+        const e = await evaluateYielding(program, { relations: { S: { tuples: S }, E: { tuples: E } } }, { mode: 'REQUEST', yieldToEventLoop: async (phase) => void (phase === 'ANSWERING' && answering++) });
+        expect(e.heads.every((h) => h.truncation === null)).toBe(true);
+        let tuples = 0;
+        let elements = 0;
+        for (const h of e.heads) {
+            for (const t of h.tuples) {
+                tuples++;
+                elements += 1 + t.keys.length + t.witness.binding.length + t.witness.paths.reduce((n, path) => n + path.nodes.length, 0);
+            }
+        }
+        // The paths are most of what is written: a unit a tuple would give the event loop back about once.
+        expect(elements).toBeGreaterThan(10 * tuples);
+        expect(answering).toBeGreaterThanOrEqual(Math.floor(elements / TL_YIELD_EVERY_WORK) - 1);
+        expect(e.stats.longestStretch).toBeLessThanOrEqual(TL_YIELD_EVERY_WORK + TL_SORT_RUN);
+    });
+
+    it('the further witnesses’ search gives the event loop back too, through candidates that fail, and answers what the synchronous one does', async () => {
+        // Q(x) ← A(x, w), B(y), BEFORE(y, w): a has 20 w's and B 50,000 y's, and only the last y comes before any w (the
+        // last). The search for Q(a)'s witnesses tries every (w, y) pair, 999,999 of which fail their comparison: each a
+        // probe at least twice (the try, and the check), with no variable left to enter after it.
+        const program = compiled({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['e', 'n'], kind: 'CLOSED' },
+                { name: 'B', columns: ['n'], kind: 'CLOSED' },
+            ],
+            ranks: [{ name: 'Pos', domain: 'n', kind: 'CLOSED' }],
+            orders: { TELLING: 'Pos' },
+            rules: [{ head: { rel: 'Q', args: ['x'] }, body: [atom('A', 'x', 'w'), atom('B', 'y'), { kind: 'BEFORE', a: 'y', b: 'w', order: 'TELLING' }] }],
+        });
+        const ws = 20;
+        const ys = 50_000;
+        const input: EvaluationInput = {
+            relations: { A: { tuples: Array.from({ length: ws }, (_, i) => ['a', `w${pad(i)}`]) }, B: { tuples: Array.from({ length: ys }, (_, j) => [`y${pad(j)}`]) } },
+            ranks: {
+                Pos: {
+                    entries: [
+                        ...Array.from({ length: ws }, (_, i) => ({ key: `w${pad(i)}`, rank: 10 * i })),
+                        ...Array.from({ length: ys }, (_, j) => ({ key: `y${pad(j)}`, rank: j === ys - 1 ? 10 * (ws - 1) - 5 : 1_000_000 + j })),
+                    ],
+                },
+            },
+        };
+        const phases: string[] = [];
+        const yielded = await furtherWitnessesYielding(program, input, 'Q', ['a'], { yieldToEventLoop: async (phase) => void phases.push(phase) });
+        expect(yielded).toEqual(furtherWitnesses(program, input, 'Q', ['a']));
+        expect(yielded).toEqual({ status: 'OK', witnesses: [], cut: null });
+        // The failing candidates alone are 2 × 20 × 50,000 units: a chance to yield every TL_YIELD_EVERY_WORK of them.
+        expect(phases.filter((ph) => ph === 'SEARCHING').length).toBeGreaterThanOrEqual(Math.floor((2 * ws * ys) / TL_YIELD_EVERY_WORK) - 1);
     });
 
     it('lets a timer run while it evaluates', async () => {
@@ -634,38 +958,71 @@ describe('no step between two chances to yield is long, and no typed array is al
         expect(e.stats.longestStretch).toBeLessThanOrEqual(TL_YIELD_EVERY_WORK + TL_SORT_RUN);
     });
 
-    it('loading holds each typed array before allocating it: what it returns is exactly what it held, and nothing is allocated past a refusal', () => {
+    it('loading holds everything it builds before it builds it: it keeps exactly what it holds, and a refused hold, wherever it falls, leaves nothing held but what it returns', () => {
         const p = compiled({
             version: 1,
             inputs: [
                 { name: 'A', columns: ['e', 'f'], kind: 'CLOSED' },
-                { name: 'B', columns: ['f'], kind: 'CLOSED' },
+                { name: 'B', columns: ['f'], kind: 'EXTRACTED' },
             ],
             ranks: [{ name: 'Order', domain: 'e', kind: 'CLOSED' }],
             rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('A', 'x', 'y'), atom('B', 'y')] }],
         });
         const input: EvaluationInput = {
-            relations: { A: { tuples: Array.from({ length: 1000 }, (_, i) => [`a${pad(i)}`, `f${pad(i % 7)}`]) }, B: { tuples: [[`f${pad(1)}`], [`f${pad(2)}`]] } },
+            relations: {
+                A: { tuples: Array.from({ length: 20_000 }, (_, i) => [`a${pad(i)}`, `f${pad(i % 7)}`]) },
+                B: { tuples: [[`f${pad(1)}`], [`f${pad(2)}`]], coverage: { units: [{ key: 'u2', state: 'CUT' }, { key: 'u1', state: 'READ' }, { key: 'u0', state: 'REFUSED' }] } },
+            },
             ranks: { Order: { entries: Array.from({ length: 300 }, (_, i) => ({ key: `a${pad(i)}`, rank: i })) } },
         };
-        const typedBytes = (l: Loaded) =>
-            l.inputs.reduce((sum, i) => sum + (i ? i.table.cols.reduce((s, c) => s + c.byteLength, 0) : 0), 0) + l.ranks.reduce((sum, r) => sum + r.rankOf.byteLength, 0);
-        const granted: number[] = [];
-        const whole = drive(loadSteps(p, input, TL_JOB_CAPS, { read: () => false, hold: (b) => (granted.push(b), true) }));
-        expect(whole.refused).toBe(false);
-        expect(granted.length).toBe(3);
-        expect(typedBytes(whole)).toBe(granted.reduce((a, b) => a + b, 0));
-        expect(whole.bytes).toBe(typedBytes(whole));
-        // The second hold refused: the second relation and the rank are left empty, and nothing more is asked.
-        let asked = 0;
-        const cut = drive(loadSteps(p, input, TL_JOB_CAPS, { read: () => false, hold: () => ++asked === 1 }));
-        expect(cut.refused).toBe(true);
-        expect(asked).toBe(2);
-        expect(typedBytes(cut)).toBe(granted[0]);
+        // What a load returns that it keeps: its tables, its ranks, its domains' key lists and its uncovered units.
+        const kept = (l: Loaded) =>
+            l.inputs.reduce((sum, i) => sum + (i ? i.table.cols.reduce((s, c) => s + c.byteLength, 0) : 0), 0) +
+            l.ranks.reduce((sum, r) => sum + r.rankOf.byteLength, 0) +
+            l.domainKeys.reduce((sum, keys, d) => sum + (keys.length > 0 || numbered(l, d) ? keyListBytes(keys.length) : 0), 0) +
+            l.reports.reduce((sum, r) => sum + (r.uncoveredUnits.length > 0 ? keyListBytes(r.uncoveredUnits.length) : 0), 0);
+        const numbered = (l: Loaded, d: number) => !l.refused || l.domainKeys[d].length > 0;
+        const meter = (refuseAt: number) => {
+            const m = { asked: 0, held: 0, peak: 0, refusedAt: -1 };
+            return {
+                m,
+                meter: {
+                    read: () => false,
+                    hold: (b: number) => {
+                        m.asked++;
+                        if (m.asked === refuseAt) return false;
+                        m.held += b;
+                        m.peak = Math.max(m.peak, m.held);
+                        return true;
+                    },
+                    release: (b: number) => {
+                        m.held -= b;
+                        expect(m.held).toBeGreaterThanOrEqual(0);
+                    },
+                },
+            };
+        };
+        const whole = meter(0);
+        const l = drive(loadSteps(p, input, TL_JOB_CAPS, whole.meter));
+        expect(l.refused).toBe(false);
+        expect(l.reports.find((r) => r.name === 'B')!.uncoveredUnits).toEqual(['u0', 'u2']);
+        expect(whole.m.held).toBe(l.bytes);
+        expect(kept(l)).toBe(l.bytes);
+        // The sorts' working arrays were held while they ran: the peak is past what is kept.
+        expect(whole.m.peak).toBeGreaterThan(l.bytes + 8 * 20_000);
+        // Refuse each hold in turn: nothing more is asked, and only what the load returns is still held.
+        for (let k = 1; k <= whole.m.asked; k++) {
+            const cut = meter(k);
+            const r = drive(loadSteps(p, input, TL_JOB_CAPS, cut.meter));
+            expect({ k, refused: r.refused, asked: cut.m.asked, held: cut.m.held }).toEqual({ k, refused: true, asked: k, held: r.bytes });
+            // A refused load still knows which domains were given keys: none reads as empty.
+            expect(r.domainPopulated).toEqual(l.domainPopulated);
+        }
         // Through the engine: every head says BYTES, and the peak never passed the cap.
-        const e = evaluate(p, input, { caps: { bytes: granted[0] + granted[1] - 1 } });
+        const e = evaluate(p, input, { caps: { bytes: Math.floor(whole.m.peak / 2) } });
         expect(e.heads.map((h) => h.truncation)).toEqual([{ reason: 'BYTES' }]);
-        expect(e.stats.bytesPeak).toBeLessThanOrEqual(granted[0] + granted[1] - 1);
+        expect(e.heads[0].population).toBe('PRESENT');
+        expect(e.stats.bytesPeak).toBeLessThanOrEqual(Math.floor(whole.m.peak / 2));
     });
 
     it('a walk holds each node’s bytes before it reaches it: past the byte cap it stops where it ran out, not after the whole walk', () => {

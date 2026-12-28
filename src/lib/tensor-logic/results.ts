@@ -48,7 +48,11 @@ export interface Witness {
 export interface Support {
     /** The number of bindings that make the tuple true, saturated at TL_SUPPORT_MAX. */
     readonly count: number;
-    /** True when the count is a lower bound: saturated, or the head truncated (a cut rule's bindings are not counted). */
+    /**
+     * True when the count is a lower bound: saturated, or the head rests on something cut (the head truncated, or a
+     * relation or rank it reads, a NOT's auxiliary head included, cut or truncated): the cut rows' bindings were never
+     * counted.
+     */
     readonly atLeast: boolean;
 }
 
@@ -73,7 +77,11 @@ export interface HeadResult {
     readonly recursive: boolean;
     readonly real: boolean;
     readonly population: 'EMPTY' | 'PRESENT';
-    /** Sorted by keys. On a truncated head these are a lower bound: each witness holds but may not be the least. */
+    /**
+     * Sorted by keys. On a head that rests on something cut (truncated itself, or reading a cut or truncated relation or
+     * rank: its absence then names a TRUNCATED reason) these are a lower bound: each witness holds but may not be the
+     * least, and each support reads "at least".
+     */
     readonly tuples: readonly TrueTuple[];
     readonly unknown: readonly UnknownTuple[];
     readonly absent: Absent;
@@ -164,15 +172,17 @@ export interface IdHeadResult {
 export interface FormatContext {
     readonly compiled: CompiledProgram;
     readonly domainKeys: readonly (readonly string[])[];
+    /** Per domain, whether any key of it was given (`Loaded.domainPopulated`): what a head's population reads. */
+    readonly domainPopulated: readonly boolean[];
     readonly reasons: ReasonSets;
     readonly supportMax: number;
 }
 
-/** Whether every rule of a head has a variable over an empty domain. */
-export function headPopulationEmpty(compiled: CompiledProgram, rel: number, domainSize: (d: number) => number): boolean {
+/** Whether every rule of a head has a variable over an empty domain (one no key of which was given). */
+export function headPopulationEmpty(compiled: CompiledProgram, rel: number, populated: (d: number) => boolean): boolean {
     const rules = compiled.relations[rel].rules;
     if (rules.length === 0) return true;
-    return rules.every((r) => compiled.rules[r].vars.some((v) => domainSize(v.domain) === 0));
+    return rules.every((r) => compiled.rules[r].vars.some((v) => !populated(v.domain)));
 }
 
 export function formatReasons(ctx: FormatContext, set: number): UnknownReason[] {
@@ -214,12 +224,34 @@ export function formatHead(ctx: FormatContext, head: IdHeadResult): HeadResult {
     }
 }
 
-/** A head formatted as yielding steps: `tick` is told of each tuple formatted and answers whether to yield now. */
-export function* formatHeadSteps(ctx: FormatContext, head: IdHeadSource, tick: () => boolean): Generator<void, HeadResult> {
+/**
+ * Whether a head's tuples rest on something CUT: the head itself was truncated, or a relation or rank it reads (a NOT's
+ * auxiliary head included, at any depth) was. Every such cut folds a TRUNCATED reason into the head's absence (an
+ * input's on loading, a head's when its stratum ends), so the absence says it. Its supports are then lower bounds and
+ * its witnesses may not be the least: the cut rows' bindings were never seen.
+ */
+export function readsCut(ctx: FormatContext, head: { readonly absence: IdAbsence; readonly truncation: TruncationReason | null }): boolean {
+    if (head.truncation !== null) return true;
+    return head.absence.kind === ABSENT_UNKNOWN && ctx.reasons.list(head.absence.reasons).some((r) => r.code === 'TRUNCATED');
+}
+
+/**
+ * The elements formatting one tuple writes: the tuple itself, its keys, its witness's binding and every node of its
+ * witness's paths. Formatting is counted by them, so a tuple with long paths costs what it writes.
+ */
+export function formattedElements(t: IdTuple): number {
+    let nodes = 0;
+    for (const p of t.witness.paths) nodes += p.nodes.length;
+    return 1 + t.ids.length + t.witness.vals.length + nodes;
+}
+
+/** A head formatted as yielding steps: `tick` is told the elements each tuple wrote and answers whether to yield now. */
+export function* formatHeadSteps(ctx: FormatContext, head: IdHeadSource, tick: (elements: number) => boolean): Generator<void, HeadResult> {
     const rel = ctx.compiled.relations[head.rel];
     const keysOf = (ids: Int32Array) => Array.from(ids, (id, col) => ctx.domainKeys[rel.domains[col]][id]);
     const tuples: TrueTuple[] = [];
     const unknown: UnknownTuple[] = [];
+    const cut = readsCut(ctx, head);
     for (let i = 0; i < head.n; i++) {
         const t = head.tupleAt(i);
         if (t.undet) unknown.push({ keys: keysOf(t.ids), witness: formatWitness(ctx, t.witness), reasons: formatReasons(ctx, t.reasons) });
@@ -227,13 +259,13 @@ export function* formatHeadSteps(ctx: FormatContext, head: IdHeadSource, tick: (
             tuples.push({
                 keys: keysOf(t.ids),
                 witness: formatWitness(ctx, t.witness),
-                // A truncated head's count is a lower bound: a rule cut there contributed none of its bindings.
-                support: rel.recursive ? null : { count: t.support, atLeast: t.support >= ctx.supportMax || head.truncation !== null },
+                // A count over something cut is a lower bound: the cut rows' bindings were never counted.
+                support: rel.recursive ? null : { count: t.support, atLeast: t.support >= ctx.supportMax || cut },
             });
         }
-        if (tick()) yield;
+        if (tick(formattedElements(t))) yield;
     }
-    const population = headPopulationEmpty(ctx.compiled, head.rel, (d) => ctx.domainKeys[d].length) ? 'EMPTY' : 'PRESENT';
+    const population = headPopulationEmpty(ctx.compiled, head.rel, (d) => ctx.domainPopulated[d]) ? 'EMPTY' : 'PRESENT';
     return {
         name: rel.name,
         arity: rel.arity,

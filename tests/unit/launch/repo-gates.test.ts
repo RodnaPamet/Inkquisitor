@@ -280,8 +280,43 @@ describe('the trademark brief', () => {
         );
         // The labels 8.0 names for counsel each have a row (a move whose label begins with the word counts), and so do the
         // labels the vocabulary names as near a motif's wording.
-        const named = ['depart', 'cross a threshold', 'guide', 'test', 'tempt', 'return', 'recognise', 'punish', 'guidance', 'go down among the dead', 'send a helper', 'break a ban'];
+        const named = ['depart', 'cross a threshold', 'guide', 'test', 'tempt', 'return', 'recognise', 'punish', 'guidance', 'go down among the dead', 'send a helper', 'break a ban', 'call the dead up from the threshold'];
         expect(named.filter((w) => !rows.some((r) => r.label === w || r.label.startsWith(`${w} `)))).toEqual([]);
+        // No omission by the table's own criterion: every move or tie label holding a word a framework uses as, or inside,
+        // one of its labels has a row, and the row names where the framework uses it. The words are the ones the brief's
+        // rows name (`said`: what the row's framework cell must hold), so a label written with one of them later (a
+        // threshold, a call, a guide) cannot be left out of counsel's table unseen.
+        const frameworkWords: ReadonlyArray<{ word: string; said: string }> = [
+            { word: 'depart', said: 'departure' },
+            { word: 'threshold', said: 'threshold' },
+            { word: 'call', said: 'call to adventure' },
+            { word: 'go', said: '"go"' },
+            { word: 'guide', said: 'guidance' },
+            { word: 'guidance', said: 'guidance' },
+            { word: 'test', said: 'tests' },
+            { word: 'tempt', said: 'temptress' },
+            { word: 'return', said: 'return' },
+            { word: 'recognise', said: 'recogni' },
+            { word: 'helper', said: 'helper' },
+            { word: 'break', said: 'break into' },
+            { word: 'punish', said: 'punishment' },
+        ];
+        const framework = new Map(
+            brief
+                .slice(start, end < 0 ? undefined : end)
+                .split('\n')
+                .filter((line) => line.startsWith('| `'))
+                .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()))
+                .map(([code, , coincides]) => [code, coincides.toLowerCase()] as const),
+        );
+        const wordsOf = (label: string): string[] => label.toLowerCase().split(/[^a-z']+/).map((w) => w.replace(/'s$/, ''));
+        const unlisted = [...MOVES, ...TIES].flatMap((d) =>
+            frameworkWords
+                .filter(({ word }) => wordsOf(d.label).includes(word))
+                .filter(({ said }) => !(framework.get(`\`${d.code}\``) ?? '').includes(said))
+                .map(({ word, said }) => `${d.code} ("${d.label}") holds "${word}": its row must say ${said}`),
+        );
+        expect(unlisted).toEqual([]);
     });
 });
 

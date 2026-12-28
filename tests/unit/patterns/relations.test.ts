@@ -3,7 +3,9 @@
  * exactly its built tables (git's file list, so a stray table fails); every code, kind, beat function, relation type
  * and field name a table names is held to the vocabulary and to the bible templates, read through the template
  * registry; every role-kinds row is shown by examples the works give, each a part only the stand-in lets its kind play
- * (the rows first written named parts that already took the kind, and are refused here as planted copies); each rule
+ * (the rows first written named parts that already took the kind, and are refused here as planted copies), each at a
+ * place within its canto's lines or its book's Butler paragraphs, and every passage its reason cites is one of them or
+ * one their moves were written from; each rule
  * the loader enforces refuses a planted broken table by name; each table says whether the owner has reviewed it, a
  * half-filled or non-owner review is refused, and a review is bound to the content it read (an edit after it reads as
  * unreviewed, and a committed stale review fails here); the module's SHA-256 is node's; the stand-in
@@ -42,7 +44,7 @@ import {
     type ReviewedTables,
     type VocabularyShape,
 } from '@/lib/patterns/relations';
-import { MOVE_CODES, moveByCode, ROLE_KINDS, TIE_CODES, TIES } from '@/lib/patterns/vocabulary';
+import { MOVE_CODES, moveByCode, passageLocator, ROLE_KINDS, TIE_CODES, TIES, type Passage } from '@/lib/patterns/vocabulary';
 import { stringsIn, frameworkNamesIn } from '../../helpers/banned-framework-terms';
 import { reachFrom } from '../../helpers/client-import-graph';
 import { repoRelativeFiles } from '../../helpers/repo-files';
@@ -236,6 +238,19 @@ describe('a broken table is refused, by name', () => {
             /shownBy 0: an Odyssey passage is cited by book and paragraph, never by line/,
         ],
         ['an example at no place in the work', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'COMMEDIA', cantica: 'INFERNO', canto: 35, lines: [1, 3] } }]), /shownBy 0: INFERNO has no canto 35/],
+        // A canto or a book that exists is not enough: the range must lie within its lines or Butler's paragraphs.
+        ['an example past the last line of its canto', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 5, lines: [200, 210] } }]), /shownBy 0: PURGATORIO 5 has 136 lines, not 210/],
+        ['an example far past the end of its canto', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 5, lines: [9000, 9001] } }]), /shownBy 0: PURGATORIO 5 has 136 lines, not 9001/],
+        ['an example ending one line past its canto', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'COMMEDIA', cantica: 'INFERNO', canto: 6, lines: [100, 116] } }]), /shownBy 0: INFERNO 6 has 115 lines, not 116/],
+        ['an Odyssey example past the last paragraph of its book', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'ODYSSEY', book: 7, paragraphs: [90, 95] } }]), /shownBy 0: book 7 has 29 paragraphs in Butler, not 95/],
+        // The reason's own citations are held to the row: each is a passage it is shown by, or one its moves were written from.
+        [
+            'a reason citing a passage the row is not shown by',
+            (r) => (r['role-kinds'].rows[0].reason = 'A band of souls sends two of their number to ask (Purg. 5.28–30).'),
+            /role-kinds: FACTION standing for CHARACTER: its reason cites Purg\. 5\.28–30, which is neither a passage it is shown by nor one its moves were written from/,
+        ],
+        ['a reason citing a Butler paragraph no example\'s move was written from', (r) => (r['role-kinds'].rows[0].reason = 'The Sirens sing as one (Butler XII ¶14–16).'), /its reason cites Butler XII ¶14–16, which is neither/],
+        ['a reason citing a passage inside an example, not the example itself', (r) => (r['role-kinds'].rows[0].reason = 'A host asks who comes there alive (Inf. 8.84).'), /its reason cites Inf\. 8\.84, which is neither/],
         ['an example with a member a passage does not have', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { ...INF_4_1, book: 4 } }]), /shownBy 0: a Commedia passage with a book member/],
         ['a row with no example', (r) => (r['role-kinds'].rows[0].shownBy = []), /role-kinds: rows\.0\.shownBy/],
         ['a pair of kinds twice', (r) => r['role-kinds'].rows.push({ ...r['role-kinds'].rows[0] }), /role-kinds: a second row for FACTION standing for CHARACTER/],
@@ -252,6 +267,20 @@ describe('a broken table is refused, by name', () => {
 
     it('the unbroken copy is accepted, so each case above fails for its own break', () => {
         expect(problemsOf(rawCopy())).toEqual([]);
+    });
+
+    it('a passage ending on its canto\'s or its book\'s last line or paragraph is a place in the work, and the reason\'s citations are read as to spaces and the dash', () => {
+        const raw = rawCopy();
+        raw['role-kinds'].rows[0].shownBy = [
+            { move: 'ASK_A_NAME', slot: 'asker', passage: { work: 'COMMEDIA', cantica: 'INFERNO', canto: 6, lines: [100, 115] } },
+            { move: 'INSTRUCT', slot: 'instructor', passage: { work: 'COMMEDIA', cantica: 'PURGATORIO', canto: 3, lines: [100, 102] } },
+        ];
+        // Butler VII ¶20 and X ¶43–45 are the moves' own provenance; a hyphen and a doubled space name the same places.
+        raw['role-kinds'].rows[0].reason = 'Asked (Butler VII ¶20; Inf.  6.100-115), told (Butler X ¶43 - 45; Purg. 3.100–102).';
+        expect(problemsOf(raw)).toEqual([]);
+        // The committed examples, one by one, are the reason's places too.
+        expect(TABLES['role-kinds'].rows[0].shownBy.map((e) => passageLocator(e.passage as unknown as Passage))).toEqual(['Inf. 8.82–85', 'Purg. 3.100–102']);
+        for (const locator of ['Inf. 8.82–85', 'Purg. 3.100–102', 'Butler VII ¶20', 'Butler X ¶43–45']) expect(TABLES['role-kinds'].rows[0].reason).toContain(locator);
     });
 });
 
@@ -298,7 +327,14 @@ describe('each table says whether the owner has reviewed it', () => {
         ['a row\'s kind changed', (r) => (r['role-kinds'].rows[0].kind = 'OBJECT')],
         ['the provenance edited', (r) => (r['role-kinds'].provenance = `${String(r['role-kinds'].provenance)} `)],
         ['a row added', (r) => r['role-kinds'].rows.push({ kind: 'SETTING', standsFor: 'OBJECT', reason: 'x', shownBy: [{ move: 'CONCEAL', slot: 'hidden', passage: { work: 'ODYSSEY', book: 13, paragraphs: [30, 31] } }] })],
-        ['an example\'s passage moved by a line', (r) => ((r['role-kinds'].rows[0].shownBy as Array<{ passage: { lines: number[] } }>)[0].passage.lines[1] += 1)],
+        // The loader holds the reason's citations to the examples, so the reason moves with the passage it cites.
+        [
+            'an example\'s passage moved by a line, with its citation in the reason',
+            (r) => {
+                (r['role-kinds'].rows[0].shownBy as Array<{ passage: { lines: number[] } }>)[0].passage.lines[1] += 1;
+                r['role-kinds'].rows[0].reason = String(r['role-kinds'].rows[0].reason).replace('Inf. 8.82–85', 'Inf. 8.82–86');
+            },
+        ],
         ['two examples swapped', (r) => (r['role-kinds'].rows[0].shownBy as unknown[]).reverse()],
     ])('a reviewed table edited after its review (%s) reads as unreviewed again, and as a stale review', (_name, edit) => {
         const tables = reviewedCopy('role-kinds', '2026-12-28', LAUNCH_RECORD_OWNER, 'CONTENT', edit);
@@ -409,6 +445,8 @@ describe('the vocabulary’s structural rules refuse a broken move or tie', () =
         // D53: the Odyssey is cited by book and Butler paragraph alone; a line range beside the paragraphs is refused, not ignored.
         ['an Odyssey passage that carries a line range', (m) => ({ ...m, provenance: [{ work: 'ODYSSEY', book: 9, lines: [1, 3], paragraphs: [1, 1] }] }), /cited by book and paragraph, never by line/],
         ['a line range backwards', (m) => ({ ...m, provenance: [{ work: 'COMMEDIA', cantica: 'INFERNO', canto: 1, lines: [9, 3] }] }), /needs a line range/],
+        ['a line past the end of its canto', (m) => ({ ...m, provenance: [{ work: 'COMMEDIA', cantica: 'INFERNO', canto: 6, lines: [100, 116] }] }), /INFERNO 6 has 115 lines, not 116/],
+        ['a paragraph past the end of its book', (m) => ({ ...m, provenance: [{ work: 'ODYSSEY', book: 6, paragraphs: [20, 27] }] }), /book 6 has 26 paragraphs in Butler, not 27/],
         ['a work outside the catalogue', (m) => ({ ...m, provenance: [{ work: 'AENEID', book: 6, lines: [1, 3] }] }), /unknown work AENEID/],
         [
             'a slot key used twice',

@@ -14,8 +14,10 @@
  * lands, with no edit here.
  *
  * Each file is read as its reader sees it (`frameworkNamesInFile`): a JSON file's strings once parsed, a TypeScript
- * file's literals once cooked, and HTML character references decoded, as well as the raw text, so a name written with
- * an escape (`Writer\u2019s Journey`) or a reference (`Writer&rsquo;s Journey`) is found.
+ * file's literals once cooked, its `+` chains of literals as one string and its JSX text as React renders it, HTML
+ * character references decoded, and a line wrap read as one space, as well as the raw text, so a name written with an
+ * escape (`Writer\u2019s Journey`), a reference (`Writer&rsquo;s Journey`), across a wrapped line (`Story\n   Grid`) or
+ * across a concatenation (`'Story ' + 'Grid'`) is found.
  *
  * This file is launch-reviewed (`TRADEMARK_REVIEWED_PATHS`), so it holds nothing that a later subphase must edit as it
  * lands: which `PATTERN_REVIEWED_PATHS` entries are built yet, and what each covers, are `repo-gates.test.ts`'s, so
@@ -84,6 +86,23 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
             ['x.md', 'Not the Writer&rsquo;s Journey, nor a F&iacute;chtean curve.', ['Fichtean Curve', "The Writer's Journey"]],
             ['x.md', 'The Heroine&#8217;s Journey and the Writer&#x2019;s Journey.', ["The Heroine's Journey", "The Writer's Journey"]],
             ['x.tsx', 'export const P = () => <p title="Story&#32;Genius">The Writer&rsquo;s Journey</p>;', ['Story Genius', "The Writer's Journey"]],
+            // A line wrap, which a browser, Starlight and React each read as one space: a list item's continuation line
+            // indented under its text (the help site's own layout), a nested item's deeper indent, a CR LF line end.
+            ['x.md', '1. Paste what you have, like a Story\n   Grid page (up to 5,000\n   characters).', ['Story Grid']],
+            ['x.md', '- one\n    - a nested item names the Story\n      Grid here', ['Story Grid']],
+            ['x.md', 'like a Save the\r\n    Cat beat', ['Save the Cat']],
+            // JSX text as React renders it: wrapped onto indented lines (Prettier's layout), and across a blank line,
+            // which JSX drops.
+            ['x.tsx', 'export const P = () => (\n    <p>\n        This method is not the Story\n        Grid at all.\n    </p>\n);', ['Story Grid']],
+            ['x.tsx', 'export const P = () => (\n    <p>\n        the Story\n\n        Grid\n    </p>\n);', ['Story Grid']],
+            // A template literal wrapped in the source, and a JSON string holding an escaped line break.
+            ['x.ts', 'export const Q = `This is the Story\n        Grid.`;', ['Story Grid']],
+            ['x.json', '{"a":"the Story\\n     Grid"}', ['Story Grid']],
+            // String literals joined with +, as the sample book writes its premise: one string to its reader, through
+            // parentheses and into a template literal's leading text.
+            ['x.ts', "export const S =\n    'the keeper who winds it, like a Story ' +\n    'Grid. ';", ['Story Grid']],
+            ['x.ts', 'export const A = "Story" + " Grid";', ['Story Grid']],
+            ['x.ts', "export const B = n + 'Save the ' + (`Cat ${k}` + x);", ['Save the Cat']],
         ])('%s: %s', (file, text, expected) => {
             // The raw text holds the escape, not the character: written alone, these pass the scan unseen.
             expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
@@ -96,6 +115,11 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
                 ['x.json', '["save the", "cat"]'],
                 ['x.json', '{"a":"The writer\\u2019s journal, a heroine\\u2019s journeys"}'],
                 ['x.md', 'The writer&rsquo;s journal; Tom &amp; Jerry; 3 &lt; 4.'],
+                // A paragraph break (two line breaks) is not a wrap: Markdown shows two paragraphs.
+                ['x.md', 'Not the end of the story\n\n   Grid lines open the next paragraph.'],
+                // A value between two literals, and two list items, are not one string to the reader.
+                ['x.ts', "export const S = 'the Story ' + name + ' Grid';"],
+                ['x.tsx', 'export const L = () => <ul><li>the Story</li>\n    <li>Grid</li></ul>;'],
             ] as const) {
                 expect([text, frameworkNamesInFile(file, text)]).toEqual([text, []]);
             }

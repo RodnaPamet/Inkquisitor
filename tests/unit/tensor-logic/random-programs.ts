@@ -14,6 +14,8 @@
  */
 import { rng, type Rng } from '../../helpers/random-graph';
 import type { BodyItem, Coverage, EvaluationInput, InnerItem, Program, RankData, RelationData, Term } from '@/lib/tensor-logic';
+import { patternProgram, workInput, type PatternConstraint, type PatternDef } from '@/lib/patterns/input-shape';
+import { moveByCode } from '@/lib/patterns/vocabulary';
 
 const int = (next: Rng, lo: number, hi: number) => lo + Math.floor(next() * (hi - lo + 1));
 const pick = <T>(next: Rng, items: readonly T[]): T => items[Math.floor(next() * items.length)];
@@ -34,6 +36,8 @@ export interface CaseOptions {
     readonly maxKeys?: number;
     readonly allowEmpty?: boolean;
     readonly maxHeads?: number;
+    /** Every rule's body shuffled, and comparisons over closure targets added (off by default: the seeds stay as they were). */
+    readonly shuffle?: boolean;
 }
 
 interface Rel {
@@ -219,8 +223,17 @@ export function randomCase(seed: number, options: CaseOptions = {}): GeneratedCa
                 const rel = pick(next, binary);
                 const vs = boundOf(rel.columns[0]);
                 if (vs.length > 0) {
-                    const to = chance(next, 0.5) && vs.length > 0 ? pick(next, vs) : newVar(rel.columns[0]);
+                    const d = rel.columns[0];
+                    const to = chance(next, 0.5) && vs.length > 0 ? pick(next, vs) : newVar(d);
                     body.push({ kind: 'CLOSURE', rel: rel.name, from: pick(next, vs).name, to: to.name });
+                    // A comparison over the closure's target (bound by the closure, or by an atom elsewhere), against a
+                    // variable another atom binds: the shape a generated target and a range meet in.
+                    if (options.shuffle && chance(next, 0.6)) {
+                        const other = pick(next, vs).name;
+                        const order = d === tellingDomain ? 'TELLING' : d === storyDomain ? 'STORY' : null;
+                        if (order !== null) body.push({ kind: chance(next, 0.5) ? 'BEFORE' : 'AFTER', a: chance(next, 0.5) ? to.name : other, b: chance(next, 0.5) ? other : to.name, order });
+                        else body.push({ kind: chance(next, 0.5) ? 'DISTINCT' : 'SAME', a: to.name, b: other });
+                    }
                 }
             }
             // Negations over inputs and lower heads (never the head's own stratum).
@@ -250,6 +263,8 @@ export function randomCase(seed: number, options: CaseOptions = {}): GeneratedCa
                     body.push({ kind: 'NOT_BETWEEN', start: pick(next, vs).name, end: pick(next, vs).name, order, between, items: [{ kind: 'ATOM', rel: carrier.name, args }] });
                 }
             }
+            // The body in any order: the engine's answers may not depend on the order the items were written in.
+            if (options.shuffle) body.splice(0, body.length, ...shuffled(body, next));
             // The head: 0..2 bound variables, its columns fixed by its first rule.
             const outerVars = vars.filter((v) => body.some((b) => (b.kind === 'ATOM' && b.args.some((t) => 'var' in t && t.var === v.name)) || (b.kind === 'CLOSURE' && b.to === v.name)));
             let headArgs: string[];
@@ -337,6 +352,91 @@ export function randomHubCase(seed: number): GeneratedCase {
         ranks: { Pos: { entries: occs.filter(() => chance(next, 0.85)).map((key) => ({ key, rank: int(next, 0, nOcc - 1) })) } },
     };
     return { seed, program: { ...program, rules }, input };
+}
+
+/** The moves a pattern case draws from: every slot one a character or a setting can fill. */
+const PATTERN_CASE_MOVES = ['DEPART', 'RETURN', 'GUIDE', 'TEST', 'WARN', 'ASK_A_NAME', 'TELL_ONE_OWN_STORY', 'WELCOME_A_STRANGER'] as const;
+
+/**
+ * Pattern-shaped cases: the rules `patternRule` writes, over the input `workInput` builds, both from the patterns module
+ * itself. A random work (a few characters and settings, occurrences of a few moves at places of a two-unit telling
+ * order, a cited story order, a tie, sometimes a frame, and sometimes a unit cut) and one or two random patterns over it:
+ * steps whose slots name roles, then BEFORE and AFTER between steps in the TELLING order (comparisons over the steps'
+ * occurrences) and in the STORY order (a CLOSURE over StoryBefore between two occurrence-bound steps), DISTINCT between
+ * roles, a tie and INSIDE a frame. Every step's occurrence is bound by its own Occ atom, so a STORY closure between two
+ * steps generates its target in one part of the join while the target's own atoms bind it in another, and a TELLING
+ * comparison on that target waits on a step bound elsewhere: the shape a closure and a range meet in.
+ */
+export function randomPatternCase(seed: number): GeneratedCase & { readonly closures: number; readonly orders: number } {
+    const next = rng(seed * 13 + 5);
+    const characters = Array.from({ length: int(next, 1, 2) }, (_, i) => `ch${i}`);
+    const settings = Array.from({ length: int(next, 1, 2) }, (_, i) => `st${i}`);
+    const entities = [...characters.map((key) => ({ key, kind: 'CHARACTER' })), ...settings.map((key) => ({ key, kind: 'SETTING' }))];
+    const moves = PATTERN_CASE_MOVES.filter(() => chance(next, 0.6));
+    if (moves.length < 2) moves.push(PATTERN_CASE_MOVES[seed % PATTERN_CASE_MOVES.length], PATTERN_CASE_MOVES[(seed + 3) % PATTERN_CASE_MOVES.length]);
+    const fill = (accepts: readonly string[]): string | null => (accepts.includes('CHARACTER') ? pick(next, characters) : accepts.includes('SETTING') ? pick(next, settings) : null);
+    const occurrences = Array.from({ length: int(next, 3, 6) }, (_, i) => {
+        const move = moveByCode(pick(next, moves));
+        const args: Record<string, string> = {};
+        for (const slot of move.slots) {
+            const filler = slot.required || chance(next, 0.4) ? fill(slot.accepts) : null;
+            if (filler !== null) args[slot.key] = filler;
+        }
+        return { key: `o${i}`, move: move.code, at: { unit: chance(next, 0.5) ? 'w.1' : 'w.2', offset: int(next, 0, 2) }, args };
+    });
+    // A story order consistent with a random permutation (never a cycle), each pair at most once.
+    const perm = shuffled(occurrences.map((o) => o.key), next);
+    const storyOrder: { before: string; after: string }[] = [];
+    for (let i = 0; i < perm.length; i++) for (let j = i + 1; j < perm.length; j++) if (chance(next, 0.3)) storyOrder.push({ before: perm[i], after: perm[j] });
+    const ties = characters.length > 1 && chance(next, 0.4) ? [{ key: 't0', tie: 'GUIDANCE', a: characters[0], b: characters[1], at: pick(next, occurrences).key }] : [];
+    const framed = characters.length > 0 && chance(next, 0.3);
+    const frames = framed ? [{ key: 'f0', teller: characters[0], listeners: [], opens: { unit: 'w.1', offset: int(next, 0, 1) }, closes: { unit: 'w.2', offset: int(next, 0, 3) } }] : [];
+    const cutUnit = chance(next, 0.2);
+    // An author's own work (its units the caller's to vouch for), so its keys are held to no catalogue's.
+    const dissection = {
+        work: { own: true as const },
+        workUnits: ['w.1', 'w.2'],
+        units: [{ key: 'w.1', state: 'READ' }, { key: 'w.2', state: cutUnit ? 'CUT' : 'READ' }],
+        entities,
+        occurrences,
+        ties,
+        frames,
+        storyOrder,
+    };
+    const built = workInput(dissection);
+    if (!built.ok) throw new Error(`pattern case ${seed}: ${JSON.stringify(built.problems)}`);
+
+    let closures = 0;
+    let orders = 0;
+    const defs: PatternDef[] = [];
+    for (let p = 0; p < int(next, 1, 2); p++) {
+        // Each step is drawn from an occurrence of the work (its move, and a role per entity its slots name), so a
+        // pattern often holds and the joins have rows; the constraints between steps then decide.
+        const steps = Array.from({ length: int(next, 2, 3) }, (_, i) => {
+            const o = pick(next, occurrences);
+            const slots: Record<string, string> = {};
+            for (const [slot, entity] of Object.entries(o.args)) if (i === 0 || chance(next, 0.85)) slots[slot] = entity;
+            return { key: `p${i}`, move: o.move, slots };
+        });
+        const constraints: PatternConstraint[] = [];
+        for (let k = int(next, 1, 4); k > 0; k--) {
+            const a = pick(next, steps).key;
+            const b = pick(next, steps.filter((s) => s.key !== a)).key;
+            const order = chance(next, 0.5) ? 'STORY' : 'TELLING';
+            if (order === 'STORY') closures++;
+            else orders++;
+            constraints.push({ kind: chance(next, 0.5) ? 'BEFORE' : 'AFTER', a, b, order });
+        }
+        const roles = [...new Set(steps.flatMap((s) => Object.values(s.slots)))].sort();
+        const characterRoles = roles.filter((r) => characters.includes(r));
+        if (characterRoles.length > 1 && chance(next, 0.3)) constraints.push({ kind: 'DISTINCT', a: characterRoles[0], b: characterRoles[1] });
+        if (framed && chance(next, 0.5)) constraints.push({ kind: 'INSIDE', item: pick(next, steps).key, frame: 'f0' });
+        const patternTies = characterRoles.length > 1 && chance(next, 0.3) ? [{ tie: 'GUIDANCE', a: characterRoles[0], b: characterRoles[1], at: steps[0].key }] : [];
+        defs.push({ name: `Pattern${p}`, roles, steps, ties: patternTies, frames: framed ? [{ key: 'f0' }] : [], constraints });
+    }
+    const program = patternProgram(defs);
+    if (!program.ok) throw new Error(`pattern case ${seed}: ${JSON.stringify(program.problems)}`);
+    return { seed, program: program.program, input: built.input, closures, orders };
 }
 
 function shuffled<T>(items: readonly T[], next: Rng): T[] {

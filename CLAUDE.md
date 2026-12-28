@@ -923,7 +923,7 @@ Phase 8.0 (story patterns: the vocabulary, the reviewed tables and the logic eng
 docs/tensor-logic.md         → each engine mechanic mapped to Domingos's paper (section, quoted sentence) or marked ours
 src/lib/tensor-logic/        → THE engine (pure TypeScript, Zod the one package): schema (strict JSON rules), compile (strata,
                                NOT guards, refusals by code), load (stable keys → int32 ids, CLOSED / EXTRACTED inputs and their
-                               coverage), engine (evaluate, evaluateYielding, furtherWitnesses), closure, results (four truth
+                               coverage), engine (evaluate, evaluateYielding, furtherWitnesses, furtherWitnessesYielding), closure, results (four truth
                                values), sort (the one sort: native runs, merges that yield), constants (job and request caps),
                                version (TENSOR_LOGIC_VERSION); reference.ts (the exhaustive oracle, tests only)
 src/lib/patterns/            → vocabulary (role kinds, moves, ties, constraints; client-safe), relations/*.json (the reviewed
@@ -3662,9 +3662,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   wording (packs, templates, readiness, materials' questions, the questions code words itself in
   `src/lib/interview/generators/`, `messages/en.json`, `docs/user/`) names none of
   `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`), each file read as its reader sees it as well
-  as raw (`frameworkNamesInFile`: a JSON file's parsed strings, a TypeScript file's cooked literals and JSX text, HTML
-  character references decoded), so a name behind a `\u2019` or an `&rsquo;` is found; a new name joins the list with
-  why, and counsel's sign-off is a Phase 7 gate.
+  as raw (`frameworkNamesInFile`: a JSON file's parsed strings, a TypeScript file's cooked literals, each `+` chain of
+  literals as the one string it makes and its JSX text as React renders it, HTML character references decoded, and
+  every reading again with a whitespace run holding at most one line break read as one space), so a name behind a
+  `\u2019` or an `&rsquo;`, wrapped onto an indented line (a help page's list item) or split across a concatenation is
+  found, and none is made across a Markdown paragraph break; a new name joins the list with why, and counsel's sign-off
+  is a Phase 7 gate.
 - **Hardening Phase 6: the output (6.H-b; D42).** GOLDENS: ten synthetic manuscripts of original text
   (`tests/fixtures/export-golden/manuscripts/`) run through the product's own path (the scene sanitiser, `sceneBlocks`,
   the builders) into reviewable goldens: DOCX and EPUB as every archive part in name order, XML one element a line,
@@ -4167,7 +4170,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   TRUE with a witness; FALSE only over CLOSED, untruncated relations; NOT_FOUND over EXTRACTED relations read in full
   (worded "not found in the reviewed dissection", never "absent"); UNKNOWN with its reason otherwise, coverage judged per
   relation; an empty domain is EMPTY_POPULATION (rule 6); a negated atom over extracted data never makes a TRUE.
-  Truncation is per head: work is an allowance per head's evaluation (a recursive stratum's heads share one), bytes are
+  Truncation is per head: work is an allowance per head's evaluation (a recursive stratum's heads share one; loading's is `loadWorkBound`, its worst case within the caps, plus `work`, and a recursive head is kept as sorted runs during its phase, so a round costs what it derives), bytes are
   what the evaluation holds at once, and a head cut on either keeps the true tuples its rules derived in full. The
   witness is the lexicographically least binding, whatever the join order. THE VOCABULARY
   (`src/lib/patterns/vocabulary.ts`, client-safe) is our own neutral wording, every move with its provenance in the two
@@ -4179,9 +4182,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   table the catalogue or a plan uses is unreviewed production mounts no catalogue and proposes nothing from a plan (D62).
   THE INPUT SHAPE (`input-shape.ts`) gives every input relation arity at most 2 (occurrences reified), tags every order
   constraint TELLING or STORY and checks each against its own order only (D64), and enters a unit the dissection did not
-  read as uncovered, never as read; a built-in work's `workUnits` must be exactly its real units (`WORK_UNITS_MISMATCH`),
-  and a role-kinds row carries checked `shownBy` examples (a move, a slot that does not already take the kind, a
-  passage). WORDING REVIEW: `PATTERN_REVIEWED_PATHS` (beside `TRADEMARK_REVIEWED_PATHS`, in
+  read as uncovered, never as read. A dissection states its work (`work`: `{ catalogue: 'ODYSSEY' | 'INFERNO' |
+  'PURGATORIO' | 'PARADISO' | 'COMMEDIA' }`, or `{ own: true }` for an author's), never read off its keys, and a catalogue
+  work's `workUnits` must be exactly `catalogueWorkUnits(work)` (`od.<n>`, `inf.<n>`, `purg.<n>`, `par.<n>`), whatever
+  keys it was written with (`WORK_UNITS_MISMATCH`); an author's own may be keyed any way, its list the caller's to vouch
+  for. A role-kinds row carries checked `shownBy` examples (a move, a slot that does not already take the kind, a passage
+  within its canto's lines or its book's Butler paragraphs: `CANTO_LINES` / `BUTLER_PARAGRAPHS` in `vocabulary.ts`), and
+  every passage its reason cites is one of them or one their moves were written from. WORDING REVIEW: `PATTERN_REVIEWED_PATHS` (beside `TRADEMARK_REVIEWED_PATHS`, in
   `src/lib/launch/repo-facts.ts`) is excluded from the launch's trademark diff and has its own standing, git asked
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no

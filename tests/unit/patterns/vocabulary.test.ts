@@ -7,17 +7,23 @@
  * or a tie was written from is a real place in the two works, by their own line and paragraph counts, and is cited as
  * D53 cites it (the Odyssey by book and Butler's paragraph and nothing else: no Odyssey passage carries a line).
  *
- * The works' structure below (canto line counts, Butler's paragraph count of each book) was counted from the texts
- * named in docs/patterns/research/two-works.md, section 2; each table's sum is held to the total that file records, so
- * a typo in one count fails here rather than passing a wrong locator.
+ * The works' structure (canto line counts, Butler's paragraph count of each book) is the vocabulary's own
+ * (`CANTO_LINES`, `BUTLER_PARAGRAPHS`), counted from the texts named in docs/patterns/research/two-works.md, section 2,
+ * and read by the loader's rules too (`passageProblems` in relations.ts), so the reviewed tables' examples are held to
+ * it as the vocabulary's provenance is; each table's sum is held here to the total that file records, so a typo in one
+ * count fails here rather than passing a wrong locator.
  */
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import {
+    BUTLER_PARAGRAPHS,
+    CANTO_LINES,
+    CANTOS_OF,
     CONSTRAINT_KIND_CODES,
     CONSTRAINT_KINDS,
     MOVE_CODES,
     MOVES,
     MOVES_BY_DOMAIN,
+    ODYSSEY_BOOKS,
     ORDER_SCALE_DEFINITIONS,
     ORDER_SCALES,
     PATTERN_DOMAINS,
@@ -37,16 +43,6 @@ import { frameworkNamesIn, foldForScan, stringsIn } from '../../helpers/banned-f
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 // ─── The two works' structure ───────────────────────────────────────────────────────────────────────────────────────
-
-/** Lines in each canto (Longfellow keeps the Italian's): Inferno 4,720, Purgatorio 4,755, Paradiso 4,758; 14,233 in all. */
-const CANTO_LINES: Readonly<Record<'INFERNO' | 'PURGATORIO' | 'PARADISO', readonly number[]>> = {
-    INFERNO: [136, 142, 136, 151, 142, 115, 130, 130, 133, 136, 115, 139, 151, 142, 124, 136, 136, 136, 133, 130, 139, 151, 148, 151, 151, 142, 136, 142, 139, 148, 145, 139, 157, 139],
-    PURGATORIO: [136, 133, 145, 139, 136, 151, 136, 139, 145, 139, 142, 136, 154, 151, 145, 145, 139, 145, 145, 151, 136, 154, 133, 154, 139, 148, 142, 148, 154, 145, 145, 160, 145],
-    PARADISO: [142, 148, 130, 142, 139, 142, 148, 148, 142, 148, 139, 145, 142, 139, 148, 154, 142, 136, 148, 148, 142, 154, 139, 154, 139, 142, 148, 139, 145, 148, 142, 151, 145],
-};
-
-/** Butler's paragraphs in each book (1922 edition), the argument line ¶0 not counted: 1,027 in all. */
-const BUTLER_PARAGRAPHS: readonly number[] = [32, 35, 38, 81, 37, 26, 29, 50, 44, 49, 54, 39, 38, 35, 48, 45, 63, 41, 39, 36, 42, 52, 29, 45];
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -72,6 +68,16 @@ describe('the works’ structure the provenance is checked against', () => {
         expect([CANTO_LINES.INFERNO.length, CANTO_LINES.PURGATORIO.length, CANTO_LINES.PARADISO.length]).toEqual([34, 33, 33]);
         expect(sum(BUTLER_PARAGRAPHS)).toBe(1027);
         expect(BUTLER_PARAGRAPHS.length).toBe(24);
+        // Each cantica ends on its last line as two-works.md records it (Inf. 34.139, Purg. 33.145, Par. 33.145), and the
+        // shortest and longest cantos are where it says (115 lines: Inf. 6 and 11; 160: Purg. 32).
+        expect([CANTO_LINES.INFERNO[33], CANTO_LINES.PURGATORIO[32], CANTO_LINES.PARADISO[32]]).toEqual([139, 145, 145]);
+        const all = [...CANTO_LINES.INFERNO, ...CANTO_LINES.PURGATORIO, ...CANTO_LINES.PARADISO];
+        expect([Math.min(...all), Math.max(...all), CANTO_LINES.INFERNO[5], CANTO_LINES.INFERNO[10], CANTO_LINES.PURGATORIO[31]]).toEqual([115, 160, 115, 115, 160]);
+    });
+
+    it('the units the vocabulary names are the tables\' own: each cantica\'s cantos and the Odyssey\'s books', () => {
+        expect(CANTOS_OF).toEqual({ INFERNO: 34, PURGATORIO: 33, PARADISO: 33 });
+        expect(ODYSSEY_BOOKS).toBe(24);
     });
 
     it('refuses a passage past its canto, its book or Butler’s paragraphs', () => {

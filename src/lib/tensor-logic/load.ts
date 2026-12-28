@@ -24,7 +24,7 @@ import { cmpString } from './compile';
 import type { TlCaps } from './constants';
 import type { IdAbsence, InputReport, UnknownReason, UnknownReasonCode } from './results';
 import { ABSENT_FALSE, ABSENT_NOT_FOUND, ABSENT_UNKNOWN } from './results';
-import { SORT_RUN, sortSteps } from './sort';
+import { SORT_NATIVE_BYTES_PER_ROW, SORT_RUN, sortSteps } from './sort';
 
 export type UnitState = 'READ' | 'REFUSED' | 'DECLINED' | 'CUT';
 
@@ -130,7 +130,7 @@ export interface Table {
     readonly arity: number;
     readonly cols: readonly Int32Array[];
     readonly n: number;
-    /** 1 where the row is UNKNOWN (derived heads only); null when every row is TRUE. */
+    /** 1 where the row is UNKNOWN (derived heads only); null exactly when every row is TRUE (so non-null means one is UNKNOWN). */
     readonly undet: Uint8Array | null;
     readonly reasons: Int32Array | null;
 }
@@ -149,16 +149,21 @@ export interface LoadedRank {
 }
 
 export interface Loaded {
+    /** Per domain, its keys in id order (code-unit order): a key's id is its index here, found by binary search. */
     readonly domainKeys: readonly (readonly string[])[];
-    readonly domainIds: readonly ReadonlyMap<string, number>[];
+    /**
+     * Per domain, whether any key of it was given (a kept row or rank entry): known even when the load was refused
+     * before the domain was numbered, so a refused load never reads a domain it did not number as empty.
+     */
+    readonly domainPopulated: readonly boolean[];
     /** By relation id; null for a derived head. */
     readonly inputs: readonly (LoadedInput | null)[];
     readonly ranks: readonly LoadedRank[];
     readonly reasons: ReasonSets;
     readonly reports: readonly InputReport[];
-    /** Bytes of the typed arrays loading allocated, each held before it was. */
+    /** Bytes loading keeps for the evaluation (its typed arrays and the domains' key lists), each held before it was built. */
     readonly bytes: number;
-    /** A typed array did not fit the evaluation's room: it and every later one were not allocated (tables left empty). */
+    /** What loading had to hold did not fit the evaluation's room: nothing more was built (the rest left empty). */
     readonly refused: boolean;
 }
 
@@ -176,44 +181,101 @@ function compareTuples(a: readonly string[], b: readonly string[]): number {
     return 0;
 }
 
-/** What loading tells its evaluation: what it reads, and the typed arrays it is about to allocate. */
+/**
+ * Bytes one entry of a list of keys holds: a reference to the caller's string (the strings themselves are the
+ * caller's, as the given tuples are). A list built by pushing is held with V8's growth room: 1.5 × its entries + 16.
+ */
+export const KEY_REF_BYTES = 8;
+/** The bytes a list of n keys built by pushing is held for. */
+export const keyListBytes = (n: number) => KEY_REF_BYTES * (n + (n >> 1) + 16);
+const pushedListBytes = keyListBytes;
+
+/** What loading tells its evaluation: what it reads, and the bytes of what it is about to build. */
 export interface LoadMeter {
     /** `n` units read (never refused: loading is judged once it ends); true when the event loop is to be given back now. */
     read(n: number): boolean;
-    /** Hold `bytes` of typed arrays about to be allocated; false when they do not fit, and nothing is allocated then. */
+    /** Hold `bytes` about to be built; false when they do not fit, and nothing is built then. */
     hold(bytes: number): boolean;
+    /** Give back `bytes` held for a working array loading has dropped. */
+    release(bytes: number): void;
 }
 
-const FREE_LOAD_METER: LoadMeter = { read: () => false, hold: () => true };
+const FREE_LOAD_METER: LoadMeter = { read: () => false, hold: () => true, release: () => undefined };
 
-/** Indices of `items` in the order `cmp` gives them (ties by index, so a total order), through the one sort. */
-function* sortedBy<T>(items: readonly T[], cmp: (a: T, b: T) => number, meter: LoadMeter): Generator<void, readonly number[]> {
-    const n = items.length;
-    const idx = new Array<number>(n);
-    const sorted = yield* sortSteps(idx, n, (x, y) => cmp(items[x], items[y]) || x - y, n > SORT_RUN ? new Array<number>(n) : null, { tick: (k) => meter.read(k) }, { identity: true });
-    return sorted as number[];
+/**
+ * The indices 0..n−1 in the order `cmp` gives them (ties by index, so a total order), through the one sort, in typed
+ * arrays held first (the index array, the merge scratch past SORT_RUN, and the native run's working room); null, with
+ * nothing held, when they do not fit. The scratch and the run's room are given back once it ends: the order, 4 bytes
+ * an index, stays held, and its holder gives it back.
+ */
+function* sortedIndex(n: number, cmp: (x: number, y: number) => number, meter: LoadMeter): Generator<void, Int32Array | null> {
+    const scratch = n > SORT_RUN;
+    const bytes = 4 * n + (scratch ? 4 * n : 0) + SORT_NATIVE_BYTES_PER_ROW * Math.min(n, SORT_RUN);
+    if (!meter.hold(bytes)) return null;
+    const order = (yield* sortSteps(new Int32Array(n), n, (x, y) => cmp(x, y) || x - y, scratch ? new Int32Array(n) : null, { tick: (k) => meter.read(k) }, { identity: true })) as Int32Array;
+    meter.release(bytes - 4 * n);
+    return order;
+}
+
+/** The work of one sort of n elements (`sort.ts`): n for its runs and n for each merge pass. */
+export function sortWork(n: number): number {
+    let passes = 0;
+    for (let width = SORT_RUN; width < n; width *= 2) passes++;
+    return n * (1 + passes);
 }
 
 type CoverageState = 'COMPLETE' | 'INCOMPLETE' | 'NONE' | null;
 
-function* coverageOf(name: string, status: 'CLOSED' | 'EXTRACTED', coverage: Coverage | undefined, meter: LoadMeter): Generator<void, { state: CoverageState; uncovered: string[] }> {
+interface CoverageRead {
+    readonly state: CoverageState;
+    /** Indices of the units not READ (in the given order), for the uncovered list. */
+    readonly notRead: number;
+}
+
+/** A coverage checked (one unit a read, no memory): its state, and how many of its units are not READ. */
+function* coverageState(name: string, status: 'CLOSED' | 'EXTRACTED', coverage: Coverage | undefined, meter: LoadMeter): Generator<void, CoverageRead> {
     if (status === 'CLOSED') {
         if (coverage !== undefined) throw new TypeError(`tensor-logic: "${name}" is CLOSED and carries no coverage`);
-        return { state: null, uncovered: [] };
+        return { state: null, notRead: 0 };
     }
     if (coverage === undefined) throw new TypeError(`tensor-logic: "${name}" is EXTRACTED and needs its coverage`);
-    if (coverage.units.length === 0) return { state: 'NONE', uncovered: [] };
-    const seen = new Set<string>();
-    const uncovered: string[] = [];
+    if (coverage.units.length === 0) return { state: 'NONE', notRead: 0 };
+    let notRead = 0;
     for (const u of coverage.units) {
-        if (u.state !== 'READ' && !seen.has(u.key)) {
-            seen.add(u.key);
-            uncovered.push(u.key);
-        }
+        if (u.state !== 'READ') notRead++;
         if (meter.read(1)) yield;
     }
-    const order = yield* sortedBy(uncovered, cmpString, meter);
-    return { state: uncovered.length === 0 ? 'COMPLETE' : 'INCOMPLETE', uncovered: order.map((i) => uncovered[i]) };
+    return { state: notRead === 0 ? 'COMPLETE' : 'INCOMPLETE', notRead };
+}
+
+/**
+ * The uncovered units, sorted and distinct: the not-READ units' indices sorted by key and read once in that order. Its
+ * list is held (a key reference a unit); null when it does not fit.
+ */
+function* uncoveredUnits(coverage: Coverage, notRead: number, meter: LoadMeter): Generator<void, string[] | null> {
+    if (notRead === 0) return [];
+    if (!meter.hold(4 * notRead)) return null;
+    const at = new Int32Array(notRead);
+    let m = 0;
+    for (let i = 0; i < coverage.units.length; i++) if (coverage.units[i].state !== 'READ') at[m++] = i;
+    const order = yield* sortedIndex(notRead, (x, y) => cmpString(coverage.units[at[x]].key, coverage.units[at[y]].key), meter);
+    if (order === null) {
+        meter.release(4 * notRead);
+        return null;
+    }
+    const listBytes = pushedListBytes(notRead);
+    if (!meter.hold(listBytes)) {
+        meter.release(8 * notRead);
+        return null;
+    }
+    const out: string[] = [];
+    for (let j = 0; j < notRead; j++) {
+        const key = coverage.units[at[order[j]]].key;
+        if (out.length === 0 || out[out.length - 1] !== key) out.push(key);
+        if (meter.read(1)) yield;
+    }
+    meter.release(8 * notRead + listBytes - pushedListBytes(out.length));
+    return out;
 }
 
 function absenceOf(reasons: ReasonSets, name: string, status: 'CLOSED' | 'EXTRACTED', truncated: boolean, coverage: CoverageState): IdAbsence {
@@ -225,32 +287,94 @@ function absenceOf(reasons: ReasonSets, name: string, status: 'CLOSED' | 'EXTRAC
     return { kind: status === 'CLOSED' ? ABSENT_FALSE : ABSENT_NOT_FOUND, reasons: 0 };
 }
 
-interface KeptRelation {
-    readonly tuples: (readonly string[])[];
+/** A relation or rank as read: its kept rows (entries) as indices into what was given, in key order. */
+interface Kept {
+    /** Indices of the kept rows (entries) into the given ones, held 4 bytes each; null when the load stopped before it. */
+    rows: Int32Array | null;
+    n: number;
     readonly truncated: boolean;
-    readonly status: 'CLOSED' | 'EXTRACTED';
-    readonly coverage: { state: CoverageState; uncovered: string[] };
+    readonly coverage: CoverageState;
+    uncovered: string[];
 }
 
 /**
- * Loading's steps. Every pass over what was given reads one unit a row (or entry, key or unit) and may give the event
- * loop back: a relation's rows are checked, sorted by key (the one sort, `sort.ts`) and read in that order until
- * `cap` distinct rows are kept; a rank's entries are checked, their keys sorted and read until `cap` are kept; each
- * domain's keys are sorted and numbered; an extracted input's units are read and the uncovered ones sorted. Only
- * then are the typed arrays allocated, relation by relation and rank by rank, each held first: once one does not fit,
- * nothing more is allocated (every later table is left empty) and the load is `refused`, which the engine reads as
- * the byte cap reached while loading. The JavaScript arrays and maps loading builds on the way are not typed arrays
- * and are not counted (as the given tuples themselves are not).
+ * The most work loading can spend on an input the caps admit (every relation and rank given at most cap + 1 rows
+ * or entries, every coverage at most the mode's inputRows + 1 units), from the sizes given, each clamped there: the
+ * checks, the sorts and the reads of each input, the numbering of each domain's keys and the writing of the tables.
+ * Loading's allowance is this and one work allowance beside it (`engine.ts`), so whatever the caps admit always loads,
+ * and only what is given past them can spend it.
+ */
+export function loadWorkBound(compiled: CompiledProgram, input: EvaluationInput, caps: TlCaps): number {
+    const occurrences = compiled.domains.map(() => 0);
+    let work = 0;
+    const coverageWork = (coverage: Coverage | undefined) => {
+        const u = Math.min(coverage?.units.length ?? 0, caps.inputRows + 1);
+        return u + sortWork(u) + u;
+    };
+    for (const rel of compiled.relations) {
+        if (rel.derived) continue;
+        const data = Object.hasOwn(input.relations, rel.name) ? input.relations[rel.name] : undefined;
+        if (data === undefined) continue;
+        const cap = Math.min(data.cap ?? caps.inputRows, caps.inputRows);
+        const n = Math.min(data.tuples.length, cap + 1);
+        const k = Math.min(n, cap);
+        work += n + sortWork(n) + n + k + coverageWork(data.coverage);
+        for (const d of rel.domains) occurrences[d] += k;
+    }
+    for (const rank of compiled.ranks) {
+        const data = input.ranks !== undefined && Object.hasOwn(input.ranks, rank.name) ? input.ranks[rank.name] : undefined;
+        if (data === undefined) continue;
+        const cap = Math.min(data.cap ?? caps.inputRows, caps.inputRows);
+        const m = Math.min(data.entries.length, cap + 1);
+        const k = Math.min(m, cap);
+        work += m + sortWork(m) + m + k + coverageWork(data.coverage);
+        occurrences[rank.domain] += k;
+    }
+    for (const occ of occurrences) work += sortWork(occ) + occ;
+    return work;
+}
+
+/**
+ * Loading's steps. Every pass over what was given reads one unit a row (entry, key occurrence or unit) and may give
+ * the event loop back, and everything it builds — working arrays and kept ones — is held before it is built and given
+ * back once dropped. A relation's rows are checked, an index of them sorted by key (the one sort, `sort.ts`) and read
+ * in that order until `cap` distinct rows are kept (their indices); a rank's entries are checked, sorted by key and
+ * read in that order, every one (one key given two ranks is refused), and the first `cap` distinct kept; an extracted
+ * input's units are checked, and its uncovered ones sorted. Then each domain's key OCCURRENCES (every kept row's key in
+ * a column of the domain, every kept rank entry's) are sorted and read in that order, numbering the distinct keys
+ * (0..n−1 in key order) into the domain's key list and each occurrence's id into a working array; and the tables and
+ * the ranks are written from those ids. Once a hold is refused, nothing more is built (every later table is left
+ * empty, and no later input's keys are numbered or its rank conflicts looked for) and the load is `refused`, which
+ * the engine reads as the byte cap reached while loading. Every input is still checked: a malformed one is refused by
+ * its error whatever room there is.
  */
 export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, caps: TlCaps, meter: LoadMeter): Generator<void, Loaded> {
     const reasons = new ReasonSets();
-    const domainSets = compiled.domains.map(() => new Set<string>());
-    const kept: (KeptRelation | null)[] = compiled.relations.map(() => null);
-    for (const rel of compiled.relations) {
-        if (rel.derived) continue;
+    let refused = false;
+    /** Bytes held for working arrays, given back at the end (or as each is dropped). */
+    let working = 0;
+    /** Bytes of the kept key lists (the uncovered units, the domains' keys): loading keeps them for the evaluation. */
+    let listsHeld = 0;
+    const hold = (bytes: number): boolean => {
+        if (refused) return false;
+        if (meter.hold(bytes)) return true;
+        refused = true;
+        return false;
+    };
+    const keptRels: (Kept | null)[] = compiled.relations.map(() => null);
+    const keptRanks: Kept[] = [];
+    const populated = compiled.domains.map(() => false);
+
+    const relData = compiled.relations.map((rel) => {
+        if (rel.derived) return null;
         // An own member only: a name such as `constructor` must not read Object.prototype's member as its data.
         const data = Object.hasOwn(input.relations, rel.name) ? input.relations[rel.name] : undefined;
         if (data === undefined) throw new TypeError(`tensor-logic: no data for input "${rel.name}"`);
+        return data;
+    });
+    for (const rel of compiled.relations) {
+        const data = relData[rel.id];
+        if (data === null) continue;
         const cap = checkCap(data.cap, rel.name, caps.inputRows);
         for (const t of data.tuples) {
             if (t.length !== rel.arity || t.some((k) => typeof k !== 'string' || k.length === 0)) {
@@ -258,129 +382,229 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
             }
             if (meter.read(1)) yield;
         }
-        const order = yield* sortedBy(data.tuples, compareTuples, meter);
-        const tuples: (readonly string[])[] = [];
-        for (let k = 0; k < order.length && tuples.length < cap; k++) {
-            const t = data.tuples[order[k]];
-            if (tuples.length === 0 || compareTuples(tuples[tuples.length - 1], t) !== 0) {
-                tuples.push(t);
-                t.forEach((key, col) => domainSets[rel.domains[col]].add(key));
-            }
+        if (data.tuples.length > 0) for (const d of rel.domains) populated[d] = true;
+        const coverage = yield* coverageState(rel.name, rel.status!, data.coverage, meter);
+        // Judged on the rows GIVEN: a repeated row among cap + 1 read is still a read cut past its cap.
+        keptRels[rel.id] = { rows: null, n: 0, truncated: data.tuples.length > cap || data.truncated === true, coverage: coverage.state, uncovered: [] };
+        if (refused) continue;
+        const order = yield* sortedIndex(data.tuples.length, (x, y) => compareTuples(data.tuples[x], data.tuples[y]), meter);
+        if (order === null) {
+            refused = true;
+            continue;
+        }
+        const most = Math.min(data.tuples.length, cap);
+        if (!hold(4 * most)) {
+            meter.release(4 * data.tuples.length);
+            continue;
+        }
+        working += 4 * most;
+        const rows = new Int32Array(most);
+        let n = 0;
+        for (let j = 0; j < order.length && n < cap; j++) {
+            if (n === 0 || compareTuples(data.tuples[rows[n - 1]], data.tuples[order[j]]) !== 0) rows[n++] = order[j];
             if (meter.read(1)) yield;
         }
-        // Judged on the rows GIVEN: a repeated row among cap + 1 read is still a read cut past its cap.
-        const cut = data.tuples.length > cap;
-        kept[rel.id] = { tuples, truncated: cut || data.truncated === true, status: rel.status!, coverage: yield* coverageOf(rel.name, rel.status!, data.coverage, meter) };
+        meter.release(4 * data.tuples.length);
+        const k = keptRels[rel.id]!;
+        k.rows = rows;
+        k.n = n;
+        if (data.coverage !== undefined) {
+            const list = yield* uncoveredUnits(data.coverage, coverage.notRead, meter);
+            if (list === null) refused = true;
+            else {
+                k.uncovered = list;
+                listsHeld += list.length > 0 ? pushedListBytes(list.length) : 0;
+            }
+        }
     }
-    const keptRanks: { entries: [string, number][]; truncated: boolean; coverage: { state: CoverageState; uncovered: string[] } }[] = [];
-    for (const rank of compiled.ranks) {
+    const rankData = compiled.ranks.map((rank) => {
         const data = input.ranks !== undefined && Object.hasOwn(input.ranks, rank.name) ? input.ranks[rank.name] : undefined;
         if (data === undefined) throw new TypeError(`tensor-logic: no data for rank relation "${rank.name}"`);
+        return data;
+    });
+    for (let ri = 0; ri < compiled.ranks.length; ri++) {
+        const rank = compiled.ranks[ri];
+        const data = rankData[ri];
         const cap = checkCap(data.cap, rank.name, caps.inputRows);
-        const byKey = new Map<string, number>();
-        const keys: string[] = [];
         for (const e of data.entries) {
             if (typeof e.key !== 'string' || e.key.length === 0) throw new TypeError(`tensor-logic: an entry of "${rank.name}" has no key`);
             if (!Number.isInteger(e.rank) || e.rank < 0 || e.rank > 0x7fffffff) throw new RangeError(`tensor-logic: a rank of "${rank.name}" is not a non-negative int32`);
-            const prior = byKey.get(e.key);
-            if (prior !== undefined && prior !== e.rank) throw new RangeError(`tensor-logic: "${rank.name}" gives one key two ranks`);
-            if (prior === undefined) keys.push(e.key);
-            byKey.set(e.key, e.rank);
             if (meter.read(1)) yield;
         }
-        const order = yield* sortedBy(keys, cmpString, meter);
-        const entries: [string, number][] = [];
-        for (let k = 0; k < order.length && entries.length < cap; k++) {
-            const key = keys[order[k]];
-            entries.push([key, byKey.get(key)!]);
-            domainSets[rank.domain].add(key);
-            if (meter.read(1)) yield;
-        }
+        if (data.entries.length > 0) populated[rank.domain] = true;
+        const coverage = yield* coverageState(rank.name, rank.status, data.coverage, meter);
         // Judged on the entries GIVEN, as a relation's rows are.
-        const cut = data.entries.length > cap;
-        keptRanks.push({ entries, truncated: cut || data.truncated === true, coverage: yield* coverageOf(rank.name, rank.status, data.coverage, meter) });
-    }
-
-    const domainKeys: string[][] = [];
-    const domainIds: Map<string, number>[] = [];
-    for (const set of domainSets) {
-        const unsorted = [...set];
-        const order = yield* sortedBy(unsorted, cmpString, meter);
-        const keys = new Array<string>(unsorted.length);
-        const ids = new Map<string, number>();
-        for (let i = 0; i < order.length; i++) {
-            keys[i] = unsorted[order[i]];
-            ids.set(keys[i], i);
+        const kept: Kept = { rows: null, n: 0, truncated: data.entries.length > cap || data.truncated === true, coverage: coverage.state, uncovered: [] };
+        keptRanks.push(kept);
+        if (refused) continue;
+        const entries = data.entries;
+        const order = yield* sortedIndex(entries.length, (x, y) => cmpString(entries[x].key, entries[y].key), meter);
+        if (order === null) {
+            refused = true;
+            continue;
+        }
+        const most = Math.min(entries.length, cap);
+        if (!hold(4 * most)) {
+            meter.release(4 * entries.length);
+            continue;
+        }
+        working += 4 * most;
+        const rows = new Int32Array(most);
+        let n = 0;
+        // Every entry given is read: one key given two ranks is refused wherever it is.
+        for (let j = 0; j < order.length; j++) {
+            const e = entries[order[j]];
+            if (j > 0 && entries[order[j - 1]].key === e.key) {
+                if (entries[order[j - 1]].rank !== e.rank) throw new RangeError(`tensor-logic: "${rank.name}" gives one key two ranks`);
+            } else if (n < cap) rows[n++] = order[j];
             if (meter.read(1)) yield;
         }
-        domainKeys.push(keys);
-        domainIds.push(ids);
+        meter.release(4 * entries.length);
+        kept.rows = rows;
+        kept.n = n;
+        if (data.coverage !== undefined) {
+            const list = yield* uncoveredUnits(data.coverage, coverage.notRead, meter);
+            if (list === null) refused = true;
+            else {
+                kept.uncovered = list;
+                listsHeld += list.length > 0 ? pushedListBytes(list.length) : 0;
+            }
+        }
     }
 
-    // The typed arrays, each held before it is allocated.
+    // Each domain's key occurrences: segments of (kept rows, column) and (kept rank entries), numbered together.
+    const domainKeys: string[][] = compiled.domains.map(() => []);
+    const occIds: (Int32Array | null)[] = compiled.domains.map(() => null);
+    /** Per domain, per segment: where it starts among the domain's occurrences, and how its keys are read. */
+    const segments: { start: number; key: (i: number) => string; rel: number; col: number; rank: number }[][] = compiled.domains.map(() => []);
+    if (!refused) {
+        const occurrences = compiled.domains.map(() => 0);
+        for (const rel of compiled.relations) {
+            const k = keptRels[rel.id];
+            if (k === null) continue;
+            const tuples = relData[rel.id]!.tuples;
+            const rows = k.rows!;
+            rel.domains.forEach((d, col) => {
+                segments[d].push({ start: occurrences[d], key: (i) => tuples[rows[i]][col], rel: rel.id, col, rank: -1 });
+                occurrences[d] += k.n;
+            });
+        }
+        keptRanks.forEach((k, ri) => {
+            const d = compiled.ranks[ri].domain;
+            const entries = rankData[ri].entries;
+            const rows = k.rows!;
+            segments[d].push({ start: occurrences[d], key: (i) => entries[rows[i]].key, rel: -1, col: -1, rank: ri });
+            occurrences[d] += k.n;
+        });
+        for (let d = 0; d < compiled.domains.length && !refused; d++) {
+            const occ = occurrences[d];
+            const segs = segments[d];
+            const keyAt = (i: number): string => {
+                let lo = 0;
+                let hi = segs.length - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (segs[mid].start <= i) lo = mid;
+                    else hi = mid - 1;
+                }
+                return segs[lo].key(i - segs[lo].start);
+            };
+            if (!hold(4 * occ)) break;
+            working += 4 * occ;
+            const ids = new Int32Array(occ);
+            const order = yield* sortedIndex(occ, (x, y) => cmpString(keyAt(x), keyAt(y)), meter);
+            if (order === null) {
+                refused = true;
+                break;
+            }
+            const listBytes = pushedListBytes(occ);
+            if (!hold(listBytes)) {
+                meter.release(4 * occ);
+                break;
+            }
+            const keys: string[] = [];
+            for (let j = 0; j < occ; j++) {
+                const key = keyAt(order[j]);
+                if (keys.length === 0 || keys[keys.length - 1] !== key) keys.push(key);
+                ids[order[j]] = keys.length - 1;
+                if (meter.read(1)) yield;
+            }
+            meter.release(4 * occ + listBytes - pushedListBytes(keys.length));
+            listsHeld += pushedListBytes(keys.length);
+            domainKeys[d] = keys;
+            occIds[d] = ids;
+        }
+    }
+
+    // The tables and the ranks, each held before it is allocated, written from the occurrences' ids.
     let bytes = 0;
-    let refused = false;
     const inputs: (LoadedInput | null)[] = [];
     for (const rel of compiled.relations) {
-        if (rel.derived) {
+        const k = keptRels[rel.id];
+        if (k === null) {
             inputs.push(null);
             continue;
         }
-        const k = kept[rel.id]!;
-        const absence = absenceOf(reasons, rel.name, k.status, k.truncated, k.coverage.state);
-        const n = k.tuples.length;
-        const need = rel.arity * 4 * n;
-        if (refused || !meter.hold(need)) {
-            refused = true;
+        const absence = absenceOf(reasons, rel.name, rel.status!, k.truncated, k.coverage);
+        const need = rel.arity * 4 * k.n;
+        if (refused || !hold(need)) {
             inputs.push({ table: { arity: rel.arity, cols: rel.domains.map(() => new Int32Array(0)), n: 0, undet: null, reasons: null }, absence, truncated: k.truncated });
             continue;
         }
         bytes += need;
-        const cols = rel.domains.map(() => new Int32Array(n));
-        for (let row = 0; row < n; row++) {
-            const t = k.tuples[row];
-            for (let col = 0; col < rel.arity; col++) cols[col][row] = domainIds[rel.domains[col]].get(t[col])!;
+        const cols = rel.domains.map(() => new Int32Array(k.n));
+        const at = rel.domains.map((d, col) => {
+            const seg = segments[d].find((s) => s.rel === rel.id && s.col === col)!;
+            return { ids: occIds[d]!, start: seg.start };
+        });
+        for (let row = 0; row < k.n; row++) {
+            for (let col = 0; col < rel.arity; col++) cols[col][row] = at[col].ids[at[col].start + row];
             if (meter.read(1)) yield;
         }
-        inputs.push({ table: { arity: rel.arity, cols, n, undet: null, reasons: null }, absence, truncated: k.truncated });
+        inputs.push({ table: { arity: rel.arity, cols, n: k.n, undet: null, reasons: null }, absence, truncated: k.truncated });
     }
     const ranks: LoadedRank[] = [];
-    for (let i = 0; i < compiled.ranks.length; i++) {
-        const rank = compiled.ranks[i];
-        const k = keptRanks[i];
-        const absence = absenceOf(reasons, rank.name, rank.status, k.truncated, k.coverage.state);
+    for (let ri = 0; ri < compiled.ranks.length; ri++) {
+        const rank = compiled.ranks[ri];
+        const k = keptRanks[ri];
+        const absence = absenceOf(reasons, rank.name, rank.status, k.truncated, k.coverage);
         const size = domainKeys[rank.domain].length;
-        if (refused || !meter.hold(4 * size)) {
-            refused = true;
+        if (refused || !hold(4 * size)) {
             ranks.push({ rankOf: new Int32Array(0), absence, truncated: k.truncated });
             continue;
         }
         bytes += 4 * size;
         const rankOf = new Int32Array(size).fill(-1);
-        for (const [key, r] of k.entries) {
-            rankOf[domainIds[rank.domain].get(key)!] = r;
+        const seg = segments[rank.domain].find((s) => s.rank === ri)!;
+        const ids = occIds[rank.domain]!;
+        const entries = rankData[ri].entries;
+        for (let e = 0; e < k.n; e++) {
+            rankOf[ids[seg.start + e]] = entries[k.rows![e]].rank;
             if (meter.read(1)) yield;
         }
         ranks.push({ rankOf, absence, truncated: k.truncated });
     }
+    // The kept indices and the occurrences' ids are dropped; the key lists stay (a reference a key).
+    meter.release(working);
+    bytes += listsHeld;
     const reports: InputReport[] = [
         ...compiled.relations
             .filter((r) => !r.derived)
             .map((rel): InputReport => {
-                const k = kept[rel.id]!;
-                return { name: rel.name, kind: 'RELATION', status: k.status, rows: k.tuples.length, truncated: k.truncated, coverage: k.coverage.state, uncoveredUnits: k.coverage.uncovered };
+                const k = keptRels[rel.id]!;
+                return { name: rel.name, kind: 'RELATION', status: rel.status!, rows: k.n, truncated: k.truncated, coverage: k.coverage, uncoveredUnits: k.uncovered };
             }),
         ...compiled.ranks.map((rank, i): InputReport => ({
             name: rank.name,
             kind: 'RANK',
             status: rank.status,
-            rows: keptRanks[i].entries.length,
+            rows: keptRanks[i].n,
             truncated: keptRanks[i].truncated,
-            coverage: keptRanks[i].coverage.state,
-            uncoveredUnits: keptRanks[i].coverage.uncovered,
+            coverage: keptRanks[i].coverage,
+            uncoveredUnits: keptRanks[i].uncovered,
         })),
     ].sort((a, b) => cmpString(a.name, b.name));
-    return { domainKeys, domainIds, inputs, ranks, reasons, reports, bytes, refused };
+    return { domainKeys, domainPopulated: populated, inputs, ranks, reasons, reports, bytes, refused };
 }
 
 /** Loading driven to the end with nothing counted or refused (the reference evaluator's). */
@@ -392,7 +616,17 @@ export function load(compiled: CompiledProgram, input: EvaluationInput, caps: Tl
     }
 }
 
-/** A constant's id in its domain, or −1 when the key is not in it (the atom then matches nothing). */
+/** A key's id in its domain (binary search over the domain's sorted keys), or −1 when the key is not in it. */
 export function constId(loaded: Loaded, domain: number, key: string): number {
-    return loaded.domainIds[domain].get(key) ?? -1;
+    const keys = loaded.domainKeys[domain];
+    let lo = 0;
+    let hi = keys.length - 1;
+    while (lo <= hi) {
+        const mid = (lo + hi) >> 1;
+        const c = cmpString(keys[mid], key);
+        if (c === 0) return mid;
+        if (c < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    return -1;
 }

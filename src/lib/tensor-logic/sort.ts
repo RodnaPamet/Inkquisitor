@@ -18,6 +18,12 @@ import { TL_SORT_RUN } from './constants';
 /** Elements one native sort takes at a time: the longest uninterrupted step a sort makes. */
 export const SORT_RUN = TL_SORT_RUN;
 
+/**
+ * Bytes a typed-array sort with a comparator holds while it runs, an element: V8 copies the elements into two work
+ * arrays of one tagged slot (8 bytes) each. Every sort holds it for its run's elements before the run.
+ */
+export const SORT_NATIVE_BYTES_PER_ROW = 16;
+
 export type NumberArray = Int32Array | number[];
 
 export interface SortMeter {

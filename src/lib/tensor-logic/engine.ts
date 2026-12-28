@@ -40,7 +40,9 @@
  * rounds: round 1 its base rules, round k every recursive rule once per recursive atom read as the tuples new in
  * round k − 1 (the others reading every earlier round); a tuple new in round k takes the least binding of round k, so
  * every witness is a finite proof tree. True tuples first, then (only when the true phase met something unknown) the
- * true-or-unknown phase from scratch, whose TRUE tuples keep the true phase's witnesses.
+ * true-or-unknown phase from scratch, whose TRUE tuples keep the true phase's witnesses. During a phase a head's rows
+ * are sorted RUNS (the newest the last round's, the only rows the delta reads), merged as their sizes ask, so a round
+ * costs what it derives rather than the whole head; the phase's head is its runs merged.
  *
  * A head's rows live in typed arrays the budget counts: its columns, reasons, supports, rounds and its witnesses
  * (rule, binding and closure paths, each a run in one array). An evaluation keeps no object per row.
@@ -50,7 +52,8 @@
  * lookup of a rank, a negated tuple or a closure's edges, an edge read by each of an adjacency's passes, a node a walk
  * reaches, orders or writes out, a binary search (into a range, a walk's reached nodes, a sorted atom), a step of a
  * closure's path, a candidate a backtracking search tries — or one EMITTED ROW — a row written by a scan, a join, a
- * grouping, a filter, a closure or a head, and a tuple formatted into the answer. Loading counts a unit for each row
+ * grouping, a filter, a closure or a head (and each witness and path element a head row or an answer copies), and a
+ * tuple formatted into the answer. Loading counts a unit for each row
  * and rank entry GIVEN in each pass it makes over them (duplicates and the rows past a cap included: a row is checked
  * and sorted, read in key order until `cap` distinct rows are kept, and a kept one written into its columns), and
  * one for each domain key numbered and each coverage unit read. Nothing is timed.
@@ -59,28 +62,31 @@
  * stretch of work between two chances to do so is longer than TL_YIELD_EVERY_WORK + TL_SORT_RUN units (one sort run
  * is the longest native step); `stats.longestStretch` reports the longest. Formatting the answer yields too, and
  * `evaluateYielding` tells its pause which phase it is in (EVALUATING, or ANSWERING: the answer's objects are the
- * caller's, outside the counted bytes).
+ * caller's, outside the counted bytes; `furtherWitnessesYielding` pauses its search as SEARCHING).
  *
  * CAPS. Each head's evaluation (a stratum's: a recursive stratum's heads are evaluated together) has its OWN work
- * allowance of `work` units, and loading has one; the evaluation's total is at most one allowance per stratum. The
+ * allowance of `work` units, and loading has one of `loadWorkBound` (its worst case within the caps) plus `work`; the
+ * evaluation's total is at most loading's and one allowance per stratum. The
  * bytes held AT ONCE — retained (inputs, heads, adjacency) and scratch (one head's intermediates) — are the
- * evaluation's, at most `bytes`, and every typed array is held before it is allocated: loading's columns and ranks,
- * a sort's scratch, an adjacency's arrays, and a walk's per-node bytes before the node is reached. A join past
+ * evaluation's, at most `bytes`, and every typed array is held before it is allocated: loading's columns, ranks and
+ * working arrays, a sort's scratch, an adjacency's arrays (held until its relation's last reading stratum), and a
+ * walk's per-node bytes before the node is reached. A join past
  * `joinRows` truncates its head (CYCLIC_RULE when the rule's body is cyclic); a head past `derivedTuples` keeps its
  * least tuples (by round, then ids) and is truncated; a fixpoint is
  * truncated when a probe round past `fixpointRounds` finds more, and a closure's walk when a probe layer past it does
  * (keeping what it reached); work past a head's allowance, or bytes past `bytes`, stop THAT head: it keeps the TRUE
  * tuples its rules (a recursive stratum's true phase) had derived in full, its intermediates are freed, and the next
  * head starts with its own allowance and the room freed. A head that reads a truncated one is not truncated itself; it
- * reads UNKNOWN wherever the cut one might hold. A truncated head keeps what it derived (each witness holds; the least
+ * reads UNKNOWN wherever the cut one might hold, and its supports are "at least" (a binding through the cut one may be
+ * missing, and with it the least witness). A truncated head keeps what it derived (each witness holds; the least
  * and the support are no longer promised) and reads UNKNOWN for the rest. Loading past either cap truncates every head.
  */
 import type { CompiledProgram, CItem, CRule } from './compiled';
 import { isGuard, itemVars } from './compiled';
 import { TL_JOB_CAPS, TL_REQUEST_CAPS, TL_SUPPORT_MAX, TL_YIELD_EVERY_WORK, TL_FURTHER_WITNESSES_MAX, type TlCaps } from './constants';
 import { pathTo, reachedIndex, walkSteps, type Adjacency, type Walk } from './closure';
-import { loadSteps, worstAbsence, type EvaluationInput, type Loaded, type ReasonSets, type Table } from './load';
-import { SORT_RUN, sortSteps } from './sort';
+import { constId, loadSteps, loadWorkBound, worstAbsence, type EvaluationInput, type Loaded, type ReasonSets, type Table } from './load';
+import { SORT_NATIVE_BYTES_PER_ROW, SORT_RUN, sortSteps } from './sort';
 import { TENSOR_LOGIC_VERSION } from './version';
 import {
     ABSENT_FALSE,
@@ -106,9 +112,10 @@ export interface EvaluateOptions {
 
 /**
  * What the evaluation was doing when it gave the event loop back: EVALUATING (loading and the strata, whose memory
- * is the typed arrays it counts) or ANSWERING (formatting the answer, which is the caller's and is not counted).
+ * is what it counts), ANSWERING (formatting the answer, which is the caller's and is not counted) or SEARCHING (the
+ * further witnesses' search, after the evaluation: counted as the strata are).
  */
-export type YieldPhase = 'EVALUATING' | 'ANSWERING';
+export type YieldPhase = 'EVALUATING' | 'ANSWERING' | 'SEARCHING';
 
 export interface YieldingOptions extends EvaluateOptions {
     /** How the event loop is given back; defaults to a zero-delay timer. */
@@ -124,11 +131,6 @@ class Cap extends Error {
 /** A cap after which nothing more of the head can be evaluated: its allowance, or the evaluation's room. */
 const stopsHead = (reason: TruncationReason) => reason === 'WORK' || reason === 'BYTES';
 
-/**
- * Bytes a typed-array sort with a comparator holds while it runs: V8 copies the elements into two work arrays of one
- * tagged slot (8 bytes) each.
- */
-const SORT_BYTES_PER_ROW = 16;
 /**
  * Bytes a closure's breadth-first walk holds per node it reaches while it runs (its map entry, its parent, layer and
  * reason slots, its frontier), beside the 16 its result keeps. An estimate on the high side: it bounds, it does not
@@ -228,11 +230,11 @@ class Budget {
     }
     /** Run a comparator sort of `n` rows, its working arrays counted while it runs. */
     sorting(n: number, run: () => void): void {
-        this.take(SORT_BYTES_PER_ROW * n);
+        this.take(SORT_NATIVE_BYTES_PER_ROW * n);
         try {
             run();
         } finally {
-            this.free(SORT_BYTES_PER_ROW * n);
+            this.free(SORT_NATIVE_BYTES_PER_ROW * n);
         }
     }
 }
@@ -272,13 +274,20 @@ interface Inter {
     readonly pg: Int32Array | null;
 }
 
-/** A relation's rows as an atom reads them: a table and, for a recursive head, which rounds. */
-interface View {
+/** One part of what an atom reads: a table and, for a recursive head's run, each row's round. */
+interface ViewPart {
     readonly table: Table;
     readonly round: Int32Array | null;
+}
+
+/** A relation's rows as an atom reads them: its parts (a recursive head's runs, else its table) and which rounds. */
+interface View {
+    readonly parts: readonly ViewPart[];
     readonly lo: number;
     readonly hi: number;
 }
+
+const partOf = (s: HeadState): ViewPart => ({ table: s.table, round: s.round });
 
 /**
  * A head's rows, all in typed arrays: the table (columns, unknown flags, reasons), and per row its support, its round
@@ -355,6 +364,13 @@ interface Cands {
     readonly support: Int32Array;
 }
 
+/** An adjacency the evaluation keeps (retained bytes) until the last stratum reading its relation ends. */
+interface KeptAdjacency extends Adjacency {
+    readonly reads: number;
+    readonly rel: number;
+    readonly bytes: number;
+}
+
 /** Where a head's row comes from when a head is built: a row of a head state, or a candidate of merged outputs. */
 type Src = { readonly s: HeadState } | { readonly c: Cands };
 
@@ -396,7 +412,9 @@ class Engine {
     /** Set by the first step of `run` (loading). */
     loaded!: Loaded;
     readonly heads: (HeadState | null)[];
-    readonly adjacency = new Map<number, Adjacency & { readonly reads: number }>();
+    readonly adjacency = new Map<number, KeptAdjacency>();
+    /** Per relation a closure reads, the last stratum that reads it: its adjacency is given back after that stratum. */
+    readonly lastClosureReader = new Map<number, number>();
     exhausted: TruncationReason | null = null;
     /** Formatting the answer once `result` starts. */
     phase: YieldPhase = 'EVALUATING';
@@ -404,6 +422,9 @@ class Engine {
     constructor(readonly compiled: CompiledProgram, readonly input: EvaluationInput, readonly caps: TlCaps) {
         this.B = new Budget(caps);
         this.heads = compiled.relations.map(() => null);
+        compiled.strata.forEach((stratum, i) => {
+            for (const r of stratum.rules) for (const item of compiled.rules[r].items) if (item.t === 'CLOSURE') this.lastClosureReader.set(item.rel, i);
+        });
     }
 
     get R(): ReasonSets {
@@ -412,8 +433,9 @@ class Engine {
 
     /**
      * Loading, as yielding steps: its work is counted against its own allowance and never cut while it runs (it is
-     * judged once it ends), and each typed array it allocates is held first. Loading past either cap truncates every
-     * head.
+     * judged once it ends), and everything it builds is held first. Its allowance is the most work an input the caps
+     * admit can cost (`loadWorkBound`) and one work allowance beside it, so whatever the caps admit always loads.
+     * Loading past either (its allowance spent, or a hold refused) truncates every head.
      */
     *load(): Generator<void, void> {
         this.B.startAllowance();
@@ -425,12 +447,13 @@ class Engine {
                     return this.B.due();
                 },
                 hold: (bytes) => this.B.tryTake(bytes, true),
+                release: (bytes) => this.B.release(bytes),
             });
         } finally {
             this.B.grace = false;
         }
         if (this.loaded.refused) this.exhausted = 'BYTES';
-        else if (this.B.allowance > this.caps.work) this.exhausted = 'WORK';
+        else if (this.B.allowance > loadWorkBound(this.compiled, this.input, this.caps) + this.caps.work) this.exhausted = 'WORK';
     }
 
     /** One unit of work, and a chance to give the event loop back. */
@@ -450,7 +473,7 @@ class Engine {
     }
 
     constId(rel: number, col: number, key: string): number {
-        return this.loaded.domainIds[this.compiled.relations[rel].domains[col]].get(key) ?? -1;
+        return constId(this.loaded, this.compiled.relations[rel].domains[col], key);
     }
 
     // ---- Row machinery.
@@ -502,7 +525,6 @@ class Engine {
 
     *scan(rule: CRule, k: number, view: View, opts: RuleOptions, hits: { n: number }): Generator<void, Inter> {
         const item = rule.items[k] as Extract<CItem, { t: 'ATOM' }>;
-        const t = view.table;
         const vars: number[] = [];
         const varCol: number[] = [];
         const eq: [number, number][] = [];
@@ -527,26 +549,34 @@ class Engine {
             }
         });
         if (impossible) return { vars, cols: vars.map(() => this.B.i32(0)), n: 0, cnt: this.B.i32(0), rs: this.B.i32(0), elim: [], w: [], pg: null };
-        const match = this.B.i32(t.n);
+        // Every part's rows, a unit each (a recursive head's runs: the delta alone is its newest run).
+        const total = view.parts.reduce((sum, part) => sum + part.table.n, 0);
+        const matchPart = this.B.i32(total);
+        const matchRow = this.B.i32(total);
         let m = 0;
-        for (let i = 0; i < t.n; i++) {
-            yield* this.tick();
-            if (view.round && (view.round[i] < view.lo || view.round[i] > view.hi)) continue;
-            let ok = true;
-            for (const [col, id] of fixed) if (t.cols[col][i] !== id) ok = false;
-            for (const [c1, c2] of eq) if (t.cols[c1][i] !== t.cols[c2][i]) ok = false;
-            if (!ok) continue;
-            if (t.undet && t.undet[i] === 1 && !opts.anyMode) {
-                hits.n++;
-                continue;
+        for (let p = 0; p < view.parts.length; p++) {
+            const { table: t, round } = view.parts[p];
+            for (let i = 0; i < t.n; i++) {
+                yield* this.tick();
+                if (round && (round[i] < view.lo || round[i] > view.hi)) continue;
+                let ok = true;
+                for (const [col, id] of fixed) if (t.cols[col][i] !== id) ok = false;
+                for (const [c1, c2] of eq) if (t.cols[c1][i] !== t.cols[c2][i]) ok = false;
+                if (!ok) continue;
+                if (t.undet && t.undet[i] === 1 && !opts.anyMode) {
+                    hits.n++;
+                    continue;
+                }
+                matchPart[m] = p;
+                matchRow[m++] = i;
             }
-            match[m++] = i;
         }
         const cols = varCol.map(() => this.B.i32(m));
         const cnt = this.B.i32(m).fill(1);
         const rs = this.B.i32(m);
         for (let i = 0; i < m; i++) {
-            const row = match[i];
+            const t = view.parts[matchPart[i]].table;
+            const row = matchRow[i];
             for (let c = 0; c < varCol.length; c++) cols[c][i] = t.cols[varCol[c]][row];
             if (t.undet && t.reasons && t.undet[row] === 1) rs[i] = t.reasons[row];
             yield* this.tick();
@@ -775,14 +805,17 @@ class Engine {
     }
 
     /**
-     * A relation's edges as an adjacency (true ones, or any), built once and kept: its arrays are held before they are
-     * allocated, and each of its three passes (count, fill, offsets) reads a unit a row (or node).
+     * A relation's edges as an adjacency (true ones, or any), built once and kept until the last stratum that reads it
+     * ends (`releaseAdjacencies`): its bytes are held, all at once, before any of its arrays is allocated, and given
+     * back if it is not finished; each of its three passes (count, fill, offsets) reads a unit a row (or node). A
+     * relation with no unknown edge has one adjacency for both modes.
      */
-    *adjacencyOf(rel: number, anyMode: boolean): Generator<void, Adjacency & { readonly reads: number }> {
-        const key = rel * 2 + (anyMode ? 1 : 0);
+    *adjacencyOf(rel: number, anyMode: boolean): Generator<void, KeptAdjacency> {
+        const t = this.tableOf(rel);
+        // A table's `undet` is non-null exactly when some row is UNKNOWN (`load.ts`): with none, the modes agree.
+        const key = rel * 2 + (anyMode && t.undet !== null ? 1 : 0);
         const hit = this.adjacency.get(key);
         if (hit) return hit;
-        const t = this.tableOf(rel);
         const n = this.loaded.domainKeys[this.compiled.relations[rel].domains[0]].length;
         let kept = 0;
         for (let i = 0; i < t.n; i++) {
@@ -790,10 +823,11 @@ class Engine {
             yield* this.tick();
         }
         const bytes = 4 * (n + 1 + 2 * kept);
-        const offsets = this.B.i32(n + 1, true);
-        const to = this.B.i32(kept, true);
-        const edgeReasons = this.B.i32(kept, true);
+        this.B.take(bytes, true);
         try {
+            const offsets = new Int32Array(n + 1);
+            const to = new Int32Array(kept);
+            const edgeReasons = new Int32Array(kept);
             // The table is sorted by (from, to), so its kept rows are too.
             let e = 0;
             for (let i = 0; i < t.n; i++) {
@@ -808,14 +842,23 @@ class Engine {
                 offsets[u + 1] += offsets[u];
                 yield* this.tick();
             }
+            const adj: KeptAdjacency = { to, edgeReasons, range: (u: number) => [offsets[u], offsets[u + 1]] as const, reads: t.n, rel, bytes };
+            this.adjacency.set(key, adj);
+            return adj;
         } catch (err) {
             // Not kept: what it held is given back.
             this.B.release(bytes);
             throw err;
         }
-        const adj = { to, edgeReasons, range: (u: number) => [offsets[u], offsets[u + 1]] as const, reads: t.n };
-        this.adjacency.set(key, adj);
-        return adj;
+    }
+
+    /** Give back the adjacencies `done` names (by relation), and forget them: a later reader builds its own. */
+    releaseAdjacencies(done: (rel: number) => boolean): void {
+        for (const [key, adj] of this.adjacency) {
+            if (!done(adj.rel)) continue;
+            this.B.release(adj.bytes);
+            this.adjacency.delete(key);
+        }
     }
 
     /**
@@ -862,7 +905,8 @@ class Engine {
         const anyMode = run.opts.anyMode;
         const fromCol = I.cols[I.vars.indexOf(item.from)];
         const t = this.tableOf(item.rel);
-        if (!anyMode && t.undet && t.undet.some((x) => x === 1)) run.hits.n++;
+        // `undet` is non-null exactly when some row is UNKNOWN (`load.ts`): no pass over it is needed to say so.
+        if (!anyMode && t.undet !== null) run.hits.n++;
         if (I.vars.includes(item.to)) {
             const toCol = I.cols[I.vars.indexOf(item.to)];
             const keep = this.B.i32(I.n);
@@ -877,9 +921,13 @@ class Engine {
             }
             return yield* this.select(I, keep, m, rsNew);
         }
-        // A generator: the distinct sources, each walked once, as a relation over (from, to).
+        // A generator: the distinct sources, each walked once, as a relation over (from, to). Copying them is a unit a
+        // row, and so is passing a repeated one.
         const sources = this.B.i32(I.n);
-        sources.set(fromCol);
+        for (let r = 0; r < I.n; r++) {
+            sources[r] = fromCol[r];
+            yield* this.tick();
+        }
         const sorted = yield* this.sorted(sources, I.n, (a, b) => a - b);
         const froms = new IntBuf(this.B);
         const tos = new IntBuf(this.B);
@@ -892,6 +940,7 @@ class Engine {
             yield* this.tick();
         };
         for (let i = 0; i < I.n; i++) {
+            yield* this.tick();
             if (i > 0 && sorted[i] === sorted[i - 1]) continue;
             const s = sorted[i];
             const tw = yield* this.walkFrom(run, item.rel, s, false);
@@ -920,12 +969,16 @@ class Engine {
 
     // ---- Ranges.
 
-    /** A live variable that only order comparisons with unbound operands, one rank and one direction, still need. */
+    /**
+     * A live variable that only order comparisons with unbound operands, one rank and one direction, still need. Never
+     * a closure's target bound in another part of the join and not joined back yet: that part's (source, target) pairs
+     * must still meet this part's rows on it, so the target stays a column, not a range.
+     */
     rangeCandidate(run: RuleRun, I: Inter, covered: ReadonlySet<number>): { v: number; items: number[]; after: boolean; rank: number; operands: number[] } | null {
         if (run.range || I.pg) return null;
         const rule = run.rule;
         for (const v of [...I.vars].sort((a, b) => a - b)) {
-            if (rule.headArgs.includes(v)) continue;
+            if (rule.headArgs.includes(v) || this.generatedElsewhere(run, v, covered)) continue;
             const items: number[] = [];
             let ok = true;
             let dir: boolean | null = null;
@@ -1182,8 +1235,15 @@ class Engine {
         if (run.rule.headArgs.includes(v)) return true;
         if (run.range && run.range.operands.includes(v)) return true;
         if (run.rule.items.some((it, k) => (it.t === 'ATOM' ? !covered.has(k) : !run.applied[k]) && itemVars(it).includes(v))) return true;
-        // A closure walked in another part of the join bound its target there, from no atom: a part that binds the
-        // target by its own atoms keeps it until the two meet.
+        return this.generatedElsewhere(run, v, covered);
+    }
+
+    /**
+     * Whether v is the target of a closure walked in another part of the join, which bound it there from no atom: a
+     * part that binds the target by its own atoms keeps it as a column (neither eliminated nor ranged) until the two
+     * meet, for that part's pairs are joined with its rows on it.
+     */
+    generatedElsewhere(run: RuleRun, v: number, covered: ReadonlySet<number>): boolean {
         for (const [k, at] of run.generated) {
             const it = run.rule.items[k] as Extract<CItem, { t: 'CLOSURE' }>;
             if (it.to === v && ![...at].every((a) => covered.has(a))) return true;
@@ -1346,7 +1406,7 @@ class Engine {
     *reducedAtoms(rule: CRule, opts: RuleOptions, hits: { n: number }, viewOf: (k: number) => View): Generator<void, Map<number, Inter> | 'EMPTY_RELATION' | 'EMPTY'> {
         const atomItems = rule.items.map((it, k) => (it.t === 'ATOM' ? k : -1)).filter((k) => k >= 0);
         // An atom over an empty relation: the rule reads nothing more (not even its other atoms).
-        for (const k of atomItems) if (viewOf(k).table.n === 0) return 'EMPTY_RELATION';
+        for (const k of atomItems) if (viewOf(k).parts.every((part) => part.table.n === 0)) return 'EMPTY_RELATION';
         const scanned = new Map<number, Inter>();
         for (const k of atomItems) {
             const s = yield* this.scan(rule, k, viewOf(k), opts, hits);
@@ -1372,7 +1432,7 @@ class Engine {
             const v = opts.views.get(k);
             if (v) return v;
             const item = rule.items[k] as Extract<CItem, { t: 'ATOM' }>;
-            return { table: this.tableOf(item.rel), round: null, lo: 0, hi: 0 };
+            return { parts: [{ table: this.tableOf(item.rel), round: null }], lo: 0, hi: 0 };
         };
     }
 
@@ -1569,7 +1629,8 @@ class Engine {
                     for (const col of out.vals) wVals[vAt++] = col[r];
                     if (out.pOff && pData) for (let x = out.pOff[r]; x < out.pOff[r + 1]; x++) pData[pAt++] = out.pData![x];
                 }
-                this.B.spend(1);
+                // The row and every witness element it copied.
+                this.B.spend(1 + (vAt - wOff[e]) + (pOff ? pAt - pOff[e] : 0));
                 if (this.B.due()) yield;
             }
             wOff[n] = vAt;
@@ -1726,24 +1787,102 @@ class Engine {
         this.heads[head] = state;
     }
 
+    /**
+     * Two sorted, disjoint runs of one head merged into one (`older`'s rounds all before `newer`'s), both given back.
+     * Each row placed and each witness element copied is a unit (`buildHead`).
+     */
+    *mergeRuns(h: number, older: HeadState, newer: HeadState): Generator<void, HeadState> {
+        const arity = this.compiled.relations[h].arity;
+        const srcs: Src[] = [{ s: older }, { s: newer }];
+        const n = older.table.n + newer.table.n;
+        const eSrc = this.B.i32(n);
+        const eIdx = this.B.i32(n);
+        const eUndet = this.B.u8(n);
+        // A run's rows keep the round they were derived in (buildHead copies a state's own).
+        const eRound = this.B.i32(0);
+        let a = 0;
+        let b = 0;
+        for (let e = 0; e < n; e++) {
+            yield* this.tick();
+            const d = a >= older.table.n ? 1 : b >= newer.table.n ? -1 : this.compareSrc(srcs[0], a, srcs[1], b, arity);
+            const src = d < 0 ? older : newer;
+            const i = d < 0 ? a++ : b++;
+            eSrc[e] = d < 0 ? 0 : 1;
+            eIdx[e] = i;
+            eUndet[e] = src.table.undet && src.table.undet[i] === 1 ? 1 : 0;
+        }
+        const merged = yield* this.buildHead(h, srcs, eSrc, eIdx, eUndet, eRound, n);
+        this.B.release(older.bytes);
+        this.B.release(newer.bytes);
+        return merged;
+    }
+
+    /**
+     * A recursive stratum, semi-naively: each round evaluates the rules over the rows the previous round added (the
+     * delta) and the rows before it, and keeps the tuples it derived that no round had. A head's rows during its phase
+     * are RUNS: sorted, disjoint, oldest rounds first, the newest the last round's (the delta the next round reads);
+     * after a round the newest older runs are merged while the later is at least half the earlier, so a row is merged
+     * O(log) times and a round costs what it derives, not the whole head. The phase's head is its runs merged.
+     */
     *evalRecursive(stratum: { heads: readonly number[]; rules: readonly number[] }): Generator<void, void> {
         const heads = stratum.heads;
         let truncation: TruncationReason | null = null;
         let hitsSeen = false;
         const base = this.B.scratch;
-        // The latest state of each head in the phase being run, installed after each round, so a cap finds it.
-        let current = new Map<number, HeadState>();
-        const install = (h: number, s: HeadState) => {
-            const old = current.get(h);
-            if (old && old !== s) this.B.release(old.bytes);
-            current.set(h, s);
-        };
+        // The phase being run's runs, per head, so a cap finds them.
+        let runs = new Map<number, HeadState[]>();
         const releaseAll = (states: ReadonlyMap<number, HeadState>) => {
             for (const s of states.values()) this.B.release(s.bytes);
         };
-        const phase = function* (this: Engine, anyMode: boolean, tFinal: ReadonlyMap<number, HeadState> | null): Generator<void, void> {
-            current = new Map();
-            for (const h of heads) current.set(h, yield* this.emptyState(h));
+        const releaseRuns = () => {
+            for (const list of runs.values()) for (const s of list) this.B.release(s.bytes);
+            runs = new Map();
+        };
+        /** Merge the newest runs of a head while the later is at least half the earlier (`all`: until one is left). */
+        const cascade = function* (this: Engine, h: number, all: boolean): Generator<void, void> {
+            const list = runs.get(h)!;
+            while (list.length >= 2 && (all || 2 * list[list.length - 1].table.n >= list[list.length - 2].table.n)) {
+                const merged = yield* this.mergeRuns(h, list[list.length - 2], list[list.length - 1]);
+                list.splice(list.length - 2, 2, merged);
+            }
+        };
+        /** The phase's heads: every head's runs merged into one. */
+        const finish = function* (this: Engine): Generator<void, Map<number, HeadState>> {
+            // Every head merged before any leaves its runs, so a cap on the way leaves them all where a salvage finds them.
+            for (const h of heads) yield* cascade.call(this, h, true);
+            for (const h of heads) if (runs.get(h)!.length === 0) runs.get(h)!.push(yield* this.emptyState(h));
+            const out = new Map<number, HeadState>(heads.map((h) => [h, runs.get(h)![0]]));
+            runs = new Map();
+            return out;
+        };
+        /**
+         * The salvage after a cap: what the phase had derived, merged under grace; when that does not fit the room, the
+         * oldest run alone (a prefix of the rounds, so every witness kept still ends in kept tuples), the rest given back.
+         */
+        const salvage = function* (this: Engine): Generator<void, Map<number, HeadState>> {
+            this.B.grace = true;
+            try {
+                const out = new Map<number, HeadState>();
+                for (const h of heads) {
+                    const list = runs.get(h) ?? [];
+                    try {
+                        yield* cascade.call(this, h, true);
+                    } catch (e) {
+                        if (!(e instanceof Cap)) throw e;
+                        for (const s of list.slice(1)) this.B.release(s.bytes);
+                        list.length = Math.min(list.length, 1);
+                    }
+                    out.set(h, list.length > 0 ? list[0] : this.unbudgetedEmptyHead(h));
+                    list.length = 0;
+                }
+                runs = new Map();
+                return out;
+            } finally {
+                this.B.grace = false;
+            }
+        };
+        const phase = function* (this: Engine, anyMode: boolean, tFinal: ReadonlyMap<number, HeadState> | null): Generator<void, Map<number, HeadState>> {
+            runs = new Map(heads.map((h) => [h, []]));
             let round = 0;
             for (;;) {
                 round++;
@@ -1759,8 +1898,9 @@ class Engine {
                             const views = new Map<number, View>();
                             for (const k of recAtoms) {
                                 const item = rule.items[k] as Extract<CItem, { t: 'ATOM' }>;
-                                const s = current.get(item.rel)!;
-                                views.set(k, { table: s.table, round: s.round, lo: k === d ? round - 1 : 1, hi: round - 1 });
+                                const list = runs.get(item.rel)!;
+                                // The delta: the newest run, the last round's; the rest: every run.
+                                views.set(k, k === d ? { parts: list.slice(-1).map(partOf), lo: round - 1, hi: round - 1 } : { parts: list.map(partOf), lo: 1, hi: round - 1 });
                             }
                             variants.push(views);
                         }
@@ -1778,76 +1918,68 @@ class Engine {
                 const fresh = new Map<number, { cands: Cands; idx: IntBuf }>();
                 for (const h of heads) {
                     const cands = yield* this.mergeOutputs(outs.get(h)!);
-                    const s = current.get(h)!;
+                    const list = runs.get(h)!;
                     const idx = new IntBuf(this.B);
                     for (let i = 0; i < cands.n; i++) {
-                        if (findRowBy(s.table, (c) => this.srcId({ c: cands }, i, c)) < 0) idx.push(i);
-                        yield* this.tick();
+                        // A probe of each run.
+                        yield* this.tick(Math.max(1, list.length));
+                        if (!list.some((s) => findRowBy(s.table, (c) => this.srcId({ c: cands }, i, c)) >= 0)) idx.push(i);
                     }
                     if (idx.n > 0) added = true;
                     fresh.set(h, { cands, idx });
                 }
-                if (!added) return;
+                if (!added) return yield* finish.call(this);
                 if (round > this.caps.fixpointRounds) {
                     truncation = truncation ?? 'FIXPOINT_ROUNDS';
-                    return;
+                    return yield* finish.call(this);
                 }
                 for (const h of heads) {
-                    const s = current.get(h)!;
+                    const list = runs.get(h)!;
                     const { cands, idx } = fresh.get(h)!;
                     // Keep every earlier round and the least of this one: every kept witness still ends in kept tuples.
-                    const room = Math.max(0, this.caps.derivedTuples - s.table.n);
+                    const held = list.reduce((sum, s) => sum + s.table.n, 0);
+                    const room = Math.max(0, this.caps.derivedTuples - held);
                     const take = Math.min(idx.n, room);
                     if (take < idx.n) truncation = truncation ?? 'DERIVED_TUPLES';
-                    const arity = this.compiled.relations[h].arity;
-                    const srcs: Src[] = [{ s }, { c: cands }];
-                    const n = s.table.n + take;
-                    const eSrc = this.B.i32(n);
-                    const eIdx = this.B.i32(n);
-                    const eUndet = this.B.u8(n);
-                    const eRound = this.B.i32(n);
-                    let a = 0;
-                    let b = 0;
-                    for (let e = 0; e < n; e++) {
+                    // The round's own run: its new tuples, in tuple order (the candidates are).
+                    const eSrc = this.B.i32(take);
+                    const eIdx = this.B.i32(take);
+                    const eUndet = this.B.u8(take);
+                    const eRound = this.B.i32(take);
+                    for (let e = 0; e < take; e++) {
                         yield* this.tick();
-                        const d = a >= s.table.n ? 1 : b >= take ? -1 : this.compareSrc(srcs[0], a, srcs[1], idx.data[b], arity);
-                        if (d < 0) {
-                            eSrc[e] = 0;
-                            eIdx[e] = a;
-                            eUndet[e] = s.table.undet && s.table.undet[a] === 1 ? 1 : 0;
-                            a++;
-                        } else {
-                            const i = idx.data[b++];
-                            eSrc[e] = 1;
-                            eIdx[e] = i;
-                            eRound[e] = round;
-                            const inT = tFinal ? findRowBy(tFinal.get(h)!.table, (c) => this.srcId({ c: cands }, i, c)) >= 0 : true;
-                            eUndet[e] = inT ? 0 : 1;
-                        }
+                        const i = idx.data[e];
+                        eIdx[e] = i;
+                        eRound[e] = round;
+                        const inT = tFinal ? findRowBy(tFinal.get(h)!.table, (c) => this.srcId({ c: cands }, i, c)) >= 0 : true;
+                        eUndet[e] = inT ? 0 : 1;
                     }
-                    install(h, yield* this.buildHead(h, srcs, eSrc, eIdx, eUndet, eRound, n));
+                    const delta = yield* this.buildHead(h, [{ c: cands }], eSrc, eIdx, eUndet, eRound, take);
+                    // The last round's delta is read no more: merged into the older runs as their sizes ask.
+                    yield* cascade.call(this, h, false);
+                    list.push(delta);
                 }
                 this.B.setScratch(base);
-                if (truncation) return;
+                if (truncation) return yield* finish.call(this);
             }
         };
         let tState: Map<number, HeadState>;
         try {
-            yield* phase.call(this, false, null);
-            tState = current;
+            tState = yield* phase.call(this, false, null);
         } catch (e) {
             if (!(e instanceof Cap)) throw e;
             truncation = truncation ?? e.reason;
-            tState = current;
+            this.B.setScratch(base);
+            tState = yield* salvage.call(this);
         }
         this.B.setScratch(base);
         for (const h of heads) if (!tState.has(h)) tState.set(h, this.unbudgetedEmptyHead(h));
         let final: Map<number, HeadState> = tState;
         if (truncation === null && hitsSeen) {
             const built = new Map<number, HeadState>();
+            let aState: Map<number, HeadState> | null = null;
             try {
-                yield* phase.call(this, true, tState);
-                const aState = current;
+                aState = yield* phase.call(this, true, tState);
                 for (const h of heads) {
                     // The final head: every TRUE tuple of the true phase, with its witness, and the any phase's unknown ones.
                     const t = tState.get(h)!;
@@ -1888,8 +2020,9 @@ class Engine {
                 if (!(e instanceof Cap)) throw e;
                 truncation = truncation ?? e.reason;
                 // Back to the true phase's heads: every row TRUE, every witness from a round of the true phase. The
-                // true-or-unknown phase's heads and any final head built are given back.
-                if (current !== tState) releaseAll(current);
+                // true-or-unknown phase's runs or heads and any final head built are given back.
+                releaseRuns();
+                if (aState) releaseAll(aState);
                 releaseAll(built);
                 final = tState;
             }
@@ -1929,7 +2062,7 @@ class Engine {
 
     *run(): Generator<void, void> {
         yield* this.load();
-        for (const stratum of this.compiled.strata) {
+        for (const [si, stratum] of this.compiled.strata.entries()) {
             const before = this.B.work;
             this.B.startAllowance();
             if (this.exhausted === null) {
@@ -1953,6 +2086,10 @@ class Engine {
                 }
             }
             this.B.setScratch(0);
+            // An adjacency no later stratum reads is given back; after a stratum stopped at the byte cap, every one is, so
+            // the next head starts with the room (a later reader builds its own again).
+            const stoppedAtBytes = stratum.heads.some((h) => this.heads[h]!.truncation === 'BYTES');
+            this.releaseAdjacencies((rel) => stoppedAtBytes || (this.lastClosureReader.get(rel) ?? -1) <= si);
             this.settleAbsence(stratum);
             const spent = this.B.work - before;
             for (const h of stratum.heads) this.heads[h]!.work = spent;
@@ -1960,13 +2097,14 @@ class Engine {
     }
 
     /**
-     * The answer, as yielding steps: each tuple formatted is a unit of work (output emitted), counted in the total and
-     * never cut (every head's own work was recorded when it ended), so formatting a large head gives the event loop
-     * back like the evaluation before it.
+     * The answer, as yielding steps: each element a tuple's formatting writes (the tuple, its keys, its witness's binding
+     * and path nodes: `formattedElements`) is a unit of work (output emitted), counted in the total and never cut (every
+     * head's own work was recorded when it ended), so formatting a large head, or one of long paths, gives the event
+     * loop back like the evaluation before it.
      */
     *result(mode: 'JOB' | 'REQUEST'): Generator<void, Evaluation> {
         this.phase = 'ANSWERING';
-        const ctx = { compiled: this.compiled, domainKeys: this.loaded.domainKeys, reasons: this.R, supportMax: TL_SUPPORT_MAX };
+        const ctx = { compiled: this.compiled, domainKeys: this.loaded.domainKeys, domainPopulated: this.loaded.domainPopulated, reasons: this.R, supportMax: TL_SUPPORT_MAX };
         this.B.grace = true;
         const heads: HeadResult[] = [];
         try {
@@ -1974,8 +2112,8 @@ class Engine {
                 const s = this.heads[h]!;
                 const source = { rel: h, n: s.table.n, tupleAt: (i: number) => this.idTuple(h, i), absence: s.absence, truncation: s.truncation, work: s.work };
                 heads.push(
-                    yield* formatHeadSteps(ctx, source, () => {
-                        this.B.spend(1);
+                    yield* formatHeadSteps(ctx, source, (elements) => {
+                        this.B.spend(elements);
                         return this.B.due();
                     }),
                 );
@@ -2136,6 +2274,8 @@ class Engine {
                     hi = bound(col, lo, hi, fixed[v], true);
                 }
                 while (lo < hi) {
+                    // A candidate that fails before the next variable is tried is a chance to yield too.
+                    if (this.B.due()) yield;
                     const x = col[lo];
                     const next = bound(col, lo, hi, x, true);
                     let everywhere = true;
@@ -2155,11 +2295,17 @@ class Engine {
             // A closure's target, its source assigned: the nodes its walk reached, ascending.
             const source = rule.items.find((it): it is Extract<CItem, { t: 'CLOSURE' }> => it.t === 'CLOSURE' && it.to === v && it.from < v);
             if (source) {
-                for (const x of (yield* this.walkFrom(run, source.rel, assign[source.from], false)).reached) if (yield* tryValue.call(this, x)) return true;
+                for (const x of (yield* this.walkFrom(run, source.rel, assign[source.from], false)).reached) {
+                    if (this.B.due()) yield;
+                    if (yield* tryValue.call(this, x)) return true;
+                }
                 return false;
             }
             const size = this.loaded.domainKeys[rule.vars[v].domain].length;
-            for (let x = 0; x < size; x++) if (yield* tryValue.call(this, x)) return true;
+            for (let x = 0; x < size; x++) {
+                if (this.B.due()) yield;
+                if (yield* tryValue.call(this, x)) return true;
+            }
             return false;
         };
         if (yield* holds.call(this, V)) yield* dfs.call(this, 0);
@@ -2242,14 +2388,35 @@ export type FurtherWitnesses =
  */
 export function furtherWitnesses(compiled: CompiledProgram, input: EvaluationInput, head: string, keys: readonly string[], options: EvaluateOptions = {}): FurtherWitnesses {
     const engine = new Engine(compiled, input, capsFor(options));
-    drive(engine.run());
+    return drive(furtherWitnessSteps(engine, head, keys));
+}
+
+/**
+ * As `furtherWitnesses`, giving the event loop back every TL_YIELD_EVERY_WORK work units (the evaluation, then the
+ * search, whose pause is told SEARCHING). The answer is the same.
+ */
+export async function furtherWitnessesYielding(compiled: CompiledProgram, input: EvaluationInput, head: string, keys: readonly string[], options: YieldingOptions = {}): Promise<FurtherWitnesses> {
+    const engine = new Engine(compiled, input, capsFor(options));
+    const gen = furtherWitnessSteps(engine, head, keys);
+    const pause = options.yieldToEventLoop ?? defaultYield;
+    for (;;) {
+        const step = gen.next();
+        if (step.done) return step.value;
+        await pause(engine.phase);
+    }
+}
+
+function* furtherWitnessSteps(engine: Engine, head: string, keys: readonly string[]): Generator<void, FurtherWitnesses> {
+    const compiled = engine.compiled;
     const rel = compiled.relations.find((r) => r.derived && !r.aux && r.name === head);
     if (!rel) throw new RangeError(`tensor-logic: no head named "${head}"`);
+    yield* engine.run();
     if (rel.recursive) return { status: 'RECURSIVE_HEAD' };
-    const ids = Int32Array.from(keys.map((k, col) => engine.loaded.domainIds[rel.domains[col]].get(k) ?? -1));
+    const ids = Int32Array.from(keys.map((k, col) => constId(engine.loaded, rel.domains[col], k)));
     const state = engine.heads[rel.id]!;
     const row = ids.some((x) => x < 0) ? -1 : findRow(state.table, ids);
     if (row < 0 || (state.table.undet && state.table.undet[row] === 1)) return { status: 'NOT_TRUE' };
+    engine.phase = 'SEARCHING';
     const limit = TL_FURTHER_WITNESSES_MAX + 2;
     const found: IdWitness[] = [];
     let cut: TruncationReason | null = null;
@@ -2257,7 +2424,7 @@ export function furtherWitnesses(compiled: CompiledProgram, input: EvaluationInp
     for (const r of rel.rules) {
         if (found.length >= limit) break;
         try {
-            cut = cut ?? drive(engine.searchBindings(compiled.rules[r], r, ids, limit, found));
+            cut = cut ?? (yield* engine.searchBindings(compiled.rules[r], r, ids, limit, found));
         } catch (e) {
             if (!(e instanceof Cap)) throw e;
             cut = cut ?? e.reason;
@@ -2266,7 +2433,7 @@ export function furtherWitnesses(compiled: CompiledProgram, input: EvaluationInp
         engine.B.setScratch(0);
     }
     found.sort((a, b) => a.rule - b.rule || compareVals(a.vals, b.vals));
-    const ctx = { compiled, domainKeys: engine.loaded.domainKeys, reasons: engine.R, supportMax: TL_SUPPORT_MAX };
+    const ctx = { compiled, domainKeys: engine.loaded.domainKeys, domainPopulated: engine.loaded.domainPopulated, reasons: engine.R, supportMax: TL_SUPPORT_MAX };
     const rest = found.slice(1, 1 + TL_FURTHER_WITNESSES_MAX).map((f) => formatWitness(ctx, f));
     // There are more than were shown: say so first, then (if the search was cut) why it stopped.
     return { status: 'OK', witnesses: rest, cut: found.length > 1 + TL_FURTHER_WITNESSES_MAX ? 'MORE_WITNESSES' : cut };

@@ -16,8 +16,8 @@
  * WORDING (hazards 3 and 5, D61). Every label and definition is written by us, in plain words. None is taken from
  * Propp's translated function names, the motif or tale-type indexes, any site's trope names, or any named method's
  * stage or beat labels; no scholarly term of art stands in a label or a definition. Where a label coincides with a
- * single common word a framework also uses (depart, cross a threshold, guide, test, tempt, return, recognise,
- * punish, and helper: send a helper uses it, and so does the English translation of Propp, as one of the parts a
+ * single common word a framework also uses (depart, cross a threshold, call the dead up from the threshold, go down
+ * among the dead, guide, hand the guide's charge on, test, tempt, return, recognise, punish, break a ban, and helper: send a helper uses it, and so does the English translation of Propp, as one of the parts a
  * tale's people play, beside the dispatcher its `sender` slot comes near; the motif index's section on helpers is
  * headed by it too), it was written from the passages its provenance names, and counsel reads the side-by-side table
  * in `docs/launch-reviews/trademark-review.md`. Three labels also come near the wording of motifs in Thompson's
@@ -66,11 +66,29 @@ export type PatternDomain = (typeof PATTERN_DOMAINS)[number];
 
 export type Cantica = 'INFERNO' | 'PURGATORIO' | 'PARADISO';
 
+/**
+ * The lines of each canto, in order, cantica by cantica (Longfellow keeps the Italian's): Inferno 4,720, Purgatorio
+ * 4,755, Paradiso 4,758, 14,233 in all, counted from the text named in `docs/patterns/research/two-works.md`, section 2.
+ * A Commedia passage past its canto's last line is no place in the work.
+ */
+export const CANTO_LINES: Readonly<Record<Cantica, readonly number[]>> = {
+    INFERNO: [136, 142, 136, 151, 142, 115, 130, 130, 133, 136, 115, 139, 151, 142, 124, 136, 136, 136, 133, 130, 139, 151, 148, 151, 151, 142, 136, 142, 139, 148, 145, 139, 157, 139],
+    PURGATORIO: [136, 133, 145, 139, 136, 151, 136, 139, 145, 139, 142, 136, 154, 151, 145, 145, 139, 145, 145, 151, 136, 154, 133, 154, 139, 148, 142, 148, 154, 145, 145, 160, 145],
+    PARADISO: [142, 148, 130, 142, 139, 142, 148, 148, 142, 148, 139, 145, 142, 139, 148, 154, 142, 136, 148, 148, 142, 154, 139, 154, 139, 142, 148, 139, 145, 148, 142, 151, 145],
+};
+
+/**
+ * Butler's paragraphs in each book of the Odyssey (1922 edition), in order, the argument line ¶0 not counted: 1,027 in
+ * all, counted from the text named in `docs/patterns/research/two-works.md`, section 2. An Odyssey passage past its
+ * book's last paragraph is no place in the work.
+ */
+export const BUTLER_PARAGRAPHS: readonly number[] = [32, 35, 38, 81, 37, 26, 29, 50, 44, 49, 54, 39, 38, 35, 48, 45, 63, 41, 39, 36, 42, 52, 29, 45];
+
 /** The cantos of each cantica, in order: the Divine Comedy's units (a passage outside them is no place in the work). */
-export const CANTOS_OF: Readonly<Record<Cantica, number>> = { INFERNO: 34, PURGATORIO: 33, PARADISO: 33 };
+export const CANTOS_OF: Readonly<Record<Cantica, number>> = { INFERNO: CANTO_LINES.INFERNO.length, PURGATORIO: CANTO_LINES.PURGATORIO.length, PARADISO: CANTO_LINES.PARADISO.length };
 
 /** The Odyssey's books: its units. */
-export const ODYSSEY_BOOKS = 24;
+export const ODYSSEY_BOOKS = BUTLER_PARAGRAPHS.length;
 
 /** A passage of the Divine Comedy: cantica, canto and an inclusive line range. */
 export interface CommediaPassage {

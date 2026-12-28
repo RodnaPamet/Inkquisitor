@@ -454,14 +454,14 @@ TESTS, each failing when the behaviour regresses:
 - Consistency rules come to FALSE over closed data, and to UNKNOWN under a truncated stratum, never to FALSE or a violation.
 - Over seeded cut programs, the false-complete rate is 0, and the false-presence rate through negation is 0.
 - Witnesses are identical across two child processes.
-- Counted work is linear in the facts read for acyclic rules, and a cyclic rule's cap is named.
+- Counted work is linear in the facts read for the free-connex bodies the bounds tests hold (hub joins, under an order comparison too; a chain over a hub in either atom order; a closure between two atoms). An acyclic body that is not free-connex (the Aunt rule) is bounded by its intermediate rows, which the join-row cap bounds, its cut read UNKNOWN. A cyclic rule's cap is named.
 - A TELLING constraint is never checked against story order.
 
 WORDING AND REVIEW (D51, D61).
 - Add D61's names to FRAMEWORK_NAMES, each with why it is there.
 - In the same pull request, update `docs/launch-reviews/trademark-review.md` with:
   - the names refused and the names sent to counsel;
-  - a side-by-side table of the move labels that coincide with a framework's own (depart, cross a threshold, guide, test, tempt, return, recognise, punish), each with its provenance.
+  - a side-by-side table of the move labels that coincide with a framework's own, each with its provenance: every label holding a word a framework uses as, or inside, one of its labels (depart, cross a threshold, call the dead up from the threshold, go down among the dead, guide, hand the guide's charge on, test, tempt, return, recognise, punish, send a helper, break a ban), and every label near a motif's or a function's wording. A test holds the table to the vocabulary and refuses a label holding one of those words without a row.
 - This edits reviewed paths, so it merges before counsel's launch sign-off or waits for a re-review.
 - Add `PATTERN_REVIEWED_PATHS` beside `TRADEMARK_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`, excluded from it:
   - `messages/patterns/en.json`;
@@ -487,6 +487,7 @@ DISSECT (`src/lib/patterns/dissect/`). One `definePrompt` per domain, on the bal
   - next, the entity block is cut;
   - failing both, CALL_OVER_BUDGET, and nothing is sent.
 - One call per unit: a canto, a book cut by 4.0's `chunkBlocks`, or a library work's chunk.
+- An author's or a library work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - The unit's text is a fenced, guard-scanned data block.
 - THE ENTITY BLOCK is chosen by relevance, never by arrival:
   - first the work's entities whose name or reviewed alias occurs in the unit's text (a lexical prefilter in code), then the most recent;
@@ -516,7 +517,7 @@ Code validates, in an order its header states, and refuses rather than softens:
 ENTITY IDENTITY is resolved by code after the call, using the name key and the alias and figure tables, never the model's tag alone. A proposed new entity that collides by name key with an existing one is recorded UNRESOLVED_ENTITY, for review.
 
 ABSTRACT (deep tier, under the same enforced-budget rules).
-- Input: a work's ACCEPTED occurrences, as tagged code lines only. For example: `O12 [Od. 11 ¶7] FORETELL seer=E3 traveller=E1`. These are codes, tags and citations, with no names and no text.
+- Input: a work's ACCEPTED occurrences, as tagged code lines only. For example: `O12 [Od. 11 ¶8–9] FORETELL seer=E3 hearer=E1`. These are codes, tags and citations, with no names and no text.
 - Lines go in WINDOWS of at most `ABSTRACT_LINES_PER_CALL` (400), in telling order, overlapping by half. Each window is its own call, and the windows not sent are counted and named.
 - Output: candidate rules in the engine's format:
   - roles with their kinds;
@@ -552,7 +553,7 @@ EVALUATION (rule 9, D11), held out and never tuned on:
   - keyword traps: the fitting punishment never named, the guest bond never named, a literal siren that tempts no one;
   - near misses that must not be labelled.
   The bar is 95 % of cases and every adversarial case (`PATTERN_DISSECT_PASS_RATE`), as reconcile's is.
-- THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses. Two examples: Butler X ¶43–45 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
+- THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses, as the vocabulary reads them: case 14 is labelled by work. Its Odyssey half (Butler XII ¶14–16, the Sirens) is a temptation (TEMPT: tempter the Sirens, tempted Odysseus), since his men row him out of hearing and the song holds no one back; its Commedia half is the song that holds the traveller back (HOLD_BACK_BY_SONG), shown by Purg. 2.112–123 (Casella) and Purg. 19.16–24 (the Siren). Two examples: Butler X ¶43–45 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
 - The abstraction set: synthetic occurrence sets, each with a seeded pattern and decoys.
   - It is graded by query containment both ways, with "recovered", "more general" and "more specific" as separate outcomes.
   - It is graded on precision against the decoys.
@@ -630,6 +631,7 @@ CITATIONS.
 - The Odyssey is cited by book and paragraph in Butler; the book's argument line is ¶0.
 - Code computes both from offsets.
 - No Greek line numbers in v1 (D53).
+- A catalogue dissection names its work (`work: { catalogue: … }`, `src/lib/patterns/input-shape.ts`). Its units are `catalogueWorkUnits(work)`: `od.<n>` for the books; `inf.<n>`, `purg.<n>` and `par.<n>` for the cantos; the keys `passagePlaces` places a citation in. Each text file is named for its unit key (`text/<unit>.txt`), and the input shape refuses any other unit list (WORK_UNITS_MISMATCH).
 - `aliases.json` (Ulysses, Minerva, Jove, Mercury, Neptune, Proserpine, Hercules, Juno, Virgilius, Butler's Euryclea and Leiodes…) and `figures.json` (which entities of the two works are one figure, such as the Ulysses of Inferno 26 and the Odyssey's) join D62's reviewed tables.
 
 DISSECTION.
@@ -966,7 +968,7 @@ TESTS:
 ```text
 Turn the library on: dissection of the workspace's own works with 8.1's prompts, review, abstraction, matching, adoption and composition.
 
-DISSECTION. A `pattern-work` run of kind DISSECT.
+DISSECTION. A `pattern-work` run of kind DISSECT. The work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - It starts only on the author's confirmation of its "at most": 2.1's worst case over the very requests (409 ESTIMATE_CHANGED otherwise). The confirmation is shown with the expected cost per 100,000 words, and becomes the run's budget.
 - It is held to `assertLongJobRoom`.
 - Per unit, it:

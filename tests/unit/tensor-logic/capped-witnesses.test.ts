@@ -14,7 +14,7 @@
 import { answer, compile, evaluate, type BodyItem, type CompiledProgram, type Evaluation, type EvaluationInput, type HeadResult, type InnerItem, type Program, type TlCaps } from '@/lib/tensor-logic';
 import { evaluateReference } from '@/lib/tensor-logic/reference';
 import { rng } from '../../helpers/random-graph';
-import { randomCase, randomHubCase } from './random-programs';
+import { randomCase, randomHubCase, randomPatternCase } from './random-programs';
 
 const atom = (rel: string, ...args: string[]): Extract<BodyItem, { kind: 'ATOM' }> => ({ kind: 'ATOM', rel, args: args.map((a) => ({ var: a })) });
 
@@ -180,6 +180,31 @@ function witnessProblems(program: Program, compiled: CompiledProgram, input: Eva
     return problems;
 }
 
+/** Whether a head rests on something cut: it was truncated, or its absence names a TRUNCATED reason (a cut it reads). */
+function restsOnCut(h: HeadResult): boolean {
+    return h.truncation !== null || (h.absent.value === 'UNKNOWN' && h.absent.reasons.some((r) => r.code === 'TRUNCATED'));
+}
+
+/**
+ * Every claim of exactness a capped evaluation makes that the uncapped reference refutes: a head resting on nothing cut
+ * answers exactly what the reference answers (tuples, witnesses, supports, unknown tuples, absence), and on any head a
+ * support that does not say "at least" is the reference's count, its witness the reference's least.
+ */
+function exactnessProblems(reference: Evaluation, capped: Evaluation): string[] {
+    const problems: string[] = [];
+    for (const h of capped.heads) {
+        const r = reference.heads.find((x) => x.name === h.name)!;
+        if (!restsOnCut(h) && JSON.stringify({ ...h, work: 0 }) !== JSON.stringify({ ...r, work: 0 })) problems.push(`${h.name} rests on nothing cut but is not the reference's`);
+        for (const t of h.tuples) {
+            if (t.support === null || t.support.atLeast) continue;
+            const rt = r.tuples.find((x) => x.keys.length === t.keys.length && x.keys.every((k, i) => k === t.keys[i]));
+            if (rt === undefined || rt.support === null || rt.support.count !== t.support.count) problems.push(`${h.name}(${t.keys.join(',')}) support ${t.support.count} said exact, the reference's ${rt?.support?.count ?? 'none'}`);
+            else if (JSON.stringify(rt.witness) !== JSON.stringify(t.witness)) problems.push(`${h.name}(${t.keys.join(',')}) a witness said exact that is not the least`);
+        }
+    }
+    return problems;
+}
+
 describe('the witness check reads every premise', () => {
     const negated = (program: Program, input: EvaluationInput, forge: (binding: [string, string][]) => [string, string][]) => {
         const c = compile(program);
@@ -287,11 +312,13 @@ describe('witnesses hold under every cap', () => {
         expect(cutInAnyPhase).toBeGreaterThan(5);
     });
 
-    it('over seeded programs under random caps, every premise of every TRUE witness holds in the uncapped reference', () => {
-        const tally = { evaluations: 0, truncatedHeadsWithTuples: 0, recursiveTruncatedWithTuples: 0, tuples: 0 };
+    it('over seeded programs under random caps, every premise of every TRUE witness holds in the uncapped reference, and every support said exact is', () => {
+        const tally = { evaluations: 0, truncatedHeadsWithTuples: 0, recursiveTruncatedWithTuples: 0, tuples: 0, uncutReadingCut: 0, exactSupports: 0 };
         const problems: string[] = [];
-        for (let seed = 1; seed <= 500; seed++) {
-            const c = seed % 5 === 0 ? randomHubCase(seed) : randomCase(seed, { allowEmpty: true });
+        // The plain and hub programs, then pattern-shaped ones (STORY closures beside TELLING comparisons).
+        const cases = [...Array.from({ length: 500 }, (_, i) => i + 1).map((seed) => (seed % 5 === 0 ? randomHubCase(seed) : randomCase(seed, { allowEmpty: true }))), ...Array.from({ length: 200 }, (_, i) => randomPatternCase(i + 1))];
+        for (const c of cases) {
+            const seed = c.seed;
             const compiled = compile(c.program);
             if (!compiled.ok) continue;
             const reference = evaluateReference(compiled.program, c.input);
@@ -319,8 +346,11 @@ describe('witnesses hold under every cap', () => {
                         tally.truncatedHeadsWithTuples++;
                         if (h.recursive) tally.recursiveTruncatedWithTuples++;
                     }
+                    if (h.truncation === null && restsOnCut(h) && h.tuples.length > 0) tally.uncutReadingCut++;
+                    tally.exactSupports += h.tuples.filter((t) => t.support !== null && !t.support.atLeast).length;
                 }
                 for (const p of witnessProblems(c.program, compiled.program, c.input, reference, e)) problems.push(`seed ${seed} caps ${JSON.stringify(caps)}: ${p.head}(${p.keys.join(',')}) rests on ${p.premise}`);
+                for (const p of exactnessProblems(reference, e)) problems.push(`seed ${seed} caps ${JSON.stringify(caps)}: ${p}`);
             }
         }
         expect(problems.slice(0, 5)).toEqual([]);
@@ -329,5 +359,76 @@ describe('witnesses hold under every cap', () => {
         expect(tally.tuples).toBeGreaterThan(5_000);
         expect(tally.truncatedHeadsWithTuples).toBeGreaterThan(300);
         expect(tally.recursiveTruncatedWithTuples).toBeGreaterThan(30);
+        // And heads that are not cut themselves but read one that is, whose supports must say "at least".
+        expect(tally.uncutReadingCut).toBeGreaterThan(100);
+        expect(tally.exactSupports).toBeGreaterThan(1_000);
+    });
+
+    it('a head that reads a cut one counts "at least" and names no witness as the least, a NOT’s hidden auxiliary head included', () => {
+        // Low(x, y) ← A(x, y) cut at two tuples of three; Up(x) ← Low(x, y) is not truncated, but its count of a is one
+        // of three bindings short.
+        const read = compile({
+            version: 1,
+            inputs: [{ name: 'A', columns: ['e', 'e'], kind: 'CLOSED' }],
+            rules: [
+                { head: { rel: 'Low', args: ['x', 'y'] }, body: [atom('A', 'x', 'y')] },
+                { head: { rel: 'Up', args: ['x'] }, body: [atom('Low', 'x', 'y')] },
+            ],
+        });
+        if (!read.ok) throw new Error(JSON.stringify(read.refusals));
+        const a = { relations: { A: { tuples: [['a', 'b'], ['a', 'c'], ['a', 'd']] } } };
+        const cut = evaluate(read.program, a, { caps: { derivedTuples: 2 } });
+        const up = cut.heads.find((h) => h.name === 'Up')!;
+        expect(up.truncation).toBeNull();
+        expect(answer(cut, 'Up', ['a'])).toMatchObject({ value: 'TRUE', support: { count: 2, atLeast: true } });
+        expect(answer(evaluateReference(read.program, a), 'Up', ['a'])).toMatchObject({ support: { count: 3, atLeast: false } });
+        // H() ← A(x), NOT B(x) and H() ← C(z): only the NOT's auxiliary head (never shown) is cut, and the NOT's
+        // binding x = a is one H's count of 1 left out.
+        const negated = compile({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['e'], kind: 'CLOSED' },
+                { name: 'B', columns: ['e'], kind: 'CLOSED' },
+                { name: 'C', columns: ['e'], kind: 'CLOSED' },
+            ],
+            rules: [
+                { head: { rel: 'H', args: [] }, body: [atom('A', 'x'), { kind: 'NOT', items: [atom('B', 'x')] }] },
+                { head: { rel: 'H', args: [] }, body: [atom('C', 'z')] },
+            ],
+        });
+        if (!negated.ok) throw new Error(JSON.stringify(negated.refusals));
+        const n = { relations: { A: { tuples: [['a'], ['b'], ['c']] }, B: { tuples: [['b'], ['c']] }, C: { tuples: [['q']] } } };
+        const h = evaluate(negated.program, n, { caps: { derivedTuples: 1 } });
+        expect(h.heads[0].truncation).toBeNull();
+        expect(answer(h, 'H', [])).toMatchObject({ value: 'TRUE', support: { count: 1, atLeast: true } });
+        expect(answer(evaluateReference(negated.program, n), 'H', [])).toMatchObject({ support: { count: 2, atLeast: false } });
+        // A truncated head's cut rows would have made a lesser witness: Low ← A(x, z), B(z, y) cut by its join rows
+        // keeps only Low ← C(x, y)'s (a, c); Up(a)'s witness y = c is not the least (y = b), and its count is short.
+        const witness = compile({
+            version: 1,
+            inputs: [
+                { name: 'A', columns: ['e', 'e'], kind: 'CLOSED' },
+                { name: 'B', columns: ['e', 'e'], kind: 'CLOSED' },
+                { name: 'C', columns: ['e', 'e'], kind: 'CLOSED' },
+            ],
+            rules: [
+                { head: { rel: 'Low', args: ['x', 'y'] }, body: [atom('A', 'x', 'z'), atom('B', 'z', 'y')] },
+                { head: { rel: 'Low', args: ['x', 'y'] }, body: [atom('C', 'x', 'y')] },
+                { head: { rel: 'Up', args: ['x'] }, body: [atom('Low', 'x', 'y')] },
+            ],
+        });
+        if (!witness.ok) throw new Error(JSON.stringify(witness.refusals));
+        const w = {
+            relations: {
+                A: { tuples: Array.from({ length: 6 }, (_, i) => ['a', `z${i}`]) },
+                B: { tuples: Array.from({ length: 6 }, (_, i) => [`z${i}`, 'b']) },
+                C: { tuples: [['a', 'c']] },
+            },
+        };
+        const capped = evaluate(witness.program, w, { caps: { joinRows: 3 } });
+        expect(capped.heads.find((x) => x.name === 'Up')!.truncation).toBeNull();
+        expect(answer(capped, 'Up', ['a'])).toMatchObject({ value: 'TRUE', witness: { binding: [['x', 'a'], ['y', 'c']] }, support: { count: 1, atLeast: true } });
+        expect(answer(evaluateReference(witness.program, w), 'Up', ['a'])).toMatchObject({ witness: { binding: [['x', 'a'], ['y', 'b']] }, support: { count: 2, atLeast: false } });
+        expect(exactnessProblems(evaluateReference(witness.program, w), capped)).toEqual([]);
     });
 });
