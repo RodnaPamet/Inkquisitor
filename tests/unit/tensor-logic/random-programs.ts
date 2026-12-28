@@ -439,6 +439,38 @@ export function randomPatternCase(seed: number): GeneratedCase & { readonly clos
     return { seed, program: program.program, input: built.input, closures, orders };
 }
 
+/**
+ * Mutual recursion: two or three heads that step through each other over one or two edge relations (H1 from H0, H2
+ * from H1, …, H0 from the last), each linear on its left or its right, so a stratum's heads are evaluated together and
+ * a tuple of one rests on another's tuples of earlier rounds. Edges are a ring plus random chords, so the rounds run
+ * past the first few and the heads grow at different rates.
+ */
+export function randomMutualCase(seed: number): GeneratedCase {
+    const next = rng(seed * 17 + 11);
+    const n = int(next, 4, 12);
+    const nodes = Array.from({ length: n }, (_, i) => `n${String(i).padStart(2, '0')}`);
+    const ring = nodes.map((u, i) => [u, nodes[(i + 1) % n]]);
+    const chords = Array.from({ length: int(next, 0, 4) }, () => [pick(next, nodes), pick(next, nodes)]);
+    const second = chance(next, 0.5);
+    const heads = int(next, 2, 3);
+    const atom = (rel: string, a: string, b: string): BodyItem => ({ kind: 'ATOM', rel, args: [{ var: a }, { var: b }] });
+    const rules: Program['rules'][number][] = [{ head: { rel: 'H0', args: ['x', 'y'] }, body: [atom('E', 'x', 'y')] }];
+    if (chance(next, 0.4)) rules.push({ head: { rel: `H${heads - 1}`, args: ['x', 'y'] }, body: [atom(second ? 'F' : 'E', 'x', 'y')] });
+    for (let h = 0; h < heads; h++) {
+        const from = `H${h}`;
+        const to = `H${(h + 1) % heads}`;
+        const edge = second && chance(next, 0.5) ? 'F' : 'E';
+        rules.push({ head: { rel: to, args: ['x', 'z'] }, body: chance(next, 0.6) ? [atom(from, 'x', 'y'), atom(edge, 'y', 'z')] : [atom(edge, 'x', 'y'), atom(from, 'y', 'z')] });
+    }
+    const inputs: Program['inputs'][number][] = [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }];
+    const relations: Record<string, RelationData> = { E: { tuples: [...ring, ...chords] } };
+    if (second) {
+        inputs.push({ name: 'F', columns: ['n', 'n'], kind: 'CLOSED' });
+        relations.F = { tuples: Array.from({ length: int(next, 1, n) }, () => [pick(next, nodes), pick(next, nodes)]) };
+    }
+    return { seed, program: { version: 1, inputs, rules }, input: { relations } };
+}
+
 function shuffled<T>(items: readonly T[], next: Rng): T[] {
     const out = [...items];
     for (let i = out.length - 1; i > 0; i--) {

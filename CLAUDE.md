@@ -3660,10 +3660,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   refuses `toLocale*String()` and `Intl` formatters with no locale; numbers on a page go through next-intl's
   `useFormatter()`, dates through `formatDate` / `formatDateTime` (pinned en-GB, UTC). FRAMEWORK NAMES: the product's
   wording (packs, templates, readiness, materials' questions, the questions code words itself in
-  `src/lib/interview/generators/`, `messages/en.json`, `docs/user/`) names none of
+  `src/lib/interview/generators/`, `messages/en.json`, `docs/user/` and the help site's own sidebar labels, description
+  and title in `site/`) names none of
   `FRAMEWORK_NAMES` in any variant (`tests/unit/framework-names.test.ts`), each file read as its reader sees it as well
   as raw (`frameworkNamesInFile`: a JSON file's parsed strings, a TypeScript file's cooked literals, each `+` chain of
-  literals as the one string it makes and its JSX text as React renders it, HTML character references decoded, and
+  literals as the one string it makes and its JSX text as React renders it, an element's text and literal children as
+  one run, HTML character references decoded, and
   every reading again with a whitespace run holding at most one line break read as one space), so a name behind a
   `\u2019` or an `&rsquo;`, wrapped onto an indented line (a help page's list item) or split across a concatenation is
   found, and none is made across a Markdown paragraph break; a new name joins the list with why, and counsel's sign-off
@@ -4170,8 +4172,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   TRUE with a witness; FALSE only over CLOSED, untruncated relations; NOT_FOUND over EXTRACTED relations read in full
   (worded "not found in the reviewed dissection", never "absent"); UNKNOWN with its reason otherwise, coverage judged per
   relation; an empty domain is EMPTY_POPULATION (rule 6); a negated atom over extracted data never makes a TRUE.
-  Truncation is per head: work is an allowance per head's evaluation (a recursive stratum's heads share one; loading's is `loadWorkBound`, its worst case within the caps, plus `work`, and a recursive head is kept as sorted runs during its phase, so a round costs what it derives), bytes are
-  what the evaluation holds at once, and a head cut on either keeps the true tuples its rules derived in full. The
+  Truncation is per head: work is an allowance per head's evaluation (a recursive stratum's heads share one; loading's is `loadWorkBound`, its worst case within the caps, plus `work`, and a recursive head is kept as sorted runs during its phase, so a round never rewrites the whole head, though it reads every non-delta atom of a recursive rule whole; each of loading's building steps is asked before it starts), bytes are
+  what the evaluation holds at once, and a head cut on either keeps the true tuples its rules derived in full (a recursive stratum: one prefix of its rounds for all its heads). A key holds at most TL_KEY_MAX_CHARS (512) characters. The
   witness is the lexicographically least binding, whatever the join order. THE VOCABULARY
   (`src/lib/patterns/vocabulary.ts`, client-safe) is our own neutral wording, every move with its provenance in the two
   works; never Propp's translated labels, the motif or tale-type indexes, a trope site's names or a framework's stage
@@ -4188,7 +4190,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   keys it was written with (`WORK_UNITS_MISMATCH`); an author's own may be keyed any way, its list the caller's to vouch
   for. A role-kinds row carries checked `shownBy` examples (a move, a slot that does not already take the kind, a passage
   within its canto's lines or its book's Butler paragraphs: `CANTO_LINES` / `BUTLER_PARAGRAPHS` in `vocabulary.ts`), and
-  every passage its reason cites is one of them or one their moves were written from. WORDING REVIEW: `PATTERN_REVIEWED_PATHS` (beside `TRADEMARK_REVIEWED_PATHS`, in
+  every passage its reason cites is one of them or one their moves were written from, written as `passageLocator`
+  writes it (`Purgatorio 5.28–30` or `Butler 7 ¶3` is refused, never read as no citation). WORDING REVIEW: `PATTERN_REVIEWED_PATHS` (beside `TRADEMARK_REVIEWED_PATHS`, in
   `src/lib/launch/repo-facts.ts`) is excluded from the launch's trademark diff and has its own standing, git asked
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no

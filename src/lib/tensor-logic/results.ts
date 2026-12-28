@@ -111,9 +111,10 @@ export interface Evaluation {
     /**
      * Counted, never timed. `longestStretch`: the most work spent between two chances to give the event loop back (the
      * start and the end counted as such; engine only). `ranges`: order comparisons resolved by a range rather than a
-     * product (engine only).
+     * product (engine only). `walks`: closure walks made, one per source a rule's pass walks and per mode its edges
+     * differ in (a relation with no unknown edge is walked once for both; engine only).
      */
-    readonly stats: { readonly work: number; readonly bytesPeak: number; readonly yields: number; readonly longestStretch: number; readonly ranges: number };
+    readonly stats: { readonly work: number; readonly bytesPeak: number; readonly yields: number; readonly longestStretch: number; readonly ranges: number; readonly walks: number };
     readonly truncated: boolean;
 }
 

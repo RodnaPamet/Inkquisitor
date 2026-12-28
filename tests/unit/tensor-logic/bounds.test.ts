@@ -24,6 +24,7 @@ import {
     TL_FIXPOINT_ROUNDS_MAX,
     TL_JOB_CAPS,
     TL_JOIN_ROWS_MAX,
+    TL_KEY_MAX_CHARS,
     TL_REQUEST_BYTES_MAX,
     TL_REQUEST_CAPS,
     TL_REQUEST_DERIVED_TUPLES_MAX,
@@ -623,9 +624,10 @@ describe('counted work', () => {
         expect(e.heads[0].work).toBeLessThan(400_000);
     });
 
-    it('a recursive round costs what it derives, not the whole head: a chain’s reachability grows with its output, not its rounds times its output', () => {
+    it('a recursive round never rewrites the whole head: a chain’s reachability grows with its output, not its rounds times its output', () => {
         // R(x, y) ← E(x, y); R(x, z) ← R(x, y), E(y, z) over a chain of L edges: L rounds, L(L + 1)/2 tuples. Each round
-        // reads only the last round's run and adds its own; rewriting the head every round would cost about L³/6.
+        // reads the last round's run and E whole (L rows: the delta bounds only the atom it is) and adds its own run;
+        // rewriting the head every round would cost about L³/6.
         const p = compiled({
             version: 1,
             inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }],
@@ -643,6 +645,41 @@ describe('counted work', () => {
         });
         // Doubling L quadruples the output: the work follows it (a log factor beside it), not the eightfold of L³.
         expect(work[1] / work[0]).toBeLessThan(5);
+    });
+
+    it('a closure’s true-or-unknown pass walks each source once when its relation has no unknown edge, and twice when it has one', () => {
+        // H(x, y) ← S(x), CLOSURE(E, x, y), NOT X(y): a NOT over an extracted relation sends the rule through the
+        // true-or-unknown pass too. With no unknown edge in E both modes walk one graph, so the pass walks it once.
+        const p = compiled({
+            version: 1,
+            inputs: [
+                { name: 'S', columns: ['n'], kind: 'CLOSED' },
+                { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+                { name: 'M', columns: ['n', 'n'], kind: 'CLOSED' },
+                { name: 'X', columns: ['n'], kind: 'EXTRACTED' },
+            ],
+            rules: [
+                { head: { rel: 'Edge', args: ['a', 'b'] }, body: [atom('E', 'a', 'b')] },
+                // An unknown edge: an M edge whose target the extracted X might hold.
+                { head: { rel: 'Edge', args: ['a', 'b'] }, body: [atom('M', 'a', 'b'), { kind: 'NOT', items: [atom('X', 'b')] }] },
+                { head: { rel: 'Plain', args: ['x', 'y'] }, body: [atom('S', 'x'), { kind: 'CLOSURE', rel: 'E', from: 'x', to: 'y' }, { kind: 'NOT', items: [atom('X', 'y')] }] },
+                { head: { rel: 'Mixed', args: ['x', 'y'] }, body: [atom('S', 'x'), { kind: 'CLOSURE', rel: 'Edge', from: 'x', to: 'y' }, { kind: 'NOT', items: [atom('X', 'y')] }] },
+            ],
+        });
+        const tree = Array.from({ length: 2_000 }, (_, i) => [`n${pad(i >> 1)}`, `n${pad(i + 1)}`]);
+        const input = (withM: boolean): EvaluationInput => ({
+            relations: { S: { tuples: [[`n${pad(0)}`]] }, E: { tuples: tree }, M: { tuples: withM ? [[`n${pad(0)}`, 'q']] : [] }, X: { tuples: [['zz']], coverage: { units: [{ key: 'u', state: 'READ' }] } } },
+        });
+        const plainOnly = compiled({ ...p.source, rules: p.source.rules.filter((r) => r.head.rel === 'Plain') });
+        const plain = evaluate(plainOnly, input(false));
+        expect(plain.heads[0].unknown.length).toBe(2_000);
+        // The true pass walks n0 once and the true-or-unknown pass once more: two walks, not three.
+        expect(plain.stats.walks).toBe(2);
+        const mixedOnly = compiled({ ...p.source, rules: p.source.rules.filter((r) => r.head.rel !== 'Plain') });
+        const mixed = evaluate(mixedOnly, input(true));
+        expect(mixed.heads.find((h) => h.name === 'Mixed')!.unknown.length).toBe(2_001);
+        // Edge has an unknown edge: the true-or-unknown pass walks its true edges and all its edges.
+        expect(mixed.stats.walks).toBe(3);
     });
 
     it('a cyclic rule runs under its cap, and the cap it reaches is named CYCLIC_RULE', () => {
@@ -707,6 +744,76 @@ describe('work is counted exactly', () => {
         // A row past the input's cap is checked and sorted too (the cut is found by reading one past it), and never kept.
         const capped = (n: number) => evaluate(p, { relations: { A: { tuples: rows.slice(0, n), cap: 10 } }, ranks: { Unused: { entries: [] } } }).stats.work;
         expect(capped(12) - capped(11)).toBe(2);
+    });
+
+    it('a building step that does not fit loading’s allowance is not taken: an input given far past its cap is checked, never sorted', () => {
+        // 200,000 rows given to an input capped at 10, under an allowance of 1,000 beside what the caps admit: every row is
+        // checked (a malformed one is refused wherever it is), and the sort of them all, which only rows past the cap
+        // pay for, is refused before it starts. Every head says WORK; the work spent is loading's allowance at most.
+        const p = compiled({
+            version: 1,
+            inputs: [
+                { name: 'E', columns: ['n', 'm'], kind: 'CLOSED' },
+                { name: 'T', columns: ['n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('T', 'x'), atom('E', 'x', 'y')] }],
+        });
+        const caps = { inputRows: 10, work: 1_000 };
+        const input: EvaluationInput = { relations: { E: { tuples: Array.from({ length: 200_000 }, (_, i) => [`n${pad(i)}`, `m${pad(i)}`]) }, T: { tuples: [[`n${pad(0)}`]] } } };
+        const e = evaluate(p, input, { caps });
+        expect(e.heads.map((h) => h.truncation)).toEqual([{ reason: 'WORK' }]);
+        expect(e.stats.work).toBeLessThanOrEqual(loadWorkBound(p, input, { ...TL_JOB_CAPS, ...caps }) + caps.work);
+        // A malformed row past the cap is still found.
+        const bad: EvaluationInput = { relations: { ...input.relations, E: { tuples: [...input.relations.E.tuples, ['n', '']] } } };
+        expect(() => evaluate(p, bad, { caps })).toThrow(TypeError);
+    });
+
+    it('a coverage of many units READ is checked whole and costs no allowance past it: its relation’s head is decided', () => {
+        // 5,000 units, every one READ, for an input of 3 rows capped at 10: the check of each unit is loading's own,
+        // counted in its allowance however many there are, so the head is decided over a COMPLETE read.
+        const p = compiled({
+            version: 1,
+            inputs: [{ name: 'A', columns: ['e'], kind: 'EXTRACTED' }],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('A', 'x')] }],
+        });
+        const caps = { inputRows: 10, work: 1_000 };
+        const input: EvaluationInput = {
+            relations: { A: { tuples: [['a'], ['b'], ['c']], coverage: { units: Array.from({ length: 5_000 }, (_, i) => ({ key: `u${pad(i)}`, state: 'READ' as const })) } } },
+        };
+        const e = evaluate(p, input, { caps });
+        expect(e.heads[0].truncation).toBeNull();
+        expect(e.inputs).toEqual([expect.objectContaining({ name: 'A', coverage: 'COMPLETE', rows: 3 })]);
+        expect(answer(e, 'H', ['a']).value).toBe('TRUE');
+        expect(answer(e, 'H', ['z']).value).toBe('NOT_FOUND');
+        // Uncovered units past the cap are a sort the caps never admit: refused before it starts, by WORK.
+        const cut: EvaluationInput = { relations: { A: { tuples: [['a']], coverage: { units: Array.from({ length: 5_000 }, (_, i) => ({ key: `u${pad(i)}`, state: 'CUT' as const })) } } } };
+        const c = evaluate(p, cut, { caps });
+        expect(c.heads[0].truncation).toEqual({ reason: 'WORK' });
+        expect(c.stats.work).toBeLessThanOrEqual(loadWorkBound(p, cut, { ...TL_JOB_CAPS, ...caps }) + caps.work);
+    });
+
+    it('a key is bounded: one past TL_KEY_MAX_CHARS characters is refused in a row, a rank entry and a coverage unit, so one comparison is bounded too', () => {
+        const p = compiled({
+            version: 1,
+            inputs: [{ name: 'A', columns: ['e'], kind: 'EXTRACTED' }],
+            ranks: [{ name: 'Order', domain: 'e', kind: 'CLOSED' }],
+            rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('A', 'x')] }],
+        });
+        const longest = 'k'.repeat(TL_KEY_MAX_CHARS);
+        const over = 'k'.repeat(TL_KEY_MAX_CHARS + 1);
+        const input = (row: string, entry: string, unit: string): EvaluationInput => ({
+            relations: { A: { tuples: [[row]], coverage: { units: [{ key: unit, state: 'READ' }] } } },
+            ranks: { Order: { entries: [{ key: entry, rank: 0 }] } },
+        });
+        expect(answer(evaluate(p, input(longest, longest, longest)), 'H', [longest]).value).toBe('TRUE');
+        expect(() => evaluate(p, input(over, longest, longest))).toThrow(new TypeError(`tensor-logic: a tuple of "A" is not 1 keys of 1 to ${TL_KEY_MAX_CHARS} characters`));
+        expect(() => evaluate(p, input(longest, over, longest))).toThrow(new TypeError(`tensor-logic: an entry of "Order" has no key of 1 to ${TL_KEY_MAX_CHARS} characters`));
+        expect(() => evaluate(p, input(longest, longest, over))).toThrow(new TypeError(`tensor-logic: a coverage unit of "A" has no key of 1 to ${TL_KEY_MAX_CHARS} characters`));
+        expect(() => evaluate(p, input(longest, longest, ''))).toThrow(TypeError);
+        // A program's constant is bounded by the same number.
+        const constant = (k: string) => compile({ version: 1, inputs: [{ name: 'A', columns: ['e'], kind: 'CLOSED' }], rules: [{ head: { rel: 'H', args: [] }, body: [{ kind: 'ATOM', rel: 'A', args: [{ const: k }] }] }] });
+        expect(constant(longest).ok).toBe(true);
+        expect(constant(over).ok).toBe(false);
     });
 
     it('loading’s allowance is what the caps admit: an input of cap + 1 rows always loads, and one given far past it spends the allowance and truncates every head', () => {
@@ -792,6 +899,36 @@ describe('work is counted exactly', () => {
         expect([steps(small), steps(large)]).toEqual([(100 * 101) / 2, (200 * 201) / 2]);
         // The paths' steps are in the work: their growth (Σ k, four times over) is all the work grows by beyond linear.
         expect(large.heads[0].work - small.heads[0].work).toBeGreaterThanOrEqual(steps(large) - steps(small));
+    });
+
+    it('a head built is counted by what it copies: a unit for each row and each element of its witness and its paths', () => {
+        // H(x, y) ← S(x), CLOSURE(E, x, y) over a chain from every node: L(L + 1)/2 rows whose paths grow with the
+        // distance. Each row a head keeps costs one unit for itself, one per binding value and one per path element it
+        // copies (the item, the length and each node); its paths were walked back a probe a step before. Those charges
+        // alone are a floor the head's work cannot be under, whatever else it spends.
+        const closure = compiled({
+            version: 1,
+            inputs: [
+                { name: 'E', columns: ['n', 'n'], kind: 'CLOSED' },
+                { name: 'S', columns: ['n'], kind: 'CLOSED' },
+            ],
+            rules: [{ head: { rel: 'H', args: ['x', 'y'] }, body: [atom('S', 'x'), { kind: 'CLOSURE', rel: 'E', from: 'x', to: 'y' }] }],
+        });
+        const L = 80;
+        const nodes = Array.from({ length: L + 1 }, (_, i) => `n${pad(i)}`);
+        const e = evaluate(closure, { relations: { E: { tuples: Array.from({ length: L }, (_, i) => [nodes[i], nodes[i + 1]]) }, S: { tuples: nodes.map((n) => [n]) } } });
+        const h = e.heads[0];
+        expect({ truncation: h.truncation, rows: h.tuples.length }).toEqual({ truncation: null, rows: (L * (L + 1)) / 2 });
+        let copied = 0;
+        let walkedBack = 0;
+        for (const t of h.tuples) {
+            copied += 1 + t.witness.binding.length;
+            for (const p of t.witness.paths) {
+                copied += 2 + p.nodes.length;
+                walkedBack += p.nodes.length;
+            }
+        }
+        expect(h.work).toBeGreaterThanOrEqual(copied + walkedBack);
     });
 });
 

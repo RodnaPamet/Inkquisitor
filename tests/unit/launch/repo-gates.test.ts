@@ -282,25 +282,49 @@ describe('the trademark brief', () => {
         // labels the vocabulary names as near a motif's wording.
         const named = ['depart', 'cross a threshold', 'guide', 'test', 'tempt', 'return', 'recognise', 'punish', 'guidance', 'go down among the dead', 'send a helper', 'break a ban', 'call the dead up from the threshold'];
         expect(named.filter((w) => !rows.some((r) => r.label === w || r.label.startsWith(`${w} `)))).toEqual([]);
-        // No omission by the table's own criterion: every move or tie label holding a word a framework uses as, or inside,
-        // one of its labels has a row, and the row names where the framework uses it. The words are the ones the brief's
-        // rows name (`said`: what the row's framework cell must hold), so a label written with one of them later (a
-        // threshold, a call, a guide) cannot be left out of counsel's table unseen.
-        const frameworkWords: ReadonlyArray<{ word: string; said: string }> = [
-            { word: 'depart', said: 'departure' },
-            { word: 'threshold', said: 'threshold' },
-            { word: 'call', said: 'call to adventure' },
-            { word: 'go', said: '"go"' },
-            { word: 'guide', said: 'guidance' },
-            { word: 'guidance', said: 'guidance' },
-            { word: 'test', said: 'tests' },
-            { word: 'tempt', said: 'temptress' },
-            { word: 'return', said: 'return' },
-            { word: 'recognise', said: 'recogni' },
-            { word: 'helper', said: 'helper' },
-            { word: 'break', said: 'break into' },
-            { word: 'punish', said: 'punishment' },
+        // The framework words the brief's rows name, each with the forms a label may hold it in (an inflection or a
+        // derived form: "returns" is "return", "departure" is "depart"; `said` is what the row's framework cell must
+        // hold). A move or tie label holding one of them in any of its forms has a row naming where the framework uses
+        // it, so a label written later with one of them ("returns home", "guides the dead") cannot be left out of
+        // counsel's table unseen. The rule holds the words it lists and no others: a framework word no row names is not
+        // found by it (counsel's question 3 asks after those).
+        const frameworkWords: ReadonlyArray<{ word: string; forms: RegExp; said: string }> = [
+            { word: 'depart', forms: /^depart/, said: 'departure' },
+            { word: 'threshold', forms: /^threshold/, said: 'threshold' },
+            { word: 'call', forms: /^call(?:s|ed|ing|er|ers)?$/, said: 'call to adventure' },
+            { word: 'go', forms: /^(?:go|goes|going|gone|went)$/, said: '"go"' },
+            { word: 'guide', forms: /^guid(?:e|es|ed|ing|ance|er|ers)$/, said: 'guidance' },
+            { word: 'test', forms: /^test(?:s|ed|ing|er|ers)?$/, said: 'tests' },
+            { word: 'tempt', forms: /^tempt/, said: 'temptress' },
+            { word: 'return', forms: /^return/, said: 'return' },
+            { word: 'recognise', forms: /^recogni(?:[sz]|tion)/, said: 'recogni' },
+            { word: 'help', forms: /^help/, said: 'helper' },
+            { word: 'break', forms: /^(?:break|broke)/, said: 'break into' },
+            { word: 'punish', forms: /^punish/, said: 'punishment' },
+            { word: 'back', forms: /^back/, said: 'the road back' },
+            { word: 'story', forms: /^stor(?:y|ies)/, said: 'b story' },
+            { word: 'overcome', forms: /^overc[oa]m/, said: 'overcoming the monster' },
+            { word: 'wake', forms: /^a?w[ao]k(?:e|ing)/, said: 'awakening' },
         ];
+        // Each word's forms take its inflections and derived forms, and no other word that only begins like it.
+        const formsOf = (word: string) => frameworkWords.find((w) => w.word === word)!.forms;
+        for (const [word, holds, passes] of [
+            ['depart', ['departs', 'departed', 'departure'], ['deep']],
+            ['call', ['calls', 'called', 'calling'], ['callous', 'recall']],
+            ['go', ['go', 'goes', 'going', 'gone', 'went'], ['god', 'good', 'gold', 'goddess']],
+            ['guide', ['guide', 'guides', 'guided', 'guiding', 'guidance'], ['guild', 'guise']],
+            ['test', ['test', 'tests', 'tested', 'testing'], ['testify', 'testament']],
+            ['return', ['returns', 'returned', 'returning'], ['retort']],
+            ['recognise', ['recognise', 'recognize', 'recognised', 'recognition'], ['recoil']],
+            ['help', ['help', 'helper', 'helps', 'helped'], ['helm', 'hello']],
+            ['break', ['break', 'breaks', 'broke', 'broken'], ['bread', 'brook']],
+            ['story', ['story', 'stories', 'storyteller'], ['storey', 'store', 'storm']],
+            ['overcome', ['overcome', 'overcomes', 'overcoming', 'overcame'], ['overcast', 'overcoat']],
+            ['wake', ['wake', 'wakes', 'waking', 'woke', 'woken', 'awake', 'awaken', 'awakening', 'awoke'], ['walk', 'wax', 'awkward']],
+        ] as const) {
+            expect(holds.filter((w) => !formsOf(word).test(w))).toEqual([]);
+            expect(passes.filter((w) => formsOf(word).test(w))).toEqual([]);
+        }
         const framework = new Map(
             brief
                 .slice(start, end < 0 ? undefined : end)
@@ -310,13 +334,19 @@ describe('the trademark brief', () => {
                 .map(([code, , coincides]) => [code, coincides.toLowerCase()] as const),
         );
         const wordsOf = (label: string): string[] => label.toLowerCase().split(/[^a-z']+/).map((w) => w.replace(/'s$/, ''));
-        const unlisted = [...MOVES, ...TIES].flatMap((d) =>
-            frameworkWords
-                .filter(({ word }) => wordsOf(d.label).includes(word))
-                .filter(({ said }) => !(framework.get(`\`${d.code}\``) ?? '').includes(said))
-                .map(({ word, said }) => `${d.code} ("${d.label}") holds "${word}": its row must say ${said}`),
-        );
-        expect(unlisted).toEqual([]);
+        const unlistedIn = (defs: ReadonlyArray<{ code: string; label: string }>): string[] =>
+            defs.flatMap((d) =>
+                frameworkWords
+                    .filter(({ forms }) => wordsOf(d.label).some((w) => forms.test(w)))
+                    .filter(({ said }) => !(framework.get(`\`${d.code}\``) ?? '').includes(said))
+                    .map(({ word, said }) => `${d.code} ("${d.label}") holds "${word}": its row must say ${said}`),
+            );
+        expect(unlistedIn([...MOVES, ...TIES])).toEqual([]);
+        // A label holding a listed word in another form is found too (a planted label with no row).
+        expect(unlistedIn([{ code: 'PLANTED', label: 'returns home and guides the dead' }])).toEqual([
+            'PLANTED ("returns home and guides the dead") holds "guide": its row must say guidance',
+            'PLANTED ("returns home and guides the dead") holds "return": its row must say return',
+        ]);
     });
 });
 
@@ -346,7 +376,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         expect(trademarkCommitStanding(REPO_ROOT, 'abc1234', changed)).toEqual({ standing: 'REVIEWED_PATHS_CHANGED', changed: ['messages/en.json', 'docs/user/readiness.md'] });
         const diff = seen.find((a) => a[0] === 'diff')!;
         expect(diff).toEqual(['diff', '--name-only', '-z', '--no-renames', 'abc1234', 'HEAD', '--', ...TRADEMARK_REVIEWED_PATHS]);
-        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators/wording.ts', 'messages', 'docs/user']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
+        for (const p of ['tests/helpers/banned-framework-terms.ts', 'tests/unit/framework-names.test.ts', 'src/lib/interview/generators/wording.ts', 'messages', 'docs/user', 'site/manifest.json', 'site/astro.config.mjs']) expect(TRADEMARK_REVIEWED_PATHS).toContain(p);
     });
 
     it('the pattern wording is its own sign-off\'s: the trademark diff leaves it out, the pattern diff asks for it alone (D51)', () => {

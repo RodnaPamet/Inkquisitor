@@ -21,7 +21,7 @@
  */
 import type { CompiledProgram } from './compiled';
 import { cmpString } from './compile';
-import type { TlCaps } from './constants';
+import { TL_KEY_MAX_CHARS, type TlCaps } from './constants';
 import type { IdAbsence, InputReport, UnknownReason, UnknownReasonCode } from './results';
 import { ABSENT_FALSE, ABSENT_NOT_FOUND, ABSENT_UNKNOWN } from './results';
 import { SORT_NATIVE_BYTES_PER_ROW, SORT_RUN, sortSteps } from './sort';
@@ -163,8 +163,10 @@ export interface Loaded {
     readonly reports: readonly InputReport[];
     /** Bytes loading keeps for the evaluation (its typed arrays and the domains' key lists), each held before it was built. */
     readonly bytes: number;
-    /** What loading had to hold did not fit the evaluation's room: nothing more was built (the rest left empty). */
+    /** Loading stopped building (the rest left empty): what it had to hold did not fit the room, or its allowance. */
     readonly refused: boolean;
+    /** Why: BYTES (a hold refused) or WORK (a step that did not fit loading's allowance); null when nothing was refused. */
+    readonly refusedBy: 'BYTES' | 'WORK' | null;
 }
 
 function checkCap(cap: number | undefined, name: string, modeCap: number): number {
@@ -190,10 +192,12 @@ export const KEY_REF_BYTES = 8;
 export const keyListBytes = (n: number) => KEY_REF_BYTES * (n + (n >> 1) + 16);
 const pushedListBytes = keyListBytes;
 
-/** What loading tells its evaluation: what it reads, and the bytes of what it is about to build. */
+/** What loading tells its evaluation: what it reads, the work a step is about to spend, and the bytes it is about to build. */
 export interface LoadMeter {
-    /** `n` units read (never refused: loading is judged once it ends); true when the event loop is to be given back now. */
+    /** `n` units read (never refused: a step asks `afford` before it starts); true when the event loop is to be given back now. */
     read(n: number): boolean;
+    /** Whether `n` more units fit loading's allowance; false, and the step is not taken. Absent: everything fits. */
+    afford?(n: number): boolean;
     /** Hold `bytes` about to be built; false when they do not fit, and nothing is built then. */
     hold(bytes: number): boolean;
     /** Give back `bytes` held for a working array loading has dropped. */
@@ -216,6 +220,12 @@ function* sortedIndex(n: number, cmp: (x: number, y: number) => number, meter: L
     meter.release(bytes - 4 * n);
     return order;
 }
+
+/** The uncovered list's work: a pass over every unit given, then the sort and the read of those not READ. */
+const uncoveredWork = (coverage: Coverage, notRead: number) => coverage.units.length + sortWork(notRead) + notRead;
+
+/** A stable key: a non-empty string of at most TL_KEY_MAX_CHARS code units. */
+const isKey = (k: unknown): k is string => typeof k === 'string' && k.length > 0 && k.length <= TL_KEY_MAX_CHARS;
 
 /** The work of one sort of n elements (`sort.ts`): n for its runs and n for each merge pass. */
 export function sortWork(n: number): number {
@@ -242,6 +252,7 @@ function* coverageState(name: string, status: 'CLOSED' | 'EXTRACTED', coverage: 
     if (coverage.units.length === 0) return { state: 'NONE', notRead: 0 };
     let notRead = 0;
     for (const u of coverage.units) {
+        if (!isKey(u.key)) throw new TypeError(`tensor-logic: a coverage unit of "${name}" has no key of 1 to ${TL_KEY_MAX_CHARS} characters`);
         if (u.state !== 'READ') notRead++;
         if (meter.read(1)) yield;
     }
@@ -257,7 +268,10 @@ function* uncoveredUnits(coverage: Coverage, notRead: number, meter: LoadMeter):
     if (!meter.hold(4 * notRead)) return null;
     const at = new Int32Array(notRead);
     let m = 0;
-    for (let i = 0; i < coverage.units.length; i++) if (coverage.units[i].state !== 'READ') at[m++] = i;
+    for (let i = 0; i < coverage.units.length; i++) {
+        if (coverage.units[i].state !== 'READ') at[m++] = i;
+        if (meter.read(1)) yield;
+    }
     const order = yield* sortedIndex(notRead, (x, y) => cmpString(coverage.units[at[x]].key, coverage.units[at[y]].key), meter);
     if (order === null) {
         meter.release(4 * notRead);
@@ -298,18 +312,22 @@ interface Kept {
 }
 
 /**
- * The most work loading can spend on an input the caps admit (every relation and rank given at most cap + 1 rows
- * or entries, every coverage at most the mode's inputRows + 1 units), from the sizes given, each clamped there: the
- * checks, the sorts and the reads of each input, the numbering of each domain's keys and the writing of the tables.
- * Loading's allowance is this and one work allowance beside it (`engine.ts`), so whatever the caps admit always loads,
- * and only what is given past them can spend it.
+ * The most work loading can spend on an input the caps admit, from the sizes given. Every row, entry and coverage unit
+ * GIVEN is checked once, whatever its number (a malformed one is refused wherever it is), and that pass is counted
+ * whole. The rest is counted as if every relation and rank were given at most cap + 1 rows or entries, and every
+ * coverage at most the mode's inputRows + 1 units: the sorts and the reads of each input, its uncovered units' sort,
+ * the numbering of each domain's keys and the writing of the tables. Loading's allowance is this and one work
+ * allowance beside it (`engine.ts`): whatever the caps admit always loads, and a step that what is given past them
+ * makes larger than the allowance left is not taken (the load is refused by WORK, before the step).
  */
 export function loadWorkBound(compiled: CompiledProgram, input: EvaluationInput, caps: TlCaps): number {
     const occurrences = compiled.domains.map(() => 0);
     let work = 0;
     const coverageWork = (coverage: Coverage | undefined) => {
-        const u = Math.min(coverage?.units.length ?? 0, caps.inputRows + 1);
-        return u + sortWork(u) + u;
+        const given = coverage?.units.length ?? 0;
+        const u = Math.min(given, caps.inputRows + 1);
+        // The check and the uncovered pass read every unit given; the sort and its read, at most cap + 1 of them.
+        return 2 * given + sortWork(u) + u;
     };
     for (const rel of compiled.relations) {
         if (rel.derived) continue;
@@ -318,7 +336,7 @@ export function loadWorkBound(compiled: CompiledProgram, input: EvaluationInput,
         const cap = Math.min(data.cap ?? caps.inputRows, caps.inputRows);
         const n = Math.min(data.tuples.length, cap + 1);
         const k = Math.min(n, cap);
-        work += n + sortWork(n) + n + k + coverageWork(data.coverage);
+        work += data.tuples.length + sortWork(n) + n + k + coverageWork(data.coverage);
         for (const d of rel.domains) occurrences[d] += k;
     }
     for (const rank of compiled.ranks) {
@@ -327,7 +345,7 @@ export function loadWorkBound(compiled: CompiledProgram, input: EvaluationInput,
         const cap = Math.min(data.cap ?? caps.inputRows, caps.inputRows);
         const m = Math.min(data.entries.length, cap + 1);
         const k = Math.min(m, cap);
-        work += m + sortWork(m) + m + k + coverageWork(data.coverage);
+        work += data.entries.length + sortWork(m) + m + k + coverageWork(data.coverage);
         occurrences[rank.domain] += k;
     }
     for (const occ of occurrences) work += sortWork(occ) + occ;
@@ -351,6 +369,18 @@ export function loadWorkBound(compiled: CompiledProgram, input: EvaluationInput,
 export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, caps: TlCaps, meter: LoadMeter): Generator<void, Loaded> {
     const reasons = new ReasonSets();
     let refused = false;
+    let refusedBy: 'BYTES' | 'WORK' | null = null;
+    const refuse = (by: 'BYTES' | 'WORK') => {
+        if (!refused) refusedBy = by;
+        refused = true;
+    };
+    /** A building step of `units` asked before it starts: one that does not fit loading's allowance is not taken. */
+    const afford = (units: number): boolean => {
+        if (refused) return false;
+        if (meter.afford === undefined || meter.afford(units)) return true;
+        refuse('WORK');
+        return false;
+    };
     /** Bytes held for working arrays, given back at the end (or as each is dropped). */
     let working = 0;
     /** Bytes of the kept key lists (the uncovered units, the domains' keys): loading keeps them for the evaluation. */
@@ -358,7 +388,7 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
     const hold = (bytes: number): boolean => {
         if (refused) return false;
         if (meter.hold(bytes)) return true;
-        refused = true;
+        refuse('BYTES');
         return false;
     };
     const keptRels: (Kept | null)[] = compiled.relations.map(() => null);
@@ -377,8 +407,8 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         if (data === null) continue;
         const cap = checkCap(data.cap, rel.name, caps.inputRows);
         for (const t of data.tuples) {
-            if (t.length !== rel.arity || t.some((k) => typeof k !== 'string' || k.length === 0)) {
-                throw new TypeError(`tensor-logic: a tuple of "${rel.name}" is not ${rel.arity} non-empty keys`);
+            if (t.length !== rel.arity || !t.every(isKey)) {
+                throw new TypeError(`tensor-logic: a tuple of "${rel.name}" is not ${rel.arity} keys of 1 to ${TL_KEY_MAX_CHARS} characters`);
             }
             if (meter.read(1)) yield;
         }
@@ -386,10 +416,11 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         const coverage = yield* coverageState(rel.name, rel.status!, data.coverage, meter);
         // Judged on the rows GIVEN: a repeated row among cap + 1 read is still a read cut past its cap.
         keptRels[rel.id] = { rows: null, n: 0, truncated: data.tuples.length > cap || data.truncated === true, coverage: coverage.state, uncovered: [] };
-        if (refused) continue;
+        // The sort and the read of every row given (a row repeated past the cap is read too).
+        if (!afford(sortWork(data.tuples.length) + data.tuples.length)) continue;
         const order = yield* sortedIndex(data.tuples.length, (x, y) => compareTuples(data.tuples[x], data.tuples[y]), meter);
         if (order === null) {
-            refused = true;
+            refuse('BYTES');
             continue;
         }
         const most = Math.min(data.tuples.length, cap);
@@ -408,9 +439,9 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         const k = keptRels[rel.id]!;
         k.rows = rows;
         k.n = n;
-        if (data.coverage !== undefined) {
+        if (data.coverage !== undefined && (coverage.notRead === 0 || afford(uncoveredWork(data.coverage, coverage.notRead)))) {
             const list = yield* uncoveredUnits(data.coverage, coverage.notRead, meter);
-            if (list === null) refused = true;
+            if (list === null) refuse('BYTES');
             else {
                 k.uncovered = list;
                 listsHeld += list.length > 0 ? pushedListBytes(list.length) : 0;
@@ -427,7 +458,7 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         const data = rankData[ri];
         const cap = checkCap(data.cap, rank.name, caps.inputRows);
         for (const e of data.entries) {
-            if (typeof e.key !== 'string' || e.key.length === 0) throw new TypeError(`tensor-logic: an entry of "${rank.name}" has no key`);
+            if (!isKey(e.key)) throw new TypeError(`tensor-logic: an entry of "${rank.name}" has no key of 1 to ${TL_KEY_MAX_CHARS} characters`);
             if (!Number.isInteger(e.rank) || e.rank < 0 || e.rank > 0x7fffffff) throw new RangeError(`tensor-logic: a rank of "${rank.name}" is not a non-negative int32`);
             if (meter.read(1)) yield;
         }
@@ -436,11 +467,11 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         // Judged on the entries GIVEN, as a relation's rows are.
         const kept: Kept = { rows: null, n: 0, truncated: data.entries.length > cap || data.truncated === true, coverage: coverage.state, uncovered: [] };
         keptRanks.push(kept);
-        if (refused) continue;
         const entries = data.entries;
+        if (!afford(sortWork(entries.length) + entries.length)) continue;
         const order = yield* sortedIndex(entries.length, (x, y) => cmpString(entries[x].key, entries[y].key), meter);
         if (order === null) {
-            refused = true;
+            refuse('BYTES');
             continue;
         }
         const most = Math.min(entries.length, cap);
@@ -462,9 +493,9 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
         meter.release(4 * entries.length);
         kept.rows = rows;
         kept.n = n;
-        if (data.coverage !== undefined) {
+        if (data.coverage !== undefined && (coverage.notRead === 0 || afford(uncoveredWork(data.coverage, coverage.notRead)))) {
             const list = yield* uncoveredUnits(data.coverage, coverage.notRead, meter);
-            if (list === null) refused = true;
+            if (list === null) refuse('BYTES');
             else {
                 kept.uncovered = list;
                 listsHeld += list.length > 0 ? pushedListBytes(list.length) : 0;
@@ -509,12 +540,12 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
                 }
                 return segs[lo].key(i - segs[lo].start);
             };
-            if (!hold(4 * occ)) break;
+            if (!afford(sortWork(occ) + occ) || !hold(4 * occ)) break;
             working += 4 * occ;
             const ids = new Int32Array(occ);
             const order = yield* sortedIndex(occ, (x, y) => cmpString(keyAt(x), keyAt(y)), meter);
             if (order === null) {
-                refused = true;
+                refuse('BYTES');
                 break;
             }
             const listBytes = pushedListBytes(occ);
@@ -604,7 +635,7 @@ export function* loadSteps(compiled: CompiledProgram, input: EvaluationInput, ca
             uncoveredUnits: keptRanks[i].uncovered,
         })),
     ].sort((a, b) => cmpString(a.name, b.name));
-    return { domainKeys, domainPopulated: populated, inputs, ranks, reasons, reports, bytes, refused };
+    return { domainKeys, domainPopulated: populated, inputs, ranks, reasons, reports, bytes, refused, refusedBy };
 }
 
 /** Loading driven to the end with nothing counted or refused (the reference evaluator's). */

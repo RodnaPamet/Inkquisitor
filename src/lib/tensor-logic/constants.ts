@@ -4,8 +4,10 @@
  * Two sets of caps: the JOB's, for the worker, and the REQUEST path's, a tenth of each, for a plan's check on a page.
  * A cap reached truncates the head that reached it, with its reason, and no other (Phase 8.0: "Truncation is marked
  * per head, so one pattern that explodes voids no other"). So the work cap is an ALLOWANCE per head's evaluation (a
- * recursive stratum's heads share one, and loading has one): a head that spends it is truncated and the next starts
- * with its own, and an evaluation spends at most one allowance per stratum. The byte cap bounds what the evaluation
+ * recursive stratum's heads share one, and loading has one, its building steps asked before they start): a head that
+ * spends it is truncated and the next starts with its own. An evaluation spends loading's allowance, one allowance per
+ * stratum, and two things no cap cuts: a cut head's salvage (sorting and merging the rows it already holds, so bounded
+ * by them) and the answer's formatting (a unit an element written). The byte cap bounds what the evaluation
  * holds AT ONCE: a head that would pass it is truncated and its intermediates are freed, so the room is the next
  * head's. Every figure is a plain integer: the Boolean path is all integer, and nothing here is read from a clock or
  * an environment.
@@ -41,6 +43,11 @@ export const TL_YIELD_EVERY_WORK = 50_000;
 export const TL_SORT_RUN = 16_384;
 /** Further witnesses (beyond the least) given on request for one tuple. */
 export const TL_FURTHER_WITNESSES_MAX = 8;
+/**
+ * Code units a stable key may hold (a relation's or a rank's key, a coverage unit's, a program's constant): a key past it
+ * is refused, so one comparison, and with it one sort run of TL_SORT_RUN keys, is bounded in time as well as in units.
+ */
+export const TL_KEY_MAX_CHARS = 512;
 
 /** Compile bounds (refusals RULE_TOO_LARGE, PROGRAM_TOO_LARGE, ARITY_TOO_LARGE). A rule's atoms, positive and negated. */
 export const TL_RULE_ATOMS_MAX = 16;

@@ -14,11 +14,14 @@
  *     `tests/unit/patterns`, this one apart, and the pattern wording counsel reviews wherever it lives, every file
  *     `isPatternReviewedPath` covers: the pattern messages, the help guide and its how-tos, each held the day it
  *     lands) names Murray, speaks of a Greek line, or writes a citation of the Odyssey by book and line in the form the
- *     research cites the poem (`Od. 12.165–200`, `Odyssey 12.165`, `Od. XII.165`: a book, a full stop or colon, a
- *     line), which is how one came back in a reviewed table's reason: copied from
+ *     research cites the poem (`Od. 12.165–200`) or a classical edition does (`Odyssey 12.165`, `Od. XII.165`,
+ *     `Od. xii.165`, `Od. 12, 165`: a book in figures or in roman numerals of either case, a full stop, colon or comma,
+ *     a line), which is how one came back in a reviewed table's reason: copied from
  *     `docs/patterns/research/two-works.md`, which cites the Greek lines first and Butler's paragraphs after;
  *   - the strings: every string value of the pattern JSON (the same population's), read once parsed (so an escape
- *     cannot hide one), is held to the same citation shape, and a bare `number.number` there ("as Circe warns
+ *     cannot hide one), and every string and template literal of the pattern work's TypeScript (`src/lib/patterns`:
+ *     the vocabulary's definitions today, the generator's wording and the label refusals once built), read once
+ *     cooked, is held to the same citation shape, and a bare `number.number` there ("as Circe warns
  *     (12.39–54)", the research's other form) is refused as one that may be a book and line of the Odyssey, unless it
  *     is a Commedia citation (`Inf.`, `Purg.` or `Par.`, or the cantica's name, before it), a stable key's own number
  *     (`od.12.14.song`, `inf.3`), a subphase or a range of them (`8.0`, `8.3–8.4`), or a number no book or canto has
@@ -50,11 +53,14 @@ const ODYSSEY_MEMBERS: readonly string[] = ['book', 'paragraphs', 'work'];
 const REFUSED_WORDS = /murray|greek[\s_-]*lines?\b/i;
 
 /**
- * A citation of the Odyssey by book and line, as the research writes one (`Od. 12.165–200`) and as an editor might
- * (`Odyssey 12.165`, `Od. XII.165`). Case-sensitive on purpose: the fixtures' stable keys (`od.12.14.song`) are lower
- * case and name a book and a Butler paragraph. `Od. 11`, `Od. 9–12` and `Butler XI ¶2` are not book-and-line.
+ * A citation of the Odyssey by book and line, as the research writes one (`Od. 12.165–200`) and as an editor or a
+ * classical edition might (`Odyssey 12.165`, `Od. XII.165`, `Od. xii.165`, `Od.xi.23`, `Od. 12, 165`): the book in
+ * figures or in roman numerals of either case, then a full stop, a colon or a comma, then the line. `Od` itself is
+ * case-sensitive on purpose: the fixtures' stable keys (`od.12.14.song`) are lower case and name a book and a Butler
+ * paragraph. `Od. 11`, `Od. 9–12` and `Butler XI ¶2` are not book-and-line; a list of books after a comma
+ * (`Od. 11, 12`) reads as one and is written as a range (`Od. 11–12`) instead.
  */
-const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXL]+)\s*[.:]\s*\d+/;
+const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s*[.,:]\s*\d+/;
 
 /** A `book.line` (or `canto.line`) shape anywhere in a string. */
 const DOTTED_NUMBER = /\b\d+\.\d+/g;
@@ -168,6 +174,29 @@ function odysseySourceProblems(file: string, text: string): { problems: string[]
     return { problems, literals, odCalls };
 }
 
+/**
+ * Every string and template literal of a TypeScript source, read once cooked (so an escape cannot hide a citation),
+ * held to `stringLineProblem`: the problems and how many literals were read. A comment is not a string and is the
+ * word scan's (`refusedWordsIn`); an import's module specifier is no wording and is not read.
+ */
+function odysseyStringLiteralProblems(file: string, text: string): { problems: string[]; strings: number } {
+    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    const problems: string[] = [];
+    let strings = 0;
+    const at = (n: ts.Node) => `${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1}`;
+    const visit = (node: ts.Node) => {
+        if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier !== undefined) return;
+        if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateHead(node) || ts.isTemplateMiddle(node) || ts.isTemplateTail(node)) {
+            strings++;
+            const why = stringLineProblem(node.text);
+            if (why !== null) problems.push(`${at(node)}: a string that ${why}`);
+        }
+        ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    return { problems, strings };
+}
+
 function refusedWordsIn(file: string, text: string): string[] {
     return text
         .split('\n')
@@ -246,6 +275,21 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
         // The `od` helper's own literal, and every Odyssey passage the vocabulary cites through it.
         expect(literals).toBeGreaterThanOrEqual(1);
         expect(odCalls).toBe([...MOVES, ...TIES].flatMap((d) => d.provenance).filter((p) => p.work === 'ODYSSEY').length);
+    });
+
+    it('no string or template literal of the pattern work\'s TypeScript cites the poem by line, or holds a bare number.number that may be one', () => {
+        const sources = POPULATION.words.filter((f) => f.startsWith('src/lib/patterns/') && f.endsWith('.ts'));
+        expect(sources).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/input-shape.ts']));
+        let strings = 0;
+        const problems: string[] = [];
+        for (const f of sources) {
+            const r = odysseyStringLiteralProblems(f, readRepo(f));
+            strings += r.strings;
+            problems.push(...r.problems);
+        }
+        expect(problems).toEqual([]);
+        // Every label and definition of the vocabulary is a literal the walk read: a walk that read none would pass on nothing.
+        expect(strings).toBeGreaterThan(2 * ([...MOVES, ...TIES].length));
     });
 
     it('no file of the pattern work names Murray or speaks of a Greek line', () => {
@@ -357,13 +401,19 @@ describe('each detector catches what it is for', () => {
             'Odyssey 12.165',
             'Od.12.165',
             'Od. XII.165',
+            'Od. xii.165',
+            'Od. xii. 165',
+            'Od. 12, 165',
+            'Odyssey XII, 165',
+            'Od.xi.23',
+            'Odyssey xi.23–50',
             'Od. 11: the consultation, cited Butler XI ¶2',
             'Od. 9–12 is a frame',
             'the key od.12.14.song names a book and a paragraph',
             'Inf. 3.1-21 and Purg. 19.16–24',
             'Odysseus 12.4 is no citation of the poem',
         ].join('\n');
-        expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, 7))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:']);
+        expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, h.indexOf(':', 5) + 1))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:', 'a.ts:6:', 'a.ts:7:', 'a.ts:8:', 'a.ts:9:', 'a.ts:10:', 'a.ts:11:']);
     });
 
     it('the string scan reads every JSON string once parsed: a book-and-line citation, a bare number.number, and an escaped one are refused; a Commedia citation and a key pass', () => {
@@ -387,6 +437,30 @@ describe('each detector catches what it is for', () => {
                 'planted.json $.rows[0].reason: a string that cites the Odyssey by book and line',
                 `planted.json $.rows[1].reason: a string that ${ambiguous('12.39')}`,
                 `planted.json $.rows[3].reason: a string that ${ambiguous('9.5')}`,
+            ],
+        });
+    });
+
+    it('the literal walk reads every string and template literal of a TypeScript source once cooked, and leaves comments and module specifiers to the word scan', () => {
+        const planted = [
+            "import { x } from './12.39';",
+            "const a = 'as Circe warns (12.39–54)';",
+            "const b = `Odyssey (12.165) and ${x}, and Od. xii.165`;",
+            "const c = 'as the Sirens sing (12\\u002e165)';",
+            "const d = 'fine: Inf. 26.90–142, Butler XII ¶14–16, for 8.3';",
+            '// a bare 12.39 in a comment is the word scan\'s, not a string',
+            "const e = { definition: 'a key, od.12.14.song, and Purgatorio 19.16–24 are no line of the poem' };",
+        ].join('\n');
+        const ambiguous = (n: string) =>
+            `holds a bare number.number (${n}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
+        expect(odysseyStringLiteralProblems('planted.ts', planted)).toEqual({
+            strings: 6,
+            problems: [
+                `planted.ts:2: a string that ${ambiguous('12.39')}`,
+                // A template's head and its tail are each read: the bare number in one, the citation in the other.
+                `planted.ts:3: a string that ${ambiguous('12.165')}`,
+                'planted.ts:3: a string that cites the Odyssey by book and line',
+                `planted.ts:4: a string that ${ambiguous('12.165')}`,
             ],
         });
     });

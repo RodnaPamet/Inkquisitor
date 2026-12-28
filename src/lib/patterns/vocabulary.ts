@@ -17,10 +17,14 @@
  * Propp's translated function names, the motif or tale-type indexes, any site's trope names, or any named method's
  * stage or beat labels; no scholarly term of art stands in a label or a definition. Where a label coincides with a
  * single common word a framework also uses (depart, cross a threshold, call the dead up from the threshold, go down
- * among the dead, guide, hand the guide's charge on, test, tempt, return, recognise, punish, break a ban, and helper: send a helper uses it, and so does the English translation of Propp, as one of the parts a
- * tale's people play, beside the dispatcher its `sender` slot comes near; the motif index's section on helpers is
- * headed by it too), it was written from the passages its provenance names, and counsel reads the side-by-side table
- * in `docs/launch-reviews/trademark-review.md`. Three labels also come near the wording of motifs in Thompson's
+ * among the dead, guide, hand the guide's charge on, test, tempt, hold back by a song, return, recognise, punish, break
+ * a ban, tell one's own story inside the story, wake in a strange place, be overcome by a tale, and helper: send a
+ * helper uses it, and so does the English translation of Propp, as one of the parts a tale's people play, beside the
+ * dispatcher its `sender` slot comes near; the motif index's section on helpers is headed by it too), it was written
+ * from the passages its provenance names, and counsel reads the side-by-side table in
+ * `docs/launch-reviews/trademark-review.md`. That table holds every label holding one of the framework words its rows
+ * name, in any of the word's forms (`tests/unit/launch/repo-gates.test.ts` lists them); a word no row names is not
+ * found by that rule. Three labels also come near the wording of motifs in Thompson's
  * Motif-Index of Folk-Literature, as the index is commonly cited (not checked against the index itself): punish to fit
  * the fault (a punishment fitted to the crime), go down among the dead (a descent to the world of the dead) and
  * recognise by a sign (recognition by bodily marks or by tokens). Two more come near a function label in the English

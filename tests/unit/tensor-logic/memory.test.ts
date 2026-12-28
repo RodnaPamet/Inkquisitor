@@ -9,7 +9,9 @@
  * peak. A head that kept one object per tuple (an id array, a witness, a binding) held ten times what it counted.
  *
  * Measured, not timed: the collection is forced, so the sample is the live set, and the factor has room for the
- * engine's own small objects (one per intermediate, not per row) and the compiled program.
+ * engine's own small objects (one per intermediate, not per row) and the compiled program. A sample is taken only
+ * when the event loop is given back, so it can bound a factor, never hold a count: `accounting.test.ts` holds the
+ * counted bytes EXACTLY, a sort's working room included.
  */
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
@@ -56,7 +58,7 @@ async function livePeak(program: ReturnType<typeof crossProgram>, input: Evaluat
 }
 
 describe('the counted bytes bound the memory an evaluation holds', () => {
-    it('a join whose intermediate dwarfs its answer holds at most 1.25 times what it counts: its intermediates and sorts are counted', async () => {
+    it('a join whose intermediate dwarfs its answer holds at most 1.25 times what it counts: its intermediates are counted (a sort’s native room, never live when the heap is sampled, is held exactly in accounting.test.ts)', async () => {
         // Aunt(x, z) ← Sister(x, y), Parent(y, z), every x with every y and every y with every z: 180,000 intermediate rows
         // (the join cannot sum y away first) for 3,600 tuples.
         const c = compile({

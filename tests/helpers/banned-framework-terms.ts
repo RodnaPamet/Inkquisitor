@@ -20,7 +20,8 @@
  * A FILE IS READ AS ITS READER SEES IT (`frameworkNamesInFile`), never as written alone: a JSON file's strings once
  * parsed; a TypeScript file's string and template literals once cooked, each chain of literals joined with `+` as the
  * one string it makes, and its JSX text as React renders it (each line trimmed, blank lines dropped, the lines joined by
- * one space); every reading again with its HTML character references decoded (Markdown and JSX decode them); and each
+ * one space; an element's text and its literal children, `{' '}` among them, as one run); every reading again with its
+ * HTML character references decoded (Markdown and JSX decode them); and each
  * of those again with every run of whitespace that holds at most one line break read as one space, as a browser,
  * Starlight and React read a line wrap and its indentation. An escape is an ordinary way to write an apostrophe
  * (Python's `json.dumps` writes ’ as `\u2019`), and the raw text holds the escape, not the character, so a raw scan
@@ -188,9 +189,31 @@ function insidePlusChain(node: ts.Node): boolean {
     return p !== undefined && isPlus(p);
 }
 
+/** A JSX child's text as React renders it, or null when the child is no text (an element, a value React shows). */
+function jsxChildText(child: ts.JsxChild): string | null {
+    if (ts.isJsxText(child)) return jsxRenderedText(child.text);
+    if (ts.isJsxExpression(child)) {
+        // `{/* a comment */}` renders nothing; a string or template literal with no substitution renders its text.
+        if (child.expression === undefined) return '';
+        const e = unparenthesised(child.expression);
+        if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+    }
+    return null;
+}
+
+/**
+ * A JSX element's children as React renders them, as one string: its text and its literal children (`{' '}`, as
+ * Prettier writes a space at a wrap, and `{'Save the '}`) side by side, each element or value a break, since React
+ * renders adjacent text children as one run of text.
+ */
+function jsxChildrenText(children: ts.NodeArray<ts.JsxChild>): string {
+    return children.map((c) => jsxChildText(c) ?? STRING_JOIN).join('');
+}
+
 /**
  * Every cooked string a TypeScript (or JavaScript) source shows: its string and template literals, each chain of `+`
- * as the one string it makes (beside its literals one by one), and JSX text as React renders it.
+ * as the one string it makes (beside its literals one by one), JSX text as React renders it, and each JSX element's
+ * text and literal children as the one run of text React renders them as.
  */
 function sourceStrings(file: string, text: string): string[] {
     const kind = /\.tsx$/i.test(file) ? ts.ScriptKind.TSX : /\.jsx$/i.test(file) ? ts.ScriptKind.JSX : /\.[cm]?js$/i.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS;
@@ -203,6 +226,8 @@ function sourceStrings(file: string, text: string): string[] {
             if (rendered !== '') out.push(rendered);
         } else if (isPlus(node) && !insidePlusChain(node)) {
             out.push(plusChainText(node));
+        } else if (ts.isJsxElement(node) || ts.isJsxFragment(node)) {
+            out.push(jsxChildrenText(node.children));
         }
         ts.forEachChild(node, visit);
     };

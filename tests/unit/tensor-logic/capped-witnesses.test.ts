@@ -14,7 +14,7 @@
 import { answer, compile, evaluate, type BodyItem, type CompiledProgram, type Evaluation, type EvaluationInput, type HeadResult, type InnerItem, type Program, type TlCaps } from '@/lib/tensor-logic';
 import { evaluateReference } from '@/lib/tensor-logic/reference';
 import { rng } from '../../helpers/random-graph';
-import { randomCase, randomHubCase, randomPatternCase } from './random-programs';
+import { randomCase, randomHubCase, randomMutualCase, randomPatternCase } from './random-programs';
 
 const atom = (rel: string, ...args: string[]): Extract<BodyItem, { kind: 'ATOM' }> => ({ kind: 'ATOM', rel, args: args.map((a) => ({ var: a })) });
 
@@ -362,6 +362,74 @@ describe('witnesses hold under every cap', () => {
         // And heads that are not cut themselves but read one that is, whose supports must say "at least".
         expect(tally.uncutReadingCut).toBeGreaterThan(100);
         expect(tally.exactSupports).toBeGreaterThan(1_000);
+    });
+
+    it('a recursive stratum cut at any byte or work cap keeps one prefix of the rounds for all its heads: every recursive premise of a kept tuple is TRUE in the same evaluation, from an earlier round', () => {
+        // The salvage after a cap merges what each head derived; where that does not fit the room it falls back. One head
+        // keeping a later round than another (each its own oldest run) left kept tuples resting on premises the same
+        // evaluation answers UNKNOWN: mutual recursion (Odd from Even, Even from Odd) and a single head alike.
+        const ring = Array.from({ length: 16 }, (_, i) => [`r${String(i).padStart(2, '0')}`, `r${String((i + 1) % 16).padStart(2, '0')}`]);
+        const graph = [...Array.from({ length: 11 }, (_, i) => [`n${String(i).padStart(2, '0')}`, `n${String(i + 1).padStart(2, '0')}`]), ['n11', 'n04'], ['n08', 'n00'], ['n02', 'n09']];
+        const fixed: { name: string; program: Program; input: EvaluationInput }[] = [
+            {
+                name: 'one head over a ring',
+                program: {
+                    version: 1,
+                    inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }],
+                    rules: [
+                        { head: { rel: 'P', args: ['x', 'y'] }, body: [atom('E', 'x', 'y')] },
+                        { head: { rel: 'P', args: ['x', 'z'] }, body: [atom('P', 'x', 'y'), atom('E', 'y', 'z')] },
+                    ],
+                },
+                input: { relations: { E: { tuples: ring } } },
+            },
+            {
+                name: 'Odd and Even',
+                program: {
+                    version: 1,
+                    inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }],
+                    rules: [
+                        { head: { rel: 'Odd', args: ['x', 'y'] }, body: [atom('E', 'x', 'y')] },
+                        { head: { rel: 'Odd', args: ['x', 'z'] }, body: [atom('Even', 'x', 'y'), atom('E', 'y', 'z')] },
+                        { head: { rel: 'Even', args: ['x', 'z'] }, body: [atom('Odd', 'x', 'y'), atom('E', 'y', 'z')] },
+                    ],
+                },
+                input: { relations: { E: { tuples: graph } } },
+            },
+        ];
+        const cases = [...fixed.map((f, i) => ({ seed: -i - 1, ...f })), ...Array.from({ length: 60 }, (_, i) => ({ name: `mutual seed ${i + 1}`, ...randomMutualCase(i + 1) }))];
+        const tally = { evaluations: 0, truncatedRecursive: 0, prefixCuts: 0 };
+        const problems: string[] = [];
+        for (const c of cases) {
+            const compiled = compile(c.program);
+            if (!compiled.ok) throw new Error(`${c.name}: ${JSON.stringify(compiled.refusals)}`);
+            const reference = evaluateReference(compiled.program, c.input);
+            const full = evaluate(compiled.program, c.input);
+            const maxRound = (h: HeadResult) => Math.max(0, ...h.tuples.map((t) => t.witness.round ?? 0));
+            const fullRounds = new Map(full.heads.map((h) => [h.name, maxRound(h)]));
+            const peak = full.stats.bytesPeak;
+            const work = Math.max(...full.heads.map((h) => h.work));
+            const loading = evaluate(compiled.program, c.input, { caps: { work: 1 } }).stats.work;
+            const capsList: Partial<TlCaps>[] = [];
+            // The fixed cases sweep the byte cap finely; every case also sweeps a grid of work and byte caps together.
+            const steps = c.seed < 0 ? 400 : 24;
+            for (let k = 1; k <= steps; k++) capsList.push({ bytes: Math.max(1, Math.floor((peak * k) / steps)) });
+            for (let a = 1; a <= 6; a++) for (let b = 1; b <= 6; b++) capsList.push({ work: Math.max(1, loading, Math.floor((work * a) / 6)), bytes: Math.max(1, Math.floor((peak * (3 + b)) / 9)) });
+            for (const caps of capsList) {
+                const e = evaluate(compiled.program, c.input, { caps });
+                tally.evaluations++;
+                for (const h of e.heads) {
+                    if (!h.recursive || h.truncation === null || h.tuples.length === 0) continue;
+                    tally.truncatedRecursive++;
+                    if (maxRound(h) < fullRounds.get(h.name)!) tally.prefixCuts++;
+                }
+                for (const p of witnessProblems(c.program, compiled.program, c.input, reference, e)) problems.push(`${c.name} caps ${JSON.stringify(caps)}: ${p.head}(${p.keys.join(',')}) rests on ${p.premise}`);
+            }
+        }
+        expect(problems.slice(0, 5)).toEqual([]);
+        // Not vacuous: the caps cut recursive heads that still hold tuples, and cut them short of their last round.
+        expect(tally.truncatedRecursive).toBeGreaterThan(3_000);
+        expect(tally.prefixCuts).toBeGreaterThan(3_000);
     });
 
     it('a head that reads a cut one counts "at least" and names no witness as the least, a NOT’s hidden auxiliary head included', () => {

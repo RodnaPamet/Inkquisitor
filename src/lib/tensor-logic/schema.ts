@@ -18,10 +18,11 @@
  *   NOT_BETWEEN no `between` lies strictly between start and end in an order with the inner items holding.
  */
 import { z } from 'zod';
+import { TL_KEY_MAX_CHARS } from './constants';
 
 const NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 const Name = z.string().regex(NAME);
-const Key = z.string().min(1).max(512);
+const Key = z.string().min(1).max(TL_KEY_MAX_CHARS);
 
 export const TermSchema = z.union([z.object({ var: Name }).strict(), z.object({ const: Key }).strict()]);
 export const OrderSchema = z.enum(['TELLING', 'STORY']);

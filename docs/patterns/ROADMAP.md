@@ -461,7 +461,7 @@ WORDING AND REVIEW (D51, D61).
 - Add D61's names to FRAMEWORK_NAMES, each with why it is there.
 - In the same pull request, update `docs/launch-reviews/trademark-review.md` with:
   - the names refused and the names sent to counsel;
-  - a side-by-side table of the move labels that coincide with a framework's own, each with its provenance: every label holding a word a framework uses as, or inside, one of its labels (depart, cross a threshold, call the dead up from the threshold, go down among the dead, guide, hand the guide's charge on, test, tempt, return, recognise, punish, send a helper, break a ban), and every label near a motif's or a function's wording. A test holds the table to the vocabulary and refuses a label holding one of those words without a row.
+  - a side-by-side table of the move labels that coincide with a framework's own, each with its provenance: every label holding a word a framework uses as, or inside, one of its labels (depart, cross a threshold, call the dead up from the threshold, go down among the dead, guide, hand the guide's charge on, test, tempt, hold back by a song, return, recognise, punish, send a helper, break a ban, tell one's own story inside the story, wake in a strange place, be overcome by a tale), and every label near a motif's or a function's wording. A test holds the table to the vocabulary and refuses a label holding one of the framework words the rows name, in any of the word's forms ("returns" for return), without a row; it finds the words it lists and no others.
 - This edits reviewed paths, so it merges before counsel's launch sign-off or waits for a re-review.
 - Add `PATTERN_REVIEWED_PATHS` beside `TRADEMARK_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`, excluded from it:
   - `messages/patterns/en.json`;
@@ -1130,6 +1130,7 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
    - a plan's check at 2,000 beats, in the same statements as at 50, and under its per-process slot;
    - the false-complete and false-presence rates both 0, over seeded cut programs;
    - witnesses identical across processes, and across releases of one `TENSOR_LOGIC_VERSION`, by stable key.
+   - a recursive round's work proportional to its delta times the rows it matches (delta-driven probing, #209), with the engine's row in `docs/tensor-logic.md` first and `TENSOR_LOGIC_VERSION` moved.
 
 3. Isolation:
    - the library is unreachable from another workspace, and to a collaborator, by RLS and through every route;

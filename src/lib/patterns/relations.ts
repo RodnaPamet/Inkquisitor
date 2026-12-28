@@ -202,6 +202,23 @@ export function parseReviewedTables(raw: Readonly<Record<BuiltTableName, unknown
  */
 const REASON_LOCATOR = /\b(?:Inf|Purg|Par)\.\s*\d+\.\d+(?:\s*[\u2013-]\s*\d+)?|\bButler\s+[IVXL]+\s*\u00b6\s*\d+(?:\s*[\u2013-]\s*\d+)?/g;
 
+/**
+ * Text in a reason that cites a place in either work, in any of the forms a writer might use: a cantica by its name or
+ * its abbreviation, in any case, with a canto in figures or roman numerals and a line (`Purgatorio 5.28–30`,
+ * `purg. 5.28`, `Purg 5:28`); Butler or a book with a paragraph (`Butler 7 ¶3`, `Butler vii ¶3`, `Book VII, paragraph
+ * 3`); the Odyssey by book and line (the D53 guard's citation shape); any `¶` or "paragraph" with a number. Each must
+ * lie inside a `REASON_LOCATOR` match, so a citation is written as `passageLocator` writes it, and only so is it
+ * compared with the places the row may cite: a citation in another form is refused rather than read as no citation.
+ */
+const REASON_CITATION_LIKE =
+    /\b(?:inf(?:erno)?|purg(?:atorio)?|par(?:adiso)?)\b\.?\s*(?:\d+|[ivxl]+)\s*[.:,]\s*\d+|\b(?:butler|book|bk)\b\.?\s*(?:book\s+)?(?:\d+|[ivxl]+)\b[\s,]*(?:\u00b6|para(?:graph)?s?\b\.?)\s*\d+|\bod(?:yssey)?\b\.?\s*(?:\d+|[ivxl]+)\s*[.:,]\s*\d+|\u00b6\s*\d+|\bparagraphs?\s+\d+/giu;
+
+/** Every citation-like stretch of a reason that no `passageLocator`-form locator holds: each a citation written otherwise. */
+function citationsInAnotherForm(reason: string): string[] {
+    const locators = [...reason.matchAll(REASON_LOCATOR)].map((m) => [m.index, m.index + m[0].length] as const);
+    return [...reason.matchAll(REASON_CITATION_LIKE)].filter((m) => !locators.some(([from, to]) => from <= m.index && m.index + m[0].length <= to)).map((m) => m[0]);
+}
+
 /** A locator compared by its place alone: spaces dropped, a hyphen read as the en dash `passageLocator` writes. */
 function locatorKey(locator: string): string {
     return locator.replace(/\s+/g, '').replace(/-/g, '\u2013');
@@ -234,8 +251,9 @@ function reviewProblems(name: string, table: ReviewFields, owner: string | null)
  *     content is not a break but a review gone stale: `tableReview`, `staleReviews`);
  *   - role-kinds: two different role kinds a row, each pair once, and every example it is shown by (`shownBy`) a slot
  *     of its move that accepts `standsFor` and not `kind`, at a real place in the two works cited as D53 cites it
- *     (within its canto's lines or its book's paragraphs, `passageProblems`); and every passage its reason cites, in the
- *     form `passageLocator` writes, is one of those examples' or one their moves were written from;
+ *     (within its canto's lines or its book's paragraphs, `passageProblems`); and every passage its reason cites is one
+ *     of those examples' or one their moves were written from, written as `passageLocator` writes it (a citation in any
+ *     other form, `Purgatorio 5.28–30` or `Butler 7 ¶3`, is refused, `REASON_CITATION_LIKE`);
  *   - move-beat-function: exactly one row per move, each a beat function PLOT_BEAT's template offers;
  *   - tie-relation-type: exactly one row for every pair of kinds a tie's two ends accept, and none for any other pair;
  *     the relation type is one the kind at its `from` end may start towards the other end (a declared type of that
@@ -268,6 +286,9 @@ export function reviewedTableProblems(tables: ReviewedTables, owner: string | nu
         });
         for (const cited of r.reason.match(REASON_LOCATOR) ?? []) {
             if (!citable.has(locatorKey(cited))) out.push(`role-kinds: ${r.kind} standing for ${r.standsFor}: its reason cites ${cited}, which is neither a passage it is shown by nor one its moves were written from`);
+        }
+        for (const cited of citationsInAnotherForm(r.reason)) {
+            out.push(`role-kinds: ${r.kind} standing for ${r.standsFor}: its reason cites ${cited}, which is not written as passageLocator writes a passage (Purg. 3.100–102, Butler X ¶43–45)`);
         }
     }
 
@@ -365,11 +386,6 @@ function citedPassageProblems(owner: string, p: PassageShape): string[] {
     return [...extra.map((k) => `${owner}: ${label} passage with a ${k} member`), ...passageProblems(owner, p)];
 }
 
-/**
- * Why a passage is no real place in the two works, as problems (empty when it is one): its work, its cantica and canto
- * or its book, and its range, held to the works' own counts (`CANTO_LINES`, `BUTLER_PARAGRAPHS`), so a line or a
- * paragraph past its canto's or its book's end is refused as surely as a canto the cantica does not have.
- */
 /** A passage `passageProblems` found no fault with, in the vocabulary's own type, so `passageLocator` can name it. */
 function checkedPassage(p: PassageShape): Passage {
     const range = (r: readonly number[] | undefined): readonly [number, number] => {
@@ -383,6 +399,11 @@ function checkedPassage(p: PassageShape): Passage {
     throw new Error('checkedPassage: a passage with a fault');
 }
 
+/**
+ * Why a passage is no real place in the two works, as problems (empty when it is one): its work, its cantica and canto
+ * or its book, and its range, held to the works' own counts (`CANTO_LINES`, `BUTLER_PARAGRAPHS`), so a line or a
+ * paragraph past its canto's or its book's end is refused as surely as a canto the cantica does not have.
+ */
 function passageProblems(owner: string, p: PassageShape): string[] {
     if (p.work === 'COMMEDIA') {
         const cantos = p.cantica !== undefined && Object.prototype.hasOwnProperty.call(CANTO_LINES, p.cantica) ? CANTO_LINES[p.cantica as Cantica] : undefined;

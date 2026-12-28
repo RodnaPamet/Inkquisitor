@@ -34,7 +34,7 @@ const ROOT = path.join(__dirname, '../../..');
 /** Each version and the hash of the engine files it names. */
 const RECORDED: Readonly<Record<number, string>> = {
     // Phase 8.0: the engine as first released (its review's fixes made before any result was stored or committed).
-    1: 'sha256:e9bdd4a160aa0f7731c4615e581bbe5e728a6711160df4a7f44ab1051650ea53',
+    1: 'sha256:7a6402577ee72eaf1870014082b75f493031c7f4c118d60bc8ab0d5434875307',
 };
 
 function engineHash(): string {

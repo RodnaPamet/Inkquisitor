@@ -53,6 +53,9 @@ export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'src/lib/interview/generators/wording.ts',
     'messages',
     'docs/user',
+    // The help site's own wording: its sidebar labels and its description (the site title is the product's name).
+    'site/manifest.json',
+    'site/astro.config.mjs',
 ];
 
 /** Counsel's brief for the pattern wording (Phase 8; D51, D65): the trademark brief's shape, signed off apart from it. */

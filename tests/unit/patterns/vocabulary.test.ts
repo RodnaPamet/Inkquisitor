@@ -10,9 +10,14 @@
  * The works' structure (canto line counts, Butler's paragraph count of each book) is the vocabulary's own
  * (`CANTO_LINES`, `BUTLER_PARAGRAPHS`), counted from the texts named in docs/patterns/research/two-works.md, section 2,
  * and read by the loader's rules too (`passageProblems` in relations.ts), so the reviewed tables' examples are held to
- * it as the vocabulary's provenance is; each table's sum is held here to the total that file records, so a typo in one
- * count fails here rather than passing a wrong locator.
+ * it as the vocabulary's provenance is. It is held here, count by count, to a copy kept apart from the module
+ * (`tests/fixtures/patterns/work-units.json`, beside each text's SHA-256), whose digest this file pins, so a count
+ * changed in the module alone (two counts swapped keep every sum) fails here rather than passing a wrong locator; and
+ * each table's sum is held to the total that file records.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { BIBLE_KINDS } from '@/lib/bible/kinds';
 import {
     BUTLER_PARAGRAPHS,
@@ -62,7 +67,34 @@ function passageOutOfBounds(p: Passage): string | null {
     return p2 > paragraphs ? `book ${p.book} has ${paragraphs} paragraphs in Butler, not ${p2}` : null;
 }
 
+/** The units counted from the pinned texts, kept apart from the vocabulary (`tests/fixtures/patterns/work-units.json`). */
+interface CountedUnits {
+    readonly commedia: { readonly sha256: string; readonly cantoLines: Readonly<Record<'INFERNO' | 'PURGATORIO' | 'PARADISO', readonly number[]>> };
+    readonly odyssey: { readonly sha256: string; readonly bookParagraphs: readonly number[] };
+}
+const COUNTED = JSON.parse(readFileSync(join(__dirname, '../../fixtures/patterns/work-units.json'), 'utf8')) as CountedUnits;
+
+/** The counts as one string: every cantica's in order, then the Odyssey's. */
+const joinedCounts = (lines: CountedUnits['commedia']['cantoLines'], paragraphs: readonly number[]): string =>
+    `${(['INFERNO', 'PURGATORIO', 'PARADISO'] as const).map((c) => `${c}:${lines[c].join(',')}`).join(';')};ODYSSEY:${paragraphs.join(',')}`;
+
+/** The SHA-256 of the counts as counted by hand from the two texts below: an edit to the copy is an edit here too. */
+const COUNTED_DIGEST = 'ec7902bfa98c51f91ddb57e74dac69f4cb9483125575eec3685ca5cbf2649e98';
+
 describe('the works’ structure the provenance is checked against', () => {
+    it('is, count by count, the copy counted from the pinned texts, which is as it was counted', () => {
+        // The texts the counts were taken from (two-works.md, section 2).
+        expect([COUNTED.commedia.sha256, COUNTED.odyssey.sha256]).toEqual([
+            '1027a101aebb0902ce1a767267e5ee4090549042cc8ccce810762ec379b431ad',
+            'e8adbea2fc5284d1eeb338bc2fa2b937084608700f0058b69fe03feef23fb568',
+        ]);
+        expect(createHash('sha256').update(joinedCounts(COUNTED.commedia.cantoLines, COUNTED.odyssey.bookParagraphs)).digest('hex')).toBe(COUNTED_DIGEST);
+        // Element by element, so a swapped pair names the cantos (or books) it moved.
+        const each = (xs: readonly number[]) => xs.map((n, i) => [i + 1, n]);
+        for (const cantica of ['INFERNO', 'PURGATORIO', 'PARADISO'] as const) expect([cantica, each(CANTO_LINES[cantica])]).toEqual([cantica, each(COUNTED.commedia.cantoLines[cantica])]);
+        expect(each(BUTLER_PARAGRAPHS)).toEqual(each(COUNTED.odyssey.bookParagraphs));
+    });
+
     it('adds up to the totals counted from the texts', () => {
         expect([sum(CANTO_LINES.INFERNO), sum(CANTO_LINES.PURGATORIO), sum(CANTO_LINES.PARADISO)]).toEqual([4720, 4755, 4758]);
         expect([CANTO_LINES.INFERNO.length, CANTO_LINES.PURGATORIO.length, CANTO_LINES.PARADISO.length]).toEqual([34, 33, 33]);

@@ -42,7 +42,9 @@
  * every witness is a finite proof tree. True tuples first, then (only when the true phase met something unknown) the
  * true-or-unknown phase from scratch, whose TRUE tuples keep the true phase's witnesses. During a phase a head's rows
  * are sorted RUNS (the newest the last round's, the only rows the delta reads), merged as their sizes ask, so a round
- * costs what it derives rather than the whole head; the phase's head is its runs merged.
+ * never rewrites the whole head; the phase's head is its runs merged. The delta bounds only the atom it is: every
+ * other atom of a recursive rule (a base relation, an earlier stratum's head, an earlier round's runs) is read whole
+ * each round, so a recursion over a large relation costs its rounds times that relation (CLOSURE walks one instead).
  *
  * A head's rows live in typed arrays the budget counts: its columns, reasons, supports, rounds and its witnesses
  * (rule, binding and closure paths, each a run in one array). An evaluation keeps no object per row.
@@ -52,8 +54,9 @@
  * lookup of a rank, a negated tuple or a closure's edges, an edge read by each of an adjacency's passes, a node a walk
  * reaches, orders or writes out, a binary search (into a range, a walk's reached nodes, a sorted atom), a step of a
  * closure's path, a candidate a backtracking search tries — or one EMITTED ROW — a row written by a scan, a join, a
- * grouping, a filter, a closure or a head (and each witness and path element a head row or an answer copies), and a
- * tuple formatted into the answer. Loading counts a unit for each row
+ * grouping, a filter, a closure or a head (and each witness and path element a head row copies), and a tuple formatted
+ * into the answer (one for the tuple, one for each of its keys, and one for each witness and path element it writes
+ * out: `formattedElements` in results.ts). Loading counts a unit for each row
  * and rank entry GIVEN in each pass it makes over them (duplicates and the rows past a cap included: a row is checked
  * and sorted, read in key order until `cap` distinct rows are kept, and a kept one written into its columns), and
  * one for each domain key numbered and each coverage unit read. Nothing is timed.
@@ -65,8 +68,10 @@
  * caller's, outside the counted bytes; `furtherWitnessesYielding` pauses its search as SEARCHING).
  *
  * CAPS. Each head's evaluation (a stratum's: a recursive stratum's heads are evaluated together) has its OWN work
- * allowance of `work` units, and loading has one of `loadWorkBound` (its worst case within the caps) plus `work`; the
- * evaluation's total is at most loading's and one allowance per stratum. The
+ * allowance of `work` units, and loading has one of `loadWorkBound` (its worst case within the caps, the check of every
+ * row, entry and unit given counted whole) plus `work`, each of its building steps asked before it starts; the
+ * evaluation's total is loading's, one allowance per stratum and what no cap cuts (a cut head's salvage, bounded by the
+ * rows it holds, and the answer's formatting); the further witnesses' search has one allowance more. The
  * bytes held AT ONCE — retained (inputs, heads, adjacency) and scratch (one head's intermediates) — are the
  * evaluation's, at most `bytes`, and every typed array is held before it is allocated: loading's columns, ranks and
  * working arrays, a sort's scratch, an adjacency's arrays (held until its relation's last reading stratum), and a
@@ -75,7 +80,8 @@
  * least tuples (by round, then ids) and is truncated; a fixpoint is
  * truncated when a probe round past `fixpointRounds` finds more, and a closure's walk when a probe layer past it does
  * (keeping what it reached); work past a head's allowance, or bytes past `bytes`, stop THAT head: it keeps the TRUE
- * tuples its rules (a recursive stratum's true phase) had derived in full, its intermediates are freed, and the next
+ * tuples its rules had derived in full (a recursive stratum: one prefix of its true phase's rounds, the same for all its
+ * heads, so a kept tuple's recursive premises are kept too), its intermediates are freed, and the next
  * head starts with its own allowance and the room freed. A head that reads a truncated one is not truncated itself; it
  * reads UNKNOWN wherever the cut one might hold, and its supports are "at least" (a binding through the cut one may be
  * missing, and with it the least witness). A truncated head keeps what it derived (each witness holds; the least
@@ -94,6 +100,7 @@ import {
     ABSENT_UNKNOWN,
     formatHeadSteps,
     formatWitness,
+    readsCut,
     type Evaluation,
     type HeadResult,
     type IdAbsence,
@@ -121,6 +128,28 @@ export interface YieldingOptions extends EvaluateOptions {
     /** How the event loop is given back; defaults to a zero-delay timer. */
     readonly yieldToEventLoop?: (phase: YieldPhase) => Promise<void>;
 }
+
+/** The byte accounting after one stratum (tests only, through `evaluateAudited`). */
+export interface StratumAudit {
+    readonly stratum: number;
+    /** The budget's retained bytes once the stratum ended and its adjacencies no later stratum reads were given back. */
+    readonly retained: number;
+    /** Every head evaluated so far: its rows, the bytes it is counted for and the bytes its typed arrays' buffers hold. */
+    readonly heads: readonly { readonly rel: number; readonly n: number; readonly counted: number; readonly held: number }[];
+    /** Every adjacency kept: its relation, whether that relation has an unknown row, its counted and its held bytes. */
+    readonly adjacency: readonly { readonly rel: number; readonly unknownRows: boolean; readonly counted: number; readonly held: number }[];
+}
+
+/** What an evaluation's budget and arrays held after loading and after each stratum (tests only). */
+export interface AccountingAudit {
+    loaded: Loaded | null;
+    /** The counted peak once loading ended. */
+    peakAfterLoad: number;
+    readonly strata: StratumAudit[];
+}
+
+/** The bytes a typed array's buffer holds (a view's whole buffer). */
+const bufferBytes = (a: ArrayBufferView | null) => (a === null ? 0 : a.buffer.byteLength);
 
 class Cap extends Error {
     constructor(readonly reason: TruncationReason) {
@@ -172,6 +201,8 @@ class Budget {
     peak = 0;
     /** Ranges opened (a variable eliminated into prefix or suffix aggregates). */
     ranges = 0;
+    /** Closure walks made (a source, in a mode, in one rule's pass). */
+    walks = 0;
     constructor(readonly caps: TlCaps) {}
     startAllowance(): void {
         this.allowance = 0;
@@ -369,6 +400,16 @@ interface KeptAdjacency extends Adjacency {
     readonly reads: number;
     readonly rel: number;
     readonly bytes: number;
+    readonly offsets: Int32Array;
+}
+
+/**
+ * One RUN of a recursive head during its phase: rows of a contiguous range of rounds, and the last round it covers
+ * (rounds that added nothing included). A head's runs, oldest first, cover rounds 1..hi of its last.
+ */
+interface Run {
+    readonly state: HeadState;
+    readonly hi: number;
 }
 
 /** Where a head's row comes from when a head is built: a row of a head state, or a candidate of merged outputs. */
@@ -416,6 +457,8 @@ class Engine {
     /** Per relation a closure reads, the last stratum that reads it: its adjacency is given back after that stratum. */
     readonly lastClosureReader = new Map<number, number>();
     exhausted: TruncationReason | null = null;
+    /** Set by `evaluateAudited` (tests): what the budget and the arrays held after loading and each stratum. */
+    audit: AccountingAudit | null = null;
     /** Formatting the answer once `result` starts. */
     phase: YieldPhase = 'EVALUATING';
 
@@ -432,28 +475,38 @@ class Engine {
     }
 
     /**
-     * Loading, as yielding steps: its work is counted against its own allowance and never cut while it runs (it is
-     * judged once it ends), and everything it builds is held first. Its allowance is the most work an input the caps
-     * admit can cost (`loadWorkBound`) and one work allowance beside it, so whatever the caps admit always loads.
-     * Loading past either (its allowance spent, or a hold refused) truncates every head.
+     * Loading, as yielding steps: its work is counted against its own allowance, and everything it builds is held
+     * first. Its allowance is the most work an input the caps admit can cost (`loadWorkBound`, which counts the check of
+     * every row, entry and unit given whole) and one work allowance beside it, so whatever the caps admit always loads.
+     * Each building step (a sort and its read) asks for its units before it starts, and one that what is given past the
+     * caps makes larger than what is left is not taken; a hold refused stops it too. Either truncates every head.
      */
     *load(): Generator<void, void> {
         this.B.startAllowance();
         this.B.grace = true;
+        // Read once a step asks: by then every row, entry and unit given has passed its check.
+        let allowed = -1;
+        const allowance = () => (allowed >= 0 ? allowed : (allowed = loadWorkBound(this.compiled, this.input, this.caps) + this.caps.work));
         try {
             this.loaded = yield* loadSteps(this.compiled, this.input, this.caps, {
                 read: (n) => {
                     this.B.spend(n);
                     return this.B.due();
                 },
+                afford: (n) => this.B.allowance + n <= allowance(),
                 hold: (bytes) => this.B.tryTake(bytes, true),
                 release: (bytes) => this.B.release(bytes),
             });
         } finally {
             this.B.grace = false;
         }
-        if (this.loaded.refused) this.exhausted = 'BYTES';
-        else if (this.B.allowance > loadWorkBound(this.compiled, this.input, this.caps) + this.caps.work) this.exhausted = 'WORK';
+        if (this.audit) {
+            this.audit.loaded = this.loaded;
+            this.audit.peakAfterLoad = this.B.peak;
+        }
+        if (this.loaded.refused) this.exhausted = this.loaded.refusedBy === 'WORK' ? 'WORK' : 'BYTES';
+        // A backstop: no step is taken that does not fit, so the allowance is never passed.
+        else if (this.B.allowance > allowance()) this.exhausted = 'WORK';
     }
 
     /** One unit of work, and a chance to give the event loop back. */
@@ -842,7 +895,7 @@ class Engine {
                 offsets[u + 1] += offsets[u];
                 yield* this.tick();
             }
-            const adj: KeptAdjacency = { to, edgeReasons, range: (u: number) => [offsets[u], offsets[u + 1]] as const, reads: t.n, rel, bytes };
+            const adj: KeptAdjacency = { to, edgeReasons, range: (u: number) => [offsets[u], offsets[u + 1]] as const, reads: t.n, rel, bytes, offsets };
             this.adjacency.set(key, adj);
             return adj;
         } catch (err) {
@@ -867,11 +920,14 @@ class Engine {
      * the 16 its result keeps — are held before the node is reached; once it ends, the working part is given back.
      */
     *walkFrom(run: RuleRun, rel: number, source: number, anyMode: boolean): Generator<void, Walk> {
+        // A relation with no unknown edge walks one graph in both modes (one adjacency): one walk serves both.
+        const mode = anyMode && this.tableOf(rel).undet !== null;
         // A number, never a string: (relation, mode) above the int32 source id.
-        const key = (rel * 2 + (anyMode ? 1 : 0)) * 0x80000000 + source;
+        const key = (rel * 2 + (mode ? 1 : 0)) * 0x80000000 + source;
         const hit = run.walks.get(key);
         if (hit) return hit;
-        const adj = yield* this.adjacencyOf(rel, anyMode);
+        const adj = yield* this.adjacencyOf(rel, mode);
+        this.B.walks++;
         let reached = 0;
         const w = yield* walkSteps(adj, source, this.caps.fixpointRounds, (a, b) => this.R.union(a, b), {
             read: (n) => {
@@ -894,7 +950,8 @@ class Engine {
         const tw = yield* this.walkFrom(run, item.rel, s, false);
         this.B.spend(1);
         if (reachedIndex(tw, t) >= 0) return [1, 0];
-        if (!anyMode) return [0, 0];
+        // With no unknown edge, what the true edges do not reach nothing reaches.
+        if (!anyMode || this.tableOf(item.rel).undet === null) return [0, 0];
         const aw = yield* this.walkFrom(run, item.rel, s, true);
         this.B.spend(1);
         const i = reachedIndex(aw, t);
@@ -945,7 +1002,8 @@ class Engine {
             const s = sorted[i];
             const tw = yield* this.walkFrom(run, item.rel, s, false);
             for (const v of tw.reached) yield* emit.call(this, s, v, 0);
-            if (anyMode) {
+            // With no unknown edge the true walk reached everything any walk would.
+            if (anyMode && t.undet !== null) {
                 const aw = yield* this.walkFrom(run, item.rel, s, true);
                 for (let k = 0; k < aw.reached.length; k++) {
                     yield* this.tick();
@@ -1788,6 +1846,67 @@ class Engine {
     }
 
     /**
+     * A head state cut IN PLACE to its rows of rounds up to `maxRound` (a recursive stratum's salvage): the rows kept
+     * move down, their witnesses and paths with them, in order, and the arrays become shortened views of the same
+     * buffers, so the bytes held do not change and nothing is allocated. Each row read is a unit.
+     */
+    *keepRounds(s: HeadState, maxRound: number): Generator<void, HeadState> {
+        const t = s.table;
+        let first = t.n;
+        let anyUndet = false;
+        for (let i = 0; i < t.n; i++) {
+            yield* this.tick();
+            if (s.round[i] > maxRound) {
+                first = i;
+                break;
+            }
+            if (t.undet && t.undet[i] === 1) anyUndet = true;
+        }
+        if (first === t.n) return s;
+        // Row i moves to m ≤ i; its offsets (i and i + 1) are read before anything at or past index i is written.
+        let m = first;
+        let vAt = s.wOff[first];
+        let pAt = s.pOff ? s.pOff[first] : 0;
+        for (let i = first; i < t.n; i++) {
+            yield* this.tick();
+            if (s.round[i] > maxRound) continue;
+            const vFrom = s.wOff[i];
+            const vTo = s.wOff[i + 1];
+            const pFrom = s.pOff ? s.pOff[i] : 0;
+            const pTo = s.pOff ? s.pOff[i + 1] : 0;
+            for (let c = 0; c < t.arity; c++) t.cols[c][m] = t.cols[c][i];
+            if (t.undet) {
+                t.undet[m] = t.undet[i];
+                if (t.undet[i] === 1) anyUndet = true;
+            }
+            if (t.reasons) t.reasons[m] = t.reasons[i];
+            s.support[m] = s.support[i];
+            s.round[m] = s.round[i];
+            s.wRule[m] = s.wRule[i];
+            s.wOff[m] = vAt;
+            for (let x = vFrom; x < vTo; x++) s.wVals[vAt++] = s.wVals[x];
+            if (s.pOff && s.pData) {
+                s.pOff[m] = pAt;
+                for (let x = pFrom; x < pTo; x++) s.pData[pAt++] = s.pData[x];
+            }
+            m++;
+        }
+        s.wOff[m] = vAt;
+        if (s.pOff) s.pOff[m] = pAt;
+        return {
+            ...s,
+            table: { arity: t.arity, cols: t.cols.map((c) => c.subarray(0, m)), n: m, undet: anyUndet && t.undet ? t.undet.subarray(0, m) : null, reasons: t.reasons ? t.reasons.subarray(0, m) : null },
+            support: s.support.subarray(0, m),
+            round: s.round.subarray(0, m),
+            wRule: s.wRule.subarray(0, m),
+            wOff: s.wOff.subarray(0, m + 1),
+            wVals: s.wVals.subarray(0, vAt),
+            pOff: s.pOff ? s.pOff.subarray(0, m + 1) : null,
+            pData: s.pData ? s.pData.subarray(0, pAt) : null,
+        };
+    }
+
+    /**
      * Two sorted, disjoint runs of one head merged into one (`older`'s rounds all before `newer`'s), both given back.
      * Each row placed and each witness element copied is a unit (`buildHead`).
      */
@@ -1822,7 +1941,7 @@ class Engine {
      * delta) and the rows before it, and keeps the tuples it derived that no round had. A head's rows during its phase
      * are RUNS: sorted, disjoint, oldest rounds first, the newest the last round's (the delta the next round reads);
      * after a round the newest older runs are merged while the later is at least half the earlier, so a row is merged
-     * O(log) times and a round costs what it derives, not the whole head. The phase's head is its runs merged.
+     * O(log) times and the head's own rows are not rewritten every round. The phase's head is its runs merged.
      */
     *evalRecursive(stratum: { heads: readonly number[]; rules: readonly number[] }): Generator<void, void> {
         const heads = stratum.heads;
@@ -1830,52 +1949,66 @@ class Engine {
         let hitsSeen = false;
         const base = this.B.scratch;
         // The phase being run's runs, per head, so a cap finds them.
-        let runs = new Map<number, HeadState[]>();
+        let runs = new Map<number, Run[]>();
         const releaseAll = (states: ReadonlyMap<number, HeadState>) => {
             for (const s of states.values()) this.B.release(s.bytes);
         };
         const releaseRuns = () => {
-            for (const list of runs.values()) for (const s of list) this.B.release(s.bytes);
+            for (const list of runs.values()) for (const r of list) this.B.release(r.state.bytes);
             runs = new Map();
         };
         /** Merge the newest runs of a head while the later is at least half the earlier (`all`: until one is left). */
         const cascade = function* (this: Engine, h: number, all: boolean): Generator<void, void> {
             const list = runs.get(h)!;
-            while (list.length >= 2 && (all || 2 * list[list.length - 1].table.n >= list[list.length - 2].table.n)) {
-                const merged = yield* this.mergeRuns(h, list[list.length - 2], list[list.length - 1]);
-                list.splice(list.length - 2, 2, merged);
+            while (list.length >= 2 && (all || 2 * list[list.length - 1].state.table.n >= list[list.length - 2].state.table.n)) {
+                const newer = list[list.length - 1];
+                const merged = yield* this.mergeRuns(h, list[list.length - 2].state, newer.state);
+                list.splice(list.length - 2, 2, { state: merged, hi: newer.hi });
             }
         };
         /** The phase's heads: every head's runs merged into one. */
         const finish = function* (this: Engine): Generator<void, Map<number, HeadState>> {
             // Every head merged before any leaves its runs, so a cap on the way leaves them all where a salvage finds them.
             for (const h of heads) yield* cascade.call(this, h, true);
-            for (const h of heads) if (runs.get(h)!.length === 0) runs.get(h)!.push(yield* this.emptyState(h));
-            const out = new Map<number, HeadState>(heads.map((h) => [h, runs.get(h)![0]]));
+            for (const h of heads) if (runs.get(h)!.length === 0) runs.get(h)!.push({ state: yield* this.emptyState(h), hi: 0 });
+            const out = new Map<number, HeadState>(heads.map((h) => [h, runs.get(h)![0].state]));
             runs = new Map();
             return out;
         };
         /**
-         * The salvage after a cap: what the phase had derived, merged under grace; when that does not fit the room, the
-         * oldest run alone (a prefix of the rounds, so every witness kept still ends in kept tuples), the rest given back.
+         * The salvage after a cap. Each head's runs are merged under grace; a head whose merge does not fit the room
+         * keeps its oldest run alone, the rest given back. Then the whole stratum is cut to ONE prefix of the rounds:
+         * every head keeps its rows of the rounds every head kept in full (`through`) and of the round after them,
+         * whose tuples rest on tuples of those rounds only, so every witness kept still ends in kept tuples. A head cut
+         * on its own would keep a later round than another, its tuples resting on rows the stratum no longer holds. The
+         * cut is made in place (`keepRounds`), so it allocates nothing and cannot fail.
          */
         const salvage = function* (this: Engine): Generator<void, Map<number, HeadState>> {
             this.B.grace = true;
             try {
-                const out = new Map<number, HeadState>();
+                const kept = new Map<number, Run>();
                 for (const h of heads) {
                     const list = runs.get(h) ?? [];
                     try {
                         yield* cascade.call(this, h, true);
                     } catch (e) {
                         if (!(e instanceof Cap)) throw e;
-                        for (const s of list.slice(1)) this.B.release(s.bytes);
+                        for (const r of list.slice(1)) this.B.release(r.state.bytes);
                         list.length = Math.min(list.length, 1);
                     }
-                    out.set(h, list.length > 0 ? list[0] : this.unbudgetedEmptyHead(h));
+                    if (list.length > 0) kept.set(h, list[0]);
                     list.length = 0;
                 }
                 runs = new Map();
+                // Rounds 1..hi of every head are held in full (only a phase's last round can be cut short, and no round
+                // comes after it), so the stratum holds rounds 1..through in full.
+                let through = Number.MAX_SAFE_INTEGER;
+                for (const h of heads) through = Math.min(through, kept.get(h)?.hi ?? 0);
+                const out = new Map<number, HeadState>();
+                for (const h of heads) {
+                    const r = kept.get(h);
+                    out.set(h, r ? yield* this.keepRounds(r.state, through + 1) : this.unbudgetedEmptyHead(h));
+                }
                 return out;
             } finally {
                 this.B.grace = false;
@@ -1887,6 +2020,8 @@ class Engine {
             for (;;) {
                 round++;
                 const outs = new Map<number, RuleOut[]>(heads.map((h) => [h, []]));
+                // After a rule, only the outputs the round keeps are held: the rule's intermediates are dropped.
+                let outBytes = 0;
                 for (const r of stratum.rules) {
                     const rule = this.compiled.rules[r];
                     const recAtoms = rule.items.map((it, k) => (it.t === 'ATOM' && it.recursive ? k : -1)).filter((k) => k >= 0);
@@ -1900,7 +2035,7 @@ class Engine {
                                 const item = rule.items[k] as Extract<CItem, { t: 'ATOM' }>;
                                 const list = runs.get(item.rel)!;
                                 // The delta: the newest run, the last round's; the rest: every run.
-                                views.set(k, k === d ? { parts: list.slice(-1).map(partOf), lo: round - 1, hi: round - 1 } : { parts: list.map(partOf), lo: 1, hi: round - 1 });
+                                views.set(k, k === d ? { parts: list.slice(-1).map((x) => partOf(x.state)), lo: round - 1, hi: round - 1 } : { parts: list.map((x) => partOf(x.state)), lo: 1, hi: round - 1 });
                             }
                             variants.push(views);
                         }
@@ -1911,7 +2046,9 @@ class Engine {
                             if (out.hits > 0) hitsSeen = true;
                             if (out.truncation) truncation = truncation ?? out.truncation;
                             outs.get(rule.head)!.push(out);
+                            outBytes += out.bytes;
                         }
+                        this.B.setScratch(base + outBytes);
                     }
                 }
                 let added = false;
@@ -1923,7 +2060,7 @@ class Engine {
                     for (let i = 0; i < cands.n; i++) {
                         // A probe of each run.
                         yield* this.tick(Math.max(1, list.length));
-                        if (!list.some((s) => findRowBy(s.table, (c) => this.srcId({ c: cands }, i, c)) >= 0)) idx.push(i);
+                        if (!list.some((x) => findRowBy(x.state.table, (c) => this.srcId({ c: cands }, i, c)) >= 0)) idx.push(i);
                     }
                     if (idx.n > 0) added = true;
                     fresh.set(h, { cands, idx });
@@ -1937,7 +2074,7 @@ class Engine {
                     const list = runs.get(h)!;
                     const { cands, idx } = fresh.get(h)!;
                     // Keep every earlier round and the least of this one: every kept witness still ends in kept tuples.
-                    const held = list.reduce((sum, s) => sum + s.table.n, 0);
+                    const held = list.reduce((sum, x) => sum + x.state.table.n, 0);
                     const room = Math.max(0, this.caps.derivedTuples - held);
                     const take = Math.min(idx.n, room);
                     if (take < idx.n) truncation = truncation ?? 'DERIVED_TUPLES';
@@ -1955,9 +2092,15 @@ class Engine {
                         eUndet[e] = inT ? 0 : 1;
                     }
                     const delta = yield* this.buildHead(h, [{ c: cands }], eSrc, eIdx, eUndet, eRound, take);
-                    // The last round's delta is read no more: merged into the older runs as their sizes ask.
-                    yield* cascade.call(this, h, false);
-                    list.push(delta);
+                    // The last round's delta is read no more: merged into the older runs as their sizes ask. The new one
+                    // is held already and no run holds it yet, so a cap in the merge gives it back.
+                    try {
+                        yield* cascade.call(this, h, false);
+                    } catch (e) {
+                        this.B.release(delta.bytes);
+                        throw e;
+                    }
+                    list.push({ state: delta, hi: round });
                 }
                 this.B.setScratch(base);
                 if (truncation) return yield* finish.call(this);
@@ -2093,7 +2236,20 @@ class Engine {
             this.settleAbsence(stratum);
             const spent = this.B.work - before;
             for (const h of stratum.heads) this.heads[h]!.work = spent;
+            if (this.audit) this.audit.strata.push(this.stratumAudit(si));
         }
+    }
+
+    /** The accounting after stratum `si` (tests only). */
+    stratumAudit(si: number): StratumAudit {
+        const heads: StratumAudit['heads'][number][] = [];
+        this.heads.forEach((s, rel) => {
+            if (s === null) return;
+            const arrays = [...s.table.cols, s.table.undet, s.table.reasons, s.support, s.round, s.wRule, s.wOff, s.wVals, s.pOff, s.pData];
+            heads.push({ rel, n: s.table.n, counted: s.bytes, held: arrays.reduce((sum, a) => sum + bufferBytes(a), 0) });
+        });
+        const adjacency = [...this.adjacency.values()].map((a) => ({ rel: a.rel, unknownRows: this.tableOf(a.rel).undet !== null, counted: a.bytes, held: bufferBytes(a.to) + bufferBytes(a.edgeReasons) + bufferBytes(a.offsets) }));
+        return { stratum: si, retained: this.B.retained, heads, adjacency };
     }
 
     /**
@@ -2128,7 +2284,7 @@ class Engine {
             caps: this.caps,
             heads,
             inputs: this.loaded.reports,
-            stats: { work: this.B.work, bytesPeak: this.B.peak, yields: this.B.yields, longestStretch: this.B.longest, ranges: this.B.ranges },
+            stats: { work: this.B.work, bytesPeak: this.B.peak, yields: this.B.yields, longestStretch: this.B.longest, ranges: this.B.ranges, walks: this.B.walks },
             truncated: heads.some((h) => h.truncation !== null),
         };
     }
@@ -2362,6 +2518,17 @@ export function evaluate(compiled: CompiledProgram, input: EvaluationInput, opti
 
 const defaultYield = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/**
+ * As `evaluate`, recording what the budget and the arrays held after loading and after each stratum: for tests, which
+ * hold the counted bytes to the bytes held. Not exported from the module's index.
+ */
+export function evaluateAudited(compiled: CompiledProgram, input: EvaluationInput, options: EvaluateOptions = {}): { evaluation: Evaluation; audit: AccountingAudit } {
+    const engine = new Engine(compiled, input, capsFor(options));
+    const audit: AccountingAudit = { loaded: null, peakAfterLoad: 0, strata: [] };
+    engine.audit = audit;
+    return { evaluation: drive(engine.evaluation(options.mode ?? 'JOB')), audit };
+}
+
 /** As `evaluate`, giving the event loop back every TL_YIELD_EVERY_WORK work units. The answer is the same. */
 export async function evaluateYielding(compiled: CompiledProgram, input: EvaluationInput, options: YieldingOptions = {}): Promise<Evaluation> {
     const engine = new Engine(compiled, input, capsFor(options));
@@ -2375,16 +2542,18 @@ export async function evaluateYielding(compiled: CompiledProgram, input: Evaluat
 }
 
 export type FurtherWitnesses =
-    | { readonly status: 'OK'; readonly witnesses: readonly Witness[]; readonly cut: 'MORE_WITNESSES' | TruncationReason | null }
+    | { readonly status: 'OK'; readonly witnesses: readonly Witness[]; readonly cut: 'MORE_WITNESSES' | 'READS_CUT' | TruncationReason | null }
     | { readonly status: 'NOT_TRUE' }
     | { readonly status: 'RECURSIVE_HEAD' };
 
 /**
- * Up to TL_FURTHER_WITNESSES_MAX witnesses of one true tuple beyond its least, in binding order; `cut` names why
- * there may be more (MORE_WITNESSES: there are; a cap: the search stopped). The search backtracks over each rule's
- * reduced atoms with the head's variables bound and stops once it holds the least, the ones it shows and one more, so
- * a tuple with a million bindings costs what its first ten do. It has a work allowance of its own. A recursive head's
- * witnesses are its proof rounds, and are not enumerated.
+ * Up to TL_FURTHER_WITNESSES_MAX witnesses of one true tuple beside the one its evaluation shows (its least, unless the
+ * head rests on something cut), in binding order; `cut` names why there may be more: MORE_WITNESSES (there are), a cap
+ * (the search stopped), the head's own truncation (a rule cut there may hold bindings never seen) or READS_CUT (the
+ * head reads a relation or head that was cut, so bindings through the rows it left out were never seen). The search
+ * backtracks over each rule's reduced atoms with the head's variables bound and stops once it holds the shown one, the
+ * ones it shows beside it and one more, so a tuple with a million bindings costs what its first ten do. It has a work
+ * allowance of its own. A recursive head's witnesses are its proof rounds, and are not enumerated.
  */
 export function furtherWitnesses(compiled: CompiledProgram, input: EvaluationInput, head: string, keys: readonly string[], options: EvaluateOptions = {}): FurtherWitnesses {
     const engine = new Engine(compiled, input, capsFor(options));
@@ -2416,6 +2585,10 @@ function* furtherWitnessSteps(engine: Engine, head: string, keys: readonly strin
     const state = engine.heads[rel.id]!;
     const row = ids.some((x) => x < 0) ? -1 : findRow(state.table, ids);
     if (row < 0 || (state.table.undet && state.table.undet[row] === 1)) return { status: 'NOT_TRUE' };
+    // The witness the evaluation shows: every other binding found is a further one (over a cut head it may not be the
+    // least, and the least is then among them).
+    const shownRule = state.wRule[row];
+    const shownVals = state.wVals.slice(state.wOff[row], state.wOff[row + 1]);
     engine.phase = 'SEARCHING';
     const limit = TL_FURTHER_WITNESSES_MAX + 2;
     const found: IdWitness[] = [];
@@ -2433,8 +2606,11 @@ function* furtherWitnessSteps(engine: Engine, head: string, keys: readonly strin
         engine.B.setScratch(0);
     }
     found.sort((a, b) => a.rule - b.rule || compareVals(a.vals, b.vals));
+    const others = found.filter((f) => f.rule !== shownRule || compareVals(f.vals, shownVals) !== 0);
     const ctx = { compiled, domainKeys: engine.loaded.domainKeys, domainPopulated: engine.loaded.domainPopulated, reasons: engine.R, supportMax: TL_SUPPORT_MAX };
-    const rest = found.slice(1, 1 + TL_FURTHER_WITNESSES_MAX).map((f) => formatWitness(ctx, f));
-    // There are more than were shown: say so first, then (if the search was cut) why it stopped.
-    return { status: 'OK', witnesses: rest, cut: found.length > 1 + TL_FURTHER_WITNESSES_MAX ? 'MORE_WITNESSES' : cut };
+    const rest = others.slice(0, TL_FURTHER_WITNESSES_MAX).map((f) => formatWitness(ctx, f));
+    // Over something cut, bindings through the rows it left out were never seen: the list is not complete.
+    const restsOnCut = state.truncation ?? (readsCut(ctx, state) ? 'READS_CUT' : null);
+    // There are more than were shown: say so first, then (if the search was cut) why it stopped, then what was cut.
+    return { status: 'OK', witnesses: rest, cut: others.length > TL_FURTHER_WITNESSES_MAX ? 'MORE_WITNESSES' : (cut ?? restsOnCut) };
 }

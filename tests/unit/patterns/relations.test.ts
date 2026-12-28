@@ -5,7 +5,8 @@
  * registry; every role-kinds row is shown by examples the works give, each a part only the stand-in lets its kind play
  * (the rows first written named parts that already took the kind, and are refused here as planted copies), each at a
  * place within its canto's lines or its book's Butler paragraphs, and every passage its reason cites is one of them or
- * one their moves were written from; each rule
+ * one their moves were written from, written as `passageLocator` writes it (a citation in any other form, by a
+ * cantica's name, in lower case, by an Arabic or lower-case Butler book or a paragraph in words, is refused); each rule
  * the loader enforces refuses a planted broken table by name; each table says whether the owner has reviewed it, a
  * half-filled or non-owner review is refused, and a review is bound to the content it read (an edit after it reads as
  * unreviewed, and a committed stale review fails here); the module's SHA-256 is node's; the stand-in
@@ -251,6 +252,28 @@ describe('a broken table is refused, by name', () => {
         ],
         ['a reason citing a Butler paragraph no example\'s move was written from', (r) => (r['role-kinds'].rows[0].reason = 'The Sirens sing as one (Butler XII ¶14–16).'), /its reason cites Butler XII ¶14–16, which is neither/],
         ['a reason citing a passage inside an example, not the example itself', (r) => (r['role-kinds'].rows[0].reason = 'A host asks who comes there alive (Inf. 8.84).'), /its reason cites Inf\. 8\.84, which is neither/],
+        // A citation in any other form than passageLocator's is refused, never read as no citation (so never compared).
+        ...(
+            [
+                ['by the cantica\'s name', '(Purgatorio 5.28–30)', 'Purgatorio 5.28'],
+                ['in lower case', '(purg. 5.28–30)', 'purg. 5.28'],
+                ['with no full stop after the abbreviation', '(Purg 5.28–30)', 'Purg 5.28'],
+                ['with a colon', '(Purg. 5:28–30)', 'Purg. 5:28'],
+                ['with a roman canto', '(Inf. VIII.82–85)', 'Inf. VIII.82'],
+                ['with an Arabic Butler book', '(Butler 7 ¶3)', 'Butler 7 ¶3'],
+                ['with a lower-case roman Butler book', '(Butler vii ¶3)', 'Butler vii ¶3'],
+                ['by book and paragraph in words', '(Book VII, paragraph 3)', 'Book VII, paragraph 3'],
+                ['by a paragraph sign alone', '(VII ¶3)', '¶3'],
+                ['by the Odyssey\'s book and a paragraph in words', '(Odyssey VII, paragraph 20)', 'paragraph 20'],
+            ] as const
+        ).map(([form, citation, cited]): [string, (r: Raw) => void, RegExp] => {
+            const escaped = cited.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            return [
+                `a reason citing a passage ${form}`,
+                (r) => (r['role-kinds'].rows[0].reason = `A band of souls sends two of their number to ask ${citation}.`),
+                new RegExp(`its reason cites ${escaped}, which is not written as passageLocator writes a passage`),
+            ];
+        }),
         ['an example with a member a passage does not have', (r) => (r['role-kinds'].rows[0].shownBy = [{ move: 'ASK_A_NAME', slot: 'asker', passage: { ...INF_4_1, book: 4 } }]), /shownBy 0: a Commedia passage with a book member/],
         ['a row with no example', (r) => (r['role-kinds'].rows[0].shownBy = []), /role-kinds: rows\.0\.shownBy/],
         ['a pair of kinds twice', (r) => r['role-kinds'].rows.push({ ...r['role-kinds'].rows[0] }), /role-kinds: a second row for FACTION standing for CHARACTER/],

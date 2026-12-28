@@ -378,7 +378,7 @@ export function evaluateReference(compiled: CompiledProgram, input: EvaluationIn
         caps,
         heads,
         inputs: loaded.reports,
-        stats: { work: 0, bytesPeak: 0, yields: 0, longestStretch: 0, ranges: 0 },
+        stats: { work: 0, bytesPeak: 0, yields: 0, longestStretch: 0, ranges: 0, walks: 0 },
         truncated: heads.some((h) => h.truncation !== null),
     };
 }

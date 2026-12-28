@@ -8,7 +8,8 @@
  * evals.json, situations.json), every bible template, the readiness model (its vocabulary, checklist and the genre
  * ranges' sources and notes), the materials' questions, the questions code words itself (4.4's generators: the
  * ladder, pair, source and continuity templates an author is asked; audit A-103), the whole message catalogue (every
- * page's wording, the readiness items' and the materials' included), the published help site (`docs/user/`), and from
+ * page's wording, the readiness items' and the materials' included), the published help site (`docs/user/`, and the
+ * site's own sidebar labels, description and title: `site/manifest.json`, `site/astro.config.mjs`, `stage-docs.js`), and from
  * Phase 8 the pattern wording (`PATTERN_REVIEWED_PATHS`, D51 and D61: every file git lists that `isPatternReviewedPath`
  * covers, whatever its extension). A new pack, template, generator, catalogue key or pattern file is scanned the day it
  * lands, with no edit here.
@@ -32,6 +33,9 @@ import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
 
 const TEXT = /\.(?:md|json|ts|tsx)$/;
 
+/** The help site's own published wording outside its pages: its sidebar labels, its description, its title. */
+const HELP_SITE_WORDING: readonly string[] = ['site/manifest.json', 'site/astro.config.mjs', 'site/scripts/stage-docs.js'];
+
 /** Every file git lists that the pattern wording covers (`isPatternReviewedPath`), whatever its extension. */
 const PATTERN_FILES = repoFiles().filter((f) => isPatternReviewedPath(repoRelative(f)));
 
@@ -43,7 +47,12 @@ const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'onboarding (the sample book)', files: repoFiles({ under: 'src/lib/onboarding' }).filter((f) => TEXT.test(f)) },
     { area: 'the code-worded questions (the generators)', files: repoFiles({ under: 'src/lib/interview/generators' }).filter((f) => TEXT.test(f)) },
     { area: 'the message catalogue', files: repoFiles({ under: 'messages' }).filter((f) => f.endsWith('.json')) },
-    { area: 'the help site', files: repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)) },
+    {
+        // Its pages, and the wording the site itself publishes beside them: the sidebar's section labels
+        // (site/manifest.json), its description (site/astro.config.mjs) and its title and landing label (stage-docs.js).
+        area: 'the help site',
+        files: [...repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)), ...repoFiles({ under: 'site' }).filter((f) => HELP_SITE_WORDING.includes(repoRelative(f)))],
+    },
     { area: 'the pattern wording (PATTERN_REVIEWED_PATHS)', files: PATTERN_FILES },
 ];
 
@@ -56,6 +65,10 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
         // The templates an author is asked by code live in wording.ts: a population without it scans none of them.
         const generators = POPULATION.find((p) => p.area.startsWith('the code-worded questions'))!.files.map(repoRelative);
         expect(generators).toContain('src/lib/interview/generators/wording.ts');
+        // The help site's navigation and title are published as surely as its pages.
+        const site = POPULATION.find((p) => p.area === 'the help site')!.files.map(repoRelative);
+        expect(site.filter((f) => f.startsWith('site/')).sort()).toEqual([...HELP_SITE_WORDING].sort());
+        expect(site).toContain('docs/user/index.md');
     });
 
     it.each(POPULATION.map((p) => [p.area, p.files] as const))('%s name none', (_area, files) => {
@@ -95,6 +108,12 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
             // which JSX drops.
             ['x.tsx', 'export const P = () => (\n    <p>\n        This method is not the Story\n        Grid at all.\n    </p>\n);', ['Story Grid']],
             ['x.tsx', 'export const P = () => (\n    <p>\n        the Story\n\n        Grid\n    </p>\n);', ['Story Grid']],
+            // An element's text and its literal children, which React renders as one run: the space Prettier writes as
+            // {' '} at a wrap, a literal child beside text, and a comment child, which renders nothing.
+            ['x.tsx', "export const P = () => <p>Not a Save the{' '}Cat beat</p>;", ['Save the Cat']],
+            ['x.tsx', "export const P = () => (\n    <p>\n        Not a Save the{' '}\n        Cat beat\n    </p>\n);", ['Save the Cat']],
+            ['x.tsx', "export const P = () => <p>{'Save the '}Cat</p>;", ['Save the Cat']],
+            ['x.tsx', 'export const P = () => <>the Story{/* a note */} Grid</>;', ['Story Grid']],
             // A template literal wrapped in the source, and a JSON string holding an escaped line break.
             ['x.ts', 'export const Q = `This is the Story\n        Grid.`;', ['Story Grid']],
             ['x.json', '{"a":"the Story\\n     Grid"}', ['Story Grid']],
@@ -120,6 +139,7 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
                 // A value between two literals, and two list items, are not one string to the reader.
                 ['x.ts', "export const S = 'the Story ' + name + ' Grid';"],
                 ['x.tsx', 'export const L = () => <ul><li>the Story</li>\n    <li>Grid</li></ul>;'],
+                ['x.tsx', 'export const P = () => <p>the Story{name} Grid</p>;'],
             ] as const) {
                 expect([text, frameworkNamesInFile(file, text)]).toEqual([text, []]);
             }

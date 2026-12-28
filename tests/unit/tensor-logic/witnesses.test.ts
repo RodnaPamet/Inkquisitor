@@ -98,6 +98,66 @@ describe('the least witness and the further witnesses', () => {
         expect(() => furtherWitnesses(p, input, 'Nope', ['x'])).toThrow(RangeError);
     });
 
+    it('over something cut, the further witnesses name the cut, and a truncated head lists the least binding beside the one it shows', () => {
+        // A head reading a cut head: P is cut at its first round, so H() counts "at least" and its further bindings (those
+        // through P's rows past the cut) were never seen; the list says why, not that it is complete.
+        const reads = compile({
+            version: 1,
+            inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }],
+            rules: [
+                { head: { rel: 'P', args: ['x', 'y'] }, body: [atom('E', 'x', 'y')] },
+                { head: { rel: 'P', args: ['x', 'z'] }, body: [atom('P', 'x', 'y'), atom('E', 'y', 'z')] },
+                { head: { rel: 'H', args: [] }, body: [atom('P', 'x', 'y')] },
+            ],
+        });
+        if (!reads.ok) throw new Error(JSON.stringify(reads.refusals));
+        const chain: EvaluationInput = { relations: { E: { tuples: [['a', 'b'], ['b', 'c'], ['c', 'd']] } } };
+        const cutRounds = evaluate(reads.program, chain, { caps: { fixpointRounds: 1 } });
+        expect(cutRounds.heads.find((h) => h.name === 'P')!.truncation).toEqual({ reason: 'FIXPOINT_ROUNDS' });
+        expect(cutRounds.heads.find((h) => h.name === 'H')!.tuples[0].support).toEqual({ count: 3, atLeast: true });
+        const f1 = furtherWitnesses(reads.program, chain, 'H', [], { caps: { fixpointRounds: 1 } });
+        expect(f1).toMatchObject({ status: 'OK', cut: 'READS_CUT' });
+        expect(furtherWitnesses(reads.program, chain, 'H', [])).toMatchObject({ status: 'OK', cut: null });
+        // An input cut at one row of two: H(a)'s other binding was never read.
+        const one = compile({ version: 1, inputs: [{ name: 'E', columns: ['n', 'n'], kind: 'CLOSED' }], rules: [{ head: { rel: 'H', args: ['x'] }, body: [atom('E', 'x', 'y')] }] });
+        if (!one.ok) throw new Error(JSON.stringify(one.refusals));
+        const capped: EvaluationInput = { relations: { E: { tuples: [['a', 'b'], ['a', 'c']], cap: 1 } } };
+        expect(furtherWitnesses(one.program, capped, 'H', ['a'])).toEqual({ status: 'OK', witnesses: [], cut: 'READS_CUT' });
+        // A truncated head: H(x) ← R(x, y), S(y, z) is cut by its join rows and H(x) ← U(x) shows H(a)'s witness. The
+        // search finds the cut rule's bindings, the least of them first; the shown one is not listed again.
+        const truncated = compile({
+            version: 1,
+            inputs: [
+                { name: 'R', columns: ['e', 'f'], kind: 'CLOSED' },
+                { name: 'S', columns: ['f', 'f'], kind: 'CLOSED' },
+                { name: 'U', columns: ['e'], kind: 'CLOSED' },
+            ],
+            rules: [
+                { head: { rel: 'H', args: ['x'] }, body: [atom('R', 'x', 'y'), atom('S', 'y', 'z')] },
+                { head: { rel: 'H', args: ['x'] }, body: [atom('U', 'x')] },
+            ],
+        });
+        if (!truncated.ok) throw new Error(JSON.stringify(truncated.refusals));
+        const tInput: EvaluationInput = { relations: { R: { tuples: [['a', 'y0'], ['a', 'y1']] }, S: { tuples: [['y0', 'y0'], ['y0', 'y1'], ['y1', 'y0'], ['y1', 'y1']] }, U: { tuples: [['a']] } } };
+        const te = evaluate(truncated.program, tInput, { caps: { joinRows: 1 } });
+        expect(te.heads[0].truncation).toEqual({ reason: 'JOIN_ROWS' });
+        expect(te.heads[0].tuples[0].witness).toMatchObject({ rule: 1, binding: [['x', 'a']] });
+        const f3 = furtherWitnesses(truncated.program, tInput, 'H', ['a'], { caps: { joinRows: 1 } });
+        if (f3.status !== 'OK') throw new Error(f3.status);
+        expect(f3.cut).toBe('JOIN_ROWS');
+        expect(f3.witnesses.map((w) => [w.rule, w.binding])).toEqual([
+            [0, [['x', 'a'], ['y', 'y0'], ['z', 'y0']]],
+            [0, [['x', 'a'], ['y', 'y0'], ['z', 'y1']]],
+            [0, [['x', 'a'], ['y', 'y1'], ['z', 'y0']]],
+            [0, [['x', 'a'], ['y', 'y1'], ['z', 'y1']]],
+        ]);
+        // Uncut, the least is shown and the four others are listed, nothing cut.
+        const whole = furtherWitnesses(truncated.program, tInput, 'H', ['a']);
+        if (whole.status !== 'OK') throw new Error(whole.status);
+        expect(whole.cut).toBeNull();
+        expect(whole.witnesses.map((w) => w.rule)).toEqual([0, 0, 0, 1]);
+    });
+
     it('a hub tuple with a support past a million still gets its further witnesses: the search stops after the ones it shows', () => {
         // Every departure and every guide names one entity: H(dante) has 1,000 × 1,000 bindings, saturated support.
         const hub = compile({
