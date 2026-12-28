@@ -2,9 +2,11 @@
  * WHERE THE PATTERN WORK'S MODEL CALLS ARE REACHED FROM (Phase 8.1; rule 3, D11, D51). Three edges of the import graph
  * (`reachFrom` over every code module git lists, `codeModuleFiles`):
  *
- *   1. NO ROUTE, PAGE OR JOB reaches the pattern usecases or their model seams. In 8.1 only the offline script and the
- *      Evals runner do; the feature is built dark (D51), and 8.5b relaxes this in its own pull request, with the
- *      feature's key, plan and share.
+ *   1. NO ROUTE, PAGE OR JOB reaches the pattern usecases or their model seams. In 8.1 exactly three scripts do, and
+ *      this test holds the list: the offline reading (`scripts/patterns-dissect.ts`, the dissection's usecase and seam),
+ *      the Evals runner (`scripts/evaluate-packs.ts`) and the nightly injection red-team (`scripts/injection-redteam.ts`),
+ *      the last two the model seams alone. The feature is built dark (D51), and 8.5b relaxes this in its own pull
+ *      request, with the feature's key, plan and share.
  *   2. WITHIN THE PATTERN WORK, only the model seams (`dissect/model-seam.ts`, `abstract/model-seam.ts`) and the
  *      usecases reach the workspace-bound model wrapper (`src/app-layer/usecases/model-calls.ts`). So the validator,
  *      the run, the assembly and everything that grades or gates them load no model layer and price nothing.
@@ -40,6 +42,23 @@ describe('the pattern work is reached from no route, page or job (D51)', () => {
         const { reached, via } = reachFrom(roots);
         const hits = DARK.filter((rel) => reached.has(at(rel))).map((rel) => `${rel} via ${via(at(rel))}`);
         expect(hits).toEqual([]);
+    });
+});
+
+describe('outside src, exactly the three scripts reach the pattern work', () => {
+    it('the offline reading, the Evals runner and the nightly red-team, and nothing else', () => {
+        const outside = codeModuleFiles({ tests: false }).filter((f) => !repoRelative(f).startsWith('src/'));
+        expect(outside.length).toBeGreaterThan(10);
+        const reaching = outside.flatMap((f) => {
+            const r = reachFrom([f]);
+            const hit = DARK.filter((rel) => r.reached.has(at(rel)));
+            return hit.length === 0 ? [] : [`${repoRelative(f)} -> ${hit.join(', ')}`];
+        });
+        expect(reaching.sort()).toEqual([
+            'scripts/evaluate-packs.ts -> src/lib/patterns/dissect/model-seam.ts, src/lib/patterns/abstract/model-seam.ts',
+            'scripts/injection-redteam.ts -> src/lib/patterns/dissect/model-seam.ts, src/lib/patterns/abstract/model-seam.ts',
+            'scripts/patterns-dissect.ts -> src/app-layer/usecases/pattern-dissection.ts, src/lib/patterns/dissect/model-seam.ts',
+        ]);
     });
 });
 

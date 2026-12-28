@@ -1,0 +1,4195 @@
+{
+  "format": "inkquisitor-pattern-dissect-gold/1",
+  "cases": [
+    {
+      "id": "g01",
+      "title": "Descent to, or consultation of, the dead",
+      "excerpts": [
+        "g01a",
+        "g01b"
+      ]
+    },
+    {
+      "id": "g02",
+      "title": "The threshold",
+      "excerpts": [
+        "g02a",
+        "g02b",
+        "g02c"
+      ]
+    },
+    {
+      "id": "g03",
+      "title": "The failed embrace",
+      "excerpts": [
+        "g03a",
+        "g03b",
+        "g03c"
+      ]
+    },
+    {
+      "id": "g04",
+      "title": "The judge of the dead",
+      "excerpts": [
+        "g04a",
+        "g04b"
+      ]
+    },
+    {
+      "id": "g05",
+      "title": "The punishment that fits the wrong",
+      "excerpts": [
+        "g05a",
+        "g05b"
+      ]
+    },
+    {
+      "id": "g06",
+      "title": "The dead shown one by one",
+      "excerpts": [
+        "g06a",
+        "g06b",
+        "g06c"
+      ]
+    },
+    {
+      "id": "g07",
+      "title": "Hospitality, honoured and violated",
+      "excerpts": [
+        "g07a",
+        "g07b"
+      ]
+    },
+    {
+      "id": "g08",
+      "title": "Violated hospitality, punished",
+      "excerpts": [
+        "g08a",
+        "g08b"
+      ]
+    },
+    {
+      "id": "g09",
+      "title": "The suppliant",
+      "excerpts": [
+        "g09a",
+        "g09b"
+      ]
+    },
+    {
+      "id": "g10",
+      "title": "Recognition by a bodily sign",
+      "excerpts": [
+        "g10a",
+        "g10b"
+      ]
+    },
+    {
+      "id": "g11",
+      "title": "Recognition by voice",
+      "excerpts": [
+        "g11a",
+        "g11b"
+      ]
+    },
+    {
+      "id": "g12",
+      "title": "Recognition by a test of a shared secret",
+      "excerpts": [
+        "g12a",
+        "g12b"
+      ]
+    },
+    {
+      "id": "g13",
+      "title": "The telling inside the telling",
+      "excerpts": [
+        "g13a",
+        "g13b",
+        "g13c",
+        "g13d",
+        "g13e"
+      ]
+    },
+    {
+      "id": "g14",
+      "title": "The song, labelled by work",
+      "excerpts": [
+        "g14a",
+        "g14b",
+        "g14c"
+      ]
+    },
+    {
+      "id": "g15",
+      "title": "Prophecy by the dead",
+      "excerpts": [
+        "g15a",
+        "g15b",
+        "g15c"
+      ]
+    }
+  ],
+  "excerpts": [
+    {
+      "id": "g01a",
+      "file": "g01a.txt",
+      "sha256": "12424a83275640f634cf9edc2fedf7f792b144c563016bfe407d5298a03f9312",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          1,
+          2
+        ]
+      },
+      "tests": "The dead called up from the edge of their realm: the living man stays at the trench, and the ghosts come up to him",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.circe",
+          "kind": "CHARACTER",
+          "name": "Circe"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.ghosts",
+          "kind": "FACTION",
+          "name": "the ghosts"
+        },
+        {
+          "key": "e.teiresias",
+          "kind": "CHARACTER",
+          "name": "Teiresias"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "CALL_UP_THE_DEAD",
+            "slots": {
+              "caller": "e.ulysses",
+              "dead": "e.ghosts"
+            },
+            "anchor": "whereon the ghosts came trooping up from Erebus"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "DEPART",
+            "slots": {
+              "traveller": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "GO_DOWN_AMONG_THE_DEAD",
+          "why": "He stays at the trench with his sword drawn and the ghosts come up to him: he does not go in among the dead."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "CALL_UP_THE_DEAD",
+            "slots": [
+              {
+                "slot": "caller",
+                "entity": "E2"
+              },
+              {
+                "slot": "dead",
+                "entity": "E3"
+              }
+            ],
+            "quote": "I cut the throats of the two sheep and let the blood run into the trench, whereon the ghosts came trooping up from Erebus",
+            "gloss": "Ulysses cut the throats of the two sheep and let the blood run into the trench, and the ghosts came trooping up from Erebus."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g01b",
+      "file": "g01b.txt",
+      "sha256": "88b9510a4436aee6ac9d6b4964aec60e090c32175b066c3b0dc02e3a7c175e52",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.10",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 10,
+        "paragraphs": [
+          40,
+          45
+        ]
+      },
+      "tests": "The instruction for the rite, not the rite: Circe tells Ulysses how to call the dead up, and nothing is done yet",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.circe",
+          "kind": "CHARACTER",
+          "name": "Circe"
+        },
+        {
+          "key": "e.teiresias",
+          "kind": "CHARACTER",
+          "name": "Teiresias"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "INSTRUCT",
+            "slots": {
+              "instructor": "e.circe",
+              "instructed": "e.ulysses"
+            },
+            "anchor": "dig a trench a cubit or so in length, breadth, and depth"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": {
+              "suppliant": "e.ulysses",
+              "asked": "e.circe"
+            },
+            "anchor": "besought her by her knees"
+          },
+          {
+            "move": "FORETELL",
+            "slots": {
+              "seer": "e.circe",
+              "hearer": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "CALL_UP_THE_DEAD",
+          "why": "Circe tells him how the rite is to be done; nobody calls the dead up in this passage."
+        },
+        {
+          "kind": "move",
+          "code": "GO_DOWN_AMONG_THE_DEAD",
+          "why": "The journey to the house of Hades is only ahead of him here."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E2"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "When you have reached this spot, as I now tell you, dig a trench a cubit or so in length, breadth, and depth",
+            "gloss": "Circe tells Ulysses to dig a trench a cubit or so in length when he has reached this spot."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g02a",
+      "file": "g02a.txt",
+      "sha256": "083b4d60d96707aa8e6faa96434ae881b68424ad46bd94bf76e49d512f270039",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.3",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 3,
+        "lines": [
+          1,
+          21
+        ]
+      },
+      "tests": "The threshold of the city of the dead, with its inscription, crossed with a guide",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.gate",
+          "kind": "SETTING",
+          "names": [
+            "gate",
+            "a gate",
+            "the summit of a gate"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "CROSS_A_THRESHOLD",
+            "slots": {
+              "traveller": "e.dante",
+              "threshold": "n.gate"
+            },
+            "anchor": "And after he had laid his hand on mine With joyful mien, whence I was comforted, He led me in among the secret things."
+          },
+          {
+            "move": "GUIDE",
+            "slots": {
+              "guide": "e.virgil",
+              "ward": "e.dante"
+            },
+            "anchor": "And after he had laid his hand on mine With joyful mien, whence I was comforted, He led me in among the secret things."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": {
+              "traveller": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "gate",
+            "kind": "SETTING",
+            "quote": "Written upon the summit of a gate"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "CROSS_A_THRESHOLD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "threshold",
+                "entity": "N1"
+              }
+            ],
+            "quote": "He led me in among the secret things.",
+            "gloss": "Dante was led in among the secret things through the gate."
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E2"
+              },
+              {
+                "slot": "ward",
+                "entity": "E1"
+              }
+            ],
+            "quote": "And after he had laid his hand on mine With joyful mien, whence I was comforted, He led me in among the secret things.",
+            "gloss": "Virgil laid his hand on the hand of Dante and led him in among the secret things."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g02b",
+      "file": "g02b.txt",
+      "sha256": "aba3fd4a6c83360e803ec2b56ce13eb29f3a09a411dd8100c4fd25bcd5857954",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.3",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 3,
+        "lines": [
+          82,
+          129
+        ]
+      },
+      "tests": "The ferryman gathers the dead and takes them over; he turns the living man away and judges nobody",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.charon",
+          "kind": "CHARACTER",
+          "name": "Charon"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.souls",
+          "kind": "FACTION",
+          "names": [
+            "souls",
+            "the souls",
+            "those souls",
+            "all those souls",
+            "the evil seed of Adam",
+            "evil seed of Adam"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "ESCORT_THE_DEAD",
+            "slots": {
+              "escort": "e.charon",
+              "dead": "n.souls"
+            },
+            "anchor": "Charon the demon, with the eyes of glede, Beckoning to them, collects them all together"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "BAR_THE_WAY",
+            "slots": {
+              "blocker": "e.charon",
+              "traveller": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "CARRY_ACROSS",
+          "slots": {
+            "traveller": "e.dante"
+          },
+          "why": "Charon refuses to carry the living man: another vessel must bear him."
+        },
+        {
+          "kind": "move",
+          "code": "JUDGE_AND_PLACE_THE_DEAD",
+          "slots": {
+            "judge": "e.charon"
+          },
+          "why": "Charon ferries the dead and rebukes them; he does not judge where each belongs."
+        }
+      ],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "souls",
+            "kind": "FACTION",
+            "quote": "Woe unto you, ye souls depraved"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "ESCORT_THE_DEAD",
+            "slots": [
+              {
+                "slot": "escort",
+                "entity": "E2"
+              },
+              {
+                "slot": "dead",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Charon the demon, with the eyes of glede, Beckoning to them, collects them all together, Beats with his oar whoever lags behind.",
+            "gloss": "Charon the demon collects the souls all together and beats with his oar whoever lags behind."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g02c",
+      "file": "g02c.txt",
+      "sha256": "051f135be961618c853f7572edb47c5a46f0afc1e27ecf89d46c3f40393d4ded",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.2",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 2,
+        "lines": [
+          25,
+          48
+        ]
+      },
+      "tests": "Doubt before the call: the precursors are named and no threshold is crossed",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.aeneas",
+          "kind": "CHARACTER",
+          "name": "Aeneas"
+        },
+        {
+          "key": "e.paul",
+          "kind": "CHARACTER",
+          "name": "Paul"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "CROSS_A_THRESHOLD",
+          "why": "Nobody crosses anything: Dante doubts whether he should come at all."
+        },
+        {
+          "kind": "move",
+          "code": "GO_DOWN_AMONG_THE_DEAD",
+          "why": "The descent of the precursors is recalled and his own only weighed."
+        },
+        {
+          "kind": "move",
+          "code": "DEPART",
+          "why": "He wavers on the dark hillside and does not set out."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g03a",
+      "file": "g03a.txt",
+      "sha256": "62ed6a664d7c2ceb52f381b065526a860861e97535feff032ae263e8c5c74a01",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          15,
+          16
+        ]
+      },
+      "tests": "The failed embrace: three times he reaches for his mother, and she flits from his arms",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.anticlea",
+          "kind": "CHARACTER",
+          "name": "Anticlea",
+          "aliases": [
+            "mother"
+          ]
+        },
+        {
+          "key": "e.proserpine",
+          "kind": "CHARACTER",
+          "name": "Proserpine"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "REACH_FOR_A_SHADE",
+            "slots": {
+              "reacher": "e.ulysses",
+              "shade": "e.anticlea"
+            },
+            "anchor": "Thrice I sprang towards her and tried to clasp her in my arms, but each time she flitted from my embrace"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "e.ulysses",
+            "b": "e.anticlea"
+          }
+        ]
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "REACH_FOR_A_SHADE",
+            "slots": [
+              {
+                "slot": "reacher",
+                "entity": "E1"
+              },
+              {
+                "slot": "shade",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Thrice I sprang towards her and tried to clasp her in my arms, but each time she flitted from my embrace as it were a dream or phantom",
+            "gloss": "Ulysses sprang towards her thrice and tried to clasp her in his arms, but each time she flitted from his embrace."
+          }
+        ],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "E2",
+            "at": "O1",
+            "quote": "embracing my poor mother's ghost"
+          }
+        ],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g03b",
+      "file": "g03b.txt",
+      "sha256": "d2128c1428b96b704d10fac2084c6a540436c2be709203e2c7fdad1135db4cfd",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "purg.2",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "PURGATORIO",
+        "canto": 2,
+        "lines": [
+          76,
+          123
+        ]
+      },
+      "tests": "The failed embrace of a friend, then his song holding the travellers where they stand",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.casella",
+          "kind": "CHARACTER",
+          "name": "Casella"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "REACH_FOR_A_SHADE",
+            "slots": {
+              "reacher": "e.dante",
+              "shade": "e.casella"
+            },
+            "anchor": "Three times behind it did I clasp my hands, As oft returned with them to my own breast!"
+          },
+          {
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": {
+              "singer": "e.casella",
+              "traveller": [
+                "e.dante",
+                "e.virgil"
+              ]
+            },
+            "anchor": "My Master, and myself, and all that people Which with him were, appeared as satisfied As if naught else might touch the mind of any. We all of us were moveless and attentive Unto his notes"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.dante",
+              "recognised": "e.casella"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "REACH_FOR_A_SHADE",
+            "slots": [
+              {
+                "slot": "reacher",
+                "entity": "E1"
+              },
+              {
+                "slot": "shade",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Three times behind it did I clasp my hands, As oft returned with them to my own breast!",
+            "gloss": "Dante did clasp his hands behind it three times, and as oft returned with them to his own breast."
+          },
+          {
+            "tag": "O2",
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": [
+              {
+                "slot": "singer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "We all of us were moveless and attentive Unto his notes",
+            "gloss": "Dante and all of us were moveless and attentive unto the notes of Casella."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g03c",
+      "file": "g03c.txt",
+      "sha256": "2119c0443ba77f973b5e5a090862378a12a2b3fdc4ed6603346662f3f43521f7",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "purg.21",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "PURGATORIO",
+        "canto": 21,
+        "lines": [
+          118,
+          136
+        ]
+      },
+      "tests": "Homage between two shades, which is no failed embrace: the one who stoops is stopped before he tries",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "REACH_FOR_A_SHADE",
+          "why": "A shade stoops to embrace the feet of another shade and is stopped before he tries: homage, and no living hand comes back empty."
+        },
+        {
+          "kind": "move",
+          "code": "PLEAD_AT_THE_KNEES",
+          "why": "He stoops to the feet in homage and asks for nothing."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g04a",
+      "file": "g04a.txt",
+      "sha256": "a94426c92f71450f2c8426c1d437b3cc9aa085f3eba8137070e3852e73b0acb4",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          48,
+          52
+        ]
+      },
+      "tests": "The judge of the dead; then three punished whose punishments are not said to answer their wrongs",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.minos",
+          "kind": "CHARACTER",
+          "name": "Minos"
+        },
+        {
+          "key": "e.ghosts",
+          "kind": "FACTION",
+          "name": "the ghosts"
+        },
+        {
+          "key": "e.tityus",
+          "kind": "CHARACTER",
+          "name": "Tityus"
+        },
+        {
+          "key": "e.tantalus",
+          "kind": "CHARACTER",
+          "name": "Tantalus"
+        },
+        {
+          "key": "e.sisyphus",
+          "kind": "CHARACTER",
+          "name": "Sisyphus"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.dead",
+          "kind": "FACTION",
+          "names": [
+            "the dead"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "JUDGE_AND_PLACE_THE_DEAD",
+            "slots": {
+              "judge": "e.minos",
+              "judged": [
+                "e.ghosts",
+                "n.dead"
+              ]
+            },
+            "anchor": "sitting in judgement on the dead"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "PUNISH_TO_FIT_THE_FAULT",
+          "slots": {
+            "punished": "e.tityus"
+          },
+          "why": "Tityus is punished for a wrong the text names, but it says nothing of the punishment answering it."
+        },
+        {
+          "kind": "move",
+          "code": "PUNISH_TO_FIT_THE_FAULT",
+          "slots": {
+            "punished": "e.tantalus"
+          },
+          "why": "Tantalus is punished and no wrong is stated."
+        },
+        {
+          "kind": "move",
+          "code": "PUNISH_TO_FIT_THE_FAULT",
+          "slots": {
+            "punished": "e.sisyphus"
+          },
+          "why": "Sisyphus is punished and no wrong is stated."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "JUDGE_AND_PLACE_THE_DEAD",
+            "slots": [
+              {
+                "slot": "judge",
+                "entity": "E2"
+              },
+              {
+                "slot": "judged",
+                "entity": "E3"
+              }
+            ],
+            "quote": "Minos son of Jove with his golden sceptre in his hand sitting in judgement on the dead, and the ghosts were gathered sitting and standing round him in the spacious house of Hades, to learn his sentences upon them",
+            "gloss": "Minos was sitting in judgement on the dead, and the ghosts were gathered round him to learn his sentences upon them."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g04b",
+      "file": "g04b.txt",
+      "sha256": "e7475581e38abff0940b4d6cee224454e8a70e1cc03f3235bdbe5da202aa7346",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.5",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 5,
+        "lines": [
+          1,
+          24
+        ]
+      },
+      "tests": "The judge of the dead, who hears each spirit and sends it to its place",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.minos",
+          "kind": "CHARACTER",
+          "name": "Minos"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.spirit",
+          "kind": "CHARACTER",
+          "names": [
+            "the spirit evil-born",
+            "spirit evil-born",
+            "the spirit",
+            "spirit"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "JUDGE_AND_PLACE_THE_DEAD",
+            "slots": {
+              "judge": "e.minos",
+              "judged": "n.spirit"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "WARN",
+            "slots": {
+              "warner": "e.minos",
+              "warned": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the spirit evil-born",
+            "kind": "CHARACTER",
+            "quote": "when the spirit evil-born Cometh before him"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "JUDGE_AND_PLACE_THE_DEAD",
+            "slots": [
+              {
+                "slot": "judge",
+                "entity": "E2"
+              },
+              {
+                "slot": "judged",
+                "entity": "N1"
+              }
+            ],
+            "quote": "when the spirit evil-born Cometh before him, wholly it confesses; And this discriminator of transgressions Seeth what place in Hell is meet for it",
+            "gloss": "Minos seeth what place in Hell is meet for the spirit evil-born when it cometh before him."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g05a",
+      "file": "g05a.txt",
+      "sha256": "190bc9e7ac0d9a11825261ca360f0e882692036f35bbc1bfc67133ea6e4fa476",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.28",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 28,
+        "lines": [
+          112,
+          142
+        ]
+      },
+      "tests": "A punishment that answers its wrong in so many words: he parted those who were united, and bears his head parted",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.bertram",
+          "kind": "CHARACTER",
+          "name": "Bertram de Born"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "e.bertram"
+            },
+            "anchor": "Because I parted persons so united, Parted do I now bear my brain, alas!"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.bertram",
+              "hearer": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Because I parted persons so united, Parted do I now bear my brain, alas! From its beginning, which is in this trunk.",
+            "gloss": "Bertram de Born parted persons so united, so now his brain is parted from its beginning, which is in this trunk."
+          },
+          {
+            "tag": "O2",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Know that Bertram de Born am I",
+            "gloss": "Bertram de Born names himself to Dante."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g05b",
+      "file": "g05b.txt",
+      "sha256": "21a50c9cffa757b6707a244df85ad827ada51b00621e241de93da475d92c672a",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.20",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 20,
+        "lines": [
+          1,
+          39
+        ]
+      },
+      "tests": "The fitting punishment never named: he who wished to see too far ahead looks behind and walks backward",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.amphiaraus",
+          "kind": "CHARACTER",
+          "name": "Amphiaraus"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.people",
+          "kind": "FACTION",
+          "names": [
+            "people"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "e.amphiaraus"
+            },
+            "anchor": "Because he wished to see too far before him Behind he looks, and backward goes his way"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "n.people"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Because he wished to see too far before him Behind he looks, and backward goes his way",
+            "gloss": "Amphiaraus wished to see too far before him, so behind he looks and backward goes his way."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g06a",
+      "file": "g06a.txt",
+      "sha256": "9c1d29afd80e756a8b063a1f8edb9c6595289a5e1a010717eba798700b448449",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.5",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 5,
+        "lines": [
+          49,
+          72
+        ]
+      },
+      "tests": "The dead shown one by one, each named with what became of them",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        },
+        {
+          "key": "e.semiramis",
+          "kind": "CHARACTER",
+          "name": "Semiramis"
+        },
+        {
+          "key": "e.cleopatra",
+          "kind": "CHARACTER",
+          "name": "Cleopatra"
+        },
+        {
+          "key": "e.helen",
+          "kind": "CHARACTER",
+          "name": "Helen"
+        },
+        {
+          "key": "e.achilles",
+          "kind": "CHARACTER",
+          "name": "Achilles"
+        },
+        {
+          "key": "e.paris",
+          "kind": "CHARACTER",
+          "name": "Paris"
+        },
+        {
+          "key": "e.tristan",
+          "kind": "CHARACTER",
+          "name": "Tristan"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.dante",
+              "dead": [
+                "e.semiramis",
+                "e.cleopatra",
+                "e.helen",
+                "e.achilles",
+                "e.paris",
+                "e.tristan"
+              ]
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.dante",
+              "presenter": "e.virgil"
+            }
+          },
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E3"
+              },
+              {
+                "slot": "presenter",
+                "entity": "E2"
+              }
+            ],
+            "quote": "She is Semiramis, of whom we read That she succeeded Ninus, and was his spouse",
+            "gloss": "Semiramis, of whom we read, succeeded Ninus and was his spouse, as Virgil shows Dante."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g06b",
+      "file": "g06b.txt",
+      "sha256": "c8c0ffe3610580c7a42824dfaa984574e779869535421d5c9ea2dae3abec3692",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          17,
+          22
+        ]
+      },
+      "tests": "The dead shown one by one, the viewer himself questioning each in turn",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.proserpine",
+          "kind": "CHARACTER",
+          "name": "Proserpine"
+        },
+        {
+          "key": "e.ghosts",
+          "kind": "FACTION",
+          "name": "the ghosts"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.tyro",
+          "kind": "CHARACTER",
+          "name": "Tyro"
+        },
+        {
+          "key": "e.antiope",
+          "kind": "CHARACTER",
+          "name": "Antiope"
+        },
+        {
+          "key": "e.alcmena",
+          "kind": "CHARACTER",
+          "name": "Alcmena"
+        },
+        {
+          "key": "e.epicaste",
+          "kind": "CHARACTER",
+          "name": "Epicaste"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.ulysses",
+              "dead": [
+                "e.tyro",
+                "e.antiope",
+                "e.alcmena",
+                "e.epicaste",
+                "e.ghosts"
+              ]
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.ulysses",
+              "presenter": "e.proserpine"
+            }
+          },
+          {
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": {
+              "viewer": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E3"
+              },
+              {
+                "slot": "dead",
+                "entity": "E4"
+              }
+            ],
+            "quote": "The first I saw was Tyro. She was daughter of Salmoneus and wife of Cretheus the son of Aeolus.",
+            "gloss": "Ulysses saw Tyro first, daughter of Salmoneus and wife of Cretheus."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g06c",
+      "file": "g06c.txt",
+      "sha256": "4abe61f69b3cf69c0243c198c7eaffe6141069304b5d5cdebc39a7a1d40afd82",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.4",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 4,
+        "lines": [
+          79,
+          102
+        ]
+      },
+      "tests": "Four poets received as a company: a greeting of the living guide, no catalogue of fates and no welcome of a stranger",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        },
+        {
+          "key": "e.homer",
+          "kind": "CHARACTER",
+          "name": "Homer"
+        },
+        {
+          "key": "e.horace",
+          "kind": "CHARACTER",
+          "name": "Horace"
+        },
+        {
+          "key": "e.ovid",
+          "kind": "CHARACTER",
+          "name": "Ovid"
+        },
+        {
+          "key": "e.lucan",
+          "kind": "CHARACTER",
+          "name": "Lucan"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "SHOW_THE_DEAD_IN_TURN",
+          "why": "The four are introduced as a company to greet the guide; nothing is said of what became of each."
+        },
+        {
+          "kind": "move",
+          "code": "WELCOME_A_STRANGER",
+          "why": "They honour one they know and take the traveller into their band; no food or rest is given an unknown arrival."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g07a",
+      "file": "g07a.txt",
+      "sha256": "6e401baf8d28444630abac06a8a1e0e8760a2483e2566a7968f748ec1d3c6cb8",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.9",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 9,
+        "paragraphs": [
+          14,
+          19
+        ]
+      },
+      "tests": "The guest bond violated: the host asks who the strangers are, then eats two of them",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.cyclops",
+          "kind": "CHARACTER",
+          "name": "the Cyclops"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.men",
+          "kind": "FACTION",
+          "names": [
+            "my men",
+            "two of my men",
+            "Achaeans",
+            "your companions",
+            "the people of Agamemnon"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.cyclops",
+              "asked": [
+                "e.ulysses",
+                "n.men"
+              ]
+            },
+            "anchor": "Strangers, who are you? Where do sail from?"
+          },
+          {
+            "move": "ABUSE_A_WELCOME",
+            "slots": {
+              "offender": "e.cyclops",
+              "wronged": [
+                "e.ulysses",
+                "n.men"
+              ]
+            },
+            "anchor": "he gripped up two of my men at once and dashed them down upon the ground"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "WELCOME_A_STRANGER",
+          "slots": {
+            "host": "e.cyclops"
+          },
+          "why": "He gives the strangers neither food nor rest."
+        },
+        {
+          "kind": "move",
+          "code": "LIE_ABOUT_ONESELF",
+          "why": "The lie is about where the ship lies, not about who he is."
+        },
+        {
+          "kind": "move",
+          "code": "PLEAD_AT_THE_KNEES",
+          "why": "They beg by speech alone; nobody clasps or bows at his knees."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Strangers, who are you? Where do sail from?",
+            "gloss": "The Cyclops asks the strangers who they are and where they sail from."
+          },
+          {
+            "tag": "O2",
+            "move": "ABUSE_A_WELCOME",
+            "slots": [
+              {
+                "slot": "offender",
+                "entity": "E1"
+              },
+              {
+                "slot": "wronged",
+                "entity": "E2"
+              }
+            ],
+            "quote": "with a sudden clutch he gripped up two of my men at once and dashed them down upon the ground as though they had been puppies",
+            "gloss": "The Cyclops gripped up two of the men of Ulysses at once and dashed them down upon the ground."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g07b",
+      "file": "g07b.txt",
+      "sha256": "46d313917766d4d74d55c61b6f210603186ef49982acaceb49966271e8a73fe0",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.7",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 7,
+        "paragraphs": [
+          14,
+          16
+        ]
+      },
+      "tests": "The guest bond honoured: the stranger is raised from the hearth, seated and fed",
+      "entities": [
+        {
+          "key": "e.echeneus",
+          "kind": "CHARACTER",
+          "name": "Echeneus"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "WELCOME_A_STRANGER",
+            "slots": {
+              "host": "e.alcinous",
+              "stranger": "e.ulysses"
+            },
+            "anchor": "he took Ulysses by the hand, raised him from the hearth, and bade him take the seat of Laodamas"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "INTERCEDE",
+            "slots": {
+              "intercessor": "e.echeneus",
+              "power": "e.alcinous",
+              "beneficiary": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "ABUSE_A_WELCOME",
+          "why": "The welcome is honoured: nobody is harmed."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "E2"
+              },
+              {
+                "slot": "stranger",
+                "entity": "E3"
+              }
+            ],
+            "quote": "When Alcinous heard this he took Ulysses by the hand, raised him from the hearth, and bade him take the seat of Laodamas",
+            "gloss": "Alcinous took Ulysses by the hand, raised him from the hearth and bade him take the seat of Laodamas."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g08a",
+      "file": "g08a.txt",
+      "sha256": "a3d3d648ca6ad095b59df31ebbc9463422e4d248e59beb2d33f89e0ec514cec7",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.33",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 33,
+        "lines": [
+          109,
+          150
+        ]
+      },
+      "tests": "A traitor names himself, and his punishment answers the betrayal: the soul falls while the body still lives",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.alberigo",
+          "kind": "CHARACTER",
+          "name": "Alberigo",
+          "aliases": [
+            "Friar Alberigo"
+          ]
+        },
+        {
+          "key": "e.branca",
+          "kind": "CHARACTER",
+          "name": "Branca d' Oria"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.alberigo",
+              "hearer": "e.dante"
+            },
+            "anchor": "I am Friar Alberigo"
+          },
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "e.alberigo"
+            },
+            "anchor": "as soon as any soul betrays As I have done, his body by a demon Is taken from him"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.dante",
+              "asked": "e.alberigo"
+            }
+          },
+          {
+            "move": "ABUSE_A_WELCOME",
+            "slots": {
+              "offender": "e.alberigo"
+            }
+          },
+          {
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": {
+              "punished": "e.branca"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "I am Friar Alberigo",
+            "gloss": "Alberigo names himself to Dante as Friar Alberigo."
+          },
+          {
+            "tag": "O2",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E2"
+              }
+            ],
+            "quote": "as soon as any soul betrays As I have done, his body by a demon Is taken from him, who thereafter rules it",
+            "gloss": "Alberigo says that as soon as any soul betrays as he has done, his body is taken from him by a demon."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g08b",
+      "file": "g08b.txt",
+      "sha256": "690a349c71bfa7e805d0bcfb9e51f8c46044ffa0ed5c23f6f58168adcd840deb",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.33",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 33,
+        "lines": [
+          1,
+          21
+        ]
+      },
+      "tests": "Telling one's own story to a listener in the work, with treachery and no host and guest",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.ugolino",
+          "kind": "CHARACTER",
+          "name": "Ugolino",
+          "aliases": [
+            "Count Ugolino"
+          ]
+        },
+        {
+          "key": "e.ruggieri",
+          "kind": "CHARACTER",
+          "name": "Ruggieri"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": {
+              "teller": "e.ugolino",
+              "listener": "e.dante"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.ugolino",
+              "hearer": "e.dante"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "ABUSE_A_WELCOME",
+          "why": "Treachery and a prisoner's death, with no host and no guest between them."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": [
+              {
+                "slot": "teller",
+                "entity": "E2"
+              },
+              {
+                "slot": "listener",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Now I will tell thee why I am such a neighbour.",
+            "gloss": "Ugolino will tell Dante why he is such a neighbour."
+          },
+          {
+            "tag": "O2",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Thou hast to know I was Count Ugolino",
+            "gloss": "Ugolino names himself to Dante as Count Ugolino."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g09a",
+      "file": "g09a.txt",
+      "sha256": "2f915388cee6d493b93da22004035838aecb34b8c8475110d1adb0ba49ffb096",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.7",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 7,
+        "paragraphs": [
+          12,
+          13
+        ]
+      },
+      "tests": "The suppliant clasps the knees of the one who holds power and asks to be sent home",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.arete",
+          "kind": "CHARACTER",
+          "name": "Arete"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": {
+              "suppliant": "e.ulysses",
+              "asked": "e.arete"
+            },
+            "anchor": "he laid his hands upon the knees of the queen"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": [
+              {
+                "slot": "suppliant",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "then he laid his hands upon the knees of the queen",
+            "gloss": "Ulysses laid his hands upon the knees of the queen."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g09b",
+      "file": "g09b.txt",
+      "sha256": "6986b29e2f11309eff54ec1bfb08298998cba159ce3faebdb391d515a8b199b6",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.6",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 6,
+        "paragraphs": [
+          12,
+          13
+        ]
+      },
+      "tests": "A plea made by speech from a distance, the knees not clasped, and a question of who she is",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.minerva",
+          "kind": "CHARACTER",
+          "name": "Minerva"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.daughter",
+          "kind": "CHARACTER",
+          "names": [
+            "the daughter of Alcinous",
+            "daughter of Alcinous",
+            "the girl",
+            "queen",
+            "the queen"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.ulysses",
+              "asked": "n.daughter"
+            },
+            "anchor": "are you a goddess or are you a mortal woman?"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "PLEAD_AT_THE_KNEES",
+          "why": "He deems it best to entreat her from a distance and does not clasp her knees."
+        }
+      ],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the daughter of Alcinous",
+            "kind": "CHARACTER",
+            "quote": "the daughter of Alcinous stood firm"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "N1"
+              }
+            ],
+            "quote": "tell me, are you a goddess or are you a mortal woman?",
+            "gloss": "Ulysses asks the daughter of Alcinous whether she is a goddess or a mortal woman."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g10a",
+      "file": "g10a.txt",
+      "sha256": "baa35ca8c825864737258afb5955876faa78582613bcbde8a0d89b257d170b98",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.19",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 19,
+        "paragraphs": [
+          25,
+          29
+        ]
+      },
+      "tests": "Recognition by a bodily sign, the sign's own story told inside the recognition",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.autolycus",
+          "kind": "CHARACTER",
+          "name": "Autolycus"
+        },
+        {
+          "key": "e.euryclea",
+          "kind": "CHARACTER",
+          "name": "Euryclea"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.scar",
+          "kind": "OBJECT",
+          "names": [
+            "the scar",
+            "scar",
+            "a certain scar",
+            "the scarred limb"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.euryclea",
+              "recognised": "e.ulysses",
+              "sign": "n.scar"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "TEST",
+          "why": "Nobody sets a trial: she knows the scar when her hands find it."
+        }
+      ],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the scar",
+            "kind": "OBJECT",
+            "quote": "she would recognise a certain scar"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E3"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E1"
+              },
+              {
+                "slot": "sign",
+                "entity": "N1"
+              }
+            ],
+            "quote": "As soon as Euryclea had got the scarred limb in her hands and had well hold of it, she recognised it and dropped the foot at once.",
+            "gloss": "Euryclea recognised Ulysses by the scarred limb as soon as she had got it in her hands."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g10b",
+      "file": "g10b.txt",
+      "sha256": "7e0d5cd3fbaff5587f2e9e7d27eb6e93c9b28d715779f85ff46f9d710f905f60",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.17",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 17,
+        "paragraphs": [
+          27,
+          30
+        ]
+      },
+      "tests": "Recognition with no trial and no sign handled: an old dog knows his master",
+      "entities": [
+        {
+          "key": "e.argos",
+          "kind": "CHARACTER",
+          "name": "Argos"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.eumaeus",
+          "kind": "CHARACTER",
+          "name": "Eumaeus"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.argos",
+              "recognised": "e.ulysses"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": {
+              "viewer": "e.eumaeus",
+              "unknown": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "TEST",
+          "why": "Nobody sets a trial."
+        },
+        {
+          "kind": "move",
+          "code": "RECOGNISE_BY_A_SIGN",
+          "slots": {
+            "sign": "*"
+          },
+          "why": "No sign is handled: the dog knows his master on sight."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E1"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Argos died as soon as he had recognised his master",
+            "gloss": "Argos died as soon as he had recognised his master Ulysses."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g11a",
+      "file": "g11a.txt",
+      "sha256": "b4d711b8b1787eefb14ab1486e800a63b32095e6743063fda36573634dc7915f",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "purg.23",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "PURGATORIO",
+        "canto": 23,
+        "lines": [
+          37,
+          60
+        ]
+      },
+      "tests": "Recognition despite a wasted face, by the voice",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.forese",
+          "kind": "CHARACTER",
+          "name": "Forese"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.dante",
+              "recognised": "e.forese"
+            },
+            "anchor": "But in his voice was evident to me That which his aspect had suppressed within it. This spark within me wholly re-enkindled My recognition of his altered face"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "FAIL_TO_RECOGNISE",
+          "why": "He would not have known him by his look, but he does know him, by his voice."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E1"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E2"
+              }
+            ],
+            "quote": "But in his voice was evident to me That which his aspect had suppressed within it.",
+            "gloss": "Dante found evident in his voice what the aspect of Forese had suppressed within it."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g11b",
+      "file": "g11b.txt",
+      "sha256": "5722be68e1304ef5b1d05e482212e75f18add4a4db03cc5b13037714fc49e98c",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.6",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 6,
+        "lines": [
+          34,
+          57
+        ]
+      },
+      "tests": "An attempt at recognition that fails: the soul must name himself",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.ciacco",
+          "kind": "CHARACTER",
+          "name": "Ciacco"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": {
+              "viewer": "e.dante",
+              "unknown": "e.ciacco"
+            },
+            "anchor": "So that it seems not I have ever seen thee"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.ciacco",
+              "hearer": "e.dante"
+            }
+          },
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.dante",
+              "asked": "e.ciacco"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "RECOGNISE_BY_A_SIGN",
+          "why": "He does not know him again; he is told the name."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "unknown",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Perhaps doth draw thee out of my remembrance, So that it seems not I have ever seen thee.",
+            "gloss": "Dante fails to recognise Ciacco, so that it seems not he has ever seen him."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g12a",
+      "file": "g12a.txt",
+      "sha256": "a4b2274f5e76b1d81fd834d78e11f025f744d27fd3796f3d499ff1d42e9c0d0b",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.23",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 23,
+        "paragraphs": [
+          17,
+          19
+        ]
+      },
+      "tests": "A test of a secret only the two share, and the recognition it brings",
+      "entities": [
+        {
+          "key": "e.penelope",
+          "kind": "CHARACTER",
+          "name": "Penelope"
+        },
+        {
+          "key": "e.euryclea",
+          "kind": "CHARACTER",
+          "name": "Euryclea"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.bed",
+          "kind": "OBJECT",
+          "names": [
+            "the bed",
+            "bed",
+            "his bed",
+            "my bed",
+            "our bed"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "TEST",
+            "slots": {
+              "tester": "e.penelope",
+              "tested": "e.ulysses",
+              "token": "n.bed"
+            },
+            "anchor": "Bring the bed outside this room, and put bedding upon it with fleeces, good coverlets, and blankets. She said this to try him"
+          },
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.penelope",
+              "recognised": "e.ulysses",
+              "sign": "n.bed"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the bed",
+            "kind": "OBJECT",
+            "quote": "Bring the bed outside this room"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TEST",
+            "slots": [
+              {
+                "slot": "tester",
+                "entity": "E1"
+              },
+              {
+                "slot": "tested",
+                "entity": "E3"
+              },
+              {
+                "slot": "token",
+                "entity": "N1"
+              }
+            ],
+            "quote": "She said this to try him",
+            "gloss": "Penelope said this of the bed to try Ulysses."
+          },
+          {
+            "tag": "O2",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E1"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E3"
+              },
+              {
+                "slot": "sign",
+                "entity": "N1"
+              }
+            ],
+            "quote": "you have convinced me by showing that you know all about our bed",
+            "gloss": "Penelope is convinced by Ulysses showing that he knows all about the bed."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g12b",
+      "file": "g12b.txt",
+      "sha256": "f6322eeb591b32b4af293ca17261baef6977f7a129d539cddee91e50be5395c3",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.24",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 24,
+        "paragraphs": [
+          20,
+          22
+        ]
+      },
+      "tests": "Recognition by signs offered: proof asked for, and no trial set",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.laertes",
+          "kind": "CHARACTER",
+          "name": "Laertes"
+        },
+        {
+          "key": "e.autolycus",
+          "kind": "CHARACTER",
+          "name": "Autolycus"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.scar",
+          "kind": "OBJECT",
+          "names": [
+            "this scar",
+            "scar"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": {
+              "recogniser": "e.laertes",
+              "recognised": "e.ulysses",
+              "sign": "n.scar"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "e.ulysses",
+            "b": "e.laertes"
+          }
+        ]
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "TEST",
+          "slots": {
+            "tester": "e.laertes"
+          },
+          "why": "Laertes asks for proof and is offered signs; he sets no trial."
+        }
+      ],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "this scar",
+            "kind": "OBJECT",
+            "quote": "First observe this scar"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "E2"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E1"
+              },
+              {
+                "slot": "sign",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Laertes' strength failed him when he heard the convincing proofs which his son had given him.",
+            "gloss": "Laertes' strength failed him when he heard the convincing proofs his son Ulysses had given him."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g13a",
+      "file": "g13a.txt",
+      "sha256": "2123ccfef77dee0e9081ecc59c0aaefb814822b369208eb5a17638730f8ea269",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.8",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 8,
+        "paragraphs": [
+          46,
+          50
+        ]
+      },
+      "tests": "A bard sings the hero's past in the third person, which is no telling of his own story; the host then asks his name",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        },
+        {
+          "key": "e.demodocus",
+          "kind": "CHARACTER",
+          "name": "Demodocus"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": {
+              "listener": "e.ulysses",
+              "teller": "e.demodocus"
+            },
+            "anchor": "Ulysses was overcome as he heard him, and his cheeks were wet with tears"
+          },
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.alcinous",
+              "asked": "e.ulysses"
+            },
+            "anchor": "tell me the name by which your father and mother over yonder used to call you"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "WELCOME_A_STRANGER",
+            "slots": {
+              "host": "e.alcinous",
+              "stranger": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "TELL_ONE_OWN_STORY",
+          "slots": {
+            "teller": "e.demodocus"
+          },
+          "why": "The bard sings another man's past, in the third person."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": [
+              {
+                "slot": "listener",
+                "entity": "E1"
+              },
+              {
+                "slot": "teller",
+                "entity": "E3"
+              }
+            ],
+            "quote": "All this he told, but Ulysses was overcome as he heard him, and his cheeks were wet with tears.",
+            "gloss": "Ulysses was overcome as he heard Demodocus, and his cheeks were wet with tears."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E2"
+              },
+              {
+                "slot": "asked",
+                "entity": "E1"
+              }
+            ],
+            "quote": "tell me the name by which your father and mother over yonder used to call you",
+            "gloss": "Alcinous asks Ulysses to tell him the name by which his father and mother used to call him."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g13b",
+      "file": "g13b.txt",
+      "sha256": "35ecf5dc50ded5ed23a6d0771a0df76e6b59b4fdd8805b8ae64ebeb0ca706602",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.9",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 9,
+        "paragraphs": [
+          1,
+          2
+        ]
+      },
+      "tests": "The frame opens: the hero names himself and begins to tell his own story to his host",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": {
+              "teller": "e.ulysses",
+              "listener": "e.alcinous"
+            },
+            "anchor": "I will tell you of the many hazardous adventures which by Jove's will I met with on my return from Troy"
+          },
+          {
+            "move": "NAME_ONESELF",
+            "slots": {
+              "namer": "e.ulysses",
+              "hearer": "e.alcinous"
+            },
+            "anchor": "I am Ulysses son of Laertes"
+          }
+        ],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "e.ulysses",
+            "listeners": [
+              "e.alcinous"
+            ],
+            "opens": true,
+            "closes": false
+          }
+        ],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": [
+              {
+                "slot": "teller",
+                "entity": "E1"
+              },
+              {
+                "slot": "listener",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Now, however, I will tell you of the many hazardous adventures which by Jove's will I met with on my return from Troy.",
+            "gloss": "Ulysses will tell Alcinous of the many hazardous adventures he met with on his return from Troy."
+          },
+          {
+            "tag": "O2",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E2"
+              }
+            ],
+            "quote": "I am Ulysses son of Laertes, renowned among mankind for all manner of subtlety",
+            "gloss": "Ulysses names himself to Alcinous as Ulysses son of Laertes."
+          }
+        ],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "E1",
+            "listeners": [
+              "E2"
+            ],
+            "opensQuote": "I will tell you of the many hazardous adventures",
+            "closesQuote": ""
+          }
+        ],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g13c",
+      "file": "g13c.txt",
+      "sha256": "62559b52de79c52126c7ad8b381ddd92b8fcb34800f2d78d1b6f94ef0fb5c173",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          28,
+          34
+        ]
+      },
+      "tests": "The frame closes with the listeners spellbound, then opens again when the host asks for more",
+      "entities": [
+        {
+          "key": "e.arete",
+          "kind": "CHARACTER",
+          "name": "Arete"
+        },
+        {
+          "key": "e.echeneus",
+          "kind": "CHARACTER",
+          "name": "Echeneus"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "e.ulysses",
+            "listeners": [],
+            "opens": false,
+            "closes": true
+          },
+          {
+            "teller": "e.ulysses",
+            "listeners": [
+              "e.alcinous"
+            ],
+            "opens": true,
+            "closes": false
+          }
+        ],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": {
+              "teller": "e.ulysses",
+              "listener": "e.alcinous"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "E4",
+            "listeners": [
+              "E3"
+            ],
+            "opensQuote": "",
+            "closesQuote": "Here he ended, and the guests sat all of them enthralled and speechless"
+          },
+          {
+            "teller": "E4",
+            "listeners": [
+              "E3"
+            ],
+            "opensQuote": "I will not refrain from telling you the still sadder tale",
+            "closesQuote": ""
+          }
+        ],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g13d",
+      "file": "g13d.txt",
+      "sha256": "0c0a24e0e1166961852547f3e1c2f3167640d2829612c29988bbe2ef6617339c",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "inf.26",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "INFERNO",
+        "canto": 26,
+        "lines": [
+          52,
+          142
+        ]
+      },
+      "tests": "A soul tells his own last voyage, the telling opening and closing inside the passage",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": {
+              "teller": "e.ulysses",
+              "listener": [
+                "e.dante",
+                "e.virgil"
+              ]
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "e.ulysses",
+            "listeners": [],
+            "opens": true,
+            "closes": true
+          }
+        ],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "DEPART",
+            "slots": {
+              "traveller": "e.ulysses"
+            }
+          },
+          {
+            "move": "BREAK_A_BAN",
+            "slots": {
+              "breaker": "e.ulysses"
+            }
+          },
+          {
+            "move": "CROSS_A_THRESHOLD",
+            "slots": {
+              "traveller": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": [
+              {
+                "slot": "teller",
+                "entity": "E2"
+              },
+              {
+                "slot": "listener",
+                "entity": "E3"
+              }
+            ],
+            "quote": "When I From Circe had departed, who concealed me More than a year there near unto Gaeta",
+            "gloss": "Ulysses tells Virgil how he had departed from Circe, who concealed him more than a year near unto Gaeta."
+          }
+        ],
+        "ties": [],
+        "frames": [
+          {
+            "teller": "E2",
+            "listeners": [
+              "E3",
+              "E1"
+            ],
+            "opensQuote": "When I From Circe had departed",
+            "closesQuote": "Until the sea above us closed again."
+          }
+        ],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g13e",
+      "file": "g13e.txt",
+      "sha256": "a9a3d16341655411fa2a7b47114e2ffd6e0305f1bc92b7214ea90a1b87a57081",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.14",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 14,
+        "paragraphs": [
+          10,
+          13
+        ]
+      },
+      "tests": "A first-person tale that is false: a lie about who he is, not his own story",
+      "entities": [
+        {
+          "key": "e.eumaeus",
+          "kind": "CHARACTER",
+          "name": "Eumaeus"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "LIE_ABOUT_ONESELF",
+            "slots": {
+              "liar": "e.ulysses",
+              "deceived": "e.eumaeus"
+            },
+            "anchor": "I am by birth a Cretan"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "ASK_A_NAME",
+            "slots": {
+              "asker": "e.eumaeus",
+              "asked": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "TELL_ONE_OWN_STORY",
+          "slots": {
+            "teller": "e.ulysses"
+          },
+          "why": "The tale is false: it is not his own story."
+        },
+        {
+          "kind": "frame",
+          "teller": "e.ulysses",
+          "why": "A false tale is no telling of his own story."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "LIE_ABOUT_ONESELF",
+            "slots": [
+              {
+                "slot": "liar",
+                "entity": "E2"
+              },
+              {
+                "slot": "deceived",
+                "entity": "E1"
+              }
+            ],
+            "quote": "I am by birth a Cretan; my father was a well to do man",
+            "gloss": "Ulysses lies to Eumaeus that he is by birth a Cretan."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "tell me also, for I want to know, who you are and where you come from",
+            "gloss": "Eumaeus asks Ulysses who he is and where he comes from."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g14a",
+      "file": "g14a.txt",
+      "sha256": "6165bb6a2372767762422a16b18f9c7c082d89bbee26b5a8c2edd78221423d9c",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.12",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 12,
+        "paragraphs": [
+          14,
+          16
+        ]
+      },
+      "tests": "The Odyssey's Sirens, labelled by work: a temptation the hero hears and is carried past; the song holds no one back",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.sirens",
+          "kind": "FACTION",
+          "name": "the Sirens"
+        }
+      ],
+      "declares": [
+        {
+          "key": "n.men",
+          "kind": "FACTION",
+          "names": [
+            "my men",
+            "the men",
+            "all my men",
+            "men"
+          ]
+        }
+      ],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "TEMPT",
+            "slots": {
+              "tempter": "e.sirens",
+              "tempted": "e.ulysses"
+            },
+            "anchor": "Come here,' they sang, 'renowned Ulysses, honour to the Achaean name, and listen to our two voices. No one ever sailed past us without staying to hear the enchanting sweetness of our song"
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "RESIST",
+            "slots": {
+              "resister": [
+                "n.men",
+                "e.ulysses"
+              ]
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "HOLD_BACK_BY_SONG",
+          "why": "His men row him out of hearing; the song holds no one back."
+        },
+        {
+          "kind": "move",
+          "code": "YIELD",
+          "slots": {
+            "yielder": "e.ulysses"
+          },
+          "why": "He longs to stay, but he is bound to the mast and the ship does not turn."
+        }
+      ],
+      "reference": {
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "my men",
+            "kind": "FACTION",
+            "quote": "Then I stopped the ears of all my men"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TEMPT",
+            "slots": [
+              {
+                "slot": "tempter",
+                "entity": "E2"
+              },
+              {
+                "slot": "tempted",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Come here, they sang, renowned Ulysses, honour to the Achaean name, and listen to our two voices.",
+            "gloss": "The Sirens sang to Ulysses to come here and listen to their two voices."
+          },
+          {
+            "tag": "O2",
+            "move": "RESIST",
+            "slots": [
+              {
+                "slot": "resister",
+                "entity": "N1"
+              },
+              {
+                "slot": "source",
+                "entity": "E2"
+              }
+            ],
+            "quote": "but they quickened their stroke, and Eurylochus and Perimedes bound me with still stronger bonds till we had got out of hearing of the Sirens' voices",
+            "gloss": "The men quickened their stroke till they had got out of hearing of the voices of the Sirens."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g14b",
+      "file": "g14b.txt",
+      "sha256": "fe35061b8e7c8992bf96c1a8e9beb7a54646cd8dfc314b51971cc53c4d568d51",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "purg.19",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "PURGATORIO",
+        "canto": 19,
+        "lines": [
+          1,
+          33
+        ]
+      },
+      "tests": "The Commedia's Siren, labelled by work: a song that holds the traveller where he is",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.siren",
+          "kind": "CHARACTER",
+          "name": "the Siren"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": {
+              "singer": "e.siren",
+              "traveller": "e.dante"
+            },
+            "anchor": "She 'gan to sing so, that with difficulty Could I have turned my thoughts away from her."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": {
+              "singer": "e.siren",
+              "traveller": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": [
+              {
+                "slot": "singer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "She 'gan to sing so, that with difficulty Could I have turned my thoughts away from her.",
+            "gloss": "The Siren began to sing so that Dante could have turned his thoughts away from her only with difficulty."
+          },
+          {
+            "tag": "O2",
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": [
+              {
+                "slot": "singer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E3"
+              }
+            ],
+            "quote": "I drew Ulysses from his wandering way Unto my song",
+            "gloss": "The Siren drew Ulysses from his wandering way unto her song."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g14c",
+      "file": "g14c.txt",
+      "sha256": "3ac8a5905b82a7b13518e8da7f730c97a5b752507bd66cd79f26c84337d4f6bf",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.8",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 8,
+        "paragraphs": [
+          5,
+          7
+        ]
+      },
+      "tests": "A song that makes the listener weep and holds no one back",
+      "entities": [
+        {
+          "key": "e.demodocus",
+          "kind": "CHARACTER",
+          "name": "Demodocus"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.alcinous",
+          "kind": "CHARACTER",
+          "name": "Alcinous"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": {
+              "listener": "e.ulysses",
+              "teller": "e.demodocus"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "HOLD_BACK_BY_SONG",
+          "why": "The song makes him weep; nobody is kept from going on."
+        },
+        {
+          "kind": "move",
+          "code": "TEMPT",
+          "why": "Nothing is offered to draw anyone from his course."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": [
+              {
+                "slot": "listener",
+                "entity": "E2"
+              },
+              {
+                "slot": "teller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Ulysses again drew his mantle over his head and wept bitterly",
+            "gloss": "Ulysses again drew his mantle over his head and wept bitterly at the song of Demodocus."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g15a",
+      "file": "g15a.txt",
+      "sha256": "94213d49a404d9c5681094f93116f3d3d9a336c12da1302a72c96ddc72e26ad4",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          6,
+          9
+        ]
+      },
+      "tests": "Prophecy by the dead: the seer tells the hero what lies ahead of him",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.teiresias",
+          "kind": "CHARACTER",
+          "name": "Teiresias"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "FORETELL",
+            "slots": {
+              "seer": "e.teiresias",
+              "hearer": "e.ulysses"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [
+          {
+            "move": "WARN",
+            "slots": {
+              "warner": "e.teiresias",
+              "warned": "e.ulysses"
+            }
+          },
+          {
+            "move": "INSTRUCT",
+            "slots": {
+              "instructor": "e.teiresias",
+              "instructed": "e.ulysses"
+            }
+          }
+        ],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E2"
+              }
+            ],
+            "quote": "When you get home you will take your revenge on these suitors",
+            "gloss": "Teiresias foretells that when Ulysses gets home he will take his revenge on these suitors."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g15b",
+      "file": "g15b.txt",
+      "sha256": "3e4d9458fd462afc3da8ff876c3c1a56fee4afcc91331ac8630cf14fc3eb0c31",
+      "work": {
+        "catalogue": "COMMEDIA"
+      },
+      "key": "par.17",
+      "passage": {
+        "work": "COMMEDIA",
+        "cantica": "PARADISO",
+        "canto": 17,
+        "lines": [
+          13,
+          69
+        ]
+      },
+      "tests": "Prophecy by the dead: exile, and the salt of another's bread",
+      "narratorKey": "e.dante",
+      "entities": [
+        {
+          "key": "e.dante",
+          "kind": "CHARACTER",
+          "name": "Dante"
+        },
+        {
+          "key": "e.cacciaguida",
+          "kind": "CHARACTER",
+          "name": "Cacciaguida",
+          "aliases": [
+            "beloved tree"
+          ]
+        },
+        {
+          "key": "e.virgil",
+          "kind": "CHARACTER",
+          "name": "Virgil",
+          "aliases": [
+            "Virgilius",
+            "Master"
+          ]
+        },
+        {
+          "key": "e.beatrice",
+          "kind": "CHARACTER",
+          "name": "Beatrice"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "FORETELL",
+            "slots": {
+              "seer": "e.cacciaguida",
+              "hearer": "e.dante"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Thou shalt have proof how savoureth of salt The bread of others, and how hard a road The going down and up another's stairs.",
+            "gloss": "Cacciaguida foretells that Dante shall have proof how savoureth of salt the bread of others."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    },
+    {
+      "id": "g15c",
+      "file": "g15c.txt",
+      "sha256": "f2acf4a1003a750f83941adb33aca32a8398d9dd247d7df2c1bf1ce0d8714ade",
+      "work": {
+        "catalogue": "ODYSSEY"
+      },
+      "key": "od.11",
+      "passage": {
+        "work": "ODYSSEY",
+        "book": 11,
+        "paragraphs": [
+          38,
+          38
+        ]
+      },
+      "tests": "Counsel from the dead, which warns but does not foretell",
+      "narratorKey": "e.ulysses",
+      "entities": [
+        {
+          "key": "e.agamemnon",
+          "kind": "CHARACTER",
+          "name": "Agamemnon"
+        },
+        {
+          "key": "e.ulysses",
+          "kind": "CHARACTER",
+          "name": "Ulysses"
+        },
+        {
+          "key": "e.penelope",
+          "kind": "CHARACTER",
+          "name": "Penelope"
+        }
+      ],
+      "declares": [],
+      "expect": {
+        "occurrences": [
+          {
+            "move": "WARN",
+            "slots": {
+              "warner": "e.agamemnon",
+              "warned": "e.ulysses"
+            }
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      },
+      "alsoAccepted": {
+        "occurrences": [],
+        "ties": []
+      },
+      "nearMisses": [
+        {
+          "kind": "move",
+          "code": "FORETELL",
+          "anchor": "not be too friendly even with your own wife",
+          "why": "His counsel about wives says what to do, not what will happen."
+        }
+      ],
+      "reference": {
+        "entities": [],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "WARN",
+            "slots": [
+              {
+                "slot": "warner",
+                "entity": "E1"
+              },
+              {
+                "slot": "warned",
+                "entity": "E2"
+              }
+            ],
+            "quote": "do not tell people when you are bringing your ship to Ithaca, but steal a march upon them, for after all this there is no trusting women",
+            "gloss": "Agamemnon warns Ulysses: do not tell people when you are bringing your ship to Ithaca, for there is no trusting women."
+          }
+        ],
+        "ties": [],
+        "frames": [],
+        "storyOrder": []
+      }
+    }
+  ]
+}

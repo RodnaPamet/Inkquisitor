@@ -48,6 +48,13 @@ import draftReadRecord from '@/lib/draft-facts/evals/evaluation-record.json';
 import questionOrderRecord from '@/lib/interview/question-order/evals/evaluation-record.json';
 import { checkMaterialsRecord, materialsPromptHash } from '@/lib/materials/evals/evaluation';
 import materialsRecord from '@/lib/materials/evals/evaluation-record.json';
+import { checkPatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
+import { patternDissectPromptHash } from '@/lib/patterns/dissect/evals/prompt-hash';
+import { patternDissectGoldReport } from '@/lib/patterns/dissect/evals/gold-report';
+import dissectRecord from '@/lib/patterns/dissect/evals/evaluation-record.json';
+import goldAnswers from '@/lib/patterns/dissect/evals/gold-answers.json';
+import { checkPatternAbstractRecord, patternAbstractPromptHash } from '@/lib/patterns/abstract/evals/evaluation';
+import abstractRecord from '@/lib/patterns/abstract/evals/evaluation-record.json';
 
 /** Every exported product prompt, and how its evaluation is re-run. */
 const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
@@ -74,6 +81,8 @@ const EVALUATED_PROMPTS: Readonly<Record<string, string>> = {
     MATERIAL_STORE_DESCRIPTION_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
     MATERIAL_KEYWORDS_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
     MATERIAL_AUTHOR_BIO_PROMPT: 'npm run packs:evaluate -- --no-packs --materials',
+    PATTERN_DISSECT_NARRATIVE_PROMPT: 'npm run packs:evaluate -- --no-packs --patterns',
+    PATTERN_ABSTRACT_PROMPT: 'npm run packs:evaluate -- --no-packs --patterns',
 };
 
 /** Prompts that are not product features, each with the reason it has no product evaluation record. */
@@ -146,6 +155,9 @@ describe('every record pins the prompt and packs as they are now', () => {
         ['QUESTION_ORDER_PROMPT', questionOrderRecord, questionOrderPromptHash],
         ['DRAFT_READ_PROMPT', draftReadRecord, draftReadPromptHash],
         ['MATERIAL_*_PROMPT (the nine materials)', materialsRecord, materialsPromptHash],
+        ['PATTERN_DISSECT_NARRATIVE_PROMPT (the reading bar)', dissectRecord, () => patternDissectPromptHash('NARRATIVE')],
+        ['PATTERN_ABSTRACT_PROMPT', abstractRecord, patternAbstractPromptHash],
+        ['PATTERN_DISSECT_NARRATIVE_PROMPT (the gold answers)', goldAnswers, () => patternDissectPromptHash('NARRATIVE')],
     ] as const)('the %s record names the prompt’s content hash now', (_name, record, current) => {
         expect((record as { promptHash?: string }).promptHash).toBe(current());
     });
@@ -180,6 +192,17 @@ describe('every record pins the prompt and packs as they are now', () => {
         if (!draftRead.ok) refusals.push(`draft read: ${draftRead.reason}`);
         const materials = checkMaterialsRecord(materialsRecord);
         if (!materials.ok) refusals.push(`materials: ${materials.reason}`);
+        const patternReading = checkPatternDissectRecord(dissectRecord);
+        if (!patternReading.ok) refusals.push(`pattern reading: ${patternReading.reason}`);
+        const patternAbstraction = checkPatternAbstractRecord(abstractRecord);
+        if (!patternAbstraction.ok) refusals.push(`pattern abstraction: ${patternAbstraction.reason}`);
         expect(refusals).toEqual([]);
+    });
+
+    it('the gold answers are CURRENT: pinned to what each excerpt’s call was shown and to the reading prompt (the gold report, a report, never a gate)', () => {
+        // The answers pin each excerpt's text and entity block and the prompt, never the hand-written references, so a
+        // reference edit regrades them and a change to what the model was shown or asked makes them STALE (re-run).
+        const report = patternDissectGoldReport(goldAnswers);
+        expect([report.status, report.reasons]).toEqual(['CURRENT', []]);
     });
 });

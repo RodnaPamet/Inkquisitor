@@ -61,6 +61,22 @@ function patternAsRule(c: PatternAbstractEvalCase, p: CasePattern): CandidateRul
 }
 const withDecoys = (c: PatternAbstractEvalCase) => ({ rules: [...(c.reference.rules as CandidateRuleOutput[]), ...c.decoys.map((_, j) => decoyRule(c, j))] });
 
+/**
+ * What a committed record must be, whoever made it: it passes the check (the bar included); while structural, it is the
+ * record the reference abstracter makes now but for its time; once a model's, an Evals run's (`evals-run:<run id>`),
+ * which need not be the reference's (a real model's answers are not).
+ */
+function committedRecordProblems(raw: unknown): string[] {
+    const check = checkPatternAbstractRecord(raw);
+    if (!check.ok) return [check.reason];
+    const r = raw as PatternAbstractRecord;
+    if (r.generator.kind === 'structural') {
+        if (r.generator.id !== REFERENCE_PATTERN_ABSTRACTER_ID) return ['GENERATOR_NOT_THE_REFERENCE'];
+        if (JSON.stringify({ ...r, ranAt: '' }) !== JSON.stringify({ ...structuralPatternAbstractRecord(), ranAt: '' })) return ['NOT_THE_REFERENCE'];
+    } else if (!/^evals-run:\d+$/.test(r.generator.id)) return ['GENERATOR_NOT_AN_EVALS_RUN'];
+    return [];
+}
+
 describe('the committed record', () => {
     const check = checkPatternAbstractRecord(committed);
 
@@ -68,14 +84,17 @@ describe('the committed record', () => {
         expect(check.ok).toBe(true);
     });
 
-    it('is the record the reference abstracter makes now, but for its time', () => {
-        expect({ ...(committed as PatternAbstractRecord), ranAt: '' }).toEqual({ ...structuralPatternAbstractRecord(), ranAt: '' });
+    it('is what a committed record must be, whoever made it', () => {
+        expect(committedRecordProblems(committed)).toEqual([]);
     });
 
-    it('names an Evals run once it is a real model’s', () => {
-        const g = (committed as PatternAbstractRecord).generator;
-        if (g.kind === 'model') expect(g.id).toMatch(/^evals-run:\d+$/);
-        else expect(g.id).toBe(REFERENCE_PATTERN_ABSTRACTER_ID);
+    it('is the reference abstracter’s while structural, and only an Evals run’s once a model’s, which may differ from the reference', () => {
+        // A faithful model's record: every case reworded, so it is not the reference's, and it passes.
+        const faithful = asModel(answering(structural(), Object.fromEntries(patternAbstractCases.map((c) => [c.id, reworded(c)]))), 'evals-run:28471');
+        expect(checkPatternAbstractRecord(faithful)).toMatchObject({ ok: true });
+        expect(committedRecordProblems(faithful)).toEqual([]);
+        expect(committedRecordProblems({ ...faithful, generator: { kind: 'model', id: 'claude-opus-5-5' } })).toEqual(['GENERATOR_NOT_AN_EVALS_RUN']);
+        expect(committedRecordProblems({ ...structural(), ranAt: '2026-12-28T11:00:00Z' })).toEqual([]);
     });
 
     it('replays within a small part of its whole budget, by counted work', () => {

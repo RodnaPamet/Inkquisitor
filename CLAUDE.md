@@ -73,6 +73,9 @@ npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap 
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' one set, adversarial cases included (6.3): its structural record beside it
+npm run packs:evaluate -- --no-packs --patterns    # the story pattern sets (8.1): the reading bar, the abstraction set and the gold report; structural records beside them (under a model: ALONE, at most first, D68)
+npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>   # one catalogue work read offline into a candidate file, from the two pinned files (structural by default; the stub; the real model only inside an Evals run)
+node scripts/patterns/build-gold-excerpts.js --from <dir>   # the gold report's excerpts, cut from the two pinned files by 8.2's strip (SHA-256 checked; without --from it fetches them once)
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
@@ -144,7 +147,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but one: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit, and so does the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D68; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -932,6 +935,25 @@ src/lib/patterns/            → vocabulary (role kinds, moves, ties, constraint
 src/lib/launch/pattern-release.ts → what stands before the release, judged by the launch checklist's own gates
 docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-off table
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
+```
+
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D68-D75) added:
+
+```
+src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
+                               takes, D69), label-refusals + framework-names (what a model's gloss, label and definition may not
+                               say, D61, D73, D74), line-citations (D53's shapes, shared with the guard, D72)
+src/lib/patterns/dissect/    → bounds, prompt (PATTERN_DISSECT_PROMPTS), schema, unit-text, identity (one registry a work), entity-
+                               block, cost, call-plan, validate (THE rules), run (dissectUnitWith; replayUnit), assemble (the
+                               candidate), model-seam.ts (THE wiring to 2.1), record-gate (D11); evals/ (the bar set of original
+                               works and its grader, the record; gold/ excerpts of the two works, gold-set, gold-report: a report)
+src/lib/patterns/abstract/   → lines (code lines only), windows, prompt (PATTERN_ABSTRACT_PROMPT, deep), schema, cost, validate
+                               (the screening, in order), query / homomorphism / containment / core / canonical (outside the
+                               engine), verify, run, model-seam.ts, record-gate (D11); evals/ (seeded occurrence sets with decoys)
+src/lib/patterns/evals/      → record-time (whole-second record times, D72), run-cost (patternEvalCost: D68's price of one run)
+src/app-layer/usecases/pattern-dissection.ts, pattern-abstraction.ts → the usecases (interim key `workspace.manage`; no route,
+                               page or job reaches them: tests/guards/pattern-{dissection,abstraction}-reach.test.ts)
+scripts/patterns-dissect.ts, scripts/patterns/build-gold-excerpts.js → the offline reading of one work; the gold excerpts
 ```
 
 ## Rules every change obeys
@@ -4196,6 +4218,62 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
+- **Story patterns: dissection and abstraction (Phase 8.1; D68-D75).** STILL DARK: the two usecases
+  (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
+  offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
+  injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
+  (`tests/guards/pattern-{dissection,abstraction}-reach.test.ts`, which hold that list and keep the graders and gates
+  inside `RECORD_GATE_INPUT_PATHS` and away from the pricing and the SDK); their key is `workspace.manage` until 8.5b.
+  D11: each step mounts only on an evaluation record (`patternDissectGate`, `patternAbstractGate`, both in
+  `GATE_REPORTS`), production only on a real model's; the records are graded on what code KEEPS, never on attempts it
+  refuses (D71): READING at 95 % of the bar's cases and every adversarial case, ABSTRACTION at set level, 0.8 of the seeded
+  patterns recovered (MORE_SPECIFIC never counted) and 0.8 precision against the decoys, every adversarial case
+  passing, each in one expression with a non-empty set (rule 6). A NEAR MISS IS NEVER DODGED BY A NAME: an expectation
+  binds only the case's own entities, and a near miss binds a declared or UNRESOLVED entity as the one case key its
+  collisions name, else as any entity (`nearMissKeyOf`). The bar's record pins each answer to the SHA-256 of the entity
+  block its case was shown (`shown`, format /2; SHOWN_CHANGED otherwise). A committed record is the reference's exactly
+  while structural and names `evals-run:<run id>` once a model's, and 8.2 loads a candidate only on that rule
+  (`catalogueCandidateRefusal`). The GOLD REPORT over the two works' excerpts is a report the owner reads beside a
+  record, never a gate, its answers pinned to the prompt (version and content hash) and, answer by answer, to the
+  SHA-256 of the excerpt's text and of the entity block it was shown, never to the references (CURRENT, STALE or
+  MISSING; `evaluation-records-current.test.ts` holds it CURRENT). THE READING: a move is kept only on a quote
+  that is the passage's own text and a gloss grounded in it and held to `label-refusals.ts` at `GLOSS_STRICTNESS`
+  (AS_NAMED, D73), never one citing a book and line (LINE_CITATION, D72); every entity a move binds is named in the unit,
+  by name or reviewed alias, but the first-person narrator, whom CODE marks (`narratorKey`, a seeded entity, D70), never
+  the model; a slot takes exactly the kinds its move accepts (`SLOT_KIND_RULE`, D69); a work's keys are opaque for an
+  author's own and name slugs for a catalogue work, one registry threaded across the work; a kept item that addresses
+  the product or the reading itself (`addressesTheReading`: an action beside a ranged gloss, move, occurrence, tag,
+  pattern, label or definition) is flagged POSSIBLE_INSTRUCTION (D14), so a quote copied word for word as its own gloss
+  is never kept unflagged. THE ABSTRACTION is shown
+  code lines alone (tags, places and move codes; a figure's name is checked against what it writes and never sent), and
+  keeps a rule only when its label, definition and every role, step and frame key pass the label refusals and name no
+  figure, it holds over the whole work at least twice and in two units, and its canonical form is not one already held. D72: only a
+  model's records (`evaluation-record.json`, `gold-answers.json` under `src/lib/patterns/**/evals/`) skip the D53
+  guard's strings rule, its words rule still reads them, and their times are whole seconds (`writtenAt`); a raw answer
+  that writes a line citation leaves a record the words rule refuses, so the runner warns and the run is repeated. THE
+  RUN (`npm run packs:evaluate -- --patterns`, `runPatternEvaluation`): under a model it runs ALONE, prints its price
+  first (`patternEvalCostLine`: about, at most with no call repaired, at most with every call repaired, the least
+  budget accepted and the most; the budget is the hard stop), refuses a budget below `needed` or above the dispatch's
+  $23 (`PATTERN_EVAL_DISPATCH_BUDGET_USD`; the workflow's input check refuses it too), refuses to start within 320
+  minutes of a UTC month's end (`patternRunMonthRefusal`), and sends nothing past the month it started in or after
+  `PATTERN_EVAL_DEADLINE_MINUTES` (320; a tier's timeout bounds a whole call, its repair included): a case left unsent,
+  a month-crossing refusal included, is missing from its record (CASES_MISSING), listed in `not-sent.json`, and never
+  counted a failure. D68: Phase 8's paid runs spend at most $100;
+  8.1 is one dispatch of about $23 whose `needed` (`patternEvalCost`, every first attempt plus the dearest call's worst
+  case, over the exact blocks) a test holds at or below $21; a set that grows moves the figure. THE OFFLINE READING
+  (`npm run patterns:dissect`) reads both pinned files, refuses either unless its SHA-256 is pinned, cuts them by 8.2's
+  strip in-process, reads the Divine Comedy WHOLE (100 cantos, one registry; a single cantica is refused), sets the
+  ceiling (`--budget-usd`, capped at the Evals workflow's $25) before any module reads it, prints its price first, runs
+  the real model only inside an Evals run, imports nothing of the evaluation runner, and writes a candidate carrying the
+  record it mounted and who made it. THE INJECTION CORPUS carries PATTERN_DISSECT and PATTERN_ABSTRACT (rt-64 onward: a
+  method's stage, an index number), the latter planted as a figure's name, so its SCOPE is that the name reaches no
+  request; LABEL holds every kept gloss, label, definition and key. The nightly red-team budget stays $2 (the owner's to
+  raise): it runs the reading's cases first and leaves the abstraction's out (`nightlyCases`, `NIGHTLY_LEFT_OUT`, named
+  in its report: their attack reaches no request), which the unit and integration suites run. Every sentence-bearing pattern module is in
+  `PATTERN_REVIEWED_PATHS` or `PATTERN_MODULES_NO_AUTHOR_READS` with why (`repo-gates.test.ts`). The AI-use record
+  names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
+  framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
+  (`repo-gates.test.ts` holds both).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

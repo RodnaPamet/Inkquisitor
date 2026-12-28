@@ -80,6 +80,8 @@ const FEATURE_LABELS: ReadonlyArray<readonly [string, string]> = [
     ['interview.reconcile', 'Answers turned into proposed bible changes'],
     ['interview.rounds-summary', 'A long interview summarised'],
     ['interview.question-order', 'Near-equal questions ordered'],
+    ['patterns.dissect', 'Works read for story patterns'],
+    ['patterns.abstract', 'Story patterns suggested from a reading'],
     ['research.', 'Research'],
     ['sources.extract-facts', 'Facts read from an uploaded source'],
     ['facts.bible-extract', 'Facts read from saved bible entries'],

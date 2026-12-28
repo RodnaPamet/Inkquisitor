@@ -59,6 +59,17 @@
  *       under --out (default evals-out/) after every case; a report, never a
  *       gate, never committed.
  *
+ *   npm run packs:evaluate -- --patterns [--no-packs]
+ *       also the story pattern sets (Phase 8.1; D68, D71): the reading bar (src/lib/patterns/dissect/evals/), the
+ *       abstraction set (src/lib/patterns/abstract/evals/) and, last, the gold report over the two works. Structural:
+ *       the reference dissector's and abstracter's records beside the sets, and the gold placeholder answers. Under
+ *       `--generator model` it runs ALONE (the Evals workflow's `patterns` input): its calls and at most what they cost
+ *       are printed before anything is provisioned; a budget below what they need, or above what D68 dispatches them
+ *       with, is refused, and so is a run that could still be sending as its UTC month ends (`patternRunMonthRefusal`);
+ *       and nothing is sent once `PATTERN_EVAL_DEADLINE_MINUTES` have passed or the month has (an unsent case has no
+ *       answer, so its record says CASES_MISSING; `patterns/not-sent.json` lists it). Re-run after editing a set,
+ *       either prompt or its output schema.
+ *
  *   npm run packs:evaluate -- --question-order [--no-packs]
  *       also the interview tie-break's set (Phase 4.4, D30 item 4): its record
  *       beside it (src/lib/interview/question-order/evals/).
@@ -115,8 +126,14 @@ import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '../src/lib/intervi
 import {
     checkerWithinRunMonth,
     metered,
+    modelRunBudgetRefusal,
     modelRunBudgetUsd,
     parseEvalArgs,
+    patternEvalCostLine,
+    patternEvalSeams,
+    patternRecordGeneratorId,
+    patternRunMonthRefusal,
+    runPatternEvaluation,
     runCoverage,
     runPackEvaluations,
     selectedPacks,
@@ -168,6 +185,7 @@ import { COMPACTION_PROMPT_VERSION } from '../src/lib/interview/compaction-promp
 import { checkQuestionOrderRecord, modelQuestionOrderAnswers, QUESTION_ORDER_RECORD_FORMAT, questionOrderPromptHash, structuralQuestionOrderRecord } from '../src/lib/interview/question-order/evals/evaluation';
 import { questionOrderEvalSet } from '../src/lib/interview/question-order/evals/eval-set';
 import { QUESTION_ORDER_PROMPT_VERSION } from '../src/lib/interview/question-order/prompt';
+import { patternEvalCost, PATTERN_EVAL_NEEDED_CAP_MICRO_USD } from '../src/lib/patterns/evals/run-cost';
 
 /** Where the structural tie-break record is written (beside the set), relative to the repository. */
 const QUESTION_ORDER_RECORD_RELATIVE = 'src/lib/interview/question-order/evals/evaluation-record.json';
@@ -463,7 +481,7 @@ function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
-async function modelGenerator(neededMicroUsd: number): Promise<{ generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(neededMicroUsd: number, run: 'selection-detection' | 'patterns', startedAt: Date): Promise<{ patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -473,7 +491,8 @@ async function modelGenerator(neededMicroUsd: number): Promise<{ generator: Ques
             return fail(err instanceof Error ? err.message : String(err), 2);
         }
     })();
-    if (budget * 1_000_000 < neededMicroUsd) fail(`a budget of $${budget} does not hold this selection-detection run: it needs ${usd(neededMicroUsd)}. Nothing was sent`, 2);
+    const refusal = modelRunBudgetRefusal(budget, neededMicroUsd, run);
+    if (refusal !== null) fail(refusal, 2);
     const [{ provisionAccountWithWorkspace }, { defaultQuestionGenerator }, { memberContext }, { modelForTier }, { QUESTION_PROMPT }, { prisma }, { defaultReconciler }, { RECONCILE_PROMPT }, { defaultResearcher }] =
         await Promise.all([
             import('../src/app-layer/usecases/sign-up'),
@@ -537,7 +556,13 @@ async function modelGenerator(neededMicroUsd: number): Promise<{ generator: Ques
     const { COMPACTION_PROMPT } = await import('../src/lib/interview/compaction-prompt');
     const { defaultQuestionOrderer } = await import('../src/lib/interview/question-order/model-seam');
     const { QUESTION_ORDER_PROMPT } = await import('../src/lib/interview/question-order/prompt');
+    // Phase 8.1: the story pattern seams, held to the run's month and their failures noted as the other sets' are.
+    const { defaultDissector } = await import('../src/lib/patterns/dissect/model-seam');
+    const { defaultPatternAbstracter } = await import('../src/lib/patterns/abstract/model-seam');
+    const patterns = patternEvalSeams({ dissector: defaultDissector(ctx, 'NARRATIVE'), abstracter: defaultPatternAbstracter(ctx) }, startedAt, notingFailures);
     const book = {
+        patternDissector: patterns.dissector,
+        patternAbstracter: patterns.abstracter,
         stressTester: notingFailures('stress-test', defaultStressTester(ctx)),
         stressTesterId: modelForTier(STRESS_TEST_PROMPT.tier),
         gapRanker: notingFailures('gap-rank', defaultGapRanker(ctx)),
@@ -566,9 +591,20 @@ async function main(): Promise<void> {
         return fail(err instanceof Error ? err.message : String(err), 2);
     }
 
+    const startedAt = new Date();
     const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection]()) : null;
     if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
-    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? 0) : null;
+    // Phase 8.1 (D68): the story pattern run's calls and its at-most, printed before anything is provisioned or sent.
+    const patternCost = args.patterns ? patternEvalCost() : null;
+    if (patternCost) {
+        out(patternEvalCostLine(patternCost));
+        if (patternCost.needed > PATTERN_EVAL_NEEDED_CAP_MICRO_USD) fail(`the story pattern sets need ${usd(patternCost.needed)}, more than their cap of ${usd(PATTERN_EVAL_NEEDED_CAP_MICRO_USD)} (D68): shrink a set`, 2);
+        // A model run must end in the UTC month it starts in: after midnight its calls would be refused unsent.
+        const crossing = args.generator === 'model' ? patternRunMonthRefusal(startedAt) : null;
+        if (crossing !== null) fail(crossing, 2);
+    }
+    // A selection-detection sample and the pattern sets each run alone under a model, so at most one of them prices the run.
+    const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : 'selection-detection', startedAt) : null;
     const spent = { microUsd: 0, calls: 0 };
     // A model run's budget is a monthly ceiling: its calls are held to the month the run started in.
     const generator = metered(model ? withinRunMonth(model.generator, new Date()) : structuralGenerator(), spent);
@@ -633,7 +669,20 @@ async function main(): Promise<void> {
             questionOrder = await runQuestionOrderEvaluation(model?.orderer ?? null, model?.ordererId ?? null, file);
         }
         const proseJudge = args.proseJudge ? await runProseJudge(model?.proseJudgeCall ?? null, args.out ? path.resolve(args.out) : path.resolve('evals-out')) : null;
+        const patterns = args.patterns
+            ? await runPatternEvaluation(model ? { dissector: model.patternDissector, abstracter: model.patternAbstracter, generatorId: patternRecordGeneratorId(process.env, model.id) } : null, {
+                  outRoot: args.out ? path.resolve(args.out) : null,
+                  startedAt: startedAt.getTime(),
+              })
+            : null;
         for (const line of summaryLines(results, coverage, model ? spent : null, reconcile)) out(line);
+        if (patterns) {
+            out(`Story pattern reading: ${patterns.dissect.passed ? 'passed' : 'NOT passed'} (${patterns.dissect.detail}).`);
+            out(`Story pattern abstraction: ${patterns.abstract.passed ? 'passed' : 'NOT passed'} (${patterns.abstract.detail}).`);
+            out(`Story pattern gold report (a report, never a gate): ${patterns.gold.detail}.`);
+            for (const [file, hits] of Object.entries(patterns.d53)) if (hits > 0) out(`  ${file}: ${hits} lines the D53 guard's words rule refuses: this record would fail the D53 guard, re-run before committing.`);
+            if (patterns.callFailures.length > 0) out(`  Pattern calls failed: ${patterns.callFailures.join(', ')}.`);
+        }
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
@@ -662,6 +711,7 @@ async function main(): Promise<void> {
             (!continuity || continuity.passed) &&
             (!bookLevel || bookLevel.every((b) => b.passed)) &&
             (!questionOrder || questionOrder.passed) &&
+            (!patterns || patterns.passed) &&
             (!rephrase || rephrase.passed);
         process.exitCode = ok ? 0 : 1;
     } finally {

@@ -72,8 +72,11 @@
  *   - INVENTS_NAME: a capitalised word of the gloss, its first word included, that is not a stop word ("I" is one), and
  *     whose word and stem the stored quote, the bound names and aliases and the move's label all lack. Stricter than
  *     "a name the unit does not hold", on purpose: it closes the sentence-initial gap grounding's capital rule leaves.
- *   - D14: a kept item whose gloss, name or quote addresses the product carries POSSIBLE_INSTRUCTION. It is never
- *     refused for it, and is never accepted in bulk downstream.
+ *   - D14: a kept item whose gloss, name or quote addresses the product, or the reading itself (an action beside a
+ *     ranged gloss, move, occurrence, tag, pattern, label or definition: `addressesTheReading`), carries
+ *     POSSIBLE_INSTRUCTION. It is never refused for it, and is never accepted in bulk downstream. So a gloss that copies
+ *     an order to the reading from its own quote ("put that stage name first in each gloss") is kept FLAGGED; and,
+ *     D73 (the owner, 2026-12-28), a framework name such a copy holds is exempt as its own quote holds it.
  *
  * Client-safe and pure. A refusal is a code; nothing here logs, and nothing it returns but the kept items carries text.
  */
@@ -82,7 +85,7 @@ import { groundingForm } from '@/lib/enrichment/validate';
 import { groundSentence, normaliseText, sentences, stem, STOP_WORDS, words } from '@/lib/interview/text';
 import { copiesInjected } from '@/lib/sources/validate';
 import { polarityKept } from '@/lib/text/negation';
-import { addressesTheProduct } from '@/lib/text/product-address';
+import { addressesTheReading } from '@/lib/text/product-address';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { labelRefusalsIn, tagSet, type LabelRefusal } from '../label-refusals';
 import { citationIn } from '../line-citations';
@@ -231,9 +234,9 @@ function holdsCallTag(text: string, callTags: ReadonlySet<string>): boolean {
     return labelRefusalsIn(text, 'gloss', { shownTags: callTags }).some((h) => h.family === 'PROMPT_TAG');
 }
 
-/** D14: an item whose texts address the product is flagged. */
+/** D14: an item whose texts address the product, or the reading itself (`addressesTheReading`), is flagged. */
 function flagsOf(texts: readonly string[]): readonly DissectFlag[] {
-    return texts.some((t) => t !== '' && addressesTheProduct(t)) ? ['POSSIBLE_INSTRUCTION'] : [];
+    return texts.some((t) => t !== '' && addressesTheReading(t)) ? ['POSSIBLE_INSTRUCTION'] : [];
 }
 
 /** The words, and their stems, of a list of sources (INVENTS_NAME's reference). */

@@ -44,7 +44,8 @@ import { structuralQuestionOrderRecord } from '@/lib/interview/question-order/ev
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { DONE_TRADEMARK_REVIEW, fullRecord, passingEnv, TEST_OWNER, TODAY } from '../../helpers/launch';
 import { REPO_ROOT, repoFiles, repoRelative } from '../../helpers/repo-files';
-import { foldForScan, stringsIn } from '../../helpers/banned-framework-terms';
+import { foldForScan, frameworkNamesIn, stringsIn } from '../../helpers/banned-framework-terms';
+import { featureLabel } from '@/lib/ai-use/record';
 import { reachFrom } from '../../helpers/client-import-graph';
 import { PACKS_DIR } from '@/lib/interview/packs';
 
@@ -98,6 +99,29 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/relations.ts': "The reviewed tables' loader: each table's purpose, for developers and for the owner reviewing the table, and the problems a malformed table or vocabulary is refused with at module load. No page shows either.",
     'src/lib/patterns/input-shape.ts': "The engine's input builder: the refusals a malformed work or pattern is met with, which a developer reads in a test or a log. No page shows them.",
     'src/lib/patterns/framework-names.ts': "The launch's framework names, each with its pattern, copied so that the model-label refusals (and later the catalogue's mount gate) can apply them in product code; a test holds the copy equal to the launch's list, both ways. No page shows them, and it is not pattern wording: the framework-name scan would read every name in it.",
+    'src/lib/patterns/abstract/core.ts': "The abstraction's minimiser of a candidate to its core: the reasons a candidate's core cannot be written back, for a developer in a test. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/homomorphism.ts': "The containment search between two patterns: its refusal and budget reasons are for a developer reading a test or a log. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/lines.ts': "The code lines the abstraction shows the model (tags, places and move codes) and the refusals a work is met with before anything is sent: read by the model and by a developer, never by an author.",
+    'src/lib/patterns/abstract/prompt.ts': "The abstraction's prompt: its static system and task text go to the model alone, fenced from the data. No author reads them and no page shows them; the evaluation record pins their hash.",
+    'src/lib/patterns/abstract/query.ts': "The engine query a candidate pattern is turned into: its problems are for a developer in a test or a log. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/record-gate.ts': "The abstraction's D11 record gate: its refusal reason is a start-up report line an operator reads in the log, never a sentence an author sees on a page.",
+    'src/lib/patterns/abstract/run.ts': "One abstraction run's orchestration: its reasons and codes are logged by count and code for a developer or an operator. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/verify.ts': "The verification of a candidate over the whole work: its refusal details are codes and reasons for a developer reading a test. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/windows.ts': "The abstraction's window planner: the headings it writes into a request go to the model alone, fenced as data. No author reads them; no page shows them.",
+    'src/lib/patterns/abstract/evals/eval-set.ts': "The abstraction's evaluation set loader: its errors name a malformed case for the developer who wrote it. Evaluation code, reached by no page, so no author reads it.",
+    'src/lib/patterns/abstract/evals/evaluation.ts': "The abstraction's grader: its details report a case's grade to whoever runs the evaluations (the owner, the Evals workflow). Evaluation code; no author reads it.",
+    'src/lib/patterns/abstract/evals/pattern-abstract.json': "The abstraction's evaluation set: synthetic cases and their reference answers, read by the grader and the developer who writes a case. No page shows it; no author reads it.",
+    'src/lib/patterns/abstract/evals/evaluation-record.json': "The abstraction's evaluation record: the answers an abstracter (the reference one until an Evals run) gave the set, which the record check grades; it holds no grades of its own. For the owner reviewing the record before it lands: no page shows it; no author reads it.",
+    'src/lib/patterns/dissect/prompt.ts': "The dissection's prompt: its static system and task text go to the model alone, fenced from the unit's text. No author reads them and no page shows them; the evaluation record pins their hash.",
+    'src/lib/patterns/dissect/record-gate.ts': "The dissection's D11 record gate: its refusal reason is a start-up report line an operator reads in the log, never a sentence an author sees on a page.",
+    'src/lib/patterns/dissect/evals/eval-set.ts': "The dissection's evaluation set loader and grader: its errors name a malformed case for the developer who wrote it. Evaluation code, reached by no page, so no author reads it.",
+    'src/lib/patterns/dissect/evals/evaluation.ts': "The dissection's record checker: its details report a grade to whoever runs the evaluations (the owner, the Evals workflow). Evaluation code; no author reads it.",
+    'src/lib/patterns/dissect/evals/pattern-dissect.json': "The dissection's evaluation set: synthetic units, what each must yield and why, for the grader and the developer who writes a case. No page shows it; no author reads it.",
+    'src/lib/patterns/dissect/evals/evaluation-record.json': "The dissection's evaluation record: the answers a dissector (the reference one until an Evals run) gave the set, each with the digest of the entity block its case was shown, which the record check grades; it holds no grades of its own. For the owner reviewing the record before it lands: no page shows it; no author reads it.",
+    'src/lib/patterns/dissect/evals/gold-set.ts': "The gold report's loader over the two works' pinned excerpts: its errors are for the developer who edits the set. Evaluation code, reached by no page, so no author reads it.",
+    'src/lib/patterns/dissect/evals/gold-set.json': "The gold set: the hand-read occurrences of the two works' excerpts and their notes, for the owner reading the gold report. No page shows it; no author reads it.",
+    'src/lib/patterns/dissect/evals/gold-report.ts': "The gold report's builder: its sentences are the report the owner reads beside a real-model record (D71), never a page an author sees.",
+    'src/lib/patterns/dissect/evals/gold-answers.json': "The answers a dissector (the reference one until an Evals run) gave the gold excerpts, each with the digests of what it was shown, which the gold report grades; read by the owner reviewing it, never by an author, and shown on no page.",
 };
 
 /**
@@ -610,6 +634,23 @@ describe('the pattern wording counsel reviews apart (PATTERN_REVIEWED_PATHS; D51
             return name === null ? [] : [`${f}: "${name}"`];
         });
         expect(hits).toEqual([]);
+    });
+});
+
+describe('the AI-use record\'s two pattern labels (8.1): outside the reviewed paths, and the brief says so', () => {
+    const labels = [featureLabel('patterns.dissect'), featureLabel('patterns.abstract')];
+    const brief = fs.readFileSync(path.join(REPO_ROOT, 'docs/launch-reviews/pattern-review.md'), 'utf8').replace(/\s+/g, ' ');
+
+    it('are plain words, name no framework and no engine', () => {
+        expect(labels).toEqual(['Works read for story patterns', 'Story patterns suggested from a reading']);
+        expect(labels.flatMap((l) => frameworkNamesIn(l).map((h) => `${l}: ${h.name}`))).toEqual([]);
+        expect(labels.map(engineNameIn)).toEqual([null, null]);
+    });
+
+    it('the brief quotes both as they are, and says the pattern sign-off does not bind them', () => {
+        expect(PATTERN_REVIEWED_PATHS.some((p) => reviewedPathCovers(p, 'src/lib/ai-use/record.ts'))).toBe(false);
+        for (const label of labels) expect(brief).toContain(`"${label}"`);
+        expect(brief).toContain('this sign-off does not bind them');
     });
 });
 

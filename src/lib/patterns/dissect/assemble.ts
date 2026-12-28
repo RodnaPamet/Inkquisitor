@@ -27,7 +27,9 @@
  *
  * THE CANDIDATE names the prompt it was read with (its id, version and content hash), the evaluation record the
  * deployment mounted it under (`record`: its format and content hash, D54, which 8.2's review checks), and who made it
- * (`generator`: a model run, or the structural dissector of a test or a dry run; 8.2 refuses all but a model's).
+ * (`generator`: a model run, or the structural dissector of a test or a dry run). 8.2 loads a catalogue candidate only
+ * when `catalogueCandidateRefusal` finds nothing: kind `model` AND an Evals run's id, `evals-run:<run id>`; a structural
+ * candidate, and a model-kind one of any other id (the loopback stub's `loopback-stub`, a local run), are refused.
  * For an author's own work it holds author text, the names, quotes and glosses: its caller writes it where only the
  * author reads it, and never logs it.
  */
@@ -52,6 +54,20 @@ export interface CandidateRecordPin {
 export interface CandidateGenerator {
     readonly kind: 'model' | 'structural';
     readonly id: string;
+}
+
+/** The id of a generator that is an Evals run (D11: a real model's run, named by its run id, never by a model). */
+export const EVALS_RUN_GENERATOR_ID = /^evals-run:\d{1,20}$/;
+
+/**
+ * Why 8.2 would refuse to load a candidate as a catalogue work's reading, or null: only a model's, made inside an
+ * Evals run, is loaded. A structural candidate is NOT_A_MODEL; a model-kind one whose id names no Evals run (the
+ * loopback stub's `loopback-stub`, which the offline script must label `model` to read through the deployment's own
+ * dissector, or a local run) is NOT_AN_EVALS_RUN.
+ */
+export function catalogueCandidateRefusal(g: CandidateGenerator): 'NOT_A_MODEL' | 'NOT_AN_EVALS_RUN' | null {
+    if (g.kind !== 'model') return 'NOT_A_MODEL';
+    return EVALS_RUN_GENERATOR_ID.test(g.id) ? null : 'NOT_AN_EVALS_RUN';
 }
 
 /** A span of one unit's text, as the candidate stores it: the unit, the call within it, the offsets and the quote. */

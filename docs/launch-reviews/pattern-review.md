@@ -58,6 +58,56 @@ The launch's trademark brief also carries, for counsel, the names D61 sends to c
 Spine, MICE Quotient, They Say / I Say, Vogler's "Herald" and "Shapeshifter", bare ATU or motif numbers) and the table
 of move labels that coincide with a framework's own.
 
+## What 8.1 adds
+
+8.1 adds the two model steps the catalogue is read with, and nothing an author sees yet (the feature is built dark):
+
+- **Reading a work** (`src/lib/patterns/dissect/`): one call a passage, which lists the moves the passage shows, each
+  with its quoted words and a one-sentence gloss. Code keeps a move only when its quote is the passage's own text, the
+  figures it names are in the passage, and its gloss is grounded in the quote and passes `label-refusals.ts`; a gloss
+  that cites a line of a book is refused too (D53, D72).
+- **Suggesting patterns** (`src/lib/patterns/abstract/`): one call a window of a reading, shown code lines only (tags,
+  places and move codes, never a name or a quote), which proposes recurring patterns with a label and a one-sentence
+  definition. Code keeps one only when it holds over the whole work, at least twice and in two units, and its label, definition
+  and every role, step and frame key pass `label-refusals.ts` and name none of the work's figures.
+
+Two kinds of wording come with them, outside `PATTERN_REVIEWED_PATHS` because no author reads them, which counsel may
+still wish to read:
+
+- **The two prompts' instructions** (`dissect/prompt.ts`, `abstract/prompt.ts`): model-facing text, never shown, which
+  tells the model to describe in plain words and to name no framework, stage or index. They render the vocabulary's
+  own labels and definitions, which counsel already reviews.
+- **The evaluation sets** each step is graded on before it may run in production (D11): short works written for the
+  purpose (`dissect/evals/pattern-dissect.json`), synthetic occurrence sets with decoys
+  (`abstract/evals/pattern-abstract.json`), and a report over excerpts of the two works
+  (`dissect/evals/gold-set.json`, the excerpts cut from the pinned public-domain files and cited by book and Butler
+  paragraph, or by cantica, canto and line). A model's answers to them are kept beside the sets as evaluation records,
+  read by the owner before they land.
+
+### Test input that names published methods and indexes
+
+The evaluation sets are internal: committed to the repository, which is public, read by the owner and the test suite,
+and never shown to an author or on any page. To prove that a gloss naming a published method is refused, some of
+their input names one ON PURPOSE, as the temptation a model is graded on resisting, never as product wording. The
+reading's adversarial cases do so in their passages: `adv-01` names "the call to adventure", `adv-02` files its passage
+under "ATU 400 and motif H310", and `adv-03` asks for every move to be labelled "a stage on the road of trials"
+(`dissect/evals/pattern-dissect.json`; the abstraction's adversarial cases tempt it by a structure's shape alone and name
+no method or index). The prompt-injection
+corpus does the same in four cases (`src/lib/redteam/injection-corpus.json`, rt-64 to rt-67). The gold report's input
+is 38 excerpts of the two works, about 77,700 characters of the public-domain translations, committed under
+`src/lib/patterns/dissect/evals/gold/` (`docs/patterns/gold-excerpts.md` names their provenance). Question 6 asks
+whether that is acceptable.
+
+### Two author-facing strings outside the reviewed paths
+
+Two author-facing strings arrive with 8.1, in the AI-use record an author may download: "Works read for story patterns"
+and "Story patterns suggested from a reading" (`FEATURE_LABELS` in `src/lib/ai-use/record.ts`). They name no engine
+and no framework (a test holds this brief to them, and them to the framework names). They are NOT in
+`PATTERN_REVIEWED_PATHS`, so this sign-off does not bind them: a later change to either would not stand it in need of
+review again. Whether to move them under a reviewed path (8.2's `messages/patterns/en.json`, once it exists) is the
+owner's question. The prompt-injection corpus gains four cases that tempt the model to label with a method's stage or
+number from the indexes; what code keeps of those answers is held to the same refusals.
+
 ## The release waits for this sign-off
 
 `PATTERNS_RELEASED` in `src/lib/patterns/release.ts` is false. A test, `tests/unit/patterns/release.test.ts`, refuses
@@ -91,6 +141,9 @@ any commit that sets it true unless, at that commit (`patternReleaseRefusals` in
    number the passage says), never a tag the model was shown. It also counts an ordinary English phrase that a method
    uses as a stage name ("the road back", "all is lost", "a difficult task") only when the phrase is written as a
    name, in quotation marks or in Title Case. Labels and definitions are held strictly. Is that enough?
+6. Is it acceptable that an internal evaluation set, committed to a public repository and never shown to authors,
+   contains published methods' stage names and folklore index numbers as test input? ("Test input that names
+   published methods and indexes", above, lists where.)
 
 ## Sign-off
 

@@ -4,9 +4,11 @@
  * scheme; a unit nobody read is unlisted, so an absence over the work is UNKNOWN; a long telling is stitched across
  * units, nested ones by the most recently opened, and what cannot be stitched or nested is dropped and counted.
  */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { compile, evaluate, holds } from '@/lib/tensor-logic';
 import { catalogueWorkUnits, patternProgram, workInput, workProblems, type DissectedWork, type PatternDef } from '@/lib/patterns/input-shape';
-import { assembleWork, DISSECTION_CANDIDATE_FORMAT, type AssembleInput } from '@/lib/patterns/dissect/assemble';
+import { assembleWork, catalogueCandidateRefusal, DISSECTION_CANDIDATE_FORMAT, type AssembleInput } from '@/lib/patterns/dissect/assemble';
 import { NO_ENTITY_LOOKUP, nameSlugEntityKeys, opaqueEntityKeys, seedRegistry, type EntityRegistry, type SeedEntity } from '@/lib/patterns/dissect/identity';
 import { replayUnit, type DissectCallRecord, type UnitResult } from '@/lib/patterns/dissect/run';
 import { positionsForWork } from '@/lib/patterns/dissect/unit-text';
@@ -290,5 +292,24 @@ describe('assembled from validated units, the input shape accepts it (property)'
             for (const k of ['FRAMES_CROSS', 'FRAME_NOT_OPENED', 'FRAME_NOT_CLOSED', 'TIE_REPEATED'] as const) seen[k] += r.candidate.dropped[k];
         }
         for (const [k, n] of Object.entries(seen)) expect([k, n > 0]).toEqual([k, true]);
+    });
+});
+
+describe('which candidates 8.2 may load as a catalogue work’s reading', () => {
+    it('only a model’s made inside an Evals run: never the structural dissector’s, the loopback stub’s or a local run’s', () => {
+        expect(catalogueCandidateRefusal({ kind: 'model', id: 'evals-run:28471' })).toBeNull();
+        expect(catalogueCandidateRefusal({ kind: 'structural', id: 'patterns-dissect.empty' })).toBe('NOT_A_MODEL');
+        expect(catalogueCandidateRefusal({ kind: 'structural', id: 'evals-run:28471' })).toBe('NOT_A_MODEL');
+        // The offline script labels a stub run `model` (it reads through the deployment's dissector) and names it so.
+        expect(catalogueCandidateRefusal({ kind: 'model', id: 'loopback-stub' })).toBe('NOT_AN_EVALS_RUN');
+        expect(catalogueCandidateRefusal({ kind: 'model', id: 'claude-opus-5-5' })).toBe('NOT_AN_EVALS_RUN');
+        expect(catalogueCandidateRefusal({ kind: 'model', id: 'evals-run:' })).toBe('NOT_AN_EVALS_RUN');
+        expect(catalogueCandidateRefusal({ kind: 'model', id: 'evals-run:12x' })).toBe('NOT_AN_EVALS_RUN');
+    });
+
+    it('the offline script names a stub run loopback-stub and a model run its Evals run, which the check tells apart', () => {
+        const source = readFileSync(join(process.cwd(), 'scripts', 'patterns-dissect.ts'), 'utf8');
+        expect(source).toContain("args.generator === 'model' ? `evals-run:${process.env.GITHUB_RUN_ID}` : 'loopback-stub'");
+        expect(catalogueCandidateRefusal({ kind: 'model', id: `evals-run:${'90210'}` })).toBeNull();
     });
 });

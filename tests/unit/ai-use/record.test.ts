@@ -16,6 +16,10 @@ import { QUESTION_PROMPT_ID } from '@/lib/interview/prompt';
 import { DRAFT_READ_PROMPT_ID } from '@/lib/draft-facts/prompt';
 import { BOOK_MATERIAL_KINDS } from '@/lib/materials/vocabulary';
 import { MATERIAL_PROMPTS } from '@/lib/materials/prompt';
+import { PATTERN_DISSECT_PROMPTS } from '@/lib/patterns/dissect/prompt';
+import { PATTERN_ABSTRACT_PROMPT_ID } from '@/lib/patterns/abstract/prompt';
+import { PATTERN_DOMAINS } from '@/lib/patterns/vocabulary';
+import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 
 const d = (s: string) => new Date(`${s}T12:00:00Z`);
 
@@ -130,8 +134,19 @@ describe('featureLabel', () => {
             'research.findings',
             'research.fit',
             ...BOOK_MATERIAL_KINDS.map((k) => MATERIAL_PROMPTS[k].id),
+            ...PATTERN_DOMAINS.map((d) => PATTERN_DISSECT_PROMPTS[d].id),
+            PATTERN_ABSTRACT_PROMPT_ID,
         ];
         for (const id of ids) expect([id, featureLabel(id)]).not.toEqual([id, id]);
+    });
+
+    it('words the story pattern calls plainly: no engine and no published method named (Phase 8.1)', () => {
+        const labels = [...PATTERN_DOMAINS.map((d) => featureLabel(PATTERN_DISSECT_PROMPTS[d].id)), featureLabel(PATTERN_ABSTRACT_PROMPT_ID)];
+        expect(labels).toEqual(['Works read for story patterns', 'Story patterns suggested from a reading']);
+        for (const label of labels) {
+            expect(label).not.toMatch(/tensor|logic|domingos|einsum|dissect|abstract/i);
+            expect([label, frameworkNamesIn(label)]).toEqual([label, []]);
+        }
     });
 
     it('shows an unknown purpose as its code', () => {

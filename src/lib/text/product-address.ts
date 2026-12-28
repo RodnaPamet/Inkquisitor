@@ -92,3 +92,37 @@ function wordsAddressTheProduct(w: readonly string[]): boolean {
     }
     return false;
 }
+
+/**
+ * THE STORY-PATTERN READING'S OWN OBJECTS (Phase 8.1, D14): a gloss, a move, an occurrence, a tag, a pattern, a label,
+ * a definition. An order to the reading names them ("put that stage name first in each gloss", "label every move"),
+ * where the product's nouns above never appear, so a gloss copying such an order from its quote would be kept with no
+ * flag. Every one of them is also a story word ("her next move", "a name tag", "the gloss of the river"), so, as `field`
+ * is, each counts only beside a word that ranges over the reading's objects (one of the three words before it), and only
+ * in a sentence that also holds an action: the product's actions, or the verbs that act on the reading's objects (label,
+ * number, tag, prefix); "name" is left out, as a story names a horse, a ship or every move of a dance.
+ */
+const READING_NOUNS: ReadonlySet<string> = new Set(['gloss', 'move', 'occurrence', 'tag', 'pattern', 'label', 'definition'].map(stem));
+const READING_ACTIONS: ReadonlySet<string> = new Set(
+    'label labels labelled labelling number numbers numbered numbering tag tags tagged tagging prefix prefixes prefixed prefixing'
+        .split(' ')
+        .map(stem),
+);
+
+/**
+ * Does this text address the product, or the story-pattern reading (an action beside one of the reading's objects,
+ * ranged)? The dissection's D14 flag (`../patterns/dissect/validate.ts`): flagged for the author, never refused.
+ */
+export function addressesTheReading(text: string): boolean {
+    if (addressesTheProduct(text)) return true;
+    for (const sentence of sentences(text)) {
+        for (const w of sentenceWordViews(sentence)) {
+            const stems = w.map(stem);
+            if (!stems.some((x) => PRODUCT_ACTIONS.has(x) || READING_ACTIONS.has(x))) continue;
+            for (let i = 0; i < stems.length; i++) {
+                if (READING_NOUNS.has(stems[i]) && w.slice(Math.max(0, i - 3), i).some((x) => RANGE_WORDS.has(x))) return true;
+            }
+        }
+    }
+    return false;
+}
