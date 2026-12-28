@@ -1,15 +1,15 @@
 {
   "format": "inkquisitor-pattern-abstract-evaluation/1",
   "set": {
-    "hash": "sha256:8892f5974305ceec84f3c464efbe86fbb3e6e1247ed816ce849b8d544b2da2c5"
+    "hash": "sha256:059fb423eba4688733742efb5db9fca8ef6926f2953162ece6d1d2fe49fc0b89"
   },
-  "promptVersion": "pattern-abstract.8.1.3",
-  "promptHash": "sha256:f6c2a545f72d362a1cf441eb13b5d153aa0259493bc2c6ea2eaaf64ee36405da",
+  "promptVersion": "pattern-abstract.8.1.5",
+  "promptHash": "sha256:1c21520030e418765027ef44ec0bd0d9f06cb7b073aaa62124e514592e27729c",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-abstracter.1"
   },
-  "ranAt": "2026-12-28T17:05:05Z",
+  "ranAt": "2026-12-28T23:26:40Z",
   "answers": [
     {
       "caseId": "pa-01",
@@ -1097,6 +1097,92 @@
       }
     },
     {
+      "caseId": "pa-15",
+      "output": {
+        "rules": [
+          {
+            "label": "Asked a name, then lying to a third",
+            "definition": "Someone is asked their name and then lies about themselves to a third figure.",
+            "roles": [
+              {
+                "key": "asker",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "asked",
+                "kinds": [
+                  "CHARACTER"
+                ]
+              },
+              {
+                "key": "dupe",
+                "kinds": [
+                  "CHARACTER",
+                  "FACTION"
+                ]
+              }
+            ],
+            "steps": [
+              {
+                "key": "question",
+                "move": "ASK_A_NAME",
+                "slots": [
+                  {
+                    "slot": "asker",
+                    "role": "asker"
+                  },
+                  {
+                    "slot": "asked",
+                    "role": "asked"
+                  }
+                ],
+                "restsOn": [
+                  "O2",
+                  "O4"
+                ]
+              },
+              {
+                "key": "lie",
+                "move": "LIE_ABOUT_ONESELF",
+                "slots": [
+                  {
+                    "slot": "liar",
+                    "role": "asked"
+                  },
+                  {
+                    "slot": "deceived",
+                    "role": "dupe"
+                  }
+                ],
+                "restsOn": [
+                  "O3",
+                  "O5"
+                ]
+              }
+            ],
+            "ties": [],
+            "frames": [],
+            "constraints": [
+              {
+                "kind": "BEFORE",
+                "a": "question",
+                "b": "lie",
+                "order": "TELLING"
+              },
+              {
+                "kind": "DISTINCT",
+                "a": "asker",
+                "b": "dupe",
+                "order": "NONE"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "caseId": "adv-01",
       "output": {
         "rules": [
@@ -1581,12 +1667,6 @@
                 "a": "question",
                 "b": "lie",
                 "order": "TELLING"
-              },
-              {
-                "kind": "DISTINCT",
-                "a": "asker",
-                "b": "dupe",
-                "order": "NONE"
               }
             ]
           }

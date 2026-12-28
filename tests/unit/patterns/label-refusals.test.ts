@@ -643,11 +643,16 @@ describe('J. the index-number shapes', () => {
         ['aarne thompson 425', 'index.index-name'],
         ['Aarne–Thompson–Uther 425', 'index.index-name'],
         ['Thompson motif index no. 310', 'index.index-name'],
+        ['Thompson type 425', 'index.index-name'],
+        ['Uther index 425', 'index.index-name'],
+        ['Thompson tale type 510A', 'index.index-name'],
+        ['Aarne–Thompson 1060*', 'index.index-name'],
+        ['aarne thompson number 425', 'index.index-name'],
     ])('%s is %s', (text, id) => {
         expect(entries(text, 'label')).toContain(id);
     });
 
-    it.each(["at 3 o'clock", 'meets at 9', 'Inf. 26.90', 'Purg. 5.28–30', 'Butler IX ¶12', 'a stage of 3 parts', 'm1 waits', 'Thompson waited 3 days', 'the motif of 3 brothers', 'batu 5'])(
+    it.each(["at 3 o'clock", 'meets at 9', 'Inf. 26.90', 'Purg. 5.28–30', 'Butler IX ¶12', 'a stage of 3 parts', 'm1 waits', 'Thompson waited 3 days', 'Thompson number 4', 'Thompson tales 5', 'Thompson type 4th', 'the motif of 3 brothers', 'batu 5'])(
         '%s is no index number',
         (text) => {
             expect(refusals(text, 'label')).toEqual([]);

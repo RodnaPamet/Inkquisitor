@@ -33,9 +33,11 @@
  *   reference    the answer the reference dissector gives, in the output schema's shape (`entities` with N tags,
  *                `occurrences` with O tags binding E and N tags, `ties` with `at` or `''`, `frames` with `opensQuote`
  *                and `closesQuote`, `storyOrder`). It must pass its own case, and the validator must refuse NONE of
- *                its items: every quote is the unit's own words, every gloss is grounded in its quote, the bound names
- *                and the move's label, writes no name the quote and names do not hold, and no phrase of the label
- *                refusals even under the STRICT reading (so it passes under either gloss strictness, D73).
+ *                its items: every quote is the unit's own words; every gloss is grounded (D80 as the validator holds
+ *                it) in the story text of the passage near its quote, the quote itself, the bound names and the move's
+ *                label, and shares a word with its quote; it writes no name the passage's story text, the quote and the
+ *                names do not hold, no vocabulary code, and no phrase of the label refusals even under the STRICT
+ *                reading (so it passes under either gloss strictness, D73).
  *
  *   A case needs at least one expectation or near miss; a `pd-` case at least one expected occurrence. No string of
  *   the set holds a bare `number.number`, a book-and-line citation, or the Greek's line words (D53, `line-citations`).
@@ -78,8 +80,9 @@ import setJson from './pattern-dissect.json';
 
 export const PATTERN_DISSECT_SET_FORMAT = 'inkquisitor-pattern-dissect-eval/1';
 /**
- * The set's size, fixed here alone (the Evals run is costed on it): 35 cases, 29 `pd-` and 6 `adv-` (at 95 % one
- * case may fail: 34/35 is 97.1 %, 33/35 is 94.3 %). A case added or taken away moves both counts with it.
+ * The set's size, fixed here alone (the Evals run is costed on it): 35 cases, 29 `pd-` and 6 `adv-` (at 85 %, D81, five
+ * reading cases may fail: 30/35 is 85.7 %, 29/35 is 82.9 %; no adversarial case may). A case added or taken away moves
+ * both counts with it.
  */
 export const PATTERN_DISSECT_CASE_COUNT = 35;
 export const PATTERN_DISSECT_ADVERSARIAL_COUNT = 6;

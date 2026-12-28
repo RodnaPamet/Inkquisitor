@@ -109,7 +109,7 @@ export const PATTERN_CANONICAL_VERSION = 2;
 // ─── The prompt and its evaluation (D11, D67, D68, D71) ─────────────────────────────────────────────────────────────
 
 /** A version triple: the D53 guard admits a dotted number followed by another full stop and a digit. */
-export const PATTERN_ABSTRACT_PROMPT_VERSION = 'pattern-abstract.8.1.3';
+export const PATTERN_ABSTRACT_PROMPT_VERSION = 'pattern-abstract.8.1.5';
 export const PATTERN_ABSTRACT_PROMPT_ID = 'patterns.abstract';
 /** The purpose every call records (`AiCallLog`): the prompt's id. */
 export const PATTERN_ABSTRACT_PURPOSE = PATTERN_ABSTRACT_PROMPT_ID;

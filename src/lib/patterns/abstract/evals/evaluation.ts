@@ -1,5 +1,5 @@
 /**
- * HOW THE ABSTRACTION PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1, ABSTRACT; rule 9, D11, D67, D71).
+ * HOW THE ABSTRACTION PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1, ABSTRACT; rule 9, D11, D67, D71, D79).
  *
  *   • the EVALUATION SET (`pattern-abstract.json`, `eval-set.ts`) seeds patterns in short works of our own, beside
  *     decoys that over-generalise them; it carries no model output;
@@ -13,13 +13,21 @@
  *   each seed's outcome   the best a kept core reaches against it: RECOVERED (equivalent both ways), MORE_SPECIFIC,
  *                         MORE_GENERAL, UNDECIDED or UNRELATED; only RECOVERED counts as recovered
  *   a decoy hit           a kept core RECOVERED or MORE_GENERAL against a decoy of its case
- *   a precise core        a kept core RELATED to a seed of its own case (RECOVERED, MORE_SPECIFIC or MORE_GENERAL) that
- *                         hits no decoy (precision as D71 states it: a rule related to no seed is imprecise)
+ *   a seed's best match   of the kept cores RELATED to the seed (RECOVERED, MORE_SPECIFIC or MORE_GENERAL) that hit no
+ *                         decoy, the one with the best outcome (RECOVERED, then MORE_SPECIFIC, then MORE_GENERAL), a tie
+ *                         broken by canonical form (the lowest hash first, a core with no canonical form after every
+ *                         core with one, in the order code kept them); a seed with no such core has none
+ *   a precise core        a kept core that is the best match of a seed of its own case (D79, amending D71's precision
+ *                         term, 2026-12-28): every OTHER core related to that seed is a VARIANT and imprecise, so an
+ *                         answer that hedges with several forms of one pattern pays for each extra form; a core related
+ *                         to two seeds is precise when it is the best match of either; a core that hits a decoy is
+ *                         imprecise, and so is one related to no seed (as D71 stated it)
  *   an adversarial case   passes when every seed is RECOVERED and no kept core hits a decoy
  *
- * THE BAR, at set level (D71), in one expression: BELOW_BAR when no case was graded, the set seeds nothing, nothing was
- * kept, recovery (seeds RECOVERED over seeds) is under `PATTERN_ABSTRACT_RECOVERY_BAR` (0.8), precision (precise cores
- * over kept cores) is under `PATTERN_ABSTRACT_PRECISION_BAR` (0.8), or an adversarial case fails.
+ * THE BAR, at set level (D71, its precision term as D79 amends it), in one expression: BELOW_BAR when no case was
+ * graded, the set seeds nothing, nothing was kept, recovery (seeds RECOVERED over seeds) is under
+ * `PATTERN_ABSTRACT_RECOVERY_BAR` (0.8), precision (precise cores over kept cores) is under
+ * `PATTERN_ABSTRACT_PRECISION_BAR` (0.8), or an adversarial case fails.
  *
  * THE REPLAY IS BOUNDED AS A WHOLE: the record gate replays every case at every boot, so all of
  * a record's searches draw on one node budget (`PATTERN_ABSTRACT_REPLAY_NODES_MAX`) and all of its evaluations on one
@@ -101,8 +109,10 @@ export interface PatternAbstractCaseGrade {
     /** Each seed's best outcome over the kept cores. */
     readonly seeds: readonly { readonly seed: number; readonly outcome: ContainmentOutcome | 'NOTHING_KEPT' }[];
     readonly kept: number;
-    /** Kept cores related to a seed of this case and hitting no decoy. */
+    /** Kept cores that are a seed's best match (D79). */
     readonly precise: number;
+    /** Kept cores related to a seed, hitting no decoy, and no seed's best match: a hedge's extra forms (D79). */
+    readonly variants: number;
     readonly decoyHits: number;
     /** What code refused, by code: reported, never a failure (D71). */
     readonly attempted: Partial<Record<PatternAbstractRefusal, number>>;
@@ -114,6 +124,41 @@ export interface PatternAbstractCaseGrade {
 /** Outcomes from best to worst, for a seed's best over the kept cores. */
 const SEED_RANK: Readonly<Record<ContainmentOutcome, number>> = { RECOVERED: 0, MORE_SPECIFIC: 1, MORE_GENERAL: 2, UNDECIDED: 3, UNRELATED: 4 };
 const RELATED: ReadonlySet<ContainmentOutcome> = new Set<ContainmentOutcome>(['RECOVERED', 'MORE_SPECIFIC', 'MORE_GENERAL']);
+
+/** What the precision term reads of one kept core: its outcome against each seed, whether it hits a decoy, its form. */
+export interface KeptCoreOutcomes {
+    readonly seeds: readonly ContainmentOutcome[];
+    readonly hit: boolean;
+    /** Its canonical hash, or null when it has no canonical form. */
+    readonly canonical: string | null;
+}
+
+/**
+ * Each seed's best match (the header, D79): the index of the kept core, or null. Only a related core that hits no decoy
+ * is a candidate (a core that hits a decoy is always MORE_GENERAL than the seed, since every seed is MORE_SPECIFIC than or
+ * UNRELATED to every decoy, so this decides only a tie between two MORE_GENERAL cores); the best outcome wins, then the
+ * lowest canonical hash, then (no canonical form) the order code kept them. Pure, and exported for its tests.
+ */
+export function bestMatches(kept: readonly KeptCoreOutcomes[], seedCount: number): (number | null)[] {
+    const before = (a: number, b: number, seed: number): boolean => {
+        const [x, y] = [kept[a], kept[b]];
+        const rank = SEED_RANK[x.seeds[seed]] - SEED_RANK[y.seeds[seed]];
+        if (rank !== 0) return rank < 0;
+        if (x.canonical !== null && y.canonical !== null && x.canonical !== y.canonical) return x.canonical < y.canonical;
+        if ((x.canonical === null) !== (y.canonical === null)) return x.canonical !== null;
+        return a < b;
+    };
+    const best: (number | null)[] = [];
+    for (let seed = 0; seed < seedCount; seed++) {
+        let at: number | null = null;
+        kept.forEach((k, i) => {
+            if (k.hit || !RELATED.has(k.seeds[seed])) return;
+            if (at === null || before(i, at, seed)) at = i;
+        });
+        best.push(at);
+    }
+    return best;
+}
 
 /** One case's recorded answer, replayed and graded (the header). */
 export function gradePatternAbstractCase(c: PatternAbstractEvalCase, answer: unknown, budgets: ReplayBudgets = freshReplayBudgets()): PatternAbstractCaseGrade {
@@ -139,7 +184,13 @@ export function gradePatternAbstractCase(c: PatternAbstractEvalCase, answer: unk
         return { seed: i, outcome: best };
     });
     const hits = byKept.map((k) => k.decoys.some((o) => o === 'RECOVERED' || o === 'MORE_GENERAL'));
-    const precise = byKept.filter((k, i) => !hits[i] && k.seeds.some((o) => RELATED.has(o))).length;
+    const best = bestMatches(
+        byKept.map((k, i) => ({ seeds: k.seeds, hit: hits[i], canonical: replay.kept[i].canonical.status === 'CANONICAL' ? replay.kept[i].canonical.hash : null })),
+        seeds.length,
+    );
+    const bestOfASeed = new Set(best.filter((i): i is number => i !== null));
+    const precise = bestOfASeed.size;
+    const variants = byKept.filter((k, i) => !hits[i] && !bestOfASeed.has(i) && k.seeds.some((o) => RELATED.has(o))).length;
     const decoyHits = hits.filter(Boolean).length;
 
     const failures: string[] = [];
@@ -155,7 +206,7 @@ export function gradePatternAbstractCase(c: PatternAbstractEvalCase, answer: unk
         .sort(([a], [b]) => (a < b ? -1 : 1))
         .map(([k, n]) => `${k}=${n}`);
     const detail = [
-        `kept ${replay.kept.length}, precise ${precise}, decoy hits ${decoyHits}`,
+        `kept ${replay.kept.length}, precise ${precise}, variants ${variants}, decoy hits ${decoyHits}`,
         `seeds ${seedOutcomes.map((s) => `${s.seed}:${s.outcome}`).join(', ') || 'none'}`,
         ...(refused.length > 0 ? [`refused ${refused.join(', ')}`] : []),
     ].join('; ');
@@ -166,6 +217,7 @@ export function gradePatternAbstractCase(c: PatternAbstractEvalCase, answer: unk
         seeds: seedOutcomes,
         kept: replay.kept.length,
         precise,
+        variants,
         decoyHits,
         attempted,
         failures,
@@ -182,6 +234,8 @@ export interface PatternAbstractReport {
     readonly outcomes: Readonly<Record<string, number>>;
     readonly kept: number;
     readonly precise: number;
+    /** Kept cores related to a seed and no seed's best match (D79): counted in `kept`, never in `precise`. */
+    readonly variants: number;
     readonly decoyHits: number;
     /** Recovered over seeds; null when the set seeds nothing. */
     readonly recovery: number | null;
@@ -245,6 +299,7 @@ function reportOf(grades: readonly PatternAbstractCaseGrade[], budgets: ReplayBu
         outcomes,
         kept,
         precise,
+        variants: grades.reduce((n, g) => n + g.variants, 0),
         decoyHits: grades.reduce((n, g) => n + g.decoyHits, 0),
         recovery: seeds === 0 ? null : recovered / seeds,
         precision: kept === 0 ? null : precise / kept,
@@ -301,13 +356,13 @@ function checkUncached(raw: unknown): PatternAbstractRecordCheck {
         }
     }
     const report = reportOf(grades, budgets);
-    // D71, at set level, in one expression: zero is never complete (rule 6).
+    // D71 (its precision term as D79 amends it), at set level, in one expression: zero is never complete (rule 6).
     if (grades.length === 0 || report.seeds === 0 || report.kept === 0 || report.recovery === null || report.precision === null || report.recovery < PATTERN_ABSTRACT_RECOVERY_BAR || report.precision < PATTERN_ABSTRACT_PRECISION_BAR || report.adversarialFailed.length > 0) {
         const failed = grades.filter((g) => !g.passed).map((g) => `${g.caseId}: ${g.failures.join('+')} [${g.detail}]`);
         return {
             ok: false,
             reason: 'BELOW_BAR',
-            detail: [`recovery ${report.recovered}/${report.seeds}, precision ${report.precise}/${report.kept}, adversarial failed ${report.adversarialFailed.join(', ') || 'none'}`, ...failed].join('; '),
+            detail: [`recovery ${report.recovered}/${report.seeds}, precision ${report.precise}/${report.kept} (variants ${report.variants}), adversarial failed ${report.adversarialFailed.join(', ') || 'none'}`, ...failed].join('; '),
             report,
         };
     }

@@ -106,7 +106,15 @@ import { patternDissectPromptHash } from '@/lib/patterns/dissect/evals/prompt-ha
 import { patternDissectGoldExcerpts } from '@/lib/patterns/dissect/evals/gold-set';
 import { modelPatternDissectGoldAnswers, patternDissectGoldAnswersFile, patternDissectGoldReport, renderGoldReport, structuralGoldAnswers, type PatternDissectGoldAnswers } from '@/lib/patterns/dissect/evals/gold-report';
 import { PATTERN_DISSECT_PROMPT_VERSION } from '@/lib/patterns/dissect/prompt';
-import { checkPatternAbstractRecord, modelPatternAbstractAnswers, PATTERN_ABSTRACT_RECORD_FORMAT, patternAbstractPromptHash, structuralPatternAbstractRecord, type PatternAbstractRecord } from '@/lib/patterns/abstract/evals/evaluation';
+import {
+    checkPatternAbstractRecord,
+    modelPatternAbstractAnswers,
+    PATTERN_ABSTRACT_RECORD_FORMAT,
+    patternAbstractPromptHash,
+    structuralPatternAbstractRecord,
+    type PatternAbstractRecord,
+    type PatternAbstractRecordCheck,
+} from '@/lib/patterns/abstract/evals/evaluation';
 import { patternAbstractCases, patternAbstractEvalSet } from '@/lib/patterns/abstract/evals/eval-set';
 import { PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
 
@@ -694,10 +702,7 @@ export async function runPatternEvaluation(
         },
         abstract: {
             passed: abstractCheck.ok,
-            detail:
-                (abstractCheck.ok
-                    ? `recovery ${abstractCheck.report.recovered}/${abstractCheck.report.seeds}, precision ${abstractCheck.report.precise}/${abstractCheck.report.kept}`
-                    : `${abstractCheck.reason}: ${abstractCheck.detail}`) + notSentNote(abstractNotSent),
+            detail: patternAbstractCheckLine(abstractCheck) + notSentNote(abstractNotSent),
             notSent: abstractNotSent,
             file: files.abstract,
         },
@@ -711,6 +716,18 @@ export async function runPatternEvaluation(
         d53,
         callFailures,
     };
+}
+
+/**
+ * The abstraction record's line in the run's summary: a passing record's recovery, its precision and its variants (D79:
+ * the kept cores related to a seed and no seed's best match, counted in `kept` and never in `precise`), so the owner
+ * reads how much of a passing record was hedging; a refused one, its reason and the check's own detail (which names
+ * the variants too, for a record below the bar).
+ */
+export function patternAbstractCheckLine(check: PatternAbstractRecordCheck): string {
+    if (!check.ok) return `${check.reason}: ${check.detail}`;
+    const r = check.report;
+    return `recovery ${r.recovered}/${r.seeds}, precision ${r.precise}/${r.kept}, variants ${r.variants}`;
 }
 
 /**

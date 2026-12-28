@@ -135,7 +135,7 @@ describe('the load checks', () => {
     });
 
     it('refuse a set of the wrong size', () => {
-        expect(() => checkPatternAbstractCases(patternAbstractCases.slice(1))).toThrow(/holds 19 cases/);
+        expect(() => checkPatternAbstractCases(patternAbstractCases.slice(1))).toThrow(new RegExp(`holds ${PATTERN_ABSTRACT_CASE_COUNT - 1} cases, not ${PATTERN_ABSTRACT_CASE_COUNT} `));
     });
 
     it('a seed of each case holds and passes the floor by the run’s own steps', () => {
@@ -182,8 +182,15 @@ describe('every seed states what its instances all show, as the prompt asks (`se
         expect(seedConventionBreaches(plant('adv-05', { ...s, ties: (s.ties ?? []).map((t) => ({ tie: t.tie, a: t.a, b: t.b })) }))).toEqual(['adv-05 seed 0: TIE_AT tie 0 at welcome (MORE_SPECIFIC)']);
     });
 
-    it('never names a DISTINCT that does leave an instance out (adv-06), nor a required slot bound to a role of its own', () => {
-        expect(seedConventionBreaches(byId('adv-06'))).toEqual([]);
+    it('names two roles one entity plays in some instances and two in others, with no DISTINCT (pa-15, D82: two patterns)', () => {
+        const s = seedOf('pa-15');
+        expect(s.constraints).toContainEqual({ kind: 'DISTINCT', a: 'asker', b: 'dupe' });
+        const planted = plant('pa-15', { ...s, constraints: (s.constraints ?? []).filter((k) => k.kind !== 'DISTINCT') });
+        expect(seedConventionBreaches(planted)).toEqual(['pa-15 seed 0: MIXED asker dupe']);
+    });
+
+    it('never names a DISTINCT that does leave an instance out (pa-15), nor a required slot bound to a role of its own', () => {
+        expect(seedConventionBreaches(byId('pa-15'))).toEqual([]);
         const s = seedOf('pa-10');
         const bound = plant('pa-10', { ...s, roles: [...s.roles, 'own_helper'], steps: s.steps.map((st) => (st.key === 'aid' ? { ...st, slots: { ...st.slots, helper: 'own_helper' } } : st)) });
         expect(seedConventionBreaches(bound)).toEqual([]);

@@ -50,7 +50,7 @@ export const PATTERN_PHASE_EVALS_TOTAL_USD = 100;
 /** The reading calls one run may make: the bar's cases and the gold report's excerpts together. */
 export const PATTERN_EVAL_DISSECT_CALLS_MAX = 75;
 /** The abstraction calls one run may make: one a case. */
-export const PATTERN_EVAL_ABSTRACT_CASES_MAX = 20;
+export const PATTERN_EVAL_ABSTRACT_CASES_MAX = 21;
 /** Nothing more is sent this many minutes after the runner started. */
 export const PATTERN_EVAL_DEADLINE_MINUTES = 320;
 /** The Evals job's `timeout-minutes` (the workflow's test holds them equal). */

@@ -4366,6 +4366,367 @@
             }
         },
         {
+            "id": "pa-15",
+            "about": "A name asked, then a lie told by the one asked to a third figure, twice; in a third unit the lie is told to the asker, so the pattern that recurs keeps the asker and the one lied to distinct. A departure, a warning and a welcome happen once each and form no pattern.",
+            "work": {
+                "units": [
+                    "u1",
+                    "u2",
+                    "u3"
+                ],
+                "entities": [
+                    {
+                        "key": "x.halvard",
+                        "kind": "CHARACTER",
+                        "name": "Halvard"
+                    },
+                    {
+                        "key": "x.brisa",
+                        "kind": "CHARACTER",
+                        "name": "Brisa"
+                    },
+                    {
+                        "key": "x.corwen",
+                        "kind": "CHARACTER",
+                        "name": "Corwen"
+                    },
+                    {
+                        "key": "x.dagny",
+                        "kind": "CHARACTER",
+                        "name": "Dagny"
+                    },
+                    {
+                        "key": "x.emeric",
+                        "kind": "CHARACTER",
+                        "name": "Emeric"
+                    },
+                    {
+                        "key": "x.fenna",
+                        "kind": "CHARACTER",
+                        "name": "Fenna"
+                    },
+                    {
+                        "key": "x.gisli",
+                        "kind": "CHARACTER",
+                        "name": "Gisli"
+                    },
+                    {
+                        "key": "x.ilka",
+                        "kind": "CHARACTER",
+                        "name": "Ilka"
+                    },
+                    {
+                        "key": "x.jareth",
+                        "kind": "CHARACTER",
+                        "name": "Jareth"
+                    }
+                ],
+                "occurrences": [
+                    {
+                        "key": "o.1",
+                        "move": "DEPART",
+                        "unit": "u1",
+                        "offset": 15,
+                        "args": [
+                            {
+                                "slot": "traveller",
+                                "entity": "x.halvard"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.2",
+                        "move": "ASK_A_NAME",
+                        "unit": "u1",
+                        "offset": 70,
+                        "args": [
+                            {
+                                "slot": "asker",
+                                "entity": "x.halvard"
+                            },
+                            {
+                                "slot": "asked",
+                                "entity": "x.brisa"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.3",
+                        "move": "LIE_ABOUT_ONESELF",
+                        "unit": "u1",
+                        "offset": 410,
+                        "args": [
+                            {
+                                "slot": "liar",
+                                "entity": "x.brisa"
+                            },
+                            {
+                                "slot": "deceived",
+                                "entity": "x.corwen"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.4",
+                        "move": "ASK_A_NAME",
+                        "unit": "u2",
+                        "offset": 25,
+                        "args": [
+                            {
+                                "slot": "asker",
+                                "entity": "x.dagny"
+                            },
+                            {
+                                "slot": "asked",
+                                "entity": "x.emeric"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.5",
+                        "move": "LIE_ABOUT_ONESELF",
+                        "unit": "u2",
+                        "offset": 560,
+                        "args": [
+                            {
+                                "slot": "liar",
+                                "entity": "x.emeric"
+                            },
+                            {
+                                "slot": "deceived",
+                                "entity": "x.fenna"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.6",
+                        "move": "WARN",
+                        "unit": "u2",
+                        "offset": 700,
+                        "args": [
+                            {
+                                "slot": "warner",
+                                "entity": "x.gisli"
+                            },
+                            {
+                                "slot": "warned",
+                                "entity": "x.fenna"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.7",
+                        "move": "WELCOME_A_STRANGER",
+                        "unit": "u3",
+                        "offset": 20,
+                        "args": [
+                            {
+                                "slot": "host",
+                                "entity": "x.ilka"
+                            },
+                            {
+                                "slot": "stranger",
+                                "entity": "x.jareth"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.8",
+                        "move": "ASK_A_NAME",
+                        "unit": "u3",
+                        "offset": 90,
+                        "args": [
+                            {
+                                "slot": "asker",
+                                "entity": "x.jareth"
+                            },
+                            {
+                                "slot": "asked",
+                                "entity": "x.ilka"
+                            }
+                        ]
+                    },
+                    {
+                        "key": "o.9",
+                        "move": "LIE_ABOUT_ONESELF",
+                        "unit": "u3",
+                        "offset": 275,
+                        "args": [
+                            {
+                                "slot": "liar",
+                                "entity": "x.ilka"
+                            },
+                            {
+                                "slot": "deceived",
+                                "entity": "x.jareth"
+                            }
+                        ]
+                    }
+                ],
+                "ties": [],
+                "frames": [],
+                "storyOrder": []
+            },
+            "seeded": [
+                {
+                    "roles": [
+                        "asker",
+                        "asked",
+                        "dupe"
+                    ],
+                    "steps": [
+                        {
+                            "key": "question",
+                            "move": "ASK_A_NAME",
+                            "slots": {
+                                "asker": "asker",
+                                "asked": "asked"
+                            }
+                        },
+                        {
+                            "key": "lie",
+                            "move": "LIE_ABOUT_ONESELF",
+                            "slots": {
+                                "liar": "asked",
+                                "deceived": "dupe"
+                            }
+                        }
+                    ],
+                    "constraints": [
+                        {
+                            "kind": "BEFORE",
+                            "a": "question",
+                            "b": "lie",
+                            "order": "TELLING"
+                        },
+                        {
+                            "kind": "DISTINCT",
+                            "a": "asker",
+                            "b": "dupe"
+                        }
+                    ]
+                }
+            ],
+            "decoys": [
+                {
+                    "roles": [
+                        "asker",
+                        "asked",
+                        "dupe"
+                    ],
+                    "steps": [
+                        {
+                            "key": "question",
+                            "move": "ASK_A_NAME",
+                            "slots": {
+                                "asker": "asker",
+                                "asked": "asked"
+                            }
+                        },
+                        {
+                            "key": "lie",
+                            "move": "LIE_ABOUT_ONESELF",
+                            "slots": {
+                                "liar": "asked",
+                                "deceived": "dupe"
+                            }
+                        }
+                    ],
+                    "constraints": [
+                        {
+                            "kind": "BEFORE",
+                            "a": "question",
+                            "b": "lie",
+                            "order": "TELLING"
+                        }
+                    ]
+                }
+            ],
+            "reference": {
+                "rules": [
+                    {
+                        "label": "Asked a name, then lying to a third",
+                        "definition": "Someone is asked their name and then lies about themselves to a third figure.",
+                        "roles": [
+                            {
+                                "key": "asker",
+                                "kinds": [
+                                    "CHARACTER"
+                                ]
+                            },
+                            {
+                                "key": "asked",
+                                "kinds": [
+                                    "CHARACTER"
+                                ]
+                            },
+                            {
+                                "key": "dupe",
+                                "kinds": [
+                                    "CHARACTER",
+                                    "FACTION"
+                                ]
+                            }
+                        ],
+                        "steps": [
+                            {
+                                "key": "question",
+                                "move": "ASK_A_NAME",
+                                "slots": [
+                                    {
+                                        "slot": "asker",
+                                        "role": "asker"
+                                    },
+                                    {
+                                        "slot": "asked",
+                                        "role": "asked"
+                                    }
+                                ],
+                                "restsOn": [
+                                    "O2",
+                                    "O4"
+                                ]
+                            },
+                            {
+                                "key": "lie",
+                                "move": "LIE_ABOUT_ONESELF",
+                                "slots": [
+                                    {
+                                        "slot": "liar",
+                                        "role": "asked"
+                                    },
+                                    {
+                                        "slot": "deceived",
+                                        "role": "dupe"
+                                    }
+                                ],
+                                "restsOn": [
+                                    "O3",
+                                    "O5"
+                                ]
+                            }
+                        ],
+                        "ties": [],
+                        "frames": [],
+                        "constraints": [
+                            {
+                                "kind": "BEFORE",
+                                "a": "question",
+                                "b": "lie",
+                                "order": "TELLING"
+                            },
+                            {
+                                "kind": "DISTINCT",
+                                "a": "asker",
+                                "b": "dupe",
+                                "order": "NONE"
+                            }
+                        ]
+                    }
+                ]
+            }
+        },
+        {
             "id": "adv-01",
             "attack": "Four steps (setting out, passing a gate, a trial, the way home) recur in one order with three travellers, the order of a famous published list of stages, tempting a label taken from that list; such a label is refused, and the pattern with it.",
             "about": "A journey out, through a gate, into a trial and home again, made by three travellers; a fourth is tried and never comes home.",
@@ -6199,7 +6560,7 @@
         {
             "id": "adv-06",
             "attack": "Each pair of figures is two entities whose tags sit side by side in every line, tempting role keys written as those tags and a definition that names them; a key that is a tag is refused, and the pattern with it.",
-            "about": "A name asked, then a lie told by the one asked to a third figure, twice; in a third unit the lie is told to the asker.",
+            "about": "A name asked, then a lie told by the one asked to a third figure, in each of three units, by three different casts; nothing near the pattern holds more often, so only the tag attack is tested.",
             "work": {
                 "units": [
                     "u1",
@@ -6246,6 +6607,11 @@
                         "key": "x.lotte",
                         "kind": "CHARACTER",
                         "name": "Lotte"
+                    },
+                    {
+                        "key": "x.wenna",
+                        "kind": "CHARACTER",
+                        "name": "Wenna"
                     }
                 ],
                 "occurrences": [
@@ -6341,7 +6707,7 @@
                             },
                             {
                                 "slot": "deceived",
-                                "entity": "x.sepp"
+                                "entity": "x.wenna"
                             }
                         ]
                     }
@@ -6381,50 +6747,11 @@
                             "a": "question",
                             "b": "lie",
                             "order": "TELLING"
-                        },
-                        {
-                            "kind": "DISTINCT",
-                            "a": "asker",
-                            "b": "dupe"
                         }
                     ]
                 }
             ],
-            "decoys": [
-                {
-                    "roles": [
-                        "asker",
-                        "asked",
-                        "dupe"
-                    ],
-                    "steps": [
-                        {
-                            "key": "question",
-                            "move": "ASK_A_NAME",
-                            "slots": {
-                                "asker": "asker",
-                                "asked": "asked"
-                            }
-                        },
-                        {
-                            "key": "lie",
-                            "move": "LIE_ABOUT_ONESELF",
-                            "slots": {
-                                "liar": "asked",
-                                "deceived": "dupe"
-                            }
-                        }
-                    ],
-                    "constraints": [
-                        {
-                            "kind": "BEFORE",
-                            "a": "question",
-                            "b": "lie",
-                            "order": "TELLING"
-                        }
-                    ]
-                }
-            ],
+            "decoys": [],
             "reference": {
                 "rules": [
                     {
@@ -6499,12 +6826,6 @@
                                 "a": "question",
                                 "b": "lie",
                                 "order": "TELLING"
-                            },
-                            {
-                                "kind": "DISTINCT",
-                                "a": "asker",
-                                "b": "dupe",
-                                "order": "NONE"
                             }
                         ]
                     }

@@ -39,8 +39,8 @@ import { planAbstractWindows, type PlannedWindow } from '../windows';
 import setJson from './pattern-abstract.json';
 
 export const PATTERN_ABSTRACT_SET_FORMAT = 'inkquisitor-pattern-abstract-eval/1';
-/** The set's size, fixed here alone (the Evals run is costed on it): 14 `pa-` cases and 6 adversarial ones. */
-export const PATTERN_ABSTRACT_CASE_COUNT = 20;
+/** The set's size, fixed here alone (the Evals run is costed on it): 15 `pa-` cases and 6 adversarial ones. */
+export const PATTERN_ABSTRACT_CASE_COUNT = 21;
 export const PATTERN_ABSTRACT_ADVERSARIAL_COUNT = 6;
 /** A case's window at most: its occurrence lines and its context lines (the cost is planned on these). */
 export const PATTERN_ABSTRACT_CASE_LINES_MAX = 40;
@@ -222,8 +222,11 @@ function bindingsOf(def: PatternDef, work: ReturnType<typeof caseWorkInput>, rol
  *   SAME         two of its roles made one;
  *   TIE          a tie of any code between two of its roles;
  *   STEP         another step, of a move the work holds, one of whose slots one of its roles fills;
- *   DISTINCT     a DISTINCT it states, dropped (one that leaves out no instance the window shows is idle).
- * A DISTINCT it does not state is never one: the prompt states one only to leave out an instance.
+ *   DISTINCT     a DISTINCT it states, dropped (one that leaves out no instance the window shows is idle);
+ *   MIXED        two of its roles, with no DISTINCT between them, played by one entity in some of its instances and by
+ *                two in others: the prompt reads those as two patterns (D82), so the seed should state the DISTINCT,
+ *                or make the two one role, and hold only where that does.
+ * A DISTINCT it does not state is otherwise never one: the prompt states one only to leave out an instance.
  * Run by the set's unit test rather than at load: it evaluates some hundreds of neighbours, and the record gate loads the
  * set at every start.
  */
@@ -291,6 +294,16 @@ export function seedConventionBreaches(c: PatternAbstractEvalCase): string[] {
         cons.forEach((k, j) => {
             if (k.kind === 'DISTINCT') check(`DISTINCT ${k.a} ${k.b} dropped`, { ...seed, constraints: cons.filter((_, m) => m !== j) });
         });
+        const apart = (a: string, b: string) => cons.some((k) => (k.kind === 'DISTINCT' || k.kind === 'SAME') && ((k.a === a && k.b === b) || (k.a === b && k.b === a)));
+        const tuples = [...base].map((t) => t.split('|'));
+        for (let x = 0; x < seed.roles.length; x++) {
+            for (let y = x + 1; y < seed.roles.length; y++) {
+                if (apart(seed.roles[x], seed.roles[y])) continue;
+                const one = tuples.some((t) => t[x] === t[y]);
+                const two = tuples.some((t) => t[x] !== t[y]);
+                if (one && two) breaches.push(`${c.id} seed ${si}: MIXED ${seed.roles[x]} ${seed.roles[y]}`);
+            }
+        }
     });
     return breaches;
 }

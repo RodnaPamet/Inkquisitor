@@ -142,7 +142,7 @@ on:
         default: false
         type: boolean
       patterns:
-        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 93 calls, about $6.31, at most $16.38 with none repaired, $71.22 with every call repaired; budget_usd is the hard stop, at least $17.63 and at most $23: dispatch with budget_usd 23 (D68). Refused within 320 minutes of a UTC month's end"
+        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 94 calls, about $6.54, at most $16.93 with none repaired, $73.01 with every call repaired; budget_usd is the hard stop, at least $18.19 and at most $23: dispatch with budget_usd 23 (D68). Refused within 320 minutes of a UTC month's end"
         required: false
         default: false
         type: boolean
@@ -173,7 +173,7 @@ jobs:
     name: Evals (real model)
     runs-on: ubuntu-latest
     # 120 deep calls, one at a time (the CLEAN60 sample): a run cut off here has been paid for. The story pattern sets'
-    # 93 calls could take longer, so their runner sends nothing after its deadline (PATTERN_EVAL_DEADLINE_MINUTES,
+    # 94 calls could take longer, so their runner sends nothing after its deadline (PATTERN_EVAL_DEADLINE_MINUTES,
     # src/lib/patterns/evals/run-cost.ts), which the test holds inside this with the longest call and the set-up.
     timeout-minutes: 360
     env:

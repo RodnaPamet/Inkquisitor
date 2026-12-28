@@ -49,7 +49,7 @@ describe('the template (rule 9)', () => {
         expect(PATTERN_ABSTRACT_PROMPT_ID).toBe(template.id);
         expect(template.purpose).toBe(template.id);
         expect(template.version).toBe(PATTERN_ABSTRACT_PROMPT_VERSION);
-        expect(PATTERN_ABSTRACT_PROMPT_VERSION).toBe('pattern-abstract.8.1.3');
+        expect(PATTERN_ABSTRACT_PROMPT_VERSION).toBe('pattern-abstract.8.1.5');
         expect(template.maxOutputTokens).toBe(8_000);
         expect(PATTERN_ABSTRACT_MAX_OUTPUT_TOKENS).toBe(8_000);
         expect(template.costBudgetMicroUsd).toBe(PATTERN_ABSTRACT_CALL_COST_BUDGET_MICRO_USD);
@@ -110,6 +110,19 @@ describe('what a pattern states, as the set\'s seeds state it (the pre-run revie
 
     it('gives the fullest form that holds at least twice, and never a looser form of it beside it', () => {
         expect(system).toContain('give the fullest form that holds at least twice, and never also give a looser form of it.');
+    });
+
+    it('D82: two roles one entity plays in some places and two in others are two patterns, the one with two stating DISTINCT', () => {
+        expect(system).toContain(
+            '- Where two roles are played by different entities in some places a shape holds and by one entity in others, those places are of two patterns, not one: the one with different entities states DISTINCT between the two roles, the one with one entity makes the two one role, and each is given only where it holds at least twice. Never give one pattern that covers both by leaving the DISTINCT out; and where the two roles are played by different entities in every place, state no DISTINCT between them.',
+        );
+        // It agrees with the rules beside it: DISTINCT only to leave an instance out, and the fullest form, never a looser one.
+        const at = (needle: string) => system.indexOf(needle);
+        expect(at('State DISTINCT between two roles only to leave out an instance')).toBeLessThan(at('those places are of two patterns'));
+        expect(at('those places are of two patterns')).toBeLessThan(at('give the fullest form that holds at least twice'));
+        // And an idle DISTINCT is never stated: both rules say so, the one before (only to leave an instance out) and
+        // this one's last clause (different entities in every place, no DISTINCT), so they cannot be read apart.
+        expect(system).toContain('State DISTINCT between two roles only to leave out an instance the window shows in which those two roles are played by one entity.');
     });
 });
 

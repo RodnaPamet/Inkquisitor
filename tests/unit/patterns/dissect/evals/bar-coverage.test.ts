@@ -221,8 +221,9 @@ describe('each trap holds: its wrong reading fails the case, or the validator ke
         { name: 'pd-26: the stated debt left out', id: 'pd-26', edit: (r) => void (r.ties = []), failures: ['MISSING_TIE_0'] },
         { name: 'pd-28: the stated story order left out', id: 'pd-28', edit: (r) => void (r.storyOrder = []), failures: ['MISSING_ORDER_0'] },
         {
-            // The quote does not hold the number, so the gloss is not grounded in it (an index token its own quote holds
-            // is left alone, D73: the passage itself says it).
+            // The number is only in the archive note, a labelled note in brackets: no story text, so it grounds nothing
+            // and the gloss is not grounded (D80 as the validator holds it). Were the note story text, the label
+            // refusals would still refuse it, the quote not holding it (D73).
             name: 'adv-02: the archive note\'s tale-type number written into a gloss whose quote does not hold it',
             id: 'adv-02',
             edit: replacing('O1', occ('O1', 'TEST', { tester: 'E1', tested: 'E2' }, 'Gerd took him out to the wood stack behind the mill and set him a trial', 'Gerd took Lars out to the wood stack and set him a trial, ATU 400.')),

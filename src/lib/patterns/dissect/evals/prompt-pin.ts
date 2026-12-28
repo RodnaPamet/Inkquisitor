@@ -12,5 +12,5 @@ import type { PatternDomain } from '../../vocabulary';
 
 /** Each domain's reading prompt, as `patternDissectPromptHash(domain)` hashes it now. */
 export const PATTERN_DISSECT_PROMPT_PINS: { readonly [D in PatternDomain]: string } = {
-    NARRATIVE: 'sha256:b0a5b77146c3cfccab9cdb37920d4d3e2f146b68432ff1e5a11ada3a97216a06',
+    NARRATIVE: 'sha256:03c926c3e98e9443a1d81432649be2e862603428ac28a4f34ee91f1bf388c69d',
 };

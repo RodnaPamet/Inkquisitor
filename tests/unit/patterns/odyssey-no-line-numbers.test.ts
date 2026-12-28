@@ -16,7 +16,10 @@
  *     lands) names Murray, speaks of a Greek line, or writes a citation of the Odyssey by book and line in the form the
  *     research cites the poem (`Od. 12.165–200`) or a classical edition does (`Odyssey 12.165`, `Od. XII.165`,
  *     `Od. xii.165`, `Od. 12, 165`: a book in figures or in roman numerals of either case, a full stop, colon or comma,
- *     a line), which is how one came back in a reviewed table's reason: copied from
+ *     a line; or a dash or a slash and a line no book has, `Odyssey 12–165`, `Odyssey 12/165`, since `Od. 9–12` is a
+ *     range of books; the numeral written straight after the name too, `OdXII.165`, `Odxii.165`, when some book or
+ *     canto has it, so `Odil, 3 apples` is a name; each line read folded, so a full-width figure is a figure), which is
+ *     how one came back in a reviewed table's reason: copied from
  *     `docs/patterns/research/two-works.md`, which cites the Greek lines first and Butler's paragraphs after;
  *   - the strings: every string value of the pattern JSON (the same population's), read once parsed (so an escape
  *     cannot hide one), and every string and template literal of the pattern work's TypeScript (`src/lib/patterns`:
@@ -30,7 +33,18 @@
  *   - the refusals: the input shape (ODYSSEY_CITED_BY_LINE) and the vocabulary's structural rules each refuse an
  *     Odyssey passage that carries a line range, by name.
  * The shapes the words and strings rules read are defined once, in `src/lib/patterns/line-citations.ts`, which the
- * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D72); that module spells the refused words,
+ * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D72, with shapes of its own this guard never
+ * reads: a verse or line number, a colon pair, a roman book and line, the Commedia's forms). Those gloss shapes are a
+ * heuristic that refuses in doubt. Most of its exemptions are narrow and conjunctive: a regnal number's shape (a count
+ * word after the number AND a name word before a numeral of two letters or more; before a single-letter numeral, the
+ * count word and no cantica's English name), a plural count noun or unit after "verse N" or "line N", a colon pair
+ * whose first number is past every book and canto, a roman numeral past XXXIV or not well formed (also one written
+ * straight after a work's or a cantica's name, "Odil", "Parc"), a cantica abbreviation in the spaced form only with
+ * its full stop, and a contraction's full stop (never a quoted abbreviation, "'vv. 160"). Two are broad and are
+ * accepted misses: a colon pair whose second part is one digit ("1:1", an opening line) and one that reads as a clock
+ * time ("9:45"). Some innocent text is still refused (a decimal, a time written with a dot, a colon ratio or score
+ * such as "30:28" or "1:100", a section number) and some real citations still pass (those two, a cantica's English
+ * name with Arabic numbers), as that module's header lists. That module spells the refused words,
  * so the words rule leaves it out (`WORDS_RULE_EXEMPT`, its one exemption besides this file), and every other rule
  * still reads it. D72 also leaves the two record files out of the STRINGS rule alone, BY NAME: `evaluation-record.json`
  * and `gold-answers.json` under an `evals` directory of `src/lib/patterns` (`STRINGS_RULE_EXEMPT`), whether a
@@ -457,13 +471,23 @@ describe('each detector catches what it is for', () => {
             'Odyssey XII, 165',
             'Od.xi.23',
             'Odyssey xi.23–50',
+            // A numeral written straight after the name is the book, of either case (the whole-word rule lets a name through).
+            'OdXII.165',
+            'Odxii.165',
+            // A dash or a slash before a line no book has, and a figure written full width (read folded).
+            'Odyssey 12/165',
+            'Odyssey 12–165',
+            'Od. 12-165',
+            'Od. １２.１６５',
             'Od. 11: the consultation, cited Butler XI ¶2',
+            'Odil, 3 apples is a name that begins with the letters',
             'Od. 9–12 is a frame',
+            'Odyssey 10–12 and 24 hold the frame and the end',
             'the key od.12.14.song names a book and a paragraph',
             'Inf. 3.1-21 and Purg. 19.16–24',
             'Odysseus 12.4 is no citation of the poem',
         ].join('\n');
-        expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, h.indexOf(':', 5) + 1))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:', 'a.ts:6:', 'a.ts:7:', 'a.ts:8:', 'a.ts:9:', 'a.ts:10:', 'a.ts:11:']);
+        expect(refusedWordsIn('a.ts', planted).map((h) => h.slice(0, h.indexOf(':', 5) + 1))).toEqual(['a.ts:1:', 'a.ts:2:', 'a.ts:3:', 'a.ts:4:', 'a.ts:5:', 'a.ts:6:', 'a.ts:7:', 'a.ts:8:', 'a.ts:9:', 'a.ts:10:', 'a.ts:11:', 'a.ts:12:', 'a.ts:13:', 'a.ts:14:', 'a.ts:15:', 'a.ts:16:', 'a.ts:17:']);
     });
 
     it('the string scan reads every JSON string once parsed: a book-and-line citation, a bare number.number, and an escaped one are refused; a Commedia citation and a key pass', () => {

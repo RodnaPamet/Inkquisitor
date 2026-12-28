@@ -77,6 +77,7 @@ export function patternAbstractSystemFor(vocabulary: string): string {
         '  - INSIDE from a step or a frame to a frame when, in every instance, that occurrence or that frame lies within the frame;',
         '  - a frame\'s teller, and its listener, when every instance\'s frame has one.',
         '- Two different roles may be played by the same entity unless a DISTINCT between them says they may not; where one entity plays two roles in every instance, the two are one role. State DISTINCT between two roles only to leave out an instance the window shows in which those two roles are played by one entity.',
+        '- Where two roles are played by different entities in some places a shape holds and by one entity in others, those places are of two patterns, not one: the one with different entities states DISTINCT between the two roles, the one with one entity makes the two one role, and each is given only where it holds at least twice. Never give one pattern that covers both by leaving the DISTINCT out; and where the two roles are played by different entities in every place, state no DISTINCT between them.',
         '- When a shape holds in some places with more steps, ties, frames, bindings or constraints than in others, give the fullest form that holds at least twice, and never also give a looser form of it.',
         '- Never give a role, a step or a frame a key that is a tag or an entity\'s name.',
         '- A label: a phrase of at most sixty characters, in plain lower-case words but its first, saying what happens.',

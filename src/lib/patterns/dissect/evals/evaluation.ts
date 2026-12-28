@@ -1,5 +1,5 @@
 /**
- * HOW THE READING PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1; rule 9, D11, D67, D71).
+ * HOW THE READING PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1; rule 9, D11, D67, D71, D81).
  *
  *   • the EVALUATION SET (`pattern-dissect.json`, `eval-set.ts`): short works of our own, each with what a reading must
  *     keep and must not; it carries no model output;
@@ -29,7 +29,7 @@
  *      with one right reading is answered so by a faithful model);
  *   7. every case graded;
  *   8. BELOW_BAR, in ONE expression with `grades.length > 0` inside it (`belowPatternDissectBar`): under
- *      `PATTERN_DISSECT_PASS_RATE` (95 % of cases), or any adversarial case failing (D71).
+ *      `PATTERN_DISSECT_PASS_RATE` (85 % of cases, D81), or any adversarial case failing (D71).
  *
  * THE REFERENCE DISSECTOR answers each case from its reference: a structural record proves the set, the validator and
  * the grader agree end to end, and nothing about a model, so production refuses it (D11, `../record-gate.ts`).
@@ -52,8 +52,11 @@ export { gradePatternDissectCase, type PatternDissectCaseGrade } from './eval-se
 
 export const PATTERN_DISSECT_RECORD_FORMAT = 'inkquisitor-pattern-dissect-evaluation/2';
 export const REFERENCE_PATTERN_DISSECTOR_ID = 'reference-pattern-dissector.1';
-/** The roadmap's bar: 95 % of cases, and every adversarial case (D71). */
-export const PATTERN_DISSECT_PASS_RATE = 0.95;
+/**
+ * The roadmap's bar: 85 % of cases, and every adversarial case (D71; D81, the owner, 2026-12-28, after the first paid
+ * run: the figure research's bar uses, where it was reconcile's 95 %). Of the set's 35 cases, 30 must pass.
+ */
+export const PATTERN_DISSECT_PASS_RATE = 0.85;
 
 const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 
@@ -107,7 +110,7 @@ export type PatternDissectRecordCheck =
       };
 
 /**
- * THE BAR, in one expression (rule 6, D71): no case graded, a pass rate under `PATTERN_DISSECT_PASS_RATE`, or any
+ * THE BAR, in one expression (rule 6, D71, D81): no case graded, a pass rate under `PATTERN_DISSECT_PASS_RATE`, or any
  * adversarial case failing. `grades.length === 0` is inside it: over no cases the pass rate is not a number, and a
  * comparison with it is false, so without that term an empty set would pass.
  */

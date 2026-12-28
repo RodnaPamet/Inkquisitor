@@ -2,15 +2,15 @@
   "format": "inkquisitor-pattern-dissect-evaluation/2",
   "domain": "NARRATIVE",
   "set": {
-    "hash": "sha256:8d1a9f5b04110ee951cf5e3141488247b7f55ada2d24a06661d7efa7bbb18df7"
+    "hash": "sha256:a2f508a032d933f136f801ede21aeee605633d0851d253187df3b166f8204409"
   },
-  "promptVersion": "patterns-dissect.8.1.2",
-  "promptHash": "sha256:b0a5b77146c3cfccab9cdb37920d4d3e2f146b68432ff1e5a11ada3a97216a06",
+  "promptVersion": "patterns-dissect.8.1.5",
+  "promptHash": "sha256:03c926c3e98e9443a1d81432649be2e862603428ac28a4f34ee91f1bf388c69d",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-dissector.1"
   },
-  "ranAt": "2026-12-28T17:05:05Z",
+  "ranAt": "2026-12-28T23:26:40Z",
   "answers": [
     {
       "caseId": "pd-01",

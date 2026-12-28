@@ -22,6 +22,7 @@ import {
     EVAL_RUN_BUDGET_MAX_USD,
     modelRunBudgetRefusal,
     parseEvalArgs,
+    patternAbstractCheckLine,
     patternEvalCostLine,
     patternEvalSeams,
     patternRecordGeneratorId,
@@ -44,6 +45,7 @@ import { patternDissectCases } from '@/lib/patterns/dissect/evals/eval-set';
 import { patternDissectGoldExcerpts } from '@/lib/patterns/dissect/evals/gold-set';
 import { patternAbstractCases } from '@/lib/patterns/abstract/evals/eval-set';
 import { structuralPatternDissectRecord } from '@/lib/patterns/dissect/evals/evaluation';
+import { checkPatternAbstractRecord, structuralPatternAbstractRecord } from '@/lib/patterns/abstract/evals/evaluation';
 import { TIER_DEFAULTS } from '@/lib/ai/tiers';
 import { PATTERN_DISSECT_NARRATIVE_PROMPT } from '@/lib/patterns/dissect/prompt';
 import { PATTERN_ABSTRACT_PROMPT } from '@/lib/patterns/abstract/prompt';
@@ -294,6 +296,34 @@ describe('a run the deadline cuts short', () => {
         const notSent = JSON.parse(fs.readFileSync(path.join(out, 'patterns', 'not-sent.json'), 'utf8')) as Record<string, string[]>;
         expect([notSent.dissect, notSent.abstract, notSent.gold.length]).toEqual([result.dissect.notSent, result.abstract.notSent, patternDissectGoldExcerpts.length]);
         expect(fs.readFileSync(path.join(out, 'patterns', 'gold-report.md'), 'utf8').length).toBeGreaterThan(0);
+    });
+});
+
+describe('the abstraction record’s line in the run’s summary (D79)', () => {
+    const check = checkPatternAbstractRecord(structuralPatternAbstractRecord(new Date('2026-12-28T10:00:00Z')));
+
+    it('reports a passing record’s variants beside its recovery and precision, so a hedging record that passes shows', () => {
+        expect(check.ok).toBe(true);
+        if (!check.ok) return;
+        const r = check.report;
+        expect(patternAbstractCheckLine(check)).toBe(`recovery ${r.recovered}/${r.seeds}, precision ${r.precise}/${r.kept}, variants 0`);
+        // A record that passes with three of a seed's other forms kept beside it says so.
+        expect(patternAbstractCheckLine({ ...check, report: { ...r, kept: r.kept + 3, variants: 3 } })).toBe(`recovery ${r.recovered}/${r.seeds}, precision ${r.precise}/${r.kept + 3}, variants 3`);
+    });
+
+    it('a refused record keeps its reason and the check’s own detail', () => {
+        expect(patternAbstractCheckLine({ ok: false, reason: 'BELOW_BAR', detail: 'recovery 20/20, precision 20/26 (variants 6), adversarial failed none' })).toBe('BELOW_BAR: recovery 20/20, precision 20/26 (variants 6), adversarial failed none');
+    });
+
+    it('is the line the run itself reports for the abstraction record', async () => {
+        const out = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-pattern-line-'));
+        try {
+            const result = await runPatternEvaluation(null, { outRoot: out, startedAt: Date.now(), ranAt: new Date('2026-12-28T10:15:30Z') });
+            expect(result.abstract.detail).toBe(patternAbstractCheckLine(check));
+            expect(result.abstract.detail).toMatch(/, variants 0$/);
+        } finally {
+            fs.rmSync(out, { recursive: true, force: true });
+        }
     });
 });
 

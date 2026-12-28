@@ -306,8 +306,14 @@ export interface IndexNumberShape {
     readonly reason: string;
 }
 
+/** The index's makers, whose names the index is known by. */
+const INDEX_MAKERS = 'aarne|thompson|uther';
 /** The words of an index's name or entry that may stand between an index name and its number ("Aarne–Thompson type 425"). */
 const INDEX_NAME_WORDS = 'aarne|thompson|uther|tales?|types?|motifs?|index|number';
+/** The index's own words for what it numbers: one of them makes a single maker's name the index's ("Thompson type 425"). */
+const INDEX_OWN_WORDS = 'types?|motifs?|index';
+/** What may stand between the words of an index's name. */
+const INDEX_SEPARATOR = '[\\s\\-_\\u2010-\\u2015]';
 
 export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
     {
@@ -339,9 +345,15 @@ export const INDEX_NUMBER_SHAPES: readonly IndexNumberShape[] = [
     },
     {
         id: 'index.index-name',
-        // An index's makers' name, then at least one of its words, then the number: "Aarne–Thompson type 425",
-        // "aarne thompson 425", "Thompson type 425". A word is required, so "Thompson waited 3 days" is no index number.
-        pattern: new RegExp(`\\b(?:aarne|thompson|uther)(?:[\\s\\-_\\u2010-\\u2015]+(?:${INDEX_NAME_WORDS})){1,3}[\\s\\-_\\u2010-\\u2015]*(?:no\\.?\\s*|#\\s*)?\\d{1,4}(?![\\p{L}\\p{N}])`, 'iu'),
+        // The index's own name, then a number in its numbering. The name is two of its makers joined ("Aarne–Thompson
+        // 425", "aarne thompson 425", "Aarne–Thompson–Uther 425"), or one of them with one of the index's own words for
+        // what it numbers ("Thompson type 425", "Thompson motif index no. 310"); the number is a tale type's, one to four
+        // digits with its letter and any asterisks ("510A", "1060*"). So "Thompson waited 3 days" and "Thompson number 4"
+        // (a name and an ordinary word) are no index number.
+        pattern: new RegExp(
+            `\\b(?:(?:${INDEX_MAKERS})(?:${INDEX_SEPARATOR}+(?:${INDEX_MAKERS})){1,2}(?:${INDEX_SEPARATOR}+(?:${INDEX_NAME_WORDS})){0,3}|(?:${INDEX_MAKERS})(?:${INDEX_SEPARATOR}+(?:tales?|number)){0,2}${INDEX_SEPARATOR}+(?:${INDEX_OWN_WORDS})(?:${INDEX_SEPARATOR}+(?:${INDEX_NAME_WORDS})){0,2})${INDEX_SEPARATOR}*(?:no\\.?\\s*|#\\s*)?\\d{1,4}[a-z]?\\*{0,2}(?![\\p{L}\\p{N}])`,
+            'iu',
+        ),
         reason: 'A tale-type or motif number written beside the name of the index’s makers; the bare initials are the tale-type shape.',
     },
 ];

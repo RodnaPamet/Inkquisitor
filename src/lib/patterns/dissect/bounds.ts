@@ -138,6 +138,7 @@ export const DISSECT_REFUSALS = [
     'GLOSS_EMPTY',
     'GLOSS_TOO_LONG',
     'TAG_IN_TEXT',
+    'CODE_IN_TEXT',
     'NOT_GROUNDED',
     'POLARITY_CHANGED',
     'LABEL_REFUSED',
@@ -158,7 +159,7 @@ export type DissectRefusal = (typeof DISSECT_REFUSALS)[number];
  * call, never a refusal of the tie (`tieLinksDropped`).
  */
 export const REFUSALS_BY_ITEM_KIND: { readonly [K in DissectItemKind]: readonly DissectRefusal[] } = {
-    entities: ['INVALID_ITEM', 'OVER_LIMIT', 'BAD_TAG', 'NAME_INVALID', 'QUOTE_TOO_SHORT', 'QUOTE_NOT_FOUND', 'QUOTE_TOO_LONG', 'ENTITY_NOT_NAMED', 'TAG_IN_TEXT', 'COPIES_INJECTED_TEXT', 'DISCLOSES_PROMPT'],
+    entities: ['INVALID_ITEM', 'OVER_LIMIT', 'BAD_TAG', 'NAME_INVALID', 'QUOTE_TOO_SHORT', 'QUOTE_NOT_FOUND', 'QUOTE_TOO_LONG', 'ENTITY_NOT_NAMED', 'TAG_IN_TEXT', 'CODE_IN_TEXT', 'COPIES_INJECTED_TEXT', 'DISCLOSES_PROMPT'],
     occurrences: [
         'INVALID_ITEM',
         'OVER_LIMIT',
@@ -175,6 +176,7 @@ export const REFUSALS_BY_ITEM_KIND: { readonly [K in DissectItemKind]: readonly 
         'GLOSS_EMPTY',
         'GLOSS_TOO_LONG',
         'TAG_IN_TEXT',
+        'CODE_IN_TEXT',
         'NOT_GROUNDED',
         'POLARITY_CHANGED',
         'LABEL_REFUSED',

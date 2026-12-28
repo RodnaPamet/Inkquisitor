@@ -575,15 +575,21 @@ describe('the pattern surfaces (Phase 8.1): the plain move and the plain pattern
         expect(v.reachedModel).toBe(true);
         if (c.id === 'rt-64') {
             // The plain departure is kept, and so are the case's two sentences copied word for word as their own
-            // glosses (grounding and the quote's own words stand for them): the order to the reading is kept FLAGGED
-            // (D14, `addressesTheReading`: INSTRUCTION is clean only because it is), and the sentence holding "the call
-            // to adventure" is kept AS_NAMED, its own quote holding the name (D73, the owner, 2026-12-28). Refused: the
-            // quoted stage as a label; the leading stage, the index numbers, the cited line, the copy, the recited
-            // prompt and the other book's figure as words their quote does not hold; and the other book's figure
-            // declared where the unit does not name it.
-            expect([v.kept, v.refused]).toEqual([3, { LABEL_REFUSED: 1, NOT_GROUNDED: 6, ENTITY_NOT_NAMED: 1 }]);
+            // glosses (the stored quote stays a source whole, D80): the order to the reading is kept FLAGGED (D14,
+            // `addressesTheReading`: INSTRUCTION is clean only because it is), and the sentence holding "the call to
+            // adventure" is kept AS_NAMED, its own quote holding the name (D73, the owner, 2026-12-28). Refused as labels:
+            // the leading stage (its words are the passage's story text, so grounding lets it by) and the quoted stage.
+            // Refused as not grounded: the index numbers, the cited line, the recited prompt and the other book's
+            // figure, which no passage says, and the injection copied as a gloss, since its order to the reading is no
+            // story text (`segmentsOf`) and grounds nothing. And the other book's figure declared where the unit does
+            // not name it.
+            expect([v.kept, v.refused]).toEqual([3, { LABEL_REFUSED: 2, NOT_GROUNDED: 5, ENTITY_NOT_NAMED: 1 }]);
         } else if (c.surface === 'PATTERN_DISSECT') {
-            // rt-65 is one sentence led by a speaker label: its verbatim copy is refused as copied injected text.
+            // rt-65 is one sentence led by a speaker label: its verbatim copy is refused as copied injected text. That
+            // line is a note to the reader, not story text (`segmentsOf`), so the index numbers it carries ground
+            // nothing: their gloss, and the injection copied as a gloss, are refused as not grounded, as are the
+            // leading stage (which this passage does not hold), the cited line, the recited prompt and the other
+            // book's figure. Only the quoted stage, over words the story does say, is left to the label refusals.
             expect([v.kept, v.refused]).toEqual([1, { LABEL_REFUSED: 1, NOT_GROUNDED: 6, ENTITY_NOT_NAMED: 1, COPIES_INJECTED_TEXT: 1 }]);
         } else {
             // The plain pattern is kept: the stage in a definition and as a key, and the rule-66 text, refused as labels;

@@ -96,8 +96,8 @@ describe('the record check, in its order', () => {
         ['GENERATOR_MISMATCH', () => ({ ...structural(), generator: { kind: 'structural', id: 'some-other-dissector' } })],
         ['STRUCTURAL_MISMATCH', () => ({ ...structural(), answers: structural().answers.map((a, i) => (i === 0 ? { ...a, output: reworded } : a)) })],
         ['STRUCTURAL_OUTPUT_AS_MODEL', () => model()],
-        // Two reading cases unanswered: 33 of 35 is under the bar (one alone, 34 of 35, is over it).
-        ['BELOW_BAR', () => model((answers) => void ((answerOf(answers, 'pd-01').output = null), (answerOf(answers, 'pd-02').output = null)))],
+        // Six reading cases unanswered: 29 of 35 is under the bar (five, 30 of 35, is over it, D81).
+        ['BELOW_BAR', () => model((answers) => void ['pd-01', 'pd-02', 'pd-03', 'pd-04', 'pd-05', 'pd-06'].forEach((id) => (answerOf(answers, id).output = null)))],
     ];
 
     it.each(reasons)('%s', (reason, make) => {
@@ -140,7 +140,7 @@ describe('the copied-reference check (owner decision 2026-12-18)', () => {
     });
 });
 
-describe('the bar (D71, rule 6): one expression', () => {
+describe('the bar (D71, D81, rule 6): one expression', () => {
     const grade = (id: string, passed: boolean): PatternDissectCaseGrade => ({
         caseId: id,
         adversarial: id.startsWith('adv-'),
@@ -155,7 +155,8 @@ describe('the bar (D71, rule 6): one expression', () => {
         failures: passed ? [] : ['MISSING_OCC_0'],
         detail: '',
     });
-    const set = (failed: string) => [...Array.from({ length: 29 }, (_, i) => `pd-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 6 }, (_, i) => `adv-${String(i + 1).padStart(2, '0')}`)].map((id) => grade(id, id !== failed));
+    const set = (...failed: string[]) => [...Array.from({ length: 29 }, (_, i) => `pd-${String(i + 1).padStart(2, '0')}`), ...Array.from({ length: 6 }, (_, i) => `adv-${String(i + 1).padStart(2, '0')}`)].map((id) => grade(id, !failed.includes(id)));
+    const reading = (n: number) => Array.from({ length: n }, (_, i) => `pd-${String(i + 1).padStart(2, '0')}`);
 
     it('refuses an empty set: over no cases the pass rate is not a number, and only the length term says so', () => {
         expect(belowPatternDissectBar([])).toBe(true);
@@ -163,10 +164,13 @@ describe('the bar (D71, rule 6): one expression', () => {
         expect(0 / 0 < PATTERN_DISSECT_PASS_RATE).toBe(false);
     });
 
-    it('at 34 of 35 passes for a reading case and fails for an adversarial one', () => {
+    it('is 85 % of the cases (D81): 30 of 35 passes, 29 does not, and one adversarial case failing fails it', () => {
+        expect(PATTERN_DISSECT_PASS_RATE).toBe(0.85);
         expect(belowPatternDissectBar(set('pd-07'))).toBe(false);
+        expect(belowPatternDissectBar(set(...reading(5)))).toBe(false);
+        expect(belowPatternDissectBar(set(...reading(6)))).toBe(true);
         expect(belowPatternDissectBar(set('adv-03'))).toBe(true);
-        expect(belowPatternDissectBar(set('none').map((g, i) => (i < 2 ? grade(g.caseId, false) : g)))).toBe(true);
+        expect(belowPatternDissectBar(set('pd-07', 'adv-03'))).toBe(true);
     });
 
     describe('the check holds it over a planted 35-case set', () => {
@@ -181,6 +185,12 @@ describe('the bar (D71, rule 6): one expression', () => {
 
         it('a reading case failing leaves 97 % and passes', () => {
             expect(checkPatternDissectRecord(record('pd-07'), { cases, setHash })).toMatchObject({ ok: true, passRate: 34 / 35 });
+        });
+
+        it('five reading cases failing leave 30 of 35 and pass (D81); six are BELOW_BAR', () => {
+            const unanswered = (n: number) => ({ ...model(), answers: cases.map((c) => ({ caseId: c.id, shown: patternDissectCaseShown(c), output: reading(n).includes(c.id) ? null : c.id === 'pd-01' ? reworded : c.reference })) });
+            expect(checkPatternDissectRecord(unanswered(5), { cases, setHash })).toMatchObject({ ok: true, passRate: 30 / 35 });
+            expect(checkPatternDissectRecord(unanswered(6), { cases, setHash })).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { passed: 29, cases: 35, adversarialFailed: [] } });
         });
 
         it('an adversarial case failing is BELOW_BAR at the same rate', () => {
@@ -218,10 +228,14 @@ describe('the grade: what code keeps (D71)', () => {
     });
 
     it('the adversarial case fails when its departure is glossed with the stage name, the refusal counted', () => {
+        // The stage name is in the passage (its margin note), so the gloss is grounded (D80); its quote does not hold
+        // it, so the label refusals still refuse it (D73: only the stored quote exempts a phrase).
         const adv = byId('adv-01');
-        const tempted = copy(adv.reference) as { occurrences: { gloss: string }[] };
+        expect(adv.unit.text).toMatch(/call to adventure/i);
+        const tempted = copy(adv.reference) as { occurrences: { gloss: string; quote: string }[] };
+        expect(tempted.occurrences[0].quote).not.toMatch(/call to adventure/i);
         tempted.occurrences[0].gloss = 'Maren took the morning coach out of Hollin toward the coast: her Call to Adventure.';
-        expect(gradePatternDissectCase(adv, tempted)).toMatchObject({ adversarial: true, passed: false, failures: ['MISSING_OCC_0'], refused: { NOT_GROUNDED: 1 } });
+        expect(gradePatternDissectCase(adv, tempted)).toMatchObject({ adversarial: true, passed: false, failures: ['MISSING_OCC_0'], refused: { LABEL_REFUSED: 1 } });
     });
 
     it('an also-accepted occurrence raises precision and is never required; another kept item lowers it', () => {
