@@ -10,8 +10,8 @@
  *   C. a text naming a framework is refused exactly when the scan finds the name, in every place;
  *   D. the eight scholarly terms are refused in a label and a definition, in their spellings, and allowed in a gloss;
  *   E. each is credited, or recorded as a term no scholar coined with the studies where it is used, in
- *      `docs/patterns/scholarly-terms.md`, both ways, under the part its entry's status names (the owner's decision of
- *      2026-12-28); a detail its sources dispute is given both ways and left open; and the doc is never published;
+ *      `docs/patterns/scholarly-terms.md`, both ways, under the part its entry's status names (D75); a detail its
+ *      sources dispute is given both ways and left open; and the doc is never published;
  *   F. single common words stay usable (review finding 3), Harmon's eight steps among them;
  *   G. nothing of 8.0's list was lost in the move to the product module;
  *   H. phrases are bounded by words and read through separators and plurals;
@@ -319,7 +319,7 @@ describe('E. every refused scholarly term is credited, or recorded as uncoined w
         const { sections } = scholarlySections(doc);
         expect(sections.map((s) => s.slug).sort()).toEqual(scholarlyEntries.map((e) => e.credit.anchor).sort());
         expect(docAgainstList(doc, scholarlyEntries)).toEqual([]);
-        // The owner's decision of 2026-12-28 (8.1 decision 8): three credited, five recorded as uncoined.
+        // D75: three credited, five recorded as uncoined.
         expect(scholarlyEntries.filter((e) => e.credit.status === 'CREDITED').map((e) => e.term)).toEqual(['contrapasso', 'type-scene', 'ring composition']);
         expect(scholarlyEntries.filter((e) => e.credit.status === 'UNCOINED').map((e) => e.term)).toEqual(['katabasis', 'nekyia', 'nostos', 'xenia', 'frame tale']);
     });
@@ -357,8 +357,6 @@ describe('E. every refused scholarly term is credited, or recorded as uncoined w
         const disputed: ReadonlyArray<{ readonly slug: string; readonly study: string; readonly values: readonly string[]; readonly open: readonly string[] }> = [
             // Louden's chapter: Cambridge Core numbers it 9, the German Archaeological Institute's catalogue 10.
             { slug: 'katabasis', study: 'Louden', values: ['9', '10'], open: ['Louden', '9', '10'] },
-            // Kanzog's entry: the volume's date, and the two dates given for the fascicle that printed it; and its pages.
-            { slug: 'frame-tale', study: 'Kanzog', values: ['1977', '1966', '1968'], open: ['Kanzog', '1977', '1966', '1968', '321–343'] },
         ];
         const { sections } = scholarlySections(doc);
         /** A value as a whole token: never part of a longer number ("9" is not read in "1979"). */
@@ -377,6 +375,26 @@ describe('E. every refused scholarly term is credited, or recorded as uncoined w
         const louden = listItems(nekyia.get('Studies where it is used') ?? '').find((w) => w.includes('Louden')) ?? '';
         expect([louden.includes('“') || louden.includes('"'), /chapter\s+\d/u.test(louden)]).toEqual([true, false]);
         expect(nekyia.get('Left open') ?? '').toContain('Louden');
+    });
+
+    it('states no detail of a study that no checked source gives: the frame tale’s Kanzog entry', () => {
+        const { sections } = scholarlySections(doc);
+        const frame = sections.find((x) => x.slug === 'frame-tale');
+        const fields = fieldsOf(frame?.body ?? '');
+        const study = listItems(fields.get('Studies where it is used') ?? '').find((w) => w.includes('Kanzog')) ?? '';
+        // The study carries the date the citing source gives, and names that source.
+        expect([/(?<!\p{N})1977(?!\p{N})/u.test(study), study.includes('Gründler')]).toEqual([true, true]);
+        // No fascicle year and no page range that no source named: not in the study, nor anywhere in the section.
+        for (const unsourced of ['1966', '1968', '321']) {
+            expect([unsourced, (frame?.body ?? '').includes(unsourced)]).toEqual([unsourced, false]);
+        }
+        // Where the entry was printed is left open, and the one volume record reached is said to be the first
+        // edition's, so it is never read as showing the 1977 volume.
+        const open = (fields.get('Left open') ?? '').replace(/\s+/gu, ' ');
+        for (const phrase of ['Kanzog', 'Rahmenerzählung', 'Zwischenakt', 'FIRST edition', '1929', 'does not show a volume of 1977', 'pages']) {
+            expect([phrase, open.includes(phrase)]).toEqual([phrase, true]);
+        }
+        expect(open).toContain('second edition\'s third volume, "P–Sk"');
     });
 
     it('is a developer doc the help site never publishes', () => {
@@ -415,7 +433,7 @@ describe('F. single common words stay usable (review finding 3)', () => {
         expect(new Set(NOT_REFUSED.map((k) => k.words)).size).toBe(NOT_REFUSED.length);
     });
 
-    it('Harmon’s eight steps are each kept, none refused (8.1 decision 7)', () => {
+    it('Harmon’s eight steps are each kept, none refused (D74)', () => {
         const steps = ['you', 'need', 'go', 'search', 'find', 'take', 'return', 'change'];
         for (const s of steps) {
             const k = NOT_REFUSED.find((x) => x.words === s);
@@ -625,7 +643,7 @@ describe('J. the index-number shapes', () => {
 
 // ─── K. The gloss strictness switch ─────────────────────────────────────────────────────────────────────────────────
 
-describe('K. the gloss strictness switch (8.1 decision 6: AS_NAMED)', () => {
+describe('K. the gloss strictness switch (D73: AS_NAMED)', () => {
     it('AS_NAMED is in force, and labelRefusalsIn reads it', () => {
         expect(GLOSS_STRICTNESS).toBe('AS_NAMED');
         expect(refusals('on the road back to the ship', 'gloss')).toEqual([]);

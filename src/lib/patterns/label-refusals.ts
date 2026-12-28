@@ -35,23 +35,26 @@
  * number reads as its digits.
  *
  * SINGLE COMMON WORDS STAY USABLE (review finding 3 of `docs/patterns/ROADMAP.md`). Every stage and translator entry
- * is two words or more. The single words those methods also use, the eight single-word steps of Harmon's beat labels,
- * and the ordinary English renderings of the scholarly terms are listed in `NOT_REFUSED`, each with why. Several are
- * words of our own move labels; counsel reads the side-by-side table in `docs/launch-reviews/trademark-review.md`.
+ * is two words or more. The single words those methods also use, the eight single-word steps of Harmon's beat labels
+ * (D74: none of them refused), and the ordinary English renderings of the scholarly terms are listed in `NOT_REFUSED`,
+ * each with why. Several are words of our own move labels; counsel reads the side-by-side table in
+ * `docs/launch-reviews/trademark-review.md`.
  *
- * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by the owner's decision of
- * 2026-12-28, and the pattern brief's question 5 for counsel). In a gloss, words the occurrence's own stored quote also
- * holds are left alone: a framework name, a stage or translator phrase, or an index number the passage itself says.
- * What is left alone is each MATCH the quote also makes, never the whole entry: a framework name is left alone only when
- * every place the gloss writes it, the quote writes the same words (its separators and apostrophes aside), so a quote
- * holding one of an entry's names never lets the gloss write another of them; an index number only when the quote
- * holds the same token; a stage or translator phrase when the quote holds one of its entry's forms, which are spellings
- * of that one phrase. A shown tag is never left alone, quote or no quote. And a stage or translator phrase that is
- * ordinary English as well ("the road back", "a difficult task") counts in a gloss only when written as a name: in
+ * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by D73, and the pattern
+ * brief's question 5 for counsel). In a gloss, words the occurrence's own stored quote also holds are left alone: a
+ * framework name, a stage or translator phrase, or an index number the passage itself says. What is left alone is each
+ * MATCH the quote also makes, never the whole entry: a framework name is left alone only when every place the gloss
+ * writes it, the quote writes the same words (its separators and apostrophes aside), so a quote holding one of an
+ * entry's names never lets the gloss write another of them; an index number only when the quote holds the same token;
+ * a stage or translator phrase when the quote holds one of its entry's forms, which are spellings of that one phrase. A
+ * shown tag is never left alone, quote or no quote. And a stage or translator phrase that is ordinary English as well
+ * ("the road back", "a difficult task", `ordinary` on its entry) counts in a gloss only when written as a name: in
  * quotation marks (the marks either way round, the German low marks closed by their high ones, and closing punctuation
- * allowed inside: "the road back." in quotation marks), or in Title Case (every word but the short ones capitalised). A
- * label and a definition are held strictly, whatever the switch says: no quote exemption, and an ordinary phrase counts
- * however it is written.
+ * allowed inside: "the road back." in quotation marks), or in Title Case (every word but the short ones capitalised).
+ * Every other match counts in a gloss however it is written, the quote alone exempting it: a framework name, a
+ * distinctive stage or translator phrase ("call to adventure", "road of trials"), an index number. A label and a
+ * definition are held strictly, whatever the switch says: no quote exemption, and an ordinary phrase counts however it
+ * is written.
  *
  * A REFUSAL CARRIES NO WORDS OF THE TEXT. It names its family and entry (an entry id, or a framework name as its owner
  * spells it), so a refusal can be counted, stored and logged without carrying author text (rule 4).
@@ -96,9 +99,9 @@ export const FAMILY_RULES: Readonly<Record<LabelRefusalFamily, FamilyRule>> = {
 };
 
 /**
- * How a gloss is held (the module header): the one switch, read only by `labelRefusalsIn`. AS_NAMED is the owner's
- * decision of 2026-12-28 (8.1 decision 6), which counsel is asked about in the pattern brief's question 5. STRICT
- * holds a gloss as a label is held, the scholarly terms apart. A label and a definition are held strictly under both.
+ * How a gloss is held (the module header): the one switch, read only by `labelRefusalsIn`. AS_NAMED is D73, which
+ * counsel is asked about in the pattern brief's question 5. STRICT holds a gloss as a label is held, the scholarly terms
+ * apart. A label and a definition are held strictly under both.
  */
 export type GlossStrictness = 'STRICT' | 'AS_NAMED';
 export const GLOSS_STRICTNESS: GlossStrictness = 'AS_NAMED';
@@ -107,8 +110,7 @@ export const GLOSS_STRICTNESS: GlossStrictness = 'AS_NAMED';
 
 /**
  * A scholarly term's place in `docs/patterns/scholarly-terms.md`: CREDITED where a source attributes the term to a
- * scholar, UNCOINED where no source names one and the doc names the studies where the term is used instead (the
- * owner's decision of 2026-12-28, 8.1 decision 8). `anchor` is the term's section there.
+ * scholar, UNCOINED where no source names one and the doc names the studies where the term is used instead (D75). `anchor` is the term's section there.
  */
 export interface ScholarlyCredit {
     readonly status: 'CREDITED' | 'UNCOINED';
@@ -397,7 +399,7 @@ export const NOT_REFUSED: readonly KeptWording[] = [
     kept('tragedy', 'a single-word plot name of Christopher Booker’s', FINDING_3),
     kept('rebirth', 'a single-word plot name of Christopher Booker’s', FINDING_3),
     kept('the quest', 'one of Christopher Booker’s plot names', 'Two common words; a plot name only as one of a list of plots.'),
-    // Harmon's eight steps (D61 names his beat labels; open decision 4, the owner's decision of 2026-12-28: none refused).
+    // Harmon's eight steps (D61 names his beat labels; D74: none of them is refused).
     kept('you', HARMON, HARMON_REASON),
     kept('need', HARMON, HARMON_REASON),
     kept('go', HARMON, HARMON_REASON),

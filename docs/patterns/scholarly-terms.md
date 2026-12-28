@@ -14,7 +14,7 @@ tale. D61 decides how they are used:
 - each is credited here, with the scholars' names and a work of theirs a reader can check.
 
 Where no source attributes a term to a scholar, it is recorded here as a term no scholar coined, with the studies
-where it is used named as such, never as its source (the owner's decision of 2026-12-28, 8.1 decision 8).
+where it is used named as such, never as its source (D75).
 
 Each refusal entry for a scholarly term names its section here (`credit.anchor`, with `credit.status`, `CREDITED` or
 `UNCOINED`, saying which part it is in). `tests/unit/patterns/label-refusals.test.ts` holds the two equal both ways:
@@ -142,15 +142,14 @@ it the name of the law of the poem's punishments.
 - Whether the medieval Latin *contrapassum* translates Aristotle's own word. Only weak sources (a dictionary wiki, a
   blog) say so, so it is not stated here as checked.
 
-**Decided:** credited to a poet, a theologian and a commentator as above, with Armour's article as a modern study: the
-owner's decision of 2026-12-28 (8.1 decision 8).
+**Decided:** credited to a poet, a theologian and a commentator as above, with Armour's article as a modern study
+(D75).
 
 ## Recorded as uncoined
 
 No source we found attributes these five to a scholar. Four are Greek words from the poems' own culture; the fifth is
 the English rendering of a German critical term. Each is recorded as a term no scholar coined. Its section says what
-the sources say and names the studies where the term is used, as studies of it and never as its source (the owner's
-decision of 2026-12-28, 8.1 decision 8).
+the sources say and names the studies where the term is used, as studies of it and never as its source (D75).
 
 ### katabasis
 
@@ -185,7 +184,7 @@ decision of 2026-12-28, 8.1 decision 8).
   as 10. The chapter is cited here by its title.
 
 **Decided:** recorded as an ancient word no scholar coined, with these studies named as where it is used, not as its
-source (the owner's decision of 2026-12-28, 8.1 decision 8).
+source (D75).
 
 ### nekyia
 
@@ -269,27 +268,32 @@ it; he is not credited with the Greek word, which the list refuses.
 - No source names who first used it.
 
 **Studies where it is used:**
-- Klaus Kanzog, the entry "Rahmenerzählung" (dated 1977, the year of the volume that holds it; the fascicle that
-  printed it is dated earlier, 1966 or 1968), which Gründler and Stephan's introduction cites as a foundational study.
+- Klaus Kanzog, the entry "Rahmenerzählung", which Gründler and Stephan's introduction cites, dated 1977, as a
+  foundational study.
 
 **Checked:**
 - Merriam-Webster, "frame story" (https://www.merriam-webster.com/dictionary/frame%20story) *(search extract)*.
 - Beatrice Gründler and Johannes Stephan, "From the Frame Tale to Framing Intertextuality: An Introduction", *Journal
   of Arabic and Islamic Studies* 24.1 (2024): 5–24 (https://journals.uio.no/JAIS/article/view/10119, and its download,
-  https://journals.uio.no/JAIS/article/download/10119/8460/41458) *(search extract)*.
+  https://journals.uio.no/JAIS/article/download/10119/8460/41458), for the English term's dates and for Kanzog's entry,
+  its date and the reference work it cites it in *(search extract)*.
 
 **Left open:**
 - Where Kanzog's entry was printed. The introduction cites it as an entry in the reference work edited by Kohlschmidt
   and Mohr, and a German list of reference abbreviations gives the second edition of the *Reallexikon der deutschen
-  Literaturgeschichte* as edited by Werner Kohlschmidt and Wolfgang Mohr (Berlin, 1958–1988), whose third volume
-  De Gruyter's record lists as running from "Rahmenerzählung" to "Zwischenakt" *(search extract)*. That the entry is
-  Kanzog's and is printed in that volume was not confirmed against the work itself.
-- The year of Kanzog's entry. 1977 is the date of the volume; the volume came out in fascicles, and the one that
-  printed the entry is given both as 1966 and as 1968. Neither date was checked against the work, and which year a
-  citation should carry was not settled.
-- The entry's pages, given as 321–343, which were not checked against the volume.
+  Literaturgeschichte* as edited by Werner Kohlschmidt and Wolfgang Mohr (Berlin, 1958–1988) *(search extract)*.
+  Which volume of that edition holds the entry was not confirmed:
+  - the one library record reached, the Austrian Academy of Sciences'
+    (https://oeaw.ac.at/resources/Record/9783112357781), lists a third volume running from "Rahmenerzählung" to
+    "Zwischenakt", but it is the FIRST edition's, dated 1929 and reprinted by De Gruyter in 2020, so it does not show a
+    volume of 1977 *(search extract)*;
+  - booksellers' listings describe the second edition's third volume, "P–Sk", as published by De Gruyter in 1977
+    (https://origin-www.alibris.com/P-Sk/book/43943700) *(search extract)*, but no library record of that volume was
+    reached.
+- The year 1977, which is the introduction's and was not checked against the work.
+- The entry's pages, which were not reached.
 
 **Decided:** recorded as a critical term with no known coiner, with Kanzog's entry named as where it is studied, not
-as its source (the owner's decision of 2026-12-28, 8.1 decision 8). The list also refuses the term's other English
-names, "frame story" and "frame narrative", and the German original beside D61's "frame tale": they are one term of
-criticism under its other names, and our vocabulary holds none of them (8.1's design).
+as its source (D75). The list also refuses the term's other English names, "frame story" and "frame narrative", and
+the German original beside D61's "frame tale": they are one term of criticism under its other names, and our
+vocabulary holds none of them (8.1's design).

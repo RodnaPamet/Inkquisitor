@@ -29,6 +29,12 @@
  *     3.100–102") is refused too: read alone it is a book and line, so the fix is to write its cantica again;
  *   - the refusals: the input shape (ODYSSEY_CITED_BY_LINE) and the vocabulary's structural rules each refuse an
  *     Odyssey passage that carries a line range, by name.
+ * The shapes the words and strings rules read are defined once, in `src/lib/patterns/line-citations.ts`, which the
+ * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D72); that module spells the refused words,
+ * so the words rule leaves it out (`WORDS_RULE_EXEMPT`, its one exemption besides this file), and every other rule
+ * still reads it. D72 also leaves a model's records out of the STRINGS rule alone: `evaluation-record.json` and
+ * `gold-answers.json` under an `evals` directory of `src/lib/patterns` (`STRINGS_RULE_EXEMPT`), which hold a model's
+ * raw answers; the words rule and the data walk's member and key rules still read them.
  * The population comes from git (`tests/helpers/repo-files.ts`), each scan states how much it read so that reading
  * nothing cannot pass, and each detector is shown to catch what it is for. Like every structural guard here it is
  * written against the honest mistake (owner decision 14, 2026-12-23): a bare `book.line` in a TypeScript comment, or
@@ -39,6 +45,7 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
 import { passagePlaces } from '@/lib/patterns/input-shape';
+import { lineCitationProblem, stringLineCitation } from '@/lib/patterns/line-citations';
 import { vocabularyProblems } from '@/lib/patterns/relations';
 import { MOVES, TIES, type OdysseyPassage } from '@/lib/patterns/vocabulary';
 import { repoFiles, repoRelative } from '../../helpers/repo-files';
@@ -49,63 +56,15 @@ type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ?
 /** The members an Odyssey passage holds, and nothing else (D53). */
 const ODYSSEY_MEMBERS: readonly string[] = ['book', 'paragraphs', 'work'];
 
-/** Words that may not return beside the pattern work: the Greek's editor, and a line of the Greek. */
-const REFUSED_WORDS = /murray|greek[\s_-]*lines?\b/i;
-
 /**
- * A citation of the Odyssey by book and line, as the research writes one (`Od. 12.165–200`) and as an editor or a
- * classical edition might (`Odyssey 12.165`, `Od. XII.165`, `Od. xii.165`, `Od.xi.23`, `Od. 12, 165`): the book in
- * figures or in roman numerals of either case, then a full stop, a colon or a comma, then the line. `Od` itself is
- * case-sensitive on purpose: the fixtures' stable keys (`od.12.14.song`) are lower case and name a book and a Butler
- * paragraph. `Od. 11`, `Od. 9–12` and `Butler XI ¶2` are not book-and-line; a list of books after a comma
- * (`Od. 11, 12`) reads as one and is written as a range (`Od. 11–12`) instead.
+ * Why a string value of the pattern JSON or TypeScript brings a line of the Odyssey back, or null: the strings rule of
+ * `src/lib/patterns/line-citations.ts`, the one definition the dissection's validator reads too (D72), worded here.
  */
-const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s*[.,:]\s*\d+/;
-
-/** A `book.line` (or `canto.line`) shape anywhere in a string. */
-const DOTTED_NUMBER = /\b\d+\.\d+/g;
-
-/**
- * What may stand before a `canto.line` in a pattern string: a Commedia citation, by its cantica's abbreviation or its
- * name with any spacing (`Inf. 26.90`, `Inf.26.90`, `Inferno 26.90`), or a stable key's prefix (`od.12.14.song`).
- */
-const OWNED_DOTTED_NUMBER = /(?:\b(?:Inf|Purg|Par)\.\s*|\b(?:Inferno|Purgatorio|Paradiso)\s+|\b(?:od|inf|purg|par)\.)$/;
-
-/** A roadmap subphase's number (`8.0`, `8.3`): one digit, a full stop and one digit. */
-const SUBPHASE_NUMBER = /^([1-9])\.\d$/;
-
-/** The highest book or canto number of either work: the Inferno's 34 cantos (the Odyssey has 24 books, a cantica at most 34). */
-const HIGHEST_UNIT = 34;
-
-/**
- * Whether a bare `number.number` is plainly no book and line of the Odyssey: a number no book or canto has, a version,
- * a subphase or a range of one phase's subphases. A bare subphase number stays accepted, as before: `8.3` reads as a
- * subphase in this work's wording before it reads as a line of Book 8.
- */
-function plainlyNoBookLine(value: string, m: RegExpMatchArray & { index: number }): boolean {
-    const rest = value.slice(m.index + m[0].length);
-    const book = Number(m[0].slice(0, m[0].indexOf('.')));
-    // A number no book or canto has: no work of the two has a unit 0 or one past the Inferno's 34th canto.
-    if (book === 0 || book > HIGHEST_UNIT) return true;
-    // A version's dotted triple (`1.2.3`): a citation's line is never followed by another full stop and a digit.
-    if (/^\.\d/.test(rest)) return true;
-    const subphase = SUBPHASE_NUMBER.exec(m[0]);
-    if (subphase === null) return false;
-    // A subphase alone (`8.3`), or the start of a range of subphases of one phase (`8.3–8.4`).
-    if (!/^[\d\-–]/.test(rest)) return true;
-    const range = /^[-–]([1-9])\.\d(?![\d\-–.])/.exec(rest);
-    return range !== null && range[1] === subphase[1];
-}
-
-/** Why a string value of the pattern JSON brings a line of the Odyssey back, or null. */
 function stringLineProblem(value: string): string | null {
-    if (ODYSSEY_LINE_CITATION.test(value)) return 'cites the Odyssey by book and line';
-    for (const m of value.matchAll(DOTTED_NUMBER)) {
-        const at = m as RegExpMatchArray & { index: number };
-        if (OWNED_DOTTED_NUMBER.test(value.slice(0, at.index)) || plainlyNoBookLine(value, at)) continue;
-        return `holds a bare number.number (${m[0]}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
-    }
-    return null;
+    const found = stringLineCitation(value);
+    if (found === null) return null;
+    if (found.kind === 'ODYSSEY_LINE') return 'cites the Odyssey by book and line';
+    return `holds a bare number.number (${found.number}), which may be a book and line of the Odyssey: write the cantica before a Commedia citation (Inf., Purg. or Par., or its name), or cite the Odyssey by Butler's paragraph`;
 }
 
 const THIS_FILE = repoRelative(__filename);
@@ -116,14 +75,14 @@ const THIS_FILE = repoRelative(__filename);
  * Every object in a JSON value that names the Odyssey as its work, every key that speaks of the Greek, and every string
  * value that cites the poem by line (`stringLineProblem`): the problems, how many passages and how many strings were read.
  */
-function odysseyDataProblems(where: string, root: unknown): { problems: string[]; passages: number; strings: number } {
+function odysseyDataProblems(where: string, root: unknown, rules: { readonly strings: boolean } = { strings: true }): { problems: string[]; passages: number; strings: number } {
     const problems: string[] = [];
     let passages = 0;
     let strings = 0;
     const walk = (v: unknown, path: string) => {
         if (typeof v === 'string') {
             strings++;
-            const why = stringLineProblem(v);
+            const why = rules.strings ? stringLineProblem(v) : null;
             if (why !== null) problems.push(`${where} ${path}: a string that ${why}`);
         } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
         else if (v !== null && typeof v === 'object') {
@@ -201,7 +160,7 @@ function refusedWordsIn(file: string, text: string): string[] {
     return text
         .split('\n')
         .map((line, i) => [i + 1, line] as const)
-        .filter(([, line]) => REFUSED_WORDS.test(line) || ODYSSEY_LINE_CITATION.test(line))
+        .filter(([, line]) => lineCitationProblem(line) !== null)
         .map(([n, line]) => `${file}:${n}: ${line.trim().slice(0, 120)}`);
 }
 
@@ -211,14 +170,38 @@ function refusedWordsIn(file: string, text: string): string[] {
 const PATTERN_TREES: readonly string[] = ['src/lib/patterns/', 'tests/fixtures/patterns/', 'tests/unit/patterns/'];
 
 /**
- * Of the repository's paths, the ones each scan reads: the word scan reads every file of the pattern work (its trees,
- * this file apart, and every file the pattern wording covers, `isPatternReviewedPath`, wherever it lives); the string
- * scan reads that population's JSON, which is where the reviewed tables, the fixtures and the pattern messages live.
- * A file the wording covers is held the day it lands, with no edit here.
+ * The files the WORDS rule leaves out, each with why; every scan but that one still reads them. This file is left out of
+ * every scan, since it plants each refused shape to show its detector catches it.
  */
-function scanPopulation(paths: readonly string[]): { words: string[]; json: string[] } {
-    const words = paths.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
-    return { words, json: words.filter((p) => p.endsWith('.json')) };
+const WORDS_RULE_EXEMPT: Readonly<Record<string, string>> = {
+    'src/lib/patterns/line-citations.ts': 'THE definition of the refused shapes and words, read by this guard and by the dissection validator: it must spell them.',
+};
+
+/**
+ * D72 (the owner's decision of 2026-12-28): a model's evaluation records and gold answers, `evaluation-record.json` and
+ * `gold-answers.json` under an `evals` directory anywhere under `src/lib/patterns`, are left out of the STRINGS rule
+ * only. They hold a model's raw answers, which may write a bare decimal; the words rule still reads them, so does the
+ * data walk's rule on an Odyssey passage's members and on a key that speaks of the Greek, and the dissection validator
+ * refuses any gloss that cites a book and a line (LINE_CITATION) before it is kept.
+ */
+const STRINGS_RULE_EXEMPT = /^src\/lib\/patterns\/(?:[^/]+\/)*evals\/(?:evaluation-record|gold-answers)\.json$/;
+const stringsRuleReads = (path: string): boolean => !STRINGS_RULE_EXEMPT.test(path);
+
+/**
+ * Of the repository's paths, the ones each scan reads: the word scan reads every file of the pattern work (its trees,
+ * this file apart, and every file the pattern wording covers, `isPatternReviewedPath`, wherever it lives), but the ones
+ * `WORDS_RULE_EXEMPT` names; the data walk reads that population's JSON, which is where the reviewed tables, the
+ * fixtures and the pattern messages live, and holds its strings to the strings rule unless D72 exempts the file
+ * (`stringsRuleReads`); the literal walk reads its TypeScript under `src/lib/patterns`. A file the wording covers is
+ * held the day it lands, with no edit here.
+ */
+function scanPopulation(paths: readonly string[]): { words: string[]; json: string[]; typescript: string[] } {
+    const files = paths.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+    return {
+        words: files.filter((p) => !Object.prototype.hasOwnProperty.call(WORDS_RULE_EXEMPT, p)),
+        json: files.filter((p) => p.endsWith('.json')),
+        typescript: files.filter((p) => p.startsWith('src/lib/patterns/') && p.endsWith('.ts')),
+    };
 }
 
 const PATTERN_SOURCES = repoFiles({ under: 'src/lib/patterns' });
@@ -247,7 +230,7 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
         let strings = 0;
         const problems: string[] = [];
         for (const f of json) {
-            const r = odysseyDataProblems(f, JSON.parse(readRepo(f)));
+            const r = odysseyDataProblems(f, JSON.parse(readRepo(f)), { strings: stringsRuleReads(f) });
             passages += r.passages;
             strings += r.strings;
             problems.push(...r.problems);
@@ -278,8 +261,8 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
     });
 
     it('no string or template literal of the pattern work\'s TypeScript cites the poem by line, or holds a bare number.number that may be one', () => {
-        const sources = POPULATION.words.filter((f) => f.startsWith('src/lib/patterns/') && f.endsWith('.ts'));
-        expect(sources).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/input-shape.ts']));
+        const sources = POPULATION.typescript;
+        expect(sources).toEqual(expect.arrayContaining(['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/relations.ts', 'src/lib/patterns/input-shape.ts', 'src/lib/patterns/line-citations.ts']));
         let strings = 0;
         const problems: string[] = [];
         for (const f of sources) {
@@ -311,6 +294,8 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
             'docs/user/patterns.md',
             'docs/user/how-to/patterns-recombine.md',
             'src/lib/patterns/catalogue/patterns.json',
+            // The shapes' one definition: out of the words rule alone (WORDS_RULE_EXEMPT).
+            'src/lib/patterns/line-citations.ts',
             // Not the pattern work's.
             'messages/en.json',
             'docs/user/the-bible.md',
@@ -329,11 +314,18 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
                 'src/lib/patterns/catalogue/patterns.json',
             ],
             json: ['src/lib/patterns/relations/role-kinds.json', 'tests/fixtures/patterns/odyssey.json', 'messages/patterns/en.json', 'src/lib/patterns/catalogue/patterns.json'],
+            typescript: ['src/lib/patterns/vocabulary.ts', 'src/lib/patterns/line-citations.ts'],
         });
-        // And what the repository holds today is read: every file of the trees and every reviewed-path file git lists.
+        // And what the repository holds today is read: every file of the trees and every reviewed-path file git lists,
+        // each exemption from the words rule apart.
         const listed = repoFiles().map(repoRelative);
-        const expected = listed.filter((p) => p !== THIS_FILE && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
+        const expected = listed.filter((p) => p !== THIS_FILE && !Object.prototype.hasOwnProperty.call(WORDS_RULE_EXEMPT, p) && (PATTERN_TREES.some((t) => p.startsWith(t)) || isPatternReviewedPath(p)));
         expect(POPULATION.words).toEqual(expected);
+        // Each exemption names a file the repository holds, and the literal walk still reads it.
+        for (const exempt of Object.keys(WORDS_RULE_EXEMPT)) {
+            expect(listed).toContain(exempt);
+            expect(POPULATION.typescript).toContain(exempt);
+        }
         expect(listed.filter((p) => isPatternReviewedPath(p)).every((p) => POPULATION.words.includes(p))).toBe(true);
     });
 
@@ -346,6 +338,63 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
         const cited = { work: 'ODYSSEY', book: 11, paragraphs: [2, 2] };
         expect(passagePlaces(cited, 'passage')).toEqual({ ok: true, opens: { unit: 'od.11', offset: 2 }, closes: { unit: 'od.11', offset: 2 } });
         expect(vocabularyProblems({ moves: [{ ...move, provenance: [cited] }], ties: [], constraints: [] })).toEqual([]);
+    });
+});
+
+describe('the exemptions are exactly what they say (D72)', () => {
+    it('only evaluation-record.json and gold-answers.json under an evals directory of src/lib/patterns leave the strings rule', () => {
+        const left = [
+            'src/lib/patterns/dissect/evals/evaluation-record.json',
+            'src/lib/patterns/abstract/evals/evaluation-record.json',
+            'src/lib/patterns/dissect/evals/gold-answers.json',
+            'src/lib/patterns/evals/evaluation-record.json',
+            'src/lib/patterns/a/b/evals/gold-answers.json',
+        ];
+        const kept = [
+            // Another file of an evals directory: the set itself, written by hand.
+            'src/lib/patterns/dissect/evals/pattern-dissect.json',
+            'src/lib/patterns/dissect/evals/gold-set.json',
+            // A record outside an evals directory, or outside src/lib/patterns.
+            'src/lib/patterns/dissect/evaluation-record.json',
+            'tests/fixtures/patterns/evals/evaluation-record.json',
+            'src/lib/interview/packs/craft/character/evals/evaluation-record.json',
+            // Names that only look like one.
+            'src/lib/patterns/dissect/evals/evaluation-record.json.bak',
+            'src/lib/patterns/dissect/evals/my-evaluation-record.json',
+            'src/lib/patterns/dissect/notevals/evaluation-record.json',
+            'src/lib/patterns/dissect/evals/gold-answers.ts',
+        ];
+        expect(left.map(stringsRuleReads)).toEqual(left.map(() => false));
+        expect(kept.map(stringsRuleReads)).toEqual(kept.map(() => true));
+    });
+
+    it('an exempt record is still held by the words rule and by the data walk\'s member and key rules; its strings alone go unread', () => {
+        const record = {
+            ranAt: '2026-12-28T10:15:30.123Z',
+            answers: [{ caseId: 'pd-01', output: { occurrences: [{ gloss: 'Ulysses waits at 12.39 on the shore' }] } }],
+            passage: { work: 'ODYSSEY', book: 12, lines: [39, 54], paragraphs: [4, 4] },
+            greekLines: [],
+        };
+        const exempt = odysseyDataProblems('src/lib/patterns/dissect/evals/evaluation-record.json', record, { strings: false });
+        expect(exempt.problems).toEqual([
+            'src/lib/patterns/dissect/evals/evaluation-record.json $.passage: an Odyssey passage with a lines member',
+            'src/lib/patterns/dissect/evals/evaluation-record.json $.greekLines: a key that speaks of the Greek',
+        ]);
+        // The same record anywhere else: its strings are read as well, the millisecond time among them.
+        const held = odysseyDataProblems('src/lib/patterns/dissect/evals/pattern-dissect.json', record, { strings: true });
+        expect(held.problems.filter((p) => p.includes('a string that'))).toHaveLength(2);
+        expect(held.problems.some((p) => p.includes('$.ranAt: a string that holds a bare number.number (30.123)'))).toBe(true);
+        // A time in whole seconds is no bare number.number (D72: every record writes its time so).
+        expect(stringLineProblem('2026-12-28T10:15:30Z')).toBeNull();
+        // The words rule reads the exempt record's text as any other file's.
+        expect(scanPopulation(['src/lib/patterns/dissect/evals/evaluation-record.json']).words).toEqual(['src/lib/patterns/dissect/evals/evaluation-record.json']);
+    });
+
+    it('the words rule leaves out exactly the shapes\' own definition, and nothing else of the pattern work', () => {
+        expect(Object.keys(WORDS_RULE_EXEMPT)).toEqual(['src/lib/patterns/line-citations.ts']);
+        for (const why of Object.values(WORDS_RULE_EXEMPT)) expect(why.length).toBeGreaterThan(40);
+        // It does spell the refused words, which is why: read by the words rule, it would be refused.
+        expect(refusedWordsIn('src/lib/patterns/line-citations.ts', readRepo('src/lib/patterns/line-citations.ts')).length).toBeGreaterThan(0);
     });
 });
 

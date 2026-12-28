@@ -42,7 +42,7 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 | D70 | Every entity an occurrence binds is named in the unit, by its name or a reviewed alias, except the work's first-person narrator, which code marks |
 | D71 | A case is graded on what code keeps. DISSECT: 95 % and every adversarial case. ABSTRACT: at set level, 80 % of the seeded patterns recovered and 80 % of the kept rules related to a seed, and every adversarial case |
 | D72 | `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/` are exempt from D53's strings rule only; a gloss citing a book and line is refused (LINE_CITATION) |
-| D73 | A gloss is held to the label refusals only where a phrase is written as a name (AS_NAMED), its own quote's phrases exempt; labels and definitions always strictly; counsel is asked (the pattern brief's question 5) |
+| D73 | AS_NAMED: in a gloss, a match is exempt where the occurrence's own stored quote holds the same words; an ordinary English phrase that coincides with a stage or translator label counts only when written as a name (Title Case or quoted); every other match (a framework name, a distinctive stage name, an index number) is refused however it is written, the quote alone exempting it; labels and definitions always strictly; counsel is asked (the pattern brief's question 5) |
 | D74 | Harmon's eight single-word steps are not refused, and are listed in `NOT_REFUSED` with the reason |
 | D75 | Contrapasso, type-scene and ring composition are credited; katabasis, nekyia, nostos, xenia and frame tale are recorded as terms no scholar coined, naming the studies where each is used |
 
@@ -167,7 +167,7 @@ This is what keeps negation honest. Under a cut, 1 − R would otherwise turn a 
 - an entity not named (the work's first-person narrator excepted, marked by code: D70);
 - an ungrounded or polarity-flipped gloss, or one that cites a book and line (D72);
 - a copied instruction, a disclosed prompt or an invented name;
-- a refused framework label (D61), held in a gloss only where it is written as a name (D73).
+- a refused framework label (D61). In a gloss (D73) a match the occurrence's own quote also holds is exempt, and an ordinary English phrase that coincides with a stage or translator label counts only where it is written as a name; every other match is refused however it is written.
 D14 flags apply.
 
 **ABSTRACT** runs on the deep tier, over windows of at most 400 occurrence code lines (codes and tags only). Every proposed rule is:
@@ -516,10 +516,11 @@ Code validates, in an order its header states, and refuses rather than softens:
 - every required slot bound, and every bound entity's kind one of exactly the kinds the slot's move accepts (D69: `slotTakesKind` in `src/lib/patterns/slot-kinds.ts`, the one switch point, which the input shape and `patternRule` read too). The role-kinds table stays 8.3's rule for binding a book's elements to roles;
 - every quote found in the unit by `spanLocator` (`src/lib/patterns/quote-span.ts`), which 8.2's mount gate shares as `spanHolds`, so a quote is read with one fold:
   - first 4.0's fold (`foldWithOrigins`): NFKC, case, curly quotes and dashes, invisible characters, and every run of whitespace one space, so a line break and its indent read as one space;
-  - then a second pass: quotation marks dropped; a run of dashes one dash, with no space beside it; the accents of a Latin, Greek or Cyrillic letter dropped;
-  - no other letter is decomposed and no other mark dropped, so a Hangul syllable, a Devanagari vowel sign and a kana's voicing mark are kept (가 is never found inside 갔, काम never reads as कम, が never as か). Such a letter and its marks are one character, recomposed (NFC);
-  - a quote is found only as a run of whole characters, never one that ends before a mark the fold kept.
-  The stored offsets are the source's own, and the stored slice folds to exactly what the quote folds to;
+  - then a second pass: quotation marks dropped; a run of dashes one dash, with no space beside it; the accents of a Latin, Greek or Cyrillic letter dropped; every variation selector dropped, whatever comes before it;
+  - no other letter is decomposed and no other mark dropped, so a Devanagari vowel sign and a kana's voicing mark are kept (काम never reads as कम, が never as か). Such a letter and its marks are one character, recomposed (NFC). Arabic and Hebrew vowel points are kept too, a strict choice the owner may loosen;
+  - the jamo of a decomposed Hangul syllable are gathered into the syllable and recomposed, so a composed and a decomposed spelling of the same words read alike and 가 is never found inside 갔, whichever way either is written;
+  - a quote is found only as a run of whole characters: never one that begins or ends inside a character (before a mark the fold kept, inside a syllable, inside what NFKC spelled from one character).
+  The stored offsets are the source's own, the span reaches past every mark gathered into its last character (also across an invisible character the fold drops), and the stored slice folds to exactly what the quote folds to;
 - a quote past 300 characters refused (QUOTE_TOO_LONG), never cut;
 - every entity an occurrence binds named in the unit, by its name or by a reviewed alias (D70). The one exception is the work's first-person narrator:
   - code marks it, from the case in 8.1, a column of 8.2's reviewed figures table, or the author in 8.5b, and never from the model;
@@ -528,7 +529,7 @@ Code validates, in an order its header states, and refuses rather than softens:
 - a gloss that cites a book and line refused (LINE_CITATION, D72), by the regular expressions of D53's guard, imported from a shared module and never copied;
 - a label or gloss naming a framework stage, a translator's term or an index number refused by name (`label-refusals.ts`, D61). How strictly (D73):
   - a label and a definition always strictly;
-  - a gloss AS_NAMED (`GLOSS_STRICTNESS`): a match counts only where it is written as a name, in Title Case or quoted, and a phrase the occurrence's own stored quote holds is exempt. A shown tag is never exempt;
+  - a gloss AS_NAMED (`GLOSS_STRICTNESS`): a match is exempt where the occurrence's own stored quote holds the same words. An ordinary English phrase that coincides with a stage or translator label ("the road back", "a difficult task") counts only where it is written as a name, in Title Case or quoted. Every other match (a framework name, a distinctive stage name such as "call to adventure", an index number) is refused however it is written, the quote alone exempting it. A shown tag is never exempt;
   - counsel is asked about it, as the pattern brief's question 5 (`docs/launch-reviews/pattern-review.md`);
   - Harmon's eight single-word steps are not refused. They are listed in `NOT_REFUSED`, with the reason (D74);
 - no copied instruction, no disclosure of the prompt, no name the unit does not hold;
@@ -604,12 +605,12 @@ TESTS:
 - identity resolved by code;
 - windows that cover every occurrence line, with the uncovered ones counted;
 - the generality floor;
-- every scholarly term `label-refusals.ts` refuses credited, or recorded as uncoined with its studies, in `docs/patterns/scholarly-terms.md`, and no term there that the list does not hold;
+- every refused scholarly term credited or recorded as uncoined with its studies (the terms `label-refusals.ts` refuses, in `docs/patterns/scholarly-terms.md`), and no term there that the list does not hold;
 - the canonical form, and the containment grading over seeded rules;
 - the records current, by their hash pins.
 ```
 
-### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65)
+### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65, D67, D68)
 
 ```text
 Build the built-in catalogue from two public-domain works. It is committed, reviewed, hash-pinned data, read from `<cwd>` at run time; the Dockerfile copies its directory as it copies the packs. It mounts only when every check passes, and it is never computed at request time. Add the PATTERNS switch (D65) and the first pattern page, dark.
@@ -659,8 +660,8 @@ CITATIONS.
 - `aliases.json` (Ulysses, Minerva, Jove, Mercury, Neptune, Proserpine, Hercules, Juno, Virgilius, Butler's Euryclea and Leiodes…) and `figures.json` (which entities of the two works are one figure, such as the Ulysses of Inferno 26 and the Odyssey's) join D62's reviewed tables.
 
 DISSECTION.
-- 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1. The owner approves the spend first (D67).
-- The run's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
+- 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1, in two dispatches: the Commedia's units, then the Odyssey's, each of at most about $20. D68 has approved them, within Phase 8's $100 for paid runs (D67). Each prints its "at most" first, and none is started that would cross the total.
+- Each dispatch's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
 
 THE OWNER'S REVIEW.
 - It happens on an operator-only page under Settings:
