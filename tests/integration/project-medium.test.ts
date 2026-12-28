@@ -26,12 +26,13 @@ import { createElement, listElements } from '@/app-layer/usecases/bible-elements
 import { exportBibleBundle, exportBiblePdf } from '@/app-layer/usecases/bible-export';
 import { importBibleBundle } from '@/app-layer/usecases/bible-import';
 import { createBook, deleteBook, getBook, listDeletedBooks, restoreBook, updateBook } from '@/app-layer/usecases/books';
+import { DraftReadRunRepository } from '@/app-layer/repositories/draft-facts.repository';
 import { executeDraftReadDispatch } from '@/app-layer/usecases/draft-read-dispatch';
 import { executeDraftRead } from '@/app-layer/usecases/draft-read';
-import { requestExport } from '@/app-layer/usecases/exports';
+import { rebuildExport, requestExport } from '@/app-layer/usecases/exports';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
-import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
+import { restoreSceneVersion, saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { executeProseCheck } from '@/app-layer/usecases/prose-check-run';
 import { scheduleProseCheck } from '@/app-layer/usecases/prose-check-schedule';
 import { AppError } from '@/lib/errors/types';
@@ -266,6 +267,14 @@ describe('what a game does not have', () => {
             }
         }
         expect(wrong).toEqual([]);
+        // A 404 that had written first would still read as one: the same requests left the book's rows and none of the game's.
+        const written = async (bookId: string) => ({
+            answers: await prisma.materialAnswer.count({ where: { bookId } }),
+            path: (await prisma.book.findUniqueOrThrow({ where: { id: bookId }, select: { publishingPath: true } })).publishingPath,
+            other: (await prisma.queryLetterVariant.count({ where: { bookId } })) + (await prisma.materialVersion.count({ where: { bookId } })) + (await prisma.exportCover.count({ where: { bookId } })) + (await prisma.proseCheckSettings.count({ where: { bookId } })),
+        });
+        expect(await written(game.bookId)).toEqual({ answers: 0, path: null, other: 0 });
+        expect(await written(book.bookId)).toMatchObject({ answers: 1, path: 'TRADITIONAL' });
         expect(asked).toBeGreaterThanOrEqual(23);
     });
 
@@ -281,6 +290,10 @@ describe('what a game does not have', () => {
             expect([request.kind, refused.status, refused.details.reason ?? refused.details]).toEqual([request.kind, 409, 'EXPORT_KIND_NOT_FOR_GAME']);
         }
         expect(await prisma.export.count({ where: { bookId: game.id } })).toBe(0);
+        // A row of that kind, however it came to be, is not built again either.
+        const row = await prisma.export.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, kind: 'EPUB', options: {}, status: 'FAILED', failureReason: 'INTERNAL', requestedById: ctx.userId }, select: { id: true } });
+        expect(await refusal(rebuildExport(ctx, game.id, row.id, { enqueue } as never))).toMatchObject({ status: 409, details: { reason: 'EXPORT_KIND_NOT_FOR_GAME' } });
+        expect(await prisma.export.count({ where: { bookId: game.id } })).toBe(1);
         for (const kind of ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN']) expect((await requestExport(ctx, game.id, { kind }, { enqueue } as never)).status).toBe('QUEUED');
     });
 
@@ -292,7 +305,16 @@ describe('what a game does not have', () => {
         await createElement(mine, game.id, { kind: 'CHARACTER', name: 'Mara' });
         const { id: chapterId } = await createChapter(mine, game.id, {});
         const { id: sceneId } = await createScene(mine, game.id, { chapterId });
-        const saved = await saveSceneText(mine, game.id, sceneId, { html: '<p>Mara lit the lamp.</p>', baseRevision: 0 });
+        // The save and the restore themselves queue no check, though one of a book's scene does (below).
+        let enqueued = 0;
+        const enqueue = async () => void enqueued++;
+        const deps = { enqueueProseCheck: enqueue };
+        const saved = await saveSceneText(mine, game.id, sceneId, { html: '<p>Mara lit the lamp.</p>', baseRevision: 0 }, deps);
+        const again = await saveSceneText(mine, game.id, sceneId, { html: '<p>Mara lit the lamp twice.</p>', baseRevision: saved.revision, checkpoint: true }, deps);
+        const restored = await restoreSceneVersion(mine, game.id, sceneId, 1, { baseRevision: again.revision }, deps);
+        expect([saved.proseCheck, again.proseCheck, restored.proseCheck, enqueued]).toEqual(['OFF', 'OFF', 'OFF', 0]);
+        // It holds no half of the night's share for a reading that will not come.
+        expect(await DraftReadRunRepository.workTonight(prisma as never, mine.workspaceId, nextTestNight())).toBe(false);
         await night();
         expect(queued).toEqual([]);
         // A run that names a game all the same is ended unread, by name.
@@ -300,21 +322,20 @@ describe('what a game does not have', () => {
         expect((await executeDraftRead({ workspaceId: mine.workspaceId, runId: run.id })).outcome).toBe('NOT_A_BOOK');
         expect(await prisma.draftReadRun.findUniqueOrThrow({ where: { id: run.id } })).toMatchObject({ status: 'SKIPPED', outcome: 'NOT_A_BOOK' });
 
-        let enqueued = 0;
-        const enqueue = async () => void enqueued++;
         expect(await scheduleProseCheck(mine.workspaceId, sceneId, { enqueue, medium: 'GAME' })).toBe('OFF');
         expect(await scheduleProseCheck(mine.workspaceId, sceneId, { enqueue, medium: 'BOOK' })).toBe('SCHEDULED');
         expect(enqueued).toBe(1);
         expect(await executeProseCheck({ workspaceId: mine.workspaceId, sceneId }, { charge: async () => undefined } as never)).toEqual({ outcome: 'NOT_A_BOOK', findings: 0 });
         expect(await prisma.sceneProseCheck.count({ where: { sceneId } })).toBe(0);
-        expect(saved).toBeTruthy();
 
         // The same scene in a book is read.
         const book = await createBook(mine, { title: 'A novel' });
         await createElement(mine, book.id, { kind: 'CHARACTER', name: 'Mara' });
         const part = await createChapter(mine, book.id, {});
         const scene = await createScene(mine, book.id, { chapterId: part.id });
-        await saveSceneText(mine, book.id, scene.id, { html: '<p>Mara lit the lamp.</p>', baseRevision: 0 });
+        expect((await saveSceneText(mine, book.id, scene.id, { html: '<p>Mara lit the lamp.</p>', baseRevision: 0 }, deps)).proseCheck).toBe('SCHEDULED');
+        expect(enqueued).toBe(2);
+        expect(await DraftReadRunRepository.workTonight(prisma as never, mine.workspaceId, nextTestNight())).toBe(true);
         await night();
         expect(queued).toHaveLength(1);
         expect((await executeProseCheck({ workspaceId: mine.workspaceId, sceneId: scene.id }, { charge: async () => undefined } as never)).outcome).toBe('CHECKED');

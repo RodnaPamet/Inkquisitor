@@ -70,7 +70,7 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
 
 /** The other files of a book's folder. */
 export const BOOK_FILES = {
-    book: { path: 'book.json', describe: 'The book’s details: title, logline, genre, audience, target length and stage, and the series library’s sources it draws on.' },
+    book: { path: 'book.json', describe: 'The book’s details: title, whether it is a book or a game, logline, genre, audience, target length and stage, and the series library’s sources it draws on.' },
     bundle: { path: 'bible-bundle.zip', describe: 'The book bible as it stands, in the Markdown bundle format the bible export writes — byte for byte the same file — which Import takes back.' },
     docx: { path: 'manuscript/manuscript.docx', describe: 'The manuscript as a Word document: parts, chapters and scenes in order, with your emphasis.' },
     markdown: { path: 'manuscript/manuscript.md', describe: 'The manuscript as Markdown.' },
