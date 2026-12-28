@@ -775,6 +775,138 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 - Integrations: Scrivener and Obsidian import, Google Docs sync.
 - Mobile capture: answer today's three questions on a phone.
 
+<!-- game-phases:start -->
+### Phases 10–19 — The local application and game development
+
+Decisions D68 to D87, the design and the shared rules are in [`docs/game/ROADMAP.md`](game/ROADMAP.md); each subphase's full prompt is in its phase file. Built dark behind the `GAME` switch, released apart from the launch.
+
+### Phase 10 — Ground
+
+Goal: Nothing new for an author yet. The owner's answers are on record, the slow letters are sent, the checks read every folder that will hold code, one code base can run as two editions, and the riskiest guess (a desktop window on our own server) has been tried on Windows and macOS. Prompts: [`docs/game/phases/10-ground.md`](game/phases/10-ground.md).
+
+- 10.0 Decisions, counsel's brief, three letters, the accounts.
+- 10.1 The checks read every folder with code.
+- 10.2 The window and the server: a spike, thrown away.
+- 10.3 The edition seam.
+- 10.4 One interface for model providers, and records that say what they vouch for.
+- 10.H Harden Phase 10.
+
+### Phase 11 — The local app
+
+Goal: A person installs Inkquisitor on a Windows computer or a Mac, opens it with no account and no service of ours, writes, closes the lid, comes back, and can restore everything on another machine. Their model key is their own. Prompts: [`docs/game/phases/11-local-app.md`](game/phases/11-local-app.md).
+
+- 11.1 The database in the box: build, supervisor, migrations at start.
+- 11.2 The queue in PostgreSQL, no Redis, and catching up.
+- 11.3 The local owner, and a door only our window can open.
+- 11.4 Keys: the keychain, a recovery code, the author's model key.
+- 11.5 The shell: window, rules, packages.
+- 11.6 Backups that restore, and a product that fits one person.
+- 11.7 Embeddings on the machine, and exports without bubblewrap.
+- 11.8 Something a stranger may install: signing, updates, papers.
+- 11.H Harden Phase 11.
+
+### Phase 12 — The game bible
+
+Goal: A person can start a game project, fill its bible with levels, items, enemies, quests and rules beside its characters and places, and be interviewed about all of it. They can see whether the design hangs together. They can export it as one checked file that engines read, as a design document, and as dialogue source. Prompts: [`docs/game/phases/12-game-bible.md`](game/phases/12-game-bible.md).
+
+- 12.1 A project is a book or a game.
+- 12.2 Readers for every new kind, map and export.
+- 12.3 Numbers, conditions, and a relation history that keeps them.
+- 12.4 The first eleven kinds, and a draft of the game spec.
+- 12.5 Interview packs for the first wave, and the game's own reconcile.
+- 12.6 Four game maps on the present canvas.
+- 12.7 Does it hang together? Structure checks and a small economy simulator.
+- 12.8 The second wave: engine, budgets, screens, sound and art style.
+- 12.9 Readiness, the design document, dialogue source, and the spec frozen.
+- 12.10 Facts, the stress test, the gap hunt and research, for a game.
+- 12.H Harden Phase 12.
+
+### Phase 13 — The tool broker
+
+Goal: The author can see which tools are on the machine, read a plan of what will change, approve it, watch it run, and take it back. All of it is proven on a fake tool. No real engine is started in this phase. Prompts: [`docs/game/phases/13-tool-broker.md`](game/phases/13-tool-broker.md).
+
+- 13.1 The adapter contract, the effect classes and the fake tool.
+- 13.2 The tool host, approvals and the audit trail.
+- 13.3 Checkpoints and rollback.
+- 13.4 Find the tools and say so in words.
+- 13.5 The tool loop and its harness.
+- 13.6 The protocol client and the version-control reader.
+- 13.H Harden Phase 13.
+
+### Phase 14 — Blender and assets
+
+Goal: The author can turn a level in the bible into a grey level in Blender, bring in a model, have it checked and prepared, look at it in the app, and approve one exact version for an engine. Prompts: [`docs/game/phases/14-blender-and-assets.md`](game/phases/14-blender-and-assets.md).
+
+- 14.1 One asset, one identity: contract, ledger, licences, checks.
+- 14.2 The Blender runner: find, open, check, render.
+- 14.3 A grey level from the spec.
+- 14.4 Prepare a mesh for an engine.
+- 14.5 Look at it: the viewer.
+- 14.6 Bring files in, and free libraries.
+- 14.H Harden Phase 14.
+
+### Phase 15 — Unreal
+
+Goal: A person opens their own Unreal project and walks through the grey level their bible describes, with the bible's items and enemies there as data tables. They can place approved models in it, have one small mechanic written and tested, and make a build. With a small fixed kit they can also play it: pick up, open a way, talk, finish a quest, reach an ending, save and come back. Every change was listed first, read back after, and can be undone. Prompts: [`docs/game/phases/15-unreal.md`](game/phases/15-unreal.md).
+
+- 15.1 Find the project, connect, read.
+- 15.2 The bible's items and enemies as data tables.
+- 15.3 A grey level you can walk through, read back, and undone.
+- 15.4 Approved assets in the project and in the level.
+- 15.5 One small mechanic in C++, with a bounded repair.
+- 15.6 Tests, pictures and a build that starts.
+- 15.7 A small loop you can play: pick up, open, talk, finish, end, save.
+- 15.H Harden Phase 15.
+
+### Phase 16 — Unity
+
+Goal: An author with their own Unity licence sends the bible's items, enemies and quests into their Unity project as data, walks through the grey level, brings approved models in, and gets a build. With the same small kit as in Unreal they can play it from its start to an ending, save, quit and come back. Each step is a plan they approve and can undo. Prompts: [`docs/game/phases/16-unity.md`](game/phases/16-unity.md).
+
+- 16.1 The spike: connect, compile, reload, test, capture.
+- 16.2 The connection: our package, the author's CLI, and nothing else.
+- 16.3 The bible as data in the project.
+- 16.4 Grey levels and approved models.
+- 16.5 A small piece of C#, compiled, played and mended.
+- 16.6 Play checks, pictures and a build.
+- 16.7 The same small loop in Unity.
+- 16.H Harden Phase 16.
+
+### Phase 17 — Study a game
+
+Goal: An author plays a game, or opens a build of their own, and ends with short concept cards in their own words: what the player wants, what the rule is, why it works. The cards become questions about the author's own game. Nothing of the studied game crosses into the project. Prompts: [`docs/game/phases/17-study-a-game.md`](game/phases/17-study-a-game.md).
+
+- 17.1 Vocabulary, evidence, rights, and the two rooms.
+- 17.2 The play interview.
+- 17.3 Manuals and notes read by the model.
+- 17.4 Concept cards, the gate, and cards that become questions.
+- 17.5 Opening your own build: the scan, our readers, and REA.
+- 17.6 Local capture of one's own game.
+- 17.7 From cards and patterns to the author's own game.
+- 17.H Harden Phase 17.
+
+### Phase 18 — Maya
+
+Goal: An author who already has Maya can build a character's rig from a template, have its skin and clips checked by code, and hand it to Unreal or Unity as one asset with one identity. Everybody else loses nothing: Maya is optional. Prompts: [`docs/game/phases/18-maya.md`](game/phases/18-maya.md).
+
+- 18.1 Find Maya, install our module, look at Autodesk's own server.
+- 18.2 The channel: Maya calls us.
+- 18.3 The batch worker: export and check with no window.
+- 18.4 A rig from a template, its skin and its clips.
+- 18.H Harden Phase 18.
+
+### Phase 19 — Play, make, go offline
+
+Goal: Six separate additions to a path that already works: a bot that walks the level and an evidence pack for each build; generated assets, marked and disclosed; one local text model with an offline switch; Perforce and a batch saved as a branch; rule packs a studio writes for itself. Prompts: [`docs/game/phases/19-play-make-offline.md`](game/phases/19-play-make-offline.md).
+
+- 19.1 The explorer bot, the evidence pack, and "play it and tell me".
+- 19.2 Making assets with a model: local, and one paid service.
+- 19.3 Marks for made media, and the words a store asks for.
+- 19.4 One local text model, and the offline switch.
+- 19.5 Perforce, and a batch saved as a branch.
+- 19.6 Studio rule packs.
+- 19.H Harden Phase 19.
+<!-- game-phases:end -->
+
 ## 5. Sequencing and size
 
 | Phase | Depends on | Rough size |
@@ -788,7 +920,19 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 | 6 Readiness | 5 | 3 weeks |
 | 7 Launch | 2 onward; 7.1 and 7.2 can start after Phase 2 | 4 weeks |
 | 8 Patterns | 3 (plot board, ghosts), 4 (4.0's readers and chunker, 4.4's generators), 6.H-a (the framework-name scan), 7.1 (plan features); released only after 7.H items 1 and 12 and 8.H; D51–D67 | 10 weeks, plus the owner's review of the catalogue (about 200 occurrences, roughly a working day), the paid Evals runs (D67) and counsel's sign-off of the pattern wording |
+| 10 Ground | D68, D69; 10.2 needs a Windows computer and a Mac | not measured; waits outside the code: the owner's machines and letters |
+| 11 The local app | 10; D70 to D73; the owner's go-ahead | not measured; waits outside the code: certificates, counsel's licence words |
+| 12 The game bible | 10.0; D74, D75, D84 | not measured; waits outside the code: 12.5, 12.8 and 12.10 need paid Evals runs |
+| 13 The tool broker | 10.1, 10.3; D77 to D79 | not measured; waits outside the code: 13.5 needs a paid run |
+| 14 Blender and assets | 12.4, 13 | not measured |
+| 15 Unreal | 14, 13.6 | not measured; waits outside the code: a licensed machine; Epic's answer for the release |
+| 16 Unity | 14, 15.H | not measured; waits outside the code: Unity's written answer; a licensed machine |
+| 17 Study a game | 12.4; 11.5, 11.7 and 13.6 for 17.5; 8.3 and 8.4 for 17.7 | not measured; waits outside the code: counsel on studying games |
+| 18 Maya | 14.H, 15.1 | not measured; waits outside the code: a Maya licence; Autodesk's answer for the release |
+| 19 Play, make, go offline | 11.H, 13.H, 14.6, 15.6 | not measured; waits outside the code: the owner's choice of one paid service (Q27) |
 
 Sizes assume one engineer driving Claude Code sessions and are estimates, not measurements. Phases 3 and 4 can run in parallel. A paid private beta is possible after Phase 2 with 7.1 and 7.2 pulled forward: the interview and the bible are the product; everything after deepens it.
 
 Phase 8 can start now, beside the open launch gates (D51). It is built dark behind the `PATTERNS` switch, its wording is reviewed apart from the launch's, and `PATTERNS_RELEASED` turns true only after 8.H, after 7.H items 1 and 12, and once counsel has signed off the pattern wording. 8.0 and 8.1 need no schema change, and 8.2 adds one table, for the operator alone. 8.3 and 8.4 are the two deploys of its enum values, and 8.5a and 8.5b the two deploys of its long job. 8.5a can start once 8.1 lands, beside 8.2 to 8.4. 8.6 and 8.7 can run in parallel after 8.5b. 8.1, 8.2 and 8.7 each need a paid Evals run, and 8.2 needs the owner's review. Phase 9 (after launch) stays unscheduled.
+
+Phases 10 to 19 run beside Phase 8 under the same terms (D68): built dark, released apart. No effort figure is given for 12 to 19, because no report could measure one. At most three lanes run at once: the app (11), the bible (12, 17) and the tools (13 to 16, 18). The first slice is one place taken from the bible to a grey level: 10.0, 10.1, 10.3, 12.1 to 12.4, 13.1 to 13.4, 13.6 and 14.1 to 14.3 with no paid run and no licensed machine, then 15.1 to 15.3 in Unreal. The owner's go-ahead of 2026-12-28 covers it up to Blender. Nothing wider starts before the slice has run on a real machine and the owner has played it. 12.1 and 12.2 land before 8.3 if 8.3 has not started. Three letters are slower than the code: Unity's answer gates 16.2 onward, Epic's the release of 15, Autodesk's the release of 18.

@@ -36,4 +36,4 @@ Nothing here is legal advice. **[COUNSEL]** marks a question for a lawyer.
 | [game-dissection](game-dissection.md) | From evidence to a design model |
 | [re-law](re-law.md), [re-rights-lanes-settlement](re-rights-lanes-settlement.md) | The law, and the one rule table the product follows |
 
-One more report, on selling the desktop product (licence, payment, EU product law, stores), was given to the owner and is not in this public folder. Two of the files above mention it by name.
+One more report, on selling the desktop product (licence, payment, EU product law, stores), was given to the owner and is not in this public folder.

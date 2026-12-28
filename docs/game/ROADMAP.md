@@ -11,7 +11,7 @@
 | 12 The game bible | [12-game-bible](phases/12-game-bible.md) | Build a game's design the way a book's bible is built: by answering questions. Export it as one checked file |
 | 13 The tool broker | [13-tool-broker](phases/13-tool-broker.md) | See which tools are on the machine; approve a plan; undo it. Proven on a fake tool |
 | 14 Blender and assets | [14-blender-and-assets](phases/14-blender-and-assets.md) | Turn a level in the bible into a grey level in Blender; check, prepare and view a model |
-| 15 Unreal | [15-unreal](phases/15-unreal.md) | Walk through that level in Unreal, with the bible's items and enemies as data |
+| 15 Unreal | [15-unreal](phases/15-unreal.md) | Walk through that level in Unreal, with the bible's items and enemies as data, then play a small loop: pick up, open, talk, finish, save |
 | 16 Unity | [16-unity](phases/16-unity.md) | The same in Unity |
 | 17 Study a game | [17-study-a-game](phases/17-study-a-game.md) | Take a game apart into its ideas, and turn those into questions about your own |
 | 18 Maya | [18-maya](phases/18-maya.md) | Build and check a character's rig in Maya, then hand it to an engine |
@@ -45,7 +45,7 @@ Not proven: anything on Windows or macOS, and anything in Unreal, Unity or Maya.
 | 1 | May this start while the launch gates (7.H items 1 and 12) and Phase 8 are still open? | Yes, as D51 allowed for Phase 8: built, not released (D68). The go-ahead covers the unpaid subphases up to the first slice in Blender; anything past it is asked first |
 | 2 | Does the hosted product go on beside the desktop one? | Yes: one code base, two editions (D69) |
 | 3 | Electron and a bundled PostgreSQL, in place of the reference roadmap's Tauri and SQLite? | Yes (D72, D73). The reasons are under "What changed from the reference roadmap" |
-| 4 | Is a project a book or a game for good? Do a novel and its game share one bible? | Fixed at creation; two projects, with a copy later (D74) |
+| 4 | Is a project a book or a game for good? Do a novel and its game share one bible? | Fixed at creation; two projects. 12.9 adds the one-way copy of a novel's bible into an empty game (D74) |
 
 The rest have a default that stands until the owner says otherwise, confirmed when the subphase that needs it starts.
 
@@ -132,7 +132,7 @@ The full design, with its schemas and a worked example, is [game-spec-and-bridge
 | WRITE_SCENE, WRITE_FILE | One approval a plan, with the list of things and files; a checkpoint first |
 | DESTROY | Always asked, each thing listed; a checkpoint first |
 | BUILD | Compiles or plays code that is already there. Approved for one run |
-| EXEC_CODE | Brings new code in. Off. The two exceptions are named: installing our own bridge, and the reviewed code loop of 15.5 and 16.5 |
+| EXEC_CODE | Brings new code in. Off. The two exceptions are named: installing our own bridge, and the reviewed code loop of 15.5 and 16.5. Placing our own fixed play kit (15.7) is a third, proposed: the owner decides before 15.7's second pull request |
 | NETWORK | Named hosts only, asked |
 | PUBLISH | No command has it |
 
@@ -195,7 +195,11 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 
 **LICENCES OF FOLDERS (D80).** The product stays under its own licence. `bridges/blender/` is GPL-3.0-or-later, because it uses Blender's Python interface, and it runs as a separate process that shares only files. `bridges/unreal/`, `bridges/unity/` and `bridges/maya/` are MIT, because they land in other people's projects. The list of such folders is closed and a guard holds it.
 
-**RELEASE.** All of this is built dark behind `GAME_RELEASED = false` (`src/lib/game/release.ts`), in the shape of `PATTERNS_RELEASED`. Game wording lives in files of its own (`GAME_REVIEWED_PATHS`), so that it does not reopen counsel's launch review.
+**RELEASE.** All of this is built dark behind `GAME_RELEASED = false` (`src/lib/game/release.ts`), in the shape of `PATTERNS_RELEASED`. Game wording lives in files of its own (`GAME_REVIEWED_PATHS`), so that it does not reopen counsel's launch review. A second constant, `TOOLS_RELEASED = false` (13.2), keeps the Engine page and every tool out of the first release. The owner turns it on after 14.H.
+
+**BACKUPS AND THE TOOL FOLDERS.** A backup of the local app holds the database and the approved asset files. It leaves out the undo copies, builds, job folders and everything taken from a studied game. A checkpoint restored from a backup reads as pruned, never as usable.
+
+**NOTHING RUNS CODE A MODEL WROTE,** except the two bounded code subphases (15.5, 16.5), each behind its own approval. Installing our own bridge is a separate act, and so is placing our own fixed play kit (15.7, 16.7), which the owner has still to allow in Unreal. In Unity that act also adds packages made by others (Unity's Pipeline, glTFast, AI Navigation, Test Framework). The install screen names each one with its version and licence, and the author approves them one by one.
 
 ## How the house rules hold
 
@@ -276,7 +280,11 @@ Its aims are kept: local first, the author's own key, a structured spec, a perso
 | Compile, feed errors back, five tries | Kept, but the test that counts runs the game | Agents' code compiles. It fails at behaviour, wiring and space |
 | A vision model judges the play test | It writes notes | Better at looks than at behaviour |
 | "Unity-MCP Autopilot" | Our own explorer bot (19.1) | Autopilot is another firm's product |
-| Rigged characters by automation | A rig from a template, in Maya, checked by a person | Generated topology is not ready to animate |
+| Rigged characters by automation | A rig from a template in Maya, or a rigged file made elsewhere, checked by code and by a person (18.4) | Generated topology is not ready to animate |
+| Automatic retopology | No subphase has it (14.4 says so) | Its result is a draft that an artist redraws |
+| OpenUSD between tools | FBX and GLB in version 1 (18.3) | Two formats with checks beat three without |
+| Several hosted model providers | The interface (10.4) and one local model (19.4). No second hosted provider is planned | Each provider needs its own full set of paid evaluation records |
+| Generated audio | Later than 19.2 | The licences of the good models were not settled |
 | Terrain, biomes, lit levels | A grey level | Placement and data are dependable. Good-looking levels are not |
 | Green status lights | Words: found, version, connected, not checked | Found is not licensed, running or safe |
 | Nothing on REA, law, evaluation or tests | Phases 17 and every `N.H` | The owner asked for them |
@@ -288,7 +296,7 @@ Its aims are kept: local first, the author's own key, a structured spec, a perso
 10.0 ─► 10.1 ─► 10.3 ─► 11.1 … 11.8 ─► 11.H ─────────────────► first release
   │        ├──► 10.4 ────────▲              (11.1 waits for 10.2 as well)
   │        └──► 13.1 ─► 13.2, 13.3, 13.4 ─► 13.6 ─► 14.2 ─► 14.3 ─► 15.1 … 15.3 = THE SLICE
-  ├──► 12.1 ─► 12.2, 12.3 ─► 12.4 ─► 12.5 … 12.10
+  ├──► 12.1 ─► 12.2, 12.3 ─► 12.4 ─► 12.5 … 12.10      15.4's script waits for 12.9
   │                            └──► 17.1 … 17.4        17.5 waits for 11.5
   └──► letters: Unity gates 16.2 on · Autodesk gates 18's release · Epic gates 15's release
 ```
@@ -315,6 +323,86 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 *Real*: a person at a licensed or physical machine must look. *Paid*: an evaluation run the owner approves. *Two PRs*: readers ship first.
 
 <!-- index:start -->
+
+| Subphase | What it adds | Needs | Marks |
+|---|---|---|---|
+| [10.0](phases/10-ground.md) | Decisions, counsel's brief, three letters, the accounts | nothing (Q1 to Q4 are answered) | — |
+| [10.1](phases/10-ground.md) | The checks read every folder with code | 10.0 | — |
+| [10.2](phases/10-ground.md) | The window and the server: a spike, thrown away | 10.0 | Real |
+| [10.3](phases/10-ground.md) | The edition seam | 10.1 | — |
+| [10.4](phases/10-ground.md) | One interface for model providers, and records that say what they vouch for | 10.1 | — |
+| [10.H](phases/10-ground.md) | Harden Phase 10 | the whole phase | — |
+| [11.1](phases/11-local-app.md) | The database in the box: build, supervisor, migrations at start | 10.2, 10.3, and the owner's word that Phase 11 may start | Two PRs |
+| [11.2](phases/11-local-app.md) | The queue in PostgreSQL, no Redis, and catching up | 11.1 | — |
+| [11.3](phases/11-local-app.md) | The local owner, and a door only our window can open | 10.2, 10.3 | — |
+| [11.4](phases/11-local-app.md) | Keys: the keychain, a recovery code, the author's model key | 11.3, 10.4 | — |
+| [11.5](phases/11-local-app.md) | The shell: window, rules, packages | 11.2 (the packed app has no Redis), 11.3, 11.4 (it refuses the key file from source) | Two PRs |
+| [11.6](phases/11-local-app.md) | Backups that restore, and a product that fits one person | 11.1, 11.5 | — |
+| [11.7](phases/11-local-app.md) | Embeddings on the machine, and exports without bubblewrap | 11.2, 11.5 | — |
+| [11.8](phases/11-local-app.md) | Something a stranger may install: signing, updates, papers | 11.5, 11.6 (a verified backup before an update), 11.7 (the optional-parts table), the accounts of 10.0 | Real, Two PRs |
+| [11.H](phases/11-local-app.md) | Harden Phase 11 | the whole phase | Real |
+| [12.1](phases/12-game-bible.md) | A project is a book or a game | 10.0 | — |
+| [12.2](phases/12-game-bible.md) | Readers for every new kind, map and export | 12.1 | — |
+| [12.3](phases/12-game-bible.md) | Numbers, conditions, and a relation history that keeps them | 12.1 | — |
+| [12.4](phases/12-game-bible.md) | The first eleven kinds, and a draft of the game spec | 12.2, 12.3 | Two PRs |
+| [12.5](phases/12-game-bible.md) | Interview packs for the first wave, and the game's own reconcile | 12.4; 10.4 for the record's shape, if it has landed | Paid, Two PRs |
+| [12.6](phases/12-game-bible.md) | Four game maps on the present canvas | 12.4 | — |
+| [12.7](phases/12-game-bible.md) | Does it hang together? Structure checks and a small economy simulator | 12.4 | Two PRs |
+| [12.8](phases/12-game-bible.md) | The second wave: engine, budgets, screens, sound and art style | 12.5; 12.6 for its map, 12.7 for its checks | Paid |
+| [12.9](phases/12-game-bible.md) | Readiness, the design document, dialogue source, and the spec frozen | 12.6, 12.7 | Two PRs |
+| [12.10](phases/12-game-bible.md) | Facts, the stress test, the gap hunt and research, for a game | 12.5; better after 12.8, so its records are made once | Paid |
+| [12.H](phases/12-game-bible.md) | Harden Phase 12 | 12.1 to 12.10. For the first release, run it over 12.1 to 12.5 and what they touch, and run it again when the rest has landed | — |
+| [13.1](phases/13-tool-broker.md) | The adapter contract, the effect classes and the fake tool | 10.1 | — |
+| [13.2](phases/13-tool-broker.md) | The tool host, approvals and the audit trail | 13.1, 10.3 | Two PRs |
+| [13.3](phases/13-tool-broker.md) | Checkpoints and rollback | 13.1, and 13.2 for the run, the project row and the tool host | Two PRs |
+| [13.4](phases/13-tool-broker.md) | Find the tools and say so in words | 13.1, and 13.2 for the rows and the tool host | — |
+| [13.5](phases/13-tool-broker.md) | The tool loop and its harness | 13.2, 13.3, 10.4 | Paid, Two PRs |
+| [13.6](phases/13-tool-broker.md) | The protocol client and the version-control reader | 13.2 | — |
+| [13.H](phases/13-tool-broker.md) | Harden Phase 13 | the whole phase | — |
+| [14.1](phases/14-blender-and-assets.md) | One asset, one identity: contract, ledger, licences, checks | 12.4, 13.1; the second pull request also 13.2 (`game.run`, the tool host, app data) and 13.3 (`EngineReceipt`) | Two PRs |
+| [14.2](phases/14-blender-and-assets.md) | The Blender runner: find, open, check, render | 13.2, 13.3, 13.4 | Two PRs |
+| [14.3](phases/14-blender-and-assets.md) | A grey level from the spec | 14.1, 14.2 | Two PRs |
+| [14.4](phases/14-blender-and-assets.md) | Prepare a mesh for an engine | 14.1, 14.2 | Two PRs |
+| [14.5](phases/14-blender-and-assets.md) | Look at it: the viewer | 14.1 | — |
+| [14.6](phases/14-blender-and-assets.md) | Bring files in, and free libraries | 14.1; 11.5 for the file dialog, if it has landed | — |
+| [14.H](phases/14-blender-and-assets.md) | Harden Phase 14 | the whole phase | — |
+| [15.1](phases/15-unreal.md) | Find the project, connect, read | 12.1 (`release.ts`), 13.3, 13.4, 13.6 | Real, Two PRs |
+| [15.2](phases/15-unreal.md) | The bible's items and enemies as data tables | 15.1, 12.4, 14.1, 14.3 | Real, Two PRs |
+| [15.3](phases/15-unreal.md) | A grey level you can walk through, read back, and undone | 15.2, 14.1, 14.3 | Real, Two PRs |
+| [15.4](phases/15-unreal.md) | Approved assets in the project and in the level | 15.3, 14.4; 12.9 for the script | Real, Four PRs |
+| [15.5](phases/15-unreal.md) | One small mechanic in C++, with a bounded repair | 15.2, 15.3, 13.5 | Paid, Real, Two PRs |
+| [15.6](phases/15-unreal.md) | Tests, pictures and a build that starts | 15.2, 15.3, 14.4; 15.5's first pull request where the project has C++ | Real, Two PRs |
+| [15.7](phases/15-unreal.md) | A small loop you can play: pick up, open, talk, finish, end, save | 12.7, 12.9, 15.4 with its script, 15.6, and 15.5's first pull request (its model half is not needed) | Real, Two PRs |
+| [15.H](phases/15-unreal.md) | Harden Phase 15 | 15.1 to 15.7 | Real |
+| [16.1](phases/16-unity.md) | The spike: connect, compile, reload, test, capture | 13.6, 14.1 (MARKER_MODEL and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered | Real |
+| [16.2](phases/16-unity.md) | The connection: our package, the author's CLI, and nothing else | 16.1, Unity's written answer, 12.9, 13.6, 15.1 (the makers' standing, the named acts) | Real, Two PRs |
+| [16.3](phases/16-unity.md) | The bible as data in the project | 16.2, 12.9, 13.3 | Real |
+| [16.4](phases/16-unity.md) | Grey levels and approved models | 16.3, 14.3, 14.4 | Real, Two PRs |
+| [16.5](phases/16-unity.md) | A small piece of C#, compiled, played and mended | 16.4, 13.5, 15.5 | Paid, Real, Two PRs |
+| [16.6](phases/16-unity.md) | Play checks, pictures and a build | 16.4, 15.6 (the result shape, the picture comparison, the evidence pack). 16.5 is not needed | Real, Two PRs |
+| [16.7](phases/16-unity.md) | The same small loop in Unity | 16.3 with its script, 16.4, 16.6, 15.7 (the rules, the cases, the coverage), and an answer from Unity that covers code in the finished game. 16.5 is not needed | Real |
+| [16.H](phases/16-unity.md) | Harden Phase 16 | 16.1 to 16.7 | Real |
+| [17.1](phases/17-study-a-game.md) | Vocabulary, evidence, rights, and the two rooms | 10.3, 12.4; 11.6 for one line, if it has landed | Two PRs |
+| [17.2](phases/17-study-a-game.md) | The play interview | 17.1 | — |
+| [17.3](phases/17-study-a-game.md) | Manuals and notes read by the model | 17.2, 12.5 | Paid |
+| [17.4](phases/17-study-a-game.md) | Concept cards, the gate, and cards that become questions | 17.2, 12.5 | Two PRs |
+| [17.5](phases/17-study-a-game.md) | Opening your own build: the scan, our readers, and REA | 17.4, 13.2, 13.6, 11.5, 11.7, Q15 | Real, Two PRs |
+| [17.6](phases/17-study-a-game.md) | Local capture of one's own game | 17.5's first pull request (its job, file handle and retention), 11.7, 11.8 | Real |
+| [17.7](phases/17-study-a-game.md) | From cards and patterns to the author's own game | 17.4, 12.H (the maps, the reach walk and readiness), 8.3, 8.4 | Two PRs |
+| [17.H](phases/17-study-a-game.md) | Harden Phase 17 | the whole phase | — |
+| [18.1](phases/18-maya.md) | Find Maya, install our module, look at Autodesk's own server | 14.H, 13.4, 13.6, 10.3 (`isTestServer`), 11.5, 15.1 (the makers' standing, the named acts) | Real, Two PRs |
+| [18.2](phases/18-maya.md) | The channel: Maya calls us | 18.1, 14.4 (the FBX export), 15.1 (its channel module) | Real, Two PRs |
+| [18.3](phases/18-maya.md) | The batch worker: export and check with no window | 18.2, 14.2, 14.4, 14.6; 15.4's FBX reader, if it was built | Real, Two PRs |
+| [18.4](phases/18-maya.md) | A rig from a template, its skin and its clips | 14.4 and 14.6 for the first pull request; 18.3 and 15.4 or 16.4 for the second | Real, Two PRs |
+| [18.H](phases/18-maya.md) | Harden Phase 18 | 18.1 to 18.4 | Real |
+| [19.1](phases/19-play-make-offline.md) | The explorer bot, the evidence pack, and "play it and tell me" | 14.3, 12.5, 15.6 or 16.6; 15.7 or 16.7 for the run to an ending, if it has landed | Real, Two PRs |
+| [19.2](phases/19-play-make-offline.md) | Making assets with a model: local, and one paid service | 14.6, 13.2, 11.4, Q27; read 19.3's prompt first | Real, Two PRs |
+| [19.3](phases/19-play-make-offline.md) | Marks for made media, and the words a store asks for | 19.2, 11.4 (the key store), 11.8 | Two PRs |
+| [19.4](phases/19-play-make-offline.md) | One local text model, and the offline switch | 10.4, 11.H | machine hours, Two PRs |
+| [19.5](phases/19-play-make-offline.md) | Perforce, and a batch saved as a branch | 13.H | Real, Two PRs |
+| [19.6](phases/19-play-make-offline.md) | Studio rule packs | 13.H (with 13.5), 14.1 | Two PRs |
+| [19.H](phases/19-play-make-offline.md) | Harden Phase 19 | the whole phase | — |
+
 <!-- index:end -->
 
 ## Does it cover the request?
@@ -325,9 +413,9 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 | A game development dimension | 12 to 19 |
 | Blender | 14 |
 | Unreal | 15 |
-| Unity | 16. Built when Unity has answered; its terms are the reason for the wait |
-| Maya | 18. For authors with their own Maya licence |
-| All of them together with story, world and characters | 12's joins between story and game kinds; one spec every bridge reads; one asset with one identity from Blender or Maya to either engine (14.1, 15.4, 16.4, 18.4) |
+| Unity | 16. Built when Unity has answered; its terms are the reason for the wait. One game may be linked to both engines |
+| Maya | 18. For authors with their own Maya licence. The first pull request of 18.4 needs no Maya and can follow 14.H |
+| All of them together with story, world and characters | 12's joins between story and game kinds; one spec every bridge reads; characters, places and factions in the engine by name and id (15.2, 16.3); the author's own dialogue file (12.9, 15.4, 16.3); one asset with one identity from Blender or Maya to either engine (14.1, 15.4, 16.4, 18.4); and a small loop that can be played (15.7, 16.7) |
 | `morluto/rea`, to reverse engineer game concepts | 17.5 for REA, 17.2 to 17.4 for the concepts. See "Studying a game" for what REA can and cannot do |
 | Open-source research, for inspiration or porting | [`research/`](research/README.md) and the tables above |
 | A more detailed roadmap with phases, subphases, a prompt each and hardening | [`phases/`](phases/) |
@@ -338,4 +426,6 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 - Unreal, Unity and Maya: nothing was run. Each phase opens with a proof on a real machine, and each prompt marks what is only read.
 - The vendors' positions. The three letters.
 - Whether the agent steps are worth having. 13.5 builds the measure before any engine needs it.
-- Size. There is no effort figure for Phases 12 to 19, because no report could measure one. It is a large plan: seventy-four subphases beside an unfinished Phase 8 and an unlaunched product.
+- Where the story stops. The spec carries a story entry only when a game row points at it. Ties between two characters, and the timeline, do not reach an engine. The owner decides before 12.9 freezes the format whether they should.
+- Many limits and budgets are first guesses. The prompts say which, and the first records and evaluations move them.
+- Size. There is no effort figure for Phases 12 to 19, because no report could measure one. It is a large plan: seventy-six subphases beside an unfinished Phase 8 and an unlaunched product.
