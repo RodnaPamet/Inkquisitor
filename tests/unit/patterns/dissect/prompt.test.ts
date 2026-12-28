@@ -7,7 +7,7 @@
 import { jsonSchemaFor } from '@/lib/ai/client';
 import { buildModelRequest, definePrompt, resolveCall } from '@/lib/ai/prompt';
 import { promptContentHash } from '@/lib/ai/prompt-hash';
-import { DISSECT_CALL_COST_BUDGET_MICRO_USD, DISSECT_MAX_OUTPUT_TOKENS } from '@/lib/patterns/dissect/bounds';
+import { DISSECT_CALL_COST_BUDGET_MICRO_USD, DISSECT_MAX_OUTPUT_TOKENS, QUOTE_ASK_CHARS, QUOTE_MAX_CHARS } from '@/lib/patterns/dissect/bounds';
 import { entityBlockLine, entityBlockText, type BlockEntity } from '@/lib/patterns/dissect/entity-block';
 import {
     DISSECT_BLOCK_LABELS,
@@ -39,7 +39,7 @@ describe('the template', () => {
         expect(template.purpose).toBe(template.id);
         expect(patternDissectPurpose('NARRATIVE')).toBe('patterns.dissect.narrative');
         expect(template.version).toBe(PATTERN_DISSECT_PROMPT_VERSION);
-        expect(PATTERN_DISSECT_PROMPT_VERSION).toBe('patterns-dissect.8.1.2');
+        expect(PATTERN_DISSECT_PROMPT_VERSION).toBe('patterns-dissect.8.1.3');
         expect(template.maxOutputTokens).toBe(DISSECT_MAX_OUTPUT_TOKENS);
         expect(template.costBudgetMicroUsd).toBe(DISSECT_CALL_COST_BUDGET_MICRO_USD);
         expect(resolveCall(template).maxOutputTokens).toBe(DISSECT_MAX_OUTPUT_TOKENS);
@@ -113,13 +113,17 @@ describe('what the prompt asks of an answer (the pre-run review)', () => {
     /** The quote floor's number in words, as the prompt writes it; a moved floor fails until the prompt says the new one. */
     const FLOOR_WORDS: Readonly<Record<number, string>> = { 12: 'twelve' };
 
-    it('one quote rule for every quote, at the validator\'s own floor: a whole clause, unbroken, never with an ellipsis', () => {
+    it('one quote rule for every quote, between the validator\'s own floor and the asked bound: a whole clause, unbroken, never with an ellipsis', () => {
         expect(FLOOR_WORDS[PATTERN_QUOTE_MIN_FOLDED_CHARS]).toBeDefined();
         expect(system).toContain(
-            `- Every quote (an entity's, an occurrence's, a tie's, a frame's opening and closing words, a story order's) is at least four words, a whole clause, and at least ${FLOOR_WORDS[PATTERN_QUOTE_MIN_FOLDED_CHARS]} characters of the passage, copied exactly as one unbroken run: never leave words out of it, and never mark a cut with an ellipsis.`,
+            `- Every quote (an entity's, an occurrence's, a tie's, a frame's opening and closing words, a story order's) is at least four words, a whole clause, at least ${FLOOR_WORDS[PATTERN_QUOTE_MIN_FOLDED_CHARS]} characters and at most ${QUOTE_ASK_CHARS} characters of the passage, copied exactly as one unbroken run, the lines of verse joined with one space: never leave words out of it, and never mark a cut with an ellipsis. Where a whole clause runs past ${QUOTE_ASK_CHARS} characters, quote the part of it that shows what the quote is for.`,
         );
         expect(system).not.toContain('at least three words');
-        expect(system).toContain('a quote, the shortest span of the passage that shows the move');
+        expect(system).toContain('a quote, the shortest span of the passage that shows the move;');
+        // One bound, stated once, for every kind of quote: no member states a bound of its own, so none reads as unbounded.
+        expect(system.split(`at most ${QUOTE_ASK_CHARS} characters`)).toHaveLength(2);
+        // The bound asked leaves room under the one the validator refuses past (QUOTE_TOO_LONG) for a verse quote's line breaks.
+        expect(QUOTE_ASK_CHARS).toBeLessThan(QUOTE_MAX_CHARS);
     });
 
     it('binds only an entity the passage names, and glosses no one it does not bind (D70, INVENTS_NAME)', () => {

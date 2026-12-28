@@ -1,13 +1,13 @@
 {
   "format": "inkquisitor-pattern-dissect-gold-answers/1",
   "domain": "NARRATIVE",
-  "promptVersion": "patterns-dissect.8.1.2",
-  "promptHash": "sha256:b0a5b77146c3cfccab9cdb37920d4d3e2f146b68432ff1e5a11ada3a97216a06",
+  "promptVersion": "patterns-dissect.8.1.3",
+  "promptHash": "sha256:5cc07d05d13ab02423a05f4a3e3f11f54c86580332e06c840ccdd076543be22c",
   "generator": {
     "kind": "structural",
     "id": "reference-pattern-dissector.1"
   },
-  "ranAt": "2026-12-28T17:05:05Z",
+  "ranAt": "2026-12-28T17:56:17Z",
   "answers": [
     {
       "excerptId": "g01a",

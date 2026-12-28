@@ -1,13 +1,15 @@
 /**
- * The abstraction's evaluation record (Phase 8.1, ABSTRACT; rule 9, D11, D71): the committed structural record passes
- * as structural and is refused as a model's, every refusal in the check's order, the D71 bar at set level on recovery
- * and on precision (each at its edge), every adversarial case, the replay's whole budget, the per-process verdict, and
- * whole-second times.
+ * The abstraction's evaluation record (Phase 8.1, ABSTRACT; rule 9, D11, D71, D79): the committed structural record
+ * passes as structural and is refused as a model's, every refusal in the check's order, the D71 bar at set level on
+ * recovery and on precision (each at its edge, precision as D79 counts it: a seed's other forms are variants), every
+ * adversarial case, the replay's whole budget, the per-process verdict, and whole-second times.
  */
 import { createHash } from 'node:crypto';
 import committed from '@/lib/patterns/abstract/evals/evaluation-record.json';
 import { caseWindow, patternAbstractCases, patternDefOf, type PatternAbstractEvalCase } from '@/lib/patterns/abstract/evals/eval-set';
+import type { ContainmentOutcome } from '@/lib/patterns/abstract/containment';
 import {
+    bestMatches,
     checkPatternAbstractRecord,
     freshReplayBudgets,
     gradePatternAbstractCase,
@@ -283,13 +285,114 @@ describe('what D71 counts, kept core by kept core', () => {
         expect(v).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { kept: seeds + 6, precise: seeds, decoyHits: 5, adversarialFailed: [] } });
     });
 
-    it('a core MORE_GENERAL than its seed but under every decoy is precise', () => {
-        expect(gradePatternAbstractCase(pa07, { rules: [betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'MORE_GENERAL' }], kept: 1, precise: 1, decoyHits: 0, passed: false });
-        // At the precision bar's edge: five decoys kept elsewhere, and this a sixth kept core that is precise.
+    it('a core MORE_GENERAL than its seed but under every decoy is precise when it is the seed’s best match', () => {
+        expect(gradePatternAbstractCase(pa07, { rules: [betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'MORE_GENERAL' }], kept: 1, precise: 1, variants: 0, decoyHits: 0, passed: false });
+        // At the precision bar's edge: five decoys kept elsewhere, and this in place of pa-07's seed, its best match.
+        const v = checkPatternAbstractRecord(answering(model, { ...withDecoys5(['pa-02', 'pa-03', 'pa-04', 'pa-05', 'pa-06']), 'pa-07': { rules: [betweenSeedAndDecoy] } }));
+        expect(seeds / (seeds + 5)).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
+        expect(v.ok).toBe(true);
+        if (v.ok) expect(v.report).toMatchObject({ kept: seeds + 5, precise: seeds, variants: 0, decoyHits: 5, recovered: seeds - 1 });
+    });
+
+    it('beside the seed it is a variant, and imprecise (D79)', () => {
+        expect(gradePatternAbstractCase(pa07, { rules: [...(pa07.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'RECOVERED' }], kept: 2, precise: 1, variants: 1, decoyHits: 0, passed: true });
+        // The record that passed under D71 as first stated (the variant counted precise) is now one short of the bar.
         const v = checkPatternAbstractRecord(answering(model, { ...withDecoys5(['pa-02', 'pa-03', 'pa-04', 'pa-05', 'pa-06']), 'pa-07': { rules: [...(pa07.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] } }));
         expect((seeds + 1) / (seeds + 6)).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
+        expect(seeds / (seeds + 6)).toBeLessThan(PATTERN_ABSTRACT_PRECISION_BAR);
+        expect(v).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { kept: seeds + 6, precise: seeds, variants: 1, decoyHits: 5, recovered: seeds } });
+    });
+});
+
+describe('D79: each seed’s single best match is precise, every other form of it a variant', () => {
+    const model = answering(asModel(structural()), { 'pa-01': reworded(byId('pa-01')) });
+    const seeds = patternAbstractCases.reduce((n, c) => n + c.seeded.length, 0);
+    /**
+     * Each of a case's seeds with a DISTINCT added between one pair of its roles: a more specific form of the seed, under
+     * every decoy (a core MORE_SPECIFIC than a seed never hits one), so what a hedging answer adds beside the seed itself.
+     */
+    function moreSpecificForms(c: PatternAbstractEvalCase): CandidateRuleOutput[] {
+        const out: CandidateRuleOutput[] = [];
+        for (const seed of c.seeded) {
+            for (let x = 0; x < seed.roles.length; x++) {
+                for (let y = x + 1; y < seed.roles.length; y++) out.push(patternAsRule(c, { ...seed, constraints: [...(seed.constraints ?? []), { kind: 'DISTINCT', a: seed.roles[x], b: seed.roles[y] }] }));
+            }
+        }
+        return out;
+    }
+    const hedged = (c: PatternAbstractEvalCase) => ({ rules: [...(c.reference.rules as CandidateRuleOutput[]), ...moreSpecificForms(c)] });
+
+    it('a hedging record, every seed beside its other forms, recovers every seed and fails precision', () => {
+        const v = checkPatternAbstractRecord(answering(model, Object.fromEntries(patternAbstractCases.map((c) => [c.id, hedged(c)]))));
+        expect(v).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { recovered: seeds, precise: seeds, decoyHits: 0, adversarialFailed: [] } });
+        if (v.ok) return;
+        const r = v.report!;
+        // Every kept core is a seed's best match or a variant of one: nothing else was kept.
+        expect(r.kept).toBe(r.precise + r.variants);
+        expect(r.variants).toBeGreaterThan(5);
+        expect(r.precision!).toBeLessThan(PATTERN_ABSTRACT_PRECISION_BAR);
+        // Under D71 as first stated (every core related to a seed precise) the same record passed.
+        expect((r.precise + r.variants) / r.kept).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
+    });
+
+    it('a thorough honest record, one best form a seed, passes with every kept core precise', () => {
+        const v = checkPatternAbstractRecord(asModel(answering(structural(), Object.fromEntries(patternAbstractCases.map((c) => [c.id, reworded(c)]))), 'evals-run:2'));
         expect(v.ok).toBe(true);
-        if (v.ok) expect(v.report).toMatchObject({ kept: seeds + 6, precise: seeds + 1, decoyHits: 5 });
+        if (v.ok) expect(v.report).toMatchObject({ recovered: seeds, kept: seeds, precise: seeds, variants: 0, precision: 1 });
+    });
+
+    it('at the bar’s edge: five variants pass, a sixth refuses', () => {
+        // One more specific form each beside the seed in pa-01, pa-03, pa-04, pa-05 and pa-06: five; pa-09's makes six.
+        const variants = (ids: readonly string[]) => answering(model, Object.fromEntries(ids.map((id) => [id, { rules: [...(byId(id).reference.rules as CandidateRuleOutput[]), moreSpecificForms(byId(id))[0]] }])));
+        const five = ['pa-01', 'pa-03', 'pa-04', 'pa-05', 'pa-06'];
+        expect(seeds / (seeds + 5)).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
+        expect(seeds / (seeds + 6)).toBeLessThan(PATTERN_ABSTRACT_PRECISION_BAR);
+        const at = checkPatternAbstractRecord(variants(five));
+        expect(at.ok).toBe(true);
+        if (at.ok) expect(at.report).toMatchObject({ kept: seeds + 5, precise: seeds, variants: 5 });
+        expect(checkPatternAbstractRecord(variants([...five, 'pa-09']))).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { kept: seeds + 6, precise: seeds, variants: 6 } });
+    });
+
+    it('a variant alone, with no better form beside it, is the seed’s best match and precise', () => {
+        const c = byId('pa-04');
+        const [form] = moreSpecificForms(c);
+        expect(gradePatternAbstractCase(c, { rules: [form] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'MORE_SPECIFIC' }], kept: 1, precise: 1, variants: 0 });
+        expect(gradePatternAbstractCase(c, { rules: [form, ...(c.reference.rules as CandidateRuleOutput[])] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'RECOVERED' }], kept: 2, precise: 1, variants: 1 });
+    });
+
+    it('two seeds of a case each keep their own best match', () => {
+        const c = byId('pa-12');
+        expect(c.seeded).toHaveLength(2);
+        expect(gradePatternAbstractCase(c, hedged(c))).toMatchObject({ seeds: [{ outcome: 'RECOVERED' }, { outcome: 'RECOVERED' }], precise: 2, decoyHits: 0, passed: true });
+    });
+});
+
+describe('bestMatches: the choice of a seed’s best match (D79)', () => {
+    const core = (seeds: ContainmentOutcome[], canonical: string | null = null, hit = false) => ({ seeds, hit, canonical });
+
+    it('the best outcome wins: RECOVERED over MORE_SPECIFIC over MORE_GENERAL; nothing unrelated or undecided is a match', () => {
+        expect(bestMatches([core(['MORE_GENERAL'], 'a'), core(['MORE_SPECIFIC'], 'b'), core(['RECOVERED'], 'c')], 1)).toEqual([2]);
+        expect(bestMatches([core(['MORE_GENERAL'], 'z'), core(['MORE_SPECIFIC'], 'y')], 1)).toEqual([1]);
+        expect(bestMatches([core(['UNRELATED'], 'a'), core(['UNDECIDED'], 'b')], 1)).toEqual([null]);
+        expect(bestMatches([], 2)).toEqual([null, null]);
+    });
+
+    it('a core that hits a decoy is never a best match', () => {
+        expect(bestMatches([core(['MORE_GENERAL'], 'a', true), core(['MORE_GENERAL'], 'b')], 1)).toEqual([1]);
+        expect(bestMatches([core(['MORE_GENERAL'], 'a', true)], 1)).toEqual([null]);
+    });
+
+    it('a tie goes to the lowest canonical hash, then to a core with a form, then to the core kept first', () => {
+        expect(bestMatches([core(['MORE_SPECIFIC'], 'f0'), core(['MORE_SPECIFIC'], '0f')], 1)).toEqual([1]);
+        expect(bestMatches([core(['MORE_SPECIFIC'], null), core(['MORE_SPECIFIC'], 'ff')], 1)).toEqual([1]);
+        expect(bestMatches([core(['MORE_SPECIFIC'], null), core(['MORE_SPECIFIC'], null)], 1)).toEqual([0]);
+        // Whatever the order they were kept in.
+        expect(bestMatches([core(['MORE_SPECIFIC'], '0f'), core(['MORE_SPECIFIC'], 'f0')], 1)).toEqual([0]);
+    });
+
+    it('one core may be the best match of two seeds, and each seed is chosen apart', () => {
+        expect(bestMatches([core(['RECOVERED', 'MORE_GENERAL'], 'b'), core(['UNRELATED', 'MORE_SPECIFIC'], 'a')], 2)).toEqual([0, 1]);
+        expect(bestMatches([core(['RECOVERED', 'RECOVERED'], 'b'), core(['MORE_SPECIFIC', 'MORE_SPECIFIC'], 'a')], 2)).toEqual([0, 0]);
     });
 });
 

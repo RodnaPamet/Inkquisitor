@@ -40,11 +40,13 @@ describe('citationIn', () => {
         ['bk. 9: 105', 'BOOK_LINE'],
         ['Book XII; 165', 'BOOK_LINE'],
         ['(12:165)', 'COLON_PAIR'],
-        ['at 24:7 she wept', 'COLON_PAIR'],
+        ['at 24:70 she wept', 'COLON_PAIR'],
         ['XII:165', 'COLON_PAIR'],
         ['(XII.165)', 'ROMAN_LINE'],
         ['IX,105', 'ROMAN_LINE'],
-        ['XII , 165', 'ROMAN_LINE'],
+        ['Canto XXVI, 90', 'BOOK_LINE'],
+        ['in canto 26, 90', 'BOOK_LINE'],
+        ['book XII , 165', 'BOOK_LINE'],
         [`(${OD}. XII 165)`, 'ODYSSEY_SPACED'],
         [`${ODYSSEY} 12 165`, 'ODYSSEY_SPACED'],
         [`${OD} ix 105`, 'ODYSSEY_SPACED'],
@@ -72,6 +74,61 @@ describe('citationIn', () => {
         expect(citationIn(text)).toBeNull();
     });
 
+    // The real citation shapes, each refused, whatever narrowing the false positives below asked for.
+    it.each([
+        [`${OD}. 9.105`, 'ODYSSEY_LINE'],
+        [`${OD}.12.165`, 'ODYSSEY_LINE'],
+        [`${OD}12.165`, 'ODYSSEY_LINE'],
+        [`${OD}. 12, 165`, 'ODYSSEY_LINE'],
+        [`${ODYSSEY} XII, 165`, 'ODYSSEY_LINE'],
+        [`${ODYSSEY} 9 105`, 'ODYSSEY_SPACED'],
+        ['Inf. 5.121', 'CANTO_LINE'],
+        ['Inferno V, 121', 'CANTO_LINE'],
+        ['Purg. 21.130-136', 'CANTO_LINE'],
+        ['Paradiso XXXIII, 145', 'CANTO_LINE'],
+        ['inf.5.121', 'UNIT_KEY'],
+        ['¶ 12', 'PARAGRAPH'],
+        ['line 34', 'LINE_NUMBER'],
+        ['v. 121', 'VERSE'],
+        ['vv. 121-123', 'VERSE'],
+        ['l. 34', 'VERSE'],
+        ['ll. 34-36', 'VERSE'],
+        ['verse 165', 'VERSE'],
+        ['verses 160-170', 'VERSE'],
+        ['verses 3 and 4', 'VERSE'],
+        ['Book XI, 40', 'BOOK_LINE'],
+        ['book 9: 105', 'BOOK_LINE'],
+        ['XI.40', 'ROMAN_LINE'],
+        ['XII,165', 'ROMAN_LINE'],
+        ['9:105', 'COLON_PAIR'],
+        ['12:165', 'COLON_PAIR'],
+        ['XXVI:90', 'COLON_PAIR'],
+        ['34:15', 'COLON_PAIR'],
+    ] as const)('a real citation is refused: %s → %s', (text, shape) => {
+        expect(citationIn(text)).toBe(shape);
+    });
+
+    // What the shapes read wrongly before the pre-run review (2026-12-28): a regnal number before a count, a capital V.
+    // or a contraction before a number, a count of verses, a score or a ratio, and a name that begins Od or Par.
+    it.each([
+        ['Boniface VIII, 3 years later, was judged.', 'a regnal number before a count (spaced, no book word)'],
+        ['Louis XIV, 14 men rode with him.', 'a regnal number before a count'],
+        ['Henry V. 3 men stood by.', 'a capital V. is no verse abbreviation'],
+        ['He read verses 3 times.', 'the plural with one number is a count'],
+        ['She sang the verse 3 times over.', 'a number followed by times is a count'],
+        ['Yes, we’ll. 3 of us stay.', 'a contraction is no line abbreviation'],
+        ['The score was 2:1 at dusk.', 'a one-digit second part: a score'],
+        ['A ratio of 3:2 held.', 'a one-digit second part: a ratio'],
+        ['They won 10:4 that night.', 'a one-digit second part, whatever the first'],
+        ['At 24:7 she wept.', 'a one-digit second part: no line under 10 is cited'],
+        ['The vote went 98:85.', 'a first part past every book and canto'],
+        ['Odil 3 apples gave.', 'Od is a whole word: Odil is a name'],
+        ['Odil, 3 apples, gone.', 'Od is a whole word in the words rule too'],
+        ['At the Parc, 3 dancers waited.', 'Par is a whole word: Parc is a name'],
+    ])('reads no citation: %s (%s)', (text) => {
+        expect(citationIn(text)).toBeNull();
+    });
+
     it('asks the shapes in the order the module lists them', () => {
         expect(GLOSS_CITATION_SHAPES).toEqual(['ODYSSEY_LINE', 'LINE_SOURCE', 'CANTO_LINE', 'UNIT_KEY', 'BARE_BOOK_LINE', 'PARAGRAPH', 'LINE_NUMBER', 'VERSE', 'BOOK_LINE', 'COLON_PAIR', 'ROMAN_LINE', 'ODYSSEY_SPACED']);
         expect(citationIn('od.9.1, at line 4')).toBe('UNIT_KEY');
@@ -92,6 +149,11 @@ describe('citationIn', () => {
 describe('the guard’s two rules, from the same module', () => {
     it('the words rule refuses a book-and-line citation and the words of the source of the numbering, the editor included', () => {
         expect(lineCitationProblem(`${OD}. 12.14`)).toBe('ODYSSEY_LINE');
+        expect(lineCitationProblem(`${OD}12.14`)).toBe('ODYSSEY_LINE');
+        expect(lineCitationProblem(`${ODYSSEY} xi.23`)).toBe('ODYSSEY_LINE');
+        // A name that begins with the letters is no citation: Od is read as a whole word.
+        expect(lineCitationProblem('Odil, 3 apples')).toBeNull();
+        expect(stringLineCitation('Odil.3')).toBeNull();
         expect(lineCitationProblem(`the ${SOURCE_WORDS}`)).toBe('LINE_SOURCE_WORD');
         expect(lineCitationProblem(`${EDITOR}'s text`)).toBe('LINE_SOURCE_WORD');
         expect(lineCitationProblem('od.12.14.song')).toBeNull();

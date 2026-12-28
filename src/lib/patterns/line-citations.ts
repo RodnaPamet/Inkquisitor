@@ -8,7 +8,8 @@
  *   the research and the classical editions write one (the book in figures or in roman numerals of either case, a
  *   full stop, a colon or a comma, then the line), or the words of the Greek's line source (its editor, or a Greek
  *   line). The book shape's `Od` is case-sensitive on purpose: the stable keys are lower case (`od.12.14.song`) and
- *   name a book and a Butler paragraph.
+ *   name a book and a Butler paragraph. `Od` and `Odyssey` are read as whole words (no letter after them), so a name
+ *   that begins with the letters is no citation ("Odil, 3 apples": `Od` and the roman `il`).
  *
  *   THE STRINGS RULE (`stringLineCitation`), over every string a pattern file holds once parsed or cooked: the book
  *   shape above, or a bare `number.number` that may be a book and a line of the Odyssey. A bare pair is let through
@@ -20,10 +21,16 @@
  *   all. Every shape above that is a citation is refused there, and so is a Commedia citation by canto and line, a
  *   stable key's form in any case (`od.12.165`, `inf.6.52`: the exemption the strings rule makes for a key is for a
  *   file, never for a gloss), a paragraph mark, a line number written in words ("line 23"), and the forms a citation
- *   takes in lower case or with no full stop: a verse or line number ("verse 165", "vv. 160", "l. 165", "ll. 160"), a
- *   book with a line or verse after it ("book 12, verse 165"), a number pair joined by a colon that is no clock time
- *   ("12:165", "XII:165"; "9:45" is let through), a book in roman numerals with its line ("XII.165"), and an Odyssey
- *   citation whose book and line stand apart ("Od. XII 165"). These gloss shapes are the gloss's alone: the words and
+ *   takes in lower case or with no full stop: a verse or line number ("verse 165", "verses 160-170", "vv. 160",
+ *   "l. 165", "ll. 160"; the abbreviations in lower case only, so a regnal "Henry V. 3 men" is none, a plural "verses"
+ *   only with a range or a list after it, so "read verses 3 times" is none, and a number followed by "times" is a
+ *   count), a book or a canto with a line or verse after it ("book 12, verse 165", "canto XXVI, 90"), a number pair
+ *   joined by a colon that is no clock time ("12:165", "9:105", "XII:165"; "9:45" is let through, and so is a pair
+ *   whose second number is one digit, a score or a ratio: "2:1", "3:2", "10:4", and one whose first is past every
+ *   book and canto: "98:85"), a book in roman numerals with its line and no space between ("XII.165", "XI.40"; spaced,
+ *   it is the form a regnal number takes before a count, "Boniface VIII, 3 years", so only a book or canto word before
+ *   it makes it a citation), and an Odyssey citation whose book and line stand apart ("Od. XII 165"). These gloss
+ *   shapes are the gloss's alone: the words and
  *   strings rules above never read them, since a file of the pattern work may well say "verse" or tell a time. The
  *   Greek's editor is NOT refused in a gloss: the name is a citation's only beside the poem, and an author's own book
  *   may well have a person of that name.
@@ -37,7 +44,7 @@ import { CANTOS_OF, ODYSSEY_BOOKS } from './vocabulary';
  * A citation of the Odyssey by book and line: the book in figures or in roman numerals of either case, then a full
  * stop, a colon or a comma, then the line. A list of books after a comma reads as one, and is written as a range.
  */
-export const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s*[.,:]\s*\d+/;
+export const ODYSSEY_LINE_CITATION = /\bOd(?:yssey)?(?!\p{L})\.?\s*(?:\d+|[IVXLivxl]+)\s*[.,:]\s*\d+/u;
 
 /** The two halves of the line-source words: the Greek's editor, and a line of the Greek. */
 const EDITOR_WORD = 'murray';
@@ -112,7 +119,7 @@ export function stringLineCitation(value: string): StringLineCitation | null {
 }
 
 /** A Commedia citation by canto and line, the cantica abbreviated or named and the canto in figures or roman numerals. */
-const CANTO_LINE_CITATION = /\b(?:Inf(?:erno)?|Purg(?:atorio)?|Par(?:adiso)?)\.?\s*(?:\d+|[IVXLCivxlc]+)\s*[.,:]\s*\d+/;
+const CANTO_LINE_CITATION = /\b(?:Inf(?:erno)?|Purg(?:atorio)?|Par(?:adiso)?)(?!\p{L})\.?\s*(?:\d+|[IVXLCivxlc]+)\s*[.,:]\s*\d+/u;
 /**
  * A unit or a passage written as a stable key: a work's or a cantica's prefix, a full stop and a number (`od.12`,
  * `inf.6.52`, `par.33.145`), in any case. The strings rule lets the key form through in a pattern FILE, where it names
@@ -123,25 +130,41 @@ const UNIT_KEY_CITATION = /\b(?:od|inf|purg|par)\.\d+/i;
 const PARAGRAPH_MARK = /¶\s*\d+/;
 /** A line number written in words. */
 const LINE_NUMBER_WORDS = /\blines?\s+\d+/i;
-/** A verse or line number in its abbreviated or lower-case forms: "verse 165", "verses 3", "vv. 160", "v. 4", "l. 165", "ll. 160". */
-const VERSE_NUMBER = /\b(?:verses?|vv?\.|ll?\.)\s*\d+/i;
-/** A book, in figures or roman numerals, then a separator and its line or verse: "book 12, verse 165", "bk 12: 165". */
-const BOOK_AND_LINE = /\b(?:books?|bks?\.?)\s*(?:\d+|[ivxlc]+)\b\s*[,.:;]\s*(?:(?:verses?|vv?\.|ll?\.|lines?)\s*)?\d+/i;
 /**
- * A pair of numbers joined by a colon (its first in figures or roman numerals), standing alone; a clock time is let
- * through (`clockTime`), and so is a time with its seconds ("12:30:45" is read whole, never as "30:45").
+ * A verse or line number: the word "verse" with one number that is no count ("verse 165", "Verse 4"; "verse 3 times"
+ * is a count), the plural with a range or a list ("verses 160-170", "verses 3 and 4"; "read verses 3 times" is none),
+ * or an abbreviation in lower case ("vv. 160", "v. 4", "l. 165", "ll. 160"), which a capital or a contraction never
+ * writes ("Henry V. 3 men", "I'll. 3").
  */
-const COLON_PAIR = /(?<![\p{L}\p{N}:.])(\d{1,3}|[IVXLC]+):(\d{1,4})(?![\p{L}\p{N}]|:\d)/gu;
+const VERSE_NUMBER = /\bverse\s*\d+(?!\d)(?!\s*(?:times|more|over|again)\b)|\bverses\s*\d+\s*(?:[-\u2010-\u2015]|to\b|and\b|,)\s*\d+/i;
+const VERSE_ABBREVIATION = /(?<!['\u2019])\b(?:vv?|ll?)\.\s*\d+/;
+/** A book or a canto, in figures or roman numerals, then a separator and its line or verse: "book 12, verse 165", "bk 12: 165", "canto XXVI, 90". */
+const BOOK_AND_LINE = /\b(?:books?|bks?\.?|cantos?)\s*(?:\d+|[ivxlc]+)\b\s*[,.:;]\s*(?:(?:verses?|vv?\.|ll?\.|lines?)\s*)?\d+/i;
+/**
+ * A pair of numbers joined by a colon (its first in figures or roman numerals), standing alone, its second of two to
+ * four digits; a clock time is let through (`clockTime`), and so is a time with its seconds ("12:30:45" is read whole,
+ * never as "30:45"), a pair whose second number is one digit (a score or a ratio: "2:1", "3:2", "10:4"; a line of a
+ * book under 10 is cited by nobody), and one whose first number no book or canto has (0, or past `HIGHEST_UNIT`).
+ */
+const COLON_PAIR = /(?<![\p{L}\p{N}:.])(\d{1,3}|[IVXLC]+):(\d{2,4})(?![\p{L}\p{N}]|:\d)/gu;
 /** A clock time: an hour of the day and two-digit minutes. */
 const clockTime = (first: string, second: string): boolean => /^\d+$/.test(first) && Number(first) <= 23 && /^[0-5]\d$/.test(second);
-/** A book in capital roman numerals with its line after a full stop or a comma: "XII.165", "XII, 165" (two numerals or more when spaced). */
-const ROMAN_BOOK_LINE = /\b(?:[IVXLC]+[.,]\d+|[IVXLC]{2,}\s*[.,]\s*\d+)/;
-/** An Odyssey citation whose book and line stand apart: "Od. XII 165", "Odyssey 12 165". */
-const ODYSSEY_SPACED = /\bOd(?:yssey)?\.?\s*(?:\d+|[IVXLivxl]+)\s+\d+/;
+/**
+ * A book in capital roman numerals with its line after a full stop or a comma and no space: "XII.165", "IX,105". Spaced
+ * ("XII, 165") it is the form a regnal number takes before a count ("Boniface VIII, 3 years later", "Louis XIV, 14
+ * men"), so it is a citation only with a book or canto word before it, which `BOOK_AND_LINE` reads.
+ */
+const ROMAN_BOOK_LINE = /\b[IVXLC]+[.,]\d+/;
+/** An Odyssey citation whose book and line stand apart: "Od. XII 165", "Odyssey 12 165"; `Od` a whole word ("Odil 3 apples" is none). */
+const ODYSSEY_SPACED = /\bOd(?:yssey)?(?!\p{L})\.?\s*(?:\d+|[IVXLivxl]+)\s+\d+/u;
 
-/** Whether a text holds a colon pair that is no clock time. */
+/** Whether a text holds a colon pair that is no clock time, and whose first number some book or canto has. */
 function colonPairIn(text: string): boolean {
-    for (const m of text.matchAll(COLON_PAIR)) if (!clockTime(m[1], m[2])) return true;
+    for (const m of text.matchAll(COLON_PAIR)) {
+        if (clockTime(m[1], m[2])) continue;
+        if (/^\d+$/.test(m[1]) && (Number(m[1]) === 0 || Number(m[1]) > HIGHEST_UNIT)) continue;
+        return true;
+    }
     return false;
 }
 
@@ -171,7 +194,7 @@ export function citationIn(text: string): GlossCitationShape | null {
     if (bareBookLineIn(text) !== null) return 'BARE_BOOK_LINE';
     if (PARAGRAPH_MARK.test(text)) return 'PARAGRAPH';
     if (LINE_NUMBER_WORDS.test(text)) return 'LINE_NUMBER';
-    if (VERSE_NUMBER.test(text)) return 'VERSE';
+    if (VERSE_NUMBER.test(text) || VERSE_ABBREVIATION.test(text)) return 'VERSE';
     if (BOOK_AND_LINE.test(text)) return 'BOOK_LINE';
     if (colonPairIn(text)) return 'COLON_PAIR';
     if (ROMAN_BOOK_LINE.test(text)) return 'ROMAN_LINE';

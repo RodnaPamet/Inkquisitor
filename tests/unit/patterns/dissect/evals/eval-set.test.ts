@@ -26,6 +26,7 @@ import {
 import { NO_ENTITY_LOOKUP, opaqueEntityKeys, seedRegistry } from '@/lib/patterns/dissect/identity';
 import { replayUnit } from '@/lib/patterns/dissect/run';
 import faithful from '../../../../fixtures/patterns/dissect-faithful-readings.json';
+import { answerQuotes, quoteRuleBreaches } from './quote-rule';
 
 const byId = (id: string): PatternDissectEvalCase => {
     const c = patternDissectCases.find((x) => x.id === id);
@@ -111,6 +112,27 @@ describe('a case as the dissection reads it', () => {
         const unmarked = replayUnit({ ...caseInput(c), narratorKey: null }, caseRegistry(c), [caseRecord(c, c.reference)]);
         expect(unmarked.items.occurrences).toEqual([]);
         expect(unmarked.report.refusals.occurrences).toEqual({ ENTITY_NOT_NAMED: 4 });
+    });
+});
+
+describe('the answers the set expects obey the prompt\'s one quote rule', () => {
+    it('every reference quote, of every kind, is four words to the bound asked, with no ellipsis: a faithful answer obeying the rule exists for every case', () => {
+        const breaches = patternDissectCases.flatMap((c) => answerQuotes(c.reference).flatMap((q) => quoteRuleBreaches(q.quote).map((b) => `${c.id} ${q.where}: ${b}`)));
+        expect(breaches).toEqual([]);
+        expect(patternDissectCases.every((c) => answerQuotes(c.reference).length > 0)).toBe(true);
+    });
+
+    it('and so is every faithful reading’s', () => {
+        const readings = (faithful as { readings: { case: string; answer: unknown }[] }).readings;
+        expect(readings.length).toBeGreaterThan(0);
+        expect(readings.flatMap((r) => answerQuotes(r.answer).flatMap((q) => quoteRuleBreaches(q.quote).map((b) => `${r.case} ${q.where}: ${b}`)))).toEqual([]);
+    });
+
+    it('the check refuses what the rule refuses', () => {
+        expect(quoteRuleBreaches('He did not fall at her knees.')).toEqual([]);
+        expect(quoteRuleBreaches('He did not')).toEqual(['UNDER_FOUR_WORDS', 'UNDER_THE_FLOOR']);
+        expect(quoteRuleBreaches(`${'and the road ran on '.repeat(13)}`)).toEqual(['PAST_THE_BOUND_ASKED']);
+        expect(quoteRuleBreaches('He kept his distance ... and asked her')).toEqual(['ELLIPSIS']);
     });
 });
 

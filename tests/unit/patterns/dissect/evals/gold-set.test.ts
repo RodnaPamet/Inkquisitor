@@ -35,6 +35,7 @@ import {
 } from '@/lib/patterns/dissect/evals/gold-set';
 import { NO_ENTITY_LOOKUP, opaqueEntityKeys, seedRegistry } from '@/lib/patterns/dissect/identity';
 import { replayUnit } from '@/lib/patterns/dissect/run';
+import { answerQuotes, quoteRuleBreaches } from './quote-rule';
 
 const byId = (id: string): PatternDissectGoldExcerpt => {
     const e = patternDissectGoldExcerpts.find((x) => x.id === id);
@@ -109,6 +110,12 @@ describe('the committed gold set', () => {
 
     it('every reference passes its excerpt, and the validator refuses none of it', () => {
         for (const e of patternDissectGoldExcerpts) expect([e.id, gradeGoldExcerpt(e, e.reference)]).toEqual([e.id, expect.objectContaining({ passed: true, failures: [], refused: {} })]);
+    });
+
+    it('every reference quote, of every kind, obeys the prompt’s one quote rule: four words to the bound asked, with no ellipsis', () => {
+        const breaches = patternDissectGoldExcerpts.flatMap((e) => answerQuotes(e.reference).flatMap((q) => quoteRuleBreaches(q.quote).map((b) => `${e.id} ${q.where}: ${b}`)));
+        expect(breaches).toEqual([]);
+        expect(patternDissectGoldExcerpts.some((e) => answerQuotes(e.reference).length > 0)).toBe(true);
     });
 
     it('is hashed as the file the build imports', () => {

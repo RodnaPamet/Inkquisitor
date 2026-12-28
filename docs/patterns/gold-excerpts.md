@@ -28,12 +28,12 @@ file, then cuts the excerpts. Its header is the specification; in short:
 - the Divine Comedy keeps only its cantos, each from its heading to the next, the last ending at the APPENDIX line;
   the cantica header that closes the last canto of the Inferno and of the Purgatorio is dropped (and refused anywhere
   else), and so is the one translator's footnote the file holds (Purgatorio 26, Arnaut's Provençal rendered in
-  English, with the `*` that marks its place), which 8.2's list does not name: 8.2's own strip must drop it too;
+  English, with the `*` that marks its place), both of which 8.2's list now names;
 - the Odyssey keeps only its books, between the archive's start and end lines, each from its heading to the next, the
   last ending at the FOOTNOTES heading, with every `{n}` footnote marker removed, and Butler's editorial square
   brackets (around words he supplied, and around lines he took for an interpolation, one of which opens in Book XI ¶8
-  and closes in ¶9) removed with their words kept, which 8.2's list does not name either: 8.2's own strip must drop them
-  too; a paragraph's whitespace is collapsed to one space, and the book's argument is ¶0;
+  and closes in ¶9) removed with their words kept, which 8.2's list now names too, so 8.2's Book XI holds the pinned
+  g15a excerpt's text; a paragraph's whitespace is collapsed to one space, and the book's argument is ¶0;
 - what is kept is held to the remnant list (the archive's name and domain, "etext", the small print, the start and end
   markers, "produced by", "prepared by", the Digital Dante courtesy, its institute, the volunteers' names, `[Greek]`
   placeholders, `{n}` markers), and every canto's lines and every book's paragraphs are counted against the

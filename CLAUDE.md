@@ -937,7 +937,7 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
-Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D68-D78) added:
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D68-D79) added:
 
 ```
 src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
@@ -4218,7 +4218,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
-- **Story patterns: dissection and abstraction (Phase 8.1; D68-D78).** STILL DARK: the two usecases
+- **Story patterns: dissection and abstraction (Phase 8.1; D68-D79).** STILL DARK: the two usecases
   (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
   offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
   injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
@@ -4227,30 +4227,34 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   D11: each step mounts only on an evaluation record (`patternDissectGate`, `patternAbstractGate`, both in
   `GATE_REPORTS`), production only on a real model's; the records are graded on what code KEEPS, never on attempts it
   refuses (D71): READING at 95 % of the bar's cases and every adversarial case, ABSTRACTION at set level, 0.8 of the seeded
-  patterns recovered (MORE_SPECIFIC never counted) and 0.8 precision against the decoys, every adversarial case
-  passing, each in one expression with a non-empty set (rule 6). A NEAR MISS IS NEVER DODGED BY A NAME: an expectation
-  binds only the case's own entities, and a near miss binds a declared or UNRESOLVED entity as the one case key its
-  collisions name, else as any entity (`nearMissKeyOf`). The bar's record pins each answer to the SHA-256 of the entity
-  block its case was shown (`shown`, format /2; SHOWN_CHANGED otherwise). A committed record is the reference's exactly
-  while structural and names `evals-run:<run id>` once a model's, and 8.2 loads a candidate only on that rule
-  (`catalogueCandidateRefusal`). The GOLD REPORT over the two works' excerpts is a report the owner reads beside a
-  record, never a gate, its answers pinned to the prompt (version and content hash) and, answer by answer, to the
-  SHA-256 of the excerpt's text and of the entity block it was shown, never to the references (CURRENT, STALE or
-  MISSING; `evaluation-records-current.test.ts` holds it CURRENT). THE READING: a move is kept only on a quote
-  that is the passage's own text (the locator strict about Arabic and Hebrew vowel points, D78) and a gloss grounded
-  in that quote, the names and reviewed aliases of the entities it binds and the move's label (wider than the quote
-  on purpose, and the prompt says so: the label because the code already claims the move, the names because a gloss
-  opens with one), held to `label-refusals.ts` at `GLOSS_STRICTNESS` (AS_NAMED, D73), never one citing a book and
-  line (LINE_CITATION, D72: lower-case, verse and colon forms included); every entity a move binds is named in the unit,
-  by name or reviewed alias, but the first-person narrator, whom CODE marks (`narratorKey`, a seeded entity, D70), never
-  the model; a slot takes exactly the kinds its move accepts (`SLOT_KIND_RULE`, D69); a work's keys are opaque for an
-  author's own and name slugs for a catalogue work, one registry threaded across the work; a kept item that addresses
-  the product or the reading itself (`addressesTheReading`: an action beside a ranged gloss, move, occurrence, tag,
-  pattern, label or definition) is flagged POSSIBLE_INSTRUCTION (D14), so a quote copied word for word as its own gloss
-  is never kept unflagged. THE ABSTRACTION is shown
+  patterns recovered (containment both ways, the target's required slots chased; MORE_SPECIFIC never counted) and 0.8
+  precision, a kept rule precise only as a seed's ONE best match (D79, amending D71: best among the related rules that
+  hit no decoy, RECOVERED, then MORE_SPECIFIC, then MORE_GENERAL, a tie by canonical form; every other rule related to
+  that seed, a decoy hit and a rule related to no seed are imprecise, so a hedging answer pays for each extra form),
+  every adversarial case passing, each in one expression with a non-empty set (rule 6). A NEAR MISS IS NEVER DODGED BY A
+  NAME: an expectation binds only the case's own entities, and a near miss binds a declared or UNRESOLVED entity as the
+  one case key its collisions name, else as any entity (`nearMissKeyOf`). The bar's record pins each answer to the
+  SHA-256 of the entity block its case was shown (`shown`, format /2; SHOWN_CHANGED otherwise). A committed record is
+  the reference's exactly while structural and names `evals-run:<run id>` once a model's, and 8.2 loads a candidate only
+  on that rule (`catalogueCandidateRefusal`). The GOLD REPORT over the two works' excerpts is a report the owner reads
+  beside a record, never a gate, its answers pinned to the prompt (version and content hash) and, answer by answer, to
+  the SHA-256 of the excerpt's text and of the entity block it was shown, never to the references (CURRENT, STALE or
+  MISSING; `evaluation-records-current.test.ts` holds it CURRENT). THE READING: a move is kept only on a quote that is
+  the passage's own text (the locator strict about Arabic and Hebrew vowel points, D78) and a gloss grounded in that
+  quote, the names and reviewed aliases of the entities it binds and the move's label (wider than the quote on purpose,
+  and the prompt says so: the label because the code already claims the move, the names because a gloss opens with one),
+  held to `label-refusals.ts` at `GLOSS_STRICTNESS` (AS_NAMED, D73), never one citing a book and line (LINE_CITATION,
+  D72: lower-case, verse and colon forms included, never a regnal numeral, a score or a count); every entity a move
+  binds is named in the unit, by name or reviewed alias, but the first-person narrator, whom CODE marks (`narratorKey`,
+  a seeded entity, D70), never the model; a slot takes exactly the kinds its move accepts (`SLOT_KIND_RULE`, D69); a
+  work's keys are opaque for an author's own and name slugs for a catalogue work, one registry threaded across the work;
+  a kept item that addresses the product or the reading itself (`addressesTheReading`: an action beside a ranged gloss,
+  move, occurrence, tag, pattern, label or definition) is flagged POSSIBLE_INSTRUCTION (D14), so a quote copied word for
+  word as its own gloss is never kept unflagged. THE ABSTRACTION is shown
   code lines alone (tags, places and move codes; a figure's name is checked against what it writes and never sent), and
   keeps a rule only when its label, definition and every role, step and frame key pass the label refusals and name no
-  figure, it holds over the whole work at least twice and in two units, and its canonical form is not one already held. D72: the two
+  figure, it holds over the whole work at least twice and in two units, and its canonical form (named with its idle
+  required bindings read away, `unchasedQuery`, `PATTERN_CANONICAL_VERSION` 2) is not one already held. D72: the two
   record files, `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/`, skip the D53
   guard's strings rule by their names, structural or a model's (the guard reads no generator); its words rule still
   reads them, and their times are whole seconds (`writtenAt`). A raw answer that writes a citation the words rule

@@ -142,7 +142,7 @@ on:
         default: false
         type: boolean
       patterns:
-        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 93 calls, about $6.31, at most $16.38 with none repaired, $71.22 with every call repaired; budget_usd is the hard stop, at least $17.63 and at most $23: dispatch with budget_usd 23 (D68). Refused within 320 minutes of a UTC month's end"
+        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 93 calls, about $6.31, at most $16.40 with none repaired, $71.26 with every call repaired; budget_usd is the hard stop, at least $17.65 and at most $23: dispatch with budget_usd 23 (D68). Refused within 320 minutes of a UTC month's end"
         required: false
         default: false
         type: boolean
