@@ -1,6 +1,6 @@
 # The game and desktop roadmap: Inkquisitor on your own machine, driving Blender, Unreal, Unity and Maya
 
-*Written 2026-12-28. Status: planned, nothing built. These are Phases 10 to 19 of the product roadmap.*
+*Written 2026-12-28. Status: being built, nothing released. Each phase file says which subphases are built. These are Phases 10 to 19 of the product roadmap.*
 
 [`docs/ROADMAP.md`](../ROADMAP.md) holds the decisions (D68 to D87, section 2), the hazards (13 to 24, section 1.3) and the place in the sequence (section 5). This file holds the design, the rules every builder shares, the order and the index. The full prompt for every subphase is in the ten files of [`phases/`](phases/). To build one, give a coding session its prompt from there, with this repository open. Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
 
@@ -46,6 +46,15 @@ Not proven: anything on Windows or macOS, and anything in Unreal, Unity or Maya.
 | 2 | Does the hosted product go on beside the desktop one? | Yes: one code base, two editions (D69) |
 | 3 | Electron and a bundled PostgreSQL, in place of the reference roadmap's Tauri and SQLite? | Yes (D72, D73). The reasons are under "What changed from the reference roadmap" |
 | 4 | Is a project a book or a game for good? Do a novel and its game share one bible? | Fixed at creation; two projects. 12.9 adds the one-way copy of a novel's bible into an empty game (D74) |
+
+**Answered on 29 December 2026**, again the recommended option each time:
+
+| # | Question | Decided |
+|---|---|---|
+| D75 | Which text in a game does the AI never write? | All text a player reads: dialogue, barks, quest, item and interface text. It may help with code, placement and data |
+| Q8 | The first kinds, and maps for a game | All eleven. New game maps are allowed on the present canvas, with its watermark |
+| Q29 | What does the exported spec hold by default? | Names, numbers and player text. Design prose is off until asked, and the app says so at the first export |
+| D77, D78, D80; Q14, Q24, Q25, Q31 | How strict is the broker? | A plan and an approval before each write. Undo copies for 14 days or 20 GB, the newest five always. A write is refused with no current engine record, a read is marked. Perforce is detected only. Full members alone start a run. The Blender runner is public under the GPL, the other bridges under MIT |
 
 The rest have a default that stands until the owner says otherwise, confirmed when the subphase that needs it starts.
 
@@ -203,7 +212,7 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 
 ## How the house rules hold
 
-These wordings are **proposed**. They take effect with the decision named, not before.
+These wordings take effect with the decision named, not before. D68, D75, D77, D78 and D80 are decided; what they add already stands in `docs/ROADMAP.md` section 3. The rest are **proposed**.
 
 | Rule or decision | What it has to say as well | Decision |
 |---|---|---|

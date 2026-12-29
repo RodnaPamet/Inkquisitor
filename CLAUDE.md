@@ -1031,17 +1031,17 @@ tests/unit/tools/, tests/guards/engine-records-current.test.ts
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
 if the two ever differ.
 
-1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8).
-2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8).
+1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
+2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
 3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
-4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics).
+4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
-6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%.
-7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit.
+6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
+7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit. A folder under another licence carries its own LICENSE; the list is closed (D80).
 8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open; D68: so may Phases 10–19, where a phase waits for the hardening of the phases it depends on, not for every lower number).
 9. **Every model feature has an evaluation set** and a cost budget per call, recorded with the prompt version.
 
-And the owner's standing positions: the AI never writes manuscript prose (D3);
+And the owner's standing positions: the AI never writes manuscript prose, nor in a game any text a player reads (D3, D75);
 one workspace per author with OWNER / EDITOR / READER memberships and
 row-level security from day one (D4); author text reaches the model provider
 only under zero-retention terms, standard retention being permitted during a
