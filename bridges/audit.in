@@ -1,0 +1,4 @@
+# What asks whether a package of a lock under bridges/ has a known vulnerability (scripts/audit-python-locks.js, in the
+# Security job of .github/workflows/ci.yml). The lock beside it is made from this:
+#   uv pip compile --python-version 3.13 --universal --generate-hashes bridges/audit.in -o bridges/audit.lock
+pip-audit==2.10.1

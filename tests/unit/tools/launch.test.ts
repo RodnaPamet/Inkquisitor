@@ -65,6 +65,16 @@ it('a program is given the two folders whole, starts in the job’s, and sees no
     expect(lock.busy()).toBe(false);
 });
 
+it('a profile’s own variables are all the program gets, with no sandbox around it too: the author’s home is not among them', async () => {
+    await mkdir(path.join(top, 'private'));
+    const own = { ...place, privateFolder: path.join(top, 'private') };
+    const tool = await launchTool(program('console.log(JSON.stringify(process.env))', { variables: { HOME: { folder: 'PRIVATE' }, OURS: 'constant' } }), own, { lock, signal: never, environment: { ...process.env, ...SECRETS, HOME: '/home/author', DISPLAY: ':0' } });
+    expect(await tool.over).toMatchObject({ end: 'EXITED', exitCode: 0, gone: true });
+    const env = JSON.parse(tool.printed().text) as Record<string, string>;
+    expect(env).toMatchObject({ HOME: own.privateFolder, OURS: 'constant', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' });
+    expect(env).not.toHaveProperty('DISPLAY');
+});
+
 it('the environment is a list of names on every system, and on Windows the names are taken however they are spelt', () => {
     const from = { ...SECRETS, systemroot: 'D:\\Windows', Temp: 'D:\\Temp', USERPROFILE: 'D:\\Users\\a', Path: 'D:\\Evil', HOME: '/home/a', TMPDIR: '/tmp/a', DISPLAY: ':0' };
     expect(launchEnvironment(from, 'win32')).toEqual({ SystemRoot: 'D:\\Windows', TEMP: 'D:\\Temp', USERPROFILE: 'D:\\Users\\a', PATH: 'D:\\Windows\\System32' });

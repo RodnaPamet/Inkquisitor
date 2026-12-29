@@ -17,6 +17,6 @@ COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], 
 }
 
 
-def start(folder: str, scratch: str, triangles_max: int) -> scene.Place:
+def start(folder: str, scratch: str, triangles_max: int, held_bytes: int) -> scene.Place:
     scene.empty()
-    return scene.Place(folder, scratch, triangles_max)
+    return scene.Place(folder, scratch, triangles_max, held_bytes)

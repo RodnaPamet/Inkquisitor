@@ -5,11 +5,15 @@
 #     runs the same commands over the same models, and it is quick to install.
 #   - `program`, nightly and by hand: Blender itself, in bubblewrap, started as
 #     Inkquisitor starts it on Linux. Only this one shows what the arguments do,
-#     what the sandbox holds back, and what a killed job leaves.
+#     what the sandbox holds back, and what a killed job leaves. It drives
+#     Inkquisitor's own adapter on it too, and makes the ENGINE RECORD of that
+#     night (docs/engine-records/README.md).
 #
 #   - NOT a required check. ONE Blender on ONE system: nothing here says that
 #     macOS or Windows works.
-#   - READ ONLY. `contents: read`, no secret, nothing uploaded.
+#   - READ ONLY. `contents: read`, no secret. The one thing it leaves is the
+#     record, as an artifact: a person lands it by a reviewed pull request, and
+#     until then nothing is written with Blender on Linux.
 #   - Each download is pinned by version and SHA-256 in its script, checked
 #     before it is used, and is all that is kept in a cache. An update moves the
 #     two scripts together.
@@ -70,7 +74,7 @@ jobs:
     name: Blender in its sandbox
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,3 +103,28 @@ jobs:
         env:
           INK_BLENDER: ${{ github.workspace }}/.tools/blender/blender
           INK_BWRAP: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: node scripts/check-lock.js
+      - run: npm ci
+      - name: Inkquisitor's adapter, on this Blender
+        run: npm run test:blender -- --ci
+        env:
+          INK_BLENDER: ${{ github.workspace }}/.tools/blender/blender
+          EXPORT_BWRAP_PATH: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap
+      # It finds Blender as the application does, on the search path.
+      - name: The engine record of this night
+        run: PATH="$GITHUB_WORKSPACE/.tools/blender:$PATH" npm run engine:record -- --tool blender --role NIGHTLY_JOB
+        env:
+          EXPORT_BWRAP_PATH: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap
+      # The new file alone: a record that landed earlier stays out of it.
+      - name: Take the new record
+        run: mkdir engine-record && git ls-files -z --others --exclude-standard -- docs/engine-records | xargs -0 -I '{}' cp '{}' engine-record/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: blender-engine-record
+          path: engine-record
+          if-no-files-found: error
+          retention-days: 30

@@ -11,6 +11,8 @@ from typing import Final
 SIDE_MAX: Final = 16_384
 BYTES_MAX: Final = 1024 * 1024 * 1024
 """What a job's pictures may take unpacked, all together, at four bytes a pixel."""
+PIXEL_BYTES: Final = 13
+"""What Blender was seen to use for each pixel at its highest: an export that packs three pictures into one holds them all."""
 
 # The marks of a JPEG that carry its size: every "start of frame", which leaves out DHT, JPG and DAC among them.
 _FRAMES: Final = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}

@@ -14,13 +14,14 @@
 import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
-import { capabilityExceeded, commandSha256, planText, sha256Of } from '../command';
+import { answerText, notWritten, planStillHolds, refuse, ToolGone, ToolRefusal, type ToolRequest } from '../channel';
+import { capabilityExceeded, commandSha256, sha256Of } from '../command';
 import type { VIEWS } from '../catalogue';
-import { adapterError, isProjectPath, type AdapterError, type Applied, type Capability, type Change, type Command, type DryRun, type Observed, type Output, type ProjectPath, type SeenObject, type Sha256, type State, type Tool } from '../contract';
+import { isProjectPath, type AdapterError, type Applied, type Change, type Command, type DryRun, type Observed, type Output, type ProjectPath, type SeenObject, type Sha256, type State, type Tool } from '../contract';
 import { mergeEffects, type Effect } from '../effects';
 import { SCENE_OBJECTS_MAX } from '../ink-id';
 import { readListedFile, readProjectFile, resolveProjectPath, sourceFileRule, writeProjectFile } from '../paths';
-import { LOCAL_FOLDER, PLAN_MAX_BYTES } from '../plan-file';
+import { LOCAL_FOLDER } from '../plan-file';
 import { FAKE_CATALOGUE, FAKE_FILE_EXTENSIONS, FAKE_SCENE_FILE, type FakeCommandArgs } from './commands';
 import { fakePicture } from './picture';
 
@@ -53,40 +54,6 @@ export interface FakeObject {
     /** How we left it. */
     leftAs: string | null;
 }
-
-export type FakeRequest =
-    | { op: 'CONNECT'; projectRoot: string }
-    | { op: 'READ'; instance: string; inkIds: readonly string[] | null; limit: number }
-    | { op: 'OBSERVE'; instance: string; callId: string; command: Command }
-    | { op: 'DRY_RUN'; instance: string; callId: string; command: Command }
-    | { op: 'READ_BACK'; instance: string; callId: string; command: Command }
-    | { op: 'APPLY'; instance: string; callId: string; command: Command; capability: Capability }
-    | { op: 'RELEASE'; instance: string; paths: readonly ProjectPath[] }
-    | { op: 'RELOAD'; instance: string; paths: readonly ProjectPath[] };
-
-/** The tool did not answer. `sent` says whether it may have started. */
-export class ToolGone extends Error {
-    constructor(
-        readonly sent: boolean,
-        readonly reason: 'CONNECTION_LOST' | 'EDITOR_EXITED',
-    ) {
-        super(reason);
-    }
-}
-class Refusal extends Error {
-    constructor(readonly error: AdapterError) {
-        super(error.code);
-    }
-}
-const refuse = (code: AdapterError['code'], detail?: string): never => {
-    throw new Refusal(adapterError(code, detail));
-};
-
-/** A write that failed for certain is a refusal. One that may have landed is no answer at all. */
-const notWritten = (w: { error: AdapterError; mayHaveChanged: boolean }): never => {
-    if (w.mayHaveChanged) throw new Error('a write that may have landed');
-    return refuse(w.error.code, w.error.detail);
-};
 
 interface Step {
     change: Change;
@@ -161,14 +128,14 @@ export class FakeProgram {
     // --- The channel ---
 
     /** One call at a time. `gaveUp` is the adapter hanging up: a slow answer comes only after it. */
-    send(request: FakeRequest, gaveUp: AbortSignal): Promise<string> {
+    send(request: ToolRequest, gaveUp: AbortSignal): Promise<string> {
         const fault = this.faults.shift() ?? 'NONE';
         const answer = this.turn.then(() => this.answer(request, fault, gaveUp));
         this.turn = answer.catch(() => undefined);
         return answer;
     }
 
-    private async answer(request: FakeRequest, fault: FakeFault | 'NONE', gaveUp: AbortSignal): Promise<string> {
+    private async answer(request: ToolRequest, fault: FakeFault | 'NONE', gaveUp: AbortSignal): Promise<string> {
         if (fault === 'DEAD_BEFORE_START') {
             this.starts++;
             this.loaded = false;
@@ -176,13 +143,7 @@ export class FakeProgram {
         }
         if (fault === 'ANSWER_LOST_BEFORE') throw new ToolGone(true, 'CONNECTION_LOST');
         if (fault === 'SLOW' && !gaveUp.aborted) await new Promise<void>((resolve) => gaveUp.addEventListener('abort', () => resolve(), { once: true }));
-        let text: string;
-        try {
-            text = JSON.stringify({ value: await this.serve(request, fault) });
-        } catch (err) {
-            if (!(err instanceof Refusal)) throw err;
-            text = JSON.stringify({ refused: { code: err.error.code, detail: err.error.detail } });
-        }
+        const text = await answerText(() => this.serve(request, fault));
         if (fault === 'DEAD_HALF_WAY') {
             this.starts++;
             this.loaded = false;
@@ -194,7 +155,7 @@ export class FakeProgram {
         return text;
     }
 
-    private async serve(request: FakeRequest, fault: FakeFault | 'NONE'): Promise<unknown> {
+    private async serve(request: ToolRequest, fault: FakeFault | 'NONE'): Promise<unknown> {
         if (fault === 'WRONG_VERSION') refuse('BRIDGE_VERSION');
         if (fault === 'WRONG_PROJECT') refuse('PROJECT_MISMATCH');
         if (!this.loaded) await this.loadScene();
@@ -386,10 +347,10 @@ export class FakeProgram {
 
     // --- Changing ---
 
-    private async apply(request: Extract<FakeRequest, { op: 'APPLY' }>, planned: Planned, fault: FakeFault | 'NONE'): Promise<Applied & { error?: AdapterError }> {
+    private async apply(request: Extract<ToolRequest, { op: 'APPLY' }>, planned: Planned, fault: FakeFault | 'NONE'): Promise<Applied & { error?: AdapterError }> {
         const { command: c, capability, callId } = request;
         if (this.seenCalls.has(callId)) refuse('CAPABILITY_REFUSED', 'CALL_USED');
-        await this.checkPlanFile(c);
+        await planStillHolds(this.o.projectRoot, c);
         const now = await this.dryRun(c, planned, 'NONE');
         if (now.changes.some((ch) => ch.editedByHand)) refuse('EDITED_BY_HAND');
         if (now.truncated) refuse('TOO_LARGE', 'TRUNCATED');
@@ -418,21 +379,13 @@ export class FakeProgram {
                 done.push(step.change);
             } catch (err) {
                 // the first step that fails leaves the project as it was; a later one leaves part of the plan done
-                if (!(err instanceof Refusal) || done.length === 0) throw err;
+                if (!(err instanceof ToolRefusal) || done.length === 0) throw err;
                 error = err.error;
                 break;
             }
         }
         const changes = fault === 'FALSE_DONE' ? planned.steps.map((s) => s.change) : done;
         return { changes: planted(changes, fault), wrote: [...wrote].map(([p, sha256]) => ({ path: p, sha256 })), outputs, stateSha256: (await this.stateHash()).stateSha256, ...(error ? { error: { code: error.code, detail: error.detail } as AdapterError } : {}) };
-    }
-
-    /** The plan's file still holds the arguments that were sent. */
-    private async checkPlanFile(c: Command): Promise<void> {
-        const plan = c.plan ?? refuse('INVALID_ARGS', 'PLAN');
-        const read = await readProjectFile(this.o.projectRoot, plan.path, { maxBytes: PLAN_MAX_BYTES });
-        if (!read.ok) return refuse(read.error.code === 'PATH_REFUSED' ? 'PATH_REFUSED' : 'STATE_CHANGED', 'PLAN');
-        if (read.value.sha256 !== plan.sha256 || read.value.bytes.toString('utf8') !== planText(c)) refuse('STATE_CHANGED', 'PLAN');
     }
 
     /** What is still to do is what is not as it should be. A build leaves nothing in the project, so its report is asked. */

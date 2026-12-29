@@ -144,8 +144,10 @@ def _sha256(path: str) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def check_inputs(folder: str, job: Job) -> None:
-    """`in/` holds the job's inputs, whole, and nothing else. A GLB among them is read for what it claims to be."""
+def check_inputs(folder: str, job: Job) -> int:
+    """`in/` holds the job's inputs, whole, and nothing else. A GLB among them is read for what it claims to be. Answers
+    about how many bytes Blender will make of them, each as often as the job brings it in."""
+    held = 0
     if sum(i.bytes for i in job.inputs) > job.input_bytes:
         raise Stop("BUDGET_EXCEEDED", "the inputs are larger than the job may be")
     place = os.path.join(folder, "in")
@@ -162,6 +164,10 @@ def check_inputs(folder: str, job: Job) -> None:
             if sizes[one.file] != one.bytes or _sha256(path) != one.sha256:
                 raise Stop("INPUT_MISMATCH", f"inputs/{index} is not the file the job names")
             if one.file.endswith(".glb"):
-                glb.admit(path, job.triangles)
+                times = sum(1 for c in job.commands if c.name in READS and c.params["file"] == one.file)
+                held += glb.admit(path, job.triangles) * times
     except OSError:
         raise Stop("INPUT_MISMATCH", "an input cannot be read") from None
+    if held > glb.HELD_BYTES_MAX:
+        raise Stop("BUDGET_EXCEEDED", "the inputs together say they hold more than Blender has room for")
+    return held

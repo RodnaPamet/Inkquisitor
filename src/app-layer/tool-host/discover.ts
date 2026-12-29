@@ -11,6 +11,7 @@ import { logger } from '@/lib/observability/logger';
 import type { Installation, Tool } from '@/lib/tools/contract';
 import { lookForTools } from '@/lib/tools/discovery';
 import { thisComputer } from '@/lib/tools/discovery/host';
+import { mayStartNow } from '@/lib/tools/discovery/start';
 import type { ToolHostDeps } from './deps';
 
 const computerOf = (deps: ToolHostDeps, apart: readonly string[], signal: AbortSignal) => (deps.computer ?? thisComputer)({ appData: deps.appData, lock: deps.lock, signal, apart });
@@ -45,4 +46,11 @@ export async function findInstalled(deps: ToolHostDeps, workspaceId: string, too
         const mayStart = f.problem !== 'SIGNATURE_BROKEN' && f.problem !== 'NOT_SIGNED' && (f.publisherChecked || f.chosenByAuthor || computer.platform === 'linux');
         return mayStart && states.get(f.executable) !== 'OFF' ? [{ tool, toolVersion: f.toolVersion, executable: f.executable, supported: 'UNTESTED' as const }] : [];
     });
+}
+
+/** Asked right before a start. The author's own choice is read again too: they may have taken it back meanwhile. */
+export async function mayStartHere(deps: ToolHostDeps, workspaceId: string, tool: Tool, executable: string, signal: AbortSignal): Promise<boolean> {
+    const errand = await lookErrandOfRun(workspaceId, tool);
+    const chosenByAuthor = errand.known.some((k) => k.executable === executable && k.chosenByAuthor);
+    return (await mayStartNow(computerOf(deps, errand.apart, signal), { tool, realPath: executable, chosenByAuthor })).ok;
 }

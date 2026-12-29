@@ -71,7 +71,7 @@ export const cleanVersion = (said: unknown): string | null => (typeof said === '
 
 /** The maker's own page: the only address the Tools page leads to. */
 export const MAKERS_PAGE: Readonly<Record<Tool, { maker: string; url: string }>> = {
-    BLENDER: { maker: 'Blender Foundation', url: 'https://www.blender.org/' },
+    BLENDER: { maker: 'Blender Foundation', url: 'https://www.blender.org/download/lts/' },
     MAYA: { maker: 'Autodesk', url: 'https://www.autodesk.com/products/maya/overview' },
     UNITY: { maker: 'Unity', url: 'https://unity.com/' },
     UNREAL: { maker: 'Epic Games', url: 'https://www.unrealengine.com/' },

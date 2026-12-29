@@ -15,6 +15,8 @@ npm run engine:record -- --tool unreal --role TESTER
 ```
 
 - `--tool` is `blender`, `maya`, `unity` or `unreal`. A tool whose adapter is not built yet says so and writes nothing.
+  Blender has one, and the nightly `Blender` workflow makes its Linux record: it leaves the file as the artifact
+  `blender-engine-record`, and a person lands it by pull request. Windows and macOS are run by hand.
 - `--role` is `OWNER`, `DEVELOPER`, `TESTER` or `NIGHTLY_JOB`. A role, never a name.
 - `--version` picks one when two are installed.
 

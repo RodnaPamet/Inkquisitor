@@ -28,10 +28,12 @@ export interface ContractSubject {
     /** A command that only reads and leaves an output. */
     readonly reading: Command;
     /**
-     * A command that changes at least two things, with no plan yet. Each `n` is another plan over the SAME things, so the
+     * A command that changes at least two things (one, with `writesOne`), with no plan yet. Each `n` is another plan over the SAME things, so the
      * second one updates what the first one made. For `writes: false`, any command the adapter does not have.
      */
     writing(n: number): Command;
+    /** The one thing a command changes is one file, which is there whole or not at all: half a call is no change. */
+    readonly writesOne?: true;
     /** Makes a mac the adapter takes. */
     readonly sign: (cap: Omit<Capability, 'mac'>) => Capability;
     /** What goes wrong with the next calls, one each. */
@@ -248,7 +250,7 @@ const changes: ContractCheck[] = [
             const before = await stateOf(s, session);
             const first = await carriedOut(s, session, c);
             expect(first.dry.stateSha256).toBe(before);
-            expect(first.dry.changes.length).toBeGreaterThanOrEqual(2);
+            expect(first.dry.changes.length).toBeGreaterThanOrEqual(s.writesOne ? 1 : 2);
             expect(isExactlyRead(first.dry.effects)).toBe(false);
             if (first.outcome.outcome !== 'EXECUTED') throw new Error(`not executed: ${JSON.stringify(first.outcome)}`);
             const done = first.outcome.value;
@@ -396,7 +398,7 @@ const changes: ContractCheck[] = [
                     expect(outcome).toEqual({ outcome: 'UNKNOWN', reason: expected.unknown });
                     const back = await s.adapter.readBack(now, c, aCall());
                     if (!back.ok) throw new Error(`no read-back: ${back.error.code}`);
-                    expect(settleUnknown(dry.stateSha256, back.value)).toBe(expected.settles);
+                    expect(settleUnknown(dry.stateSha256, back.value)).toBe(s.writesOne && fault === 'DEAD_HALF_WAY' ? 'FAILED' : expected.settles);
                 }
             },
         }),

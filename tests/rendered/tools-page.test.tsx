@@ -2,7 +2,7 @@
  * THE TOOLS PAGE (Phase 13.4, D77, D79), rendered: every state in words and never in colour alone; "not checked" where nobody
  * asked; never that a program is missing from the computer; one look when it is opened and none by itself after that.
  */
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
 
@@ -102,6 +102,22 @@ it('where programs are signed, the publisher is said, and one that has to be cho
     const rows = card('MAYA').getAllByTestId('tool-program');
     expect(rows.map((r) => fact(r, 'publisher'))).toEqual(['Checked: signed by its maker', 'Publisher not checked', 'Publisher not checked']);
     expect(rows.map((r) => within(r).queryByText(WORDS.publisher.chooseFirst) !== null)).toEqual([false, true, false]);
+});
+
+it('which Blender Inkquisitor works with is said at one it does not, and how far one is shut in', async () => {
+    const now = view({ BLENDER: ['5.2.6', '4.5.1', '5.3.0', null].map((toolVersion, i) => program({ id: `c${i}`, toolVersion })), MAYA: [program({ toolVersion: '2020' })] }, { signatures: true });
+    serve(now);
+    await open(now);
+    const said = card('BLENDER').getAllByTestId('tool-program').map((r) => (['NO', 'UNTESTED'] as const).filter((k) => within(r).queryByText(WORDS.blenderVersion[k])));
+    expect(said).toEqual([[], ['NO'], ['UNTESTED'], []]);
+    expect(card('BLENDER').getByText(/^Limited protection:/)).toBeVisible();
+    expect(card('MAYA').queryByText(/Limited protection|works with Blender/)).toBeNull();
+    cleanup();
+
+    const linux = view({ BLENDER: [program({ toolVersion: '5.2.6' })] });
+    serve(linux);
+    await open(linux);
+    expect(screen.queryByText(/Limited protection/)).toBeNull();
 });
 
 it('every code has its words', () => {
