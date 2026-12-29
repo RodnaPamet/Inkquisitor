@@ -1,6 +1,6 @@
 # Phase 12 — The game bible
 
-*Status: planned, nothing built. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 12.1, 12.2 and 12.3 are built (2026-12-29); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** A person can start a game project, fill its bible with levels, items, enemies, quests and rules beside its characters and places, and be interviewed about all of it. They can see whether the design hangs together. They can export it as one checked file that engines read, as a design document, and as dialogue source.
 
@@ -51,6 +51,7 @@ Nothing in this phase drives a tool, so no subphase is *Real*. Three are *Paid*:
 ### 12.1 A project is a book or a game (D74)
 
 *Needs: 10.0 · Reads: game-dimension-fit §2, §4, §5.*
+*[Built 2026-12-29: #214]*
 
 ```text
 Give a project a medium, BOOK or GAME, and make every list of bible kinds depend on it. Add no game kind and no game feature. The one thing this subphase must prove is that books did not change.
@@ -99,6 +100,7 @@ TESTS
 ### 12.2 Readers for every new kind, map and export (D74, D84)
 
 *Needs: 12.1 · Merge before 12.4, before the first desktop build is given to anyone, and before 8.3 if that has not started · Reads: game-dimension-fit §3 to §5, game-spec-and-bridge-contract §3.1.*
+*[Built 2026-12-29: #215]*
 
 ```text
 Teach the database and every reader the sixteen game kinds, the five game maps and the new export kinds. Write none of them. After this, code that meets a value it has no template for skips it and says so.
@@ -153,6 +155,7 @@ TESTS
 ### 12.3 Numbers, conditions, and a relation history that keeps them (D74)
 
 *Needs: 12.1 · Reads: game-spec-and-bridge-contract §3.2, game-dimension-fit §3.*
+*[Built 2026-12-29: #216]*
 
 ```text
 Add two field types, `number` and `condition`, for elements and for relations, and carry them through every place a value goes. Ship no game template: test with templates that live in the tests.
@@ -212,14 +215,14 @@ TESTS
 
 ### 12.4 The first eleven kinds, and a draft of the game spec (D74, D75, D77)
 
-*Needs: 12.2, 12.3 · Owner: Q8, Q29, and D75 confirmed, before it starts · Two pull requests: (a) templates and relations, (b) spec and export · Reads: game-spec-and-bridge-contract §1, §3.3, §3.4, §9.*
+*Needs: 12.2, 12.3 · Owner: Q8, Q29 and D75 are answered (2026-12-29) · Two pull requests: (a) templates and relations, (b) spec and export · Reads: game-spec-and-bridge-contract §1, §3.3, §3.4, §9.*
 
 ```text
 Ship the first wave of game kinds as templates an author can fill by hand, then the file every engine bridge reads. No pack, no model call, no engine.
 
 ────────── PULL REQUEST (a): TEMPLATES ──────────
 
-FILES. `src/lib/bible/templates/game/<kind>.json`, one each for CORE_LOOP, SYSTEM, MECHANIC, RESOURCE, ABILITY, ITEM, ENEMY, LEVEL, ENCOUNTER, QUEST and ASSET. They join `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`. Copy fields, types, units, labels, options and required marks from `docs/game/research/game-spec-and-bridge-contract.md` §3.3, and relations from §3.4. The report gives no bounds for a number. Use `min` 0 and `max` 1,000,000; `decimals` 0 for count, point, triangle and pixel, 2 for the rest; `amount` starts at 1. Check the result against these counts:
+FILES. `src/lib/bible/templates/game/<kind>.json`, one each for CORE_LOOP, SYSTEM, MECHANIC, RESOURCE, ABILITY, ITEM, ENEMY, LEVEL, ENCOUNTER, QUEST and ASSET. They join `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`. The kinds a condition may name are plain strings in `src/lib/bible/condition-kinds.ts` (ITEM, ABILITY, RESOURCE, QUEST, LEVEL): add a test that holds each to a shipped kind. Copy fields, types, units, labels, options and required marks from `docs/game/research/game-spec-and-bridge-contract.md` §3.3, and relations from §3.4. The report gives no bounds for a number. Use `min` 0 and `max` 1,000,000; `decimals` 0 for count, point, triangle and pixel, 2 for the rest; `amount` starts at 1. Check the result against these counts:
 | Kind | Fields before `tags` | Relations it declares |
 |---|---|---|
 | CORE_LOOP | 4 | runs_through, pays_out |
@@ -305,20 +308,20 @@ PACKS (`src/lib/interview/packs/game/`, original wording, rule 7).
 - `relations/`, name `game-relations`, case ids `game-relations-NN`, 12 cases: covers exactly the four keys of `relationFieldKeysFor('GAME')`. `parseRelationsPack` and its case schema fix the name `relations` today: pass the name in. `packForSubject` (`src/lib/interview/round.ts`) chooses by the link: a type a game template declares uses this pack; a story type, and `related_to` whichever kind it starts from, uses today's, which alone covers its two keys.
 - `personas/`: `game-player` (asks what it feels like to do), `game-systems-designer` (asks what feeds what), `game-producer` (asks what can be cut), `game-playtester` (asks where it breaks). Each has its own `situations.json` (S1 to S3) and at most 10 cases, the loader's bound for a persona. `loadPacks` looks for a persona under `packs/personas/`: give it the medium's folder.
 - Each pack says once that the author is designing a game, since the shared question prompt says "the bible of their own book". Whether that is enough is what the evaluation shows. If a case set fails for that reason, stop and report. Do not edit the shared prompt.
-- What each pack teaches for a `number`: ask for the figure and its reason in one question ("How many should the player be able to hold, and what happens at the limit?"). For a `condition`: ask what the player must have, and whether all of it or any of it. For player text: ask for the author's exact words, and never suggest any. CODE HOLDS THAT TOO: on a `playerText` field `validateCandidate` keeps an OPEN question only and strips any recommended answer (a new strip reason, `PLAYER_TEXT`). A suggestion the author accepted would otherwise come back as the author's own words.
+- What each pack teaches for a `number`: ask for the figure and its reason in one question ("How many should the player be able to hold, and what happens at the limit?"). For a `condition`: ask what the player must have, and whether all of it or any of it. For player text: ask for the author's exact words, and never suggest any. CODE HOLDS THAT TOO: on a `playerText` field `validateCandidate` keeps an OPEN question only (extend `openOnlyKeysOf` and `questionKindFits` of 12.3 in `src/lib/interview/candidates.ts`, never a second rule) and strips any recommended answer (a new strip reason, `PLAYER_TEXT`). A suggestion the author accepted would otherwise come back as the author's own words.
 
 VOICES AND THE DATABASE. The four keys join `PERSONA_KEYS` and the two places the database holds that list: the CHECK on `InterviewSession.personaKeys` and `interview_persona_list_ok`. `tests/unit/interview/vocabulary.test.ts` names the migration it reads: move it on. `personasFor(medium)` decides what the setup sheet offers: a game is offered the game's four with the Socratic voice, a book exactly what it is offered now. A key of the other medium in a request, or in a project's defaults, is refused 400. The workspace's defaults keep the book's voices, and `resolveDials` drops an inherited voice the medium does not have, or no game could start.
 
 MOUNTING. The eleven kinds join `INTERVIEWABLE_GAME_KINDS` here. Production needs a real model's record for each (D11), and one missed case a pack is allowed. A whole-game session pins 16 story packs, 11 game packs and both relation packs.
 
-THE GAME'S RECONCILE (`src/lib/game/reconcile/`: `prompt.ts`, `schema.ts`, `model-seam.ts`, `record-gate.ts`, `evals/`). `reconcilerFor(medium)` picks it in `src/app-layer/usecases/enrichment-reconcile.ts`. A game uses it for ALL its rounds, story kinds too, so that one round never needs two calls. Everything else is today's: claim, run, statuses, review page, `enrichment-review.ts` as the only writer.
+THE GAME'S RECONCILE (`src/lib/game/reconcile/`: `prompt.ts`, `schema.ts`, `model-seam.ts`, `record-gate.ts`, `evals/`). `reconcilerFor(medium)` picks it in `src/app-layer/usecases/enrichment-reconcile.ts`. A game uses it for ALL its rounds, story kinds too, so that one round never needs two calls. Everything else is today's: claim, run, statuses, review page, `enrichment-review.ts` as the only writer. One thing the review page lacks: `src/components/enrichment/SessionReview.tsx` words a condition with no names, so a proposed one would read as "something that was deleted". Give it the names of the entries a condition names.
 - Template `game.reconcile`, tier balanced, version `game-reconcile.12.5.0`. Budget 150,000 micro-dollars, ENFORCED: halve the names block, then `CALL_OVER_BUDGET` with nothing sent. That code joins the CHECK `ReconcileRun_outcome_known`.
 - The output adds two shapes. An operation's value may be any finite number. A condition is flat: `{ join: "all" | "any", atoms: [{ is, elementId, atLeast }] }`. The structured-output feature takes no recursion, so a deeper condition is written by hand. A new relation's fields may carry a number or a condition.
 - `NewElement.kind` offers the shipped game kinds and the story kinds but CUSTOM. So a later kind changes this schema and needs a new record. 12.8 plans for that.
 
 - It judges a question by its target's kind and field, never by who worded it: today's code-worded questions, 17.4's cards and 19.1's play round all reach it the same way.
 
-VALIDATION (`src/lib/enrichment/validate.ts`, its rules shared, its lists passed in; the book's results may not change). New refusals, each counted:
+VALIDATION (`src/lib/enrichment/validate.ts`, its rules shared, its lists passed in; the book's results may not change). 12.3 refuses every change to a `number` or `condition` field, `TYPE_NOT_SUPPORTED` (`modelMayPropose`). The game's reconcile passes in that it may propose them; a book's reconcile and research keep the refusal. New refusals, each counted:
 - `NUMBER_NOT_STATED`: the figure is not in a cited answer, in digits or in words. `UNIT_NOT_STATED`: the answer names another unit. No conversion, not even metres to centimetres: the author types it.
 - `ATOM_UNKNOWN`: an id not in the data. `ATOM_NOT_LINKED`: no link exists or is proposed in the same output. `JOIN_NOT_STATED`: several atoms, and the answer says neither "all", "both" or "and", nor "any", "either" or "or".
 - `PLAYER_TEXT_NOT_VERBATIM`: for a `playerText` field the value must be one unbroken run of the cited answer's own words, quotation marks aside. This is D3 for a game, held by code (D75). A sentence made from an answer is not the author's line.
@@ -348,7 +351,7 @@ TESTS
 
 ### 12.6 Four game maps on the present canvas (D84)
 
-*Needs: 12.4 · Owner: Q8 (map kinds, watermark) before it starts · Reads: game-dimension-fit §6, narrative-game-tools §9.*
+*Needs: 12.4 · Owner: Q8 (map kinds, watermark) is answered (2026-12-29) · Reads: game-dimension-fit §6, narrative-game-tools §9.*
 
 ```text
 Draw the game on the canvas that exists. Four new maps, no second graph library, no new way to save. The fifth, ASSET_USE, waits for 12.8.
@@ -378,7 +381,7 @@ A CROWDED MAP. `MAX_MAP_NODES` is 500 and `MAX_MAP_EDGES` 1,500, and neither mov
 
 INTERVIEWS FROM THE CANVAS. "Grill this" (SELECTION) works for game kinds once 12.5's packs are in; until then its button says the kind cannot be asked about yet (12.2's `KIND_NOT_INTERVIEWABLE`). BETWEEN stays with plot beats: no game kind is an ordered kind. Two orders are written into the continuity prompt, so a third would be a prompt change.
 
-THE WATERMARK. tldraw stays on 3.x with its mark (D1). The owner confirms that for a desktop product here. React Flow comes in only if one of three things happens, and then it REPLACES tldraw:
+THE WATERMARK. tldraw stays on 3.x with its mark (D1). The owner confirmed that for a desktop product (Q8, 2026-12-29). React Flow comes in only if one of three things happens, and then it REPLACES tldraw:
 - the owner will not ship the mark in a paid desktop app;
 - a security notice lands in tldraw 3.x with no fix;
 - the economy screen needs live numbers on ports.
@@ -529,7 +532,7 @@ Give a game its own checklist, print its bible as a design document, export its 
 
 ────────── PULL REQUEST (a) ──────────
 
-THE CHECKLIST (`src/lib/game/readiness/`: `vocabulary.ts`, `read-model.ts`, `checklist.ts`). It is not put in `src/lib/readiness`, which counsel's launch review covers. The Readiness page picks it by medium. It keeps 6.1's rules: computed on read, never cached, no score, one bounded read, a link to where each thing is closed. Add the new folder to the lists in `tests/guards/readiness-never-cached.test.ts`. The page opens for a game again; its publishing-path route stays a 404.
+THE CHECKLIST (`src/lib/game/readiness/`: `vocabulary.ts`, `read-model.ts`, `checklist.ts`). It is not put in `src/lib/readiness`, which counsel's launch review covers. The Readiness page picks it by medium. It keeps 6.1's rules: computed on read, never cached, no score, one bounded read, a link to where each thing is closed. Add the new folder to the lists in `tests/guards/readiness-never-cached.test.ts`. The page opens for a game again; its publishing-path route stays a 404. It shows 12.2's line for entries of a kind this version does not know (`unknownKindEntries`, `<UnknownKindsNotice>`), and its reads leave them out.
 | Stage | Items |
 |---|---|
 | Concept | the premise's core fields; a core loop with its core fields; an engine chosen (once 12.8 has shipped) |
@@ -591,7 +594,7 @@ RULE FOR ALL FOUR. The medium picks the prompt (`forMedium`), in the usecase, be
 - `PREDICATE_FIELDS` gains explicit rows for game kinds: EFFECT answers ITEM `use` and ABILITY `effect`; BEHAVIOUR ENEMY `behaviour`; GOAL LEVEL and QUEST `goal`; RULE MECHANIC `rule`; PURPOSE RESOURCE and SYSTEM `purpose`. Numbers are never answered by a fact.
 - One new rule in code, NUMBER_DIFFERS: prose about an entry states a figure ("the pouch holds five") and the entry's own number field, in the same unit, says another. A `StoryFactProposal` joins two facts, so the second is the FIGURE fact whose quote lies in that field's section of the entry (`src/lib/facts/entry-text.ts`). An entry with two filled number fields of that unit (a start amount and a cap) raises nothing, since code cannot tell which is meant. Its cases join `rule-precision.json` first, with near misses ("at least five", "five kinds of", another unit), at the present bar of 0.9.
 - Game facts are kept OUT of the nightly deep continuity call: its record never saw them. The code rules read them.
-- TWO STEPS. This pull request teaches the job and commits the record. A second, small one replaces the two outbox triggers of 12.2 and lifts the same exclusion from the backfill's discovery, so saves of game entries are read from then on, and the hourly backfill finds the older ones under its present daily and monthly shares. The sample book's early return stays.
+- TWO STEPS. This pull request teaches the job and commits the record. A second, small one replaces the two outbox triggers of 12.2 and lifts the same exclusion from the backfill's discovery and from the backfill count the Continuity page shows, all in `fact-layer.repository.ts`, so saves of game entries are read from then on, and the hourly backfill finds the older ones under its present daily and monthly shares. The sample book's early return stays.
 
 2. THE STRESS TEST (`game.stress-test`, deep tier, 1,250,000 micro-dollars, enforced by `fitStressInput`).
 - Same input builder with the fair share of 12.2, same citation tags, same rules: questions or nothing, never a rewrite, never an invented name.
@@ -600,7 +603,7 @@ RULE FOR ALL FOUR. The medium picks the prompt (`forMedium`), in the usecase, be
 
 3. THE GAP HUNT (`game.gap-rank`, balanced, 250,000 micro-dollars). Scoring is `src/lib/gap-hunt/candidates.ts` unchanged: it walks the medium's kinds, skips a kind with no entry and breaks ties by kind order. The prompt orders the list and gives a reason that names a candidate. No valid answer: the code's order, marked as not ranked, as today.
 
-4. THE FIT STEP OF RESEARCH (`game.research-fit`, balanced). Only the fit step changes, because only its schema lists kinds. The gathering and findings steps stay the book's, with their record. The brief's rules are untouched: nothing of the bible goes to the web step. For a game kind it may propose a number only with its quoted source, and never a `playerText` field.
+4. THE FIT STEP OF RESEARCH (`game.research-fit`, balanced). Only the fit step changes, because only its schema lists kinds. The gathering and findings steps stay the book's, with their record. The brief's rules are untouched: nothing of the bible goes to the web step. For a game kind it may propose a number only with its quoted source (12.3 refuses every figure and condition with `TYPE_NOT_SUPPORTED` through `modelMayPropose`: lift that for a game's numbers here, never for a book), and never a `playerText` field.
 
 CARDS FROM STUDYING A GAME come through 17.4, as questions, and as an entry the author names. Nothing here reads them.
 
@@ -649,12 +652,12 @@ Report what you could not verify.
 
 | # | Question | Default built here |
 |---|---|---|
-| Q4 | Is the medium fixed? One project for a novel and its game? | Fixed; two projects; a copy later: 12.9, one way, into an empty game |
-| Q7 | Does D3 cover dialogue, barks, quest and item text? | Yes: verbatim or blank |
-| Q8 | Are the eleven kinds right? May the canvas mark stay? | Yes, and yes |
+| Q4 | Is the medium fixed? One project for a novel and its game? | Answered 2026-12-28. Fixed; two projects; a copy later: 12.9, one way, into an empty game |
+| Q7 | Does D3 cover dialogue, barks, quest and item text? | Yes: verbatim or blank. Answered as D75 (2026-12-29) |
+| Q8 | Are the eleven kinds right? May the canvas mark stay? | Yes, and yes. Answered (2026-12-29) |
 | Q21 | What may an evaluation round spend? | Under $25 a round, each approved first |
 | Q22 | May a user pick a model with no record? | No |
-| Q29 | May the spec hold names and player text? | Yes, design prose off, said at the first export |
+| Q29 | May the spec hold names and player text? | Yes, design prose off, said at the first export. Answered (2026-12-29) |
 
 Three smaller ones for the owner: which game-design methods the wording must never name (12.1); the fields of the second wave (12.8); whether the spec's two export kinds are free on every plan (12.4).
 

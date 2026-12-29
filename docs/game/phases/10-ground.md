@@ -1,6 +1,6 @@
 # Phase 10 — Ground
 
-*Status: planned, nothing built. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 10.0, 10.1 and 10.3 are built (2026-12-29); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** Nothing new for an author yet. The owner's answers are on record, the slow letters are sent, the checks read every folder that will hold code, one code base can run as two editions, and the riskiest guess (a desktop window on our own server) has been tried on Windows and macOS.
 
@@ -26,6 +26,7 @@
 ### 10.0 Decisions, counsel's brief, three letters, the accounts (D68 to D87)
 
 *Needs: nothing (Q1 to Q4 are answered) · Documents only · Reads: decision-ledger-and-phase-order (sections 4 to 6), unity, maya, unreal, re-rights-lanes-settlement, desktop-shell.*
+*[Built 2026-12-29: #212]*
 
 ```text
 Write the documents the game and desktop work waits on. No product code changes. Decision rows D68 to D87 are already in docs/ROADMAP.md section 2, and hazards 13 to 24 in its section 1.3: read them first.
@@ -73,6 +74,7 @@ TESTS (tests/unit/launch/game-review.test.ts), each failing when the behaviour r
 ### 10.1 The checks read every folder with code (D68, D80)
 
 *Needs: 10.0 · Reads: test-ci-gates.*
+*[Built 2026-12-29: #213]*
 
 ```text
 Make the repository's checks ready for code outside src/ and scripts/, before any such code exists. Today most guards read those two folders only, so a desktop/ or bridges/ folder would sit outside the model seam, the ledger and the logging rule with every check green. No product behaviour changes, and no check is added to the ruleset.
@@ -170,6 +172,7 @@ TESTS. Spike code has none. The result file is held by tests/unit/shell-spike-re
 ### 10.3 The edition seam (D69, D70)
 
 *Needs: 10.1 · Reads: local-auth-saas, decision-ledger-and-phase-order (section 3c).*
+*[Built 2026-12-29: #217]*
 
 ```text
 Give the product one switch, INKQUISITOR_EDITION, and one module that reads it. The hosted edition must behave exactly as before. The local edition starts, refuses what it must refuse, and stops acting as a hosted service. Signing in as the local owner is 11.3; dropping Redis is 11.2.

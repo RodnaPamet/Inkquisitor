@@ -144,11 +144,9 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
  * reviewed by no sign-off, so doing so never stales one.
  */
 const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
-    'src/lib/bible/templates/game': '12.4',
     'src/lib/interview/packs/game': '12.5',
     'src/lib/game/readiness': '12.9',
     'src/lib/game/document/headings.ts': '12.9',
-    'docs/user/game.md': '12.H',
     'docs/user/how-to/game-*.md': '12.H',
 };
 

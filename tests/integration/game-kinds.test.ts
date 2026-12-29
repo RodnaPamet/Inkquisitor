@@ -1,6 +1,6 @@
 /**
- * THE GAME KINDS ARE STORED BEFORE ANYTHING WRITES ONE (12.2, D74), against a real database. This release has no
- * template for them, and the next one will write them: so every reader is given an entry of such a kind here, put in the
+ * A GAME KIND IS STORED BEFORE ANYTHING WRITES ONE (12.2, D74), against a real database. This release has no template
+ * for some of them, and a later one will write them: so every reader is given an entry of such a kind here (`UNSHIPPED`), put in the
  * way the next release would leave it (through the row, never a usecase), and
  *
  *   - answers, leaves it out and says how many it left out: the board, the entry's own page, its history, the relations
@@ -22,7 +22,7 @@ import { NextRequest } from 'next/server';
 import { ZodError } from 'zod';
 import type { BibleElementKind } from '@prisma/client';
 import { readZip } from '@/lib/archive/zip';
-import { GAME_KINDS, STORED_KINDS, BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { GAME_KINDS, SHIPPED_GAME_KINDS, STORED_KINDS, BOOK_KINDS, UNKNOWN_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { STORED_MAP_KINDS } from '@/lib/canvas/map-kinds';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
@@ -63,6 +63,8 @@ import { createAccount, workspaceCtx } from '../helpers/workspaces';
 
 jest.setTimeout(120_000);
 const LINE = (n: number) => `Entries of a kind this version does not know: ${n}`;
+/** A stored kind this version has no template for (it ships in 12.8): what every reader below is given. */
+const UNSHIPPED = 'UI_SCREEN' as const;
 const NAME = 'The Sunken Vault';
 const SUMMARY = 'Seven brass doors open only while the drowned bell is ringing underneath them.';
 
@@ -100,7 +102,7 @@ const insertLevel = (workspaceId: string, bookId: string, id: string) =>
 /** One version of the element, as a save writes it. */
 async function putVersion(ctx: WorkspaceRequestContext, bookId: string, elementId: string, sourceAnswerIds: string[] = []) {
     await runInWorkspaceContext(ctx, (db) =>
-        db.bibleEntryVersion.create({ data: { workspaceId: ctx.workspaceId, bookId, elementId, versionNumber: 1, snapshot: JSON.stringify({ v: 1, kind: 'LEVEL', name: NAME, summary: SUMMARY, fields: {} }), authorId: ctx.userId, ...(sourceAnswerIds.length > 0 ? { source: 'INTERVIEW' as const, sourceAnswerIds } : { source: 'MANUAL' as const }) } }),
+        db.bibleEntryVersion.create({ data: { workspaceId: ctx.workspaceId, bookId, elementId, versionNumber: 1, snapshot: JSON.stringify({ v: 1, kind: UNSHIPPED, name: NAME, summary: SUMMARY, fields: {} }), authorId: ctx.userId, ...(sourceAnswerIds.length > 0 ? { source: 'INTERVIEW' as const, sourceAnswerIds } : { source: 'MANUAL' as const }) } }),
     );
 }
 
@@ -197,7 +199,7 @@ describe('every reader leaves the entry out and says so', () => {
     let ctx: WorkspaceRequestContext;
     let gameId: string;
     let maraId: string;
-    let levelId: string;
+    let screenId: string;
 
     beforeAll(async () => {
         ctx = workspaceCtx(await createAccount());
@@ -206,10 +208,10 @@ describe('every reader leaves the entry out and says so', () => {
         const oren = await createElement(ctx, gameId, { kind: 'CHARACTER', name: 'Oren' });
         maraId = mara.id;
         await addRelation(ctx, gameId, { fromElementId: maraId, toElementId: oren.id, type: 'related_to', note: 'They grew up on one quay.' });
-        levelId = await putElement(ctx, gameId, 'LEVEL', NAME, SUMMARY);
-        await putVersion(ctx, gameId, levelId);
-        await runInWorkspaceContext(ctx, (db) => db.bibleField.create({ data: { workspaceId: ctx.workspaceId, elementId: levelId, key: 'objective', order: 1, value: JSON.stringify('Ring the bell') } }));
-        await runInWorkspaceContext(ctx, (db) => db.bibleRelation.create({ data: { workspaceId: ctx.workspaceId, bookId: gameId, fromElementId: levelId, toElementId: maraId, type: 'related_to', symmetric: true, note: 'Where the vault first opens for her.' } }));
+        screenId = await putElement(ctx, gameId, UNSHIPPED, NAME, SUMMARY);
+        await putVersion(ctx, gameId, screenId);
+        await runInWorkspaceContext(ctx, (db) => db.bibleField.create({ data: { workspaceId: ctx.workspaceId, elementId: screenId, key: 'objective', order: 1, value: JSON.stringify('Ring the bell') } }));
+        await runInWorkspaceContext(ctx, (db) => db.bibleRelation.create({ data: { workspaceId: ctx.workspaceId, bookId: gameId, fromElementId: screenId, toElementId: maraId, type: 'related_to', symmetric: true, note: 'Where the vault first opens for her.' } }));
     });
 
     it('the board and the element list', async () => {
@@ -218,16 +220,16 @@ describe('every reader leaves the entry out and says so', () => {
         expect(board.kinds.find((k) => k.kind === 'CHARACTER')?.entryCount).toBe(2);
         expect(JSON.stringify(board.kinds)).not.toContain(NAME);
         expect((await listElements(ctx, gameId)).elements.map((e) => e.name).sort()).toEqual(['Mara Quell', 'Oren']);
-        expect((await refusal(listElements(ctx, gameId, { kind: 'LEVEL' }))).status).toBe(400);
+        expect((await refusal(listElements(ctx, gameId, { kind: UNSHIPPED }))).status).toBe(400);
     });
 
     it('its own page, its history, and the relations of the entry at the other end', async () => {
         const gone = { status: 404, details: { reason: 'KIND_NOT_KNOWN' } };
-        expect(await loadElementOrUnknown(ctx, gameId, levelId)).toMatchObject({ unknownKind: true, book: { id: gameId } });
+        expect(await loadElementOrUnknown(ctx, gameId, screenId)).toMatchObject({ unknownKind: true, book: { id: gameId } });
         expect(await loadElementOrUnknown(ctx, gameId, maraId)).toMatchObject({ unknownKind: false });
-        expect(await refusal(getElement(ctx, gameId, levelId))).toEqual(gone);
-        expect(await refusal(listVersions(ctx, gameId, levelId))).toEqual(gone);
-        expect(await refusal(getVersion(ctx, gameId, levelId, 1))).toEqual(gone);
+        expect(await refusal(getElement(ctx, gameId, screenId))).toEqual(gone);
+        expect(await refusal(listVersions(ctx, gameId, screenId))).toEqual(gone);
+        expect(await refusal(getVersion(ctx, gameId, screenId, 1))).toEqual(gone);
         const mara = await getElement(ctx, gameId, maraId);
         expect(mara.relations.map((r) => r.other.name)).toEqual(['Oren']);
         expect(mara.unknownKindEntries).toBe(1);
@@ -243,7 +245,7 @@ describe('every reader leaves the entry out and says so', () => {
     it('the bundle and the PDF', async () => {
         const files = readZip((await exportBibleBundle(ctx, gameId)).bytes, BUNDLE_ZIP_LIMITS);
         expect(new TextDecoder().decode(files.get('book.md')!)).toContain(LINE(1));
-        expect([...files.keys()].some((f) => f.startsWith('level/'))).toBe(false);
+        expect([...files.keys()].some((f) => f.startsWith(`${UNSHIPPED.toLowerCase()}/`))).toBe(false);
         for (const bytes of files.values()) expect(new TextDecoder().decode(bytes)).not.toMatch(/Sunken Vault|put-\d/);
         const text = pdfText((await exportBiblePdf(ctx, gameId)).bytes);
         expect(text).toContain(LINE(1));
@@ -285,13 +287,13 @@ describe('every reader leaves the entry out and says so', () => {
         const mine = await createBook(ctx, { title: 'Stale', medium: 'GAME' });
         const mara = await createElement(ctx, mine.id, { kind: 'CHARACTER', name: 'Mara' });
         const oren = await createElement(ctx, mine.id, { kind: 'CHARACTER', name: 'Oren' });
-        const level = await putElement(ctx, mine.id, 'LEVEL', NAME);
+        const screen = await putElement(ctx, mine.id, UNSHIPPED, NAME);
         const answer = await answerAbout(ctx, mine.id, mara.id);
         await citeAnswers(ctx, mine.id, oren.id, [answer]);
-        await putVersion(ctx, mine.id, level, [answer]);
+        await putVersion(ctx, mine.id, screen, [answer]);
         await updateElement(ctx, mine.id, mara.id, { summary: 'She left the lamp.', baseVersion: (await getElement(ctx, mine.id, mara.id)).versionNumber });
         const flags = await runWithoutRls({ reason: 'test' }, (db) => db.staleFlag.findMany({ where: { bookId: mine.id, status: 'OPEN' }, select: { elementId: true } }));
-        expect(flags.map((f) => f.elementId).sort()).toEqual([oren.id, level].sort());
+        expect(flags.map((f) => f.elementId).sort()).toEqual([oren.id, screen].sort());
         const page = await getContinuityPage(ctx, mine.id);
         expect(page.unknownKindEntries).toBe(1);
         expect(page.stale.items).toHaveLength(1);
@@ -300,7 +302,7 @@ describe('every reader leaves the entry out and says so', () => {
     });
 
     it('a comment names no such entry; a research brief that quotes one is still refused', async () => {
-        expect((await refusal(createCommentThread(ctx, gameId, { subject: { type: 'ELEMENT', id: levelId } as never, body: 'Which door first?' }))).status).toBe(404);
+        expect((await refusal(createCommentThread(ctx, gameId, { subject: { type: 'ELEMENT', id: screenId } as never, body: 'Which door first?' }))).status).toBe(404);
         const brief = { purpose: 'For the game.', depth: 'QUICK' };
         expect((await refusal(createResearchBrief(ctx, gameId, { ...brief, question: 'Were there seven brass doors open only while the drowned bell is ringing?' }))).details.reason).toBe('BRIEF_QUOTES_BIBLE');
         await createResearchBrief(ctx, gameId, { ...brief, question: 'How were medieval harbour bells cast?' });
@@ -321,10 +323,12 @@ describe('nothing takes one yet', () => {
         session.userId = account.userId;
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const book = await createBook(ctx, { title: 'A novel' });
-        for (const kind of GAME_KINDS) for (const p of [game, book]) expect((await refusal(createElement(ctx, p.id, { kind, name: 'x' }))).status).toBe(400);
+        for (const kind of UNKNOWN_KINDS) for (const p of [game, book]) expect((await refusal(createElement(ctx, p.id, { kind, name: 'x' }))).status).toBe(400);
+        // A shipped one is still a game's alone (12.4).
+        for (const kind of SHIPPED_GAME_KINDS) expect((await refusal(createElement(ctx, book.id, { kind, name: 'x' }))).details.reason).toBe('KIND_NOT_IN_MEDIUM');
         const { POST } = (await import('@/app/api/w/[workspaceSlug]/books/[bookId]/elements/route')) as unknown as { POST: (r: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response> };
         const res = await POST(
-            new NextRequest(`http://localhost/api/w/${ctx.workspaceSlug}/books/${game.id}/elements`, { method: 'POST', body: JSON.stringify({ kind: 'LEVEL', name: 'x' }), headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.42' } }),
+            new NextRequest(`http://localhost/api/w/${ctx.workspaceSlug}/books/${game.id}/elements`, { method: 'POST', body: JSON.stringify({ kind: UNSHIPPED, name: 'x' }), headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.42' } }),
             { params: Promise.resolve({ workspaceSlug: ctx.workspaceSlug!, bookId: game.id }) },
         );
         expect(res.status).toBe(400);
@@ -354,26 +358,26 @@ describe('the interview', () => {
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         await createElement(ctx, game.id, { kind: 'PREMISE', name: 'Premise' });
         const mara = await createElement(ctx, game.id, { kind: 'CHARACTER', name: 'Mara' });
-        const level = await putElement(ctx, game.id, 'LEVEL', NAME, SUMMARY);
-        const relation = await runInWorkspaceContext(ctx, (db) => db.bibleRelation.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, fromElementId: level, toElementId: mara.id, type: 'related_to', symmetric: true }, select: { id: true } }));
-        const refused = { status: 409, details: { reason: 'KIND_NOT_INTERVIEWABLE', kind: 'LEVEL' } };
+        const screen = await putElement(ctx, game.id, UNSHIPPED, NAME, SUMMARY);
+        const relation = await runInWorkspaceContext(ctx, (db) => db.bibleRelation.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, fromElementId: screen, toElementId: mara.id, type: 'related_to', symmetric: true }, select: { id: true } }));
+        const refused = { status: 409, details: { reason: 'KIND_NOT_INTERVIEWABLE', kind: UNSHIPPED } };
         for (const input of [
-            { scope: 'ELEMENT', elementId: level },
-            { scope: 'SELECTION', elementIds: [mara.id, level] },
+            { scope: 'ELEMENT', elementId: screen },
+            { scope: 'SELECTION', elementIds: [mara.id, screen] },
             { scope: 'SELECTION', relationIds: [relation.id] },
-            { scope: 'BETWEEN', afterElementId: level, beforeElementId: mara.id },
+            { scope: 'BETWEEN', afterElementId: screen, beforeElementId: mara.id },
         ]) {
             expect(await refusal(startInterview(ctx, game.id, input, DEPS))).toMatchObject(refused);
         }
-        expect((await refusal(startInterview(ctx, game.id, { scope: 'KIND', kind: 'LEVEL' }, DEPS))).status).toBe(400);
+        expect((await refusal(startInterview(ctx, game.id, { scope: 'KIND', kind: UNSHIPPED }, DEPS))).status).toBe(400);
         expect(await prisma.interviewSession.count({ where: { bookId: game.id } })).toBe(0);
 
         const view = await startInterview(ctx, game.id, { scope: 'BOOK', depth: 1, detail: 1 }, DEPS);
         const stored = await prisma.interviewSession.findUniqueOrThrow({ where: { id: view.session.id }, include: { questions: { select: { elementId: true } } } });
         expect(stored.questions.length).toBeGreaterThan(0);
-        expect(stored.questions.some((q) => q.elementId === level)).toBe(false);
+        expect(stored.questions.some((q) => q.elementId === screen)).toBe(false);
         expect(JSON.stringify(view)).not.toContain(NAME);
-        expect(JSON.stringify(stored)).not.toContain(level);
+        expect(JSON.stringify(stored)).not.toContain(screen);
     });
 });
 

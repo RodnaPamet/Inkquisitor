@@ -21,6 +21,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BIBLE_API, bibleFetch, reasonOf, type RelationView } from '@/lib/bible/api-client';
 import type { FieldValue } from '@/lib/bible/field-values';
+import { isInterviewableKind } from '@/lib/bible/kinds';
 import { brokenFields, useConditionContext } from './condition-context';
 import { BrokenConditionsNotice } from './ConditionNotes';
 import { FieldEditor } from './FieldEditor';
@@ -137,15 +138,18 @@ function RelationBody({ workspaceSlug, bookId, relationId, canEdit }: { workspac
                             {t('save')}
                         </Button>
                     )}
-                    <InterviewLauncher
-                        workspaceSlug={workspaceSlug}
-                        bookId={bookId}
-                        target={{ scope: 'SELECTION', elementIds: [], relationIds: [relation.id] }}
-                        title={t('questionTitle', { from: relation.from.name, label: relation.label, to: relation.to.name })}
-                        label={t('question')}
-                        icon={<MessagesSquare className="size-4" aria-hidden="true" />}
-                        id="relation-sheet-question"
-                    />
+                    {/* 12.4: a link with an end of a kind that has no craft pack cannot be asked about yet. */}
+                    {isInterviewableKind(relation.from.kind) && isInterviewableKind(relation.to.kind) ? (
+                        <InterviewLauncher
+                            workspaceSlug={workspaceSlug}
+                            bookId={bookId}
+                            target={{ scope: 'SELECTION', elementIds: [], relationIds: [relation.id] }}
+                            title={t('questionTitle', { from: relation.from.name, label: relation.label, to: relation.to.name })}
+                            label={t('question')}
+                            icon={<MessagesSquare className="size-4" aria-hidden="true" />}
+                            id="relation-sheet-question"
+                        />
+                    ) : null}
                 </div>
             ) : null}
         </div>

@@ -66,8 +66,8 @@ export function relationOptionsFor(kind: BibleKind, medium: ProjectMedium): Rela
         symmetric: isSymmetric(r),
     }));
     const usable = outgoing.filter((o) => o.otherKinds.length > 0);
-    const incoming: RelationOption[] = relationTypesInto(kind)
-        .filter(({ fromKind, type }) => kindInMedium(medium, fromKind) && !(fromKind === kind && isSymmetric(type)))
+    const incoming: RelationOption[] = relationTypesInto(kind, medium)
+        .filter(({ fromKind, type }) => !(fromKind === kind && isSymmetric(type)))
         .map(({ fromKind, type }) => ({
             id: `in:${fromKind}:${type.key}`,
             type: type.key,

@@ -1,0 +1,293 @@
+{
+  "kind": "LEVEL",
+  "label": "Level",
+  "description": "A space the player plays through, with a goal and a way across it. A level is the space as it is played; a setting is the place as the story knows it.",
+  "fields": [
+    {
+      "key": "shown_name",
+      "label": "Name shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "goal",
+      "label": "The player's goal",
+      "help": "What the player is trying to do here, in one sentence.",
+      "type": "text",
+      "required": true,
+      "order": 2,
+      "dependsOn": []
+    },
+    {
+      "key": "path",
+      "label": "The way through",
+      "help": "The way the player takes from where they come in to where they leave, and what lies beside it.",
+      "type": "richtext",
+      "required": false,
+      "order": 3,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "pacing",
+      "label": "Rise and fall",
+      "help": "Where it is tense, where it lets go and where it ends.",
+      "type": "text",
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "play_minutes",
+      "label": "Minutes to play",
+      "help": "How long a first visit takes.",
+      "type": "number",
+      "unit": "minute",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "width_metres",
+      "label": "Rough width",
+      "help": "About how wide the space is, from side to side.",
+      "type": "number",
+      "unit": "metre",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 6,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "length_metres",
+      "label": "Rough length",
+      "help": "About how long the space is, from end to end.",
+      "type": "number",
+      "unit": "metre",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 7,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "height_metres",
+      "label": "Rough height",
+      "help": "About how high the space is, from its lowest floor to its top.",
+      "type": "number",
+      "unit": "metre",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 8,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "place_type",
+      "label": "Type of space",
+      "help": "Whether the player is under a roof, under the sky, or both.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "indoor",
+          "label": "Indoor"
+        },
+        {
+          "value": "outdoor",
+          "label": "Outdoor"
+        },
+        {
+          "value": "mixed",
+          "label": "Mixed"
+        }
+      ],
+      "required": false,
+      "order": 9,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "flow_role",
+      "label": "Place in the game",
+      "help": "Whether play begins here, passes through here, or may end here. A game may have several endings.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "start",
+          "label": "Where play begins"
+        },
+        {
+          "value": "between",
+          "label": "In between"
+        },
+        {
+          "value": "ending",
+          "label": "An ending"
+        }
+      ],
+      "required": false,
+      "order": 10,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 11,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "leads_to",
+      "label": "leads to",
+      "inverseLabel": "reached from",
+      "targetKinds": [
+        "LEVEL"
+      ],
+      "fields": [
+        {
+          "key": "needs",
+          "label": "What it needs",
+          "help": "What this exact door needs. Two doors side by side are one link: put both here under “Any of”.",
+          "type": "condition",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why the player goes this way. The link runs one way: a door used both ways is two links, one from each level.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "opens",
+      "label": "opens",
+      "inverseLabel": "opened by",
+      "targetKinds": [
+        "LEVEL",
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What it is worth to the player to get in this way. This link means any way in. One exact door is kept on the link from level to level.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "opened_by",
+      "label": "opened by",
+      "inverseLabel": "opens",
+      "targetKinds": [
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What finishing the quest changes here. This link means any way in. One exact door is kept on the link from level to level.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "holds",
+      "label": "holds",
+      "inverseLabel": "held in",
+      "targetKinds": [
+        "ENCOUNTER"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why it happens here, and what comes before it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "shown_by",
+      "label": "shown by",
+      "inverseLabel": "shows",
+      "targetKinds": [
+        "ASSET"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player should understand from seeing or hearing it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "set_in",
+      "label": "set in",
+      "inverseLabel": "is where the player plays",
+      "targetKinds": [
+        "SETTING"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What carries over from the place to play. A level is the space as it is played, a setting is the place in the story, and this link joins the two.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

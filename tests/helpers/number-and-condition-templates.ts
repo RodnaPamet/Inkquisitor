@@ -1,6 +1,6 @@
 /**
- * Templates that hold a `number` and a `condition` (12.3), for the tests alone: no template the product ships has either,
- * and no game kind exists yet, so a suite reads one story template with the new fields added and says which story kinds a
+ * Templates that hold a `number` and a `condition` (12.3), for the tests alone: no STORY template has either,
+ * so a suite about the types themselves reads one with the new fields added and says which story kinds a
  * condition may name. A suite puts them in place before anything reads a template:
  *
  *   jest.mock('@/lib/bible/templates/setting.json', () => jest.requireActual('../helpers/number-and-condition-templates').levelTemplate());

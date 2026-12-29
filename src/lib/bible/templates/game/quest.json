@@ -1,0 +1,201 @@
+{
+  "kind": "QUEST",
+  "label": "Quest",
+  "description": "Something the player sets out to do and can finish, in steps.",
+  "fields": [
+    {
+      "key": "shown_name",
+      "label": "Name shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "shown_text",
+      "label": "Text shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 2,
+      "dependsOn": []
+    },
+    {
+      "key": "goal",
+      "label": "The goal",
+      "help": "What is different in the game once it is done.",
+      "type": "text",
+      "required": true,
+      "order": 3,
+      "dependsOn": []
+    },
+    {
+      "key": "steps",
+      "label": "Steps",
+      "help": "What the player does, in order, one step per item. These are your design notes, not words the player reads.",
+      "type": "list",
+      "required": true,
+      "order": 4,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "failure",
+      "label": "What failing means",
+      "help": "Whether it can fail, and what happens to the player and the world then.",
+      "type": "text",
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "needs",
+      "label": "What it needs to start",
+      "help": "What the player must have, have finished or have reached before it can start.",
+      "type": "condition",
+      "required": false,
+      "order": 6,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "quest_role",
+      "label": "Role",
+      "help": "What it is to the whole game.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "main",
+          "label": "Main"
+        },
+        {
+          "value": "side",
+          "label": "Side"
+        },
+        {
+          "value": "repeatable",
+          "label": "Repeatable"
+        }
+      ],
+      "required": false,
+      "order": 7,
+      "dependsOn": [
+        "goal"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 8,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "requires",
+      "label": "requires",
+      "inverseLabel": "required by",
+      "targetKinds": [
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why that quest has to be finished first.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "takes_place_in",
+      "label": "takes place in",
+      "inverseLabel": "has the quest",
+      "targetKinds": [
+        "SETTING"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What this place gives the quest that another would not.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "shown_by",
+      "label": "shown by",
+      "inverseLabel": "shows",
+      "targetKinds": [
+        "ASSET"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player should understand from seeing or hearing it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "involves",
+      "label": "involves",
+      "inverseLabel": "involved in",
+      "targetKinds": [
+        "CHARACTER",
+        "FACTION"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What they want from it, and what the player learns about them.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "plays",
+      "label": "plays out",
+      "inverseLabel": "played out in",
+      "targetKinds": [
+        "PLOT_BEAT"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player does in the beat that a reader would only be told.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

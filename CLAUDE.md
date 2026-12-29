@@ -1026,22 +1026,31 @@ tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts �
 tests/unit/tools/, tests/guards/engine-records-current.test.ts
 ```
 
+Phase 12.4 (the first eleven game kinds; D74; its first pull request) added:
+
+```
+src/lib/bible/templates/game/ → the eleven templates, in `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`; `isGameKind` (kinds.ts)
+src/app-layer/usecases/bible-common.ts → `assertNotGameYet`, `assertStoryKindsOnly` (409 NOT_FOR_GAMES_YET)
+docs/user/game.md; tests/helpers/game-bible.ts (`seedGame`, the demonstration's bible)
+tests/unit/game/first-kinds.test.ts, tests/integration/game-bible.test.ts, tests/rendered/game-bible-pages.test.tsx
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
 if the two ever differ.
 
-1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8).
-2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8).
+1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
+2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
 3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
-4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics).
+4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
-6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%.
-7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit.
+6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
+7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit. A folder under another licence carries its own LICENSE; the list is closed (D80).
 8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open; D68: so may Phases 10–19, where a phase waits for the hardening of the phases it depends on, not for every lower number).
 9. **Every model feature has an evaluation set** and a cost budget per call, recorded with the prompt version.
 
-And the owner's standing positions: the AI never writes manuscript prose (D3);
+And the owner's standing positions: the AI never writes manuscript prose, nor in a game any text a player reads (D3, D75);
 one workspace per author with OWNER / EDITOR / READER memberships and
 row-level security from day one (D4); author text reaches the model provider
 only under zero-retention terms, standard retention being permitted during a
@@ -4315,6 +4324,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
   written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
   leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **The game kinds (Phase 12.4; D74).** A kind is its template in `templates/game/`: fields, then `tags`. A stored value
+  names its field by KEY, so a shipped key is never renamed or retyped. A game link carries only `why_it_matters`,
+  `amount`, `chance` and `needs`, each one type and one label everywhere, its help saying what it means there; never a
+  fifth key. A link goes to its own kind or a later one, so no story template gains one, and `relationTypesInto(kind)`
+  answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
+  GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
+  before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
+  also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
+  names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as

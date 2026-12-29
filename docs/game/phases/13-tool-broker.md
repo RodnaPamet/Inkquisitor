@@ -1,6 +1,6 @@
 # Phase 13 — The tool broker
 
-*Status: planned, nothing built. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
+*Status: 13.1 is built (2026-12-29); the rest is planned. Part of [the game and desktop roadmap](../ROADMAP.md); where the two disagree that file wins, and `docs/ROADMAP.md`'s decisions win over both.*
 
 **Goal.** The author can see which tools are on the machine, read a plan of what will change, approve it, watch it run, and take it back. All of it is proven on a fake tool. No real engine is started in this phase.
 
@@ -52,6 +52,7 @@ Paths get a sanitiser of their own (`src/lib/tools/storage.ts`), never the prose
 ### 13.1 The adapter contract, the effect classes and the fake tool (D77, D80)
 
 *Needs: 10.1 · Reads: `docs/game/research/game-spec-and-bridge-contract.md` sections 4, 5, 6 and 9 (whole), `docs/game/research/mcp-router-security.md`, `docs/game/research/test-ci-gates.md`.*
+*[Built 2026-12-29: #218]*
 
 ```text
 Build the one contract every tool adapter keeps, the list of commands, their effect classes, and a fake tool that can fail in every way we know. No database, no job, no page, no real engine. Later adapters (14.2, 15.1, 16.2, 18.2) implement this and add nothing to it.
@@ -133,7 +134,7 @@ Lock order after the existing ones and before audit: `game-project:<linkId>`, `a
 
 THE PROJECT FOLDER: `src/lib/tools/project-folder.ts` writes `<GameProject>/.inkquisitor/` with `project.json` (`formatVersion`, `projectFileId`, `bookId`), `.gitignore` (`local/`), `spec/`, `layouts/`, `assets/`, `locks/`, `local/`. Off until the author says yes; the question says that a public repository makes unreleased names public. While it is off, only `project.json`, `.gitignore` and `local/` are written, since they hold no name of the author's and a bridge finds its project by them. A second question, off too (Q26), adds `bible/`: the bible as the Markdown bundle, unzipped, one file an entry, written one way at the author's click and never read back by itself. No key, port, user name or absolute path in it. What is read back is untrusted and becomes a proposal.
 
-THE PAGE: `/w/[workspaceSlug]/books/[bookId]/engine`, "Engine" (THE NEW-PAGE CHECKLIST, but no line in `.zap/seeds.txt`: that scan runs the online edition, where this is a 404). Its browser and axe tests run in 10.3's Local lane. Words in `messages/game/en.json`. For a GAME only, and a 404 while 12.1's `GAME` switch is off. If 12.1 has not landed, make the wording file as 12.1 says and show the page only where `isTestServer()` is true. It links a folder by a typed path, lists runs, and shows a plan: what is new, changed or removed, every file, what cannot be undone. Direction-changing characters are drawn as codes.
+THE PAGE: `/w/[workspaceSlug]/books/[bookId]/engine`, "Engine" (THE NEW-PAGE CHECKLIST, but no line in `.zap/seeds.txt`: that scan runs the online edition, where this is a 404). Its browser and axe tests run in 10.3's Local lane, which is Jest over HTTP and installs no browser. The first subphase that needs one there (this one, or 14.5) adds a Playwright run against the local edition to `.github/workflows/local-edition.yml`, with the browser install, and the files it depends on to both path lists. Words in `messages/game/en.json`. For a GAME only, and a 404 while 12.1's `GAME` switch is off. If 12.1 has not landed, make the wording file as 12.1 says and show the page only where `isTestServer()` is true. It links a folder by a typed path, lists runs, and shows a plan: what is new, changed or removed, every file, what cannot be undone. Direction-changing characters are drawn as codes.
 AUDIT: `GAME_PROJECT_LINKED`, `GAME_PROJECT_UNLINKED`, `TOOL_CALL_APPROVED`, `TOOL_CALL_REFUSED`, `TOOL_CALL_SETTLED`, `AGENT_RUN_STOPPED`: ids, codes and effects only.
 
 LEFT FOR LATER: checkpoints (13.3), the Tools page (13.4), a model in the loop (13.5), any real bridge.
@@ -375,7 +376,7 @@ Close the phase only when items 4, 5 and 6 pass on Windows and macOS as well as 
 ## Open questions and risks of this phase
 
 - A project folder is typed by hand until the desktop window exists (11.5).
-- Q24 (no record means no write) and Q31 (full members only) are built as recommended; Q25 sets the checkpoint limits.
+- D77, D78, Q24, Q25 and Q31 are answered (2026-12-29), as recommended: no record means no write, full members only, and the checkpoint limits of 13.3.
 - Killing a process tree and keeping it under a memory limit is proven on Linux only. On Windows and macOS memory is watched by polling and the tree is killed by our own code; nobody has tried either yet. A hard limit on Windows needs native code; macOS has none.
 - No finder path or key was seen on a live Windows or Mac machine. A miss ends at "Choose it myself".
 - The safe Git list was tried with Git 2.43 on Linux only. 13.6 tries it again on each system.

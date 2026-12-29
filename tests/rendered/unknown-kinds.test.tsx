@@ -37,7 +37,7 @@ it('the board counts the entries it left out, beside the kinds it knows', async 
     const props = { areaLabels: BOOK_AREA_LABELS, workspaceSlug: SLUG, book, kinds: kindSummaries('GAME'), board: boardOf([]), canEdit: true };
     const { container, rerender } = render(<BookBoard {...props} unknownKindEntries={2} />);
     expect(screen.getByTestId('unknown-kinds')).toHaveTextContent(LINE);
-    expect(container.querySelector('[data-kind="LEVEL"]')).toBeNull();
+    expect(container.querySelector('[data-kind="UI_SCREEN"]')).toBeNull();
     expect(await axe(container)).toHaveNoViolations();
     rerender(<BookBoard {...props} unknownKindEntries={0} />);
     expect(screen.queryByTestId('unknown-kinds')).toBeNull();

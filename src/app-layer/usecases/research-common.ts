@@ -92,7 +92,7 @@ import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templ
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { EntryNames } from '@/lib/bible/condition';
 import { typedValueText } from '@/lib/bible/value-text';
-import { isShippedKind } from '@/lib/bible/kinds';
+import { isGameKind, isShippedKind } from '@/lib/bible/kinds';
 import { valueAsText } from '@/lib/enrichment/validate';
 import { buildBookTextIndexYielding, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
 import type { ScopeElementInput } from '@/lib/research/run';
@@ -239,7 +239,7 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         cards.length > MANUSCRIPT_INDEX_SCENES_MAX;
     // 12.2: an entry of a kind this version does not know was indexed, and is no scope, no related entry and no name it can use.
     const known = new Map([...elements].filter(([, e]) => isShippedKind(e.kind)));
-    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind)).map((r) => r.name), entryNames };
+    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind) && !isGameKind(r.kind)).map((r) => r.name), entryNames };
 }
 
 /**
@@ -329,7 +329,8 @@ export async function scopeOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId
             const other = r.from.id === e.id ? r.to.id : r.from.id;
             if (seen.has(other) || out.length >= scope.length + RELATED_ELEMENTS_MAX) continue;
             const rel = book.elements.get(other);
-            if (!rel) continue;
+            // 12.4: one of a game's own entries is not shown to the fit step until 12.10 judges it over a game.
+            if (!rel || isGameKind(rel.kind)) continue;
             seen.add(other);
             out.push({ elementId: rel.id, kind: rel.kind, name: rel.name, summary: rel.summary, role: 'related', fields: getTemplate(rel.kind).fields, stored: rel.stored });
         }

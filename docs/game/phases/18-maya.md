@@ -115,7 +115,7 @@ TYPED COMMANDS ONLY.
 
 READ THE FRAME FIRST. `project.check` reads up axis, linear unit, angular unit, frame rate, version, edition, loaded add-ons, unsaved state. Our position in metres (x, y, z) is (x, y, z) x 100 in a Y-up, centimetre scene, with the same quaternion. A Z-up scene, or another unit, is refused for a write, with both values named. We never change the author's scene settings. Fixture: the 1 x 2 x 3 m block at (2, 0, 3) turned +30 degrees reads (200, 0, 300) cm, (0, 0.258819, 0, 0.965926), +30 degrees, size (100, 200, 300) cm.
 
-`scene.describe`: at most 2,000 objects with our ids, a state hash, `truncated` said. `views.capture`: a playblast from a fixed camera, PNG, at most 12, 1280 x 720, needs this open session; one flat colour fails. `asset.validate`: the checks of 14.1 that can be read in a scene.
+`scene.describe`: at most 2,000 objects with our ids, a state hash, `truncated` said. `views.capture`: a playblast from a fixed camera, PNG, 1280 x 720, needs this open session; one flat colour fails. 13.1 takes at most six named places; use 15.6's marker argument for up to 12 if it has landed. `asset.validate`: the checks of 14.1 that can be read in a scene. In 13.1 it needs a model file: let `file` be null for the open scene, and move the command's version and `COMMAND_CATALOGUE_VERSION`.
 
 `asset.import` is WRITE_SCENE. It brings an approved asset version, or MARKER_MODEL, into the open scene:
 - refused with UNSAVED_WORK while the scene has unsaved changes. We never save for the author. Our own import leaves the scene unsaved, so a second one waits until they save or undo: the page says so after the first;
@@ -169,6 +169,8 @@ THE PROCESS (`src/lib/tools/adapters/maya/batch.ts`, in the tool host only; the 
 - The job folder is new and empty: `job.json` (strict, at most 1 MiB), `in/`, `out/`, `result.json` written last through a rename. `inkquisitor-maya-job` version 1, a strict schema on both sides, in the shape of 14.2's. Trust the result file and the hashes, not the exit code. No result file: UNKNOWN when it ran, and nothing is taken from `out/`.
 
 THE INPUT is the author's scene, chosen as 14.6 chooses a file (a handle, never a path from the page) with its three answers on origin and licence, and COPIED into `in/`; the original is only read. `.ma`, `.mb` or `.fbx`. Opened with `executeScriptNodes=False`, no references followed outside `in/` (each missing one is listed by name), no unknown add-on loaded. A scene saved by a newer Maya is refused in words. A file whose bytes change between copy and open is refused by its hash.
+
+In 13.1 the `file` of `asset.validate` takes `.glb`, `.gltf` and `.fbx` only: add `.ma` and `.mb` and move the command's version and `COMMAND_CATALOGUE_VERSION`, or do not name the copied input by this argument.
 
 `asset.validate` in batch, each PASS, WARN, FAIL, NOT_APPLICABLE or NOT_ASSESSED, with the object, the value and the limit:
 - up axis Y, unit centimetre, frame rate;

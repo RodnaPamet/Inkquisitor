@@ -25,6 +25,12 @@ test('make a game, find it marked as one, and find none of the pages a game does
     await expect(main.getByText('Game', { exact: true })).toBeVisible();
     await expect(main.getByRole('link', { name: 'Script' })).toBeVisible();
     await expect(main.locator('#book-readiness, #book-materials')).toHaveCount(0);
+
+    // Its board (12.4): its own kinds, then the story's.
+    await expect(main.getByRole('heading', { level: 2, name: 'The game', exact: true })).toBeVisible();
+    await expect(main.getByRole('heading', { level: 2, name: 'The story', exact: true })).toBeVisible();
+    await expect(main.getByTestId('board-group-game').getByRole('heading', { level: 3 })).toHaveCount(11);
+    await expect(main.getByTestId('board-group-story').getByRole('heading', { level: 3 })).not.toHaveCount(0);
     for (const area of ['readiness', 'materials']) {
         expect([area, (await page.goto(`/w/${slug}/books/${game}/${area}`))?.status()]).toEqual([area, 404]);
         expect([area, (await page.goto(`/w/${slug}/books/${novel.id}/${area}`))?.status()]).toEqual([area, 200]);
