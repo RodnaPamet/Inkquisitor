@@ -178,7 +178,7 @@ describe('the purge, 30 days on', () => {
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
         // The fixture is not empty where it matters (a purge over nothing proves nothing).
-        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval']) expect(before[t]).toBeGreaterThan(0);
+        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'ToolLook', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval']) expect(before[t]).toBeGreaterThan(0);
         expect(SCOPED.length).toBeGreaterThanOrEqual(60);
 
         const storage = getStorageProvider();

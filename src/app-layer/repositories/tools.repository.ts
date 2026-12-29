@@ -1,5 +1,5 @@
 /**
- * The tools' tables (Phase 13.2, D77): connections, linked projects, exported documents, runs, their steps and calls,
+ * The tools' tables (Phase 13.2, D77): connections, the look for them (13.4), linked projects, exported documents, runs, their steps and calls,
  * and the approvals. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
  * again); every list is bounded. Paths, plans, arguments and answers are encrypted by the extension; their writers make
  * them fit to store first (`src/lib/tools/storage.ts`, `encrypted-field-sanitiser-coverage`).
@@ -11,11 +11,16 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { Tool } from '@/lib/tools/contract';
+import type { FindProblem, FoundBy, LookNote, LookStatus } from '@/lib/tools/found-vocabulary';
 import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type ConnectionState, type DocumentKind, type LinkState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 
 type Db = PrismaTx;
 
 export const ToolLocks = {
+    /** The tools of a workspace: what a look, a connection and the author write of one program, one at a time. Taken alone. */
+    async connections(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'tool-connections:' + workspaceId}))`;
+    },
     /** The folders of a workspace are compared with each other, so one is linked at a time; taken before any other here. */
     async folders(db: Db, workspaceId: string): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-folders:' + workspaceId}))`;
@@ -42,7 +47,7 @@ export const ToolLocks = {
 
 // ─── Connections (the workspace's) ─────────────────────────────────
 
-const CONNECTION_SELECT = { id: true, tool: true, toolVersion: true, executable: true, adapterVersion: true, toolListSha256: true, state: true, lastSeenAt: true, lastErrorCode: true } as const;
+const CONNECTION_SELECT = { id: true, tool: true, toolVersion: true, executable: true, adapterVersion: true, toolListSha256: true, state: true, lastSeenAt: true, lastErrorCode: true, foundBy: true, publisherChecked: true, chosenByAuthor: true, lastAnswerAt: true } as const;
 export type ToolConnectionRow = Prisma.ToolConnectionGetPayload<{ select: typeof CONNECTION_SELECT }>;
 /** The programs one tool may be found as on a computer. */
 export const TOOL_CONNECTIONS_READ_MAX = 50;
@@ -57,12 +62,85 @@ export const ToolConnectionRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date },
+        data: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date | null } & Partial<HowFound>,
     ): Promise<ToolConnectionRow> {
-        return db.toolConnection.create({ data: { workspaceId, tool: data.tool, toolVersion: data.toolVersion, executable: data.executable, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt }, select: CONNECTION_SELECT });
+        return db.toolConnection.create({
+            data: {
+                workspaceId,
+                tool: data.tool,
+                toolVersion: data.toolVersion,
+                executable: data.executable,
+                adapterVersion: data.adapterVersion,
+                toolListSha256: data.toolListSha256,
+                state: data.state,
+                lastSeenAt: data.lastSeenAt,
+                lastAnswerAt: data.toolListSha256 ? data.lastSeenAt : null,
+                foundBy: data.foundBy ?? null,
+                publisherChecked: data.publisherChecked ?? false,
+                chosenByAuthor: data.chosenByAuthor ?? false,
+                lastErrorCode: data.problem ?? null,
+            },
+            select: CONNECTION_SELECT,
+        });
     },
+    /** An adapter has it: what its side said. */
     async seen(db: Db, workspaceId: string, id: string, data: { toolVersion: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date }): Promise<void> {
-        await db.toolConnection.updateMany({ where: { workspaceId, id }, data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastErrorCode: null } });
+        await db.toolConnection.updateMany({
+            where: { workspaceId, id },
+            data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastAnswerAt: data.toolListSha256 ? data.lastSeenAt : undefined, lastErrorCode: null },
+        });
+    },
+    /** A look found the file (13.4). What its add-on said the last time stays. */
+    async found(db: Db, workspaceId: string, id: string, data: { toolVersion: string; state: ConnectionState; lastSeenAt: Date } & HowFound): Promise<void> {
+        await db.toolConnection.updateMany({
+            where: { workspaceId, id },
+            data: { toolVersion: data.toolVersion, state: data.state, lastSeenAt: data.lastSeenAt, foundBy: data.foundBy, publisherChecked: data.publisherChecked, chosenByAuthor: data.chosenByAuthor, lastErrorCode: data.problem },
+        });
+    },
+    /** A look did not find it. The row stays; one the author turned off stays that. */
+    async gone(db: Db, workspaceId: string, id: string, problem: FindProblem): Promise<void> {
+        await db.toolConnection.updateMany({ where: { workspaceId, id, state: { not: 'OFF' } }, data: { state: 'NOT_FOUND', lastErrorCode: problem } });
+        await db.toolConnection.updateMany({ where: { workspaceId, id, state: 'OFF' }, data: { lastErrorCode: problem } });
+    },
+    async setState(db: Db, workspaceId: string, id: string, data: { state: ConnectionState; chosenByAuthor?: true }): Promise<void> {
+        await db.toolConnection.updateMany({ where: { workspaceId, id }, data: { state: data.state, chosenByAuthor: data.chosenByAuthor } });
+    },
+    /** What the author typed and nobody ever found: it stands for no program, so the next choice takes its place. */
+    async forgetUnseenChoices(db: Db, workspaceId: string, tool: Tool, keep: string | null): Promise<void> {
+        await db.toolConnection.deleteMany({ where: { workspaceId, tool, chosenByAuthor: true, lastSeenAt: null, ...(keep ? { id: { not: keep } } : {}) } });
+    },
+    /** One of those, by name. False for a program that was ever there: that is never deleted. */
+    async forgetUnseen(db: Db, workspaceId: string, id: string): Promise<boolean> {
+        const r = await db.toolConnection.deleteMany({ where: { workspaceId, id, lastSeenAt: null } });
+        return r.count === 1;
+    },
+};
+export interface HowFound {
+    foundBy: FoundBy;
+    publisherChecked: boolean;
+    chosenByAuthor: boolean;
+    problem: FindProblem | null;
+}
+
+// ─── The look for them (13.4) ──────────────────────────────────────
+
+const LOOK_SELECT = { status: true, askedAt: true, finishedAt: true, notes: true } as const;
+export type ToolLookRow = Prisma.ToolLookGetPayload<{ select: typeof LOOK_SELECT }>;
+
+export const ToolLookRepository = {
+    async find(db: Db, workspaceId: string): Promise<ToolLookRow | null> {
+        return db.toolLook.findUnique({ where: { workspaceId }, select: LOOK_SELECT });
+    },
+    /** One more is wanted. When the last one ended, and what it said, stays until this one ends. */
+    async ask(db: Db, workspaceId: string, at: Date): Promise<void> {
+        await db.toolLook.upsert({ where: { workspaceId }, create: { workspaceId, status: 'QUEUED', askedAt: at }, update: { status: 'QUEUED', askedAt: at } });
+    },
+    /** Only while it is still this asking's turn: one that was asked for meanwhile stays open. */
+    async turn(db: Db, workspaceId: string, askedAt: Date, status: Exclude<LookStatus, 'DONE' | 'QUEUED'>): Promise<void> {
+        await db.toolLook.updateMany({ where: { workspaceId, askedAt }, data: { status } });
+    },
+    async done(db: Db, workspaceId: string, askedAt: Date, at: Date, notes: readonly LookNote[]): Promise<void> {
+        await db.toolLook.updateMany({ where: { workspaceId, askedAt }, data: { status: 'DONE', finishedAt: at, notes: [...notes] } });
     },
 };
 

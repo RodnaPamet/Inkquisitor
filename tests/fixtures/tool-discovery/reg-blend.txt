@@ -1,0 +1,6 @@
+
+HKEY_CLASSES_ROOT\.blend
+    (Standard)    REG_SZ    blendfile
+
+HKEY_CLASSES_ROOT\.blend\ShellNew
+    NullFile    REG_SZ    

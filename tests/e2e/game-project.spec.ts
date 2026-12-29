@@ -38,6 +38,10 @@ test('make a game, find it marked as one, and find none of the pages a game does
 
     // Working on an engine project is the desktop application's (13.2): here there is no page and no link to one.
     expect((await page.goto(`/w/${slug}/books/${game}/engine`))?.status()).toBe(404);
+    expect((await page.goto(`/w/${slug}/settings/tools`))?.status()).toBe(404);
+    await page.goto(`/w/${slug}/settings`);
+    await expect(main.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(main.locator('#settings-tools')).toHaveCount(0);
     await page.goto(`/w/${slug}/books/${game}`);
     await expect(main.locator('#book-exports')).toBeVisible();
     await expect(main.locator('#book-engine')).toHaveCount(0);

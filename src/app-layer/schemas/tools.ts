@@ -29,3 +29,9 @@ export const AgentRunStartInput = z.strictObject({ projectLinkId: z.string().min
 
 /** What may stand in the project's own folder. The bible comes after the first yes. */
 export const ProjectFolderInput = z.strictObject({ filesAllowed: z.boolean(), bibleAllowed: z.boolean() });
+
+/** "Choose it myself" (Phase 13.4): a program's full path. */
+export const ToolChoiceInput = z.strictObject({ tool: z.enum(TOOLS), path: z.string().max(ROOT_PATH_MAX_CHARS * 4) });
+
+/** "Turn off", and its way back. */
+export const ToolUseInput = z.strictObject({ use: z.boolean() });

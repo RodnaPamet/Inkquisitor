@@ -1,0 +1,21 @@
+{
+    "label": {
+        "engine": "UNITY",
+        "version": "6000.7.1f1",
+        "date": "2026-12-29",
+        "bridgeCommit": null,
+        "how": "written by hand"
+    },
+    "answer": {
+        "success": true,
+        "command": "editors",
+        "data": {
+            "editors": [
+                { "version": "6000.7.1f1", "architecture": "x86_64", "path": "HERE/6000.7.1f1", "modules": ["webgl"] },
+                { "version": "6000.3.2f1", "architecture": "x86_64", "path": "HERE/6000.3.2f1", "modules": [] }
+            ]
+        },
+        "errors": [],
+        "warnings": []
+    }
+}

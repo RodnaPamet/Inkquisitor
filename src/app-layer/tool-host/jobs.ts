@@ -15,6 +15,7 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { runJob } from '@/lib/observability/job-runner';
 import { STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
 import type { ToolHostDeps } from './deps';
+import { executeToolsDiscover } from './discover';
 import { executeProjectBible, executeProjectFolder } from './folder';
 import { executeGameRun, executeToolCallCheck } from './run';
 
@@ -32,6 +33,7 @@ export function registerToolHostJobs(deps: ToolHostDeps): void {
     executorRegistry.register('tool-call-check', (p) => timed('tool-call-check', () => executeToolCallCheck(p, deps), { callId: p.callId }));
     executorRegistry.register('project-folder', (p) => timed('project-folder', () => executeProjectFolder(p, deps), { projectLinkId: p.projectLinkId }));
     executorRegistry.register('project-bible', (p) => timed('project-bible', () => executeProjectBible(p, deps), { projectLinkId: p.projectLinkId }));
+    executorRegistry.register('tools-discover', (p) => timed('tools-discover', () => executeToolsDiscover(p, deps), {}));
 }
 
 const WORKSPACES_A_SWEEP = 100;

@@ -1,0 +1,3 @@
+
+HKEY_CLASSES_ROOT\blendfile\shell\open\command
+    (Standard)    REG_SZ    "C:\Portable\blender-4.2\blender-launcher.exe" "%1"

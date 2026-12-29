@@ -345,5 +345,122 @@
                 "WHOLE_DISK": "That is a whole disk. Type a folder on it."
             }
         }
+    },
+    "tools": {
+        "title": "Tools",
+        "description": "The programs for making a game that Inkquisitor found on this computer.",
+        "link": "Tools",
+        "linkHelp": "Blender, Maya, Unity and Unreal Engine on this computer: which were found, where, and which may be used.",
+        "intro": "Inkquisitor looks where these programs usually are and keeps every version it finds. It installs nothing and opens no editor. “Not found” means that we did not see it: a copy in an unusual place may still be there.",
+        "look": "Look again",
+        "looking": "Looking…",
+        "waiting": "Waiting for the part of Inkquisitor that works with your tools. If this stays, close the app and open it again.",
+        "lookedAt": "Last looked {date}",
+        "neverLooked": "Nobody has looked yet",
+        "lookFailed": "The last look broke off. What was known before is still shown.",
+        "names": {
+            "BLENDER": "Blender",
+            "MAYA": "Maya",
+            "UNITY": "Unity",
+            "UNREAL": "Unreal Engine"
+        },
+        "none": "Not found.",
+        "noneYet": "Not looked for yet.",
+        "noneHelp": "It may still be on this computer, in a place we do not look. If you know where, choose it yourself.",
+        "truncated": "No more than {max} of them are kept.",
+        "makersPage": "{maker}’s own page",
+        "choose": "Choose it myself",
+        "chooseNamed": "Choose it myself: {tool}",
+        "chooseTitle": "Where is {tool}?",
+        "chooseHelp": "The full path of the program itself. Choose only a program you trust: Inkquisitor may start it.",
+        "choosePath": "Path of the program",
+        "examples": {
+            "BLENDER": "Such as C:\\Tools\\blender-4.5\\blender.exe, /Applications/Blender.app or /home/you/blender/blender.",
+            "MAYA": "Such as C:\\Program Files\\Autodesk\\Maya2027\\bin\\maya.exe or /usr/autodesk/maya2027/bin/maya.",
+            "UNITY": "Such as D:\\Unity\\6000.7.1f1\\Editor\\Unity.exe or /home/you/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.",
+            "UNREAL": "Such as D:\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe or /home/you/UE_5.9/Engine/Binaries/Linux/UnrealEditor."
+        },
+        "chooseSave": "Use this program",
+        "cancel": "Cancel",
+        "turnOff": "Turn off",
+        "turnOn": "Turn on again",
+        "turnOffNamed": "Turn off {program}",
+        "turnOnNamed": "Turn on again: {program}",
+        "versionNamed": "{tool} {version}",
+        "facts": {
+            "found": "How it was found",
+            "version": "Version",
+            "publisher": "Publisher",
+            "bridge": "Bridge installed",
+            "connected": "Connected",
+            "lastAnswer": "Last answer",
+            "checked": "Checked on this version",
+            "path": "Path"
+        },
+        "notChecked": "not checked",
+        "states": {
+            "FOUND": "Found",
+            "READY": "Found",
+            "NEEDS_REVIEW": "Found",
+            "UNSUPPORTED": "Found, and this version cannot be used",
+            "NOT_FOUND": "Not found",
+            "OFF": "Turned off by you"
+        },
+        "notLookedYet": "Waiting for the first look",
+        "goneSince": "It was last seen {date}.",
+        "foundBy": {
+            "AUTHOR": "You chose it",
+            "VENDOR": "Named by its maker’s own program",
+            "FILE": "Named by a file of its maker’s",
+            "REGISTRY": "Named by the Windows registry",
+            "FOLDER": "In its usual folder",
+            "PATH": "On your search path",
+            "NONE": "Seen when a run used it"
+        },
+        "publisher": {
+            "yes": "Checked: signed by its maker",
+            "no": "Publisher not checked",
+            "noneHere": "Not checked: programs on Linux carry no signature",
+            "chooseFirst": "Before Inkquisitor starts it, you have to choose it yourself."
+        },
+        "connected": {
+            "yes": "When it last answered",
+            "NEEDS_REVIEW": "What it offers, or its version, has changed since you last looked at it"
+        },
+        "checkedCount": "Seen to work: {commands} of {of} commands",
+        "mayaLicence": "Found does not mean licensed. You need your own licence from Autodesk, and only Maya itself can say whether you have one.",
+        "problems": {
+            "NOT_THERE": "There is no such file there now.",
+            "NOT_THAT_PROGRAM": "What stands there is another program, or a folder.",
+            "INSIDE_A_PROJECT": "It lies in the folder of a linked project. A project can bring any program with it, so one in there is never used.",
+            "NOT_SIGNED": "It was not started to ask its version, because its publisher could not be checked.",
+            "SIGNATURE_BROKEN": "Its signature does not fit the file: it was changed after its maker signed it. It is never started.",
+            "NO_ANSWER": "It was asked for its version and did not say it.",
+            "SAME_FILE": "It leads to the same program as another one here."
+        },
+        "notes": {
+            "UNITY_LIST_UNREADABLE": "Unity’s own program answered with something that could not be read as a list, so the usual places were looked at instead.",
+            "UNITY_LIST_NOT_ASKED": "Unity’s own program was not asked, because its publisher could not be checked. The usual places were looked at instead.",
+            "UNITY_LIST_NO_ANSWER": "Unity’s own program did not answer in time, so the usual places were looked at instead.",
+            "UNITY_FILE_UNREADABLE": "A file of Unity Hub’s could not be read, so the usual folders were looked at instead.",
+            "UNREAL_FILE_UNREADABLE": "The Epic Games Launcher’s list could not be read, so the other places were looked at instead.",
+            "PLACE_FAILED": "One of its places could not be looked at, so something may be missing here.",
+            "CUT": "More of them were found than are listed."
+        },
+        "refusals": {
+            "generic": "That did not work. Try again.",
+            "INSIDE_A_PROJECT": "That file lies in the folder of a linked project. A project can bring any program with it, so one in there is never used.",
+            "TOO_MANY_PROGRAMS": "So many of them are kept already that no more can be added.",
+            "path": {
+                "EMPTY": "Type the path of the program.",
+                "TOO_LONG": "That path is too long.",
+                "NOT_ABSOLUTE": "Type the whole path, from the drive or from the first slash.",
+                "NETWORK_PATH": "That is a place on the network. The program has to be on this computer.",
+                "CONTROL_CHARACTER": "That path holds a character no path can hold.",
+                "DOT_SEGMENT": "Type the path without . or .. in it.",
+                "WHOLE_DISK": "That is a whole disk, not a program.",
+                "OWN_FOLDER": "That is in a folder of this app."
+            }
+        }
     }
 }

@@ -4,6 +4,8 @@
 //
 //    ToolConnection    a tool found on this computer. The WORKSPACE's: no
 //                      `bookId`, and no key to a book's row.
+//    ToolLook          when somebody last looked for them (13.4). One a
+//                      workspace, and no `bookId` either.
 //    GameProjectLink   one engine folder, linked to one game.
 //    GameDocument      a spec or a layout as it was exported. Append-only,
 //                      so a run can name the exact text it used.
@@ -15,7 +17,7 @@
 //                      one run. Used at most once.
 //
 //  EVERY MODEL HERE IS WORKSPACE-SCOPED (FORCE RLS, `workspace_isolation`,
-//  `superuser_bypass`), and every one but `ToolConnection` carries its
+//  `superuser_bypass`), and every one but the first two carries its
 //  `bookId` and the RESTRICTIVE `book_scope`. All of them go with their book
 //  or their workspace; the files of a project in the app data are removed by
 //  the two purges (`src/lib/tools/app-data.ts`).
@@ -39,18 +41,42 @@ model ToolConnection {
   adapterVersion String?
   /// The hash of what the tool's side offers. Another one is a new look by the author.
   toolListSha256 String?
-  /// FOUND | READY | NEEDS_REVIEW | UNSUPPORTED | OFF (CHECK; READY needs a tool-list hash).
+  /// FOUND | READY | NEEDS_REVIEW | UNSUPPORTED | NOT_FOUND | OFF (CHECK; READY needs a tool-list hash). NOT_FOUND: it is
+  /// not where it was, and the row stays. OFF is the author's own, whatever is found later.
   state          String    @default("FOUND")
+  /// When the program was last there.
   lastSeenAt     DateTime?
-  /// A code of `ADAPTER_ERRORS`. Never the tool's own words.
+  /// A code of `ADAPTER_ERRORS` or of `FIND_PROBLEMS`. Never the tool's own words.
   lastErrorCode  String?
   createdAt      DateTime  @default(now())
+  /// AUTHOR | VENDOR | FILE | REGISTRY | FOLDER | PATH (CHECK; `FOUND_BY`). Null: nobody looked for it, an adapter has it.
+  foundBy        String?
+  /// Its maker's signature was on it when it was last looked at. Always no on Linux, which has none.
+  publisherChecked Boolean @default(false)
+  /// The author named this very file.
+  chosenByAuthor Boolean   @default(false)
+  /// When its add-on last answered; null: never.
+  lastAnswerAt   DateTime?
 
   workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   projectLinks GameProjectLink[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, tool, createdAt])
+}
+
+/// When the tools of this computer were last looked for (13.4), and what could not be read then. One row a workspace.
+model ToolLook {
+  workspaceId String    @id
+  /// QUEUED | RUNNING | DONE | FAILED (CHECK).
+  status      String
+  askedAt     DateTime
+  /// When the last look ended; it stays while the next one waits.
+  finishedAt  DateTime?
+  /// Codes of `LOOK_NOTES` (CHECK: codes alone). Never a path or a tool's words.
+  notes       String[]  @default([])
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 }
 
 /// One engine folder, linked to one game. A folder is one book's: `GameProjectLink_one_live_folder` (migration only).
