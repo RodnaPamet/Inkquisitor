@@ -208,7 +208,15 @@ export type AuditAction =
     | 'TOOL_CALL_APPROVED'
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'
-    | 'AGENT_RUN_STOPPED';
+    | 'AGENT_RUN_STOPPED'
+    // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.
+    | 'PROJECT_CHECKPOINT_FOLDER_SET'
+    | 'PROJECT_CHECKPOINT_TAKEN'
+    | 'PROJECT_CHECKPOINT_NOT_TAKEN'
+    | 'PROJECT_CHECKPOINTS_PRUNED'
+    | 'PROJECT_ROLLBACK_APPROVED'
+    | 'PROJECT_ROLLBACK_REFUSED'
+    | 'PROJECT_ROLLED_BACK';
 
 export interface AuditEventPayload {
     action: AuditAction;

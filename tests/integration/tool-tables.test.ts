@@ -66,10 +66,10 @@ describe('a run, whoever writes', () => {
         const set = (sql: string) => prisma.$executeRawUnsafe(`UPDATE "AgentToolCall" SET ${sql} WHERE "id" = '${rows.callId}'`);
         const at = `now() AT TIME ZONE 'UTC'`;
         for (const change of [`"argsSha256" = '${'0'.repeat(64)}'`, `"stateSha256" = '${'0'.repeat(64)}'`, `"commandId" = 'scene.remove'`, `"effects" = ARRAY['READ']`, '"position" = 2']) await expect(set(change)).rejects.toThrow(/AGENT_TOOL_CALL_PLAN_FIXED/);
-        await expect(set(`"status" = 'EXECUTED', "verdict" = 'MATCHED', "checkpointId" = 'checkpoint-1', "settledAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_was_intended/);
+        await expect(set(`"status" = 'EXECUTED', "verdict" = 'MATCHED', "checkpointId" = '${rows.checkpointId}', "settledAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_was_intended/);
         await expect(set(`"status" = 'INTENDED', "intendedAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_has_checkpoint/);
-        await expect(set(`"status" = 'EXECUTED', "intendedAt" = ${at}, "checkpointId" = 'checkpoint-1', "settledAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_has_verdict/);
-        await expect(set(`"status" = 'FAILED', "intendedAt" = ${at}, "checkpointId" = 'checkpoint-1'`)).rejects.toThrow(/AgentToolCall_settled/);
+        await expect(set(`"status" = 'EXECUTED', "intendedAt" = ${at}, "checkpointId" = '${rows.checkpointId}', "settledAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_has_verdict/);
+        await expect(set(`"status" = 'FAILED', "intendedAt" = ${at}, "checkpointId" = '${rows.checkpointId}'`)).rejects.toThrow(/AgentToolCall_settled/);
         // No effects at all is a mistake, never a look: a NULL would pass every rule above.
         await expect(prisma.$executeRawUnsafe(`INSERT INTO "AgentToolCall" ("id", "workspaceId", "bookId", "runId", "position", "commandId", "commandVersion", "effects", "args", "argsSha256", "status", "settledAt")
             VALUES ('call_null_${rows.runId}', '${ctx.workspaceId}', '${bookId}', '${rows.runId}', 2, 'scene.create', 1, NULL, '{}', '${'0'.repeat(64)}', 'EXECUTED', ${at})`)).rejects.toThrow(/AgentToolCall_effects_known/);
@@ -103,7 +103,7 @@ describe('a run, whoever writes', () => {
     });
 
     it('a run and what was done in it are never deleted by the product; an account that goes takes only its name', async () => {
-        for (const table of ['AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'GameProjectLink']) {
+        for (const table of ['AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'GameProjectLink', 'ProjectCheckpoint', 'EngineReceipt']) {
             await expect(runInWorkspaceContext(ctx, (db) => db.$executeRawUnsafe(`DELETE FROM "${table}" WHERE "bookId" = '${bookId}'`))).rejects.toThrow(/permission denied/);
         }
         const { id: userId } = await createBareUser();

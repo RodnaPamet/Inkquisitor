@@ -6,20 +6,22 @@
  *   project-bible    the bible as Markdown, at the author's click
  *
  * Neither runs beside a run that is not over: a new file of ours would be another project than the one its plan was
- * shown for. What became of it is a state on the link; a log line carries ids, counts and codes.
+ * shown for. A rollback that was cut off is ended before anything of ours is written (13.3). What became of it is a state on the link; a log line carries ids, counts and codes.
  */
 import type { ProjectBiblePayload, ProjectFolderPayload } from '@/app-layer/jobs/types';
 import { bibleBundleFilesPaced, isExportTooLarge } from '@/app-layer/usecases/bible-export';
 import { bibleForFolder, recordBibleWritten, recordFolderFound, takeFolderErrand, type LinkToLookAt } from '@/app-layer/usecases/tool-call-steps';
 import { logger } from '@/lib/observability/logger';
 import { findProjectFolder, keepProjectFolder, writeBible, type FolderFound } from '@/lib/tools/project-folder';
+import { placeOf } from './checkpoints';
 import type { ToolHostDeps } from './deps';
 
 /** The folder where it is now, with our files in it; or the code of what stands in the way. */
-export async function openFolder(deps: Pick<ToolHostDeps, 'appData'>, at: LinkToLookAt): Promise<{ found: FolderFound; error: string | null }> {
+export async function openFolder(deps: Pick<ToolHostDeps, 'appData' | 'checkpoints'>, workspaceId: string, at: LinkToLookAt): Promise<{ found: FolderFound; error: string | null }> {
     const { link } = at;
     const found = await findProjectFolder({ rootPath: link.rootPath, projectFileId: link.projectFileId, bookId: link.bookId, keepApart: [...at.others, deps.appData] });
     if (found.state !== 'LINKED') return { found, error: null };
+    if (deps.checkpoints && !(await deps.checkpoints.resume(placeOf(workspaceId, link, found.root)))) return { found, error: 'ROLLBACK_PENDING' };
     const kept = await keepProjectFolder(found, { bookId: link.bookId, filesAllowed: link.filesAllowed });
     return { found, error: kept.ok ? null : kept.error.code };
 }
@@ -35,7 +37,7 @@ const said = (job: 'project-folder' | 'project-bible', of: ProjectFolderPayload,
 async function lookAt(deps: ToolHostDeps, of: ProjectFolderPayload) {
     const errand = await takeFolderErrand(of);
     if (!errand.ok) return { no: errand.why } as const;
-    const { found, error } = await openFolder(deps, errand);
+    const { found, error } = await openFolder(deps, of.workspaceId, errand);
     // A folder we may not write into keeps no id: the next look starts from the beginning.
     await recordFolderFound(of.workspaceId, of.projectLinkId, { state: found.state, projectFileId: found.state === 'LINKED' && !error ? found.projectFileId : errand.link.projectFileId });
     if (found.state !== 'LINKED') return { no: found.state } as const;

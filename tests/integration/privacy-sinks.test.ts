@@ -7,7 +7,7 @@
  * proposals, a rephrase, a research brief, an attached file, a fetched page
  * and its findings, a model answer that fails validation, and an unexpected
  * error whose message carries it, (Phase 5.1) a manuscript's titles, a scene's text, story time and note, an
- * import's file and a research note on a scene, (Phase 13.2) an engine project's folder, a run's goal and an object's
+ * import's file and a research note on a scene, (Phase 13.2) an engine project's folder, (13.3) a file of it, copied and put back, a run's goal and an object's
  * name, asked for and read back, (Phase 5.3) a scene's draft facts, plant link and card, (Phase 6.2) the exports built from them — EPUBCheck's sentences, a renderer's and a checker's error carrying it — (Phase 6.3) submission materials: answers, a draft and its refused sentence, an edit, an agent's variant, the author bio — (Phase 5.2) a scene's prose check, its notes and a style sheet's
  * words, a model-call rate-limit refusal of a
  * request about it, and a word search for it (Phase 3.4: the query, and the
@@ -43,7 +43,8 @@ jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
 
-import { rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { context, trace } from '@opentelemetry/api';
@@ -130,11 +131,14 @@ import { getExportsPage, issueExportDownload, requestExport, serveExportDownload
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
-import { closeUnknownCall, createAgentRun, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
-import { linkGameProject, listGameProjects, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
+import { closeUnknownCall, createAgentRun, decideToolCall, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
+import { rollBackRun } from '@/app-layer/usecases/run-rollback';
+import { linkGameProject, listGameProjects, setCheckpointFolder, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import { settleReadCall } from '@/app-layer/usecases/tool-call-steps';
 import { fakeCommand } from '@/lib/tools/fake';
 import { executeProjectBible, executeProjectFolder } from '@/app-layer/tool-host/folder';
+import { projectCheckpoints } from '@/app-layer/tool-host/checkpoints';
+import { executeRunRollback } from '@/app-layer/tool-host/rollback';
 import { executeGameRun } from '@/app-layer/tool-host/run';
 import { inLocalLane } from '../helpers/edition';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
@@ -785,12 +789,42 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
                 expect(await executeProjectBible({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps)).toEqual({ ran: true, outcome: 'WRITTEN' });
                 const again = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
                 await executeGameRun({ workspaceId: ctx.workspaceId, runId: again.id }, deps);
+                await stopAgentRun(ctx, gameId, again.id);
+                // 13.3: copies in a folder of that name, a file of that name written while a change was made and once more
+                // after it, a yes that leaves that file out, and the way back over it.
+                const copies = path.join(path.dirname(root), `${MARKER} copies`);
+                await mkdir(copies);
+                await setCheckpointFolder(ctx, gameId, project.id, { folder: copies });
+                expect((await listGameProjects(ctx, gameId)).projects.map((p) => p.checkpointRoot)).toContain(copies);
+                const file = `${MARKER}.txt`;
+                const keeps = hostDeps(folders.appData, {
+                    checkpoints: projectCheckpoints({ appData: folders.appData, versionControl: null }),
+                    apply: async (real) => {
+                        await writeFile(path.join(root, file), marked('one'));
+                        return real();
+                    },
+                });
+                const { id: runId } = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
+                await executeGameRun({ workspaceId: ctx.workspaceId, runId }, keeps);
+                const change = (await getAgentRun(ctx, gameId, runId)).calls.at(-1)!;
+                await decideToolCall(ctx, gameId, runId, change.id, { decision: 'APPROVED', commandSha256: change.commandSha256, stateSha256: change.stateSha256, checkpointBytes: change.checkpoint!.bytes }, { send });
+                expect((await executeGameRun({ workspaceId: ctx.workspaceId, runId }, keeps)).outcome).toBe('UNDECLARED_WRITE');
+                await writeFile(path.join(root, file), marked('two'));
+                await rollBackRun(ctx, gameId, runId, { do: 'LOOK' }, { send: (payload) => send('run-rollback', payload) });
+                const { checkpointId } = sent.at(-1)![1] as { checkpointId: string };
+                await executeRunRollback({ workspaceId: ctx.workspaceId, checkpointId }, keeps);
+                const { rollback } = (await getAgentRun(ctx, gameId, runId)).checkpoints[0];
+                expect(rollback).toMatchObject({ state: 'SHOWN', shown: { conflicts: 1 } });
+                const yes = { do: 'GO_BACK', checkpointId, previewSha256: rollback!.shown!.sha256, bytes: rollback!.shown!.bytes, files: {}, others: null };
+                expect((await wrapped(() => rollBackRun(ctx, gameId, runId, yes))).status).toBe(409);
+                await rollBackRun(ctx, gameId, runId, { ...yes, files: { [file]: 'PUT_BACK' } }, { send: (payload) => send('run-rollback', payload) });
+                expect((await executeRunRollback({ workspaceId: ctx.workspaceId, checkpointId }, keeps)).outcome).toBe('DONE');
+                expect(existsSync(path.join(root, file))).toBe(false);
                 // A folder that cannot be written to is a code, in the log and to the job.
                 await rm(path.join(root, '.inkquisitor'), { recursive: true });
                 await writeFile(path.join(root, '.inkquisitor'), MARKER);
-                await stopAgentRun(ctx, gameId, again.id);
                 await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps).catch(() => undefined);
-                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run']);
+                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run', 'game-run', 'game-run', 'run-rollback', 'run-rollback']);
                 expect(JSON.stringify(sent).toLowerCase()).not.toContain(MARKER.toLowerCase());
             } finally {
                 await folders.dispose();

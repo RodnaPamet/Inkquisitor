@@ -51,6 +51,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`POST ${W}books/[bookId]/engine/runs/[runId]/stop/route.ts`]: 'Stopping a run (13.2) must always be possible, a game that became read-only while it ran included; it changes nothing of the book.',
     [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/close/route.ts`]: '"I have looked" (13.2) records that the author accounted for a call nobody else can; it starts nothing and changes nothing of the book.',
     [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/check/route.ts`]: '"Check what happened" (13.2) asks the tool host to look at a change whose answer was lost; it changes nothing, and what it finds is said of the call.',
+    [`POST ${W}books/[bookId]/engine/runs/[runId]/rollback/route.ts`]: 'Going back to the copy before a change (13.3) must stay possible for a game that became read-only since: it takes a change out of the project folder and changes nothing of the book.',
 };
 
 function inScope(file: string): boolean {

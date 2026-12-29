@@ -70,6 +70,7 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'agentRuns', path: 'engine/runs.jsonl', page: 200, describe: 'Every run on a game’s engine project: what you asked for, its limits and how it ended.' },
     { table: 'agentSteps', path: 'engine/steps.jsonl', page: 5, describe: 'Every turn of the model in those runs: what it was sent and what it answered.' },
     { table: 'agentToolCalls', path: 'engine/tool-calls.jsonl', page: 5, describe: 'Every command in those runs: what it was to change, what the tool answered, what was read back and how it ended.' },
+    { table: 'engineReceipts', path: 'engine/receipts.jsonl', page: 200, describe: 'What those runs made in the engine: for each thing, where it lies there, what was measured, whether it was as planned, and whether it was taken back.' },
     { table: 'toolApprovals', path: 'engine/approvals.jsonl', page: 200, describe: 'Your yes or no to each of those commands, and when.' },
 ];
 

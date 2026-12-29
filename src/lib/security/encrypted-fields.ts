@@ -109,11 +109,15 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     // Phase 13.2 (D77): where a tool and a project are on this computer, an exported document, what the author asked of a
     // run, and what was sent to a tool or a model and came back.
     ToolConnection: Object.freeze(['executable']),
-    GameProjectLink: Object.freeze(['rootPath']),
+    GameProjectLink: Object.freeze(['rootPath', 'checkpointRoot']),
     GameDocument: Object.freeze(['body']),
     AgentRun: Object.freeze(['goal']),
     AgentStep: Object.freeze(['request', 'answer']),
     AgentToolCall: Object.freeze(['args', 'dryRun', 'result']),
+    // Phase 13.3 (D78): where a copy of a project is, which files a batch changed and a rollback would move, and where a
+    // thing lies in the engine.
+    ProjectCheckpoint: Object.freeze(['storeRoot', 'manifest', 'rollback']),
+    EngineReceipt: Object.freeze(['enginePath']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */
