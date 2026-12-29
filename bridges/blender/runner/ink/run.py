@@ -93,7 +93,7 @@ def run_job(folder: str) -> int:
         error["commandId"] = current
 
     answer = {
-        "schema": "blender-result/1",
+        "schema": "blender-result/2",
         "jobId": job_id,
         "status": status,
         "blender": _blender_version(),

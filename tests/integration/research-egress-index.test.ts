@@ -149,7 +149,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
     // What the author asked of a run on a game's engine project (13.2). A novel holds none today; the read is one for both.
     const link = await prisma.gameProjectLink.create({ data: { workspaceId: ctx.workspaceId, bookId, tool: 'BLENDER', rootPath: '/projects/chapel', rootKey: 'f'.repeat(64) } });
     await runInWorkspaceContext(ctx, (db) =>
-        AgentRunRepository.create(db, ctx.workspaceId, { bookId, projectLinkId: link.id, specDocumentId: null, goal: RUN_GOAL, catalogueVersion: 1, maxCalls: 10, maxMinutes: 10, requestedById: ctx.userId }),
+        AgentRunRepository.create(db, ctx.workspaceId, { bookId, projectLinkId: link.id, specDocumentId: null, goal: RUN_GOAL, asked: null, catalogueVersion: 1, maxCalls: 10, maxMinutes: 10, requestedById: ctx.userId }),
     );
 
     // In the author's own words: nothing of the stored text, so nothing is refused (the index is not refusing everything).

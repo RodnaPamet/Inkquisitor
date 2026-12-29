@@ -202,8 +202,15 @@ class Read:
         return total / 6
 
 
+def _turned(point: Sequence[float], turn: Sequence[float]) -> Point:
+    """glTF's turns are written (x, y, z, w)."""
+    (x, y, z), (qx, qy, qz, qw) = point, turn
+    tx, ty, tz = 2 * (qy * z - qz * y), 2 * (qz * x - qx * z), 2 * (qx * y - qy * x)
+    return (x + qw * tx + qy * tz - qz * ty, y + qw * ty + qz * tx - qx * tz, z + qw * tz + qx * ty - qy * tx)
+
+
 def read(data: bytes) -> Read:
-    """Meshes under plain nodes: a node that turns or stretches is refused, since no test here writes one out."""
+    """Meshes under nodes that move and turn: one that stretches or has children is refused, since no test here writes one out."""
     length = struct.unpack_from("<I", data, 12)[0]
     document = json.loads(data[20 : 20 + length])
     binary = data[28 + length :]
@@ -219,11 +226,12 @@ def read(data: bytes) -> Read:
     triangles: list[Triangle] = []
     for node in document["nodes"]:
         names.append(node["name"])
-        assert "rotation" not in node and "scale" not in node and "matrix" not in node and "children" not in node
+        assert "scale" not in node and "matrix" not in node and "children" not in node
         dx, dy, dz = node.get("translation", (0, 0, 0))
+        turn = node.get("rotation", (0, 0, 0, 1))
         for primitive in document["meshes"][node["mesh"]]["primitives"] if "mesh" in node else []:
             first = len(points)
-            points += [(x + dx, -(z + dz), y + dy) for x, y, z in values(primitive["attributes"]["POSITION"], "f", 3)]
+            points += [(x + dx, -(z + dz), y + dy) for x, y, z in (_turned(p, turn) for p in values(primitive["attributes"]["POSITION"], "f", 3))]
             form = {5121: "B", 5123: "H", 5125: "I"}[document["accessors"][primitive["indices"]]["componentType"]]
             corners = [int(v[0]) + first for v in values(primitive["indices"], form, 1)]
             triangles += [(corners[i], corners[i + 1], corners[i + 2]) for i in range(0, len(corners), 3)]

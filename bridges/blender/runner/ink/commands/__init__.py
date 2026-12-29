@@ -6,7 +6,7 @@ from typing import Any, Final
 
 from .. import scene
 from ..result import Report
-from . import asset_import, asset_validate, export_gltf, render_sheet, scene_describe
+from . import asset_import, asset_validate, blockout_build, export_gltf, render_sheet, scene_describe
 
 COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], None]]] = {
     "scene.describe": scene_describe.run,
@@ -14,6 +14,7 @@ COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], 
     "asset.validate": asset_validate.run,
     "render.sheet": render_sheet.run,
     "export.gltf": export_gltf.run,
+    "blockout.build": blockout_build.run,
 }
 
 

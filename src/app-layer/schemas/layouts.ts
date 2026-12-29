@@ -5,6 +5,7 @@
 import { z } from 'zod';
 import { layoutMarkerSchema, layoutPieceSchema, layoutRuleSchema } from '@/lib/game/layout/schema';
 import { LAYOUT_MARKERS_MAX, LAYOUT_PIECES_MAX, LAYOUT_RULES_MAX } from '@/lib/game/layout/limits';
+import { COMMANDS } from '@/lib/tools/catalogue';
 import { inkIdSchema } from '@/lib/tools/ink-id';
 
 /** The number the page read; 0 for a level with no layout yet. */
@@ -26,3 +27,6 @@ export const LayoutStartInput = z.strictObject({
 });
 
 export const LayoutPinInput = z.strictObject({ baseNumber, id: inkIdSchema, decision: z.enum(['ACCEPT', 'REJECT']) });
+
+/** Build this very layout, in the linked folder of this project (14.3). The answers are for what somebody moved by hand. */
+export const LevelBuildInput = z.strictObject({ projectLinkId: z.string().min(1).max(64), ...COMMANDS['level.greybox'].args.shape });

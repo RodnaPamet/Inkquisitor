@@ -8,11 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+VERSIONS: Mapping[str, int] = {"scene.describe": 2, "blockout.build": 2}
 BUDGET: Mapping[str, int] = {"seconds": 120, "inputBytes": 100_000_000, "triangles": 1_000_000}
 
 
 def command(name: str, id: str | None = None, **params: object) -> dict[str, object]:
-    return {"id": id or name.replace(".", "-"), "name": name, "version": 1, "params": params}
+    return {"id": id or name.replace(".", "-"), "name": name, "version": VERSIONS.get(name, 1), "params": params}
 
 
 def load(file: str = "in/a.glb", id: str = "load") -> dict[str, object]:
@@ -24,7 +25,7 @@ def listed(inputs: Mapping[str, bytes]) -> list[dict[str, object]]:
 
 
 def document(inputs: Mapping[str, bytes], *commands: Mapping[str, object], **changes: object) -> dict[str, Any]:
-    return {"schema": "blender-job/1", "jobId": "job-1", "budget": dict(BUDGET), "inputs": listed(inputs), "commands": list(commands), **changes}
+    return {"schema": "blender-job/2", "jobId": "job-1", "budget": dict(BUDGET), "inputs": listed(inputs), "commands": list(commands), **changes}
 
 
 def lay_out(folder: Path, job: Mapping[str, object] | bytes, inputs: Mapping[str, bytes]) -> Path:

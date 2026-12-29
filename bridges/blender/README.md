@@ -2,9 +2,9 @@
 
 A small program that runs inside [Blender](https://www.blender.org) 5.2, with no window. It takes a folder with a job in
 it and leaves a result there. It imports a 3D model, describes it, checks it, draws a picture of it and writes it out as
-a GLB file.
+a GLB file. And it builds a grey level from a list of places.
 
-It runs only the five commands below. It takes no code, reads and writes nothing outside the job's folder, and uses no
+It runs only the six commands below. It takes no code, reads and writes nothing outside the job's folder, and uses no
 network. Inkquisitor starts it on the author's own computer, in the Blender installed there.
 
 ## Licence
@@ -48,7 +48,7 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 
 ```json
 {
-  "schema": "blender-job/1",
+  "schema": "blender-job/2",
   "jobId": "job-1",
   "budget": { "seconds": 120, "inputBytes": 100000000, "triangles": 1000000 },
   "inputs": [{ "file": "in/a.glb", "sha256": "…", "bytes": 1234 }],
@@ -62,15 +62,42 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 | Command | What it does | Parameters |
 |---|---|---|
 | `asset.import` | Brings a GLB in. Its metrics say which name each object's id stands for. | `file` |
-| `scene.describe` | Every object: its place, size, triangles and parent. | |
+| `scene.describe` (version 2) | Every object: its place, size, triangles, parent and `ink_id`. With a `file` it opens that `.blend` first. | `file` |
 | `asset.validate` | Loose points, leftover rotation and scale, a mirror, the pivot, floating parts. | `limits`, `objects` |
 | `render.sheet` | Five views in one PNG. | `file`, `objects`, `cellPixels`, `samples` |
 | `export.gltf` | One GLB. | `file`, `objects` |
+| `blockout.build` (version 2) | A grey level: a `.blend`, a GLB and a contact sheet. | `layoutSha256`, `places`, `release`, `earlier`, `blend`, `glb`, `sheet`, `cellPixels`, `samples` |
+
+`blockout.build` has no version 1, and the numbers of the two commands above are what they are in Inkquisitor's own
+catalogue. A command that opens a `.blend` has to be the first of its job.
 
 A model is refused before Blender opens it when it names a file outside itself, says it holds more than the job may, or
 is packed with Draco: how large such a mesh is stands only inside the packing. `EXT_meshopt_compression` is taken.
 Pictures may be 16,384 pixels a side, and one gigabyte unpacked, all together. Of a model
 with several scenes only the one it opens on comes in, and a warning counts the objects left out.
+
+### A grey level
+
+Each place is one object: a `BOX`, `RAMP`, `CYLINDER`, `STAIRS` or `MARKER_MODEL` with a size, or a marker without one,
+which becomes an empty. A shape's origin is the middle of its base, its size is its true size, and its scale is 1. Every
+object is in the collection `INK_Greybox` and carries `ink_id`, `ink_kind` and `ink_layout_sha256`, in the GLB too. The
+greys are floor, wall, thing and marker. The sheet shows the level from above without its walls, then what is seen from
+the first eight `VIEWPOINT`s.
+
+With `earlier`, the level is changed in that file. A place that says `keep` stays exactly as it is there. Every other one
+is brought to where the job says. A thing of ours that no place names is taken out, or, when its id is in `release`,
+loses its id and stays. An object without an `ink_id` is the author's: it is never changed, and it is not in the GLB.
+Where somebody copied an object of ours, id and all, the one with the shortest name stays ours and the copies become the
+author's.
+
+### A `.blend` as an input
+
+Blender 5.2 opens other files while it opens a `.blend`: a linked library, a font, a volume, the cache of a simulation
+or of a moving mesh, a picture or a sound that shapes a mesh, each at whatever path the file names. So
+the runner reads the file first (`runner/ink/blend.py`), and one that would open another is refused with
+`OPENS_OTHER_FILES`. Scripts, handlers and drivers with code in them are let in and never run: auto-run is off, and the
+windows the file was saved with are not loaded. `tests/program` springs each of those traps and shows that it stays
+shut. A picture or a sound outside the file is opened when it is drawn or played, which nothing here does.
 
 A job needs at most four gigabytes of memory, and the program that starts Blender should end it past that. What a model
 says of itself is priced by what Blender 5.2 was seen to use for it (`runner/ink/glb.py`, `runner/ink/pictures.py`): its
@@ -78,7 +105,7 @@ triangles, points, shapes, movements and pictures together. A million triangles 
 three 4096-pixel pictures fit. A million triangles beside a 16,384-pixel picture do not, and neither do five million.
 
 `objects` takes ids from an import. Without it a command works on everything the job brought in. The whole of a job and
-of a result, with every bound and every error code, is `runner/ink/blender-job-1.schema.json`. `seconds` is for the
+of a result, with every bound and every error code, is `runner/ink/blender-job-2.schema.json`. `seconds` is for the
 program that starts Blender: the runner cannot stop itself inside an import, so the caller ends it.
 
 Lengths are metres and angles are degrees. Axes are Blender's: Z is up, and the front of a model looks along -Y. `RIGHT`

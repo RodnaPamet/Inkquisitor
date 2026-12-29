@@ -69,6 +69,12 @@ it('a tool that names fewer effects than the catalogue is not believed', async (
     expect(await subject.adapter.dryRun(session, c, aCall())).toMatchObject({ ok: false, error: { code: 'TOOL_ERROR', detail: 'EFFECT_DROPPED' } });
 });
 
+it('of the catalogue’s changes it does none, and says so instead of "nothing to change" (14.3)', async () => {
+    const session = await connected(subject);
+    const c = await planned(subject, { id: 'level.greybox', version: 1, args: { documentId: 'document0001', buildPartly: false, handEdits: [] }, plan: null });
+    expect(await subject.adapter.dryRun(session, c, aCall())).toMatchObject({ ok: false, error: { code: 'UNSUPPORTED_COMMAND', detail: 'NOT_THE_STAND_INS' } });
+});
+
 it('no command writes among our own notes, which the state leaves out', async () => {
     const session = await connected(subject);
     for (const file of ['.inkquisitor/local/x.txt', '.Inkquisitor/LOCAL/x.txt']) {

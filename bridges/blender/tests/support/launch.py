@@ -53,6 +53,17 @@ def start(folder: Path) -> list[str]:
     return [sys.executable, str(RUNNER / "runner.py"), "--", "--job", str(folder)]
 
 
+def scripted(folder: Path, text: str) -> None:
+    """Runs a script of the test's own in the same Blender, as a person at work in a file: `HERE` is the job's folder."""
+    blender = program()
+    own = folder.parent / f"{folder.name}-script"
+    own.mkdir(exist_ok=True)
+    (own / "x.py").write_text(f"import bpy\nHERE = {'/job' if blender else str(folder)!r}\n{text}\n")
+    line = sandboxed(blender, folder, own, "x.py") if blender else [sys.executable, str(own / "x.py")]
+    done = subprocess.run(line, env={**os.environ, "HOME": str(own)}, capture_output=True, text=True, timeout=TIMEOUT_SECONDS, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def run(folder: Path) -> Outcome:
     # the program's environment is emptied by the sandbox; the wheel's is emptied here
     environment = {**ENVIRONMENT, "HOME": str(folder), "TMPDIR": str(folder)} if program() is None else {**os.environ, "INK_PLANTED": "planted"}

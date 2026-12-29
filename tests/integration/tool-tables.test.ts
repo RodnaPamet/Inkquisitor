@@ -150,3 +150,10 @@ it('what was asked to be added is all there or not at all, and says why only onc
     await set(`"askState" = 'REFUSED', "askReason" = 'FILE_MISSING', "askFile" = 0`);
     await set(`"askState" = NULL, "ask" = NULL, "askedAt" = NULL, "askedById" = NULL, "askReason" = NULL, "askFile" = NULL`);
 });
+
+it('what a run was asked for is an object that says what to do, or nothing (14.3)', async () => {
+    const { runId } = await seedEngineRows(ctx, await makeGame(ctx), 'wanted');
+    const set = (json: string) => prisma.$executeRawUnsafe(`UPDATE "AgentRun" SET "asked" = ${json} WHERE "id" = '${runId}'`);
+    for (const wrong of [`'"GREYBOX"'::jsonb`, `'[]'::jsonb`, `'{}'::jsonb`, `'{"do":1}'::jsonb`, `'null'::jsonb`]) await expect([wrong, set(wrong)][1]).rejects.toThrow(/AgentRun_asked_shape/);
+    await set(`NULL`);
+});

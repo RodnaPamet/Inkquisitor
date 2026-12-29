@@ -5,6 +5,7 @@
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
+import type { LevelDesk } from '@/lib/tools/adapters/blender/levels';
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
 import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
 import type { ComputerDeps } from '@/lib/tools/discovery/host';
@@ -12,6 +13,7 @@ import type { DiscoveryHost } from '@/lib/tools/discovery/machine';
 import { offerFakeTool } from '@/lib/tools/fake';
 import type { CapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
+import type { RunAsked } from '@/lib/tools/run-asked';
 
 export interface ToolAsked {
     tool: Tool;
@@ -33,6 +35,8 @@ export interface ToolAsked {
     find: (signal: AbortSignal) => Promise<Installation[]>;
     /** Whether that program may be started at this very moment: who signed the file is asked again (`mayStartNow`). */
     mayStart: (executable: string, signal: AbortSignal) => Promise<boolean>;
+    /** The layouts of this game, and what was built from them in this project (14.3). */
+    levels: LevelDesk;
 }
 export interface OfferedTool {
     adapter: EditorAdapter;
@@ -45,7 +49,7 @@ export interface OfferedTool {
 /** What was done so far in this run, in order, and nothing of what a tool said. */
 export type CallSoFar = { commandId: string; status: string; verdict: string | null };
 /** What to do next, or null: everything is done. Code writes it here; a model's turn comes with 13.5. */
-export type Planner = (run: { runId: string; tool: Tool; /** The fake tool has commands of its own. */ fake: boolean }, soFar: readonly CallSoFar[]) => Promise<Command | null>;
+export type Planner = (run: { runId: string; tool: Tool; /** The fake tool has commands of its own. */ fake: boolean; /** What the author asked it for; null for a trial. */ asked: RunAsked | null }, soFar: readonly CallSoFar[]) => Promise<Command | null>;
 
 export interface ToolHostDeps {
     /** `<app data>` (`appDataRoot`). */

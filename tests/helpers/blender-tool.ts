@@ -10,6 +10,7 @@ import { blenderAdapter, runnerFolder } from '@/lib/tools/adapters/blender';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { startBlender } from '@/lib/tools/adapters/blender/launch';
 import { WrittenLedger } from '@/lib/tools/adapters/blender/ledger';
+import type { LevelDesk } from '@/lib/tools/adapters/blender/levels';
 import { BlenderSide } from '@/lib/tools/adapters/blender/side';
 import { ToolGone, type ToolRequest } from '@/lib/tools/channel';
 import { sha256Of } from '@/lib/tools/command';
@@ -31,7 +32,7 @@ export interface BlenderSubject extends ContractSubject {
 
 const never = new AbortController().signal;
 
-export async function makeBlenderSubject(o: { real?: { executable: string; version: string }; version?: string; runs?: string } = {}): Promise<BlenderSubject> {
+export async function makeBlenderSubject(o: { real?: { executable: string; version: string }; version?: string; runs?: string; levels?: LevelDesk } = {}): Promise<BlenderSubject> {
     const top = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ink-blender-')));
     const [projectRoot, dataFolder, appData] = ['Project', 'data', 'app'].map((n) => path.join(top, n)) as [string, string, string];
     const jobsRoot = path.join(dataFolder, 'jobs');
@@ -47,7 +48,7 @@ export async function makeBlenderSubject(o: { real?: { executable: string; versi
     let lock: MachineLock | null = null;
     if (o.real) lock = await takeMachineLock(appData);
     const start = runner?.start ?? startBlender({ runner: runnerFolder(), projectRoot, lock: lock!, mayStart: async () => true });
-    const sideOf = (shownMax?: number) => new BlenderSide({ projectRoot, jobsRoot, dataFolder, runner: runnerFolder(), start, canStart: () => true, shownMax });
+    const sideOf = (shownMax?: number) => new BlenderSide({ projectRoot, jobsRoot, dataFolder, runner: runnerFolder(), start, canStart: () => true, levels: o.levels, shownMax });
     let side = sideOf();
     let faults: (FakeFault | 'NONE')[] = [];
     let shown: number | undefined;

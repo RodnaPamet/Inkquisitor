@@ -1,34 +1,36 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""`scene.describe`: what the scene holds. Metres, in Blender's own axes: Z is up and a model's front looks along -Y."""
+"""`scene.describe`: what the scene holds. Metres, in Blender's own axes: Z is up and a model's front looks along -Y.
 
-import re
+With a `file` it opens that `.blend` first and describes everything in it. A copy somebody made of a thing of ours carries
+the same id; it is named as a copy, and has none.
+"""
+
 from collections.abc import Mapping
 from typing import Any
+
+import bpy
 
 from .. import scene
 from ..result import Report
 from ..stop import Stop
 
-_INK_ID = re.compile(r"[a-z0-9]{8,40}")
 
-
-def _ink_id(o: Any) -> str | None:
-    """The id Inkquisitor gave the thing, where it carries one."""
-    found = o.get("ink_id")
-    return found if isinstance(found, str) and _INK_ID.fullmatch(found) else None
-
-
-def _describe(one: str, o: Any, id_of: Mapping[Any, str]) -> dict[str, object]:
-    turn = o.matrix_world.to_quaternion()
+def _describe(one: str, o: Any, id_of: Mapping[Any, str], copies: Mapping[Any, str]) -> dict[str, object]:
+    stands = scene.standing(o)
+    kind = o.get(scene.INK_KIND)
     out: dict[str, object] = {
         "id": one,
         "name": o.name,
         "type": o.type,
-        "inkId": _ink_id(o),
+        "inkId": None if o in copies else scene.ink_id(o),
+        "copyOf": copies.get(o),
+        "kind": kind[:64] if isinstance(kind, str) else None,
         "parent": id_of.get(o.parent),
         "position": scene.rounded(o.matrix_world.translation),
-        "rotation": {axis: round(getattr(turn, axis), 6) + 0.0 for axis in "xyzw"},
+        "rotation": {axis: round(float(n), 6) + 0.0 for axis, n in zip("xyzw", stands.rotation, strict=True)},
         "scale": scene.rounded(o.matrix_world.to_scale()),
+        "base": scene.rounded(stands.position),
+        "size": None if stands.size is None else scene.rounded(stands.size),
     }
     if o.type == "MESH":
         out["triangles"] = scene.triangle_count([o])
@@ -39,10 +41,14 @@ def _describe(one: str, o: Any, id_of: Mapping[Any, str]) -> dict[str, object]:
 
 
 def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
+    if "file" in params:
+        scene.open_blend(place, params["file"], report)
+        place.objects = {place.ids.give(o.name): o for o in bpy.data.objects}
     if not place.objects:
         raise Stop("NOTHING_IMPORTED", "the scene is empty")
     id_of = {o: one for one, o in place.objects.items()}
     box = scene.bounds(place.objects.values())
-    report.metrics["objects"] = [_describe(one, o, id_of) for one, o in place.objects.items()]
+    _, copies = scene.ours()
+    report.metrics["objects"] = [_describe(one, o, id_of, copies) for one, o in place.objects.items()]
     report.metrics["triangles"] = scene.triangle_count(place.objects.values())
     report.metrics["sizeMetres"] = None if box is None else scene.rounded(box[1] - box[0])

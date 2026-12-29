@@ -20,9 +20,9 @@ explicit_package_bases = true
 files = ["runner", "tests"]
 cache_dir = "../../.tools/bridges/mypy"
 
-# Blender's own modules carry no types, and the check that reads this file has no Blender.
+# Blender's own modules carry no types, and the check that reads this file has no Blender, nor what comes in its Python.
 [[tool.mypy.overrides]]
-module = ["bpy.*", "bmesh.*", "mathutils.*"]
+module = ["bpy.*", "bmesh.*", "mathutils.*", "zstandard"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

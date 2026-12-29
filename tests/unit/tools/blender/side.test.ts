@@ -10,6 +10,7 @@ import { blenderProfile, StartRefusedError } from '@/lib/tools/adapters/blender/
 import { WrittenLedger } from '@/lib/tools/adapters/blender/ledger';
 import { firstLine, runBlenderJob } from '@/lib/tools/adapters/blender/run-job';
 import { blenderSupport, isThatVersion } from '@/lib/tools/adapters/blender/version';
+import { COMMANDS, type CommandId } from '@/lib/tools/catalogue';
 import { sha256Of } from '@/lib/tools/command';
 import type { Command, ProjectPath, Session } from '@/lib/tools/contract';
 import { ToolSlotTakenError } from '@/lib/tools/host/machine-lock';
@@ -32,7 +33,7 @@ beforeEach(async () => {
 afterEach(() => s.dispose());
 
 const ask = async (id: string, args: object, call = aCall()) => {
-    const r = await s.adapter.observe(session, { id, version: 1, args, plan: null } as unknown as Command, call);
+    const r = await s.adapter.observe(session, { id, version: COMMANDS[id as CommandId].version, args, plan: null } as unknown as Command, call);
     return r.ok ? { ...r.value, folder: path.join(s.jobsRoot, call.callId) } : `${r.error.code}${r.error.detail ? ` ${r.error.detail}` : ''}`;
 };
 const looked = async () => ask('views.capture', lookAt().args);
@@ -133,13 +134,13 @@ describe('what a job has to leave behind', () => {
     ])('%s: it says so', async (_, make, said) => {
         const folder = path.join(s.jobsRoot, 'one');
         const start = async () => Promise.reject(make());
-        const job = runBlenderJob(start, { folder, executable: '/x', inputs: [], commands: [{ id: 'a', name: 'scene.describe', version: 1, params: {} }], seconds: 1, signal: new AbortController().signal });
+        const job = runBlenderJob(start, { folder, executable: '/x', inputs: [], commands: [{ id: 'a', name: 'scene.describe', version: 2, params: {} }], seconds: 1, signal: new AbortController().signal });
         await expect(job).rejects.toMatchObject({ error: { code: said.split(' ')[0], detail: said.split(' ')[1] } });
         expect(await readdir(s.jobsRoot)).toEqual(['one']); // and no private folder
     });
 
     it.each([['TOO_LONG'], ['TOO_MUCH_MEMORY'], ['NOT_STARTED']] as const)('ended %s: it says which', async (end) => {
-        const job = runBlenderJob(async () => ({ end, exitCode: null, gone: true }), { folder: path.join(s.jobsRoot, 'one'), executable: '/x', inputs: [], commands: [{ id: 'a', name: 'scene.describe', version: 1, params: {} }], seconds: 1, signal: new AbortController().signal });
+        const job = runBlenderJob(async () => ({ end, exitCode: null, gone: true }), { folder: path.join(s.jobsRoot, 'one'), executable: '/x', inputs: [], commands: [{ id: 'a', name: 'scene.describe', version: 2, params: {} }], seconds: 1, signal: new AbortController().signal });
         await expect(job).rejects.toMatchObject({ error: { code: 'TOOL_ERROR', detail: end } });
     });
 
@@ -245,7 +246,7 @@ it('it connects only where our own program is', async () => {
     const [installation] = await s.adapter.discover(new AbortController().signal);
     const at = (folder?: string) =>
         offerBlender({ projectRoot: s.projectRoot, jobsRoot: s.jobsRoot, dataFolder: s.dataFolder, verifyMac: () => true, lock: NO_PROGRAMS, find: async () => [], mayStart: async () => true, start: runner.start, runner: folder }).connect({ installation: installation!, projectRoot: s.projectRoot }, aCall());
-    expect(await at()).toMatchObject({ ok: true, value: { mode: 'BATCH', commands: ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export'] } });
+    expect(await at()).toMatchObject({ ok: true, value: { mode: 'BATCH', commands: ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export', 'level.greybox'] } });
     expect(await at('/nowhere')).toMatchObject({ ok: false, error: { code: 'BRIDGE_MISSING' } });
 });
 
