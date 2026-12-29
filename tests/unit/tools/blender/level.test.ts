@@ -109,6 +109,15 @@ describe('building', () => {
         expect(back!.differences.map((d) => d.where)).toContain('level.blend: MARKER_MODEL_r00001');
     });
 
+    it('a model that is not the scene it came with is found out, now and by the next plan', async () => {
+        runner.mirrored = 'GLB';
+        expect((await build(level())).back).toMatchObject({ verdict: 'MISMATCHED', differences: [{ where: GLB, fields: ['places'] }] });
+        runner.mirrored = false;
+        const { dry, back } = await build(level());
+        expect(said(dry)).toEqual([`UPDATE ${GLB} places`]);
+        expect(back).toMatchObject({ verdict: 'MATCHED' });
+    });
+
     it('a layout with a rule that has to hold and does not is built only when the author says so', async () => {
         const part = checkPart();
         desk.layouts.set(TWO, checkLayout({ ...part, rules: [{ id: 'checkrule0000001', rule: 'NEAR', a: CRATE, b: MARKER_PIECE, value: 1, must: true }] }, 2));

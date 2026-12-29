@@ -105,8 +105,8 @@ export interface FakeRunner {
     readonly jobs: string[];
     /** Between the work and the answer: the folder may be changed, and what is said of it. Once. */
     next: ((folder: string, said: Written) => Promise<void> | void) | null;
-    /** A fault: it takes left for right when it builds, in both files. */
-    mirrored: boolean;
+    /** A fault: it takes left for right when it builds, in both files or in the GLB alone. */
+    mirrored: boolean | 'GLB';
 }
 
 export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
@@ -137,9 +137,9 @@ export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
                     metrics.triangles = trianglesOf(model);
                 }
                 if (name === 'blockout.build') {
-                    const scene = built(params, params.earlier ? sceneOf(await read(params.earlier)) : null, runner.mirrored);
+                    const scene = built(params, params.earlier ? sceneOf(await read(params.earlier)) : null, runner.mirrored === true);
                     await leave(params.blend!, Buffer.from(HEAD + JSON.stringify(scene)));
-                    await leave(params.glb!, glbOf(scene));
+                    await leave(params.glb!, glbOf(runner.mirrored === 'GLB' ? { things: scene.things.map((t) => ({ ...t, base: [-t.base[0]!, ...t.base.slice(1)] })) } : scene));
                     await leave(params.sheet!, fakePicture(256, 256, 0));
                 }
                 if (name === 'scene.describe' && params.file) {
