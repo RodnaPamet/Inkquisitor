@@ -3,7 +3,9 @@
  * its own. Nothing here is read from the environment further in.
  */
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
-import type { Capability, Command, EditorAdapter, Tool } from '@/lib/tools/contract';
+import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
+import type { ComputerDeps } from '@/lib/tools/discovery/host';
+import type { DiscoveryHost } from '@/lib/tools/discovery/machine';
 import { offerFakeTool } from '@/lib/tools/fake';
 import type { CapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
@@ -18,6 +20,12 @@ export interface ToolAsked {
     verifyMac: (cap: Capability) => boolean;
     /** The one place for a program of ours on this computer: an adapter that starts one takes it (`launchTool`). */
     lock: MachineLock;
+    /**
+     * The programs of this tool that are on this computer NOW and may be started, the author's own choice first (13.4,
+     * `discover.ts`). A real adapter's `discover` asks this; which versions it takes is its own to say. It asks
+     * `mayStartNow` once more right before it starts one.
+     */
+    find: (signal: AbortSignal) => Promise<Installation[]>;
 }
 export interface OfferedTool {
     adapter: EditorAdapter;
@@ -42,11 +50,13 @@ export interface ToolHostDeps {
     checkpoints: CheckpointStore | null;
     /** The host is going down. */
     signal: AbortSignal;
+    /** A test's made-up computer; in service this one (`thisComputer`). */
+    computer?: (of: ComputerDeps) => DiscoveryHost;
     /** A test's; in service `RUN_HEARTBEAT_MS`. */
     beatMs?: number;
 }
 
-/** The fake tool on a test server; no tool anywhere else, until an adapter lands (13.4 and later). */
+/** The fake tool on a test server; no tool anywhere else, until an adapter lands (14.2 and later). */
 export const offerTools =
     (allowFake: boolean): ToolHostDeps['offer'] =>
     ({ tool, projectRoot, jobsRoot, verifyMac }) => {
