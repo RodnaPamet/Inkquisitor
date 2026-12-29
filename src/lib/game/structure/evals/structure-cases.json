@@ -1,0 +1,2734 @@
+{
+    "format": 1,
+    "about": "Small games, each with every finding a careful reader would name and no other (12.7). Written before the checks, and never edited to make one pass: a case found wrong is changed in a commit that says why. `about` names the entry a finding is about; a way between two levels is written `from>to`; a ring is every entry on it. `nearMiss` names the findings a hasty check would raise here and must not. The economy's cases (NO_SOURCE, NO_DRAIN, NEVER_RUNS, PRICE_NEVER_PAID, HITS_CAP) are added by the second part, before its checks.",
+    "cases": [
+        {
+            "id": "walk-01",
+            "name": "A room nobody drew a way to.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "attic", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "attic", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["attic"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-02",
+            "name": "A way drawn the wrong way round: the cellar leads to the hall, and nothing leads to the cellar.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cellar", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "cellar", "type": "leads_to", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["cellar"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-03",
+            "name": "Two islands that lead only to each other.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "isle", "kind": "LEVEL"},
+                {"id": "reef", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "isle", "type": "leads_to", "to": "reef"},
+                {"from": "reef", "type": "leads_to", "to": "isle"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["isle"]},
+                {"finding": "UNREACHABLE", "about": ["reef"]}
+            ],
+            "nearMiss": ["TRAP"]
+        },
+        {
+            "id": "walk-04",
+            "name": "A roof an ability opens, with no way drawn to it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "roof", "kind": "LEVEL"},
+                {"id": "glide", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "roof", "type": "leads_to", "to": "yard"},
+                {"from": "glide", "type": "granted_by", "to": "hall"},
+                {"from": "glide", "type": "opens", "to": "roof"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["roof"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-05",
+            "name": "The only ending has no way in, so every room before it goes nowhere.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL"},
+                {"id": "tower", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "yard", "type": "leads_to", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["tower"]},
+                {"finding": "TRAP", "about": ["hall"]},
+                {"finding": "TRAP", "about": ["yard"]}
+            ],
+            "nearMiss": ["DEAD_END"]
+        },
+        {
+            "id": "walk-06",
+            "name": "A wing of three rooms behind one missing way: each is out of reach.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "wing", "kind": "LEVEL"},
+                {"id": "loft", "kind": "LEVEL"},
+                {"id": "nook", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "wing", "type": "leads_to", "to": "loft"},
+                {"from": "loft", "type": "leads_to", "to": "nook"},
+                {"from": "nook", "type": "leads_to", "to": "wing"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["wing"]},
+                {"finding": "UNREACHABLE", "about": ["loft"]},
+                {"finding": "UNREACHABLE", "about": ["nook"]}
+            ],
+            "nearMiss": ["TRAP"]
+        },
+        {
+            "id": "walk-07",
+            "name": "A room behind a locked way, with the key in the hall: locks do not hide a room.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["UNREACHABLE", "LOCKED_BEHIND_ITSELF", "CONDITION_WITHOUT_LINK", "USED_NOWHERE", "SOURCE_NOT_SAID", "NOT_DECIDED"]
+        },
+        {
+            "id": "walk-08",
+            "name": "A game with two starts: the second one leads to the room the first does not.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "dock", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "shed", "kind": "LEVEL"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "dock", "type": "leads_to", "to": "shed"},
+                {"from": "shed", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["UNREACHABLE", "DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-09",
+            "name": "A line of thirty rooms from the start to the ending.",
+            "entries": [
+                {"id": "room1", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "room2", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room3", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room4", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room5", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room6", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room7", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room8", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room9", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room10", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room11", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room12", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room13", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room14", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room15", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room16", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room17", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room18", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room19", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room20", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room21", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room22", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room23", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room24", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room25", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room26", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room27", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room28", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room29", "kind": "LEVEL", "flow_role": "between"},
+                {"id": "room30", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "room1", "type": "leads_to", "to": "room2"},
+                {"from": "room2", "type": "leads_to", "to": "room3"},
+                {"from": "room3", "type": "leads_to", "to": "room4"},
+                {"from": "room4", "type": "leads_to", "to": "room5"},
+                {"from": "room5", "type": "leads_to", "to": "room6"},
+                {"from": "room6", "type": "leads_to", "to": "room7"},
+                {"from": "room7", "type": "leads_to", "to": "room8"},
+                {"from": "room8", "type": "leads_to", "to": "room9"},
+                {"from": "room9", "type": "leads_to", "to": "room10"},
+                {"from": "room10", "type": "leads_to", "to": "room11"},
+                {"from": "room11", "type": "leads_to", "to": "room12"},
+                {"from": "room12", "type": "leads_to", "to": "room13"},
+                {"from": "room13", "type": "leads_to", "to": "room14"},
+                {"from": "room14", "type": "leads_to", "to": "room15"},
+                {"from": "room15", "type": "leads_to", "to": "room16"},
+                {"from": "room16", "type": "leads_to", "to": "room17"},
+                {"from": "room17", "type": "leads_to", "to": "room18"},
+                {"from": "room18", "type": "leads_to", "to": "room19"},
+                {"from": "room19", "type": "leads_to", "to": "room20"},
+                {"from": "room20", "type": "leads_to", "to": "room21"},
+                {"from": "room21", "type": "leads_to", "to": "room22"},
+                {"from": "room22", "type": "leads_to", "to": "room23"},
+                {"from": "room23", "type": "leads_to", "to": "room24"},
+                {"from": "room24", "type": "leads_to", "to": "room25"},
+                {"from": "room25", "type": "leads_to", "to": "room26"},
+                {"from": "room26", "type": "leads_to", "to": "room27"},
+                {"from": "room27", "type": "leads_to", "to": "room28"},
+                {"from": "room28", "type": "leads_to", "to": "room29"},
+                {"from": "room29", "type": "leads_to", "to": "room30"}
+            ],
+            "expect": [],
+            "nearMiss": ["UNREACHABLE", "TRAP"]
+        },
+        {
+            "id": "walk-10",
+            "name": "A room reached only by going round: hall, yard, garden and back into the shed.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL"},
+                {"id": "garden", "kind": "LEVEL"},
+                {"id": "shed", "kind": "LEVEL"},
+                {"id": "gate", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "yard", "type": "leads_to", "to": "garden"},
+                {"from": "garden", "type": "leads_to", "to": "shed"},
+                {"from": "shed", "type": "leads_to", "to": "yard"},
+                {"from": "garden", "type": "leads_to", "to": "gate"}
+            ],
+            "expect": [],
+            "nearMiss": ["UNREACHABLE", "TRAP", "DEAD_END"]
+        },
+        {
+            "id": "walk-11",
+            "name": "A cave with no way out and no mark.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cave", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "cave"}
+            ],
+            "expect": [
+                {"finding": "DEAD_END", "about": ["cave"]}
+            ],
+            "nearMiss": ["TRAP"]
+        },
+        {
+            "id": "walk-12",
+            "name": "A pit marked as a place to pass through, with no way on.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "pit", "kind": "LEVEL", "flow_role": "between"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "pit"}
+            ],
+            "expect": [
+                {"finding": "DEAD_END", "about": ["pit"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-13",
+            "name": "A corridor whose only way on is a dead end.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "corridor", "kind": "LEVEL"},
+                {"id": "cell", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "corridor"},
+                {"from": "corridor", "type": "leads_to", "to": "cell"}
+            ],
+            "expect": [
+                {"finding": "TRAP", "about": ["corridor"]},
+                {"finding": "DEAD_END", "about": ["cell"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-14",
+            "name": "The start has no way out, and the ending no way in.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "tower", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "tower", "type": "leads_to", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "DEAD_END", "about": ["hall"]},
+                {"finding": "UNREACHABLE", "about": ["tower"]}
+            ],
+            "nearMiss": ["TRAP"]
+        },
+        {
+            "id": "walk-15",
+            "name": "A fork with a dead end on each side, and one way that ends well.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "left", "kind": "LEVEL"},
+                {"id": "right", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "left"},
+                {"from": "hall", "type": "leads_to", "to": "right"}
+            ],
+            "expect": [
+                {"finding": "DEAD_END", "about": ["left"]},
+                {"finding": "DEAD_END", "about": ["right"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-16",
+            "name": "A dead-end room with a way back is no dead end.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "closet", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "closet"},
+                {"from": "closet", "type": "leads_to", "to": "hall"}
+            ],
+            "expect": [],
+            "nearMiss": ["DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-17",
+            "name": "Two endings, neither with a way out.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "grave", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "grave"}
+            ],
+            "expect": [],
+            "nearMiss": ["DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-18",
+            "name": "No level is marked as an ending: any stop may be one, so none is called a dead end or a trap.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL"},
+                {"id": "loop", "kind": "LEVEL"},
+                {"id": "back", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "loop"},
+                {"from": "loop", "type": "leads_to", "to": "back"},
+                {"from": "back", "type": "leads_to", "to": "loop"}
+            ],
+            "expect": [],
+            "nearMiss": ["DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-19",
+            "name": "A room out of reach with no way out is said once, as out of reach.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "well", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["well"]}
+            ],
+            "nearMiss": ["DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-20",
+            "name": "No level is marked as a start: nothing is said to be out of reach.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL"},
+                {"id": "attic", "kind": "LEVEL"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["UNREACHABLE", "DEAD_END", "TRAP"]
+        },
+        {
+            "id": "walk-21",
+            "name": "A one-way drop into two rooms that lead only to each other.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "sump", "kind": "LEVEL"},
+                {"id": "drain", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "sump"},
+                {"from": "sump", "type": "leads_to", "to": "drain"},
+                {"from": "drain", "type": "leads_to", "to": "sump"}
+            ],
+            "expect": [
+                {"finding": "TRAP", "about": ["sump"]},
+                {"finding": "TRAP", "about": ["drain"]}
+            ],
+            "nearMiss": ["DEAD_END"]
+        },
+        {
+            "id": "walk-22",
+            "name": "A maze of three rooms with no way back to the hall.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "maze1", "kind": "LEVEL"},
+                {"id": "maze2", "kind": "LEVEL"},
+                {"id": "maze3", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "maze1"},
+                {"from": "maze1", "type": "leads_to", "to": "maze2"},
+                {"from": "maze2", "type": "leads_to", "to": "maze3"},
+                {"from": "maze3", "type": "leads_to", "to": "maze1"}
+            ],
+            "expect": [
+                {"finding": "TRAP", "about": ["maze1"]},
+                {"finding": "TRAP", "about": ["maze2"]},
+                {"finding": "TRAP", "about": ["maze3"]}
+            ],
+            "nearMiss": ["DEAD_END"]
+        },
+        {
+            "id": "walk-23",
+            "name": "The start itself leads only into a loop, and the ending is reached from nowhere but another ending.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "ring", "kind": "LEVEL"},
+                {"id": "peak", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cloud", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "ring"},
+                {"from": "ring", "type": "leads_to", "to": "hall"},
+                {"from": "peak", "type": "leads_to", "to": "cloud"},
+                {"from": "cloud", "type": "leads_to", "to": "peak"}
+            ],
+            "expect": [
+                {"finding": "TRAP", "about": ["hall"]},
+                {"finding": "TRAP", "about": ["ring"]},
+                {"finding": "UNREACHABLE", "about": ["peak"]},
+                {"finding": "UNREACHABLE", "about": ["cloud"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "walk-24",
+            "name": "A one-way drop into a loop that has one way out to the ending.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "sump", "kind": "LEVEL"},
+                {"id": "drain", "kind": "LEVEL"},
+                {"id": "river", "kind": "LEVEL", "flow_role": "ending"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "sump"},
+                {"from": "sump", "type": "leads_to", "to": "drain"},
+                {"from": "drain", "type": "leads_to", "to": "sump"},
+                {"from": "drain", "type": "leads_to", "to": "river"}
+            ],
+            "expect": [],
+            "nearMiss": ["TRAP", "DEAD_END"]
+        },
+        {
+            "id": "walk-25",
+            "name": "The only way out of the cellar needs a key that lies in it: a way there is, so it is no trap.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cellar", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "cellar"},
+                {"from": "cellar", "type": "leads_to", "to": "yard", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "key", "type": "found_in", "to": "cellar"},
+                {"from": "key", "type": "opens", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["TRAP", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "walk-26",
+            "name": "An ending the player may leave again, and a room after it that leads back.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "feast", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "after", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "feast"},
+                {"from": "feast", "type": "leads_to", "to": "after"},
+                {"from": "after", "type": "leads_to", "to": "feast"}
+            ],
+            "expect": [],
+            "nearMiss": ["TRAP", "DEAD_END"]
+        },
+        {
+            "id": "walk-27",
+            "name": "A slide into a hollow with two rooms, one of them a dead end.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "hollow", "kind": "LEVEL"},
+                {"id": "burrow", "kind": "LEVEL"},
+                {"id": "pocket", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "hollow"},
+                {"from": "hollow", "type": "leads_to", "to": "burrow"},
+                {"from": "burrow", "type": "leads_to", "to": "hollow"},
+                {"from": "burrow", "type": "leads_to", "to": "pocket"}
+            ],
+            "expect": [
+                {"finding": "TRAP", "about": ["hollow"]},
+                {"finding": "TRAP", "about": ["burrow"]},
+                {"finding": "DEAD_END", "about": ["pocket"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-01",
+            "name": "The key to the vault lies in the vault.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": ["UNREACHABLE", "SOURCE_NOT_SAID", "NOT_DECIDED"]
+        },
+        {
+            "id": "lock-02",
+            "name": "Two rooms, each holding the key to the other.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "red", "kind": "LEVEL"},
+                {"id": "blue", "kind": "LEVEL"},
+                {"id": "red_key", "kind": "ITEM"},
+                {"id": "blue_key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "red", "needs": {"is": "HAS", "id": "red_key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "blue", "needs": {"is": "HAS", "id": "blue_key", "atLeast": 1}},
+                {"from": "red", "type": "leads_to", "to": "yard"},
+                {"from": "blue", "type": "leads_to", "to": "yard"},
+                {"from": "red_key", "type": "found_in", "to": "blue"},
+                {"from": "blue_key", "type": "found_in", "to": "red"},
+                {"from": "red_key", "type": "opens", "to": "red"},
+                {"from": "blue_key", "type": "opens", "to": "blue"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["blue", "blue_key", "red", "red_key"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-03",
+            "name": "The dive that reaches the wreck is learned in the wreck.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "wreck", "kind": "LEVEL"},
+                {"id": "dive", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "wreck", "needs": {"is": "HAS", "id": "dive", "atLeast": 1}},
+                {"from": "wreck", "type": "leads_to", "to": "yard"},
+                {"from": "dive", "type": "granted_by", "to": "wreck"},
+                {"from": "dive", "type": "opens", "to": "wreck"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["dive", "wreck"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-04",
+            "name": "The warden who drops the key walks behind the door the key opens.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "jail", "kind": "LEVEL"},
+                {"id": "warden", "kind": "ENEMY"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "jail", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "jail", "type": "leads_to", "to": "yard"},
+                {"from": "warden", "type": "appears_in", "to": "jail"},
+                {"from": "key", "type": "earned_from", "to": "warden"},
+                {"from": "key", "type": "opens", "to": "jail"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["jail", "key", "warden"]}
+            ],
+            "nearMiss": ["USED_NOWHERE"]
+        },
+        {
+            "id": "lock-05",
+            "name": "The crank for the gate is the prize of a puzzle held past the gate.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "mill", "kind": "LEVEL"},
+                {"id": "puzzle", "kind": "ENCOUNTER"},
+                {"id": "crank", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "mill", "needs": {"is": "HAS", "id": "crank", "atLeast": 1}},
+                {"from": "mill", "type": "leads_to", "to": "yard"},
+                {"from": "mill", "type": "holds", "to": "puzzle"},
+                {"from": "crank", "type": "found_in", "to": "puzzle"},
+                {"from": "crank", "type": "opens", "to": "mill"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["crank", "mill", "puzzle"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-06",
+            "name": "The gate opens once a quest is done, and the quest needs the far side of the gate.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "camp", "kind": "LEVEL"},
+                {"id": "oath", "kind": "QUEST", "needs": {"is": "REACHED", "id": "camp", "atLeast": 1}}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "camp", "needs": {"is": "DONE", "id": "oath", "atLeast": 1}},
+                {"from": "camp", "type": "leads_to", "to": "yard"},
+                {"from": "camp", "type": "opened_by", "to": "oath"},
+                {"from": "camp", "type": "opens", "to": "oath"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["camp", "oath"]}
+            ],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "lock-07",
+            "name": "No condition is written: one link says the lamp opens the mine, and the lamp lies in the mine.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "mine", "kind": "LEVEL"},
+                {"id": "lamp", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "mine"},
+                {"from": "mine", "type": "leads_to", "to": "yard"},
+                {"from": "lamp", "type": "found_in", "to": "mine"},
+                {"from": "lamp", "type": "opens", "to": "mine"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["lamp", "mine"]}
+            ],
+            "nearMiss": ["NOT_DECIDED", "CONDITION_WITHOUT_LINK"]
+        },
+        {
+            "id": "lock-08",
+            "name": "The shaft needs a lamp and a rope. The lamp is in the hall, the rope is down the shaft.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "shaft", "kind": "LEVEL"},
+                {"id": "lamp", "kind": "ITEM"},
+                {"id": "rope", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "shaft", "needs": {"all": [{"is": "HAS", "id": "lamp", "atLeast": 1}, {"is": "HAS", "id": "rope", "atLeast": 1}]}},
+                {"from": "shaft", "type": "leads_to", "to": "yard"},
+                {"from": "lamp", "type": "found_in", "to": "hall"},
+                {"from": "rope", "type": "found_in", "to": "shaft"},
+                {"from": "lamp", "type": "opens", "to": "shaft"},
+                {"from": "rope", "type": "opens", "to": "shaft"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["rope", "shaft"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-09",
+            "name": "Either of two keys opens the crypt, and both lie in it. Two rings, one for each key.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "crypt", "kind": "LEVEL"},
+                {"id": "gold_key", "kind": "ITEM"},
+                {"id": "bone_key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "crypt", "needs": {"any": [{"is": "HAS", "id": "gold_key", "atLeast": 1}, {"is": "HAS", "id": "bone_key", "atLeast": 1}]}},
+                {"from": "crypt", "type": "leads_to", "to": "yard"},
+                {"from": "gold_key", "type": "found_in", "to": "crypt"},
+                {"from": "bone_key", "type": "found_in", "to": "crypt"},
+                {"from": "gold_key", "type": "opens", "to": "crypt"},
+                {"from": "bone_key", "type": "opens", "to": "crypt"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["crypt", "gold_key"]},
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["bone_key", "crypt"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-10",
+            "name": "The pass is bought with silver, and silver is earned only past the gate the pass opens.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "market", "kind": "LEVEL"},
+                {"id": "thief", "kind": "ENEMY"},
+                {"id": "silver", "kind": "RESOURCE"},
+                {"id": "pass", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "market", "needs": {"is": "HAS", "id": "pass", "atLeast": 1}},
+                {"from": "market", "type": "leads_to", "to": "yard"},
+                {"from": "thief", "type": "appears_in", "to": "market"},
+                {"from": "silver", "type": "earned_from", "to": "thief", "amount": 5},
+                {"from": "silver", "type": "pays_for", "to": "pass", "amount": 20},
+                {"from": "pass", "type": "opens", "to": "market"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["market", "pass", "silver", "thief"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE", "MADE_NEVER_SPENT", "NOT_DECIDED"]
+        },
+        {
+            "id": "lock-11",
+            "name": "Two things open the lab and nothing says how they combine, but both lie in the lab: closed either way.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "lab", "kind": "LEVEL"},
+                {"id": "badge", "kind": "ITEM"},
+                {"id": "fuse", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "lab"},
+                {"from": "lab", "type": "leads_to", "to": "yard"},
+                {"from": "badge", "type": "found_in", "to": "lab"},
+                {"from": "fuse", "type": "found_in", "to": "lab"},
+                {"from": "badge", "type": "opens", "to": "lab"},
+                {"from": "fuse", "type": "opens", "to": "lab"}
+            ],
+            "expect": [
+                {"finding": "NOT_DECIDED", "about": ["lab"]},
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["badge", "lab"]},
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["fuse", "lab"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-12",
+            "name": "Three doors, each key behind the next one round.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "a_room", "kind": "LEVEL"},
+                {"id": "b_room", "kind": "LEVEL"},
+                {"id": "c_room", "kind": "LEVEL"},
+                {"id": "a_key", "kind": "ITEM"},
+                {"id": "b_key", "kind": "ITEM"},
+                {"id": "c_key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "a_room", "needs": {"is": "HAS", "id": "a_key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "b_room", "needs": {"is": "HAS", "id": "b_key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "c_room", "needs": {"is": "HAS", "id": "c_key", "atLeast": 1}},
+                {"from": "a_room", "type": "leads_to", "to": "yard"},
+                {"from": "b_room", "type": "leads_to", "to": "yard"},
+                {"from": "c_room", "type": "leads_to", "to": "yard"},
+                {"from": "a_key", "type": "found_in", "to": "b_room"},
+                {"from": "b_key", "type": "found_in", "to": "c_room"},
+                {"from": "c_key", "type": "found_in", "to": "a_room"},
+                {"from": "a_key", "type": "opens", "to": "a_room"},
+                {"from": "b_key", "type": "opens", "to": "b_room"},
+                {"from": "c_key", "type": "opens", "to": "c_room"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["a_key", "a_room", "b_key", "b_room", "c_key", "c_room"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-13",
+            "name": "A second door further on needs the same key that lies in its own vault: only the vault is locked behind itself.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "annex", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "annex", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "annex", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "annex"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-14",
+            "name": "Two keys to one door, either of which opens it: one lies past the door, the other in the hall.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "pick", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"any": [{"is": "HAS", "id": "key", "atLeast": 1}, {"is": "HAS", "id": "pick", "atLeast": 1}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "pick", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "pick", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "NOT_DECIDED"]
+        },
+        {
+            "id": "lock-15",
+            "name": "The key lies in the vault, and the shop in the hall sells another one.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 10}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "coin", "type": "pays_for", "to": "key", "amount": 5},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "lock-16",
+            "name": "The bridge needs wood, and only the action of chopping makes wood.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "wood", "kind": "RESOURCE"},
+                {"id": "chop", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"is": "HAS", "id": "wood", "atLeast": 10}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "chop", "type": "produces", "to": "wood", "amount": 1},
+                {"from": "wood", "type": "opens", "to": "bank"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "MADE_NEVER_SPENT", "ABOVE_CAP", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "lock-17",
+            "name": "Nothing says where the seal comes from: the chapel is not decided, and is never called locked.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "chapel", "kind": "LEVEL"},
+                {"id": "seal", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "chapel", "needs": {"is": "HAS", "id": "seal", "atLeast": 1}},
+                {"from": "chapel", "type": "leads_to", "to": "yard"},
+                {"from": "seal", "type": "opens", "to": "chapel"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["seal"]},
+                {"finding": "NOT_DECIDED", "about": ["hall>chapel"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "USED_NOWHERE", "BROKEN_CONDITION"]
+        },
+        {
+            "id": "lock-18",
+            "name": "The key lies in the vault, but the vault has a second way in, for a rope that lies in the hall.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "tunnel", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "rope", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "tunnel"},
+                {"from": "tunnel", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "rope", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "rope", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "rope", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "lock-19",
+            "name": "Two things open the lab with no condition; one is in the hall, the other in the lab. Open if either will do, so it is not called locked.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "lab", "kind": "LEVEL"},
+                {"id": "badge", "kind": "ITEM"},
+                {"id": "fuse", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "lab"},
+                {"from": "lab", "type": "leads_to", "to": "yard"},
+                {"from": "badge", "type": "found_in", "to": "hall"},
+                {"from": "fuse", "type": "found_in", "to": "lab"},
+                {"from": "badge", "type": "opens", "to": "lab"},
+                {"from": "fuse", "type": "opens", "to": "lab"}
+            ],
+            "expect": [
+                {"finding": "NOT_DECIDED", "about": ["lab"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "lock-20",
+            "name": "The key lies in a room nothing leads to. That is what is wrong, and no lock waits for itself.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "attic", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "attic", "type": "leads_to", "to": "hall"},
+                {"from": "key", "type": "found_in", "to": "attic"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["attic"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "lock-21",
+            "name": "A shortcut that opens only once its far side was reached the long way. A room cannot open itself, so no link is missing.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "garden", "kind": "LEVEL"},
+                {"id": "gate", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "garden"},
+                {"from": "garden", "type": "leads_to", "to": "gate"},
+                {"from": "hall", "type": "leads_to", "to": "gate", "needs": {"is": "REACHED", "id": "gate", "atLeast": 1}},
+                {"from": "gate", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "DEAD_END", "CONDITION_WITHOUT_LINK"]
+        },
+        {
+            "id": "lock-22",
+            "name": "A key found past one door that opens a different one.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "crypt", "kind": "LEVEL"},
+                {"id": "tomb", "kind": "LEVEL"},
+                {"id": "ring", "kind": "ITEM"},
+                {"id": "rod", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "crypt", "needs": {"is": "HAS", "id": "ring", "atLeast": 1}},
+                {"from": "crypt", "type": "leads_to", "to": "tomb", "needs": {"is": "HAS", "id": "rod", "atLeast": 1}},
+                {"from": "tomb", "type": "leads_to", "to": "yard"},
+                {"from": "crypt", "type": "leads_to", "to": "yard"},
+                {"from": "ring", "type": "found_in", "to": "hall"},
+                {"from": "rod", "type": "found_in", "to": "crypt"},
+                {"from": "ring", "type": "opens", "to": "crypt"},
+                {"from": "rod", "type": "opens", "to": "tomb"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "lock-23",
+            "name": "Silver is earned past the gate, but the player starts with some, and the pass is bought before it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "market", "kind": "LEVEL"},
+                {"id": "thief", "kind": "ENEMY"},
+                {"id": "silver", "kind": "RESOURCE", "start_amount": 20},
+                {"id": "pass", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "market", "needs": {"is": "HAS", "id": "pass", "atLeast": 1}},
+                {"from": "market", "type": "leads_to", "to": "yard"},
+                {"from": "thief", "type": "appears_in", "to": "market"},
+                {"from": "silver", "type": "earned_from", "to": "thief", "amount": 5},
+                {"from": "silver", "type": "pays_for", "to": "pass", "amount": 20},
+                {"from": "pass", "type": "opens", "to": "market"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "lock-24",
+            "name": "The key is past the vault, and it is also handed out by a quest that waits for nothing.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "errand", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "earned_from", "to": "errand"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "QUEST_RING"]
+        },
+        {
+            "id": "lock-25",
+            "name": "Two ways into the same vault, both needing the key that lies in it: one ring.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cellar", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "cellar"},
+                {"from": "cellar", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "cellar", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-26",
+            "name": "The key lies in the vault. A second way in has nothing written on it, but the link says the key opens the vault, whichever way.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "tunnel", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "tunnel"},
+                {"from": "tunnel", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": ["TRAP", "UNREACHABLE"]
+        },
+        {
+            "id": "lock-27",
+            "name": "The key lies in the vault, and a spare lies in a room no way leads to: once that way is drawn the vault opens.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "attic", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "attic", "type": "leads_to", "to": "hall"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "found_in", "to": "attic"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["attic"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "quest-01",
+            "name": "Two quests, each waiting for the other.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "ferry", "kind": "QUEST"},
+                {"id": "toll", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "ferry", "type": "requires", "to": "toll"},
+                {"from": "toll", "type": "requires", "to": "ferry"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["ferry", "toll"]}
+            ],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "quest-02",
+            "name": "Three quests in a ring, and a fourth outside it that waits for one of them.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "seed", "kind": "QUEST"},
+                {"id": "soil", "kind": "QUEST"},
+                {"id": "rain", "kind": "QUEST"},
+                {"id": "bread", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "seed", "type": "requires", "to": "soil"},
+                {"from": "soil", "type": "requires", "to": "rain"},
+                {"from": "rain", "type": "requires", "to": "seed"},
+                {"from": "bread", "type": "requires", "to": "rain"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["rain", "seed", "soil"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "quest-03",
+            "name": "One quest needs the other done, and the other requires it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "trial", "kind": "QUEST", "needs": {"is": "DONE", "id": "proof", "atLeast": 1}},
+                {"id": "proof", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "trial", "type": "requires", "to": "proof"},
+                {"from": "proof", "type": "requires", "to": "trial"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["proof", "trial"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "quest-04",
+            "name": "A quest needs the crown that only finishing it pays out.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "coronation", "kind": "QUEST", "needs": {"is": "HAS", "id": "crown", "atLeast": 1}},
+                {"id": "crown", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "crown", "type": "earned_from", "to": "coronation"},
+                {"from": "crown", "type": "opens", "to": "coronation"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["coronation", "crown"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "quest-05",
+            "name": "The map that opens the first quest is the reward of the second, which waits for the first.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "voyage", "kind": "QUEST"},
+                {"id": "survey", "kind": "QUEST"},
+                {"id": "map", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "map", "type": "opens", "to": "voyage"},
+                {"from": "map", "type": "earned_from", "to": "survey"},
+                {"from": "survey", "type": "requires", "to": "voyage"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["map", "survey", "voyage"]}
+            ],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "quest-06",
+            "name": "A ring of quests in a game with no start marked: a ring needs none.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL"},
+                {"id": "yard", "kind": "LEVEL"},
+                {"id": "ferry", "kind": "QUEST"},
+                {"id": "toll", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "ferry", "type": "requires", "to": "toll"},
+                {"from": "toll", "type": "requires", "to": "ferry"}
+            ],
+            "expect": [
+                {"finding": "QUEST_RING", "about": ["ferry", "toll"]}
+            ],
+            "nearMiss": ["UNREACHABLE"]
+        },
+        {
+            "id": "quest-07",
+            "name": "A quest chain from first to last.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "one", "kind": "QUEST"},
+                {"id": "two", "kind": "QUEST"},
+                {"id": "three", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "two", "type": "requires", "to": "one"},
+                {"from": "three", "type": "requires", "to": "two"}
+            ],
+            "expect": [],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "quest-08",
+            "name": "Two quests wait for the same one, and a last quest waits for both.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "root", "kind": "QUEST"},
+                {"id": "left", "kind": "QUEST"},
+                {"id": "right", "kind": "QUEST"},
+                {"id": "last", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "left", "type": "requires", "to": "root"},
+                {"from": "right", "type": "requires", "to": "root"},
+                {"from": "last", "type": "requires", "to": "left"},
+                {"from": "last", "type": "requires", "to": "right"}
+            ],
+            "expect": [],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "quest-09",
+            "name": "The first quest needs the second done or a letter in hand, and the letter lies in the hall.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "visit", "kind": "QUEST", "needs": {"any": [{"is": "DONE", "id": "feud", "atLeast": 1}, {"is": "HAS", "id": "letter", "atLeast": 1}]}},
+                {"id": "feud", "kind": "QUEST"},
+                {"id": "letter", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "feud", "type": "requires", "to": "visit"},
+                {"from": "letter", "type": "found_in", "to": "hall"},
+                {"from": "letter", "type": "opens", "to": "visit"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["visit", "feud"]}
+            ],
+            "nearMiss": ["QUEST_RING", "NOT_DECIDED"]
+        },
+        {
+            "id": "quest-10",
+            "name": "A quest needs the crown it pays out, and a second crown lies in the hall.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "coronation", "kind": "QUEST", "needs": {"is": "HAS", "id": "crown", "atLeast": 1}},
+                {"id": "crown", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "crown", "type": "earned_from", "to": "coronation"},
+                {"from": "crown", "type": "found_in", "to": "hall"},
+                {"from": "crown", "type": "opens", "to": "coronation"}
+            ],
+            "expect": [],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "quest-11",
+            "name": "A quest pays out the coin that another one asks for.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "dig", "kind": "QUEST"},
+                {"id": "loan", "kind": "QUEST", "needs": {"is": "HAS", "id": "coin", "atLeast": 5}},
+                {"id": "coin", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "coin", "type": "earned_from", "to": "dig", "amount": 5},
+                {"from": "coin", "type": "opens", "to": "loan"}
+            ],
+            "expect": [],
+            "nearMiss": ["QUEST_RING", "MADE_NEVER_SPENT", "ABOVE_CAP", "CONDITION_WITHOUT_LINK"]
+        },
+        {
+            "id": "cond-01",
+            "name": "The way needs a key that was deleted.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "gone", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["hall>vault"]}
+            ],
+            "nearMiss": ["CONDITION_WITHOUT_LINK", "SOURCE_NOT_SAID", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "cond-02",
+            "name": "A quest needs an ability that was deleted.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "climb", "kind": "QUEST", "needs": {"is": "HAS", "id": "gone", "atLeast": 1}}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["climb"]}
+            ],
+            "nearMiss": ["NOT_DECIDED", "QUEST_RING"]
+        },
+        {
+            "id": "cond-03",
+            "name": "A deleted key or a key in the hall: the way opens, and the condition is still broken.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"any": [{"is": "HAS", "id": "gone", "atLeast": 1}, {"is": "HAS", "id": "key", "atLeast": 1}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["hall>vault"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "cond-04",
+            "name": "A deleted quest and a key that lies past the way: broken, and locked behind itself too.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"all": [{"is": "DONE", "id": "gone", "atLeast": 1}, {"is": "HAS", "id": "key", "atLeast": 1}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["hall>vault"]},
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "cond-05",
+            "name": "A deleted entry two lists deep.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "lamp", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"all": [{"is": "HAS", "id": "lamp", "atLeast": 1}, {"any": [{"is": "HAS", "id": "key", "atLeast": 1}, {"is": "REACHED", "id": "gone", "atLeast": 1}]}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "lamp", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "lamp", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["hall>vault"]}
+            ],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "cond-06",
+            "name": "Two ways into one room, one of them with a deleted key.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "yard", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "gone", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "BROKEN_CONDITION", "about": ["yard>vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "cond-07",
+            "name": "The way asks for a key that stands and that no link joins to the room.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["hall>vault", "key"]}
+            ],
+            "nearMiss": ["BROKEN_CONDITION", "USED_NOWHERE"]
+        },
+        {
+            "id": "cond-08",
+            "name": "A quest asks for an ability with no link to it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "climb", "kind": "QUEST", "needs": {"is": "HAS", "id": "grip", "atLeast": 1}},
+                {"id": "grip", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "grip", "type": "granted_by", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["climb", "grip"]}
+            ],
+            "nearMiss": ["BROKEN_CONDITION", "NOT_DECIDED"]
+        },
+        {
+            "id": "cond-09",
+            "name": "Two things are needed and only one of them has its link.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "shaft", "kind": "LEVEL"},
+                {"id": "lamp", "kind": "ITEM"},
+                {"id": "rope", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "shaft", "needs": {"all": [{"is": "HAS", "id": "lamp", "atLeast": 1}, {"is": "HAS", "id": "rope", "atLeast": 1}]}},
+                {"from": "shaft", "type": "leads_to", "to": "yard"},
+                {"from": "lamp", "type": "found_in", "to": "hall"},
+                {"from": "rope", "type": "found_in", "to": "hall"},
+                {"from": "lamp", "type": "opens", "to": "shaft"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["hall>shaft", "rope"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "cond-10",
+            "name": "The link joins the key to another room than the one whose way needs it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "annex", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "annex"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "annex", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "annex"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["hall>vault", "key"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "NOT_DECIDED"]
+        },
+        {
+            "id": "cond-11",
+            "name": "The gate waits for a quest, and nothing links the two.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "camp", "kind": "LEVEL"},
+                {"id": "oath", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "camp", "needs": {"is": "DONE", "id": "oath", "atLeast": 1}},
+                {"from": "camp", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["hall>camp", "oath"]}
+            ],
+            "nearMiss": ["QUEST_RING", "BROKEN_CONDITION"]
+        },
+        {
+            "id": "cond-12",
+            "name": "Each kind of link that opens something, beside a condition that names it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "camp", "kind": "LEVEL"},
+                {"id": "well", "kind": "LEVEL"},
+                {"id": "oath", "kind": "QUEST"},
+                {"id": "feast", "kind": "QUEST", "needs": {"all": [{"is": "DONE", "id": "oath", "atLeast": 1}, {"is": "REACHED", "id": "well", "atLeast": 1}]}},
+                {"id": "grip", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "well"},
+                {"from": "well", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "camp", "needs": {"all": [{"is": "DONE", "id": "oath", "atLeast": 1}, {"is": "HAS", "id": "grip", "atLeast": 1}]}},
+                {"from": "camp", "type": "leads_to", "to": "yard"},
+                {"from": "camp", "type": "opened_by", "to": "oath"},
+                {"from": "grip", "type": "granted_by", "to": "well"},
+                {"from": "grip", "type": "opens", "to": "camp"},
+                {"from": "feast", "type": "requires", "to": "oath"},
+                {"from": "well", "type": "opens", "to": "feast"}
+            ],
+            "expect": [],
+            "nearMiss": ["CONDITION_WITHOUT_LINK", "BROKEN_CONDITION", "NOT_DECIDED", "QUEST_RING", "SOURCE_NOT_SAID", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "cond-13",
+            "name": "Two ways into one room that need the same key: one link says it for both.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cellar", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "cellar"},
+                {"from": "cellar", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "cellar", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "cellar"},
+                {"from": "key", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["CONDITION_WITHOUT_LINK", "LOCKED_BEHIND_ITSELF", "UNREACHABLE"]
+        },
+        {
+            "id": "open-01",
+            "name": "Two keys open the vault, and nothing says whether one will do.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "pick", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "pick", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "pick", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "NOT_DECIDED", "about": ["vault"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "CONDITION_WITHOUT_LINK"]
+        },
+        {
+            "id": "open-02",
+            "name": "An item and an ability each open one quest, and its condition is empty.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "hunt", "kind": "QUEST"},
+                {"id": "horn", "kind": "ITEM"},
+                {"id": "track", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "horn", "type": "found_in", "to": "hall"},
+                {"from": "track", "type": "granted_by", "to": "hall"},
+                {"from": "horn", "type": "opens", "to": "hunt"},
+                {"from": "track", "type": "opens", "to": "hunt"}
+            ],
+            "expect": [
+                {"finding": "NOT_DECIDED", "about": ["hunt"]}
+            ],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "open-03",
+            "name": "A key opens the keep and a quest opens it, with no condition on the way.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "keep", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "siege", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "keep"},
+                {"from": "keep", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "keep"},
+                {"from": "keep", "type": "opened_by", "to": "siege"}
+            ],
+            "expect": [
+                {"finding": "NOT_DECIDED", "about": ["keep"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "open-04",
+            "name": "One link says the flute opens the glade, and nothing says where the flute is.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "glade", "kind": "LEVEL"},
+                {"id": "flute", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "glade"},
+                {"from": "glade", "type": "leads_to", "to": "yard"},
+                {"from": "flute", "type": "opens", "to": "glade"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["flute"]},
+                {"finding": "NOT_DECIDED", "about": ["glade"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "USED_NOWHERE"]
+        },
+        {
+            "id": "open-05",
+            "name": "A lamp in the hall and a rope nobody placed: the shaft needs both.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "shaft", "kind": "LEVEL"},
+                {"id": "lamp", "kind": "ITEM"},
+                {"id": "rope", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "shaft", "needs": {"all": [{"is": "HAS", "id": "lamp", "atLeast": 1}, {"is": "HAS", "id": "rope", "atLeast": 1}]}},
+                {"from": "shaft", "type": "leads_to", "to": "yard"},
+                {"from": "lamp", "type": "found_in", "to": "hall"},
+                {"from": "lamp", "type": "opens", "to": "shaft"},
+                {"from": "rope", "type": "opens", "to": "shaft"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["rope"]},
+                {"finding": "NOT_DECIDED", "about": ["hall>shaft"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "open-06",
+            "name": "The sword a quest asks for is bought with gold, and nothing gives gold.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "duel", "kind": "QUEST", "needs": {"is": "HAS", "id": "sword", "atLeast": 1}},
+                {"id": "sword", "kind": "ITEM"},
+                {"id": "gold", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "gold", "type": "pays_for", "to": "sword", "amount": 50},
+                {"from": "sword", "type": "opens", "to": "duel"}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["gold"]},
+                {"finding": "NOT_DECIDED", "about": ["duel"]}
+            ],
+            "nearMiss": ["SOURCE_NOT_SAID", "QUEST_RING"]
+        },
+        {
+            "id": "open-07",
+            "name": "The key is dropped by an enemy that is met nowhere.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "jail", "kind": "LEVEL"},
+                {"id": "warden", "kind": "ENEMY"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "jail", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "jail", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "earned_from", "to": "warden"},
+                {"from": "key", "type": "opens", "to": "jail"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["warden"]},
+                {"finding": "NOT_DECIDED", "about": ["hall>jail"]}
+            ],
+            "nearMiss": ["USED_NOWHERE", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "open-08",
+            "name": "The crank is won in a fight that no level holds.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "mill", "kind": "LEVEL"},
+                {"id": "fight", "kind": "ENCOUNTER"},
+                {"id": "crank", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "mill", "needs": {"is": "HAS", "id": "crank", "atLeast": 1}},
+                {"from": "mill", "type": "leads_to", "to": "yard"},
+                {"from": "crank", "type": "found_in", "to": "fight"},
+                {"from": "crank", "type": "opens", "to": "mill"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["fight"]},
+                {"finding": "NOT_DECIDED", "about": ["hall>mill"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "open-09",
+            "name": "Either a key in the hall or one nobody placed: the way is decided without the second.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "spare", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"any": [{"is": "HAS", "id": "key", "atLeast": 1}, {"is": "HAS", "id": "spare", "atLeast": 1}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "spare", "type": "opens", "to": "vault"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["spare"]}
+            ],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "open-10",
+            "name": "Two things open the vault, and the condition on the way says both are needed.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "pull", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"all": [{"is": "HAS", "id": "key", "atLeast": 1}, {"is": "HAS", "id": "pull", "atLeast": 1}]}},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "pull", "type": "granted_by", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "pull", "type": "opens", "to": "vault"}
+            ],
+            "expect": [],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "open-11",
+            "name": "One item opens two rooms, and each room has that one opener.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "east", "kind": "LEVEL"},
+                {"id": "west", "kind": "LEVEL"},
+                {"id": "card", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "east"},
+                {"from": "hall", "type": "leads_to", "to": "west"},
+                {"from": "east", "type": "leads_to", "to": "yard"},
+                {"from": "west", "type": "leads_to", "to": "yard"},
+                {"from": "card", "type": "found_in", "to": "hall"},
+                {"from": "card", "type": "opens", "to": "east"},
+                {"from": "card", "type": "opens", "to": "west"}
+            ],
+            "expect": [],
+            "nearMiss": ["NOT_DECIDED"]
+        },
+        {
+            "id": "open-12",
+            "name": "A room with nothing that opens it is open, and a quest with nothing that opens it can start.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "lane", "kind": "LEVEL"},
+                {"id": "stroll", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "lane"},
+                {"from": "lane", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["NOT_DECIDED", "UNREACHABLE"]
+        },
+        {
+            "id": "open-13",
+            "name": "An ability the player uses and never gets.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "dash", "kind": "ABILITY"},
+                {"id": "sprint", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "sprint", "type": "uses", "to": "dash"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["dash"]}
+            ],
+            "nearMiss": ["USED_NOWHERE"]
+        },
+        {
+            "id": "open-14",
+            "name": "Favour opens the court, and the amount at the start is nought.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "court", "kind": "LEVEL"},
+                {"id": "favour", "kind": "RESOURCE", "start_amount": 0}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "court"},
+                {"from": "court", "type": "leads_to", "to": "yard"},
+                {"from": "favour", "type": "opens", "to": "court"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["favour"]},
+                {"finding": "NOT_DECIDED", "about": ["court"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "open-15",
+            "name": "Every way of getting something: found, earned, bought, granted, made, turned into, and held from the start.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "apple", "kind": "ITEM"},
+                {"id": "medal", "kind": "ITEM"},
+                {"id": "boots", "kind": "ITEM"},
+                {"id": "leap", "kind": "ABILITY"},
+                {"id": "dust", "kind": "RESOURCE"},
+                {"id": "gem", "kind": "RESOURCE"},
+                {"id": "luck", "kind": "RESOURCE", "start_amount": 3},
+                {"id": "rat", "kind": "ENEMY"},
+                {"id": "mine", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "apple", "type": "found_in", "to": "hall"},
+                {"from": "medal", "type": "earned_from", "to": "rat"},
+                {"from": "rat", "type": "appears_in", "to": "hall"},
+                {"from": "gem", "type": "pays_for", "to": "boots", "amount": 2},
+                {"from": "leap", "type": "granted_by", "to": "boots"},
+                {"from": "mine", "type": "produces", "to": "dust", "amount": 4},
+                {"from": "dust", "type": "converts_to", "to": "gem", "amount": 10},
+                {"from": "mine", "type": "consumes", "to": "luck", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["SOURCE_NOT_SAID", "USED_NOWHERE", "SPENT_NEVER_MADE", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "cap-01",
+            "name": "The gate asks for a hundred coins and the purse holds ninety-nine.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 99},
+                {"id": "beg", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"is": "HAS", "id": "coin", "atLeast": 100}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "beg", "type": "produces", "to": "coin", "amount": 1},
+                {"from": "coin", "type": "opens", "to": "bank"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["hall>bank", "coin"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "cap-02",
+            "name": "A quest asks for four breaths and three is the most there can be.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "dive", "kind": "QUEST", "needs": {"is": "HAS", "id": "breath", "atLeast": 4}},
+                {"id": "breath", "kind": "RESOURCE", "start_amount": 3, "cap": 3}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "breath", "type": "opens", "to": "dive"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["dive", "breath"]}
+            ],
+            "nearMiss": ["NOT_DECIDED", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "cap-03",
+            "name": "A key in the hall, or more coins than the purse holds.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 5, "cap": 50}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"any": [{"is": "HAS", "id": "key", "atLeast": 1}, {"is": "HAS", "id": "coin", "atLeast": 500}]}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "hall"},
+                {"from": "key", "type": "opens", "to": "bank"},
+                {"from": "coin", "type": "opens", "to": "bank"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["hall>bank", "coin"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "cap-04",
+            "name": "Two resources are needed, and one of them past its cap.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "forge", "kind": "LEVEL"},
+                {"id": "ore", "kind": "RESOURCE", "cap": 20},
+                {"id": "coal", "kind": "RESOURCE", "cap": 20},
+                {"id": "dig", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "forge", "needs": {"all": [{"is": "HAS", "id": "ore", "atLeast": 20}, {"is": "HAS", "id": "coal", "atLeast": 21}]}},
+                {"from": "forge", "type": "leads_to", "to": "yard"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 1},
+                {"from": "dig", "type": "produces", "to": "coal", "amount": 1},
+                {"from": "ore", "type": "opens", "to": "forge"},
+                {"from": "coal", "type": "opens", "to": "forge"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["hall>forge", "coal"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "cap-05",
+            "name": "One resource asked for past its cap in two places.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "shrine", "kind": "LEVEL"},
+                {"id": "vow", "kind": "QUEST", "needs": {"is": "HAS", "id": "faith", "atLeast": 12}},
+                {"id": "faith", "kind": "RESOURCE", "start_amount": 1, "cap": 10}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "shrine", "needs": {"is": "HAS", "id": "faith", "atLeast": 11}},
+                {"from": "shrine", "type": "leads_to", "to": "yard"},
+                {"from": "faith", "type": "opens", "to": "shrine"},
+                {"from": "faith", "type": "opens", "to": "vow"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["hall>shrine", "faith"]},
+                {"finding": "ABOVE_CAP", "about": ["vow", "faith"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "cap-06",
+            "name": "Exactly as many as the purse holds.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 100},
+                {"id": "beg", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"is": "HAS", "id": "coin", "atLeast": 100}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "beg", "type": "produces", "to": "coin", "amount": 1},
+                {"from": "coin", "type": "opens", "to": "bank"}
+            ],
+            "expect": [],
+            "nearMiss": ["ABOVE_CAP"]
+        },
+        {
+            "id": "cap-07",
+            "name": "Nobody has said how much the purse holds.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "beg", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"is": "HAS", "id": "coin", "atLeast": 100000}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "beg", "type": "produces", "to": "coin", "amount": 1},
+                {"from": "coin", "type": "opens", "to": "bank"}
+            ],
+            "expect": [],
+            "nearMiss": ["ABOVE_CAP"]
+        },
+        {
+            "id": "cap-08",
+            "name": "Three of an item are needed: an item has no cap.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "altar", "kind": "LEVEL"},
+                {"id": "candle", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "altar", "needs": {"is": "HAS", "id": "candle", "atLeast": 3}},
+                {"from": "altar", "type": "leads_to", "to": "yard"},
+                {"from": "candle", "type": "found_in", "to": "hall", "amount": 1},
+                {"from": "candle", "type": "opens", "to": "altar"}
+            ],
+            "expect": [],
+            "nearMiss": ["ABOVE_CAP", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "cap-09",
+            "name": "A price above the cap is a question of money, not of a condition.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cloak", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 5, "cap": 50}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "coin", "type": "pays_for", "to": "cloak", "amount": 80}
+            ],
+            "expect": [],
+            "nearMiss": ["ABOVE_CAP", "USED_NOWHERE"]
+        },
+        {
+            "id": "cap-10",
+            "name": "A cap on one resource, and a large number asked of another.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "bank", "kind": "LEVEL"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 1, "cap": 10},
+                {"id": "fame", "kind": "RESOURCE", "start_amount": 1}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "bank", "needs": {"all": [{"is": "HAS", "id": "coin", "atLeast": 10}, {"is": "HAS", "id": "fame", "atLeast": 900}]}},
+                {"from": "bank", "type": "leads_to", "to": "yard"},
+                {"from": "coin", "type": "opens", "to": "bank"},
+                {"from": "fame", "type": "opens", "to": "bank"}
+            ],
+            "expect": [],
+            "nearMiss": ["ABOVE_CAP"]
+        },
+        {
+            "id": "cap-11",
+            "name": "A quest asks for a full stomach of eleven, the stomach holds ten, and a snack in the hall will not help.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "fast", "kind": "QUEST", "needs": {"all": [{"is": "HAS", "id": "food", "atLeast": 11}, {"is": "HAS", "id": "snack", "atLeast": 1}]}},
+                {"id": "food", "kind": "RESOURCE", "cap": 10},
+                {"id": "snack", "kind": "ITEM"},
+                {"id": "boar", "kind": "ENEMY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "boar", "type": "appears_in", "to": "hall"},
+                {"from": "food", "type": "earned_from", "to": "boar", "amount": 2},
+                {"from": "snack", "type": "found_in", "to": "hall"},
+                {"from": "food", "type": "opens", "to": "fast"},
+                {"from": "snack", "type": "opens", "to": "fast"}
+            ],
+            "expect": [
+                {"finding": "ABOVE_CAP", "about": ["fast", "food"]}
+            ],
+            "nearMiss": ["QUEST_RING", "NOT_DECIDED"]
+        },
+        {
+            "id": "use-01",
+            "name": "An item nobody linked to anything.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "spoon", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["spoon"]}
+            ],
+            "nearMiss": ["SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "use-02",
+            "name": "An ability nobody linked to anything.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "whistle", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["whistle"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "use-03",
+            "name": "An enemy nobody placed.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "ghoul", "kind": "ENEMY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["ghoul"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "use-04",
+            "name": "An item whose only link is to its picture.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "mask", "kind": "ITEM"},
+                {"id": "mask_model", "kind": "ASSET"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "mask", "type": "shown_by", "to": "mask_model"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["mask"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "use-05",
+            "name": "An enemy linked to who it is in the story, and to no place.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "duke", "kind": "ENEMY"},
+                {"id": "the_duke", "kind": "CHARACTER"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "duke", "type": "is_in_the_world", "to": "the_duke"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["duke"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "use-06",
+            "name": "No level is marked as a start, and an item used nowhere is still found.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL"},
+                {"id": "yard", "kind": "LEVEL"},
+                {"id": "spoon", "kind": "ITEM"},
+                {"id": "fork", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "fork", "type": "found_in", "to": "hall"}
+            ],
+            "expect": [
+                {"finding": "USED_NOWHERE", "about": ["spoon"]}
+            ],
+            "nearMiss": ["UNREACHABLE"]
+        },
+        {
+            "id": "use-07",
+            "name": "A keepsake that lies in the hall and does nothing: it has a place.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "shell", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "shell", "type": "found_in", "to": "hall"}
+            ],
+            "expect": [],
+            "nearMiss": ["USED_NOWHERE", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "use-08",
+            "name": "An enemy with a place and no reward.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "crow", "kind": "ENEMY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "crow", "type": "appears_in", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["USED_NOWHERE", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "use-09",
+            "name": "An item that only a condition names.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [
+                {"finding": "SOURCE_NOT_SAID", "about": ["key"]},
+                {"finding": "NOT_DECIDED", "about": ["hall>vault"]},
+                {"finding": "CONDITION_WITHOUT_LINK", "about": ["hall>vault", "key"]}
+            ],
+            "nearMiss": ["USED_NOWHERE"]
+        },
+        {
+            "id": "use-10",
+            "name": "A charm that teaches an ability, and the ability it teaches.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "charm", "kind": "ITEM"},
+                {"id": "hush", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "charm", "type": "found_in", "to": "hall"},
+                {"from": "hush", "type": "granted_by", "to": "charm"}
+            ],
+            "expect": [],
+            "nearMiss": ["USED_NOWHERE", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "flow-01",
+            "name": "Casting uses up mana, and nothing gives mana.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cast", "kind": "MECHANIC"},
+                {"id": "mana", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "cast", "type": "consumes", "to": "mana", "amount": 3}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["mana"]}
+            ],
+            "nearMiss": ["SOURCE_NOT_SAID", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "flow-02",
+            "name": "A cloak has a price in a coin the player never gets.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "cloak", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "coin", "type": "pays_for", "to": "cloak", "amount": 8}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["coin"]}
+            ],
+            "nearMiss": ["SOURCE_NOT_SAID", "USED_NOWHERE"]
+        },
+        {
+            "id": "flow-03",
+            "name": "Ore turns into bars and nothing gives ore. The bars do have a source: the ore.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "build", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 2},
+                {"from": "build", "type": "consumes", "to": "bar", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["ore"]}
+            ],
+            "nearMiss": ["MADE_NEVER_SPENT", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "flow-04",
+            "name": "Stamina starts at nought and is only ever used up.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "run", "kind": "MECHANIC"},
+                {"id": "stamina", "kind": "RESOURCE", "start_amount": 0, "cap": 10}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "run", "type": "consumes", "to": "stamina", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["stamina"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "flow-05",
+            "name": "Red turns into blue and blue into red, and neither comes from anywhere else.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "red", "kind": "RESOURCE"},
+                {"id": "blue", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "red", "type": "converts_to", "to": "blue", "amount": 1},
+                {"from": "blue", "type": "converts_to", "to": "red", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "SPENT_NEVER_MADE", "about": ["red"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["blue"]}
+            ],
+            "nearMiss": ["MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "flow-06",
+            "name": "Three lives at the start, spent and never given back: that is a budget, not a hole.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "retry", "kind": "MECHANIC"},
+                {"id": "life", "kind": "RESOURCE", "start_amount": 3}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "retry", "type": "consumes", "to": "life", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["SPENT_NEVER_MADE", "SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "flow-07",
+            "name": "Mana is paid out by the round and used up by casting.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "cast", "kind": "MECHANIC"},
+                {"id": "mana", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "round", "type": "pays_out", "to": "mana", "amount": 5},
+                {"from": "cast", "type": "consumes", "to": "mana", "amount": 3}
+            ],
+            "expect": [],
+            "nearMiss": ["SPENT_NEVER_MADE", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "flow-08",
+            "name": "Coins are won from a rat and buy a cloak.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "rat", "kind": "ENEMY"},
+                {"id": "cloak", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "rat", "type": "appears_in", "to": "hall"},
+                {"from": "coin", "type": "earned_from", "to": "rat", "amount": 1, "chance": 50},
+                {"from": "coin", "type": "pays_for", "to": "cloak", "amount": 8}
+            ],
+            "expect": [],
+            "nearMiss": ["SPENT_NEVER_MADE", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "flow-09",
+            "name": "Red and blue turn into each other, and mining gives red.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "mine", "kind": "MECHANIC"},
+                {"id": "red", "kind": "RESOURCE"},
+                {"id": "blue", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "mine", "type": "produces", "to": "red", "amount": 1},
+                {"from": "red", "type": "converts_to", "to": "blue", "amount": 1},
+                {"from": "blue", "type": "converts_to", "to": "red", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["SPENT_NEVER_MADE", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "flow-10",
+            "name": "Fishing gives scales and nothing wants them.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "fish", "kind": "MECHANIC"},
+                {"id": "scale", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "fish", "type": "produces", "to": "scale", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["scale"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "flow-11",
+            "name": "Every round pays out glory, and glory buys nothing.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "glory", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "round", "type": "pays_out", "to": "glory", "amount": 10}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["glory"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "flow-12",
+            "name": "Finishing the yard pays trophies, with nothing to do with them.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "trophy", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "trophy", "type": "earned_from", "to": "yard", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["trophy"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "flow-13",
+            "name": "Wood becomes ash, and ash is the end of it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "chop", "kind": "MECHANIC"},
+                {"id": "wood", "kind": "RESOURCE"},
+                {"id": "ash", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "chop", "type": "produces", "to": "wood", "amount": 1},
+                {"from": "wood", "type": "converts_to", "to": "ash", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["ash"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "flow-14",
+            "name": "The player starts with some dust and earns more, and nothing takes it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "raid", "kind": "ENCOUNTER"},
+                {"id": "dust", "kind": "RESOURCE", "start_amount": 10}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "raid"},
+                {"from": "dust", "type": "earned_from", "to": "raid", "amount": 2}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["dust"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "flow-15",
+            "name": "Fame is earned and never spent, but a gate opens to it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "court", "kind": "LEVEL"},
+                {"id": "song", "kind": "QUEST"},
+                {"id": "fame", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "court", "needs": {"is": "HAS", "id": "fame", "atLeast": 3}},
+                {"from": "court", "type": "leads_to", "to": "yard"},
+                {"from": "fame", "type": "earned_from", "to": "song", "amount": 3},
+                {"from": "fame", "type": "opens", "to": "court"}
+            ],
+            "expect": [],
+            "nearMiss": ["MADE_NEVER_SPENT", "LOCKED_BEHIND_ITSELF"]
+        },
+        {
+            "id": "flow-16",
+            "name": "A warmth the player starts with, that no link gives or takes.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "warmth", "kind": "RESOURCE", "start_amount": 100}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"}
+            ],
+            "expect": [],
+            "nearMiss": ["MADE_NEVER_SPENT", "SPENT_NEVER_MADE", "SOURCE_NOT_SAID", "USED_NOWHERE"]
+        },
+        {
+            "id": "flow-17",
+            "name": "Shells are earned in a fight, a quest pays more of them, and no price is set in shells.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "raid", "kind": "ENCOUNTER"},
+                {"id": "song", "kind": "QUEST"},
+                {"id": "shell", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "raid"},
+                {"from": "shell", "type": "earned_from", "to": "raid", "amount": 2},
+                {"from": "shell", "type": "earned_from", "to": "song", "amount": 9}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["shell"]}
+            ],
+            "nearMiss": ["SOURCE_NOT_SAID"]
+        }
+    ]
+}
