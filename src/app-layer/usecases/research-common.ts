@@ -90,6 +90,8 @@ import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import type { FieldDef } from '@/lib/bible/template-schema';
+import type { EntryNames } from '@/lib/bible/condition';
+import { typedValueText } from '@/lib/bible/value-text';
 import { valueAsText } from '@/lib/enrichment/validate';
 import { buildBookTextIndexYielding, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
 import type { ScopeElementInput } from '@/lib/research/run';
@@ -153,6 +155,8 @@ export interface BookTextRead {
     /** Element id → its row, values decoded (the scope is read from here). */
     readonly elements: ReadonlyMap<string, { id: string; kind: ScopeElementInput['kind']; name: string; summary: string | null; stored: Map<string, FieldValue> }>;
     readonly names: readonly string[];
+    /** Every entry read, by id: what a condition is worded with (12.3). */
+    readonly entryNames: EntryNames;
 }
 
 /** Read the book's stored text, and index it for the egress check. */
@@ -166,6 +170,8 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
     for (const f of await BibleFieldRepository.listForElements(db, ctx.workspaceId, [...elements.keys()], FIELDS_PER_ELEMENT)) {
         elements.get(f.elementId)?.stored.set(f.key, decodeFieldValue(f.value));
     }
+    // 12.3: a condition is indexed as the sentence a page shows, by the names its entries have in this read.
+    const entryNames: EntryNames = new Map([...elements.values()].map((e) => [e.id, e.name] as const));
     const texts: string[] = [book.title];
     if (book.logline) texts.push(book.logline);
     for (const r of kept) if (r.customLabel) texts.push(r.customLabel);
@@ -184,13 +190,13 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
             const relation = relationOf.get(f.relationId);
             const fromKind = relation ? elements.get(relation.fromElementId)?.kind : undefined;
             const def = relation && fromKind ? getRelationFieldDef(fromKind, relation.type, f.key) : undefined;
-            texts.push(storedValueText(def, decodeFieldValue(f.value)));
+            texts.push(storedValueText(def, decodeFieldValue(f.value), entryNames));
         }
     }
     for (const e of elements.values()) {
         texts.push(e.name);
         if (e.summary) texts.push(e.summary);
-        for (const [key, value] of e.stored) texts.push(storedValueText(getFieldDef(e.kind, key), value));
+        for (const [key, value] of e.stored) texts.push(storedValueText(getFieldDef(e.kind, key), value, entryNames));
     }
     // The registries' threads, the maps' sticky notes and the book's overrides of series facts: the author's words too.
     const threads = await StoryThreadRepository.list(db, ctx.workspaceId, bookId, BOOK_INDEX_THREADS_MAX + 1);
@@ -230,7 +236,7 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         chapters.length > BOOK_INDEX_CHAPTERS_MAX ||
         scenes.length > MANUSCRIPT_INDEX_SCENES_MAX ||
         cards.length > MANUSCRIPT_INDEX_SCENES_MAX;
-    return { index: cut ? { ...index, incomplete: true } : index, elements, names: kept.map((r) => r.name) };
+    return { index: cut ? { ...index, incomplete: true } : index, elements, names: kept.map((r) => r.name), entryNames };
 }
 
 /**
@@ -285,7 +291,9 @@ function materialKindOf(kind: string): MaterialKind {
 }
 
 /** A stored field value as the index reads it: by its template's type, else (a key the template no longer declares) as text. */
-function storedValueText(def: FieldDef | undefined, value: FieldValue): string {
+function storedValueText(def: FieldDef | undefined, value: FieldValue, names: EntryNames): string {
+    const typed = typedValueText(def, value, names);
+    if (typed !== null) return typed;
     return def ? valueAsText(def, value) : Array.isArray(value) ? value.join('\n') : String(value);
 }
 

@@ -37,6 +37,7 @@ import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { slugCandidates } from '@/lib/bible/slug';
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { CHANGE_SUMMARY_MAX, CUSTOM_LABEL_MAX } from '@/app-layer/schemas/bible';
+import { assertConditionEntries } from './condition-names';
 
 // ─── Lookups ────────────────────────────────────────────────────────
 
@@ -193,16 +194,20 @@ export async function readFieldValues(db: PrismaTx, ctx: WorkspaceRequestContext
 /**
  * Write a batch of field values (sanitised by `normaliseFieldEntries`): set
  * each changed one, delete each cleared one, leave the rest. Returns the keys
- * that changed.
+ * that changed. A condition (12.3) is also held to the entries of this project
+ * here, where they can be read (`assertConditionEntries`): `kept` are the
+ * values a restore or an import brings back, whose deleted entries stand.
  */
 export async function writeFieldValues(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     element: { id: string; kind: BibleElementKind },
     entries: readonly FieldEntry[],
+    options: { kept?: ReadonlyMap<string, FieldValue> } = {},
 ): Promise<string[]> {
     const next = normaliseFieldEntries(element.kind, entries);
     const current = await readFieldValues(db, ctx, element.id);
+    await assertConditionEntries(db, ctx, () => bookIdOf(db, ctx, element.id), next, current, options.kept);
     const changed: string[] = [];
     const cleared: string[] = [];
     for (const [key, value] of next) {
@@ -218,6 +223,12 @@ export async function writeFieldValues(
     }
     await BibleFieldRepository.removeKeys(db, ctx.workspaceId, element.id, cleared);
     return changed;
+}
+
+async function bookIdOf(db: PrismaTx, ctx: WorkspaceRequestContext, elementId: string): Promise<string> {
+    const element = await BibleElementRepository.findInWorkspace(db, ctx.workspaceId, elementId);
+    if (!element) throw new NotFoundError('Element not found.');
+    return element.bookId;
 }
 
 /** Every template field of the kind, in template order, with its value (null when empty). */

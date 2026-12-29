@@ -141,6 +141,8 @@ export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; 
 interface Targets {
     elementId: string;
     allowed_targets: string[];
+    /** The targets that take an OPEN question only (12.3), by key. */
+    open_only?: Record<string, unknown>;
 }
 
 function textOf(content: unknown): string {
@@ -252,6 +254,7 @@ export function stubAnswer(body: Record<string, unknown>): { questions: Array<Re
         for (const key of Array.isArray(t.allowed_targets) ? t.allowed_targets : []) {
             let kind = kinds[spread(key) % kinds.length];
             if (previousKind !== null) kind = kinds.find((k) => k !== previousKind) ?? kind;
+            if (t.open_only && Object.hasOwn(t.open_only, key)) kind = 'OPEN';
             questions.push(question(t.elementId, key, kind, previousKind !== null, summaries.get(t.elementId) ?? null));
         }
     }
@@ -324,7 +327,8 @@ export function stubReconcileAnswer(body: Record<string, unknown>): { operations
             let value: string | string[] | number | null = null;
             if (type === 'scale') value = typeof reply === 'number' ? reply : null;
             else if (type === 'list') value = typeof reply === 'string' ? [reply] : null;
-            else if (type !== 'choice') value = typeof reply === 'string' ? reply : typeof reply === 'number' ? String(reply) : null;
+            // 12.3: reconcile proposes no figure and no condition, so the stub answers NO_CHANGE for one, as for a choice.
+            else if (type !== 'choice' && type !== 'number' && type !== 'condition') value = typeof reply === 'string' ? reply : typeof reply === 'number' ? String(reply) : null;
             if (stored === null && value !== null && source) operations.push({ elementId: e.elementId, fieldKey: key, op: 'ADD', value, cites: [source.answerId] });
             else operations.push({ elementId: e.elementId, fieldKey: key, op: 'NO_CHANGE', value: null, cites: [] });
         }

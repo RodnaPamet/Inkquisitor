@@ -6,8 +6,8 @@
  *
  * The format is the content format the templates were written to (Inkquisitor
  * content formats v1, section 2): per field a key, label, help line, type
- * (`text`, `richtext`, `list`, `choice`, `scale`), the options or scale
- * anchors the type needs, whether it is a core field, its order and the keys
+ * (`text`, `richtext`, `list`, `choice`, `scale`; `number` and `condition` since 12.3), the options, scale
+ * anchors or unit and bounds the type needs, whether it is a core field, its order and the keys
  * it depends on; per relation type a key, a label read from the element, an
  * inverse label read from the target, and the kinds it may point at.
  *
@@ -24,13 +24,19 @@
  * its history or what each side wants of the other), held to the same rules
  * as an element's fields (unique keys and labels, orders 1..n, `dependsOn`
  * only on an earlier one) and to two more: one to `RELATION_FIELDS_MAX`
- * fields, and prose only (`text` or `richtext`): a relation's facts are
- * sentences about two elements, and 4.3 deepens them (D23).
+ * fields, and prose (`text` or `richtext`): a relation's facts are
+ * sentences about two elements, and 4.3 deepens them (D23). A game's link may
+ * also hold a figure or a condition (`number`, `condition`; 12.3, D74).
+ *
+ * PLAYER TEXT (12.3). `playerText: true`, on a text field only, marks words the player reads. No story template holds the
+ * flag or either new type (`tests/unit/bible/story-templates-hold-no-game-types.test.ts`).
  */
 import { z } from 'zod';
+import { NUMBER_BOUND_MAX, NUMBER_DECIMALS_MAX } from './number-field';
+import { NUMBER_UNITS } from './units';
 import { SHIPPED_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, kindRank, type BibleKind } from './kinds';
 
-export const FIELD_TYPES = ['text', 'richtext', 'list', 'choice', 'scale'] as const;
+export const FIELD_TYPES = ['text', 'richtext', 'list', 'choice', 'scale', 'number', 'condition'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 
 /** Keys an element carries as COLUMNS, never as template fields. */
@@ -55,8 +61,19 @@ const fieldBase = {
     dependsOn: z.array(identifier),
 };
 
+/** One line of text; `playerText` marks words the player reads. Absent on every story template, so none of them parses to anything new. */
+const textField = z.object({ ...fieldBase, type: z.literal('text'), playerText: z.literal(true).optional() }).strict();
+
+const bound = z.number().min(-NUMBER_BOUND_MAX).max(NUMBER_BOUND_MAX);
+const numberField = z
+    .object({ ...fieldBase, type: z.literal('number'), unit: z.enum(NUMBER_UNITS), min: bound, max: bound, decimals: z.number().int().min(0).max(NUMBER_DECIMALS_MAX) })
+    .strict()
+    .refine((f) => f.min < f.max, { message: 'a number needs min below max' });
+
+const conditionField = z.object({ ...fieldBase, type: z.literal('condition') }).strict();
+
 const fieldSchema = z.discriminatedUnion('type', [
-    z.object({ ...fieldBase, type: z.literal('text') }).strict(),
+    textField,
     z.object({ ...fieldBase, type: z.literal('richtext') }).strict(),
     z.object({ ...fieldBase, type: z.literal('list') }).strict(),
     z
@@ -73,18 +90,17 @@ const fieldSchema = z.discriminatedUnion('type', [
             scaleLabels: z.object({ low: label, high: label }).strict(),
         })
         .strict(),
+    numberField,
+    conditionField,
 ]);
 
 /** A relation type's fields, at most (decision D24: a small set per type). */
 export const RELATION_FIELDS_MAX = 4;
 
-/** The field types a relation field may take: prose (D24). */
-export const RELATION_FIELD_TYPES = ['text', 'richtext'] as const;
+/** The field types a relation field may take: prose (D24), and since 12.3 a figure or a condition. */
+export const RELATION_FIELD_TYPES = ['text', 'richtext', 'number', 'condition'] as const;
 
-const relationFieldSchema = z.discriminatedUnion('type', [
-    z.object({ ...fieldBase, type: z.literal('text') }).strict(),
-    z.object({ ...fieldBase, type: z.literal('richtext') }).strict(),
-]);
+const relationFieldSchema = z.discriminatedUnion('type', [textField, z.object({ ...fieldBase, type: z.literal('richtext') }).strict(), numberField, conditionField]);
 
 /** The rules that span one list of fields (an element's template, or a relation type's): keys and labels unique, orders 1..n, prerequisites earlier. */
 function fieldListIssues(fields: ReadonlyArray<{ key: string; label: string; order: number; dependsOn: readonly string[] }>, issue: (message: string, path: (string | number)[]) => void, at: (string | number)[]): void {
@@ -155,7 +171,7 @@ export const templateSchema = z
 export type BibleTemplate = z.infer<typeof templateSchema> & { kind: BibleKind };
 export type FieldDef = BibleTemplate['fields'][number];
 export type RelationTypeDef = BibleTemplate['relationTypes'][number];
-/** One field of a relation type (D24): prose only. */
+/** One field of a relation type (D24): prose, a figure or a condition. */
 export type RelationFieldDef = RelationTypeDef['fields'][number];
 
 function duplicates<T>(values: readonly T[]): T[] {

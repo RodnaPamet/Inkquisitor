@@ -56,6 +56,7 @@ import { parseSnapshot } from '@/lib/bible/snapshot';
 import { parseRelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { CHARS_PER_TOKEN, fieldAnsweredBy } from '@/lib/sources/vocabulary';
 import { bookSourceSet } from './source-common';
+import { conditionNames } from './condition-names';
 
 /** Tokens the source context may add to a generation call. */
 export const SOURCE_CONTEXT_TOKEN_BUDGET = 3_000;
@@ -123,12 +124,15 @@ async function currentEntryTexts(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     const elementIds = owners.filter((k) => k.startsWith('e:')).map((k) => k.slice(2));
     const relationIds = owners.filter((k) => k.startsWith('r:')).map((k) => k.slice(2));
     const out = new Map<string, string>();
-    for (const [id, snapshot] of await BibleVersionReadRepository.newestElementSnapshots(db, ctx.workspaceId, elementIds)) out.set(`e:${id}`, entryText(renderElementEntry(parseSnapshot(snapshot))));
+    const elementSnapshots = [...(await BibleVersionReadRepository.newestElementSnapshots(db, ctx.workspaceId, elementIds))].map(([id, s]) => [id, parseSnapshot(s)] as const);
+    const elementNames = await conditionNames(db, ctx, bookId, elementSnapshots.flatMap(([, s]) => s.fields.map((f) => f.value)));
+    for (const [id, snapshot] of elementSnapshots) out.set(`e:${id}`, entryText(renderElementEntry(snapshot, elementNames)));
     if (relationIds.length > 0) {
-        const snapshots = await BibleVersionReadRepository.newestRelationSnapshots(db, ctx.workspaceId, relationIds);
+        const snapshots = new Map([...(await BibleVersionReadRepository.newestRelationSnapshots(db, ctx.workspaceId, relationIds))].map(([id, s]) => [id, parseRelationSnapshot(s)] as const));
+        const relationNames = await conditionNames(db, ctx, bookId, [...snapshots.values()].flatMap((s) => s.fields.map((f) => f.value)));
         for (const r of await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, bookId, relationIds)) {
             const snapshot = snapshots.get(r.id);
-            if (snapshot) out.set(`r:${r.id}`, entryText(renderRelationEntry(parseRelationSnapshot(snapshot), { fromKind: r.from.kind as BibleKind, fromName: r.from.name, toName: r.to.name })));
+            if (snapshot) out.set(`r:${r.id}`, entryText(renderRelationEntry(snapshot, { fromKind: r.from.kind as BibleKind, fromName: r.from.name, toName: r.to.name }, relationNames)));
         }
     }
     return out;

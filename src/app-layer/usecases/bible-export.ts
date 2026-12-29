@@ -103,7 +103,8 @@ import { bundleBuildSteps, isBuildPause, materialPath, sortedFiles, type BibleBu
 import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
 import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
 import { decodeMaterialContent } from '@/lib/materials/storage';
-import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
+import { bundleFieldValue, type BundleFieldValue } from '@/lib/bible/bundle-condition';
+import { decodeFieldValue } from '@/lib/bible/field-values';
 import { mediumOf, type BibleElementStatus, type BookStage } from '@/lib/bible/kinds';
 import { slugify } from '@/lib/bible/slug';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
@@ -181,13 +182,17 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
 
-    const fieldsById = new Map<string, Map<string, FieldValue>>(rows.map((r) => [r.id, new Map()]));
+    // 12.3: a condition names its entries by slug in a bundle; every element of the bible is in hand here, so one with no
+    // slug among them was deleted.
+    const slugById = new Map(rows.map((r) => [r.id, r.slug] as const));
+    const bundled = (stored: string) => bundleFieldValue(decodeFieldValue(stored), (id) => slugById.get(id));
+    const fieldsById = new Map<string, Map<string, BundleFieldValue>>(rows.map((r) => [r.id, new Map()]));
     const kindById = new Map(rows.map((r) => [r.id, r.kind] as const));
     for (let i = 0; i < rows.length; i += FIELD_READ_BATCH) {
         const ids = rows.slice(i, i + FIELD_READ_BATCH).map((r) => r.id);
         for (const f of await BibleFieldRepository.listForElements(db, ctx.workspaceId, ids, FIELDS_PER_ELEMENT)) {
             const kind = kindById.get(f.elementId);
-            if (kind && getFieldDef(kind, f.key)) fieldsById.get(f.elementId)!.set(f.key, decodeFieldValue(f.value));
+            if (kind && getFieldDef(kind, f.key)) fieldsById.get(f.elementId)!.set(f.key, bundled(f.value));
         }
     }
 
@@ -196,14 +201,14 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     // Counted above; read again, since a relation may have been added in between.
     if (read.ungated && relations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
     // Phase 3.3 (D24): each relation's fields, read in batches like the elements' (a key its template no longer has is left out).
-    const relationFields = new Map<string, Map<string, FieldValue>>(relations.map((r) => [r.id, new Map()]));
+    const relationFields = new Map<string, Map<string, BundleFieldValue>>(relations.map((r) => [r.id, new Map()]));
     const relationById = new Map(relations.map((r) => [r.id, r] as const));
     for (let i = 0; i < relations.length; i += FIELD_READ_BATCH) {
         const ids = relations.slice(i, i + FIELD_READ_BATCH).map((r) => r.id);
         for (const f of await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, ids, RELATION_FIELDS_MAX)) {
             const r = relationById.get(f.relationId);
             const fromKind = r ? kindById.get(r.fromElementId) : undefined;
-            if (r && fromKind && getRelationFieldDef(fromKind, r.type, f.key)) relationFields.get(f.relationId)!.set(f.key, decodeFieldValue(f.value));
+            if (r && fromKind && getRelationFieldDef(fromKind, r.type, f.key)) relationFields.get(f.relationId)!.set(f.key, bundled(f.value));
         }
     }
     // Pushed onto the element's own list, never copied into a new one (audit A-58, third round): a copy is quadratic in

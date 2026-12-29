@@ -43,6 +43,14 @@
  * Elements the bundle does not name are left alone: an import merges, it
  * never deletes.
  *
+ * A CONDITION (12.3) names its entries by slug too. An entry's own conditions
+ * are part of its one version, so a new element a condition names is made
+ * before any element is brought to its file's state; a slug that is no entry of
+ * the bundle or the project is one more problem (`CONDITION_UNKNOWN_ELEMENT`),
+ * and so is an entry of a kind the condition cannot ask about
+ * (`CONDITION_KIND`). `to: null` is an entry that had been deleted when the
+ * bundle was written: it comes back as it was, still broken.
+ *
  * RELATIONS are resolved by slug after every element exists, against the
  * bundle and the book, from the element whose file lists them (which must be
  * the kind that declares the type). An existing relation is kept, its note
@@ -108,8 +116,12 @@ import {
 import { isOrderedKind, kindInMedium, mediumOf, ORDERED_KINDS, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { isRank } from '@/lib/bible/story-order';
 import { SLUG_PATTERN, slugify } from '@/lib/bible/slug';
+import { bundleAtoms, idsOfBundleCondition, looksLikeBundleCondition, parseBundleCondition, sameAsBundleCondition, type BundleCondition } from '@/lib/bible/bundle-condition';
+import { conditionReferenceRefusal, type Condition } from '@/lib/bible/condition';
+import type { FieldValue } from '@/lib/bible/field-values';
+import { isConditionValue } from '@/lib/bible/value-shape';
 import { coerceImportedFieldValue } from '@/lib/bible/field-coercion';
-import { getRelationType, getTemplate, isSymmetric, relationAllowed } from '@/lib/bible/templates';
+import { getRelationFieldDef, getRelationType, getTemplate, isSymmetric, relationAllowed } from '@/lib/bible/templates';
 import { plainBlock } from '@/lib/bible/text';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, DomainError, ValidationError } from '@/lib/errors/types';
@@ -122,6 +134,7 @@ import {
     isUniqueViolation,
     normaliseFieldEntries,
     optionalBlock,
+    readFieldValues,
     recordVersion,
     requireBook,
     requiredLine,
@@ -129,8 +142,9 @@ import {
     writeFieldValues,
     type FieldEntry,
 } from './bible-common';
+import { conditionEntries } from './condition-names';
 import { bookDetailsChanges, bookWrite } from './books';
-import { normaliseRelationFieldEntries, recordRelationVersion, relationForSave, writeRelationFieldValues } from './relation-common';
+import { normaliseRelationFieldEntries, readRelationFieldValues, recordRelationVersion, relationForSave, writeRelationFieldValues } from './relation-common';
 import { assertBookWritable, requireWritableBook } from './book-writability';
 
 // ─── Shared ─────────────────────────────────────────────────────────
@@ -239,8 +253,15 @@ interface PreparedElement {
      * keys it knew), then any unknown key (refused).
      */
     fields: FieldEntry[];
+    /** 12.3: its condition fields, by slug: they become values once every element of the bundle has an id. */
+    conditions: PreparedCondition[];
     /** Phase 3.3 (D24): each relation's fields as the file gives them (set; a field the file leaves out is kept). */
-    relations: Array<{ type: string; to: string; note: string | null; fields: FieldEntry[] }>;
+    relations: Array<{ type: string; to: string; note: string | null; fields: FieldEntry[]; conditions: PreparedCondition[] }>;
+}
+
+interface PreparedCondition {
+    key: string;
+    value: BundleCondition;
 }
 
 /** The YAML frontmatter of one file, as JavaScript values, or a problem. */
@@ -313,7 +334,24 @@ function prepareElement(path: string, fm: BundleElementFrontmatter, knownKeys: R
             delete given[def.key];
         }
     }
-    const templateKeys = getTemplate(fm.kind).fields.map((f) => f.key);
+    // Conditions are set aside, read within their bounds, until the slugs they name have ids (12.3).
+    const conditions: PreparedCondition[] = [];
+    const readCondition = (key: string, value: unknown, into: PreparedCondition[], at: string) => {
+        const parsed = parseBundleCondition(value);
+        if (parsed.ok) into.push({ key, value: parsed.value });
+        else {
+            problems.add({ path, reason: parsed.reason, key: at });
+            ok = false;
+        }
+    };
+    const setAside = new Set<string>();
+    for (const def of getTemplate(fm.kind).fields) {
+        if (def.type !== 'condition' || !looksLikeBundleCondition(given[def.key])) continue;
+        readCondition(def.key, given[def.key], conditions, `fields.${def.key}`);
+        setAside.add(def.key);
+        delete given[def.key];
+    }
+    const templateKeys = getTemplate(fm.kind).fields.map((f) => f.key).filter((key) => !setAside.has(key));
     const fields: FieldEntry[] = [
         ...templateKeys
             .filter((key) => Object.hasOwn(given, key) || knownKeys === null || knownKeys.has(key))
@@ -339,7 +377,10 @@ function prepareElement(path: string, fm: BundleElementFrontmatter, knownKeys: R
             ok = false;
         }
         // Its fields (Phase 3.3), against its type's template when the type is one this kind declares (an unknown type is refused below).
-        const fields: FieldEntry[] = Object.entries(r.fields ?? {}).map(([key, value]) => ({ key, value }));
+        const relationConditions: PreparedCondition[] = [];
+        const isCondition = (key: string, value: unknown) => looksLikeBundleCondition(value) && getRelationFieldDef(fm.kind, r.type, key)?.type === 'condition';
+        for (const [key, value] of Object.entries(r.fields ?? {})) if (isCondition(key, value)) readCondition(key, value, relationConditions, `relations.${i}.fields.${key}`);
+        const fields: FieldEntry[] = Object.entries(r.fields ?? {}).filter(([key, value]) => !isCondition(key, value)).map(([key, value]) => ({ key, value }));
         if (fields.length > 0 && getRelationType(fm.kind, r.type)) {
             try {
                 normaliseRelationFieldEntries({ fromKind: fm.kind, type: r.type }, fields);
@@ -350,11 +391,11 @@ function prepareElement(path: string, fm: BundleElementFrontmatter, knownKeys: R
                 ok = false;
             }
         }
-        if (note !== undefined) relations.push({ type: r.type, to: r.to, note, fields });
+        if (note !== undefined) relations.push({ type: r.type, to: r.to, note, fields, conditions: relationConditions });
     });
 
     if (!ok || name === undefined || summary === undefined || customLabel === undefined) return null;
-    return { path, kind: fm.kind, name, slug: fm.slug, status: fm.status, customLabel, summary, orderRank: fm.order, fields, relations };
+    return { path, kind: fm.kind, name, slug: fm.slug, status: fm.status, customLabel, summary, orderRank: fm.order, fields, conditions, relations };
 }
 
 interface ParsedBundle {
@@ -559,21 +600,60 @@ async function placesFromBundle(
     return reranked;
 }
 
-/** Bring one element to its file's state: create it, or change what differs. One version if anything changed. */
-async function applyElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, p: PreparedElement, existing: ExistingRow | undefined): Promise<ImportedElementView> {
+/** A new element's row, before its fields and its version. */
+function createRow(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, p: PreparedElement) {
+    return BibleElementRepository.create(db, ctx.workspaceId, bookId, {
+        kind: p.kind as BibleElementKind,
+        name: p.name,
+        slug: p.slug,
+        status: p.status,
+        summary: p.summary,
+        customLabel: p.customLabel,
+        orderRank: p.orderRank ?? null,
+    });
+}
+
+/**
+ * The file's conditions as values (12.3), its slugs now ids. A broken atom has lost its id in the file: where the stored
+ * condition is the file's already, as a bundle writes it, the stored one stands, so the same bundle twice changes nothing.
+ */
+async function conditionEntriesOf(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    conditions: readonly PreparedCondition[],
+    idBySlug: ReadonlyMap<string, string>,
+    stored: () => Promise<ReadonlyMap<string, FieldValue>>,
+): Promise<Array<{ key: string; value: Condition }>> {
+    if (conditions.length === 0) return [];
+    const broken = conditions.some((c) => bundleAtoms(c.value).some((a) => a.to === null));
+    const current = broken ? await stored() : new Map<string, FieldValue>();
+    const slugs = new Map((await conditionEntries(db, ctx, bookId, current.values())).map((e) => [e.id, e.slug] as const));
+    return conditions.map(({ key, value }) => {
+        const held = current.get(key);
+        if (isConditionValue(held) && sameAsBundleCondition(held, value, (id) => slugs.get(id))) return { key, value: held };
+        return { key, value: idsOfBundleCondition(value, (slug) => idBySlug.get(slug)) };
+    });
+}
+
+const asKept = (conditions: ReadonlyArray<{ key: string; value: Condition }>): ReadonlyMap<string, FieldValue> => new Map(conditions.map((c) => [c.key, c.value] as const));
+
+/** Bring one element to its file's state: create it, or change what differs. One version if anything changed. `made`: its row, when a condition needed it first. */
+async function applyElement(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    p: PreparedElement,
+    existing: ExistingRow | undefined,
+    idBySlug: ReadonlyMap<string, string>,
+    made?: Awaited<ReturnType<typeof createRow>>,
+): Promise<ImportedElementView> {
     const base = { kind: p.kind, slug: p.slug, name: p.name };
     if (!existing) {
-        const element = await BibleElementRepository.create(db, ctx.workspaceId, bookId, {
-            kind: p.kind as BibleElementKind,
-            name: p.name,
-            slug: p.slug,
-            status: p.status,
-            summary: p.summary,
-            customLabel: p.customLabel,
-            orderRank: p.orderRank ?? null,
-        });
+        const element = made ?? (await createRow(db, ctx, bookId, p));
         await BibleElementRepository.lock(db, element.id);
-        await writeFieldValues(db, ctx, element, p.fields);
+        const conditions = await conditionEntriesOf(db, ctx, bookId, p.conditions, idBySlug, async () => new Map());
+        await writeFieldValues(db, ctx, element, [...p.fields, ...conditions], { kept: asKept(conditions) });
         const version = await recordVersion(db, ctx, bookId, element.id, { source: 'IMPORT' });
         return { ...base, id: element.id, outcome: 'created', versionNumber: version.versionNumber };
     }
@@ -584,7 +664,7 @@ async function applyElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     // would leave that save's value and report the element unchanged. Deleted
     // in between, the file creates it again.
     const current = await BibleElementRepository.find(db, ctx.workspaceId, bookId, existing.id);
-    if (!current) return applyElement(db, ctx, bookId, p, undefined);
+    if (!current) return applyElement(db, ctx, bookId, p, undefined, idBySlug);
     const wanted: ElementWrite = {
         name: p.name,
         status: p.status,
@@ -598,7 +678,8 @@ async function applyElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     }
     const columnsChanged = Object.keys(data).length > 0;
     if (columnsChanged) await BibleElementRepository.update(db, ctx.workspaceId, bookId, current.id, data);
-    const changedKeys = await writeFieldValues(db, ctx, current, p.fields);
+    const conditions = await conditionEntriesOf(db, ctx, bookId, p.conditions, idBySlug, () => readFieldValues(db, ctx, current.id));
+    const changedKeys = await writeFieldValues(db, ctx, current, [...p.fields, ...conditions], { kept: asKept(conditions) });
     if (!columnsChanged && changedKeys.length === 0) return { ...base, id: current.id, outcome: 'unchanged', versionNumber: null };
     if (!columnsChanged) await BibleElementRepository.touch(db, ctx.workspaceId, bookId, current.id);
     const version = await recordVersion(db, ctx, bookId, current.id, { source: 'IMPORT' });
@@ -696,7 +777,8 @@ async function applyBundleInTx(
         await requireBook(db, ctx, bookId);
         const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
         const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
-        const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets])]);
+        const conditionSlugs = new Set(bundle.elements.flatMap((e) => [...e.conditions, ...e.relations.flatMap((r) => r.conditions)].flatMap((c) => bundleAtoms(c.value).flatMap((a) => (a.to === null ? [] : [a.to])))));
+        const existing = await existingBySlug(db, ctx, bookId, [...new Set([...bundleSlugs, ...targets, ...conditionSlugs])]);
 
         // Checks that need the book: the kind of an element the book
         // already holds, and every relation's target and type.
@@ -724,6 +806,23 @@ async function applyBundleInTx(
                 }
             });
         }
+        // 12.3: every entry a condition names, and that the condition may ask of it what it asks. One line a field and reason.
+        const checkConditions = (path: string, at: string, conditions: readonly PreparedCondition[]) => {
+            for (const c of conditions) {
+                const reasons = new Set<string>();
+                for (const a of bundleAtoms(c.value)) {
+                    if (a.to === null) continue;
+                    const kind = kindOf.get(a.to);
+                    const refusal = conditionReferenceRefusal({ atLeast: a.atLeast, id: a.to, is: a.is }, () => kind, []);
+                    if (refusal) reasons.add(refusal);
+                }
+                for (const reason of reasons) problems.add({ path, reason, key: `${at}fields.${c.key}` });
+            }
+        };
+        for (const e of bundle.elements) {
+            checkConditions(e.path, '', e.conditions);
+            e.relations.forEach((r, i) => checkConditions(e.path, `relations.${i}.`, r.conditions));
+        }
         // Story order (Phase 3.2): a rank the bundle gives must not be
         // another element's — one that keeps its place, because the
         // bundle gives it no rank or it is not in the bundle at all.
@@ -738,8 +837,17 @@ async function applyBundleInTx(
 
         const items: ImportedElementView[] = [];
         const idBySlug = new Map<string, string>([...existing].map(([slug, row]) => [slug, row.id]));
+        // 12.3: a new element an element's condition names has its row (and so its id) before any field is written.
+        const named = new Set(bundle.elements.flatMap((e) => e.conditions.flatMap((c) => bundleAtoms(c.value).map((a) => a.to))));
+        const made = new Map<string, Awaited<ReturnType<typeof createRow>>>();
         for (const e of bundle.elements) {
-            const item = await applyElement(db, ctx, bookId, e, existing.get(e.slug));
+            if (!named.has(e.slug) || existing.has(e.slug)) continue;
+            const row = await createRow(db, ctx, bookId, e);
+            made.set(e.slug, row);
+            idBySlug.set(e.slug, row.id);
+        }
+        for (const e of bundle.elements) {
+            const item = await applyElement(db, ctx, bookId, e, existing.get(e.slug), idBySlug, made.get(e.slug));
             idBySlug.set(e.slug, item.id);
             items.push(item);
         }
@@ -757,7 +865,9 @@ async function applyBundleInTx(
                 if (!found) {
                     const created = await BibleRelationRepository.create(db, ctx.workspaceId, bookId, { fromElementId: from, toElementId: to, type: r.type, symmetric, note: r.note });
                     const saved = relationForSave(bookId, { id: created.id, type: r.type, fromElementId: from, toElementId: to, note: r.note, from: { kind: e.kind } });
-                    if (r.fields.length > 0) await writeRelationFieldValues(db, ctx, saved, r.fields);
+                    const conditions = await conditionEntriesOf(db, ctx, bookId, r.conditions, idBySlug, async () => new Map());
+                    const fields = [...r.fields, ...conditions];
+                    if (fields.length > 0) await writeRelationFieldValues(db, ctx, saved, fields, { kept: asKept(conditions) });
                     await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
                     relations.created++;
                 } else {
@@ -765,7 +875,9 @@ async function applyBundleInTx(
                     const noteChanged = (found.note ?? null) !== r.note;
                     if (noteChanged) await BibleRelationRepository.updateNote(db, ctx.workspaceId, bookId, found.id, r.note);
                     const saved = relationForSave(bookId, { id: found.id, type: r.type, fromElementId: found.fromElementId, toElementId: found.toElementId, note: r.note, from: { kind: found.fromElementId === from ? e.kind : (kindOf.get(r.to) ?? e.kind) } });
-                    const fieldsChanged = r.fields.length > 0 ? await writeRelationFieldValues(db, ctx, saved, r.fields) : [];
+                    const conditions = await conditionEntriesOf(db, ctx, bookId, r.conditions, idBySlug, () => readRelationFieldValues(db, ctx, found.id));
+                    const fields = [...r.fields, ...conditions];
+                    const fieldsChanged = fields.length > 0 ? await writeRelationFieldValues(db, ctx, saved, fields, { kept: asKept(conditions) }) : [];
                     if (noteChanged || fieldsChanged.length > 0) {
                         await recordRelationVersion(db, ctx, saved, { source: 'IMPORT' });
                         relations.updated++;

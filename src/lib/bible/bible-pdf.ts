@@ -48,7 +48,7 @@ import { drawableText, PDF_FONT } from '@/lib/pdf/fonts';
 import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BIBLE_PDF_MAX_PAGES } from './transfer-limits';
 import { kindsForMedium, SHIPPED_KINDS } from './kinds';
 import { getTemplate } from './templates';
-import { bundleMedium, readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
+import { bundleMedium, namesBySlug, readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
 
 const STAGE_WORDS: Readonly<Record<string, string>> = {
     CONCEPT: 'Concept',
@@ -253,6 +253,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     const elements = sortElements(bundle.elements);
     // Read giving the event loop its turn (audit A-58, third round): an element may hold 20,000 relations.
     const lines = await relationLinesBySlugPaced(elements);
+    const names = namesBySlug(elements);
     // Refused before anything is laid out when its headings, summaries and relation lines alone pass a bound.
     const atLeast = laidOutAtLeast(elements, lines, { chars: max, pages: maxPages });
     if (atLeast.chars > max) throw new BiblePdfTooLarge(max);
@@ -338,7 +339,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
                 doc.font(PDF_FONT.bold).fontSize(8).fillColor(PALETTE.muted);
                 write(def.label);
                 doc.font(PDF_FONT.regular).fontSize(10).fillColor(PALETTE.text);
-                for (const line of valueLines(kind, def.key, value)) {
+                for (const line of valueLines(kind, def.key, value, names)) {
                     write(line, { lineGap: 1 });
                     await pace();
                 }

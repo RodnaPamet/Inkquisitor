@@ -208,6 +208,7 @@ export type FindingRefusal = (typeof FINDING_REFUSALS)[number];
  *   UPDATE_OF_EMPTY_FIELD  UPDATE where the field is empty
  *   VALUE_MISSING          no value, or one that sanitises to nothing
  *   VALUE_INVALID          a value the field's type refuses
+ *   TYPE_NOT_SUPPORTED     a number or condition field (12.3): research proposes neither; the author sets one
  *   CHANGES_NOTHING        an UPDATE to the value the field holds
  *   UNSOURCED_SENTENCE     a sentence the cited findings (and, for an UPDATE, the stored value) do not support
  *   WRITES_PROSE           quoted speech the findings do not hold: a scene or dialogue (D3)
@@ -232,6 +233,7 @@ export const FIT_REFUSALS = [
     'UPDATE_OF_EMPTY_FIELD',
     'VALUE_MISSING',
     'VALUE_INVALID',
+    'TYPE_NOT_SUPPORTED',
     'CHANGES_NOTHING',
     'UNSOURCED_SENTENCE',
     'WRITES_PROSE',

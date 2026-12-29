@@ -4,6 +4,7 @@
  * live fact per claim, and the resolution that proposes — never applies — an
  * invalidation.
  */
+import { NO_ENTRY_NAMES } from '@/lib/bible/value-text';
 import { buildSnapshot } from '@/lib/bible/snapshot';
 import { buildRelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { changedSections, entryText, renderElementEntry, renderRelationEntry, sentText } from '@/lib/facts/entry-text';
@@ -21,6 +22,7 @@ describe('an accepted version as text', () => {
                 { key: 'agency', value: 4, order: 8 },
                 { key: 'defining_traits', value: ['stubborn', 'quick'], order: 3 },
             ]),
+            NO_ENTRY_NAMES,
         );
         const text = entryText(entry);
         expect(text.split('\n')[0]).toBe('Name: Wren');
@@ -32,19 +34,19 @@ describe('an accepted version as text', () => {
     });
 
     it('sends only the sections that changed since the baseline, after the header; with no baseline, all of them', () => {
-        const before = renderElementEntry(wren('Wren is 12.', [{ key: 'want', value: 'Wren wants to cross the river.', order: 7 }]));
-        const after = renderElementEntry(wren('Wren is 13.', [{ key: 'want', value: 'Wren wants to cross the river.', order: 7 }]));
+        const before = renderElementEntry(wren('Wren is 12.', [{ key: 'want', value: 'Wren wants to cross the river.', order: 7 }]), NO_ENTRY_NAMES);
+        const after = renderElementEntry(wren('Wren is 13.', [{ key: 'want', value: 'Wren wants to cross the river.', order: 7 }]), NO_ENTRY_NAMES);
         expect(changedSections(after, before).map((s) => s.key)).toEqual(['summary']);
         expect(changedSections(after, null).map((s) => s.key)).toEqual(['summary', 'want']);
         expect(sentText(after, changedSections(after, before))).toBe('Name: Wren\nKind: Character\nSummary: Wren is 13.');
         // A section only dropped is not sent: nothing new is stated by its absence.
-        const cleared = renderElementEntry(wren('Wren is 13.'));
+        const cleared = renderElementEntry(wren('Wren is 13.'), NO_ENTRY_NAMES);
         expect(changedSections(cleared, after)).toEqual([]);
     });
 
     it('renders a relation between its two ends, named as the book names them', () => {
         const snap = buildRelationSnapshot({ relation: { type: 'related_to', fromElementId: 'a', toElementId: 'b', note: 'Osei has run the station for six years.' }, fields: [] });
-        const text = entryText(renderRelationEntry(snap, { fromKind: 'CHARACTER', fromName: 'Commander Osei', toName: 'Station Kestrel' }));
+        const text = entryText(renderRelationEntry(snap, { fromKind: 'CHARACTER', fromName: 'Commander Osei', toName: 'Station Kestrel' }, NO_ENTRY_NAMES));
         expect(text).toBe('Relation: Commander Osei — related to — Station Kestrel\nNote: Osei has run the station for six years.');
     });
 });

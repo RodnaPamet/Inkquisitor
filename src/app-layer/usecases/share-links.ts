@@ -64,10 +64,13 @@ import { booksScope, runInWorkspaceContext, runWithoutRls, type PrismaTx } from 
 import { emailBaseUrl } from '@/lib/email/links';
 import { ConflictError, GoneError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
-import { fieldValuePlainText, HtmlTextReader } from '@/lib/search/plain-text';
+import { HtmlTextReader } from '@/lib/search/plain-text';
+import { storedValuePlainText } from '@/lib/search/value-plain-text';
 import { requireBook } from './bible-common';
 import { assertFeature, featureAllowed } from './entitlements';
 import { readSharedMapInTx, type StoryMapView } from './story-maps';
+import { conditionNames } from './condition-names';
+import type { FieldValue } from '@/lib/bible/field-values';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
@@ -292,22 +295,24 @@ function prefixWithin<T extends { id: string }>(items: readonly T[], bytes: Read
  */
 async function relationNotesOf(
     db: PrismaTx,
-    workspaceId: string,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
     all: ReadonlyArray<{ id: string; type: string; fromKind: BibleKind; note?: string | null }>,
 ): Promise<{ notes: Map<string, RelationNotes>; kept: number }> {
-    const kept = prefixWithin(all, await BibleRelationFieldRepository.storedBytesForRelations(db, workspaceId, all.map((r) => r.id)), SHARE_FIELD_BYTES_MAX);
+    const kept = prefixWithin(all, await BibleRelationFieldRepository.storedBytesForRelations(db, ctx.workspaceId, all.map((r) => r.id)), SHARE_FIELD_BYTES_MAX);
     const relations = all.slice(0, kept);
-    const stored = await BibleRelationFieldRepository.listForRelations(db, workspaceId, relations.map((r) => r.id), SHARE_FIELDS_PER_RELATION);
-    const byRelation = new Map<string, Map<string, string>>();
-    for (const f of stored) byRelation.set(f.relationId, (byRelation.get(f.relationId) ?? new Map()).set(f.key, f.value));
+    const stored = await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, relations.map((r) => r.id), SHARE_FIELDS_PER_RELATION);
+    const byRelation = new Map<string, Map<string, FieldValue>>();
+    for (const f of stored) byRelation.set(f.relationId, (byRelation.get(f.relationId) ?? new Map<string, FieldValue>()).set(f.key, decodeFieldValue(f.value)));
+    const entryNames = await conditionNames(db, ctx, bookId, [...byRelation.values()].flatMap((m) => [...m.values()]));
     const html = new HtmlTextReader();
     const out = new Map<string, RelationNotes>();
     for (const r of relations) {
-        const values = byRelation.get(r.id) ?? new Map<string, string>();
+        const values = byRelation.get(r.id) ?? new Map<string, FieldValue>();
         const fields = relationFieldDefs(r.fromKind, r.type).flatMap((def) => {
-            const raw = values.get(def.key);
-            if (raw === undefined) return [];
-            const text = fieldValuePlainText(def, decodeFieldValue(raw), html);
+            const value = values.get(def.key);
+            if (value === undefined) return [];
+            const text = storedValuePlainText(def, value, html, entryNames);
             return text === '' ? [] : [{ label: def.label, text }];
         });
         out.set(r.id, { note: r.note ?? null, fields });
@@ -350,7 +355,7 @@ async function sharedMap(
         // were cut, as the budget's cut does (the final review's exports-3).
         const readRows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX + 1);
         const rows = readRows.slice(0, SHARE_RELATIONS_MAX);
-        const { notes, kept } = await relationNotesOf(db, ctx.workspaceId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
+        const { notes, kept } = await relationNotesOf(db, ctx, bookId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
         relationNotesTruncated = readRows.length > rows.length || kept < rows.length;
         const nameOf = new Map(read.map.nodes.map((x) => [x.elementId, x.element.name]));
         const byId = new Map(rows.map((r) => [r.id, r]));
@@ -395,8 +400,10 @@ export async function openShareLink(requestId: string, token: string): Promise<S
         const listed = read.slice(0, prefixWithin(read, await BibleFieldRepository.storedBytesForSearch(db, link.workspaceId, read.map((r) => r.id), []), SHARE_FIELD_BYTES_MAX));
         const ids = listed.map((r) => r.id);
         const fields = await BibleFieldRepository.listForElements(db, link.workspaceId, ids, SHARE_FIELDS_PER_ELEMENT);
-        const byElement = new Map<string, Array<{ key: string; value: string }>>();
-        for (const f of fields) byElement.set(f.elementId, [...(byElement.get(f.elementId) ?? []), f]);
+        const byElement = new Map<string, Array<{ key: string; value: FieldValue }>>();
+        for (const f of fields) byElement.set(f.elementId, [...(byElement.get(f.elementId) ?? []), { key: f.key, value: decodeFieldValue(f.value) }]);
+        // 12.3: a condition is shown as its sentence, by its entries' names: a link shows no id.
+        const entryNames = await conditionNames(db, ctx, link.bookId, [...byElement.values()].flat().map((f) => f.value));
         const relations = await BibleRelationRepository.listForShare(db, link.workspaceId, link.bookId, ids, link.includeRelationNotes, SHARE_RELATIONS_MAX + 1);
         const kindOf = new Map(listed.map((r) => [r.id, r.kind]));
         const nameOf = new Map(listed.map((r) => [r.id, r.name]));
@@ -404,7 +411,8 @@ export async function openShareLink(requestId: string, token: string): Promise<S
         const relationNotes = link.includeRelationNotes
             ? await relationNotesOf(
                   db,
-                  link.workspaceId,
+                  ctx,
+                  link.bookId,
                   listedRelations.map((r) => ({ id: r.id, type: r.type, fromKind: kindOf.get(r.fromElementId)!, note: (r as { note?: string | null }).note ?? null })),
               )
             : { notes: new Map<string, RelationNotes>(), kept: listedRelations.length };
@@ -429,10 +437,9 @@ export async function openShareLink(requestId: string, token: string): Promise<S
                 name: r.name,
                 summary: r.summary,
                 fields: template.fields.flatMap((def) => {
-                    const raw = stored.get(def.key);
-                    if (raw === undefined) return [];
-                    const value = decodeFieldValue(raw);
-                    const text = def.type === 'scale' && typeof value === 'number' ? `${value} / 5` : fieldValuePlainText(def, value, html);
+                    const value = stored.get(def.key);
+                    if (value === undefined) return [];
+                    const text = def.type === 'scale' && typeof value === 'number' ? `${value} / 5` : storedValuePlainText(def, value, html, entryNames);
                     return text === '' ? [] : [{ label: def.label, text }];
                 }),
                 relations: relationsOf.get(r.id) ?? [],

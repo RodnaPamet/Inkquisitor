@@ -171,10 +171,10 @@ export async function executeFactLayerDispatch(deps: DispatchDeps = {}): Promise
     return result;
 }
 
-/** A stored field value as embedded text (a scale states nothing). */
+/** A stored field value as embedded text. A scale states nothing, and neither does a bare figure or a condition (12.3): a condition's words are other entries' names, which are embedded as themselves. */
 function valueText(value: FieldValue): string {
     if (Array.isArray(value)) return value.join('; ');
-    return typeof value === 'number' ? '' : plainBlock(value);
+    return typeof value === 'string' ? plainBlock(value) : '';
 }
 
 /**

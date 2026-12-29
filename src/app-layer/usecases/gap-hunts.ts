@@ -81,7 +81,7 @@ async function readGapInput(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     const book = await requireBook(db, ctx, bookId);
     const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: GAP_ELEMENTS_READ_MAX + 1 });
     const elements = rows.slice(0, GAP_ELEMENTS_READ_MAX);
-    const stored = await storedTextOf(db, ctx, elements.map((e) => e.id));
+    const stored = await storedTextOf(db, ctx, bookId, elements);
     const scope = elements.map((e) => ({ elementId: e.id, kind: e.kind, name: e.name }));
     const answered = [...(await bibleFactRefs(db, ctx, bookId, scope)), ...(await sourceFactRefs(db, ctx, bookId, scope))];
     const filled = new Map<string, Set<string>>(elements.map((e) => [e.id, new Set(stored.get(e.id)?.keys() ?? [])]));

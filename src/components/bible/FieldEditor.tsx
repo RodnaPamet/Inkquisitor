@@ -10,6 +10,9 @@
  *   list       one <Input> per item, add and remove
  *   choice     <Combobox> over the template's options
  *   scale      <ToggleGroup> over 1..5, the template's anchors at each end
+ *   number     <NumberField>: the author types the figure, its unit beside the box (12.3)
+ *   condition  <ConditionBuilder>: entries picked by name, joined by "all of" / "any of" (12.3); the page says what it
+ *              knows of them through `conditions`, and without that the condition is read, not edited
  *
  * The editor owns what is on screen; every change is reported through
  * `onChange` with the value as the fields API takes it (`null` clears the
@@ -28,14 +31,22 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { htmlToLines } from '@/lib/text/html-lines';
 import type { RichTextContentType } from '@/components/ui/RichTextEditor';
 import type { FieldValue } from '@/lib/bible/field-values';
+import { isConditionValue } from '@/lib/bible/value-shape';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { escapeHtml } from '@/lib/bible/snapshot-text';
+import { numberText } from '@/lib/bible/units';
+import { fieldAnchor, type ConditionContext } from './condition-context';
+import { ConditionText } from './ConditionNotes';
+import { NumberField } from './NumberField';
 
 // Tiptap and ProseMirror are large; they load only on a page that edits rich text.
 const RichTextEditor = dynamic(() => import('@/components/ui/RichTextEditor').then((m) => m.RichTextEditor), {
     ssr: false,
     loading: () => <div className="h-40 animate-pulse rounded-lg border border-border-subtle bg-bg-subtle" aria-hidden="true" />,
 });
+
+// The builder loads only on a page that edits a condition.
+const ConditionBuilder = dynamic(() => import('./ConditionBuilder').then((m) => m.ConditionBuilder), { ssr: false });
 
 /** The scale's steps; the API holds a scale to SCALE_MIN..SCALE_MAX (1..5, `src/lib/bible/field-values.ts`). */
 export const SCALE_STEPS = ['1', '2', '3', '4', '5'] as const;
@@ -47,6 +58,8 @@ export interface FieldEditorProps {
     readOnly: boolean;
     /** The API refused this field's last value. */
     refused?: boolean;
+    /** What the page knows of the entries its conditions name (12.3). */
+    conditions?: ConditionContext;
 }
 
 /** Markdown-mode text as the HTML the field stores: one escaped paragraph per blank-line block. */
@@ -59,18 +72,18 @@ export function plainTextToHtml(text: string): string {
         .join('');
 }
 
-export function FieldEditor({ def, value, onChange, readOnly, refused }: FieldEditorProps) {
+export function FieldEditor({ def, value, onChange, readOnly, refused, conditions }: FieldEditorProps) {
     const t = useTranslations('bible.fields');
     const labelId = useId();
     const error = refused ? t('refused') : undefined;
 
-    if (readOnly) {
+    if (readOnly || (def.type === 'condition' && !conditions)) {
         return (
-            <div className="space-y-tight" data-field-key={def.key}>
+            <div className="space-y-tight" data-field-key={def.key} id={def.type === 'condition' ? fieldAnchor(def.key) : undefined}>
                 <p className="text-sm font-medium text-content-emphasis" id={labelId}>
                     {def.label}
                 </p>
-                <ReadOnlyValue def={def} value={value} />
+                <ReadOnlyValue def={def} value={value} conditions={conditions} />
             </div>
         );
     }
@@ -121,6 +134,17 @@ export function FieldEditor({ def, value, onChange, readOnly, refused }: FieldEd
                 </div>
             );
         }
+        case 'number':
+            return <NumberField def={def} value={typeof value === 'number' ? value : null} onChange={onChange} refused={error} />;
+        case 'condition': {
+            const condition = isConditionValue(value) ? value : null;
+            return (
+                <FieldShell def={def} labelId={labelId} error={error} id={fieldAnchor(def.key)}>
+                    <ConditionText value={condition} context={conditions} />
+                    {conditions ? <ConditionBuilder value={condition} onChange={onChange} context={conditions} label={def.label} /> : null}
+                </FieldShell>
+            );
+        }
         case 'scale': {
             const current = typeof value === 'number' ? String(value) : null;
             return (
@@ -143,10 +167,10 @@ export function FieldEditor({ def, value, onChange, readOnly, refused }: FieldEd
 }
 
 /** A labelled group for the field types that are not one form control. */
-function FieldShell({ def, labelId, error, children }: { def: FieldDef; labelId: string; error?: string; children: React.ReactNode }) {
+function FieldShell({ def, labelId, error, id, children }: { def: FieldDef; labelId: string; error?: string; id?: string; children: React.ReactNode }) {
     const helpId = `${labelId}-help`;
     return (
-        <div role="group" aria-labelledby={labelId} aria-describedby={helpId} className="space-y-tight" data-field-key={def.key}>
+        <div role="group" aria-labelledby={labelId} aria-describedby={helpId} className="space-y-tight" data-field-key={def.key} id={id}>
             <p className="text-sm font-medium text-content-emphasis" id={labelId}>
                 {def.label}
             </p>
@@ -254,8 +278,14 @@ function ListField({ items, onChange, fieldKey, label }: { items: string[]; onCh
     );
 }
 
-function ReadOnlyValue({ def, value }: { def: FieldDef; value: FieldValue | null }) {
+function ReadOnlyValue({ def, value, conditions }: { def: FieldDef; value: FieldValue | null; conditions?: ConditionContext }) {
     const t = useTranslations('bible.fields');
+    const tNumber = useTranslations('game.number');
+    if (def.type === 'condition') return <ConditionText value={isConditionValue(value) ? value : null} context={conditions} />;
+    // No figure reads "not set", never as 0.
+    if (def.type === 'number') {
+        return typeof value === 'number' ? <p className="text-sm text-content-default">{numberText(value, def.unit)}</p> : <p className="text-sm text-content-muted">{tNumber('notSet')}</p>;
+    }
     if (value === null || (Array.isArray(value) && value.length === 0)) {
         return <p className="text-sm text-content-muted">{t('empty')}</p>;
     }

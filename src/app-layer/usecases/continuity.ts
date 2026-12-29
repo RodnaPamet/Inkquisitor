@@ -369,7 +369,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const latest = new Map<string, number>();
         for (const r of later.revisions) latest.set(r.questionId, Math.max(latest.get(r.questionId) ?? 0, r.revision));
         const open = later.rows.slice(0, CONTINUITY_LIST_MAX).filter((r) => latest.get(r.questionId) === r.revision && !r.question.relationId);
-        const stored = await storedTextOf(db, ctx, [...new Set(open.filter((r) => !r.question.pairElementId).map((r) => r.question.elementId))]);
+        const stored = await storedTextOf(db, ctx, bookId, [...new Set(open.filter((r) => !r.question.pairElementId).map((r) => r.question.elementId))].map((id) => ({ id })));
         // A pair question (4.H-a, #66 item 5) is open while its two elements still hold no relation: its fields are the
         // relation's to come, never the first element's.
         const pairIds = [...new Set(open.flatMap((r) => (r.question.pairElementId ? [r.question.elementId, r.question.pairElementId] : [])))];

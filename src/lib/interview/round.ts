@@ -39,6 +39,8 @@ import {
     judgedOptionsProblem,
     parseGeneratedQuestions,
     questionTextProblem,
+    openOnlyKeysOf,
+    questionKindFits,
     validateCandidate,
     type Candidate,
     type DropReason,
@@ -47,7 +49,7 @@ import {
     type ValidationContext,
     type ValidationElement,
 } from './candidates';
-import { kindsAllowed, type Dials } from './dials';
+import type { Dials } from './dials';
 import { dedupe, dedupeTokens, exactKey, questionContentKey, type AskedQuestion, type CosineThresholds, type DedupeTextContext, type DuplicateSignal, type EmbeddingNeighbour } from './dedupe';
 import { refKey, type FieldRef } from './frontier';
 import { isModelRefusal } from '@/lib/model-refusal';
@@ -309,12 +311,13 @@ export function fillGapsFromPack(
 ): { filled: Candidate[]; noQuestion: FieldRef[] } {
     const filled: Candidate[] = [];
     const noQuestion: FieldRef[] = [];
-    const allowed = kindsAllowed(detail);
     for (const gap of gaps) {
         const element = elements.get(gap.elementId);
         const pack = element ? packForSubject(element, craft, relations, scene) : undefined;
+        // A field that holds a figure or a condition takes the pack's OPEN example (12.3), as `validateCandidate` holds the model to.
+        const openOnly = element !== undefined && openOnlyKeysOf(element.fields).has(gap.fieldKey);
         const example = pack?.examples.find((e) => {
-            if (e.keys.length !== 1 || e.keys[0] !== gap.fieldKey || !allowed.includes(e.kind)) return false;
+            if (e.keys.length !== 1 || e.keys[0] !== gap.fieldKey || !questionKindFits(e.kind, detail, openOnly)) return false;
             return !isDuplicate(asCandidate(gap, e), filled);
         });
         if (example) filled.push(asCandidate(gap, example));
@@ -447,7 +450,7 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
     const elements = new Map(input.elements.map((e) => [e.elementId, e] as const));
     const validationElements = new Map<string, ValidationElement>(
         // The summary goes with its own element only, exactly as the call shows it (issue #102).
-        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText, summary: e.summary ?? null }]),
+        input.elements.map((e) => [e.elementId, { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null }]),
     );
     const assignments = new Map(input.plan.targets.map((t) => [refKey(t), t.personaKey] as const));
     const vctx: ValidationContext = {
@@ -615,8 +618,8 @@ export async function produceRound(input: RoundInput, deps: RoundDeps): Promise<
         const fallbackProbes = input.plan.targets.flatMap((t) => {
             const element = elements.get(t.elementId);
             const pack = element ? packForSubject(element, input.packs.craft, input.packs.relations, input.packs.scene) : undefined;
-            const allowed = kindsAllowed(input.dials.detail);
-            return (pack?.examples ?? []).filter((e) => e.keys.length === 1 && e.keys[0] === t.fieldKey && allowed.includes(e.kind)).map((e) => asCandidate(t, e));
+            const openOnly = element !== undefined && openOnlyKeysOf(element.fields).has(t.fieldKey);
+            return (pack?.examples ?? []).filter((e) => e.keys.length === 1 && e.keys[0] === t.fieldKey && questionKindFits(e.kind, input.dials.detail, openOnly)).map((e) => asCandidate(t, e));
         });
         const probes = [...ordered, ...fallbackProbes].map((c) => ({ elementId: c.elementId, tokens: dedupeTokens(c, textCtx) }));
         const unique = [...new Map(probes.map((p) => [exactKey(p.elementId, questionContentKey(p.tokens)), p])).values()];

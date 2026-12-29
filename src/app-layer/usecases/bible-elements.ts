@@ -70,6 +70,7 @@ import {
     writeFieldValues,
     type VersionMeta,
 } from './bible-common';
+import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
 import { assertBookWritable, assertNotSampleBook } from './book-writability';
 
@@ -137,6 +138,11 @@ export interface ElementView extends ElementSummaryView {
     relationsTruncated: boolean;
     /** The latest version's number (0 never happens: creation writes version 1). */
     versionNumber: number;
+    /**
+     * 12.3: the entries its stored conditions name, those still in the project (a page words a condition by them, and one
+     * an atom names that is not here was deleted). Absent when no field holds a condition, so a book's view is unchanged.
+     */
+    conditionEntries?: ConditionEntryView[];
 }
 
 /** Relations an element view carries at most; it reads one more to know when it is cut. */
@@ -148,8 +154,10 @@ async function elementView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: s
     const read = await BibleRelationRepository.listForElement(db, ctx.workspaceId, bookId, elementId, RELATIONS_SHOWN_MAX + 1);
     const relations = read.slice(0, RELATIONS_SHOWN_MAX);
     const versionNumber = await BibleVersionRepository.latestNumber(db, ctx.workspaceId, elementId);
+    const named = await conditionEntryViews(db, ctx, bookId, values.values());
     return {
         ...summaryView(element),
+        ...(named ? { conditionEntries: named } : {}),
         fields: fieldViews(element.kind, values),
         relationsTruncated: read.length > RELATIONS_SHOWN_MAX,
         relations: relations.map((r) => {

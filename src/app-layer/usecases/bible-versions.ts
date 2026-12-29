@@ -30,6 +30,7 @@ import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { normaliseFieldValue } from '@/lib/bible/field-values';
 import { parseSnapshot, type BibleSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
+import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 import { assertBaseVersion, isUniqueViolation, optionalBlock, readFieldValues, recordVersion, requireElement, requiredLine, slugConflict, writeFieldValues } from './bible-common';
 import { assertBookWritable } from './book-writability';
 
@@ -46,6 +47,8 @@ export interface VersionMetaView {
 
 export interface VersionView extends VersionMetaView {
     snapshot: BibleSnapshot;
+    /** 12.3: the entries its conditions name, those still in the project (absent when it holds none). */
+    conditionEntries?: ConditionEntryView[];
 }
 
 type VersionRow = Awaited<ReturnType<typeof BibleVersionRepository.create>>;
@@ -88,7 +91,10 @@ export async function getVersion(ctx: WorkspaceRequestContext, bookId: string, e
         await requireElement(db, ctx, bookId, elementId);
         const row = await BibleVersionRepository.find(db, ctx.workspaceId, bookId, elementId, n);
         if (!row) throw new NotFoundError('Version not found.');
-        return { ...metaView(row), snapshot: parseSnapshot(row.snapshot) };
+        const snapshot = parseSnapshot(row.snapshot);
+        // 12.3: an old version's condition reads with its entries' names as they stand now.
+        const named = await conditionEntryViews(db, ctx, bookId, snapshot.fields.map((f) => f.value));
+        return { ...metaView(row), snapshot, ...(named ? { conditionEntries: named } : {}) };
     });
 }
 
@@ -149,7 +155,8 @@ export async function restoreVersion(
             const entries = getTemplate(element.kind)
                 .fields.filter((f) => restorable.has(f.key) || current.has(f.key))
                 .map((f) => ({ key: f.key, value: restorable.has(f.key) ? restorable.get(f.key) : null }));
-            await writeFieldValues(db, ctx, element, entries);
+            // 12.3: a condition comes back as it was, an entry deleted since included: it stays broken, never dropped.
+            await writeFieldValues(db, ctx, element, entries, { kept: new Map(snapshot.fields.map((f) => [f.key, f.value] as const)) });
 
             const version = await recordVersion(db, ctx, bookId, elementId, {
                 source: 'MANUAL',
