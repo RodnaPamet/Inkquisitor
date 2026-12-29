@@ -20,11 +20,12 @@ import type { ConditionContext, KnownEntry } from '@/components/bible/condition-
 import { ElementPage } from '@/components/bible/ElementPage';
 import { FieldEditor } from '@/components/bible/FieldEditor';
 import { RelationSheet } from '@/components/bible/RelationSheet';
+import { ElementSheet } from '@/components/canvas/ElementSheet';
 import { AUTOSAVE_DEBOUNCE_MS } from '@/components/bible/use-element-autosave';
 import type { Condition } from '@/lib/bible/condition';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { MINUTES, NEEDS, SPEED } from '../helpers/number-and-condition-templates';
-import { API, elementView, mockFetch, pageProps } from '../helpers/bible-ui';
+import { API, elementView, KIND_LABELS, mockFetch, pageProps } from '../helpers/bible-ui';
 
 beforeAll(() => {
     Document.prototype.elementFromPoint = () => null;
@@ -118,10 +119,14 @@ describe('a condition as it reads', () => {
         expect(screen.queryByTestId('condition-unlinked')).toBeNull();
     });
 
-    it('with no condition: "not decided" when several things open it, otherwise nothing is needed', () => {
+    it('with no condition: "not decided" when several things open it, never "nothing is needed" while a link says one is or the links are not known', () => {
         const { rerender } = render(<FieldEditor def={needs} value={null} onChange={jest.fn()} readOnly conditions={context({ openers: new Set([HOOK.id, LAMP.id]) })} />);
         expect(screen.getByTestId('condition-empty')).toHaveTextContent(/^Not decided/);
         rerender(<FieldEditor def={needs} value={null} onChange={jest.fn()} readOnly conditions={context({ openers: new Set([HOOK.id]) })} />);
+        expect(screen.getByTestId('condition-empty')).toHaveTextContent(/one entry is needed/);
+        rerender(<FieldEditor def={needs} value={null} onChange={jest.fn()} readOnly conditions={context({ openers: null })} />);
+        expect(screen.getByTestId('condition-empty')).toHaveTextContent(/^Not set\.$/);
+        rerender(<FieldEditor def={needs} value={null} onChange={jest.fn()} readOnly conditions={context({ openers: new Set() })} />);
         expect(screen.getByTestId('condition-empty')).toHaveTextContent('Nothing is needed.');
     });
 });
@@ -202,6 +207,18 @@ describe('on the pages', () => {
         expect(link).toHaveAttribute('href', '#field-entry_needs');
         expect(document.getElementById('field-entry_needs')).not.toBeNull();
         expect(screen.getByTestId('broken-conditions')).toHaveTextContent('needs something that was deleted');
+    });
+
+    it('a map’s element sheet and a relation’s sheet name it too', async () => {
+        const door = { id: 'rel_1', type: 'leads_to', label: 'leads to', from: { id: 'el_1', name: 'Quarry', kind: 'SETTING' }, to: { id: 'el_2', name: 'Gatehouse', kind: 'SETTING' }, note: null, fields: [{ field: { ...NEEDS, key: 'needs', label: 'What the door needs' }, value: has(LAMP.id) }], versionNumber: 2, versions: [], conditionEntries: [], opening: [] };
+        mockFetch({ [`GET ${API}/elements/el_1`]: { json: { element: level({ entry_needs: hookOrBoth }, { conditionEntries: [HOOK, ROPE] }) } }, [`GET ${API}/relations/rel_1`]: { json: { relation: door } } });
+        const { unmount } = render(<ElementSheet open onOpenChange={jest.fn()} workspaceSlug="ada" bookId="book_1" elementId="el_1" fieldDefs={{ SETTING: [needs] }} kindLabels={KIND_LABELS} canEdit={false} />);
+        const onSheet = await screen.findByTestId('broken-conditions');
+        expect(within(onSheet).getByRole('link', { name: 'What opens it' })).toHaveAttribute('href', '#field-entry_needs');
+        expect(screen.getByTestId('condition-sentence')).toHaveTextContent('something that was deleted');
+        unmount();
+        render(<RelationSheet open onOpenChange={jest.fn()} workspaceSlug="ada" bookId="book_1" relationId="rel_1" title="leads to Gatehouse" canEdit={false} />);
+        expect(within(await screen.findByTestId('broken-conditions')).getByRole('link', { name: 'What the door needs' })).toHaveAttribute('href', '#field-needs');
     });
 
     it('a figure it does not take is never sent: the save carries the one that stood', async () => {

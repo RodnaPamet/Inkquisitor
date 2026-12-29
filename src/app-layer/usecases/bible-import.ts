@@ -377,10 +377,19 @@ function prepareElement(path: string, fm: BundleElementFrontmatter, knownKeys: R
             ok = false;
         }
         // Its fields (Phase 3.3), against its type's template when the type is one this kind declares (an unknown type is refused below).
+        // A figure or a condition (12.3) is held to its type as an element's field is: coerced where nothing is lost, else named.
         const relationConditions: PreparedCondition[] = [];
-        const isCondition = (key: string, value: unknown) => looksLikeBundleCondition(value) && getRelationFieldDef(fm.kind, r.type, key)?.type === 'condition';
-        for (const [key, value] of Object.entries(r.fields ?? {})) if (isCondition(key, value)) readCondition(key, value, relationConditions, `relations.${i}.fields.${key}`);
-        const fields: FieldEntry[] = Object.entries(r.fields ?? {}).filter(([key, value]) => !isCondition(key, value)).map(([key, value]) => ({ key, value }));
+        const fields: FieldEntry[] = [];
+        for (const [key, value] of Object.entries(r.fields ?? {})) {
+            const def = getRelationFieldDef(fm.kind, r.type, key);
+            const typed = def !== undefined && (def.type === 'number' || def.type === 'condition' || looksLikeBundleCondition(value));
+            const c = typed ? coerceImportedFieldValue(def, value) : { ok: true as const, value };
+            if (!c.ok) {
+                problems.add({ path, reason: c.reason, key: `relations.${i}.fields.${key}` });
+                ok = false;
+            } else if (def?.type === 'condition' && looksLikeBundleCondition(c.value)) readCondition(key, c.value, relationConditions, `relations.${i}.fields.${key}`);
+            else fields.push({ key, value: c.value });
+        }
         if (fields.length > 0 && getRelationType(fm.kind, r.type)) {
             try {
                 normaliseRelationFieldEntries({ fromKind: fm.kind, type: r.type }, fields);

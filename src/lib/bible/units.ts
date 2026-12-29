@@ -3,8 +3,9 @@
  * game-spec-and-bridge-contract.md` §1.2). A template names the unit; the author types the number alone, and the unit is
  * printed beside the box, never typed.
  *
- * Client-safe and pure. `label` names the unit beside the box, `short` is its short form, and `one` / `many` follow the
- * figure in a sentence ("1 minute", "12 minutes"). A count has no word of its own: "3" is the whole sentence.
+ * Client-safe and pure. `label` names the unit where no figure stands beside it (the `targets` block), `short` is its short
+ * form, and `one` / `many` follow the figure, in a sentence ("1 minute", "12 minutes") and beside the box. A count has no
+ * word of its own: "3" is the whole sentence, and its box prints none.
  */
 export const NUMBER_UNITS = [
     'count',

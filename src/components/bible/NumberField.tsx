@@ -14,7 +14,7 @@ import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { numberRefusal, writtenNumber, type NumberRefusal } from '@/lib/bible/number-field';
 import type { FieldDef } from '@/lib/bible/template-schema';
-import { UNIT_WORDS } from '@/lib/bible/units';
+import { numberText, UNIT_WORDS } from '@/lib/bible/units';
 
 export function NumberField({
     def,
@@ -42,7 +42,7 @@ export function NumberField({
     return (
         <div className="flex items-end gap-tight" data-field-key={def.key}>
             <div className="min-w-0 flex-1">
-                <FormField label={def.label} description={`${def.help} ${t('range', { min: String(def.min), max: String(def.max) })}`} error={shown ?? refused}>
+                <FormField label={def.label} description={`${def.help} ${t('range', { min: String(def.min), max: numberText(def.max, def.unit) })}`} error={shown ?? refused}>
                     <Input
                         value={text}
                         inputMode={def.decimals > 0 || def.min < 0 ? 'text' : 'numeric'}

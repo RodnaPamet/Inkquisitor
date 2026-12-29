@@ -14,10 +14,12 @@ import { fieldAnchor, type ConditionContext } from './condition-context';
 export function ConditionText({ value, context }: { value: Condition | null; context: ConditionContext | undefined }) {
     const t = useTranslations('game.condition');
     if (value === null) {
-        const undecided = context?.openers ? notDecided(null, context.openers) : false;
+        // Only links read in full, with none that opens it, say nothing is needed; one link says that one thing is.
+        const openers = context?.openers ?? null;
+        const words = openers === null ? 'notSet' : notDecided(null, openers) ? 'notDecided' : openers.size === 1 ? 'oneOpens' : 'none';
         return (
             <p className="text-sm text-content-muted" data-testid="condition-empty">
-                {undecided ? t('notDecided') : t('none')}
+                {t(words)}
             </p>
         );
     }

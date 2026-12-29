@@ -27,10 +27,18 @@ export function numberRefusal(rules: NumberRules, input: unknown): NumberRefusal
 
 const WRITTEN_NUMBER = /^-?\d{1,15}(?:\.\d{1,15})?$/;
 
-/** Text that is EXACTLY a number ("12", "-0.5"), as a number; anything else (words, a unit, "1e3", "1,5") is null, never a guess. */
+/** Digits a JSON number keeps exactly: text with more would be read as a neighbour of itself. */
+const EXACT_DIGITS = 15;
+
+/**
+ * Text that is EXACTLY a number ("12", "-0.5"), as a number; anything else (words, a unit, "1e3", "1,5") is null, never a
+ * guess. So is text with more digits than a number keeps: "999999999.00000001" would come back rounded to a whole number.
+ */
 export function writtenNumber(text: string): number | null {
     const t = text.trim();
     if (!WRITTEN_NUMBER.test(t)) return null;
+    const digits = (t.includes('.') ? t.replace(/0+$/, '') : t).replace(/[-.]/g, '').replace(/^0+/, '');
+    if (digits.length > EXACT_DIGITS) return null;
     const n = Number(t);
     return n === 0 ? 0 : n;
 }

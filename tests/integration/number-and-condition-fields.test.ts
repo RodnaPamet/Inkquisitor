@@ -163,6 +163,22 @@ describe('a condition', () => {
         expect(await runInWorkspaceContext(ctx, (db) => db.bibleElement.count({ where: { bookId: target } }))).toBe(0);
     });
 
+    it('a relation’s figure and condition in a bundle are held to their type as an entry’s are: text that is exactly a number is one, any other text is named', async () => {
+        const w = await world('Doors');
+        const door = await addRelation(ctx, w.bookId, { fromElementId: w.quarry, toElementId: w.gate, type: 'leads_to' });
+        await saveRelationFields(ctx, w.bookId, door.id, { baseVersion: 1, fields: [{ key: 'distance', value: 40 }, { key: 'way', value: 'A bridge' }] });
+        const files = readZip((await exportBibleBundle(ctx, w.bookId)).bytes, BUNDLE_ZIP_LIMITS);
+        const written = (distance: string) => writeZip(new Map([...files].map(([path, bytes]) => [path, Buffer.from(bytes).toString('utf8').replace(/^(\s+)distance: 40$/m, `$1distance: ${distance}`)] as const)));
+        const target = (await createBook(ctx, { title: 'In' })).id;
+        await importBibleBundle(ctx, target, written('"40"'), {}, clean);
+        const rows = await runInWorkspaceContext(ctx, (db) => db.bibleRelationField.findMany({ where: { relation: { bookId: target } }, orderBy: { key: 'asc' }, select: { key: true, value: true } }));
+        expect(rows).toEqual([{ key: 'distance', value: '40' }, { key: 'way', value: '"A bridge"' }]);
+        const other = (await createBook(ctx, { title: 'Refused' })).id;
+        const problems = async (distance: string) => ((await refusals(importBibleBundle(ctx, other, written(distance), {}, clean))) as { problems: unknown[] }).problems;
+        expect(await problems('about forty')).toEqual([{ path: 'setting/quarry.md', reason: 'FIELD_TYPE_CHANGED', key: 'relations.0.fields.distance' }]);
+        expect(await problems('40\n      needs: The Lamp')).toEqual([{ path: 'setting/quarry.md', reason: 'FIELD_TYPE_CHANGED', key: 'relations.0.fields.needs' }]);
+    });
+
     it('is refused by code: an unknown or another project’s entry, a kind that cannot be had, too many of what is not counted', async () => {
         const w = await world();
         const other = await world('Other');

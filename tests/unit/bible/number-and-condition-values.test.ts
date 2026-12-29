@@ -56,6 +56,11 @@ describe('a figure', () => {
         expect(writtenNumber(' 12 ')).toBe(12);
         expect(writtenNumber('-0')).toBe(0);
         for (const t of ['', '12 minutes', '1e3', '1,5', '.5', '5.', 'twelve', '0x10', 'Infinity']) expect(writtenNumber(t)).toBeNull();
+        // More digits than a number keeps would come back as a rounded neighbour: refused, not taken as whole.
+        expect(Number('999999999.00000001')).toBe(999999999);
+        expect(writtenNumber('999999999.00000001')).toBeNull();
+        expect(writtenNumber('999999999.125')).toBe(999999999.125);
+        expect(writtenNumber('0012.50000000000000')).toBe(12.5);
     });
 
     it('reads with its unit, singular or plural, and every unit in the list has words', () => {

@@ -23,6 +23,8 @@
     },
     "condition": {
         "none": "Nothing is needed.",
+        "notSet": "Not set.",
+        "oneOpens": "No condition is set. One link says what opens this, so that one entry is needed.",
         "notDecided": "Not decided: more than one thing opens this, and nothing says how they combine.",
         "broken": "This needs something that was deleted, so it cannot be met until you change it.",
         "needsDeleted": "needs something that was deleted.",
