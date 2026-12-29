@@ -1075,6 +1075,15 @@ tests/guards/tool-host-stays-local.test.ts; tests/integration/tool-host.test.ts;
 tests/local/browser/ (its playwright.config.ts) → the local edition's pages in a browser
 ```
 
+Phase 13.3, first part (the checkpoint store and its rollback on plain folders; D78) added:
+
+```
+src/lib/tools/checkpoint/    → Node only: limits (the bounds), caches (what is left out), files (the disk; `Disk`, the tests' seam), manifest,
+                               store (takeCheckpoint, finishBatch), journal (THE swap), rollback (previewRollback, rollBack,
+                               resumeRollbacks), retention, others (another program's own undo copies)
+tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts → real folders; a death at every step
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4458,6 +4467,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
   button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
   whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
+- **Checkpoints (Phase 13.3; D78).** THE AUTHOR'S WORK IS NEVER OVERWRITTEN: a file is put back or taken away only while
+  it is as the batch left it (`ROLLBACK_CONFLICT` names every other, and nothing changes), it is renamed aside and looked
+  at again there, and a new one takes only a FREE name (`placeFree`); never `writeFile` or a plain `rename` onto a file of
+  the project. WHAT LIES THERE IS ASKED OF THE DISK, never of a manifest, in every step that moves or deletes: a file may
+  have become a link, or a link a file, a moment ago. Nothing is deleted whose bytes the checkpoint of now does not hold;
+  it goes to `quarantine/`, a link as its text in `names.json`. A lasting
+  step of the swap has its journal line on the disk first, can say from the files alone whether it was made, and calls
+  `disk.step`, so `crash.test.ts` dies there too. The store is never in the project, never hard-links to it, and reads and
+  writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
+  back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
+  `resumeRollbacks` runs before anything else at a start.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
