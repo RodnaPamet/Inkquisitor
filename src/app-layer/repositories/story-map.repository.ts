@@ -11,6 +11,7 @@
  * never filters on them.
  */
 import type { Prisma, StoryMapKind } from '@prisma/client';
+import { STORED_MAP_KINDS } from '@/lib/canvas/map-kinds';
 
 type Db = Prisma.TransactionClient;
 
@@ -43,13 +44,13 @@ export const StoryMapRepository = {
         for (const kind of kinds) await StoryMapRepository.lock(db, bookId, kind);
     },
 
-    /** A book's maps (at most one of each kind, so three at most). */
+    /** A book's maps, of every stored kind (12.2): at most one of each. */
     listForBook(db: Db, workspaceId: string, bookId: string) {
         return db.storyMap.findMany({
             where: { workspaceId, bookId },
             select: { id: true, kind: true, version: true, freeformJson: true },
             orderBy: { kind: 'asc' },
-            take: 3,
+            take: STORED_MAP_KINDS.length,
         });
     },
 

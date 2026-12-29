@@ -9,6 +9,7 @@
  * `ExportCoverRepository.create` (the encrypted-field guard holds it).
  */
 import type { ExportKind, ExportSnapshotKind, Prisma } from '@prisma/client';
+import { UNKNOWN_KINDS } from '@/lib/bible/kinds';
 import { COVERS_KEPT_PER_BOOK_MAX, EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS } from '@/lib/export/options';
 
 type Db = Prisma.TransactionClient;
@@ -324,7 +325,8 @@ export const ExportReadRepository = {
     async holds(db: Db, workspaceId: string, bookId: string): Promise<{ words: number; scenes: number; elements: number }> {
         const words = await db.manuscriptScene.aggregate({ where: { workspaceId, bookId, deletedAt: null }, _sum: { wordCount: true } });
         const scenes = await db.manuscriptScene.count({ where: { workspaceId, bookId, deletedAt: null, wordCount: { gt: 0 } } });
-        const elements = await db.bibleElement.count({ where: { workspaceId, bookId } });
+        // The entries an export would hold: one of a kind this version does not know is in none (12.2).
+        const elements = await db.bibleElement.count({ where: { workspaceId, bookId, kind: { notIn: [...UNKNOWN_KINDS] } } });
         return { words: words._sum.wordCount ?? 0, scenes, elements };
     },
 

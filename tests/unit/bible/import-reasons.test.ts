@@ -26,6 +26,13 @@ const FIELD_REFUSALS: Record<FieldValueRefusal | 'UNKNOWN_FIELD' | 'DUPLICATE_FI
     NOT_AN_OPTION: true,
     NOT_A_WHOLE_NUMBER: true,
     OUT_OF_RANGE: true,
+    NOT_A_NUMBER: true,
+    TOO_MANY_DECIMALS: true,
+    CONDITION_SHAPE: true,
+    CONDITION_TOO_DEEP: true,
+    CONDITION_TOO_MANY: true,
+    CONDITION_KIND: true,
+    CONDITION_UNKNOWN_ELEMENT: true,
     UNKNOWN_FIELD: true,
     DUPLICATE_FIELD: true,
 };

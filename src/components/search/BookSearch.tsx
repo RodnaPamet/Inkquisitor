@@ -26,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import { BookOpen, FileText } from 'lucide-react';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { SEARCH_QUERY_MAX_CHARS, SEARCH_QUERY_REFUSALS, SEARCH_SCENE_CARD_FIELDS, type BookSearchView, type SearchHitView, type SearchMatchView, type SearchSnippet } from '@/lib/search/vocabulary';
@@ -125,6 +126,7 @@ export function BookSearch({ workspaceSlug, bookId, kindLabels }: BookSearchProp
                     </ul>
                 ) : null}
                 {shown && shown.truncated ? <p className="mt-tight text-xs text-content-muted">{t('truncated', { shown: shown.hits.length, count: shown.totalHits })}</p> : null}
+                {shown && !shown.emptyQuery ? <UnknownKindsNotice count={shown.coverage.unknownKindEntries ?? 0} /> : null}
                 {shown && !shown.emptyQuery && !shown.coverage.complete && shown.coverage.cut !== null ? (
                     <p className="mt-tight text-xs text-content-muted" data-testid="book-search-partial">
                         {shown.coverage.cut === 'SCENES_CAP' || shown.coverage.cut === 'SCENE_TEXT_BUDGET'

@@ -10,7 +10,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BibleElementKind, BibleElementStatus, BibleVersionSource, BookStage } from '@prisma/client';
-import { BIBLE_ELEMENT_STATUSES, BOOK_KINDS, BIBLE_VERSION_SOURCES, BOOK_STAGES, IDENTIFIER_PATTERN, kindRank, type BibleKind } from '@/lib/bible/kinds';
+import { BIBLE_ELEMENT_STATUSES, BOOK_KINDS, BIBLE_VERSION_SOURCES, BOOK_STAGES, IDENTIFIER_PATTERN, kindRank, SHIPPED_KINDS, STORED_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { templateSchema } from '@/lib/bible/template-schema';
 import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 import {
@@ -43,20 +43,20 @@ function strings(value: unknown): string[] {
 
 describe('coverage', () => {
     it('the client-safe lists mirror the database enums, in the same order', () => {
-        expect(Object.values(BibleElementKind)).toEqual([...BOOK_KINDS]);
+        expect(Object.values(BibleElementKind)).toEqual([...STORED_KINDS]);
         expect(Object.values(BibleElementStatus)).toEqual([...BIBLE_ELEMENT_STATUSES]);
         expect(Object.values(BookStage)).toEqual([...BOOK_STAGES]);
         expect(Object.values(BibleVersionSource)).toEqual([...BIBLE_VERSION_SOURCES]);
     });
 
-    it.each(BOOK_KINDS)('%s has a template, filed under its own kind', (kind) => {
+    it.each(SHIPPED_KINDS)('%s has a template, filed under its own kind', (kind) => {
         expect(getTemplate(kind).kind).toBe(kind);
         expect(getTemplate(kind).fields.length).toBeGreaterThan(0);
     });
 
     it('there is exactly one template file per kind and no stray file', () => {
         const files = fs.readdirSync(TEMPLATE_DIR).sort();
-        expect(files).toEqual(BOOK_KINDS.map((k) => `${k.toLowerCase()}.json`).sort());
+        expect(files).toEqual(SHIPPED_KINDS.map((k) => `${k.toLowerCase()}.json`).sort());
     });
 });
 

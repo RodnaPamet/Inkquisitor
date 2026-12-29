@@ -165,6 +165,7 @@ describe('a game\'s pages', () => {
             truncated: false,
             cover: null,
             coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+            unknownKindExports: 0,
             holds: { words: 5, scenes: 1, elements: 1 },
         });
         const kindsOffered = async (medium: ProjectMedium) => {

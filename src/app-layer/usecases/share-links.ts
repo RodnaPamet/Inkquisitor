@@ -43,7 +43,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { kindLabels } from '@/lib/interview/page-model';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { freeformNoteTexts } from '@/lib/canvas/freeform-text';
-import { STORY_MAP_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { isShippedMapKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import {
     SAMPLE_BOOK_SHAREABLE,
     SHARE_ELEMENTS_MAX,
@@ -64,10 +64,13 @@ import { booksScope, runInWorkspaceContext, runWithoutRls, type PrismaTx } from 
 import { emailBaseUrl } from '@/lib/email/links';
 import { ConflictError, GoneError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
-import { fieldValuePlainText, HtmlTextReader } from '@/lib/search/plain-text';
-import { requireBook } from './bible-common';
+import { HtmlTextReader } from '@/lib/search/plain-text';
+import { storedValuePlainText } from '@/lib/search/value-plain-text';
+import { requireBook, unknownKindEntries } from './bible-common';
 import { assertFeature, featureAllowed } from './entitlements';
 import { readSharedMapInTx, type StoryMapView } from './story-maps';
+import { conditionNames } from './condition-names';
+import type { FieldValue } from '@/lib/bible/field-values';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOKEN_SHAPE = /^[A-Za-z0-9_-]{43}$/;
@@ -81,7 +84,7 @@ export type ShareLinkStatus = 'LIVE' | 'REVOKED' | 'EXPIRED';
 export interface ShareLinkView {
     id: string;
     subject: ShareSubject;
-    mapKind: StoryMapKindValue | null;
+    mapKind: ShippedMapKind | null;
     status: ShareLinkStatus;
     includeRelationNotes: boolean;
     includeStickyNotes: boolean;
@@ -115,7 +118,7 @@ function toView(r: ShareRow, now: Date): ShareLinkView {
     return {
         id: r.id,
         subject: r.subject === 'MAP' ? 'MAP' : 'BIBLE',
-        mapKind: (STORY_MAP_KINDS as readonly string[]).includes(r.mapKind ?? '') ? (r.mapKind as StoryMapKindValue) : null,
+        mapKind: isShippedMapKind(r.mapKind ?? '') ? (r.mapKind as ShippedMapKind) : null,
         status: r.revokedAt ? 'REVOKED' : r.expiresAt.getTime() <= now.getTime() ? 'EXPIRED' : 'LIVE',
         includeRelationNotes: r.includeRelationNotes,
         includeStickyNotes: r.includeStickyNotes,
@@ -150,7 +153,7 @@ export async function createShareLink(ctx: WorkspaceRequestContext, bookId: stri
     const subject = input.subject;
     if (subject !== 'BIBLE' && subject !== 'MAP') throw new ValidationError('Choose what to share.', { reason: 'SHARE_SUBJECT_INVALID' });
     const mapKind = subject === 'MAP' ? input.mapKind : undefined;
-    if (subject === 'MAP' && !(STORY_MAP_KINDS as readonly string[]).includes(mapKind ?? '')) throw new ValidationError('Choose a map.', { reason: 'MAP_KIND_INVALID' });
+    if (subject === 'MAP' && !isShippedMapKind(mapKind ?? '')) throw new ValidationError('Choose a map.', { reason: 'MAP_KIND_INVALID' });
     if (subject === 'BIBLE' && input.mapKind !== undefined) throw new ValidationError('A bible link names no map.', { reason: 'MAP_KIND_INVALID' });
     const days = input.days ?? SHARE_LINK_TTL_DAYS_DEFAULT;
     if (!Number.isInteger(days) || days < 1 || days > SHARE_LINK_TTL_DAYS_MAX) throw new ValidationError('Choose how long the link lasts.', { reason: 'DAYS_INVALID', max: SHARE_LINK_TTL_DAYS_MAX });
@@ -236,12 +239,12 @@ export interface SharedMapRelationNote {
 }
 
 export type SharedView =
-    | { subject: 'BIBLE'; title: string; expiresAt: string; elements: SharedElement[]; truncated: boolean; relationsTruncated: boolean; relationNotes: boolean }
+    | { subject: 'BIBLE'; title: string; expiresAt: string; elements: SharedElement[]; /** 12.2: entries of a kind this version does not know, left out of `elements`. */ unknownKindEntries: number; truncated: boolean; relationsTruncated: boolean; relationNotes: boolean }
     | {
           subject: 'MAP';
           title: string;
           expiresAt: string;
-          mapKind: StoryMapKindValue;
+          mapKind: ShippedMapKind;
           map: StoryMapView;
           kindLabels: Record<string, string>;
           /** Null unless the link was made with relation notes. */
@@ -292,22 +295,24 @@ function prefixWithin<T extends { id: string }>(items: readonly T[], bytes: Read
  */
 async function relationNotesOf(
     db: PrismaTx,
-    workspaceId: string,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
     all: ReadonlyArray<{ id: string; type: string; fromKind: BibleKind; note?: string | null }>,
 ): Promise<{ notes: Map<string, RelationNotes>; kept: number }> {
-    const kept = prefixWithin(all, await BibleRelationFieldRepository.storedBytesForRelations(db, workspaceId, all.map((r) => r.id)), SHARE_FIELD_BYTES_MAX);
+    const kept = prefixWithin(all, await BibleRelationFieldRepository.storedBytesForRelations(db, ctx.workspaceId, all.map((r) => r.id)), SHARE_FIELD_BYTES_MAX);
     const relations = all.slice(0, kept);
-    const stored = await BibleRelationFieldRepository.listForRelations(db, workspaceId, relations.map((r) => r.id), SHARE_FIELDS_PER_RELATION);
-    const byRelation = new Map<string, Map<string, string>>();
-    for (const f of stored) byRelation.set(f.relationId, (byRelation.get(f.relationId) ?? new Map()).set(f.key, f.value));
+    const stored = await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, relations.map((r) => r.id), SHARE_FIELDS_PER_RELATION);
+    const byRelation = new Map<string, Map<string, FieldValue>>();
+    for (const f of stored) byRelation.set(f.relationId, (byRelation.get(f.relationId) ?? new Map<string, FieldValue>()).set(f.key, decodeFieldValue(f.value)));
+    const entryNames = await conditionNames(db, ctx, bookId, [...byRelation.values()].flatMap((m) => [...m.values()]));
     const html = new HtmlTextReader();
     const out = new Map<string, RelationNotes>();
     for (const r of relations) {
-        const values = byRelation.get(r.id) ?? new Map<string, string>();
+        const values = byRelation.get(r.id) ?? new Map<string, FieldValue>();
         const fields = relationFieldDefs(r.fromKind, r.type).flatMap((def) => {
-            const raw = values.get(def.key);
-            if (raw === undefined) return [];
-            const text = fieldValuePlainText(def, decodeFieldValue(raw), html);
+            const value = values.get(def.key);
+            if (value === undefined) return [];
+            const text = storedValuePlainText(def, value, html, entryNames);
             return text === '' ? [] : [{ label: def.label, text }];
         });
         out.set(r.id, { note: r.note ?? null, fields });
@@ -338,7 +343,7 @@ async function sharedMap(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    mapKind: StoryMapKindValue,
+    mapKind: ShippedMapKind,
     link: { includeRelationNotes: boolean; includeStickyNotes: boolean },
 ): Promise<Pick<Extract<SharedView, { subject: 'MAP' }>, 'map' | 'relationNotes' | 'relationNotesTruncated' | 'stickyNotes' | 'stickyNotesTruncated'>> {
     const read = await readSharedMapInTx(db, ctx, bookId, mapKind);
@@ -350,7 +355,7 @@ async function sharedMap(
         // were cut, as the budget's cut does (the final review's exports-3).
         const readRows = await BibleRelationRepository.listForShareByIds(db, ctx.workspaceId, bookId, edgeIds, SHARE_RELATIONS_MAX + 1);
         const rows = readRows.slice(0, SHARE_RELATIONS_MAX);
-        const { notes, kept } = await relationNotesOf(db, ctx.workspaceId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
+        const { notes, kept } = await relationNotesOf(db, ctx, bookId, rows.map((r) => ({ id: r.id, type: r.type, fromKind: r.fromKind, note: r.note })));
         relationNotesTruncated = readRows.length > rows.length || kept < rows.length;
         const nameOf = new Map(read.map.nodes.map((x) => [x.elementId, x.element.name]));
         const byId = new Map(rows.map((r) => [r.id, r]));
@@ -381,11 +386,13 @@ export async function openShareLink(requestId: string, token: string): Promise<S
     return runInWorkspaceContext(ctx, async (db) => {
         if (!(await featureAllowed(db, link.workspaceId, SHARE_LINKS_FEATURE))) gone('SHARE_GONE');
         const book = await requireBook(db, ctx, link.bookId);
+        // 12.2: a map of a kind this version does not know. Named, and never the whole bible in the map's place.
+        if (link.subject === 'MAP' && !isShippedMapKind(link.mapKind ?? '')) gone('SHARE_MAP_NOT_KNOWN');
         // The view is counted only while the link still opens by the database's clock (a revoke or expiry since the read: gone).
         if (SHARE_VIEWS_COUNTED && (await ShareLinkRepository.countView(db, link.workspaceId, link.id)) === 0) gone('SHARE_EXPIRED');
         const expiresAt = link.expiresAt.toISOString();
-        if (link.subject === 'MAP' && (STORY_MAP_KINDS as readonly string[]).includes(link.mapKind ?? '')) {
-            const mapKind = link.mapKind as StoryMapKindValue;
+        if (link.subject === 'MAP') {
+            const mapKind = link.mapKind as ShippedMapKind;
             return { subject: 'MAP' as const, title: book.title, expiresAt, mapKind, kindLabels: kindLabels(), ...(await sharedMap(db, ctx, link.bookId, mapKind, link)) };
         }
         const rows = await BibleElementRepository.listForShare(db, link.workspaceId, link.bookId, SHARE_HIDDEN_KINDS, SHARE_ELEMENTS_MAX + 1);
@@ -395,8 +402,10 @@ export async function openShareLink(requestId: string, token: string): Promise<S
         const listed = read.slice(0, prefixWithin(read, await BibleFieldRepository.storedBytesForSearch(db, link.workspaceId, read.map((r) => r.id), []), SHARE_FIELD_BYTES_MAX));
         const ids = listed.map((r) => r.id);
         const fields = await BibleFieldRepository.listForElements(db, link.workspaceId, ids, SHARE_FIELDS_PER_ELEMENT);
-        const byElement = new Map<string, Array<{ key: string; value: string }>>();
-        for (const f of fields) byElement.set(f.elementId, [...(byElement.get(f.elementId) ?? []), f]);
+        const byElement = new Map<string, Array<{ key: string; value: FieldValue }>>();
+        for (const f of fields) byElement.set(f.elementId, [...(byElement.get(f.elementId) ?? []), { key: f.key, value: decodeFieldValue(f.value) }]);
+        // 12.3: a condition is shown as its sentence, by its entries' names: a link shows no id.
+        const entryNames = await conditionNames(db, ctx, link.bookId, [...byElement.values()].flat().map((f) => f.value));
         const relations = await BibleRelationRepository.listForShare(db, link.workspaceId, link.bookId, ids, link.includeRelationNotes, SHARE_RELATIONS_MAX + 1);
         const kindOf = new Map(listed.map((r) => [r.id, r.kind]));
         const nameOf = new Map(listed.map((r) => [r.id, r.name]));
@@ -404,7 +413,8 @@ export async function openShareLink(requestId: string, token: string): Promise<S
         const relationNotes = link.includeRelationNotes
             ? await relationNotesOf(
                   db,
-                  link.workspaceId,
+                  ctx,
+                  link.bookId,
                   listedRelations.map((r) => ({ id: r.id, type: r.type, fromKind: kindOf.get(r.fromElementId)!, note: (r as { note?: string | null }).note ?? null })),
               )
             : { notes: new Map<string, RelationNotes>(), kept: listedRelations.length };
@@ -429,10 +439,9 @@ export async function openShareLink(requestId: string, token: string): Promise<S
                 name: r.name,
                 summary: r.summary,
                 fields: template.fields.flatMap((def) => {
-                    const raw = stored.get(def.key);
-                    if (raw === undefined) return [];
-                    const value = decodeFieldValue(raw);
-                    const text = def.type === 'scale' && typeof value === 'number' ? `${value} / 5` : fieldValuePlainText(def, value, html);
+                    const value = stored.get(def.key);
+                    if (value === undefined) return [];
+                    const text = def.type === 'scale' && typeof value === 'number' ? `${value} / 5` : storedValuePlainText(def, value, html, entryNames);
                     return text === '' ? [] : [{ label: def.label, text }];
                 }),
                 relations: relationsOf.get(r.id) ?? [],
@@ -443,6 +452,7 @@ export async function openShareLink(requestId: string, token: string): Promise<S
             title: book.title,
             expiresAt,
             elements,
+            unknownKindEntries: await unknownKindEntries(db, link.workspaceId, book),
             truncated: rows.length > SHARE_ELEMENTS_MAX || listed.length < read.length,
             relationsTruncated: relations.length > SHARE_RELATIONS_MAX || shownRelations.length < listedRelations.length,
             relationNotes: link.includeRelationNotes,

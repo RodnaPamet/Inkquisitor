@@ -47,6 +47,8 @@ import type { FieldDef } from '@/lib/bible/template-schema';
 import type { RelationOption } from '@/lib/bible/ui-model';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { useApiErrorMessage } from './error-messages';
+import { brokenFields, openingLinksOf, useConditionContext } from './condition-context';
+import { BrokenConditionsNotice } from './ConditionNotes';
 import { FieldEditor } from './FieldEditor';
 import { HistoryPanel } from './HistoryPanel';
 import { RelationsPanel } from './RelationsPanel';
@@ -54,7 +56,7 @@ import { useElementAutosave, type AutosaveState } from './use-element-autosave';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import { BeatScenesList } from '@/components/manuscript/BeatScenesList';
 import type { StoryMapView } from '@/lib/canvas/api-client';
-import type { StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import type { ShippedMapKind } from '@/lib/canvas/map-kinds';
 
 export interface ElementPageProps {
     workspaceSlug: string;
@@ -67,7 +69,7 @@ export interface ElementPageProps {
     /** The page size the versions were read with (a full page means older ones may exist). */
     versionPageSize: number;
     /** The story maps that draw this element's kind (Phase 3.2), shown read-only in the rail. */
-    mapPreviews?: Array<{ kind: StoryMapKindValue; map: StoryMapView }>;
+    mapPreviews?: Array<{ kind: ShippedMapKind; map: StoryMapView }>;
     canEdit: boolean;
     /**
      * Deleting the element or removing a relation: as `canEdit`, and also in a book read-only on the plan, which may
@@ -286,6 +288,9 @@ export function ElementPage(props: ElementPageProps) {
         });
     }
 
+    // 12.3: what the entry's links say opens it is held beside its conditions.
+    const openingLinks = useMemo(() => openingLinksOf(element), [element]);
+    const conditions = useConditionContext({ workspaceSlug, bookId: book.id, known: element.conditionEntries, openedId: element.id, links: openingLinks });
     const statusOptions = useMemo(() => BIBLE_ELEMENT_STATUSES.map((s) => ({ value: s, label: tStatus(s) })), [tStatus]);
     const refusedKeys = new Set(autosave.error?.fieldKeys ?? []);
     // As with the title: what the author has typed, or the saved label while the input is empty.
@@ -429,6 +434,7 @@ export function ElementPage(props: ElementPageProps) {
                     </Card>
                     <Card className="space-y-section p-5" data-testid="element-fields">
                         <h2 className="text-base font-semibold text-content-emphasis">{t('fieldsTitle')}</h2>
+                        <BrokenConditionsNotice fields={brokenFields(fieldDefs, (key) => values.get(key), conditions.names)} />
                         {fieldDefs.map((def) => (
                             <FieldEditor
                                 key={`${def.key}:${revision}`}
@@ -437,6 +443,7 @@ export function ElementPage(props: ElementPageProps) {
                                 onChange={(v) => changeField(def.key, v)}
                                 readOnly={!editable}
                                 refused={refusedKeys.has(def.key)}
+                                conditions={conditions}
                             />
                         ))}
                     </Card>

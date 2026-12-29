@@ -173,6 +173,8 @@ export interface SearchCoverageView {
     /** The manuscript's live scenes, and how many the search read (Phase 5.H-a). */
     scenes: number;
     searchedScenes: number;
+    /** 12.2: entries of a kind this version does not know, not searched and not in `elements`; present only when there are some. */
+    unknownKindEntries?: number;
     complete: boolean;
     /** Why it is not complete; null when it is. */
     cut: SearchCoverageCut | null;

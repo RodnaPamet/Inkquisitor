@@ -980,6 +980,28 @@ messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
 ```
 
+Phase 12.2 (readers for every new kind, map and export; D74, D84) added:
+
+```
+prisma/migrations/20261229110000…110300 → the 16 game kinds (before PREMISE), 5 maps, 6 export kinds; bible_kind_is_a_games, the trigger
+                               bible_element_kind_in_medium, the two fact outbox functions without a game kind, ShareLink_map_kind
+src/lib/bible/kinds.ts       → GAME_KINDS, STORED_KINDS, UNKNOWN_KINDS, INTERVIEWABLE_KINDS; unknown-kinds.ts (the one line)
+src/lib/canvas/map-kinds.ts, src/lib/export/options.ts → STORED_ and SHIPPED_ maps and export kinds
+src/components/bible/{UnknownKindsNotice,UnknownElement}.tsx
+tests/integration/game-kinds.test.ts, tests/unit/medium/stored-and-shipped-kinds.test.ts, tests/rendered/unknown-kinds.test.tsx
+```
+
+Phase 12.3 (two field types, `number` and `condition`; D74) added:
+
+```
+src/lib/bible/               → units (the closed list), number-field (THE figure rule), condition (tree, bounds, sentence, broken, links; client-safe),
+                               condition-kinds (what an atom may name), value-text (THE words of both types), value-shape, bundle-condition (slugs for ids)
+src/app-layer/usecases/condition-names.ts → the entries conditions name (no query without a condition), assertConditionEntries (the write's check)
+src/components/bible/        → NumberField, ConditionBuilder, ConditionNotes, condition-context; src/lib/game/wording.ts (the sentence's words)
+src/lib/search/value-plain-text.ts → a stored value as search and a share link read it; never in plain-text.ts, whose edit moves PROSE_RULES_VERSION
+tests/helpers/number-and-condition-templates.ts; tests/integration/number-and-condition-fields.test.ts; tests/unit/bible/story-templates-hold-no-game-types.test.ts
+```
+
 Subphase 10.3 (the edition seam; D69, D70) added:
 
 ```
@@ -4269,6 +4291,28 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
   client chunk as the value and every read of the variable as before.
+- **A kind this version does not know (Phase 12.2; D74).** READERS SHIP BEFORE WRITERS: a stored kind, map or export kind with no
+  template here (`UNKNOWN_KINDS`) is left out of what is shown AND COUNTED, in the one line `unknownKindsLine` /
+  `<UnknownKindsNotice>`; never a failed page, never silence. The element reads of `bible.repository.ts` leave them out
+  (`KNOWN_KIND`), so a new element read there does too, and a new reader of a game's bible shows `unknownKindEntries`;
+  the reads that must see every row (names, slugs, embeddings, the research egress index) say why. `getTemplate`
+  throws for one; `templateOrNull` does not. THE ENUM'S ORDER IS FINAL (a relation is declared on the earlier kind). A
+  bounded element read goes through `readElementsUnderCap`: a book's query as it was, a game's a FAIR SHARE PER KIND
+  (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
+  written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
+  leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
+  plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
+  `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
+  its `canonicalCondition` text. It holds IDS and is worded with names read NOW, so a rename changes no stored byte. An
+  atom whose entry was deleted makes it BROKEN: never met, never open; a restore and a save that already held it keep it,
+  a new one is `CONDITION_UNKNOWN_ELEMENT` (another project's entry too). Every place a value is read words both through
+  `typedValueText` with `conditionNames` for the names, never `String(value)`; a new reader does the same. A page takes
+  `isConditionValue` from `value-shape.ts`, never from `field-values.ts`, which brings the sanitiser. Snapshots: format 1
+  as before; an entry's is format 2 only with a condition, a relation's only with a value that is not text; a builder
+  THROWS on a value it cannot hold, never drops it. No model proposes either (`TYPE_NOT_SUPPORTED`), and a question about
+  one is OPEN (`questionKindFits`); the unit and bounds travel in the `targets` block, never the prompt. NO STORY
+  TEMPLATE holds either type or `playerText` (a test).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,

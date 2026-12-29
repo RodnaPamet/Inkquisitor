@@ -68,6 +68,7 @@ import {
 } from '@/lib/enrichment/api-client';
 import { ProposalComments, ProposalCommentsProvider } from '@/components/collaboration/ProposalComments';
 import { NewRelationCard, ProposalFlags, ProposalSources, ProposedFields, proposalStatusVariant, SlotPlacement, slotNeedsChoice } from './StructuralProposals';
+import { NO_ENTRY_NAMES, typedValueText } from '@/lib/bible/value-text';
 
 /** The refusals after which the page reads the review again: it is out of date (Phase 3.H adds a changed slot and a stale order). */
 const RELOAD_ON: ReadonlySet<string> = new Set(['VERSION_CONFLICT', 'PROPOSAL_OUTDATED', 'PROPOSAL_STALE', 'PROPOSAL_DECIDED', 'BULK_INELIGIBLE', 'RELATION_EXISTS', 'END_NOT_CREATED', 'END_GONE', 'SLOT_CHANGED', 'ORDER_STALE']);
@@ -88,7 +89,10 @@ export interface SessionReviewProps {
 export function valueAsDiffHtml(def: FieldDef, value: FieldValue | null, scaleOf: (n: number) => string): string {
     if (value === null) return '';
     if (Array.isArray(value)) return value.map((v) => `<p>${escapeHtml(v)}</p>`).join('');
-    if (typeof value === 'number') return `<p>${escapeHtml(scaleOf(value))}</p>`;
+    // 12.3: a figure with its unit. (No proposal is made for one, nor for a condition: this only words what is stored.)
+    const typed = typedValueText(def, value, NO_ENTRY_NAMES);
+    if (typed !== null) return `<p>${escapeHtml(typed)}</p>`;
+    if (typeof value !== 'string') return `<p>${escapeHtml(typeof value === 'number' ? scaleOf(value) : String(value))}</p>`;
     if (def.type === 'richtext') return value;
     if (def.type === 'choice') return `<p>${escapeHtml(def.options.find((o) => o.value === value)?.label ?? value)}</p>`;
     return `<p>${escapeHtml(value)}</p>`;

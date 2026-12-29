@@ -25,7 +25,7 @@ import { PresenceBadge } from '@/components/collaboration/PresenceBadge';
 import { WorkspaceShell } from '@/components/layout/WorkspaceShell';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { StoryMapView } from '@/lib/canvas/api-client';
-import { MAP_ELEMENT_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { MAP_ELEMENT_KINDS, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { AcceptedStructure } from '@/lib/canvas/structure-preview';
 import type { PendingStructureView } from '@/lib/enrichment/api-client';
 import { CanvasErrorBoundary } from './CanvasErrorBoundary';
@@ -58,7 +58,7 @@ function DynamicStoryMapEditor(props: StoryMapEditorProps) {
 export interface StoryMapWorkspaceProps {
     workspaceSlug: string;
     book: { id: string; title: string };
-    kind: StoryMapKindValue;
+    kind: ShippedMapKind;
     kindSlug: string;
     initialMap: StoryMapView;
     kindLabels: Readonly<Record<string, string>>;

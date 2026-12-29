@@ -59,7 +59,7 @@ const params = () => ({ params: Promise.resolve({ workspaceSlug: owner.workspace
 
 describe('the page cursor', () => {
     it('names its place without its name, and still continues the list from it', async () => {
-        const board = await getBookBoard(ctx, bookId);
+        const board = (await getBookBoard(ctx, bookId)).kinds;
         const characters = board.find((k) => k.kind === 'CHARACTER')!;
         expect(characters.entries.at(-1)!.name).toBe(SECRET);
         const cursor = characters.nextCursor!;

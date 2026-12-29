@@ -49,7 +49,7 @@
  * `PACK_CASES_ALLOWED_TO_MISS` of its recomputed grades fail.
  */
 import { z } from 'zod';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { AskedQuestion } from './dedupe';
@@ -227,7 +227,7 @@ export function evalCasesOf(registry: Pick<PackRegistry, 'files' | 'craftEvals' 
     }
     if (file.group === 'craft') {
         const kind = file.key as BibleKind;
-        return registry.craftEvals[kind].map((c) => ({
+        return (registry.craftEvals[kind] ?? []).map((c) => ({
             id: c.id,
             kind,
             elementName: c.elementName,
@@ -290,7 +290,8 @@ export async function runEvalCase(
               fromElementId: `${elementId}-from`,
               toElementId: `${elementId}-to`,
               fromKind: c.relation.fromKind,
-              toKind: getRelationType(c.relation.fromKind, c.relation.type)?.targetKinds[0] ?? c.relation.fromKind,
+              // The relations pack is a story's (`related_to` names a game's kinds too since 12.2, and first): the first STORY kind it may reach.
+              toKind: getRelationType(c.relation.fromKind, c.relation.type)?.targetKinds.find((k) => (BOOK_KINDS as readonly string[]).includes(k)) ?? c.relation.fromKind,
               fromName: c.relation.fromName,
               toName: c.relation.toName,
           }

@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { ElementPage } from '@/components/bible/ElementPage';
+import { UnknownElement } from '@/components/bible/UnknownElement';
 import { getWorkspacePageCtx } from '@/app-layer/context';
-import { loadElementPage, VERSION_PAGE_SIZE } from '@/app-layer/usecases/bible-pages';
+import { loadElementOrUnknown, VERSION_PAGE_SIZE } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { fieldDefsFor, relationOptionsFor } from '@/lib/bible/ui-model';
 import { kindLabels } from '@/lib/interview/page-model';
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * One bible element (Phase 1.2). Everything the page needs is read here
- * through `loadElementPage` — the book, the element with its fields and
+ * through `loadElementOrUnknown` — the book, the element with its fields and
  * relations, the first page of versions — and the kind's template is handed
  * over as plain data. The relation picker searches the book on demand. An
  * element the book does not hold (or of a deleted book) is a 404.
@@ -27,7 +28,9 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
     const { workspaceSlug, bookId, elementId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit, canDeleteParts, canComment } = await bookEditAccess(ctx, bookId);
-    const { book, element, versions, maps } = await orNotFound(loadElementPage(ctx, bookId, elementId));
+    const loaded = await orNotFound(loadElementOrUnknown(ctx, bookId, elementId));
+    const t = await getTranslations('bible.meta');
+    const tBoard = await getTranslations('bible.board');
     return (
         <ClientMessages
             namespaces={[
@@ -45,6 +48,8 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'billing',
                 'canvas',
                 'collaboration',
+                'game.condition',
+                'game.number',
                 'interview.personas',
                 'interview.setup',
                 'manuscript.beatScenes',
@@ -53,20 +58,25 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'ui.recordStepper',
             ]}
         >
-            <ElementPage
-                workspaceSlug={ctx.workspaceSlug}
-                book={{ id: book.id, title: book.title }}
-                element={element}
-                fieldDefs={fieldDefsFor(element.kind)}
-                kindLabels={kindLabels()}
-                relationOptions={relationOptionsFor(element.kind, book.medium)}
-                initialVersions={versions}
-                versionPageSize={VERSION_PAGE_SIZE}
-                mapPreviews={maps}
-                canEdit={canEdit}
-                canDelete={canDeleteParts}
-                collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
-            />
+            {/* 12.2: an entry a later version wrote, of a kind this one has no template for: the page says so and shows no more. */}
+            {loaded.unknownKind ? (
+                <UnknownElement workspaceSlug={ctx.workspaceSlug} book={{ id: loaded.book.id, title: loaded.book.title }} title={t('element')} booksLabel={tBoard('breadcrumbBooks')} />
+            ) : (
+                <ElementPage
+                    workspaceSlug={ctx.workspaceSlug}
+                    book={{ id: loaded.book.id, title: loaded.book.title }}
+                    element={loaded.element}
+                    fieldDefs={fieldDefsFor(loaded.element.kind)}
+                    kindLabels={kindLabels()}
+                    relationOptions={relationOptionsFor(loaded.element.kind, loaded.book.medium)}
+                    initialVersions={loaded.versions}
+                    versionPageSize={VERSION_PAGE_SIZE}
+                    mapPreviews={loaded.maps}
+                    canEdit={canEdit}
+                    canDelete={canDeleteParts}
+                    collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
+                />
+            )}
         </ClientMessages>
     );
 }

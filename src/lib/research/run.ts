@@ -27,6 +27,7 @@
 import type { BibleKind } from '@/lib/bible/kinds';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { FieldDef } from '@/lib/bible/template-schema';
+import type { EntryNames } from '@/lib/bible/condition';
 import { valueAsText } from '@/lib/enrichment/validate';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
 import { BOOK_ELEMENTS_IN_FIT_MAX, gatherBlocks } from './prompt';
@@ -73,6 +74,8 @@ export interface ResearchRunInput {
     readonly uploads: ReadonlyArray<{ readonly sourceId: string; readonly filename: string; readonly text: string }>;
     readonly elements: readonly ScopeElementInput[];
     readonly bookNames: readonly string[];
+    /** 12.3: the names of the entries the stored conditions name (absent: none is stored). */
+    readonly entryNames?: EntryNames;
     readonly bookIndex: BookTextIndex;
     /** The manuscript scenes the fit step may note (Phase 5.1); none when the brief names no chapter or scene. */
     readonly scenes?: readonly FitSceneInput[];
@@ -185,7 +188,7 @@ export function fitBlocks(input: ResearchRunInput, findings: readonly FindingDra
         const stored: Record<string, string> = {};
         if (e.role === 'scope') for (const [k, v] of e.stored) {
             const def = e.fields.find((d) => d.key === k);
-            if (def) stored[k] = valueAsText(def, v);
+            if (def) stored[k] = valueAsText(def, v, input.entryNames);
         }
         blocks.push({
             label: `element.${i + 1}`,

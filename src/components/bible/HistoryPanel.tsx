@@ -91,7 +91,7 @@ export function HistoryPanel({ workspaceSlug, bookId, elementId, fieldDefs, vers
             });
             try {
                 const { version } = await bibleFetch<{ version: VersionView }>(BIBLE_API.version(workspaceSlug, bookId, elementId, n));
-                const html = snapshotToDiffHtml(version.snapshot, fieldDefs, labels);
+                const html = snapshotToDiffHtml(version.snapshot, fieldDefs, version.conditionEntries ? { ...labels, entryNames: new Map(version.conditionEntries.map((e) => [e.id, e.name])) } : labels);
                 setTexts((m) => new Map(m).set(n, html));
             } catch {
                 requested.current.delete(n);

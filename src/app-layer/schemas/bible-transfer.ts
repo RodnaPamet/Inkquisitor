@@ -11,6 +11,7 @@
  * stored bounds on what is left.
  */
 import { z } from 'zod';
+import { looksLikeBundleCondition } from '@/lib/bible/bundle-condition';
 import { ORDER_RANK_MAX } from '@/lib/bible/story-order';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { BIBLE_ELEMENT_STATUSES, SHIPPED_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN, PROJECT_MEDIUMS } from '@/lib/bible/kinds';
@@ -170,7 +171,13 @@ export const BundleBookFrontmatter = z
     .strict();
 export type BundleBookFrontmatter = z.infer<typeof BundleBookFrontmatter>;
 
-const BundleFieldValue = z.union([z.string().max(rawStringMax()), z.number(), z.array(z.string().max(rawListItemMax())).max(LIST_ITEMS_MAX)]);
+/** A value as a file gives it. A map that looks like a condition (12.3) goes to the importer, which refuses a bad one by name. */
+const BundleFieldValue = z.union([
+    z.string().max(rawStringMax()),
+    z.number(),
+    z.array(z.string().max(rawListItemMax())).max(LIST_ITEMS_MAX),
+    z.custom<Record<string, unknown>>(looksLikeBundleCondition),
+]);
 
 export const BundleRelationEntry = z
     .object({

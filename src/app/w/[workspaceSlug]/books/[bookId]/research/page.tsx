@@ -33,6 +33,8 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
                 'bible.fields',
                 'collaboration',
                 'enrichment',
+                'game.condition',
+                'game.number',
                 'interview.personas',
                 'research',
                 'richtext',

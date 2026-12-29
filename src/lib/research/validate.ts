@@ -41,7 +41,7 @@ import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { polarityKept } from '@/lib/text/negation';
 import { disclosesInstructions, promptRuns } from '@/lib/text/prompt-disclosure';
 import { FINDINGS_PROMPT, FIT_PROMPT, GATHER_PROMPT } from './prompt';
-import { flagsOf as enrichmentFlagsOf, groundingForm, nameKey, namedIn, paragraphsToHtml, valueAsText } from '@/lib/enrichment/validate';
+import { flagsOf as enrichmentFlagsOf, groundingForm, modelMayPropose, nameKey, namedIn, paragraphsToHtml, valueAsText } from '@/lib/enrichment/validate';
 import { groundSentence, normaliseText, sentences, words } from '@/lib/interview/text';
 import {
     CLAIM_MAX,
@@ -322,6 +322,9 @@ function readValue(def: FieldDef, raw: FitProposalOutput['value']): Verdict<{ pa
         }
         case 'scale':
             return typeof raw === 'number' ? { ok: true, value: { parts: [], input: raw } } : refuse('VALUE_INVALID');
+        case 'number':
+        case 'condition':
+            return refuse('TYPE_NOT_SUPPORTED');
     }
 }
 
@@ -365,6 +368,8 @@ function validateFieldProposal(
     if (item.op === 'UPDATE' && element.role !== 'scope') return refuse('TARGETS_OUTSIDE_SCOPE');
     const def = item.fieldKey ? getFieldDef(element.kind, item.fieldKey) : undefined;
     if (!def) return refuse('FIELD_NOT_IN_TEMPLATE');
+    // 12.3: a figure and a condition are the author's to set.
+    if (!modelMayPropose(def)) return refuse('TYPE_NOT_SUPPORTED');
     const stored = element.stored.get(def.key) ?? null;
     if (item.op === 'ADD' && !isEmpty(stored)) return refuse('ADD_INTO_FILLED_FIELD');
     if (item.op === 'UPDATE' && isEmpty(stored)) return refuse('UPDATE_OF_EMPTY_FIELD');

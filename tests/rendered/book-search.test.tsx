@@ -201,3 +201,12 @@ describe('HighlightedSnippet', () => {
         expect(container).toHaveTextContent('… abcdef');
     });
 });
+
+it('says how many entries it did not search because their kind is one this version does not know (12.2)', async () => {
+    mockFetch({ [`POST ${URL_}`]: { json: { ...RESULT, coverage: { ...RESULT.coverage, unknownKindEntries: 3, complete: false } } } });
+    render(<BookSearch workspaceSlug={SLUG} bookId={BOOK_ID} kindLabels={{ CHARACTER: 'Character' }} />);
+    await typeAndWait('run');
+    expect(await screen.findByTestId('unknown-kinds')).toHaveTextContent('Entries of a kind this version does not know: 3');
+    // The rest of the search is not cut, and says nothing of a cut.
+    expect(screen.queryByTestId('book-search-partial')).toBeNull();
+});

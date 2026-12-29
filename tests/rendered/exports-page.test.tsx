@@ -75,6 +75,7 @@ function page(over: Partial<ExportsPageView> = {}): ExportsPageView {
         truncated: false,
         cover: null,
         coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+        unknownKindExports: 0,
         holds: { words: 82_000, scenes: 40, elements: 12 },
         ...over,
     };
@@ -248,4 +249,13 @@ describe('ExportsPage', () => {
         const { container } = mount(page());
         expect(await axe(container)).toHaveNoViolations();
     });
+});
+
+it('says how many exports it left out because their kind is one this version does not build (12.2)', () => {
+    mockFetch({ [`GET ${API}`]: { json: page() } });
+    const { unmount } = mount(page({ unknownKindExports: 2 }));
+    expect(screen.getByTestId('unknown-export-kinds')).toHaveTextContent('2');
+    unmount();
+    mount(page());
+    expect(screen.queryByTestId('unknown-export-kinds')).toBeNull();
 });

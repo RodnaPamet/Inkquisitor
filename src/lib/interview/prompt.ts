@@ -38,8 +38,9 @@
 import { createHash } from 'node:crypto';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { BibleKind } from '@/lib/bible/kinds';
+import { UNIT_WORDS } from '@/lib/bible/units';
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
-import { GeneratedQuestionsSchema, OPTION_MAX, QUESTION_TEXT_MAX, SCALE_LABEL_MAX } from './candidates';
+import { asksOpenOnly, GeneratedQuestionsSchema, OPTION_MAX, QUESTION_TEXT_MAX, SCALE_LABEL_MAX } from './candidates';
 import { DEPTH, DETAIL, DIAL_MAX, DIAL_MIN, PAIR_TARGETS_FROM_DETAIL, type Dials } from './dials';
 import type { GenerationRequest } from './generator';
 import type { CraftPack, PersonaPack } from './packs';
@@ -247,6 +248,21 @@ function fieldView(f: FieldDef): Record<string, unknown> {
     };
 }
 
+/**
+ * What each allowed target that holds a figure or a condition takes (12.3), as data: a figure's unit and bounds, and that
+ * only an OPEN question is kept (`validateCandidate` drops any other). Absent when there is none, so a book's call is
+ * byte for byte what it was, and `QUESTION_PROMPT` says nothing of either type.
+ */
+function openTargets(fields: readonly FieldDef[], assigned: readonly string[]): { open_only?: Record<string, unknown> } {
+    const typed = fields.filter((f) => asksOpenOnly(f) && assigned.includes(f.key));
+    if (typed.length === 0) return {};
+    return {
+        open_only: Object.fromEntries(
+            typed.map((f) => [f.key, f.type === 'number' ? { takes: 'number', unit: UNIT_WORDS[f.unit].label, min: f.min, max: f.max, decimals: f.decimals, kind: 'OPEN' } : { takes: f.type, kind: 'OPEN' }]),
+        ),
+    };
+}
+
 /** The round's product guidance: the dials in words and the packs in play. Product text only. */
 export function roundGuidance(input: PromptInput): string {
     return [
@@ -324,7 +340,7 @@ export function questionDataBlocks(input: PromptInput): AuthorDataBlock[] {
         });
         data.push({
             label: `targets.${i + 1}`,
-            text: JSON.stringify({ elementId: e.elementId, allowed_targets: e.assignedKeys, may_challenge: e.challengeKey }),
+            text: JSON.stringify({ elementId: e.elementId, allowed_targets: e.assignedKeys, may_challenge: e.challengeKey, ...openTargets(e.fields, e.assignedKeys) }),
         });
     });
     if (input.related.length > 0) data.push({ label: 'related-elements', text: JSON.stringify(input.related) });

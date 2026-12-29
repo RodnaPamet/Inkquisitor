@@ -222,6 +222,7 @@ describe('dropping a promise on purpose (the Continuity page)', () => {
     const page = (threads: ThreadView[]): ContinuityData => ({
         assessed: true,
         liveFacts: 2,
+        unknownKindEntries: 0,
         contradictions: { items: [], pending: 0, truncated: false },
         noLongerStated: { items: [], pending: 0, truncated: false },
         threads: { items: threads, truncated: false, linksCut: false },

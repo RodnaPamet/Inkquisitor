@@ -261,6 +261,11 @@ export const BookRepository = {
         return res.count;
     },
 
+    /** The project and its medium, by an id the caller already holds of it (12.2: a job's row, a session's), deleted or not; null once it is purged. */
+    async withMedium(db: Db, workspaceId: string, bookId: string): Promise<{ id: string; medium: string } | null> {
+        return db.book.findFirst({ where: { workspaceId, id: bookId }, select: { id: true, medium: true } });
+    },
+
     /** What a book holds, for the deletion's audit row (counts only). */
     async contents(db: Db, workspaceId: string, bookId: string) {
         // One after another: a transaction's client runs one query at a time.

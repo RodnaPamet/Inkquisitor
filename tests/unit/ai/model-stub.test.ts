@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { aiUnavailableReason, stubModelActive } from '@/lib/ai/config';
-import { isLoopbackUrl, parseStubLatencyMs, STUB_LATENCY_MAX_MS, STUB_LATENCY_MS, stubAnswer, stubLatencyMs, stubMessagesFetchWith, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
+import { isLoopbackUrl, parseStubLatencyMs, STUB_LATENCY_MAX_MS, STUB_LATENCY_MS, stubAnswer, stubLatencyMs, stubMessagesFetchWith, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubReconcileAnswer, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
 import { buildStressInput, shownText } from '@/lib/stress-test/input';
 import { validateWeakPoints } from '@/lib/stress-test/validate';
 import { computeGapCandidates } from '@/lib/gap-hunt/candidates';
@@ -123,6 +123,20 @@ describe('the stub’s answers', () => {
             expect(verdict).toMatchObject({ ok: true, stripped: null });
         }
         expect(stubAnswer(body('CHOICE, EITHER_OR, SCALE', { 'targets.1': targets })).questions.every((q) => ['CHOICE', 'EITHER_OR', 'SCALE'].includes(q.kind as string))).toBe(true);
+    });
+
+    it('asks an OPEN question of a figure or a condition (12.3), whatever kinds the dial leads with', () => {
+        const typed = JSON.stringify({ elementId: 'el-1', allowed_targets: ['want', 'play_minutes'], may_challenge: null, open_only: { play_minutes: { takes: 'number', unit: 'minutes', kind: 'OPEN' } } });
+        for (const kinds of ['CHOICE, EITHER_OR, SCALE', 'OPEN, CHOICE, EITHER_OR, SCENARIO, SCALE']) {
+            const byKey = new Map(stubAnswer(body(kinds, { 'targets.1': typed })).questions.map((q) => [(q.targetsFieldKeys as string[])[0], q.kind]));
+            expect(byKey.get('play_minutes')).toBe('OPEN');
+        }
+        expect(stubAnswer(body('CHOICE', { 'targets.1': typed })).questions.map((q) => q.kind)).toEqual(['CHOICE', 'OPEN']);
+        // And it proposes neither when a round closes: no value a validator would refuse.
+        const answers = JSON.stringify([{ answerId: 'a1', status: 'ANSWERED', elementId: 'el-1', targetsFieldKeys: ['play_minutes', 'want'], answer: 'About twelve minutes.' }]);
+        const element = JSON.stringify({ elementId: 'el-1', scope_field_keys: ['play_minutes', 'want'], fields: [{ key: 'play_minutes', type: 'number' }, { key: 'want', type: 'text' }], stored_values: { play_minutes: null, want: null } });
+        const closed = stubReconcileAnswer(body('OPEN', { 'element.1': element, answers }))!;
+        expect(closed.operations.map((o) => [o.fieldKey, o.op])).toEqual([['play_minutes', 'NO_CHANGE'], ['want', 'ADD']]);
     });
 
     it('recommends on an open question from the element’s own summary when recommendations are offered (issue #102), and the engine keeps it', () => {

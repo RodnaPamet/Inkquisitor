@@ -25,6 +25,8 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 import { CompletenessMeter } from '@/components/bible/CompletenessMeter';
 import { useApiErrorMessage } from '@/components/bible/error-messages';
+import { brokenFields, openingLinksOf, useConditionContext } from '@/components/bible/condition-context';
+import { BrokenConditionsNotice } from '@/components/bible/ConditionNotes';
 import { FieldEditor } from '@/components/bible/FieldEditor';
 import { useElementAutosave } from '@/components/bible/use-element-autosave';
 import { Button } from '@/components/ui/button';
@@ -169,6 +171,10 @@ function SheetBody({
         }
     }
 
+    // 12.3: the entries its conditions name, as on the element's own page.
+    const openingLinks = useMemo(() => openingLinksOf(element), [element]);
+    const conditions = useConditionContext({ workspaceSlug, bookId, known: element.conditionEntries, openedId: element.id, links: openingLinks });
+
     // What is filled now, the author's unsaved edits included.
     const filled = useMemo(() => fieldDefs.filter((d) => values.get(d.key) !== null && values.get(d.key) !== undefined).length, [fieldDefs, values]);
     const measured = completeness({ entries: 1, filled: canEdit ? filled : filledOf(element), fieldsPerEntry: fieldDefs.length });
@@ -240,8 +246,9 @@ function SheetBody({
             </div>
             {element.kind === 'PLOT_BEAT' ? <BeatScenesList workspaceSlug={workspaceSlug} bookId={bookId} elementId={initial.id} /> : null}
             <div className="space-y-section" data-testid="element-sheet-fields">
+                <BrokenConditionsNotice fields={brokenFields(fieldDefs, (key) => values.get(key), conditions.names)} />
                 {fieldDefs.map((def) => (
-                    <FieldEditor key={`${def.key}:${revision}`} def={def} value={values.get(def.key) ?? null} onChange={(v) => changeField(def.key, v)} readOnly={!canEdit} refused={refused.has(def.key)} />
+                    <FieldEditor key={`${def.key}:${revision}`} def={def} value={values.get(def.key) ?? null} onChange={(v) => changeField(def.key, v)} readOnly={!canEdit} refused={refused.has(def.key)} conditions={conditions} />
                 ))}
             </div>
             <Link className="inline-block text-sm font-medium text-content-brand underline-offset-2 hover:underline" href={APP_ROUTES.bibleElement(workspaceSlug, bookId, initial.id)}>
