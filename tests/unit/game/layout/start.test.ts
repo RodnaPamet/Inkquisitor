@@ -44,7 +44,8 @@ const game: GameSnapshot = {
         link({ id: id('lkey'), type: 'found_in', fromId: id('key'), toId: VAULT, fields: { amount: 1 } }),
         link({ id: id('lcoin'), type: 'found_in', fromId: id('coin'), toId: id('meeting'), fields: { amount: 12 } }),
         link({ id: id('lrat'), type: 'appears_in', fromId: id('rat'), toId: VAULT, fields: { amount: 2 } }),
-        link({ id: id('lcapt'), type: 'appears_in', fromId: id('captain'), toId: VAULT }),
+        // In the meeting, and so in this level.
+        link({ id: id('lcapt'), type: 'appears_in', fromId: id('captain'), toId: id('meeting') }),
         link({ id: id('lis'), type: 'is_in_the_world', fromId: id('captain'), toId: id('mara') }),
         link({ id: id('lholds'), type: 'holds', fromId: VAULT, toId: id('meeting') }),
         link({ id: id('lserve'), type: 'serves', fromId: id('meeting'), toId: id('quest') }),

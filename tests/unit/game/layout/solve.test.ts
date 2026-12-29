@@ -201,7 +201,7 @@ describe('what cannot be', () => {
 
     it('nothing hangs in the air beside what it was to stand on', () => {
         // The drum's round top is taken but for the corners of the square round it, where there is no top.
-        const bars = [1.7, -1.7].flatMap((v, i) => [piece(`bar${i}00001`, [4, 1, 0.5], { pin: placed(0, 1, v) }), piece(`rod${i}00001`, [0.5, 1, 2.9], { pin: placed(v, 1, 0) })]);
+        const bars = [1.7, -1.7].flatMap((v, i) => [piece(`bar${i}00001`, [3, 1, 0.5], { pin: placed(0, 1, v) }), piece(`rod${i}00001`, [0.5, 1, 3], { pin: placed(v, 1, 0) })]);
         const l = layout({ pieces: [piece('drum00001', [4, 1, 4], { what: { shape: 'CYLINDER' }, pin: placed(0, 0, 0) }), piece('lid000001', [2.9, 1, 2.9], { pin: placed(0, 1, 0) }), ...bars, piece('cup000001', [0.25, 0.25, 0.25])], rules: [rule('rule00001', 'ON_TOP_OF', 'cup000001', 'drum00001')] });
         const got = solveLayout(l);
         expect([at(got, 'cup000001')!.position[1], got.unmet, disagreements(l, got)]).toEqual([0, ['rule00001'], []]);
