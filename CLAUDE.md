@@ -4534,7 +4534,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   same bytes on every machine, so no clock, random source, power or sine takes part in a decision, and work is counted steps,
   never time; an edit of where things land moves `LAYOUT_SOLVER_VERSION` and the golden. A PIN ALWAYS WINS, and what it breaks
   is in `unmet`, which is asked again of the finished places and never what the search believed; a thing with no room has
-  `solved: null` and is named; no pieces is NOT_SOLVED, "not assessed". What a rule means is the solver's header, and
+  `solved: null` and is named; no pieces is NOT_SOLVED, "not assessed". Things are measured as they stand, never by the
+  upright box round a turned one; two share a place only when one is wholly in the other and is to be. What a rule means is the solver's header, and
   `tests/helpers/layout-checker.ts` judges it a second way, slowly: never share code between the two. A build asks
   `buildRefusal`. A place a tool read back is a `proposedPin`: it moves nothing until the author accepts it on the tab, one at
   a time. No size is ever chosen for the author. The tab says every state in words, never that a rule holds while something is

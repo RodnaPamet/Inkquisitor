@@ -3,15 +3,20 @@
  * about one spot looks at what is near it and not at everything. And the two questions that need all of it: whether a line of
  * sight is free, and where one can walk. Every comparison is a counted step. Pure.
  */
-import { gapBetween, isSlope, lineMeets, localOf, nearestOf, overlaps, TOUCH_M, type Solid, type V3 } from './geometry';
+import { gapBetween, isSlope, lineMeets, localOf, nearestOf, overlaps, solidOnGrid, TOUCH_M, type Solid, type V3 } from './geometry';
 import { ARM_M, BODY_HEIGHT_M, BODY_WIDTH_M, GRID_M, STEP_UP_M } from './limits';
 import type { Steps } from './steps';
 
 const SQUARE_M = 4;
+/** Squares looked into for one step, over the first few: a thing as wide as the room is in very many. */
+const SQUARES_A_STEP = 8;
+/** What measuring a thing that does not stand square to the room costs, over one that does. */
+export const CROOKED_STEPS = 8;
 /** One thing in more squares than this is asked every time instead. */
 const SQUARES_MAX = 4_096;
 const squareOf = (n: number): number => Math.floor(n / SQUARE_M);
-const keyOf = (x: number, z: number): string => `${x},${z}`;
+/** One number for a square: nothing stands further off than `PIN_REACH_MAX_M` and its own size, which is far fewer squares than this. */
+const keyOf = (x: number, z: number): number => x * 65_536 + z;
 
 /** The room: the ground inside the walls, how high it is there, and how high the walls go (Infinity with none). */
 export interface Room {
@@ -29,7 +34,7 @@ export const inRoom = (s: Solid, r: Room): boolean => s.min[0] >= r.minX - TOUCH
 export type Found = Solid | null | 'NOT_KNOWN';
 
 export class Space {
-    private readonly squares = new Map<string, Solid[]>();
+    private readonly squares = new Map<number, Solid[]>();
     private readonly everywhere: Solid[] = [];
     private readonly byId = new Map<string, Solid>();
 
@@ -64,17 +69,21 @@ export class Space {
         return s;
     }
 
-    /** The first thing in the squares of a stretch of ground that `meets` says yes to. A thing may be asked about twice. */
-    private find(minX: number, maxX: number, minZ: number, maxZ: number, steps: Steps, meets: (s: Solid) => boolean): Found {
+    /** The first thing in the squares of a stretch of ground that `meets` says yes to; null from it: not known. A thing may be asked about twice. */
+    private find(minX: number, maxX: number, minZ: number, maxZ: number, steps: Steps, meets: (s: Solid) => boolean | null): Found {
         const ask = (list: readonly Solid[]): Found => {
             for (const s of list) {
                 if (!steps.take()) return 'NOT_KNOWN';
-                if (meets(s)) return s;
+                const yes = meets(s);
+                if (yes === null) return 'NOT_KNOWN';
+                if (yes) return s;
             }
             return null;
         };
         const first = ask(this.everywhere);
         if (first) return first;
+        const squares = (squareOf(maxX) - squareOf(minX) + 1) * (squareOf(maxZ) - squareOf(minZ) + 1);
+        if (squares >= SQUARES_A_STEP && !steps.take(Math.floor(squares / SQUARES_A_STEP))) return 'NOT_KNOWN';
         for (let x = squareOf(minX); x <= squareOf(maxX); x++) {
             for (let z = squareOf(minZ); z <= squareOf(maxZ); z++) {
                 const list = this.squares.get(keyOf(x, z));
@@ -85,15 +94,21 @@ export class Space {
         return null;
     }
 
-    /** What a thing would stand in. `beside` are those it may: what it is to be inside of. */
-    overlapping(s: Solid, steps: Steps, beside: ReadonlySet<string>): Found {
-        return this.find(s.min[0], s.max[0], s.min[2], s.max[2], steps, (o) => overlaps(s, o) && !beside.has(o.id));
+    /** What a thing would stand in. `nested` says whether one of two that share a place is wholly inside the other, as a rule asks. */
+    overlapping(s: Solid, steps: Steps, nested: (s: Solid, o: Solid) => boolean | null): Found {
+        return this.find(s.min[0], s.max[0], s.min[2], s.max[2], steps, (o) => {
+            if (!o.square && !steps.take(CROOKED_STEPS)) return null;
+            if (!overlaps(s, o)) return false;
+            const held = nested(s, o);
+            return held === null ? null : !held;
+        });
     }
 
     /** What a line of sight meets, square by square along it. Markers are places and hide nothing. */
     blocking(from: V3, to: V3, steps: Steps, except: ReadonlySet<string>): Found {
         const [x0, x1] = [Math.min(from[0], to[0]), Math.max(from[0], to[0])];
         for (let x = squareOf(x0); x <= squareOf(x1); x++) {
+            if (!steps.take()) return 'NOT_KNOWN';
             // The stretch of the line over this row of squares.
             const at = (edge: number): number => (x1 === x0 ? from[2] : from[2] + ((to[2] - from[2]) * (Math.min(Math.max(edge, x0), x1) - from[0])) / (to[0] - from[0]));
             const [p, q] = x1 === x0 ? [from[2], to[2]] : [at(x * SQUARE_M), at((x + 1) * SQUARE_M)];
@@ -124,7 +139,8 @@ const walkable = (s: Solid): boolean => !isSlope(s) || (s.upright && s.size[1] <
 
 /** How high a thing's top is at a spot; null where it is not. The edge belongs to it. */
 function topAt(s: Solid, x: number, z: number): number | null {
-    if (!s.upright) return x >= s.min[0] - TOUCH_M && x <= s.max[0] + TOUCH_M && z >= s.min[2] - TOUCH_M && z <= s.max[2] + TOUCH_M ? s.max[1] : null;
+    // Tipped over, a box on its side has a flat top still; nobody stands on anything else.
+    if (!s.upright) return s.square && !isSlope(s) && s.shape !== 'CYLINDER' && x >= s.min[0] - TOUCH_M && x <= s.max[0] + TOUCH_M && z >= s.min[2] - TOUCH_M && z <= s.max[2] + TOUCH_M ? s.max[1] : null;
     const [lx, , lz] = localOf(s, x, s.at[1], z);
     const [w, h, l] = s.size;
     if (Math.abs(lx) > w / 2 + TOUCH_M || Math.abs(lz) > l / 2 + TOUCH_M) return null;
@@ -133,13 +149,16 @@ function topAt(s: Solid, x: number, z: number): number | null {
     return isSlope(s) ? s.at[1] + Math.min(h, Math.max(0, (h * (l / 2 - lz)) / l)) : s.max[1];
 }
 
-/** The highest a thing rises under a body that stands at a spot; null when no part of it does. */
-function topUnderBody(s: Solid, x: number, z: number): number | null {
-    if (s.min[0] >= x + HALF_BODY - TOUCH_M || s.max[0] <= x - HALF_BODY + TOUCH_M || s.min[2] >= z + HALF_BODY - TOUCH_M || s.max[2] <= z - HALF_BODY + TOUCH_M) return null;
-    if (!isSlope(s) || !s.upright) return s.max[1];
-    const [, , lz] = localOf(s, x, s.at[1], z);
-    const back = lz - HALF_BODY * (Math.abs(s.turn[2]) + Math.abs(s.turn[8]));
-    return s.at[1] + Math.min(s.size[1], Math.max(0, (s.size[1] * (s.size[2] / 2 - back)) / s.size[2]));
+/** Whether a thing rises higher under a body that stands at a spot than one can step up. */
+function risesUnderBody(s: Solid, x: number, z: number, h: number): boolean {
+    if (s.min[0] >= x + HALF_BODY - TOUCH_M || s.max[0] <= x - HALF_BODY + TOUCH_M || s.min[2] >= z + HALF_BODY - TOUCH_M || s.max[2] <= z - HALF_BODY + TOUCH_M) return false;
+    const most = h + STEP_UP_M + TOUCH_M;
+    if (isSlope(s) && s.upright) {
+        const [, , lz] = localOf(s, x, s.at[1], z);
+        const back = lz - HALF_BODY * (Math.abs(s.turn[2]) + Math.abs(s.turn[8]));
+        return s.at[1] + Math.min(s.size[1], Math.max(0, (s.size[1] * (s.size[2] / 2 - back)) / s.size[2])) > most;
+    }
+    return s.max[1] > most && (s.square || overlaps(solidOnGrid('', 'MARKER', [BODY_WIDTH_M, BODY_HEIGHT_M - STEP_UP_M, BODY_WIDTH_M], x, h + STEP_UP_M, z, 0), s));
 }
 
 /**
@@ -208,8 +227,7 @@ export class Walk {
 
     private inTheWay(s: Solid, x: number, z: number, h: number): boolean {
         if (s.min[1] >= h + BODY_HEIGHT_M - TOUCH_M) return false;
-        const under = topUnderBody(s, x, z);
-        if (under !== null && under > h + STEP_UP_M + TOUCH_M) return true;
+        if (risesUnderBody(s, x, z, h)) return true;
         // Standing inside it: one stands on it there, or not at all.
         const top = topAt(s, x, z);
         return top !== null && top > h + TOUCH_M;
@@ -277,8 +295,8 @@ export class Walk {
                     if (!steps.take()) return null;
                     if (area <= 0 || areas.has(area)) continue;
                     const [x, z] = [this.x(i), this.z(i)];
-                    const body = { min: [x - HALF_BODY, height, z - HALF_BODY], max: [x + HALF_BODY, height + BODY_HEIGHT_M, z + HALF_BODY] } as unknown as Solid;
-                    if (gapBetween(body, s) > ARM_M + TOUCH_M) continue;
+                    if (!s.square && !steps.take(CROOKED_STEPS)) return null;
+                    if (gapBetween(solidOnGrid('', 'MARKER', [BODY_WIDTH_M, BODY_HEIGHT_M, BODY_WIDTH_M], x, height, z, 0), s) > ARM_M + TOUCH_M) continue;
                     const middle: V3 = [x, height + BODY_HEIGHT_M / 2, z];
                     const between = this.space.blocking(middle, nearestOf(s, middle), steps, except);
                     if (between === 'NOT_KNOWN') return null;

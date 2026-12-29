@@ -17,8 +17,7 @@ const layout = (over: Partial<LayoutPart>, room: [number, number, number] = [10,
 const file = ({ pieces, markers, state, unmet }: Solution): string => serialiseSorted({ pieces, markers, state, unmet });
 const at = (s: Solution, id: string) => placeOf([...s.pieces, ...s.markers].find((t) => t.id === id)!);
 /** What the solver and the second checker disagree about, in words. */
-function disagreements(part: LayoutPart, got: Solution): string[] {
-    const slow = new SlowChecker({ ...part, ...got });
+function disagreements(part: LayoutPart, got: Solution, slow = new SlowChecker({ ...part, ...got })): string[] {
     const unmet = new Set(got.unmet);
     return [
         ...slow.misplaced(),
@@ -32,9 +31,10 @@ function disagreements(part: LayoutPart, got: Solution): string[] {
 describe('200 random levels, against the second checker', () => {
     const levels = Array.from({ length: 200 }, (_, i) => randomLayout(i + 1));
     const answers = levels.map((l) => solveLayout(l));
+    const checkers = levels.map((l, i) => new SlowChecker({ ...l, ...answers[i]! }));
 
     it('nothing it placed overlaps anything or leaves the room, and each rule holds or is named', () => {
-        expect(levels.flatMap((l, i) => disagreements(l, answers[i]!).map((d) => `level ${i + 1}: ${d}`))).toEqual([]);
+        expect(levels.flatMap((l, i) => disagreements(l, answers[i]!, checkers[i]).map((d) => `level ${i + 1}: ${d}`))).toEqual([]);
     });
 
     it('what it says of the whole follows from that', () => {
@@ -53,7 +53,7 @@ describe('200 random levels, against the second checker', () => {
         let unsure = 0;
         let asked = 0;
         for (const [i, l] of levels.entries()) {
-            const slow = new SlowChecker({ ...l, ...answers[i]! });
+            const slow = checkers[i]!;
             for (const r of l.rules) {
                 const key = `${r.rule} ${answers[i]!.unmet.includes(r.id) ? 'unmet' : 'met'}`;
                 seen.set(key, (seen.get(key) ?? 0) + 1);
@@ -78,7 +78,7 @@ describe('200 random levels, against the second checker', () => {
     });
 
     it('those bytes are the same on every machine that runs this: a change here is a new version of the solver', () => {
-        expect([LAYOUT_SOLVER_VERSION, sha256Of(answers.map(file).join('')).slice(0, 16)]).toEqual(['1', '3dfec785c1929611']);
+        expect([LAYOUT_SOLVER_VERSION, sha256Of(answers.map(file).join('')).slice(0, 16)]).toEqual(['1', 'ed3fb046b40359a9']);
     });
 });
 
@@ -122,12 +122,42 @@ describe('pins', () => {
         expect(disagreements(l, got)).toEqual([]);
     });
 
-    it('a pinned floor takes its walls with it', () => {
+    it('a floor pinned elsewhere takes its walls and everything in it along', () => {
         const [floor, ...walls] = roomPieces(6, 8, 3);
-        const l: LayoutPart = { pieces: [{ ...floor!, pin: placed(100, 2, 50, 90) }, ...walls, piece('jar000001', [1, 1, 1])], markers: [], rules: [], seed: 1 };
+        const l: LayoutPart = { pieces: [{ ...floor!, pin: placed(100, 2, 50) }, ...walls, piece('jar000001', [1, 1, 1])], markers: [], rules: [], seed: 1 };
         const got = solveLayout(l);
         const jar = at(got, 'jar000001')!.position;
-        expect([jar[1], Math.abs(jar[0]! - 100) <= 3.5, Math.abs(jar[2]! - 50) <= 2.5]).toEqual([2.25, true, true]);
+        expect([jar[1], Math.abs(jar[0]! - 100) <= 2.5, Math.abs(jar[2]! - 50) <= 3.5]).toEqual([2.25, true, true]);
+        const here = solveLayout({ ...l, pieces: [floor!, ...walls] });
+        for (const w of walls) expect([w.id, at(got, w.id)!.position]).toEqual([w.id, at(here, w.id)!.position.map((n, i) => n + [100, 2.25, 50][i]!)]);
+        expect(disagreements(l, got)).toEqual([]);
+    });
+
+    it('a wall pinned slantwise is that wall, and not the square of ground round it', () => {
+        const wall = piece('wall00001', [10, 2, 0.25], { pin: placed(0, 0, 0, 45) });
+        const l = layout({
+            // In the square round the wall, and metres away from it; in the square round the open box, and not in the box.
+            pieces: [wall, piece('jar000001', [0.5, 0.5, 0.5], { pin: placed(3, 0, 3) }), piece('case00001', [6, 2, 0.5], { pin: placed(-6, 0, -6, 45) }), piece('jar000002', [0.5, 0.5, 0.5], { pin: placed(-4.5, 0, -4.5) }), piece('jar000003', [0.25, 0.25, 0.25], { pin: placed(-6, 0, -6, 45) })],
+            rules: [rule('rule00001', 'NEAR', 'jar000001', 'wall00001', 0.5), rule('rule00002', 'NEXT_TO', 'jar000001', 'wall00001', 0.5), rule('rule00003', 'INSIDE', 'jar000002', 'case00001'), rule('rule00004', 'INSIDE', 'jar000003', 'case00001'), rule('rule00005', 'FAR_FROM', 'jar000001', 'wall00001', 3)],
+        }, [20, 20, 4]);
+        const got = solveLayout(l);
+        expect(got.unmet).toEqual(['rule00001', 'rule00002', 'rule00003']);
+        expect(disagreements(l, got)).toEqual([]);
+        // What is left to the solver is put on that ground too, when nothing else is free.
+        const crates = layout({ pieces: [wall, ...Array.from({ length: 12 }, (_, i) => piece(`crate000${String(i).padStart(2, '0')}`, [1, 1, 1]))] }, [8, 8, 4]);
+        const full = solveLayout(crates);
+        expect([full.state, disagreements(crates, full)]).toEqual(['SOLVED', []]);
+    });
+
+    it.each(Array.from({ length: 30 }, (_, i) => i + 1))('a level whose pins are turned every way is judged as the checker judges it: %i', (seed) => {
+        const next = rng(seed * 7 + 1);
+        const turned = (): number[] => {
+            const q = [next() - 0.5, next() - 0.5, next() - 0.5, next() - 0.5];
+            return q.map((n) => Math.round((n / Math.hypot(...q)) * 1e6) / 1e6);
+        };
+        const drawn = randomLayout(seed);
+        const l = { ...drawn, pieces: drawn.pieces.map((p) => (p.pin ? { ...p, pin: { ...p.pin, position: [p.pin.position[0]!, next() * 1.5, p.pin.position[2]!], rotation: turned() } } : p)) };
+        expect(disagreements(l, solveLayout(l))).toEqual([]);
     });
 
     it('a place somebody proposed changes nothing until it is the pin', () => {
@@ -154,6 +184,27 @@ describe('what cannot be', () => {
     it('a thing with no room for it stands nowhere, and is not put through another', () => {
         const got = solveLayout(layout({ pieces: [piece('huge00001', [40, 1, 40]), piece('tall00001', [1, 9, 1]), piece('jar000001', [1, 1, 1])], rules: [rule('rule00001', 'NEAR', 'jar000001', 'huge00001', 1)] }));
         expect([at(got, 'huge00001'), at(got, 'tall00001'), at(got, 'jar000001') === null, got.state, got.unmet]).toEqual([null, null, false, 'PARTLY_SOLVED', ['rule00001']]);
+    });
+
+    it('two things share a place only when one is wholly in the other and was to be', () => {
+        // Too tall for the box: it stands beside it, and never through its lid.
+        const tall = layout({ pieces: [piece('chest0001', [2, 1, 2]), piece('pole00001', [0.5, 2, 0.5])], rules: [rule('rule00001', 'INSIDE', 'pole00001', 'chest0001', null, false)] }, [3, 3, 4]);
+        for (let seed = 1; seed <= 20; seed++) {
+            const got = solveLayout({ ...tall, seed });
+            expect([seed, got.state, got.unmet, disagreements(tall, got)]).toEqual([seed, 'SOLVED', ['rule00001'], []]);
+        }
+        // A coin in a purse in a chest is in the chest, though no rule says that of the coin.
+        const nested = layout({ pieces: [piece('coin00001', [0.25, 0.25, 0.25]), piece('purse0001', [0.75, 0.75, 0.75]), piece('chest0001', [2, 1, 2])], rules: [rule('rule00001', 'INSIDE', 'coin00001', 'purse0001'), rule('rule00002', 'INSIDE', 'purse0001', 'chest0001')] });
+        const got = solveLayout(nested);
+        expect([got.state, got.unmet, disagreements(nested, got)]).toEqual(['SOLVED', [], []]);
+    });
+
+    it('nothing hangs in the air beside what it was to stand on', () => {
+        // The drum's round top is taken but for the corners of the square round it, where there is no top.
+        const bars = [1.7, -1.7].flatMap((v, i) => [piece(`bar${i}00001`, [4, 1, 0.5], { pin: placed(0, 1, v) }), piece(`rod${i}00001`, [0.5, 1, 2.9], { pin: placed(v, 1, 0) })]);
+        const l = layout({ pieces: [piece('drum00001', [4, 1, 4], { what: { shape: 'CYLINDER' }, pin: placed(0, 0, 0) }), piece('lid000001', [2.9, 1, 2.9], { pin: placed(0, 1, 0) }), ...bars, piece('cup000001', [0.25, 0.25, 0.25])], rules: [rule('rule00001', 'ON_TOP_OF', 'cup000001', 'drum00001')] });
+        const got = solveLayout(l);
+        expect([at(got, 'cup000001')!.position[1], got.unmet, disagreements(l, got)]).toEqual([0, ['rule00001'], []]);
     });
 
     it('with nothing in it there is nothing to say: not solved, and never "solved"', () => {
@@ -251,6 +302,8 @@ describe('the second checker itself', () => {
             return disagreements(l, put).length;
         };
         expect(disagreements(l, solveLayout(l))).toEqual([]);
+        // In the air, over nothing.
+        expect(wrong(placed(0, 1, 0), placed(4, 0, 4))).toBeGreaterThan(0);
         // In each other, by a corner; out of the room; and a rule said to hold that does not.
         expect([wrong(placed(0, 0, 0), placed(0.9, 0, 0.9)), wrong(placed(4.8, 0, 0), placed(-4, 0, 0)), wrong(placed(0, 0, 0), placed(2, 0, 0))].every((n) => n > 0)).toBe(true);
     });

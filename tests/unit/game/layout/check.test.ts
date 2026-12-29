@@ -25,6 +25,8 @@ const CASES: Array<[LayoutProblemCode, Partial<LayoutPart>, string | null]> = [
     ['FLOOR_MISSING', { pieces: [jar] }, null],
     ['FLOOR_TURNED', { pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: placed(0, 0, 0, 30) } : p)) }, roomId('floor')],
     ['FLOOR_TURNED', { pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: turnedBy([1, 0, 0, 0]) } : p)) }, roomId('floor')],
+    ['FLOOR_TURNED', { pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: placed(0, 0, 0, 90) } : p)) }, roomId('floor')],
+    ['FLOOR_TURNED', { pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: { ...placed(0, 0, 0), scale: [2, 1, 1] } } : p)) }, roomId('floor')],
     ['ROOM_TOO_SMALL', { pieces: roomPieces(0.5, 10, 4) }, roomId('floor')],
     ['ROOM_TOO_LARGE', { pieces: roomPieces(10, 201, 4) }, roomId('floor')],
     ['SIZE_OUT_OF_RANGE', also(piece('thin00001', [0.001, 1, 1])), 'thin00001'],
@@ -53,7 +55,7 @@ it.each(CASES)('%s', (code, over, id) => {
 it('every problem has a case, and a layout with none has none', () => {
     expect([...new Set(CASES.map(([code]) => code))].sort()).toEqual([...LAYOUT_PROBLEMS].sort());
     expect(codes(ruled('rule00001', 'INSIDE', 'jar000001', 'ring00001'))).toEqual([]);
-    expect(codes({ pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: placed(3, 1, 3, 90) } : p)) })).toEqual([]);
+    expect(codes({ pieces: base.pieces.map((p) => (p.id === roomId('floor') ? { ...p, pin: placed(3, 1, 3) } : p)) })).toEqual([]);
     // Everything wrong is said at once.
     expect(codes({ pieces: [jar, jar], ...ruled('rule00001', 'NEAR', 'jar000001', 'nobody001', null) })).toEqual(['ID_TWICE jar000001', 'FLOOR_MISSING null', 'RULE_END_UNKNOWN rule00001']);
 });

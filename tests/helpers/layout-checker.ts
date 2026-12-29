@@ -93,6 +93,28 @@ function inside(b: Body, p: P, grown: number): boolean {
     return true;
 }
 
+/** The nearest point of a thing's box to one. */
+function nearestIn(b: Body, p: P): P {
+    const [x, y, z, w] = b.q;
+    const v = turn([-x, -y, -z, w], minus(p, b.middle));
+    const held = { x: Math.min(b.size.x / 2, Math.max(-b.size.x / 2, v.x)), y: Math.min(b.size.y, Math.max(0, v.y)), z: Math.min(b.size.z / 2, Math.max(-b.size.z / 2, v.z)) };
+    const back = turn(b.q, held);
+    return { x: back.x + b.middle.x, y: back.y + b.middle.y, z: back.z + b.middle.z };
+}
+/** How far two boxes are apart, from one to the nearest point of the other and back until neither moves: 0 in each other. */
+function gapOf(a: Body, b: Body): number {
+    let [p, q] = [a.middle, b.middle];
+    let was = Infinity;
+    for (let i = 0; i < 20_000; i++) {
+        q = nearestIn(b, p);
+        p = nearestIn(a, q);
+        const now = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
+        if (now < 1e-6 || was - now < 1e-10) return now;
+        was = now;
+    }
+    return was;
+}
+
 const between = (tight: boolean, loose: boolean): Verdict => (tight ? 'HOLDS' : loose ? 'UNSURE' : 'BROKEN');
 const holdsWithin = (n: number, most: number): Verdict => between(n <= most - SLACK, n <= most + SLACK);
 /** Something that is off by exactly nothing where the solver put it: only a real miss is one. */
@@ -116,10 +138,16 @@ function free(bodies: Iterable<Body>, from: P, to: P, except: readonly string[])
 
 // ─── Walking ───────────────────────────────────────────────────────
 
+/** It stands square to the room: each of its sides runs along one of the room's. */
+const flat = (b: Body): boolean => [{ x: 1, y: 0, z: 0 }, { x: 0, y: 1, z: 0 }].every((v) => Object.values(turn(b.q, v)).filter((n) => Math.abs(n) > 1e-4).length === 1);
+/** A person from their step to their head, as a body of this file. */
+const personAt = (x: number, z: number, from: number, to: number, half: number): Body =>
+    body('person', 'box', [2 * half, to - from, 2 * half], { pin: { position: [x, from, z], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, solved: null } as unknown as LayoutPiece, 0)!;
+
 /** The height of a thing's top at one point of the plan; null beside it. */
 function topOver(b: Body, x: number, z: number, grown: number): number | null {
-    // A thing somebody tipped over is what its upright box is.
-    if (Math.abs(turn(b.q, { x: 0, y: 1, z: 0 }).y - 1) > 1e-4) return x >= b.lo.x - grown && x <= b.hi.x + grown && z >= b.lo.z - grown && z <= b.hi.z + grown ? b.hi.y : null;
+    // Tipped over: a box that lies flat on a side has a top there, and nobody stands on anything else.
+    if (Math.abs(turn(b.q, { x: 0, y: 1, z: 0 }).y - 1) > 1e-4) return b.kind === 'box' && flat(b) && x >= b.lo.x - grown && x <= b.hi.x + grown && z >= b.lo.z - grown && z <= b.hi.z + grown ? b.hi.y : null;
     const [qx, qy, qz, qw] = b.q;
     const v = turn([-qx, -qy, -qz, qw], { x: x - b.middle.x, y: 0, z: z - b.middle.z });
     if (Math.abs(v.x) > b.size.x / 2 + grown || Math.abs(v.z) > b.size.z / 2 + grown) return null;
@@ -179,7 +207,7 @@ class Feet {
         if (middle !== null && middle > h + 1e-6) return true;
         const half = BODY_WIDTH_M / 2 - this.slack;
         if (b.lo.x >= x + half || b.hi.x <= x - half || b.lo.z >= z + half || b.hi.z <= z - half) return false;
-        if (b.kind !== 'slope' || Math.abs(turn(b.q, { x: 0, y: 1, z: 0 }).y - 1) > 1e-4) return b.hi.y > h + STEP_UP_M + this.slack;
+        if (b.kind !== 'slope' || Math.abs(turn(b.q, { x: 0, y: 1, z: 0 }).y - 1) > 1e-4) return b.hi.y > h + STEP_UP_M + this.slack && depth(personAt(x, z, h + STEP_UP_M + this.slack, h + BODY_HEIGHT_M, half), b) > 1e-6;
         // The highest point of the slope's own plane under the four corners of the body, whether or not the slope reaches so far.
         const up = turn(b.q, { x: 0, y: 0, z: -1 });
         const rise = [-half, half].flatMap((dx) => [-half, half].map((dz) => b.size.y * (0.5 + ((x + dx - b.middle.x) * up.x + (z + dz - b.middle.z) * up.z) / b.size.z)));
@@ -190,15 +218,13 @@ class Feet {
         const half = BODY_WIDTH_M / 2;
         const areas = new Set<number>();
         for (const s of this.stands) {
-            const gap = Math.hypot(
-                Math.max(0, b.lo.x - s.x - half, s.x - half - b.hi.x),
-                Math.max(0, b.lo.y - s.h - BODY_HEIGHT_M, s.h - b.hi.y),
-                Math.max(0, b.lo.z - s.z - half, s.z - half - b.hi.z),
-            );
+            const far = Math.hypot(Math.max(0, b.lo.x - s.x - half, s.x - half - b.hi.x), Math.max(0, b.lo.z - s.z - half, s.z - half - b.hi.z));
+            // Quick first: not even the upright box round it is in reach.
+            if (far > ARM_M + this.slack || areas.has(s.area)) continue;
+            const gap = gapOf(personAt(s.x, s.z, s.h, s.h + BODY_HEIGHT_M, half), b);
             if (gap > ARM_M + this.slack || areas.has(s.area)) continue;
             const chest = { x: s.x, y: s.h + BODY_HEIGHT_M / 2, z: s.z };
-            const to = { x: Math.min(Math.max(chest.x, b.lo.x), b.hi.x), y: Math.min(Math.max(chest.y, b.lo.y), b.hi.y), z: Math.min(Math.max(chest.z, b.lo.z), b.hi.z) };
-            const clear = free(this.bodies, chest, to, [b.id]);
+            const clear = free(this.bodies, chest, nearestIn(b, chest), [b.id]);
             if (clear === 'HOLDS' || (clear === 'UNSURE' && this.slack > 0)) areas.add(s.area);
         }
         return areas;
@@ -229,16 +255,21 @@ export class SlowChecker {
     misplaced(): string[] {
         const said: string[] = [];
         const all = [...this.bodies.values()].filter((b) => !/^(floor|north|south|east|west)[0-9a-f]{24}$/.test(b.id));
-        const mayShare = new Set(this.l.rules.filter((r) => r.rule === 'INSIDE').flatMap((r) => [`${r.a} ${r.b}`, `${r.b} ${r.a}`]));
+        /** Asked to be in it, or in something that is: and then only when it is, whole. */
+        const isIn = (inner: Body, outer: Body, past: readonly string[] = []): boolean =>
+            this.l.rules.some((r) => r.rule === 'INSIDE' && r.a === inner.id && !past.includes(r.b) && (r.b === outer.id || (this.bodies.has(r.b) && isIn(this.bodies.get(r.b)!, outer, [...past, r.b]))));
+        const holdsWhole = (inner: Body, outer: Body): boolean => outer.kind !== 'mark' && inner.corners.every((c) => inside({ ...outer, kind: 'box' }, c, SLACK)) && isIn(inner, outer);
         const { lo, hi, top } = this.room;
         for (const a of all) {
             if (a.pinned) continue;
             const out = Math.max(lo.x - a.lo.x, a.hi.x - hi.x, lo.z - a.lo.z, a.hi.z - hi.z, hi.y - a.lo.y, a.hi.y - top);
             if (out > SLACK) said.push(`${a.id} is ${out.toFixed(3)} m out of the room`);
+            const held = this.l.rules.some((r) => r.a === a.id && (r.rule === 'ON_TOP_OF' || r.rule === 'INSIDE') && this.verdict(r) !== 'BROKEN');
+            if (a.lo.y > hi.y + SLACK && !held) said.push(`${a.id} hangs in the air`);
         }
         for (const [i, a] of [...this.bodies.values()].entries()) {
             for (const b of [...this.bodies.values()].slice(i + 1)) {
-                if (![a, b].some((s) => all.includes(s) && !s.pinned) || mayShare.has(`${a.id} ${b.id}`)) continue;
+                if (![a, b].some((s) => all.includes(s) && !s.pinned) || holdsWhole(a, b) || holdsWhole(b, a)) continue;
                 const deep = depth(a, b);
                 if (deep > SLACK) said.push(`${a.id} stands ${deep.toFixed(3)} m in ${b.id}`);
             }
@@ -250,8 +281,7 @@ export class SlowChecker {
         const [a, b] = [this.bodies.get(r.a), this.bodies.get(r.b)];
         // What stands nowhere keeps no rule.
         if (!a || !b) return 'BROKEN';
-        const apart = { x: Math.max(0, a.lo.x - b.hi.x, b.lo.x - a.hi.x), y: Math.max(0, a.lo.y - b.hi.y, b.lo.y - a.hi.y), z: Math.max(0, a.lo.z - b.hi.z, b.lo.z - a.hi.z) };
-        const gap = Math.hypot(apart.x, apart.y, apart.z);
+        const gap = gapOf(a, b);
         const shared = (axis: 'x' | 'y' | 'z'): number => Math.min(a.hi[axis], b.hi[axis]) - Math.max(a.lo[axis], b.lo[axis]);
         const value = r.value ?? 0;
         switch (r.rule) {
@@ -260,7 +290,7 @@ export class SlowChecker {
             case 'FAR_FROM':
                 return holdsWithin(-gap, -value);
             case 'NEXT_TO': {
-                const beside = (slack: number): boolean => shared('y') > slack && ((shared('x') > slack && apart.z <= value - slack) || (shared('z') > slack && apart.x <= value - slack));
+                const beside = (slack: number): boolean => shared('y') > slack && (shared('x') > slack || shared('z') > slack) && gap <= value - slack;
                 return between(beside(SLACK), beside(-SLACK));
             }
             case 'FACING': {
@@ -271,8 +301,8 @@ export class SlowChecker {
                 return between(off <= value - 0.01, off <= value + 0.01);
             }
             case 'INSIDE': {
-                if (b.kind === 'mark') return holdsWithin(Math.max(...a.corners.map(() => 0), ...[a.lo.x, a.hi.x].flatMap((x) => [a.lo.z, a.hi.z].map((z) => Math.hypot(x - b.middle.x, z - b.middle.z)))), b.radius);
-                return nought(Math.max(...(['x', 'y', 'z'] as const).flatMap((k) => [b.lo[k] - a.lo[k], a.hi[k] - b.hi[k]])));
+                if (b.kind === 'mark') return holdsWithin(Math.max(...a.corners.map((c) => Math.hypot(c.x - b.middle.x, c.z - b.middle.z))), b.radius);
+                return nought(Math.max(...a.corners.map((c) => { const to = nearestIn(b, c); return Math.hypot(c.x - to.x, c.y - to.y, c.z - to.z); })));
             }
             case 'ON_TOP_OF': {
                 const on = { ...a.middle, y: b.middle.y + b.size.y / 2 };

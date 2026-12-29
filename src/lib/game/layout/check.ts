@@ -1,7 +1,7 @@
 /**
  * WHAT A LAYOUT MAY BE (Phase 14.3), beyond its shape: asked before it is solved and before it is stored, every problem at
  * once, each a code and the id it is about. The solver refuses to begin on a layout with a problem. Whether an id names an
- * entry of the bible is the usecase's to ask. Pure and client-safe, so the page asks the same before it sends.
+ * entry of the bible is the usecase's to ask. Pure and client-safe.
  *
  * And `buildRefusal`: whether a tool may build a layout as it stands (14.3's second part, 15.3, 16.4).
  */
@@ -65,8 +65,8 @@ function pinProblem(pin: LayoutPlace): boolean {
     return !(pin.position.every((n) => between(n, -PIN_REACH_MAX_M, PIN_REACH_MAX_M)) && between(length, 0.998, 1.002) && pin.scale.every((n) => between(n, 0.001, 1_000)));
 }
 
-/** A quarter about up and nothing else: the walls and the grid follow the floor. */
-const squareTurn = (rotation: readonly number[]): boolean => matrixOf(rotation).every((n) => Math.abs(n - Math.round(n)) < 1e-3) && matrixOf(rotation)[4] > 0.5;
+/** The floor may be put somewhere, and neither turned nor scaled: the walls are cut to its size and stand along its sides. */
+const onlyMoved = ({ rotation, scale }: LayoutPlace): boolean => matrixOf(rotation).every((n, i) => n === (i % 4 === 0 ? 1 : 0)) && scale.every((n) => n === 1);
 
 function ruleProblem(rule: LayoutRule, pieces: ReadonlyMap<string, LayoutPiece>, markers: ReadonlyMap<string, LayoutMarker>): LayoutProblemCode | null {
     const known = (id: string): boolean => pieces.has(id) || markers.has(id);
@@ -105,9 +105,9 @@ export function layoutProblems({ pieces, markers, rules }: Pick<LayoutPart, 'pie
     if (pieces.length > 0 && !floor) say('FLOOR_MISSING');
     for (const p of pieces) {
         if (p.pin && pinProblem(p.pin)) say('PIN_INVALID', p.id);
-        else if (p === floor && p.pin && !squareTurn(p.pin.rotation)) say('FLOOR_TURNED', p.id);
+        else if (p === floor && p.pin && !onlyMoved(p.pin)) say('FLOOR_TURNED', p.id);
         if (p === floor) {
-            const [width, , length] = p.size.map((n, i) => n * (p.pin?.scale[i] ?? 1));
+            const [width, , length] = p.size;
             if (Math.min(width, length) < ROOM_SIDE_MIN_M) say('ROOM_TOO_SMALL', p.id);
             else if (Math.max(width, length) > ROOM_SIDE_MAX_M) say('ROOM_TOO_LARGE', p.id);
         } else if (roomPartOf(p.id)) {

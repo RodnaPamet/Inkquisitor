@@ -96,9 +96,9 @@ describe('what the tab says', () => {
         expect(document.querySelectorAll('[data-thing] .stroke-content-error').length).toBeGreaterThan(0);
     });
 
-    test('a thing there was no room for is named', async () => {
+    test('a thing no place was found for is named', async () => {
         await open(viewOf({ ...PART, pieces: [...PART.pieces, piece('huge00001', [30, 2, 30])] }));
-        expect(screen.getByTestId('layout-unmet')).toHaveTextContent('There was no room for Box 2.');
+        expect(screen.getByTestId('layout-unmet')).toHaveTextContent('No place was found for Box 2.');
         expect(row('Box 2')).toHaveTextContent(words.place.noRoom);
     });
 
@@ -130,8 +130,13 @@ describe('what the tab says', () => {
         const crates = Array.from({ length: LAYOUT_ROWS_SHOWN + 20 }, (_, i) => piece(`crate${String(i).padStart(4, '0')}x`, [1, 1, 1]));
         await open(viewOf(PART, { layout: { ...layout, markers: [], rules: [], pieces: crates } }));
         expect(screen.getAllByTestId('layout-thing')).toHaveLength(LAYOUT_ROWS_SHOWN);
+        // What is added past the end of what is drawn is drawn, with its form open.
+        await pick(words.forms.what, words.shapes.BOX);
+        fireEvent.click(within(screen.getByTestId('layout-add-thing')).getByRole('button', { name: words.forms.add }));
+        expect(screen.getAllByTestId('layout-thing')).toHaveLength(LAYOUT_ROWS_SHOWN + 1);
+        expect(screen.getByTestId('layout-thing-form')).toBeInTheDocument();
         fireEvent.click(button(/^Show more/));
-        expect(screen.getAllByTestId('layout-thing')).toHaveLength(crates.length);
+        expect(screen.getAllByTestId('layout-thing')).toHaveLength(crates.length + 1);
     });
 
     test('every shape, marker, rule, state, part of the room and refusal has its words', () => {

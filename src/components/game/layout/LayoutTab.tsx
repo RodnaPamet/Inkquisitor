@@ -309,17 +309,18 @@ function LayoutEditor({ api, view, setView, canEdit, onUnsaved }: { api: ReturnT
 
 // ─── The lists ─────────────────────────────────────────────────────
 
-/** A long list is drawn a part at a time. */
-function useShown(length: number): [number, React.ReactNode] {
+/** A long list is drawn a part at a time, and what was just added to it always. */
+function useShown(length: number): { drawn: (row: { id: string }, at: number) => boolean; added: (id: string) => void; more: React.ReactNode } {
     const t = useTranslations('game.layout');
     const [shown, setShown] = useState(LAYOUT_ROWS_SHOWN);
+    const [last, added] = useState<string | null>(null);
     const more =
         length > shown ? (
             <Button variant="secondary" size="sm" onClick={() => setShown((n) => n + LAYOUT_ROWS_SHOWN)}>
                 {t('showMore', { shown: String(shown), of: String(length) })}
             </Button>
         ) : null;
-    return [shown, more];
+    return { drawn: (row, at) => at < shown || row.id === last, added, more };
 }
 
 function ThingList({ things, numbers, view, part, words, workedOut, canEdit, onPut, onChange }: {
@@ -335,7 +336,7 @@ function ThingList({ things, numbers, view, part, words, workedOut, canEdit, onP
 }) {
     const t = useTranslations('game.layout');
     const [editing, setEditing] = useState<string | null>(null);
-    const [shown, more] = useShown(things.length);
+    const { drawn, added, more } = useShown(things.length);
     const heading = useRef<HTMLHeadingElement>(null);
     const toHeading = () => setTimeout(() => heading.current?.focus(), 0);
     const backTo = (id: string) => setTimeout(() => document.getElementById(`layout-edit-${id}`)?.focus(), 0);
@@ -350,7 +351,7 @@ function ThingList({ things, numbers, view, part, words, workedOut, canEdit, onP
                 {t('things')}
             </Heading>
             <ul className="divide-y divide-border-subtle">
-                {things.slice(0, shown).map((s) => {
+                {things.filter(drawn).map((s) => {
                     const name = words.nameOf(s.id);
                     const room = roomPartOf(s.id);
                     const about = 'type' in s ? subject(s) : undefined;
@@ -416,6 +417,7 @@ function ThingList({ things, numbers, view, part, words, workedOut, canEdit, onP
                     subjects={view.subjects}
                     onAdd={(s) => {
                         onChange('type' in s ? { ...part, markers: [...part.markers, s] } : { ...part, pieces: [...part.pieces, s] });
+                        added(s.id);
                         setEditing(s.id);
                         setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="layout-thing-form"] input')?.focus(), 0);
                     }}
@@ -427,7 +429,7 @@ function ThingList({ things, numbers, view, part, words, workedOut, canEdit, onP
 
 function RuleList({ part, words, unmet, canEdit, onChange }: { part: LayoutPart; words: LayoutWords; /** Null while nobody has worked it out. */ unmet: ReadonlySet<string> | null; canEdit: boolean; onChange: (part: LayoutPart) => void }) {
     const t = useTranslations('game.layout');
-    const [shown, more] = useShown(part.rules.length);
+    const { drawn, added, more } = useShown(part.rules.length);
     const heading = useRef<HTMLHeadingElement>(null);
     const put = (rules: LayoutRule[]) => onChange({ ...part, rules });
     return (
@@ -437,7 +439,7 @@ function RuleList({ part, words, unmet, canEdit, onChange }: { part: LayoutPart;
             </Heading>
             {part.rules.length === 0 ? <p className="text-sm text-content-muted">{t('noRules')}</p> : null}
             <ul className="divide-y divide-border-subtle">
-                {part.rules.slice(0, shown).map((r) => {
+                {part.rules.filter(drawn).map((r) => {
                     const sentence = words.rule(r);
                     return (
                         <li key={r.id} className="space-y-tight py-default" data-testid="layout-rule">
@@ -458,7 +460,7 @@ function RuleList({ part, words, unmet, canEdit, onChange }: { part: LayoutPart;
                 })}
             </ul>
             {more}
-            {canEdit ? <AddRule part={part} words={words} onAdd={(r) => put([...part.rules, r])} /> : null}
+            {canEdit ? <AddRule part={part} words={words} onAdd={(r) => { added(r.id); put([...part.rules, r]); }} /> : null}
         </Card>
     );
 }

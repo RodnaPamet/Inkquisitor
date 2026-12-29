@@ -16,7 +16,7 @@
  * SOLVED: everything stands somewhere and every `must` holds. PARTLY_SOLVED: something does not. NOT_SOLVED: no pieces, so
  * there was nothing to work out. A thing with no room is left out (`solved: null`) rather than put through another.
  *
- * WHAT EACH RULE MEANS, between the upright boxes round `a` and `b` unless it says otherwise:
+ * WHAT EACH RULE MEANS, between the boxes of `a`'s and `b`'s sizes as they stand (`geometry.ts`):
  *   NEAR            their nearest faces are no further apart than `value`
  *   FAR_FROM        … no nearer than `value`
  *   NEXT_TO         no further apart than `value`, side by side: not corner to corner, and not one above the other
@@ -36,7 +36,7 @@ import { LayoutRefusedError, layoutProblems } from './check';
 import { faces, footprintWithin, gapBetween, lineMeets, localOf, markerSize, nextTo, QUARTERS, solidAt, solidOnGrid, TOUCH_M, within, type Solid, type V3 } from './geometry';
 import { ALIGNED_WITHIN_M, EYE_HEIGHT_M, GRID_M, SOLVE_STEPS_MAX } from './limits';
 import { roomPartOf, shapeOf, type LayoutMarker, type LayoutPart, type LayoutPiece, type LayoutPlace, type LayoutRule, type MarkerType, type RoomPart, type SolverState } from './schema';
-import { inRoom, Space, Walk, type Room } from './space';
+import { CROOKED_STEPS, inRoom, Space, Walk, type Room } from './space';
 import { Steps } from './steps';
 
 export const LAYOUT_SOLVER_VERSION = '1';
@@ -57,6 +57,8 @@ const OPTIONS_KEPT = 8;
 const OPTIONS_ENOUGH = 24;
 /** How often one thing may send an earlier one elsewhere. */
 const TIMES_BACK_MAX = 12;
+/** Kept back for each thing that is still to come: enough to find room, and to ask no rule. */
+const BARE_STEPS = 200;
 const WINDOWS_MAX = 16;
 const MENDING_ROUNDS = 3;
 
@@ -155,8 +157,8 @@ function placeRoom(pieces: readonly LayoutPiece[]): { room: Room; floor: Solid; 
 class Solver {
     private readonly space = new Space();
     private readonly things = new Map<string, Thing>();
-    /** Things that may overlap, because one is to be inside the other. */
-    private readonly together = new Map<string, Set<string>>();
+    /** What a rule asks each thing to be inside of. */
+    private readonly containers = new Map<string, string[]>();
     private readonly free: Thing[];
     private readonly fixed = new Set<string>();
     private readonly views: LayoutRule[];
@@ -194,7 +196,9 @@ class Solver {
         for (const m of part.markers) add(m.id, 'MARKER', m.type, markerSize(m.type), m.pin);
         for (const r of part.rules) {
             if (r.rule !== 'INSIDE' || this.things.get(r.b)!.type !== null) continue;
-            for (const [one, other] of [[r.a, r.b], [r.b, r.a]]) this.together.set(one, (this.together.get(one) ?? new Set()).add(other));
+            const list = this.containers.get(r.a);
+            if (list) list.push(r.b);
+            else this.containers.set(r.a, [r.b]);
         }
         this.free = this.inOrder([...this.things.values()].filter((t) => !this.fixed.has(t.id)));
     }
@@ -226,6 +230,26 @@ class Solver {
         return id === this.floor.id ? this.floor : this.space.get(id);
     }
 
+    /** Whether the rules ask for `inner` to be inside of `outer`, or of something that is to be inside of it. */
+    private belongsIn(inner: string, outer: string, steps: Steps): boolean | null {
+        const [seen, todo] = [new Set([inner]), [inner]];
+        for (let id = todo.pop(); id !== undefined; id = todo.pop()) {
+            for (const next of this.containers.get(id) ?? []) {
+                if (next === outer) return true;
+                if (!steps.take()) return null;
+                if (seen.has(next)) continue;
+                seen.add(next);
+                todo.push(next);
+            }
+        }
+        return false;
+    }
+    /** Two things share a place only when one is WHOLLY inside the other and is to be: half in a chest is through its side. */
+    private readonly nested = (steps: Steps) => (s: Solid, o: Solid): boolean | null => {
+        if (within(s, o)) return this.belongsIn(s.id, o.id, steps);
+        return within(o, s) ? this.belongsIn(o.id, s.id, steps) : false;
+    };
+
     // ─── One rule ──────────────────────────────────────────────────
 
     /** Whether nothing stands between the eye over `b` and the middle of `a`; null when the steps ran out. */
@@ -244,7 +268,7 @@ class Solver {
 
     /** Null: it was not worked out. `walk` is null where nobody walked. */
     private holds(rule: LayoutRule, a: Solid, b: Solid, walk: Walk | null, known: Known, steps: Steps): boolean | null {
-        if (!steps.take()) return null;
+        if (!steps.take(a.square && b.square ? 1 : 1 + CROOKED_STEPS)) return null;
         const value = rule.value ?? 0;
         switch (rule.rule) {
             case 'NEAR':
@@ -365,7 +389,8 @@ class Solver {
         });
         const facesIn = t.type === 'EXIT' || t.type === 'PLAYER_START' || t.type === 'VIEWPOINT' || t.type === 'SPAWN';
         const square = t.size[0] === t.size[2];
-        const beside = this.together.get(t.id) ?? new Set<string>();
+        // A height that is not the ground's comes from what a thing is to stand on, or in: beside that it would hang in the air.
+        const under = others.filter((o) => o.rule.a === t.id && (o.rule.rule === 'ON_TOP_OF' || o.rule.rule === 'INSIDE'));
 
         let strict: Option[] = [];
         let good = 0;
@@ -378,7 +403,8 @@ class Solver {
                 if (!asked.take()) return false;
                 const solid = solidOnGrid(t.id, t.shape, t.size, x, base, z, side);
                 if (!inRoom(solid, this.room)) continue;
-                const found = this.space.overlapping(solid, asked, beside);
+                if (base !== this.room.ground && !under.some((o) => asked.take() && this.holds(o.rule, solid, o.other, null, known, asked) === true)) continue;
+                const found = this.space.overlapping(solid, asked, this.nested(asked));
                 if (found === 'NOT_KNOWN') return false;
                 if (found) continue;
                 if (askNothing) {
@@ -471,13 +497,16 @@ class Solver {
 
     /** Where one can walk as things stand, when that is a small part of what is left to spend; otherwise nobody knows yet. */
     private walkIfCheap(steps: Steps): Walk | null {
-        const spots = ((this.room.maxX - this.room.minX) * (this.room.maxZ - this.room.minZ)) / (GRID_M * GRID_M);
-        return spots * 4 > steps.left ? null : Walk.over(this.space, this.room, steps);
+        return this.walkIsDear(steps) ? null : Walk.over(this.space, this.room, steps);
+    }
+    private walkIsDear(steps: Steps): boolean {
+        return (4 * (this.room.maxX - this.room.minX) * (this.room.maxZ - this.room.minZ)) / (GRID_M * GRID_M) > steps.left;
     }
 
     /** Whether every must that is a walk still can be walked, among what stands. Unknown counts as yes: the last count decides. */
     private walksHold(steps: Steps): boolean {
-        const rules = steps.take(this.walks.length) ? this.walks.filter((r) => this.solid(r.a) && this.solid(r.b)) : [];
+        // Asked first: in a large room it is always too dear, and finding that out for each thing would cost more than placing it.
+        const rules = this.walks.length > 0 && !this.walkIsDear(steps) && steps.take(this.walks.length) ? this.walks.filter((r) => this.solid(r.a) && this.solid(r.b)) : [];
         const walk = rules.length > 0 ? this.walkIfCheap(steps) : null;
         if (!walk) return true;
         const known: Known = new Map();
@@ -492,6 +521,11 @@ class Solver {
         this.quarters.set(o.solid.id, o.quarter);
     }
 
+    /** What the next thing may spend: half of its share or 4,000, whichever is more, and always so that the others can still stand somewhere. */
+    private shareOf(budget: Steps, things: number): Steps {
+        return budget.part(Math.max(budget.left / (2 * things), Math.min(4_000, budget.left - BARE_STEPS * (things - 1))));
+    }
+
     /** `reserve` is what the last count needs: the search leaves it alone. */
     search(reserve: number): void {
         const budget = this.steps.part(this.steps.left - reserve);
@@ -504,7 +538,7 @@ class Solver {
             const t = this.free[i];
             let loose: Option | null = null;
             if (!frames[i]) {
-                const found = this.options(t, budget.part(Math.max(4_000, budget.left / (2 * (this.free.length - i)))));
+                const found = this.options(t, this.shareOf(budget, this.free.length - i));
                 frames[i] = { strict: found.strict, next: 0 };
                 loose = found.loose;
             }
