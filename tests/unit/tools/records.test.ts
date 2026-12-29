@@ -44,11 +44,16 @@ describe('whether a command was seen to work here', () => {
         expect(recordStateFor(asked, factsOf([aRecord(), aRecord({ commands: line('FAIL') })]))).toBe('NONE');
         expect(recordStateFor(asked, factsOf([aRecord({ commands: line('NOT_RUN'), date: '2027-03-01' }), aRecord()]))).toBe('CURRENT');
     });
-    it('is never CURRENT where a hash cannot be worked out, nor with no record', () => {
+    it('is never CURRENT where a hash cannot be worked out, nor with no record', async () => {
         expect(recordStateFor(asked, { ...factsOf([aRecord()]), bridgeSha256: () => null })).toBe('STALE');
         expect(recordStateFor(asked, { ...factsOf([aRecord()]), contractSha256: () => null })).toBe('STALE');
         expect(recordStateFor(asked, factsOf([]))).toBe('NONE');
-        for (const tool of TOOLS) expect(recordStateFor({ ...asked, tool }, recordFactsAt(path.join(os.tmpdir(), 'ink-no-such-folder')))).toBe('NONE');
+        const own = await mkdtemp(path.join(os.tmpdir(), 'ink-empty-'));
+        try {
+            for (const tool of TOOLS) expect(recordStateFor({ ...asked, tool }, recordFactsAt(path.join(own, 'no-such-folder')))).toBe('NONE');
+        } finally {
+            await rm(own, { recursive: true, force: true });
+        }
     });
 });
 
