@@ -1203,6 +1203,16 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds;
 tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
 ```
 
+Phase 12.7, first part (a game's structure checks and their page; D74; the economy is the second part) added:
+
+```
+src/lib/game/structure/      → evals/ (THE set, 131 games), vocabulary (codes, bounds; client-safe), game (what is read), graph, walk (the two
+                               walks), gates + locks (what keeps itself shut), checks (THE findings and what each check was made over), view: pure
+src/app-layer/usecases/game-structure.ts → getGameStructure (`bible.view`, a game alone, writes nothing)
+src/app/w/[workspaceSlug]/books/[bookId]/structure → src/components/game/structure/StructurePage (drawn on the server); docs/user/how-to/game-structure.md
+tests/unit/game/structure/, tests/integration/game-structure.test.ts, tests/rendered/game-structure-page.test.tsx; tests/helpers/structure-games.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4673,6 +4683,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   are the other ones. A layout with an unmet must is built only with `buildPartly`, said for that one document. A plan that is
   refused is kept with its reason, so the page can say why (`proposeToolCall`'s `failed`). What a settled change leaves beside
   its call is a `Landing`, under the locks of the project and the run.
+- **Does it hang together (Phase 12.7; D74).** THE SET IS THE JUDGE: a new finding, or a rule that says more or less, gets its
+  cases in `structure-cases.json` first, in a commit of its own, and no case is edited so that a check passes; precision and
+  recall are 0.9 for each finding alone. Nothing is stored: the page is worked out from the rows it just read. Only the two
+  walks are CERTAIN; what comes of the locks is "possible", in words. WHAT IS NOT WRITTEN IS NEVER HELD AGAINST THE GAME: a
+  thing with no source counts as had, several openers with no condition are read both ways and only what holds in both is
+  said, and a cut read makes no finding that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged
+  there). A check over nothing, with no start or with no ending is NOT_ASSESSED with its reason, never "found nothing". A new
+  link type between two of its kinds is added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine
+  is its test's oracle and no more: never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

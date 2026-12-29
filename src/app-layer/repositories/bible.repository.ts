@@ -188,6 +188,16 @@ export const BibleElementRepository = {
         return written;
     },
 
+    /** The book's entries of these kinds, by id, name and kind alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    refsOfKinds(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], take: number) {
+        return db.bibleElement.findMany({
+            where: { workspaceId, bookId, kind: { in: [...kinds] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, kind: true, name: true },
+        });
+    },
+
     /**
      * The elements of one order holding any of `ranks` (Phase 3.H, issue #50
      * item 3): the bundle import's ORDER_TAKEN check asks for the ranks it
@@ -689,6 +699,16 @@ export const BibleRelationRepository = {
             },
         });
         return row && relationEndsKnown(row) ? row : null;
+    },
+
+    /** The book's links of these types by their ends alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    endsOfTypes(db: Db, workspaceId: string, bookId: string, types: readonly string[], take: number) {
+        return db.bibleRelation.findMany({
+            where: { workspaceId, bookId, type: { in: [...types] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, type: true, fromElementId: true, toElementId: true },
+        });
     },
 
     /** The kinds at the ends of these relations of the book, whatever they are (12.2: what an interview's start asks before it reads one). */

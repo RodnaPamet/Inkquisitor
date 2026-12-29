@@ -93,13 +93,15 @@ export interface BookBoardProps {
     /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
     canSeeComments?: boolean;
     canShare?: boolean;
+    /** A game's structure checks' title (12.7); null for a book, which has none. */
+    structureLabel?: string | null;
     /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
     engineLabel?: string | null;
     /** The Assets page's (14.1), on the same terms, for whoever reads the game. */
     assetsLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null, assetsLabel = null }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, structureLabel = null, engineLabel = null, assetsLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -173,6 +175,12 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                                 </Link>
                             </>
                         )}
+                        {structureLabel ? (
+                            <Link href={APP_ROUTES.structure(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-structure">
+                                <Waypoints className="size-4" aria-hidden="true" />
+                                {structureLabel}
+                            </Link>
+                        ) : null}
                         {engineLabel ? (
                             <Link href={APP_ROUTES.engine(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-engine">
                                 <Gamepad2 className="size-4" aria-hidden="true" />

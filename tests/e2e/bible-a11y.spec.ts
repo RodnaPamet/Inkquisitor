@@ -193,6 +193,21 @@ test('axe finds no WCAG 2.1 AA violation on the manuscript, its prose-check sett
     }
 });
 
+test('axe finds no WCAG 2.1 AA violation on a game’s structure checks, with a path and a ring on show (Phase 12.7)', async ({ page }) => {
+    const slug = await signUp(page);
+    const post = async (path: string, data: object) => (await page.request.post(`/api/w/${slug}/books${path}`, { data })).json();
+    const game = (await post('', { title: 'The Lamp Keeper', medium: 'GAME' })).book.id as string;
+    const level = async (name: string, role: string) => (await post(`/${game}/elements`, { kind: 'LEVEL', name, fields: [{ key: 'flow_role', value: role }] })).element.id as string;
+    const link = (fromElementId: string, type: string, toElementId: string) => post(`/${game}/relations`, { fromElementId, toElementId, type });
+    const [quay, stair, lamp] = [await level('The Quay', 'start'), await level('The Stair', 'between'), await level('The Lamp Room', 'ending')];
+    const key = (await post(`/${game}/elements`, { kind: 'ITEM', name: 'Brass Key' })).element.id as string;
+    for (const [from, type, to] of [[quay, 'leads_to', stair], [quay, 'leads_to', lamp], [key, 'opens', lamp], [key, 'found_in', lamp]] as const) await link(from, type, to);
+    await page.goto(`/w/${slug}/books/${game}/structure`);
+    await expect(page.getByRole('list', { name: 'How it goes round' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'One way the player may come here' })).toBeVisible();
+    await expectNoAxeViolations(page, 'structure checks');
+});
+
 test('axe finds no WCAG 2.1 AA violation on the story maps, the type picker, the element sheet and the embedded maps (Phase 3.2)', async ({ page }) => {
     test.setTimeout(150_000);
     const { slug, bookId, elementId } = await bookWithCharacter(page);

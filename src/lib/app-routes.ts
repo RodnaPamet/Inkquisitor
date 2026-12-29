@@ -47,6 +47,8 @@ export const APP_ROUTES = {
     readiness: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/readiness`,
     /** A book's exports: the manuscript as DOCX, EPUB or print PDF and the bible as PDF or Markdown (Phase 6.2, D39). */
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
+    /** A game's structure checks: what cannot be reached, what may be locked behind itself, what has no source (Phase 12.7, D74). */
+    structure: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/structure`,
     /** A game's engine project: its linked folders and its runs (Phase 13.2, D77). The desktop application's alone. */
     engine: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/engine`,
     /** A game's asset files, their checks and the decisions on them (Phase 14.1, D77). The desktop application's alone. */
