@@ -143,3 +143,24 @@ it('the game’s wording never calls a game balanced, nor says that it has no pr
     const wording = readFileSync('messages/game/en.json', 'utf8') + readFileSync('docs/user/how-to/game-structure.md', 'utf8');
     expect(wording).not.toMatch(/balanced|no problems/i);
 });
+
+it('what opens a level is read once for the level, however many ways to it carry a condition', () => {
+    const graphModule = jest.requireActual<typeof import('@/lib/game/structure/graph')>('@/lib/game/structure/graph');
+    const asked = jest.spyOn(graphModule, 'openersFor');
+    try {
+        const counts = [50, 200].map((ways) => {
+            asked.mockClear();
+            const entries: EntrySpec[] = [['room', 'LEVEL', ENDING], ['key', 'ITEM']];
+            const links: LinkSpec[] = [['key', 'opens', 'room'], ['key', 'found_in', 'level0']];
+            for (let i = 0; i < ways; i += 1) {
+                entries.push([`level${i}`, 'LEVEL', START]);
+                links.push([`level${i}`, 'leads_to', 'room', has('key')]);
+            }
+            expect(checkGame(entries, links).findings).toEqual([]);
+            return asked.mock.calls.length;
+        });
+        expect(counts).toEqual([1, 1]);
+    } finally {
+        asked.mockRestore();
+    }
+});

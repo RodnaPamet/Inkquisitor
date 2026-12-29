@@ -22,7 +22,10 @@ export interface PlaceGraph {
     endings: readonly number[];
 }
 
-/** What a way or a quest asks for. `openers` are read only where there is no condition. */
+/**
+ * What a way or a quest asks for. `openers` are read only where there is no condition, and every way to one level that has
+ * none holds the SAME lock (the same object): a reader may keep what it works out for it by the lock itself.
+ */
 export type Lock = { by: 'CONDITION'; needs: Condition } | { by: 'OPENERS'; openers: readonly string[] };
 
 /** One thing with a lock: a way (its link, and the level it leads to), or a quest. */
@@ -126,8 +129,18 @@ export function structureGraph(game: StructureGame): StructureGraph {
     const from: StructureGraph['from'] = (id, type) => byFrom.get(`${type} ${id}`) ?? NO_LINKS;
     const into: StructureGraph['into'] = (id, type) => byTo.get(`${type} ${id}`) ?? NO_LINKS;
 
-    const lockOf = (opened: string, needs: Condition | null): Lock =>
-        needs !== null ? { by: 'CONDITION', needs } : { by: 'OPENERS', openers: [...new Set([...into(opened, 'opens').map((l) => l.fromId), ...from(opened, 'opened_by').map((l) => l.toId)])] };
+    // What opens an entry is worked out once for the entry, and every way to it that has no condition shares that one lock:
+    // two thousand ways into a room that eight thousand things open are two thousand looks, not sixteen million.
+    const opening = new Map<string, Lock>();
+    const openersLock = (opened: string): Lock => {
+        let lock = opening.get(opened);
+        if (!lock) {
+            lock = { by: 'OPENERS', openers: [...new Set([...into(opened, 'opens').map((l) => l.fromId), ...from(opened, 'opened_by').map((l) => l.toId)])] };
+            opening.set(opened, lock);
+        }
+        return lock;
+    };
+    const lockOf = (opened: string, needs: Condition | null): Lock => (needs !== null ? { by: 'CONDITION', needs } : openersLock(opened));
     return {
         entries,
         links,

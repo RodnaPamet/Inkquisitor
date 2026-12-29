@@ -99,11 +99,17 @@ function build(graph: StructureGraph, model: LockModel): Built {
         const shut = (n: number) => gates.never[n]!;
         return addGate(gates, join === 'all' ? ALL : ANY, children, join === 'all' ? children.some(shut) : children.every(shut));
     };
+    // One gate for the openers of an entry, shared by every way to it (graph.ts hands them one lock): the work stays in step
+    // with the links, however many ways lead to a room that many things open.
+    const opened = new Map<Lock, number | null>();
     const lock = (l: Lock): number | null => {
         if (l.by === 'CONDITION') return condition(l.needs);
+        const held = opened.get(l);
+        if (held !== undefined) return held;
         const openers = l.openers.map((id) => built.entry.get(id)!);
-        if (openers.length <= 1) return openers[0] ?? null;
-        return addGate(gates, model.several === 'ANY' ? ANY : ALL, openers);
+        const gate = openers.length <= 1 ? (openers[0] ?? null) : addGate(gates, model.several === 'ANY' ? ANY : ALL, openers);
+        opened.set(l, gate);
+        return gate;
     };
 
     for (const w of graph.ways) {
@@ -129,6 +135,15 @@ function build(graph: StructureGraph, model: LockModel): Built {
             );
     }
     return built;
+}
+
+/**
+ * How many children the gates of one reading hold: what one pass of the loop looks at. It grows in step with the entries
+ * and the links, never with ways times openers (a test holds it so).
+ */
+export function gateChildren(graph: StructureGraph): number {
+    const { gates } = build(graph, { several: 'ANY', levelsReached: false, questsDone: false, onlyQuests: false, sourceless: true, impossible: false });
+    return gates.children.reduce((sum, list) => sum + list.length, 0);
 }
 
 /** One thing on a ring, and how it waits for the next one round. */
@@ -245,13 +260,26 @@ export function lockRings(graph: StructureGraph, { askWays, onlyQuests }: { askW
  * The ways and quests that rest on something nothing says the source of: with every level reached and every quest done,
  * and only those things missing, the lock still does not hold. Each with the things it rests on.
  */
-export function restsOnNoSource(graph: StructureGraph): Array<{ locked: Locked; things: string[] }> {
-    if (graph.sourceless.size === 0) return [];
+export interface NoSourceResult {
+    rests: Array<{ locked: Locked; things: string[] }>;
+    /** The work ran out: there may be more than `rests` names. Each one named is right. */
+    stopped: boolean;
+}
+
+/**
+ * Which things each one rests on is a walk from its lock through what does not hold, and a game may be written so that
+ * each of ten thousand ways walks the same five thousand steps. So the steps are counted (one for each child looked at),
+ * a lock that several ways share is walked once, and past `maxSteps` the walk stops and says so.
+ */
+export function restsOnNoSource(graph: StructureGraph, maxSteps: number): NoSourceResult {
+    if (graph.sourceless.size === 0) return { rests: [], stopped: false };
     const built = build(graph, { several: 'ANY', levelsReached: true, questsDone: true, onlyQuests: false, sourceless: false, impossible: true });
     const held = hold(built.gates);
-    return [...graph.ways, ...graph.quests].flatMap((locked) => {
-        const asked = built.lock.get(lockKey(locked));
-        if (asked === null || asked === undefined || held.has(asked)) return [];
+    const work: Work = { steps: 0, max: maxSteps };
+    const walked = new Map<number, string[]>();
+    const below = (asked: number): string[] | null => {
+        const known = walked.get(asked);
+        if (known) return known;
         const things: string[] = [];
         const seen = new Set([asked]);
         const queue = [asked];
@@ -259,11 +287,23 @@ export function restsOnNoSource(graph: StructureGraph): Array<{ locked: Locked; 
             const is = built.is.get(queue[i]!);
             if (is && 'entry' in is && graph.sourceless.has(is.entry)) things.push(is.entry);
             for (const child of built.gates.children[queue[i]!]!) {
+                work.steps += 1;
                 if (held.has(child) || seen.has(child)) continue;
                 seen.add(child);
                 queue.push(child);
             }
+            if (work.steps > work.max) return null;
         }
-        return [{ locked, things }];
-    });
+        walked.set(asked, things);
+        return things;
+    };
+    const rests: NoSourceResult['rests'] = [];
+    for (const locked of [...graph.ways, ...graph.quests]) {
+        const asked = built.lock.get(lockKey(locked));
+        if (asked === null || asked === undefined || held.has(asked)) continue;
+        const things = below(asked);
+        if (things === null) return { rests, stopped: true };
+        rests.push({ locked, things });
+    }
+    return { rests, stopped: false };
 }

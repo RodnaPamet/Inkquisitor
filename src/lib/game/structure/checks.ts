@@ -67,6 +67,13 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
     const nameable = (id: string) => graph.entries.has(id) || graph.standing.has(id);
     const found = new Map<StructureFindingId, StructureFinding[]>(STRUCTURE_FINDINGS.map((id) => [id, []] as const));
     const add = (f: StructureFinding) => found.get(f.finding)!.push(f);
+    // What opens an entry, read once for the entry however many ways to it have a condition.
+    const openers = new Map<string, Set<string>>();
+    const openersOf = (opened: string): Set<string> => {
+        let set = openers.get(opened);
+        if (!set) openers.set(opened, (set = openersFor(graph, opened)));
+        return set;
+    };
 
     // ─── What each check is made over, and why one is not made ───────────────────────────────────────────────────
     const askedOfCapped = conditions.filter((l) => conditionAtoms(conditionOf(l)!).some((a) => (graph.entries.get(a.id)?.cap ?? null) !== null)).length;
@@ -105,8 +112,8 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
         for (const i of seen.unreachable) {
             const id = places.places[i]!;
             const before = named(places.in[i]!);
-            const openers = [...openersFor(graph, id)];
-            add(before.length > 0 ? finding('UNREACHABLE', id, { detail: 'ONLY_FROM_UNREACHED', others: before }) : openers.length > 0 ? finding('UNREACHABLE', id, { detail: 'OPENED_BUT_NO_WAY', others: openers }) : finding('UNREACHABLE', id));
+            const opening = [...openersOf(id)];
+            add(before.length > 0 ? finding('UNREACHABLE', id, { detail: 'ONLY_FROM_UNREACHED', others: before }) : opening.length > 0 ? finding('UNREACHABLE', id, { detail: 'OPENED_BUT_NO_WAY', others: opening }) : finding('UNREACHABLE', id));
         }
         const reached = (id: StructureFindingId, list: readonly number[]) => {
             if (made(id)) for (const i of list) add(finding(id, places.places[i]!, { path: named(pathTo(walks, i)) }));
@@ -135,7 +142,10 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
         add(finding('NOT_DECIDED', l.opened, { detail: 'SEVERAL_OPEN_IT', others: [...l.lock.openers] }));
     }
     if (made('NOT_DECIDED')) {
-        for (const { locked: l, things } of restsOnNoSource(graph)) {
+        const { rests, stopped } = restsOnNoSource(graph, maxLockSteps);
+        // What was named before the steps ran out is right, and there may be more: the check says it was made in part.
+        if (stopped) reasons.set('NOT_DECIDED', 'STOPPED');
+        for (const { locked: l, things } of rests) {
             // What one link opens is said of the level, once, whichever way is taken to it; a condition is said of its way.
             if (l.lock.by === 'OPENERS') {
                 if (undecided.has(l.opened)) continue;
@@ -156,7 +166,7 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
         if (!made('CONDITION_WITHOUT_LINK')) continue;
         // A level or a quest cannot open itself, so no link is missing where a condition names it. An entry of a kind this
         // version does not know cannot be shown, so it is not said here either.
-        const unlinked = new Set(unlinkedAtoms(conditionOf(l)!, openersFor(graph, l.opened)).flatMap((a) => (a.id !== l.opened && graph.entries.has(a.id) ? [a.id] : [])));
+        const unlinked = new Set(unlinkedAtoms(conditionOf(l)!, openersOf(l.opened)).flatMap((a) => (a.id !== l.opened && graph.entries.has(a.id) ? [a.id] : [])));
         if (unlinked.size > 0) add(finding('CONDITION_WITHOUT_LINK', l.opened, { way: wayOf(l), others: [...unlinked] }));
     }
 

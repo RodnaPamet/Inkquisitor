@@ -5,9 +5,9 @@
 import { conditionList, isAtom, type Condition } from '@/lib/bible/condition';
 import type { StructureGame } from '@/lib/game/structure/game';
 import { structureGraph } from '@/lib/game/structure/graph';
-import { lockRings } from '@/lib/game/structure/locks';
+import { gateChildren, lockRings } from '@/lib/game/structure/locks';
 import { checkStructure } from '@/lib/game/structure/checks';
-import { STRUCTURE_LOCK_STEPS_MAX, STRUCTURE_LINKS_MAX, STRUCTURE_PLACES_MAX } from '@/lib/game/structure/vocabulary';
+import { STRUCTURE_LOCK_STEPS_MAX, STRUCTURE_LINKS_MAX, STRUCTURE_PLACES_MAX, STRUCTURE_THINGS_MAX } from '@/lib/game/structure/vocabulary';
 import { rng, type Rng } from '../../../helpers/random-graph';
 import { check, checkGame, done, ENDING, gameOf, has, reached, said, START, type EntrySpec, type LinkSpec } from '../../../helpers/structure-games';
 
@@ -198,4 +198,61 @@ it('past the steps allowed the check says it stopped, and names no ring', () => 
     const report = checkStructure(gameOf([...base, ['vault', 'LEVEL'], ['key', 'ITEM'], ['oath', 'QUEST']], [way, ['hall', 'leads_to', 'vault', has('key')], ['key', 'found_in', 'vault']]), 1);
     expect(check(report, 'LOCKED_BEHIND_ITSELF')).toMatchObject({ state: 'PARTLY', reason: 'STOPPED', found: 0 });
     expect(check(report, 'QUEST_RING')).toMatchObject({ state: 'PARTLY', reason: 'STOPPED', found: 0 });
+});
+
+// ─── Work in step with the game ──────────────────────────────────────────────────────────────────────────────────
+
+/** `ways` levels that each lead to one room with no condition, and `openers` items that each open that room. */
+function manyWaysManyOpeners(ways: number, openers: number): { entries: EntrySpec[]; links: LinkSpec[] } {
+    const entries: EntrySpec[] = [['room', 'LEVEL', ENDING]];
+    const links: LinkSpec[] = [];
+    for (let i = 0; i < ways; i += 1) {
+        entries.push([`level${i}`, 'LEVEL', i === 0 ? START : {}]);
+        links.push([`level${i}`, 'leads_to', 'room']);
+    }
+    for (let i = 0; i < openers; i += 1) {
+        entries.push([`key${i}`, 'ITEM']);
+        links.push([`key${i}`, 'opens', 'room']);
+    }
+    return { entries, links };
+}
+
+it('many ways into a room that many things open: one lock for the room, and gates in step with the links, not with ways times openers', () => {
+    const perLink = [[100, 400], [400, 1_600], [1_000, 4_000]].map(([ways, openers]) => {
+        const { entries, links } = manyWaysManyOpeners(ways!, openers!);
+        const graph = structureGraph(gameOf(entries, links));
+        expect(new Set(graph.ways.map((w) => w.lock)).size).toBe(1);
+        return gateChildren(graph) / links.length;
+    });
+    // Each way: the level it starts in and the room's one lock. The room: each way in. The lock: each opener, once.
+    expect(perLink).toEqual([1.4, 1.4, 1.4]);
+});
+
+it('as many levels, entries and links as may be read, all about one room, are judged in full within the steps allowed', () => {
+    const { entries, links } = manyWaysManyOpeners(STRUCTURE_PLACES_MAX - 1, STRUCTURE_LINKS_MAX - STRUCTURE_PLACES_MAX);
+    expect([entries.length <= STRUCTURE_PLACES_MAX + STRUCTURE_THINGS_MAX, links.length < STRUCTURE_LINKS_MAX]).toEqual([true, true]);
+    // Nothing says where a key comes from, so every way rests on what has no source: asked once for the room's one lock.
+    const report = checkStructure(gameOf(entries, links), 5 * links.length);
+    expect(report.checks.filter((c) => c.state === 'PARTLY')).toEqual([]);
+    expect(said(report, 'NOT_DECIDED').map((f) => [f.entry, f.detail, f.others.length])).toEqual([['room', 'SEVERAL_OPEN_IT', STRUCTURE_LINKS_MAX - STRUCTURE_PLACES_MAX]]);
+    expect(check(report, 'LOCKED_BEHIND_ITSELF')).toMatchObject({ state: 'RAN', found: 0 });
+});
+
+it('naming what each way rests on that has no source stops at the steps allowed: what it named is right, and the check says it is not whole', () => {
+    // Each resource is made from the one before, the first is won from an enemy met nowhere, and each way asks for another one.
+    const n = 12;
+    const entries: EntrySpec[] = [...base, ['ghost', 'ENEMY']];
+    const links: LinkSpec[] = [way, ['ore0', 'earned_from', 'ghost']];
+    for (let i = 0; i < n; i += 1) {
+        entries.push([`ore${i}`, 'RESOURCE'], [`mine${i}`, 'LEVEL', ENDING]);
+        if (i > 0) links.push([`ore${i - 1}`, 'converts_to', `ore${i}`]);
+        links.push(['hall', 'leads_to', `mine${i}`, has(`ore${i}`)], [`ore${i}`, 'opens', `mine${i}`]);
+    }
+    const whole = checkGame(entries, links);
+    expect(check(whole, 'NOT_DECIDED')).toMatchObject({ state: 'RAN', reason: null, found: n });
+    const short = checkStructure(gameOf(entries, links), 3 * n);
+    const named = said(short, 'NOT_DECIDED');
+    expect(check(short, 'NOT_DECIDED')).toMatchObject({ state: 'PARTLY', reason: 'STOPPED', found: named.length });
+    expect([named.length > 0, named.length < n]).toEqual([true, true]);
+    for (const f of named) expect([f.detail, f.others]).toEqual(['NEEDS_NO_SOURCE', ['ghost']]);
 });
