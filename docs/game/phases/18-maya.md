@@ -75,6 +75,8 @@ AUTODESK'S OWN SERVER (2027.3), optional and for LOOKING. Port the checks of `_n
 
 A SCENE FILE IS CODE. `.ma` and `.mb` files can hold script nodes, and Maya runs them unless told not to. So in 18.1 the app reads no scene. It shows one piece of advice for scenes the author opens: set Maya's preference for script nodes to "Check before executing (secure)".
 
+SECURITY CHECKS (THE SECURITY CHECKS COVER WHAT WE ADD): the module's Python is read by CodeQL, and its package lock by 14.2's Python audit, which finds it by itself. Show both in the pull request.
+
 LEFT FOR LATER: "propose a script, the artist clicks Run" through Autodesk's server. It needs our shell to host MCP Apps in a frame with its own origin. Written down in the implementation note, not built.
 
 BY HAND. On Windows 11 with 2026 and 2027 (macOS 14 or later when there is one): find both, install, see Maya's question, load, remove. Try the look at Autodesk's server on 2027.3. Pass: removal leaves no file of ours, `userSetup.py` has its first bytes, and Maya starts clean. `npm run engine:record -- --tool maya` writes the record (add the Maya part to 13.1's script). As in 15.1, it works only in a new scene and a temporary project it makes itself, because a write with no record is refused everywhere else.
@@ -101,7 +103,7 @@ Connect the author's OPEN Maya to the tool host, with typed commands and nothing
 
 MAYA DIALS US. It opens no port. Use `src/lib/tools/bridge-channel.ts` (15.1): a named pipe on Windows, a UNIX socket on macOS and Linux, loopback TCP on a random port as the fallback; one 256-bit secret a launch in a file only the user can read; each side proves itself with 15.1's HMAC over its role, both nonces and the link's `projectFileId`, compared in constant time, before anything private is sent; HTTP-like openings and any `Origin` closed; one JSON object a line, at most 4 MiB. If 15.1 left something Unreal-only in it, take it out here.
 - 15.1's plugin finds its channel file by the project folder it stands in. Maya stands in none. So "Connect Maya" on the Engine page writes `maya.json` in 15.1's `channels/` folder, for this user only: address, secret, `projectFileId`. The game's title crosses after the handshake, never in the file. Our module finds it by that folder's fixed place. It is deleted when the host stops.
-- WHICH PROJECT. A Maya run names the game's live `GameProjectLink`, whatever engine it is for, as a Blender run does. With none, the page asks for a folder first.
+- WHICH PROJECT. A run reads its tool and its connection from its `GameProjectLink`, so a Maya run on a link made for Unreal or Unity is refused. Decide first, and write it down: the author links a folder for Maya, as for Blender (one folder holds one live link, so it is another folder than the engine's), or the run names its own tool and connection, in new columns of `AgentRun`. With no link the page asks for a folder first.
 - Never `commandPort`: Autodesk's manual says it needs no user identification and allows every command.
 - The author starts it: a shelf button of ours, "Connect to Inkquisitor". It shows the app's name, the project's name and "Disconnect". Nothing connects when Maya starts.
 - Check early, on the real machine: can Python in Maya read and write one pipe handle at the same time from two threads? If not, use loopback TCP on Windows and write it down.
@@ -310,7 +312,7 @@ End with "Report what you could not verify."
 | Developer licence | Section 8.3 of Autodesk's terms may reach a module that is sold with a product. The text was read only in extracts. Counsel should read the original | Q11 |
 | Is it wanted? | Maya is not in the first releases. If few authors have it, stop after 18.3: checking and exporting a scene is useful alone | Q13 |
 | Machines | Which licensed machine, which versions, and a person who can judge a rig | Q23 |
-| No current record | A write is refused, a read is marked. Two Maya versions double the work each time the module changes | Q24 |
+| No current record | A write is refused, a read is marked: answered (2026-12-29). Two Maya versions double the work each time the module changes | Q24 |
 | The licence and a second program | Whether a batch job blocks an open Maya is not known. 18.3 measures it first | |
 | First guesses | 10 minutes, 8 GB, 80 joints and 60 % of volume have no source. The first records tune them | |
 | mGear in batch | Its release log says the crashes are mended. Nobody here saw it. The fallback needs an open window | |

@@ -297,7 +297,7 @@ Let the author point a study at a folder holding a build of their OWN game, and 
 
 PULL REQUEST 1: DECLARATION, SCAN, OUR READERS. The job, retention and fixtures below belong to it as well.
 
-WHERE IT RUNS. A job `evidence-tool-run` beside `game-run` on 13.2's queue, in the tool host, payload ids only, `attempts: 1`, under 13.2's launch policy. The host starts only when 13.2's `TOOLS_RELEASED` allows it. It takes 13.2's one-heavy-tool lock, needs no project link, and asks `assertActAllowed` again when it starts.
+WHERE IT RUNS. A job `evidence-tool-run` beside `game-run` in the tool host (it joins `TOOL_HOST_JOBS` and `src/app-layer/tool-host/jobs.ts`, as 13.4's does), payload ids only, `attempts: 1`, under 13.2's launch policy. The host starts only when 13.2's `TOOLS_RELEASED` allows it. It takes 13.2's one-heavy-tool lock, needs no project link, and asks `assertActAllowed` again when it starts.
 
 THE FOLDER comes through the shell's own dialog as a one-use handle, as 14.6's `chooseAssetFiles` gives one (if 14.6 has not landed, make the handle here): a new preload function, `chooseStudyFolder`, which moves 11.5's test of the exact preload list. From source, a typed path. The web route refuses a plain path. A folder that holds the app's data, or a linked project's `.inkquisitor/`, is refused.
 

@@ -4460,7 +4460,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   → settled: INTENDED is COMMITTED BEFORE the tool is asked, in the commit that uses the yes; no transaction is open while
   a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
   (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
-  for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
+  for one command hash and one state hash, an hour, once; it holds for a run only for exactly BUILD. A change
   needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
   (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
   call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through

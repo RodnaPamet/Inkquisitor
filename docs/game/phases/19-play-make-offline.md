@@ -120,7 +120,7 @@ THE PAID ROUTE, if chosen. `…/generation/meshy.ts`: plain `fetch` to `https://
 - An aggregator does not change a model's licence.
 
 ASKING. The author writes the request, or starts from an ASSET entry whose visible facts are offered as ticks; nothing is taken from the bible unasked. Before sending, the page shows the exact words and pictures, where they go, the "at most" in credits or minutes, and the licence of what comes back. Every paid request is NETWORK class: asked each time.
-THE ROW COMES BEFORE THE REQUEST. `GenerationRequest` (THE NEW-TABLE CHECKLIST, book-scoped): elementId (SET NULL), route (LOCAL, PAID), workflow, modelKey, request E, requestSha256, state (READY, SENT, UNKNOWN, FETCHED, STOPPED, FAILED), errorCode, externalId, maxCost, cost, requestedById, confirmedAt, heartbeatAt, assetVersionId. SENT is committed before the call goes out. A lost answer is UNKNOWN and nothing sends it again. It runs as job `asset-generate` on 13.2's queue, in the tool host, ids only, one attempt; it is no fifteenth command. `game.run` asks; a read-only book is refused.
+THE ROW COMES BEFORE THE REQUEST. `GenerationRequest` (THE NEW-TABLE CHECKLIST, book-scoped): elementId (SET NULL), route (LOCAL, PAID), workflow, modelKey, request E, requestSha256, state (READY, SENT, UNKNOWN, FETCHED, STOPPED, FAILED), errorCode, externalId, maxCost, cost, requestedById, confirmedAt, heartbeatAt, assetVersionId. SENT is committed before the call goes out. A lost answer is UNKNOWN and nothing sends it again. It runs as job `asset-generate` in the tool host (it joins `TOOL_HOST_JOBS` and `src/app-layer/tool-host/jobs.ts`, as 13.4's does), ids only, one attempt; it is no fifteenth command. `game.run` asks; a read-only book is refused.
 
 WHAT COMES BACK is untrusted. It lands in `<app data>/projects/<projectId>/staging/`, never under `Assets/` or `Content/`, where an engine imports at once. It passes the GLB checks of 14.1 and the picture bounds, in a bounded worker. It then waits as origin GENERATED, with model, weights' hash, licence, request hash and cost, for the author's yes. "Make another" is a new version; nothing is replaced.
 - The page never says the author owns the copyright. It says: "Work made only by a model may have no copyright. What you change by hand is recorded."
@@ -370,8 +370,9 @@ Update `docs/game/ROADMAP.md`, the help guides (`game-play-test.md`, `game-gener
 | Q27 | Which paid service, if any. Meshy is a proposal; ask them about "competing products" first |
 | Q16 | Marks on textures inside a model: mark until counsel answers. The marking table goes in counsel's brief |
 | Q22 | A model with no record cannot be chosen. A self-test on the user's machine stays unbuilt |
-| Q23, Q24 | Who has the licensed machines, and what a missing engine record blocks |
-| Q25 | Perforce was detection only in the first version. 19.5 is where that ends |
+| Q23 | Who has the licensed machines |
+| Q24 | What a missing engine record blocks. Answered (2026-12-29): every write; a read is marked |
+| Q25 | Answered (2026-12-29): Perforce is detection only in the first version. 19.5 is where that ends |
 | New | A trial of studio guidance runs on the fake tool, since a real engine would need a licence and a clean project for each run. Is that enough for the owner? |
 | New | Is there an author who uses Perforce? If not, 19.5's second half can wait, and the first half stands alone |
 | Risk | No local model has been run against our sets. It may be that only rewording passes |

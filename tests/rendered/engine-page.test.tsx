@@ -133,7 +133,7 @@ describe('the decision', () => {
         await waitFor(() => expect(screen.getByTestId('engine-run-status')).toHaveTextContent('Waiting to start'));
         expect(screen.getByRole('status', { name: '' })).toHaveTextContent('Waiting to start');
         expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
-        expect(screen.getByText(/It lapses if it is not used within 15 minutes/)).toBeInTheDocument();
+        expect(screen.getByText(/It lapses if it is not used within 60 minutes/)).toBeInTheDocument();
         await waitFor(() => expect(screen.getByRole('heading', { name: /^Run of/ })).toHaveFocus());
     });
 

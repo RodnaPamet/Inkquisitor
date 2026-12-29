@@ -68,8 +68,12 @@ export const CALLS_SPENT = 'CALLS_SPENT';
 export const APPROVAL_DECISIONS = ['APPROVED', 'REFUSED'] as const;
 export type ApprovalDecision = (typeof APPROVAL_DECISIONS)[number];
 
-/** How long a yes lasts. There is no "always". */
-export const APPROVAL_LIFETIME_MS = 15 * 60_000;
+/**
+ * How long a yes lasts (the owner's figure, 2026-12-29: the copy a large project needs first may itself take longer than
+ * a quarter of an hour). There is no "always", and a project that changed meanwhile is asked about again however young
+ * the yes is.
+ */
+export const APPROVAL_LIFETIME_MS = 60 * 60_000;
 /** A held run with no sign of life for this long is over. The host beats on a timer of its own, so a slow render is not. */
 export const STALE_RUN_MS = 2 * 60_000;
 export const RUN_HEARTBEAT_MS = 20_000;
