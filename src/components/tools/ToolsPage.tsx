@@ -19,6 +19,7 @@ import { Modal } from '@/components/ui/modal';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
+import { blenderSupport } from '@/lib/tools/adapters/blender/version';
 import type { Tool } from '@/lib/tools/contract';
 import { MAKERS_PAGE } from '@/lib/tools/found-vocabulary';
 import { ROOT_PATH_MAX_CHARS, type ConnectionState } from '@/lib/tools/run-vocabulary';
@@ -146,6 +147,7 @@ export function ToolsPage({ workspaceSlug, initial }: { workspaceSlug: string; i
                                 {t(`notes.${n.endsWith('_PLACE_FAILED') ? 'PLACE_FAILED' : n.endsWith('_CUT') ? 'CUT' : n}`)}
                             </p>
                         ))}
+                    {tool === 'BLENDER' && view.signatures ? <p className="max-w-prose text-sm text-content-muted">{t('limitedProtection')}</p> : null}
                     {tool === 'MAYA' ? <p className="max-w-prose text-sm text-content-muted">{t('mayaLicence')}</p> : null}
                     <Button variant="secondary" disabled={busy} onClick={() => setChoosing(tool)} aria-label={t('chooseNamed', { tool: t(`names.${tool}`) })}>
                         {t('choose')}
@@ -163,6 +165,7 @@ function ProgramRow({ tool, program: p, signatures, busy, onUse }: { tool: Tool;
     const waiting = p.state === 'NOT_FOUND' && p.lastSeenAt === null && p.problem === null;
     const name = p.toolVersion ? t('versionNamed', { tool: t(`names.${tool}`), version }) : shownText(p.executable);
     const off = p.state === 'OFF';
+    const support = tool === 'BLENDER' && p.toolVersion ? blenderSupport(p.toolVersion) : 'YES';
     const facts: Array<[string, string]> = [
         ['found', t(`foundBy.${p.foundBy ?? 'NONE'}`)],
         ['version', version],
@@ -193,6 +196,7 @@ function ProgramRow({ tool, program: p, signatures, busy, onUse }: { tool: Tool;
                 ))}
             </dl>
             {p.problem && t.has(`problems.${p.problem}`) ? <p className="max-w-prose text-sm text-content-default">{t(`problems.${p.problem}`)}</p> : null}
+            {support !== 'YES' ? <p className="max-w-prose text-sm text-content-default">{t(`blenderVersion.${support}`)}</p> : null}
             {signatures && !p.publisherChecked && !p.chosenByAuthor && p.foundBy && p.state !== 'NOT_FOUND' ? <p className="max-w-prose text-sm text-content-default">{t('publisher.chooseFirst')}</p> : null}
             {p.state === 'NOT_FOUND' && p.lastSeenAt ? <p className="text-sm text-content-muted">{t('goneSince', { date: formatDateTime(p.lastSeenAt) })}</p> : null}
         </li>

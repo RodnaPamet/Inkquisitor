@@ -181,5 +181,11 @@ module.exports = {
             testEnvironment: '<rootDir>/tests/helpers/open-handle-environment.ts',
             testMatch: ['<rootDir>/tests/local/**/*.test.ts?(x)'],
         },
+        {
+            // The adapter on a real Blender (14.2, `npm run test:blender`): it needs INK_BLENDER, and fails without it.
+            ...shared,
+            displayName: 'blender',
+            testMatch: ['<rootDir>/tests/blender/**/*.test.ts?(x)'],
+        },
     ],
 };

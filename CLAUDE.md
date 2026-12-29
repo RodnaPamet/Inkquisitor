@@ -52,7 +52,9 @@ npm run build:check       # the build, failing on any warning, a Node-only proxy
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
 npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
-npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released)
+npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released; there the stand-in plays every tool, and -- --real-tools takes the real ones)
+npm run test:blender      # Jest, blender project (tests/blender): our Blender adapter on a real Blender 5.2 in bubblewrap (INK_BLENDER, EXPORT_BWRAP_PATH; fails without them); nightly, never in npm test
+node scripts/audit-python-locks.js   # known vulnerabilities in every package lock under bridges/ (the Security check's; pip-audit from bridges/audit.lock)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -84,7 +86,7 @@ npm run packs:evaluate -- --judge                  # also the judge's report ove
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
-npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; no recorder exists yet
+npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; Blender has a recorder, the others come with their adapters
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh   # ON THE MAC MINI: preflight HEAD's commit; CONFIRM=1 applies; ACTION=rollback (docs/deployment.md)
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh   # is the Mac Mini running its commit's files? (exit 1: drift)
 ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # the VM (later): preflight main's HEAD over SSH; CONFIRM=1 applies
@@ -112,8 +114,10 @@ the checks **Lint**, **Typecheck**, **Test** (unit, migrations, integration
 against Postgres with pgvector, built in the job from `deploy/postgres/Dockerfile`,
 and Redis; a JRE, the pinned EPUBCheck, a headless Chromium and the pinned bubblewrap with `EXPORT_TOOLS=1`, the tools sandboxed) and **Build** (app through `npm run build:check`,
 and the worker bundle), plus
-**Security** (`npm audit --omit=dev --audit-level=moderate` and the secret
-scan), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
+**Security** (`npm audit --omit=dev --audit-level=moderate`, the secret
+scan and, 14.2, the audit of the bridges' Python locks: `scripts/audit-python-locks.js` finds every lock under `bridges/`,
+asks `pip-audit` about every package of it, those for another system too, and fails on a finding, on a package left out and
+on an outage; an exception is a line of `bridges/audit-ignored.json`, for one package, with a reason and an end date), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
 `scripts/sarif-gate.js` fails the check on a high-severity security result)
 **Docker** (the app image, the Postgres image and the exporter image: build, Trivy
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production
@@ -166,7 +170,7 @@ gates with `--no-config`, no secrets and `contents: read`
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
 compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `bridges.yml` (**Bridges**, when `bridges/`
 changes, not a check; 14.2) runs ruff, mypy and pytest over each bridge folder with no tool started, and `blender.yml` (**Blender**, not a check)
-runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
+runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, for a person to land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
 edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
 depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
@@ -1140,6 +1144,18 @@ src/lib/game/asset/          → schema (`inkquisitor-asset` v1), vocabulary, na
 prisma/schema/assets.prisma  → GameAsset, GameAssetVersion (manifest encrypted, append-only but for its checks and its one decision)
 src/app-layer/{usecases/game-assets,repositories/game-asset.repository,schemas/assets}.ts → no route, job or page yet (the second part)
 tests/fixtures/game/marker-places.json; tests/unit/game/asset/; tests/integration/game-assets.test.ts; tests/helpers/game-assets.ts
+```
+
+Phase 14.2, second part (Blender in the app, and the Python audit; D77, D80) added:
+
+```
+src/lib/tools/channel.ts     → ChannelAdapter: what every adapter that speaks to its tool in text shares (the fake's too); a ChannelTool is the other end
+src/lib/tools/adapters/blender/ → version (client-safe), job (our own reading of job and result), launch, run-job (THE one way a result is
+                               believed), side (commands ↔ jobs), ledger (which files are ours), check-box, recorder, index (offerBlender)
+src/lib/game/asset/          → prefilter, strict-json, picture-size, check-ids: what a GLB claims, read before anything opens it (14.1 goes on from it)
+bridges/audit.{in,lock}, bridges/audit-ignored.json, scripts/audit-python-locks.js → the Python audit of the Security check
+tests/blender/ (the Jest project `blender`), tests/unit/tools/blender/, tests/integration/{blender-host,launch-sandbox}.test.ts
+tests/helpers/{blender-tool,fake-runner,glb}.ts; tests/unit/audit-python-locks.test.ts
 ```
 
 ## Rules every change obeys
@@ -4482,7 +4498,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
   fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
   variable: one build serves both editions.
-- **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** NOTHING STARTS A REAL TOOL YET. An adapter
+- **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** BLENDER IS THE ONE REAL TOOL (14.2). An adapter
   implements `EditorAdapter` and adds nothing to it: the rules are the header of `src/lib/tools/contract.ts`, and it runs
   `describeAdapterContract` (`tests/helpers/adapter-contract.ts`) before anything else. `apply` never throws and never
   tries again; FAILED promises that nothing changed, anything less certain is UNKNOWN, and only `readBack` settles that
@@ -4578,6 +4594,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
   alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
   BLENDER and never skip; an edit to the folder moves the hash an engine record holds.
+  IN THE APP: a job is made and a result believed only in `runBlenderJob`: our own check of both, a new folder a try, the
+  job's id, every output hashed again from the file itself, never the exit code alone. A model is pre-read
+  (`prefilterGlb`) before a start, and Blender gets a copy, never a path of the project; the host writes an output into the
+  project itself, in `apply`. A file is OURS only while the ledger holds its hash; any other at the place of an export is
+  EDITED_BY_HAND. 5.2 is taken, a newer one only looks, an older one is `VERSION_UNSUPPORTED`. On Linux a real tool runs
+  in the exporter's sandbox with one folder more to write in (`SandboxSpec.writable`), and without bubblewrap not at all
+  (`NO_SANDBOX`); elsewhere the page says "limited protection". A call's job folder goes when the call is settled.
 - **Outside servers and version control (Phase 13.6; D77, D78, Q25).** AN MCP SERVER is an `McpServer` constant in our
   release and nothing else: its package's hash, its tool list's hash, the tools we may call, by name (empty allows none; a
   tool that calls others is judged by the INNER name). Another list is NEEDS_REVIEW and nothing is called; the pin moves in

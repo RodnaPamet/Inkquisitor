@@ -17,7 +17,7 @@
  * that a change did not happen. Nothing a tool said, no path and no goal reaches a log line; ids and codes do.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import type { GameRunPayload, ToolCallCheckPayload } from '@/app-layer/jobs/types';
 import type { AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
@@ -55,7 +55,7 @@ import { findProjectFolder } from '@/lib/tools/project-folder';
 import { checkpointAtMost, RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
 import { readOnlyFiles, type ReadOnlyReason } from '@/lib/tools/vcs/perforce';
 import type { ToolHostDeps } from './deps';
-import { findInstalled } from './discover';
+import { findInstalled, mayStartHere } from './discover';
 import { openFolder } from './folder';
 
 export interface RunOutcome {
@@ -89,6 +89,8 @@ export interface Desk {
     readonly root: string;
     readonly adapter: EditorAdapter;
     readonly fake: boolean;
+    readonly ours: boolean;
+    readonly jobsRoot: string;
     readonly installation: Installation;
     readonly session: Session;
     readonly options: (callId?: string) => CallOptions;
@@ -96,19 +98,40 @@ export interface Desk {
 
 const engineOf = (d: Desk): EngineFacts => (d.fake ? { fake: true } : { fake: false, tool: d.session.tool, toolVersion: d.session.toolVersion });
 
-/** The first installation that may be used, connected; or the adapter's code. */
+/** The first installation that may be used, connected; or the adapter's code. One that nobody has checked may be used to look. */
 export async function sitDown(deps: ToolHostDeps, at: { workspaceId: string; tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
-    const jobsRoot = path.join(projectDataFolder(deps.appData, at.bookId), 'jobs');
+    const { workspaceId, tool } = at;
+    const dataFolder = projectDataFolder(deps.appData, at.bookId);
+    const jobsRoot = path.join(dataFolder, 'jobs');
     await mkdir(jobsRoot, { recursive: true });
-    const offered = deps.offer({ tool: at.tool, projectRoot: at.root, jobsRoot, verifyMac: deps.capabilities.verify, lock: deps.lock, find: (s) => findInstalled(deps, at.workspaceId, at.tool, s) });
+    const offered = deps.offer({
+        tool,
+        projectRoot: at.root,
+        jobsRoot,
+        dataFolder,
+        verifyMac: deps.capabilities.verify,
+        lock: deps.lock,
+        find: (s) => findInstalled(deps, workspaceId, tool, s),
+        mayStart: (executable, s) => mayStartHere(deps, workspaceId, tool, executable, s),
+    });
     if (!offered) return { error: 'NOT_INSTALLED' };
-    const { adapter, fake } = offered;
-    const installation = (await adapter.discover(signal)).find((i) => i.supported === 'YES');
-    if (!installation) return { error: 'NOT_INSTALLED' };
+    const { adapter, fake, ours } = offered;
+    // One host, one job at a time: whatever lies here is of a call that was cut off.
+    if (!fake) for (const left of await readdir(jobsRoot)) await dropJob(jobsRoot, left);
+    const found = await adapter.discover(signal);
+    const installation = found.find((i) => i.supported === 'YES') ?? found.find((i) => i.supported === 'UNTESTED');
+    if (!installation) {
+        for (const i of found) await recordToolConnection(workspaceId, { tool, toolVersion: i.toolVersion, executable: i.executable, adapterVersion: null, toolListSha256: null, supported: false, trusted: false });
+        return { error: found.length > 0 ? 'VERSION_UNSUPPORTED' : 'NOT_INSTALLED' };
+    }
     const options = (callId = newCallId()): CallOptions => ({ callId, deadlineMs: CALL_MAX_MS, signal });
     const connected = await adapter.connect({ installation, projectRoot: at.root }, options());
-    return connected.ok ? { desk: { root: at.root, adapter, fake, installation, session: connected.value, options } } : { error: connected.error.code };
+    return connected.ok ? { desk: { root: at.root, adapter, fake, ours, jobsRoot, installation, session: connected.value, options } } : { error: connected.error.code };
 }
+
+/** A call's own folder is of no use once it is settled: what came of it is in its row. The stand-in's stay, for a test to look at. */
+const dropJob = (jobsRoot: string, folder: string): Promise<void> => rm(path.join(jobsRoot, folder), { recursive: true, force: true }).catch(() => undefined);
+const callIsOver = async (d: Desk, callId: string): Promise<void> => (d.fake ? undefined : dropJob(d.jobsRoot, callId));
 
 const dryRunOf = async (d: Desk, command: Command): Promise<DryRun> => {
     const r = await d.adapter.dryRun(d.session, command, d.options());
@@ -175,6 +198,7 @@ async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentT
     const after = await finish(!moved);
     // While nothing was sent, whatever changed is the author's own.
     const settled = await settleToolCall(held, call.id, said, back, checkpoint?.ok ? { moved, undeclared: moved ? 0 : after?.ok ? after.seen.undeclared : null } : null);
+    await callIsOver(d, call.id);
     if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
     if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');
 }
@@ -205,6 +229,7 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
     if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);
     const looked = await d.adapter.observe(d.session, command, d.options(proposed.call.id));
     const settled = await settleReadCall(held, proposed.call.id, looked);
+    await callIsOver(d, proposed.call.id);
     if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
     if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');
 }
@@ -224,12 +249,12 @@ async function work(deps: ToolHostDeps, held: HeldRun, approved: AgentToolCallRo
     const { desk } = sat;
     try {
         const s = desk.session;
-        const connection = await recordToolConnection(held.workspaceId, { tool: s.tool, toolVersion: s.toolVersion, executable: desk.installation.executable, adapterVersion: s.adapterVersion, toolListSha256: s.toolListSha256, supported: true, trusted: desk.fake });
+        const connection = await recordToolConnection(held.workspaceId, { tool: s.tool, toolVersion: s.toolVersion, executable: desk.installation.executable, adapterVersion: s.adapterVersion, toolListSha256: s.toolListSha256, supported: true, trusted: desk.ours });
         if (!(await recordProjectFound(held, { state: 'LINKED', connectionId: connection.id, engineVersion: s.toolVersion, projectFileId: found.projectFileId }))) throw new JobIsOver('CLAIM_LOST');
         if (approved) await carryOut(deps, held, desk, approved, signal);
         for (;;) {
             signal.throwIfAborted();
-            const next = await deps.planner({ runId: held.runId, tool: held.tool }, await callsSoFar(held));
+            const next = await deps.planner({ runId: held.runId, tool: held.tool, fake: desk.fake }, await callsSoFar(held));
             if (!next) return (await endAgentRun(held, { reason: null })) ? 'DONE' : 'CLAIM_LOST';
             await goOn(deps, held, desk, next, signal);
         }

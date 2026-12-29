@@ -272,6 +272,18 @@ jobs:
       # the half of the secret detection a `git commit --no-verify` cannot skip.
       - name: 'Gate: secret scan (every tracked file)'
         run: bash scripts/detect-secrets.sh --all
+      # The Python of the bridges (14.2; owner, 2026-12-29). The locks are found,
+      # not listed; nothing they name is installed or run; and when the
+      # advisories cannot be read the check fails. pip-audit has a hashed lock of
+      # its own, which is audited too. A finding with no fix goes in
+      # bridges/audit-ignored.json, with its reason and an end date.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install pip-audit (pinned, checksum verified)
+        run: python -m pip install --require-hashes --only-binary ':all:' -r bridges/audit.lock
+      - name: 'Gate: pip-audit (every package lock under bridges/)'
+        run: node scripts/audit-python-locks.js
 
   codeql:
     name: CodeQL

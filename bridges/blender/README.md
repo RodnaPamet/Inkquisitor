@@ -72,6 +72,11 @@ is packed with Draco: how large such a mesh is stands only inside the packing. `
 Pictures may be 16,384 pixels a side, and one gigabyte unpacked, all together. Of a model
 with several scenes only the one it opens on comes in, and a warning counts the objects left out.
 
+A job needs at most four gigabytes of memory, and the program that starts Blender should end it past that. What a model
+says of itself is priced by what Blender 5.2 was seen to use for it (`runner/ink/glb.py`, `runner/ink/pictures.py`): its
+triangles, points, shapes, movements and pictures together. A million triangles with eight lists of points and a set of
+three 4096-pixel pictures fit. A million triangles beside a 16,384-pixel picture do not, and neither do five million.
+
 `objects` takes ids from an import. Without it a command works on everything the job brought in. The whole of a job and
 of a result, with every bound and every error code, is `runner/ink/blender-job-1.schema.json`. `seconds` is for the
 program that starts Blender: the runner cannot stop itself inside an import, so the caller ends it.
@@ -79,6 +84,17 @@ program that starts Blender: the runner cannot stop itself inside an import, so 
 Lengths are metres and angles are degrees. Axes are Blender's: Z is up, and the front of a model looks along -Y. `RIGHT`
 in a sheet is the view from +X, the right hand of somebody who stands before the model and looks at its front. In the
 `FACES` view a face that looks outward is blue and one that looks inward is red.
+
+## In Inkquisitor
+
+Inkquisitor's own side starts this program, checks each job before it and each result after it with code of its own, and
+copies an output into the author's project itself. On Linux it runs shut in: its job folder is the only place it can
+write. Windows and macOS have no such box, so there Inkquisitor limits its time and memory and says "limited
+protection".
+
+With every change to the repository, the required `Security` check reads every package lock under `bridges/` and fails on
+a known vulnerability. The packages inside Blender's own Python come with Blender. They are in no lock of ours, and are
+not read.
 
 ## Changing it
 

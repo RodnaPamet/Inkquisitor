@@ -19,8 +19,10 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 /** The host's own modules. */
 const isTheHosts = (rel: string): boolean =>
     /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake|discovery)\//.test(rel) ||
+    // 14.2: a real tool's adapter; a page reads which versions are taken, and nothing more of it
+    (/^src\/lib\/tools\/adapters\//.test(rel) && !rel.endsWith('/version.ts')) ||
     /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel) ||
+    ['scripts/tool-host.ts', 'src/lib/tools/channel.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel) ||
     // What starts `git` and what speaks to another tool's server (13.6). `detect.ts` and `perforce.ts` only look at files.
     /^src\/lib\/tools\/(mcp-client|local-fetch|vcs\/(git|objects|lfs|read))\.ts$/.test(rel);
 

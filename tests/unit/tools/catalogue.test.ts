@@ -42,9 +42,9 @@ describe('the effect classes', () => {
 });
 
 describe('the catalogue', () => {
-    it('lists the fourteen commands, and the four that read have their arguments', () => {
+    it('lists the fourteen commands, and the four that read and the one that exports have their arguments', () => {
         expect(entries.map(([id]) => id)).toEqual([...READING, 'asset.import', 'asset.prepare', 'asset.export', 'rig.build', 'data.apply', 'level.greybox', 'level.assemble', 'nav.bake', 'verify.run', 'project.package']);
-        expect(entries.filter(([, e]) => e.args !== 'LATER').map(([id]) => id)).toEqual(READING);
+        expect(entries.filter(([, e]) => e.args !== 'LATER').map(([id]) => id)).toEqual([...READING, 'asset.export']);
     });
     it.each(entries)('%s has effects in every tool, limits and a read-back, and none that is switched off', (id, e) => {
         for (const tool of TOOLS) {

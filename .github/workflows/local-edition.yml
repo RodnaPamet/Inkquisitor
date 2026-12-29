@@ -178,6 +178,7 @@ jobs:
           tests/integration/tool-routes.test.ts
           tests/integration/tool-runs.test.ts
           tests/integration/tools-found.test.ts
+          tests/integration/blender-host.test.ts
         env:
           INKQUISITOR_EDITION: local
           INKQUISITOR_LOCAL_TEST_LANE: '1'

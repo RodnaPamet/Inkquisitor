@@ -323,7 +323,7 @@ describe('no copy, no change', () => {
                 if (q.limit === 1) script(tool);
                 return read.call(tool.adapter, s, q, c);
             };
-            return { adapter: tool.adapter, fake: true };
+            return { adapter: tool.adapter, fake: true, ours: true };
         };
         const d = deps({ offer });
         const { runId } = await carriedOut(at, d);

@@ -9,6 +9,8 @@
  *   anything, and opening one must not run what it brought.
  *   THE ENVIRONMENT is made new, from a list of names (`launchEnvironment`). A provider's key, a launch secret, a
  *   database address and everything else this process holds are not on it. The search path is the system's own.
+ *   A PROFILE MAY SAY THE WHOLE ENVIRONMENT (`variables`, 14.2): constants of ours and the call's own private folder, never a
+ *   word of a command. Then only what Windows cannot start a program without is kept of this process's.
  *   ONE AT A TIME on this computer, written down before anything else happens (`MachineLock`).
  *   IT ENDS, WHATEVER HAPPENS: when it is told to, at its time limit, over its memory limit, with the host. All that it
  *   started goes too, also when the program itself ended first, and is waited for (`processes.ts` says how it is found,
@@ -22,7 +24,11 @@
  * `ToolSlotTakenError`, and the caller goes on without the answer. A look of its own is a job, and the host does one
  * job at a time, so there the place is free.
  *
- * WHAT IT IS NOT: a sandbox. An editor can read and write whatever the author can. On Linux memory is watched ten times
+ * A PROFILE THAT ASKS FOR A SANDBOX (`sandbox`, 14.2) is started on Linux inside bubblewrap, by the policy the exporter's
+ * tools have (`src/lib/export/sandbox.ts`), whatever `EXPORT_SANDBOX` says: no network, no right, the system and the
+ * program to read, and the call's job folder alone to write in. Where bubblewrap cannot run, the program is not started.
+ *
+ * WHAT IT IS NOT, WITHOUT THAT: a sandbox. An editor can read and write whatever the author can. On Linux memory is watched ten times
  * a second. On Windows and macOS it is asked for every few seconds, and a hard limit on Windows would need a Job Object,
  * which is native code; so there the page says "limited protection" (`protection.ts`).
  *
@@ -35,7 +41,9 @@
  */
 import { spawn } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { bwrapPath, hostView, sandboxAvailable, sandboxedCommand, SandboxUnavailableError, toolPaths, treeUsage, type SandboxSpec } from '@/lib/export/sandbox';
 import { ToolSlotTakenError, type MachineLock } from './host/machine-lock';
 import { endTree, hostPlatform, markOf, memoryOf, remember, type HostPlatform, type KnownProcesses, type ProcessMark } from './host/processes';
 import { caseRuleOf, liesInside } from './paths';
@@ -43,11 +51,25 @@ import { caseRuleOf, liesInside } from './paths';
 /** An argument: a constant, or one of the two folders, whole. */
 export type LaunchArgument = string | { readonly folder: 'PROJECT' | 'JOB' };
 
+/** What a variable may hold: a constant of our release, or the call's own private folder. */
+export type LaunchVariable = string | { readonly folder: 'PRIVATE' };
+
 export interface LaunchProfile {
     readonly id: string;
     readonly args: readonly LaunchArgument[];
     readonly memoryMaxBytes: number;
     readonly timeMaxMs: number;
+    /** All of its environment. Without it the program gets `launchEnvironment`. */
+    readonly variables?: Readonly<Record<string, LaunchVariable>>;
+    /** Needs `privateFolder` in the place. */
+    readonly sandbox?: {
+        /** Folders of ours it reads. The program's own install folder is added. */
+        readonly readOnly: readonly string[];
+        /** The largest file it may write. */
+        readonly fileMaxBytes: number;
+        /** How much its private folder holds: memory, and counted as such. */
+        readonly privateMaxBytes: number;
+    };
 }
 
 export interface LaunchPlace {
@@ -56,9 +78,11 @@ export interface LaunchPlace {
     readonly projectRoot: string;
     /** The call's own folder in the app data. The program starts in it. */
     readonly jobFolder: string;
+    /** An empty folder of the call's, beside the job's: the program's home and its temporary files. It starts there when it has one. */
+    readonly privateFolder?: string;
 }
 
-export const LAUNCH_REFUSALS = ['NOT_A_FULL_PATH', 'NOT_A_PROGRAM', 'NEEDS_A_SHELL', 'INSIDE_THE_PROJECT', 'JOB_INSIDE_THE_PROJECT'] as const;
+export const LAUNCH_REFUSALS = ['NOT_A_FULL_PATH', 'NOT_A_PROGRAM', 'NEEDS_A_SHELL', 'INSIDE_THE_PROJECT', 'JOB_INSIDE_THE_PROJECT', 'NO_SANDBOX'] as const;
 export type LaunchRefusal = (typeof LAUNCH_REFUSALS)[number];
 /** A code; never the path. */
 export class LaunchRefusedError extends Error {
@@ -167,6 +191,8 @@ interface Started {
     readonly signal: AbortSignal;
     /** The call's own folder, when the program is told of it: what left the tree may still name it. */
     readonly marker?: string;
+    /** The sandbox it was put in: what it keeps in its private folder counts as memory. */
+    readonly sandbox?: SandboxSpec;
 }
 
 /** Starts the program, and sees to its end. The caller listens to what it prints in the same turn. */
@@ -213,12 +239,15 @@ function begin(o: Started, platform: HostPlatform) {
     const timer = setTimeout(() => void endIt('TOO_LONG'), o.timeMaxMs);
     const onAbort = () => void endIt('STOPPED');
     o.signal.addEventListener('abort', onAbort, { once: true });
+    // What it keeps in its private folder is memory too. The folder is looked at from here once, while it is certainly there.
+    const disk = o.sandbox && { dir: o.sandbox.dir, bytes: o.sandbox.limits.diskBytes, seenBy: { pid: null }, host: hostView(o.sandbox.dir) };
+    const memoryNow = async (pid: number): Promise<number> => (disk ? treeUsage(pid, disk).memoryBytes : memoryOf(pid, platform));
     let asking = false;
     const memory = setInterval(() => {
         if (asking || !mark || end) return;
         asking = true;
         void remember(mark, known, platform)
-            .then(() => memoryOf(mark.pid, platform))
+            .then(() => memoryNow(mark.pid))
             .then((bytes) => (bytes > o.memoryMaxBytes ? endIt('TOO_MUCH_MEMORY') : true))
             .catch(() => undefined)
             .finally(() => (asking = false));
@@ -252,6 +281,7 @@ interface Heavy {
     folder: string;
     environment: Record<string, string>;
     marker?: string;
+    sandbox?: SandboxSpec;
     memoryMaxBytes: number;
     timeMaxMs: number;
 }
@@ -300,7 +330,31 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
     const folders = { PROJECT: place.projectRoot, JOB: place.jobFolder };
     const args = profile.args.map((a) => (typeof a === 'string' ? a : folders[a.folder]));
     const marker = profile.args.some((a) => typeof a !== 'string' && a.folder === 'JOB') ? place.jobFolder : undefined;
-    return start({ program, args, folder: place.jobFolder, environment: launchEnvironment(o.environment, platform), marker, memoryMaxBytes: profile.memoryMaxBytes, timeMaxMs: profile.timeMaxMs }, o, platform);
+    const own = place.privateFolder;
+    if (own !== undefined) allFullPaths([own]);
+    else if (profile.sandbox || Object.values(profile.variables ?? {}).some((v) => typeof v !== 'string')) return no('NOT_A_FULL_PATH');
+    const variables = profile.variables && Object.fromEntries(Object.entries(profile.variables).map(([k, v]) => [k, typeof v === 'string' ? v : own!]));
+    const clean = launchEnvironment(o.environment, platform);
+    const alone = (said: Readonly<Record<string, string>>) => ({ ...(clean.SystemRoot ? { SystemRoot: clean.SystemRoot } : {}), PATH: clean.PATH, ...said });
+    const at: Heavy = { program, args, folder: own ?? place.jobFolder, environment: variables ? alone(variables) : clean, marker, memoryMaxBytes: profile.memoryMaxBytes, timeMaxMs: profile.timeMaxMs };
+    if (!profile.sandbox || platform !== 'linux') return start(at, o, platform);
+
+    const { readOnly, fileMaxBytes, privateMaxBytes } = profile.sandbox;
+    const sandbox: SandboxSpec = {
+        dir: own!,
+        readOnly: [...toolPaths(program), ...readOnly],
+        writable: place.jobFolder,
+        env: variables,
+        limits: { cpuSeconds: Math.ceil(profile.timeMaxMs / 1_000) * os.availableParallelism(), memoryBytes: profile.memoryMaxBytes, fileBytes: fileMaxBytes, diskBytes: privateMaxBytes },
+    };
+    try {
+        if (!sandboxAvailable('bwrap').ok) throw new LaunchRefusedError('NO_SANDBOX');
+        const { args: inside } = sandboxedCommand(sandbox, [program, ...args], 'bwrap');
+        return await start({ ...at, program: bwrapPath(), args: inside, environment: alone({}), sandbox }, o, platform);
+    } catch (err) {
+        if (err instanceof SandboxUnavailableError) throw new LaunchRefusedError('NO_SANDBOX');
+        throw err;
+    }
 }
 
 /** A question to a program: constants of our release, none of them a folder. */
