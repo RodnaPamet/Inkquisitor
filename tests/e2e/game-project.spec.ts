@@ -50,12 +50,17 @@ test('make a game, find it marked as one, and find none of the pages a game does
     await expect(main.getByRole('heading', { level: 1, name: 'Script' })).toBeVisible();
     await expect(main.locator('#manuscript-import')).toHaveCount(0);
 
-    // Its exports: the bible's two and the script's two, and no cover.
+    // Its exports: the script's two, the bible's two and the spec's two (12.4), and no cover. A book has no spec.
+    const kinds = dialog.getByRole('radiogroup').first().getByRole('radio');
     await page.goto(`/w/${slug}/books/${game}/exports`);
     await main.locator('#exports-new').click();
-    await expect(dialog.getByRole('radiogroup').first().getByRole('radio')).toHaveCount(4);
-    for (const kind of ['MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN', 'BIBLE_PDF']) await expect(dialog.locator(`#export-kind-${kind}`)).toBeVisible();
+    await expect(kinds).toHaveCount(6);
+    for (const kind of ['MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN']) await expect(dialog.locator(`#export-kind-${kind}`)).toBeVisible();
     await expect(page.locator('#exports-cover')).toHaveCount(0);
+    await page.goto(`/w/${slug}/books/${novel.id}/exports`);
+    await main.locator('#exports-new').click();
+    await expect(kinds).toHaveCount(6);
+    await expect(dialog.locator('[id^="export-kind-GAME_SPEC"]')).toHaveCount(0);
 
     // In the list, one badge: the game's.
     await page.goto(`/w/${slug}/books`);
