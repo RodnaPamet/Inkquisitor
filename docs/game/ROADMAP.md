@@ -56,6 +56,15 @@ Not proven: anything on Windows or macOS, and anything in Unreal, Unity or Maya.
 | Q29 | What does the exported spec hold by default? | Names, numbers and player text. Design prose is off until asked, and the app says so at the first export |
 | D77, D78, D80; Q14, Q24, Q25, Q31 | How strict is the broker? | A plan and an approval before each write. Undo copies for 14 days or 20 GB, the newest five always. A write is refused with no current engine record, a read is marked. Perforce is detected only. Full members alone start a run. The Blender runner is public under the GPL, the other bridges under MIT |
 
+Later the same day, four more (the second and third are the owner's own choice, not the recommended one):
+
+| Question | Decided |
+|---|---|
+| The eight licences an asset may come under (`licences.json`, 14.1) | Reviewed and accepted on 29 December 2026. The non-commercial one and the one that leaves out the EU stay blocked |
+| Share-alike and no-derivatives licences | Share-alike (CC BY-SA) may be approved, after the page has said plainly that a changed copy of the asset may have to carry the same licence and the author has said yes to that. No-derivatives stays blocked |
+| How long does a yes to a change last? | 60 minutes, once, and never for a project that changed meanwhile |
+| Which plans export a game's spec? | Author and Pro (`EXPORTS_ALL`), as every other paid export |
+
 The rest have a default that stands until the owner says otherwise, confirmed when the subphase that needs it starts.
 
 **Three letters and three accounts in the first week.** They are slower than the code. The texts and where each stands are in [`letters/`](letters/README.md) and [`accounts.md`](accounts.md):

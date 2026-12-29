@@ -660,7 +660,7 @@ Report what you could not verify.
 | Q22 | May a user pick a model with no record? | No |
 | Q29 | May the spec hold names and player text? | Yes, design prose off, said at the first export. Answered (2026-12-29) |
 
-Three smaller ones for the owner: which game-design methods the wording must never name (12.1); the fields of the second wave (12.8); whether the spec's two export kinds are free on every plan (12.4).
+Two smaller ones for the owner: which game-design methods the wording must never name (12.1); the fields of the second wave (12.8). (Which plans export the spec is decided: Author and Pro, 2026-12-29.)
 
 **Risks, worst first**
 
