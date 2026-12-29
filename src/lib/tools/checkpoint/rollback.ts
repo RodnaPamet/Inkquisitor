@@ -471,7 +471,7 @@ export async function resumeRollbacks(p: Project): Promise<Outcome<Resumed[]>> {
                 if (info.state === 'WRITING' && info.takenBy !== THIS_RUN) await giveUp(g, info, 'CUT_OFF');
                 // the checkpoint of just before a rollback that never came to move anything
                 if (info.kind === 'UNDO' && info.state === 'READY' && !info.afterSha256 && !needed.has(info.id) && !needed.has('')) await giveUp(g, info, 'CALLED_OFF');
-                else if (info.kind === 'BATCH' && info.state === 'READY' && !info.afterSha256 && info.takenBy !== THIS_RUN && info.kept?.sought === false) await seek(g, info).catch(() => undefined);
+                else if (info.kind === 'BATCH' && info.state === 'READY' && (info.afterSha256 || info.takenBy !== THIS_RUN) && info.kept?.sought === false) await seek(g, info).catch(() => undefined);
             }
             return { ok: true, value: resumed };
         } catch (err) {
@@ -480,11 +480,17 @@ export async function resumeRollbacks(p: Project): Promise<Outcome<Resumed[]>> {
     });
 }
 
-/** A batch that was cut off: what has changed by now is brought in once, while Git most likely still has it. */
+/** A batch, or the look after it, that was cut off: what has changed is brought in once, while Git most likely still has it. */
 async function seek(g: Ground, info: CheckpointInfo): Promise<void> {
     const before = await loadManifest(g, info, 'before');
-    const now = before ? await takeManifest({ ...g, previous: before }) : null;
-    if (!before || !now?.ok || (await bringBack(g, info, filesOf(before, changedPaths(before, now.value.manifest)))).length > 0) return;
+    if (!before) return;
+    let after = await loadManifest(g, info, 'after');
+    if (!after) {
+        const now = await takeManifest({ ...g, previous: before });
+        if (!now.ok) return;
+        after = now.value.manifest;
+    }
+    if ((await bringBack(g, info, filesOf(before, changedPaths(before, after)))).length > 0) return;
     const seen = await readInfo(g, info.id);
     if (seen?.kept) await saveInfo(g, { ...seen, kept: { ...seen.kept, sought: true } });
 }
@@ -500,9 +506,14 @@ export async function leaveGit(p: Project): Promise<Outcome<{ stillThere: number
     return oneAtATime(g, async () => {
         try {
             let stillThere = 0;
-            for (const { id, state } of await listInfos(g)) {
-                const k = state === 'READY' || state === 'ROLLED_BACK' ? await known(g, id) : null;
-                if (!k?.ok || !k.value.info.kept) continue;
+            for (const { id, state, kept } of await listInfos(g)) {
+                if (state !== 'READY' && state !== 'ROLLED_BACK') continue;
+                if (!kept) {
+                    if (!((await g.versionControl?.unpin(id, g.root)) ?? true)) stillThere++; // one that could not be taken away the last time
+                    continue;
+                }
+                const k = await known(g, id);
+                if (!k.ok) continue;
                 const { info, before, left } = k.value;
                 const held = await heldBy(g, id);
                 const old = filesOf(before, left ? changedPaths(before, left) : before.keys()).filter((e) => !held.has(e.sha256));
@@ -514,7 +525,7 @@ export async function leaveGit(p: Project): Promise<Outcome<{ stillThere: number
                 const now = await readInfo(g, id);
                 if (now) await saveInfo(g, { ...now, kept: null });
                 await forgetLeft(g, id);
-                await g.versionControl?.unpin(id, g.root);
+                if (!((await g.versionControl?.unpin(id, g.root)) ?? true)) stillThere++;
             }
             return { ok: true, value: { stillThere } };
         } catch (err) {
@@ -527,7 +538,7 @@ export async function leaveGit(p: Project): Promise<Outcome<{ stillThere: number
 export async function wasCutOffHere(p: Project): Promise<boolean> {
     const opened = await openProject(p);
     if (!opened.ok) return false;
-    for (const { id } of await pendingRollbacks(opened.value)) if (await (await Swap.find(opened.value, id))?.isHere()) return true;
+    for (const { id } of await pendingRollbacks(opened.value)) if (await (await Swap.find(opened.value, id))?.wasBegunHere()) return true;
     return false;
 }
 

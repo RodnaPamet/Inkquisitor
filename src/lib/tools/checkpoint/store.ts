@@ -151,7 +151,7 @@ const infoSchema = z.strictObject({
         .strictObject({
             commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
             sha256: sha256Schema,
-            /** The batch was cut off, and a later start brought in what had changed by then. */
+            /** What the batch changed was brought in: right after it, or at a later start when that was cut off. */
             sought: z.boolean(),
         })
         .nullable()
@@ -655,6 +655,8 @@ export async function finishBatch(p: Project, id: string, o: { signal?: AbortSig
                 const held = await heldBy(g, id);
                 return old.filter((e) => !held.has(e.sha256)).map((e) => e.path);
             });
+            const seen = lost.length === 0 ? await readInfo(g, id) : null;
+            if (seen?.kept) await saveInfo(g, { ...seen, kept: { ...seen.kept, sought: true } }).catch(() => undefined); // it is only asked for once more
             return { ok: true, value: { lost, changes, stop: changes.some((c) => !c.declared) ? 'UNDECLARED_WRITE' : null, late } };
         } catch (err) {
             return isDiskFull(err) ? refuse('CHECKPOINT_NO_SPACE', 'NO_SPACE') : blocked('DISK_ERROR');

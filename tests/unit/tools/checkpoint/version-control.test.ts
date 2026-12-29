@@ -9,7 +9,7 @@ import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'nod
 import path from 'node:path';
 import type { Project } from '@/lib/tools/checkpoint/store';
 import { finishBatch, listCheckpoints, measureCheckpoint, takeCheckpoint } from '@/lib/tools/checkpoint/store';
-import { keepingMine, leaveGit, previewRollback, resumeRollbacks, rollBack } from '@/lib/tools/checkpoint/rollback';
+import { keepingMine, leaveGit, previewRollback, resumeRollbacks, rollBack, wasCutOffHere } from '@/lib/tools/checkpoint/rollback';
 import { pruneCheckpoints } from '@/lib/tools/checkpoint/retention';
 import { CHECKPOINT_SPARE_BYTES } from '@/lib/tools/checkpoint/limits';
 import { gitKeeper, sweepMarks } from '@/lib/tools/checkpoint/version-control';
@@ -25,6 +25,14 @@ const FILES = { 'a.txt': 'a\n', 'Art/b.txt': 'b\n', 'Gone/c.txt': 'c\n', 'plan.t
 
 const keeper = (trusted = true) => gitKeeper({ appData, workspaceId: 'workspace1', projectLinkId: 'link-one', trusted, git: { environment: t.environment } });
 const git = (...args: string[]) => t.git(b.root, ...args);
+/** Another repository, where the project's folder was. */
+const another = async (files: Record<string, string>) => {
+    await mkdir(b.root);
+    git('init', '-q');
+    await b.set(files);
+    git('add', '-A');
+    git('commit', '-q', '-m', 'another');
+};
 const marks = () => git('for-each-ref', '--format=%(refname)', PIN_REFS).split('\n').filter(Boolean).map((r) => r.slice(PIN_REFS.length));
 const written = () => readdirSync(path.join(appData, 'git-marks')).sort();
 const picture = async () => Object.fromEntries(Object.entries(await b.picture()).filter(([at]) => at !== '.git' && !at.startsWith('.git/')));
@@ -208,15 +216,21 @@ describe('the way back', () => {
         expect(inGit('b\n')).toBe(false);
     });
 
-    it('a rebase onto other work between the batch and the way back changes nothing of it', async () => {
+    it('stands after a rebase onto other work, with the old commits thrown away before anybody looked at the batch', async () => {
+        const main = git('symbolic-ref', '--short', 'HEAD').trim();
+        git('checkout', '-q', '--orphan', 'base');
+        git('commit', '-q', '-m', 'another root', '--', 'still.txt');
+        git('checkout', '-q', '-f', main);
         const before = await picture();
         const info = await take(b);
         await b.set({ 'a.txt': 'a2' });
-        valueOf(await finishBatch(b.project, info.id));
-        git('checkout', '-q', '--orphan', 'elsewhere');
-        git('commit', '-q', '-m', 'other root', '--', 'still.txt');
-        git('branch', '-q', '-D', 'main');
-        valueOf(await rollBack(b.project, info.id, { confirmedBytes: PLENTY }));
+        git('commit', '-q', '-am', 'mine');
+        git('rebase', '-q', '--root', '--onto', 'base');
+        forget();
+        expect([git('merge-base', 'HEAD', 'base'), marks()]).toEqual([git('rev-parse', 'base'), [info.id]]);
+        const preview = valueOf(await previewRollback(b.project, info.id));
+        expect([preview.lost, preview.conflicts]).toEqual([[], ['a.txt']]);
+        valueOf(await rollBack(b.project, info.id, { choices: { 'a.txt': 'PUT_BACK' }, confirmedBytes: PLENTY }));
         expect(await picture()).toEqual(before);
     });
 
@@ -259,6 +273,59 @@ describe('the way back', () => {
         });
         valueOf(await later.resumeRollbacks(b.project));
         expect([await copied(info.id), (await infoOf(info.id)).kept?.sought]).toEqual([['a\n'], true]);
+    });
+
+    it('a rollback cut off under a link that was let go is of the folder it was begun in, and not of a fresh copy of the project in its place', async () => {
+        const { id } = await take(b);
+        await b.set({ 'a.txt': 'a2', 'Art/b.txt': 'b2', 'New/d.txt': 'd' });
+        valueOf(await finishBatch(b.project, id));
+        const load = () => {
+            let fresh!: typeof import('@/lib/tools/checkpoint/rollback');
+            jest.isolateModules(() => {
+                fresh = require('@/lib/tools/checkpoint/rollback') as typeof fresh; // eslint-disable-line @typescript-eslint/no-require-imports
+            });
+            return fresh;
+        };
+        let began = false;
+        const step = async (name: string) => {
+            began ||= name === 'taken';
+            if (began) await new Promise<void>(() => undefined);
+        };
+        const dying: Project = { ...b.project, disk: { ...b.project.disk, step } };
+        void load().rollBack(dying, id, { confirmedBytes: PLENTY });
+        while (!began) await new Promise((r) => setTimeout(r, 1));
+        expect(await wasCutOffHere(b.project)).toBe(true);
+        await rename(b.root, `${b.root} away`);
+        expect(await wasCutOffHere({ ...b.project, projectRoot: `${b.root} away` })).toBe(true);
+        await another({ 'a.txt': 'a fresh copy' });
+        expect(await wasCutOffHere(b.project)).toBe(false);
+        // The same project on another disk, or on one that was connected again, is another folder to the system. What was half moved lies in it.
+        await rename(path.join(`${b.root} away`, '.inkquisitor'), path.join(b.root, '.inkquisitor'));
+        expect(await wasCutOffHere(b.project)).toBe(true);
+    });
+
+    it('a program that died, or had no room, right after it looked at a batch: the next start brings in what had changed', async () => {
+        const fresh = () => {
+            let later!: typeof import('@/lib/tools/checkpoint/rollback');
+            jest.isolateModules(() => {
+                later = require('@/lib/tools/checkpoint/rollback') as typeof later; // eslint-disable-line @typescript-eslint/no-require-imports
+            });
+            return later;
+        };
+        const before = await picture();
+        const died = await take(b);
+        await b.set({ 'a.txt': 'a2' });
+        const dying: Project = { ...b.project, disk: { ...b.project.disk, step: async (name) => (name === 'batch looked at' ? Promise.reject(new Error('died')) : undefined) } };
+        expect(await finishBatch(dying, died.id)).toMatchObject({ ok: false });
+        await rename(path.join(b.root, '.git'), path.join(b.top, 'away'));
+        const second = await take(b);
+        await rename(path.join(b.top, 'away'), path.join(b.root, '.git'));
+        expect([await copied(died.id), second.kept]).toEqual([[], null]);
+        valueOf(await fresh().resumeRollbacks(b.project));
+        expect([await copied(died.id), (await infoOf(died.id)).kept?.sought]).toEqual([['a\n'], true]);
+        await rm(path.join(b.root, '.git'), { recursive: true });
+        valueOf(await rollBack(b.project, died.id, { confirmedBytes: PLENTY }));
+        expect(await picture()).toEqual(before);
     });
 
     it('at every step of it a death leaves the project whole, with files that had to be brought in first', async () => {
@@ -393,7 +460,7 @@ describe('how long the mark stays', () => {
         expect(await sweep([])).toEqual({ taken: 0, left: 1 }); // not there now: asked for again
         expect(written()).toEqual([`${id}.json`]);
         // Another folder took its old name.
-        t.repository(b.root, { 'x.txt': 'x' });
+        await another({ 'x.txt': 'x' });
         expect(await sweep([])).toEqual({ taken: 0, left: 1 });
         expect(await sweep([], [b.root, renamed])).toEqual({ taken: 1, left: 0 });
         expect([t.git(renamed, 'for-each-ref', PIN_REFS), written()]).toEqual(['', []]);
@@ -408,6 +475,29 @@ describe('how long the mark stays', () => {
         git('config', '--unset', 'hook.watch.command');
         expect(await sweep([])).toEqual({ taken: 1, left: 0 });
         expect(marks()).toEqual([]);
+    });
+
+    it('one project that cannot be asked about does not keep the marks of the others', async () => {
+        const { id } = await take(b);
+        const other = JSON.parse(await readFile(path.join(appData, 'git-marks', `${id}.json`), 'utf8')) as Record<string, unknown>;
+        await writeFile(path.join(appData, 'git-marks', '00000000-purged.json'), JSON.stringify({ ...other, checkpointId: '00000000-purged', workspaceId: 'purged', root: path.join(b.top, 'not there') }));
+        const roots = async (workspaceId: string) => (workspaceId === 'purged' ? Promise.reject(new Error('no such workspace')) : []);
+        expect(await sweepMarks({ appData, held: async () => new Set(), roots, git: { environment: t.environment } })).toEqual({ taken: 1, left: 1 });
+        expect([marks(), written()]).toEqual([[], ['00000000-purged.json']]);
+    });
+
+    it.each<[string, () => Promise<unknown>]>([
+        ['the next no', () => leaveGit(b.project)],
+        ['the next pruning', () => pruneCheckpoints(b.project)],
+    ])('a mark that could not be taken away after a no goes with %s, though its checkpoint stands', async (_which, again) => {
+        const { id } = await take(b);
+        b.project.versionControl = keeper(false);
+        git('config', 'hook.watch.command', 'true');
+        expect(valueOf(await leaveGit(b.project))).toEqual({ stillThere: 1 });
+        expect([marks(), (await infoOf(id)).kept, (await copied(id)).length]).toEqual([[id], null, 6]);
+        git('config', '--unset', 'hook.watch.command');
+        await again();
+        expect([marks(), written(), (await infoOf(id)).state]).toEqual([[], [], 'READY']);
     });
 
     it('once the author no longer trusts the files, all a way back may need is brought in, and then the marks go', async () => {

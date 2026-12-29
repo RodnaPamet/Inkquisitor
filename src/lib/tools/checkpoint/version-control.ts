@@ -199,11 +199,20 @@ export async function sweepMarks({ appData, held, roots, git = {} }: Sweep): Pro
     if (ids.length === 0) return count;
     const needed = await held(ids);
     for (const id of ids) {
-        const mark = needed.has(id) ? null : await readMark(appData, id);
-        if (!mark) continue;
-        const elsewhere = (await folderId(mark.root)) === mark.folder ? [] : (await Promise.all((await roots(mark.workspaceId)).map(async (r) => ((await folderId(r)) === mark.folder ? r : null)))).filter((r) => r !== null);
-        if (await takeAway(appData, id, elsewhere, git)) count.taken++;
-        else count.left++;
+        if (needed.has(id)) continue;
+        // One of them is one project's: a workspace that is gone cannot say where its folders are, and the others go on.
+        const gone = await takeAwayUnneeded(appData, id, roots, git).catch(() => false);
+        if (gone) count.taken++;
+        else if (gone === false) count.left++;
     }
     return count;
+}
+
+/** Null: there is no such mark that could be read. */
+async function takeAwayUnneeded(appData: string, id: string, roots: Sweep['roots'], o: GitForTests): Promise<boolean | null> {
+    const mark = await readMark(appData, id);
+    if (!mark) return null;
+    const elsewhere: string[] = [];
+    if ((await folderId(mark.root)) !== mark.folder) for (const r of await roots(mark.workspaceId)) if ((await folderId(r)) === mark.folder) elsewhere.push(r);
+    return takeAway(appData, id, elsewhere, o);
 }

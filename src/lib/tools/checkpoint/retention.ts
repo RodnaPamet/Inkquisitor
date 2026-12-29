@@ -48,7 +48,11 @@ export async function pruneCheckpoints(p: Project): Promise<Outcome<{ pruned: st
                     await saveInfo(g, { ...i, state: 'PRUNED', declared: [], files: 0, bytes: 0, beforeSha256: null, afterSha256: null, kept: null });
                     pruned.push(i.id);
                     await g.disk.step('pruned');
-                } else if (i.state !== 'PRUNED' && i.state !== 'INCOMPLETE') continue;
+                } else if (i.state !== 'PRUNED' && i.state !== 'INCOMPLETE') {
+                    // One that leans on nothing any more may still have its mark: it could not be taken away the last time.
+                    if (i.state !== 'WRITING' && !i.kept) await g.versionControl?.unpin(i.id, g.root);
+                    continue;
+                }
                 if ((await readdir(folderOf(g, i.id))).length > 1) await emptyFolder(g, i.id);
                 await g.versionControl?.unpin(i.id, g.root); // nothing to do where there is no mark
             }

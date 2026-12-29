@@ -4573,7 +4573,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   once it is gone, and `sweepMarks` (start, idle) takes away every one whose checkpoint cannot be gone back to: a purge
   starts no Git. After a no, what is still needed is brought in, then the mark goes (`leaveGit`). A tool's state hash
   leaves the folders of version control out, or the mark reads as STATE_CHANGED. New words for what a yes covers take the
-  old yes back. A rollback cut off on a folder that was let go is ended under the link that names that folder next.
+  old yes back. A rollback cut off on a folder that was let go is ended under the link that names that folder next; a fresh
+  copy of the project in its place is not that folder.
 - **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
   only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
   hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above
