@@ -208,8 +208,10 @@ describe('what must hold before an approval', () => {
             return (check: string) => results.find((x) => x.check === check);
         };
         expect((await unity({}))('lod_levels')).toMatchObject({ verdict: 'PASS', reason: 'TOO_SMALL_TO_REDUCE', found: 1, allowed: 2 });
-        const nine = (g: Glb) => { for (let i = 0; i < 9; i++) g.node(`Box${i}`, g.mesh(box(), `Box${i}`)); };
-        expect((await unity({ also: nine }))('lod_levels')).toMatchObject({ verdict: 'FAIL', reason: null, found: 1, allowed: 2 });
+        const boxes = (n: number) => (g: Glb) => { for (let i = 0; i < n; i++) g.node(`Box${i}`, g.mesh(box(), `Box${i}`)); };
+        // 108 triangles: 60 % of them are not one more than the 64 that a step of two may come down to, and Blender makes none.
+        expect((await unity({ also: boxes(8) }))('lod_levels')).toMatchObject({ verdict: 'PASS', reason: 'TOO_SMALL_TO_REDUCE' });
+        expect((await unity({ also: boxes(9) }))('lod_levels')).toMatchObject({ verdict: 'FAIL', reason: null, found: 1, allowed: 2 });
         expect((await unity({ levels: [0, 1] }))('lod_smallest')).toMatchObject({ verdict: 'FAIL', found: 4, allowed: 64, about: 'Crate_LOD1', blocks: false });
     });
 
@@ -282,6 +284,11 @@ describe('what must hold before an approval', () => {
         expect(came.one('uv_overlap')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'UVS_NOT_MADE_HERE', blocks: false });
         expect(verdictOf(came.results)?.ready).toBe(true);
         expect((await crate({}, { unwrapped: true })).one('uv_overlap')).toMatchObject({ verdict: 'PASS', found: 0 });
+        // Two parts, each sound alone, on the same place of the one square they were laid out in; an artist's have a picture each.
+        const second = mapped((u) => u);
+        expect((await crate({ also: second }, { unwrapped: true })).one('uv_overlap')).toMatchObject({ verdict: 'FAIL', found: 50, about: 'Mapped', blocks: true });
+        expect((await crate({ also: second })).one('uv_overlap')).toMatchObject({ verdict: 'NOT_ASSESSED', found: 0 });
+        expect((await crate({ also: mapped((u) => u.map((n) => n + 2)) }, { unwrapped: true })).one('uv_overlap')).toMatchObject({ verdict: 'PASS', found: 0 });
     });
 
     it('collision: at most eight parts of sixty-four points, each one closed and with no hollow in it', async () => {

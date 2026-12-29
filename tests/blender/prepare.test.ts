@@ -90,6 +90,17 @@ it('a solid with enough triangles gets its levels, and they pass every check an 
     expect(triangles[2]! / triangles[0]!).toBeCloseTo(0.25, 1);
 });
 
+it('a model of several parts is laid out as one map: no part lies on another, in the model or in a level', async () => {
+    const g = new Glb();
+    for (const [i, n] of [48, 40, 24].entries()) g.node(`Egg${i}`, g.mesh(egg(n), `Egg${i}`), { translation: [i * 3, 0, 0], scale: [1 / (i + 1), 1, 1] });
+    const { made, files } = await prepare(g.bytes(), [NORMALISE, CLEAN, UVS, LODS]);
+    expect([made.prepared, files.size]).toEqual([{ uvs: 'MADE', notMade: [] }, 3]);
+    const { bad, content, verdict } = await judge(files, made);
+    expect(bad.filter(([check]) => check !== 'collision_parts')).toEqual([]);
+    expect(content.meshes).toHaveLength(9);
+    expect([verdict('uv_overlap'), verdict('lod_uv_overlap')]).toEqual([['PASS'], ['PASS']]);
+});
+
 it('a part that was mirrored and stretched keeps its faces outward', async () => {
     const { made, files } = await prepare(eggGlb({ scale: [-1, 2, 1], translation: [5, 1, 0] }), [NORMALISE, { ...CLEAN, normals: 'KEEP' }, UVS]);
     const { bad, content } = await judge(files, made);

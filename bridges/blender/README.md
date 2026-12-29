@@ -94,12 +94,13 @@ welded with the rest, and get no UVs, no material and no smaller version.
 - `transform.normalise`: `BASE_CENTRE` puts the middle of the model's base at the scene's origin, and `KEEP` leaves each
   part's own origin where it is. A mirrored part keeps its faces outward. Groups that only held parts go.
 - `mesh.clean`: `mergeMetres` is at most 0.01. The corners keep their normals and UVs. `OUTWARD` makes every face look out
-  of its part, and `KEEP` leaves them as they are.
+  of its part, and `KEEP` leaves them as they are. A face that lies on another and looks the other way is the second side
+  of a leaf, and stays. A triangle of no area is taken up by its neighbours, so that no hole is left.
 - `uv.auto`: `MISSING` leaves a part that has UVs as it is, and `ALL` lays out every one. Blender may warn, do nothing and
   say it is finished, so the job fails when a part has no UVs afterwards.
 - `material.assign_maps`: `packed` is glTF's own picture, with occlusion in red, roughness in green and metal in blue.
 - `mesh.lods`: each share of `ratios` is of the whole model's triangles, and smaller than the one before. A level is not
-  made when it would have under 64 triangles (`TOO_SMALL`) or over 60 % of the level before it (`DID_NOT_REDUCE`), or when
+  made when it could end under 64 triangles (`TOO_SMALL`: 60 % of the one before it is under 65) or over 60 % of the level before it (`DID_NOT_REDUCE`), or when
   the model names levels of its own (`HAS_LEVELS`). No level comes after one that was not made.
 
 An `export.gltf` with a `level` writes that version, and 0 is the model itself. For a level that was not made it writes no

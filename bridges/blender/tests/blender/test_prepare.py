@@ -152,6 +152,13 @@ def test_each_level_is_a_file_of_its_own_and_much_smaller(sphere: Outcome) -> No
         said = sphere.done("mesh-lods")["metrics"]["levels"][level - 1]
         assert (said["made"], said["triangles"]) == (True, len(read.triangles))
         assert sphere.done(f"out-{level}")["metrics"]["written"] is True
+        # the light falls on it as on the model: each corner looks away from the middle, and carries nothing of ours
+        data = (sphere.folder / "out" / f"{level}.glb").read_bytes()
+        away = [
+            sum(c * 2 * n for c, n in zip((p[0], p[1], p[2] - 0.5), look, strict=True)) for p, look in zip(read.points, corner_normals(read, data), strict=True)
+        ]
+        assert min(away) > 0.95
+        assert b"ink_kept" not in data.lower()
 
 
 def test_the_same_job_twice_writes_the_same_bytes(sphere: Outcome, tmp_path: Path) -> None:
@@ -204,6 +211,77 @@ def test_what_has_no_size_goes_and_a_model_of_nothing_else_fails(tmp_path: Path)
     assert len(written(outcome).points) >= 8
     nothing = run(tmp_path / "b", models.model(line), CLEAN)
     assert (nothing.exit, nothing.code) == (5, "OBJECT_NOT_FOUND")
+
+
+def edges(read: models.Read) -> Counter[int]:
+    """How many edges have so many triangles on them, the points one by where they are."""
+    first: dict[tuple[float, ...], int] = {}
+    at = [first.setdefault(tuple(round(c, 5) + 0.0 for c in p), i) for i, p in enumerate(read.points)]
+    on: Counter[tuple[int, ...]] = Counter()
+    for t in read.triangles:
+        for i in range(3):
+            on[tuple(sorted((at[t[i]], at[t[(i + 1) % 3]])))] += 1
+    return Counter(on.values())
+
+
+@pytest.mark.parametrize("normals", ["KEEP", "OUTWARD"])
+def test_a_needle_that_closes_a_surface_leaves_no_hole(tmp_path: Path, normals: str) -> None:
+    # a point stands on the side of the front face, and a triangle of no area lies between the two
+    points = [*models.CUBE.points, (0.0, -0.5, 1.0)]
+    needle = [t for t in models.CUBE.triangles if set(t) != {4, 5, 7}] + [(4, 8, 7), (8, 5, 7), (4, 5, 8)]
+    outcome = run(tmp_path / "job", models.model(models.Mesh(points, needle)), command("mesh.clean", mergeMetres=0, normals=normals), UNWRAP, out())
+    read = written(outcome)
+    assert edges(read) == {2: 21}
+    assert read.volume == pytest.approx(1)
+    corners = ([read.points[i] for i in t] for t in read.triangles)
+    heights = [
+        math.dist(a, b) * math.sin(math.acos(sum((q - p) * (r - p) for p, q, r in zip(a, b, c, strict=True)) / math.dist(a, b) / math.dist(a, c)))
+        for a, b, c in corners
+    ]
+    assert min(heights) > 0.1
+
+
+@pytest.mark.parametrize("normals", ["KEEP", "OUTWARD"])
+def test_a_leaf_with_two_sides_keeps_both(tmp_path: Path, normals: str) -> None:
+    front = models.Mesh([(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)], [(0, 1, 2), (0, 2, 3)])
+    leaf = models.joined(front, models.turned_out(front))
+    read = written(run(tmp_path / "job", models.model(leaf), command("mesh.clean", mergeMetres=0.0001, normals=normals), out()))
+    looks = Counter(
+        math.copysign(1, (b[0] - a[0]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[0] - a[0])) for a, b, c in ([read.points[i] for i in t] for t in read.triangles)
+    )
+    assert looks == {1: 2, -1: 2}
+
+
+def test_two_boxes_that_stand_on_each_other_stay_closed(tmp_path: Path) -> None:
+    pile = models.joined(models.box((0, 0, 0), (1, 1, 1)), models.box((0, 0, 1), (1, 1, 2)))
+    # the floor of the upper one is cut along the same line as the lid of the lower one
+    read = written(run(tmp_path / "job", models.model(pile), CLEAN, out()))
+    assert len(read.triangles) == 24
+    assert all(times % 2 == 0 for times in edges(read))
+    assert read.volume == pytest.approx(2)
+
+
+def test_a_part_with_no_surface_holds_nothing_up(tmp_path: Path) -> None:
+    glb = models.Glb()
+    glb.node("Cube", glb.add(models.CUBE))
+    glb.node("Line", glb.add(models.Mesh([(0, 0, 0), (0, 0, 1), (0, 0, 2)], [(0, 1, 2)])))
+    glb.node("Wire", glb.add(models.Mesh([(3, 0, 0), (3, 0, 5)], []), mode=1))
+    outcome = run(tmp_path / "job", glb.bytes(), NORMALISE, CLEAN, UNWRAP, LODS, out())
+    assert outcome.done("uv-auto")["metrics"]["parts"] == 1
+    read = written(outcome)
+    assert len(read.triangles) == 12
+
+
+def test_a_level_never_ends_a_triangle_short(tmp_path: Path) -> None:
+    band = [(i * 0.5, math.sin(i * 0.3), float(i % 2)) for i in range(120)]
+    levels = {}
+    for count in (107, 109, 110, 115):
+        strip = models.Mesh(band[: count + 2], [(i, i + 1, i + 2) if i % 2 == 0 else (i + 1, i, i + 2) for i in range(count)])
+        [first, _] = run(tmp_path / str(count), models.model(strip), CLEAN, LODS).done("mesh-lods")["metrics"]["levels"]
+        levels[count] = (first["made"], first["reason"], first["triangles"])
+    # asked for 64 the thinning ends at 63 on each of these, and the app would wait for a level that is never made
+    assert levels[107] == (False, "TOO_SMALL", None)
+    assert all(made and triangles >= 64 for count, (made, _, triangles) in levels.items() if count > 108)
 
 
 def uvs(outcome: Outcome) -> list[list[tuple[float, float]]]:

@@ -211,7 +211,7 @@ Apache License, Version 2.0
   ported from VertexXyz, VertexUv, EdgeXyz, TriangleUv, UvIsland, SquareUv
   and UV, and CHANGED: written anew over plain arrays with hash tables and a
   grid in place of comparing everything with everything, a bound on the work,
-  overlaps counted as a share of the square instead of as triangles (14.4),
+  overlaps counted as a share of the map's own area instead of as triangles (14.4),
   and a margin check that answers what it finds. It is not a dependency of
   this project. The project is distributed under the Apache License, Version
   2.0:

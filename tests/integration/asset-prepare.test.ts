@@ -162,15 +162,34 @@ it('the same work twice has one recipe and the same bytes, and only the approval
     expect(await decideAssetVersion(ctx, game, a.id, versions[1]!.id, { decision: 'APPROVED', sha256: versions[1]!.sha256 })).toMatchObject({ state: 'APPROVED' });
 });
 
+it('a map that was laid out here is still ours in the version after it, and is held to what ours are', async () => {
+    const a = await checked({ targetProfiles: ['unreal-desktop-nanite'], bytes: crateGlb({ high: [0.34, 1, 0.5] }) });
+    await prepare(a, [CLEAN, UVS]);
+    await hostWorks();
+    const one = await newestOf(a.id);
+    await prepare({ id: a.id, version: one }, [CLEAN]);
+    await hostWorks();
+    const two = (await newestOf(a.id)).manifest!;
+    expect([one.manifest!.prepared!.uvs, two.version, two.parentVersion, two.prepared!.uvs]).toEqual(['MADE', 3, 2, 'MADE']);
+    expect(two.results.find((r) => r.check === 'uv_overlap')).toMatchObject({ verdict: 'PASS', reason: null });
+});
+
 it('what is not made ready is refused by name before a run is made', async () => {
     const a = await checked({ targetProfiles: ['unreal-desktop-nanite'] });
+    // Sound in every way, and with a bone: it passes what each file has to pass.
     const rigged = new Glb();
     const bone = rigged.node('Bone', null);
-    rigged.node('Body', rigged.mesh(box(), 'Body'), { skin: 0 });
+    const shape = box();
+    const weights = { type: 'VEC4', of: shape.points.flatMap(() => [1, 0, 0, 0]) } as const;
+    const joints = rigged.accessors.push({ bufferView: rigged.view(Buffer.alloc(shape.points.length * 4)), componentType: 5121, count: shape.points.length, type: 'VEC4' }) - 1;
+    const body = rigged.mesh(shape, 'Body', { attributes: { WEIGHTS_0: weights } });
+    const primitives = rigged.meshes[body]!.primitives as Array<{ attributes: Record<string, number> }>;
+    primitives[0]!.attributes.JOINTS_0 = joints;
+    rigged.node('Body', body, { skin: 0 });
     const b = await checked({ bytes: rigged.bytes({ skins: [{ joints: [bone] }] }) });
-    expect(b.version.manifest?.kind).toBe('SKINNED_MESH');
+    expect(b.version).toMatchObject({ state: 'CHECKED', manifest: { kind: 'SKINNED_MESH' } });
     const none = await checked({ targetProfiles: [] });
-    expect((await getAssetPreparing(ctx, game, b.id, b.version.id)).no).toMatch(/^(RIGGED_MODEL|NOT_CHECKED)$/);
+    expect((await getAssetPreparing(ctx, game, b.id, b.version.id))).toMatchObject({ no: 'RIGGED_MODEL', places: [{ run: null }] });
     expect(await getAssetPreparing(ctx, game, none.id, none.version.id)).toMatchObject({ no: 'NO_ENGINE', levels: false });
     const before = await prisma.agentRun.count({ where: { bookId: game } });
     for (const [work, why] of [
@@ -178,6 +197,7 @@ it('what is not made ready is refused by name before a run is made', async () =>
         [prepare(a, [CLEAN], { sha256: 'a'.repeat(64) }), '409 VERSION_CHANGED'],
         [prepare(a, [{ id: 'material.assign_maps', version: 1, baseColour: 'b'.repeat(64), normal: null, packed: null }]), '409 PICTURE_UNKNOWN'],
         [prepare(none, [CLEAN]), '409 NO_ENGINE'],
+        [prepare(b, [CLEAN]), '409 RIGGED_MODEL'],
         [prepare(a, [CLEAN], { projectLinkId: 'nowhere' }), '404'],
         [startAssetPreparing(ctx, game, b.id, a.version.id, { projectLinkId: linkId, sha256: a.version.sha256, steps: [CLEAN] }), '404'],
     ] as const)
@@ -201,7 +221,8 @@ describe('whatever goes wrong, the asset stays as it was', () => {
     };
 
     it('a host that breaks as it writes the version down, and the next one that does not', async () => {
-        const a = await checked();
+        // A model of its own: a file that was there before is nobody's to take away.
+        const a = await checked({ bytes: crateGlb({ high: [0.35, 1, 0.5] }) });
         jest.spyOn(GameAssetVersionRepository, 'create').mockRejectedValueOnce(new Error('the database went away'));
         expect(await wrong(a)).toEqual(['game-run:CALL_FAILED']);
         // Not a call left open: a look changed nothing that somebody would have to settle.
@@ -222,6 +243,22 @@ describe('whatever goes wrong, the asset stays as it was', () => {
         runner.next = (folder) => writeFileSync(path.join(folder, 'out', '0.glb'), 'something else');
         expect(await wrong(a)).toEqual(['game-run:CALL_FAILED']);
         expect(await lastRun(a)).toMatchObject({ errorCode: 'TOOL_ERROR', detail: 'OUTPUT_DISAGREES' });
+    });
+
+    it('another file stands in the folder than the one that was looked at', async () => {
+        const a = await checked({ bytes: crateGlb({ high: [0.36, 1, 0.5] }) });
+        const offer: ToolHostDeps['offer'] = (o) => {
+            const found = offerTools(false, runner.start)(o)!;
+            const observe = found.adapter.observe.bind(found.adapter);
+            const later: typeof observe = async (session, command, options) => {
+                const seen = await observe(session, command, options);
+                writeFileSync(path.join(o.jobsRoot, options.callId, 'out', '0.glb'), crateGlb({ high: [0.37, 1, 0.5] }));
+                return seen;
+            };
+            return { ...found, adapter: Object.assign(Object.create(found.adapter), { observe: later }) };
+        };
+        expect(await wrong(a, { offer })).toEqual(['game-run:CALL_FAILED']);
+        expect(await lastRun(a)).toMatchObject({ errorCode: 'TOOL_ERROR', detail: 'FILE_CHANGED' });
     });
 
     it('the asset was put away, or its own file went or was damaged, while the run waited', async () => {

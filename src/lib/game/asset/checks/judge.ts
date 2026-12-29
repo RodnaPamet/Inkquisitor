@@ -131,7 +131,8 @@ export function judgeAsset(input: JudgeInput): Judged {
         ready('uvs', (allowed) => atMost(f.noUvs, allowed));
         ready('uv_range', (allowed) => atMost(f.uvsOut, allowed));
         ready((levelOf(at) ?? 0) > 0 ? 'lod_uv_overlap' : 'uv_overlap', (allowed) => {
-            const { uvOverlap: o } = f;
+            // What was laid out here lies in one square, all parts together; each mesh of an artist's may have a picture of its own.
+            const o = input.unwrapped ? f.uvTogether : f.uvOverlap;
             if (!o) return null; // `uvs` has said so
             if (!input.unwrapped) return notAssessed('UVS_NOT_MADE_HERE', { found: o.percent, allowed, about: o.about });
             return shareOf(o.percent, o.sampled, o.about, allowed);
@@ -196,7 +197,8 @@ export function judgeAsset(input: JudgeInput): Judged {
         const { triangles: whole } = levels[0]!;
         const of = { profile, assetType: input.assetType, budgetClass: input.budgetClass };
         // A level keeps at most so much of the one before it, and may not have fewer than so many: some models are too small for one.
-        const tooSmall = (whole * (limits.find('lod_triangles', of)?.value ?? 100)) / 100 < (limits.find('lod_smallest', of)?.value ?? 0);
+        // One more, because a step takes two triangles at once: `mesh.lods` draws the line in the same place.
+        const tooSmall = (whole * (limits.find('lod_triangles', of)?.value ?? 100)) / 100 < (limits.find('lod_smallest', of)?.value ?? 0) + 1;
         must('lod_levels', main, profile, (allowed) => {
             const found = new Set(levels.map((l) => l.level)).size;
             return found < allowed && tooSmall ? passIf(true, { reason: 'TOO_SMALL_TO_REDUCE', found, allowed }) : passIf(found >= allowed, { found, allowed });

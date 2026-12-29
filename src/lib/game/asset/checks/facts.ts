@@ -69,6 +69,8 @@ export const fileFactsSchema = z.strictObject({
     uvsOut: some,
     /** Of the first set of UVs, of the mesh where it is most: how much of the map lies on itself. Null: too many to compare, or none. */
     uvOverlap: z.strictObject({ percent: z.number().min(0).nullable(), sampled: z.boolean(), about: name.nullable() }).nullable(),
+    /** The same of every mesh's first set together, as one map: what a map made here has to be, whose parts all lie in one square. */
+    uvTogether: z.strictObject({ percent: z.number().min(0).nullable(), sampled: z.boolean(), about: name.nullable() }).nullable(),
     /** Null where no mesh has a second set of UVs. */
     lightmap: z.strictObject({ overlap: z.number().min(0).nullable(), sampled: z.boolean(), margin: count.nullable(), about: name.nullable() }).nullable(),
     /** Pixels a metre, of the coarsest mesh and of the finest. Null where no picture lies on a mesh. */

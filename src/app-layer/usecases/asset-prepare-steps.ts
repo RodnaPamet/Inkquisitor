@@ -17,7 +17,7 @@ import { ConflictError } from '@/lib/errors/types';
 import { preparedPath } from '@/lib/game/asset/ask';
 import { blobPath } from '@/lib/game/asset/blobs';
 import { enginesWithLevels, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
-import type { AssetRepresentation } from '@/lib/game/asset/schema';
+import type { AssetPrepared, AssetRepresentation } from '@/lib/game/asset/schema';
 import { storedManifest } from '@/lib/game/asset/storage';
 import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import type { AssetDesk, PreparedAsset } from '@/lib/tools/adapters/blender/assets';
@@ -84,6 +84,12 @@ function filesOf(asset: GameAssetRow, made: PreparedAsset): AssetRepresentation[
     });
 }
 
+/** Whose UVs they are, over what was said of the version this one was made from: a map laid out here is ours in every version after it. */
+function preparedAfter(prepared: AssetPrepared, before: AssetPrepared | null): AssetPrepared {
+    if (!before || before.uvs === 'KEPT' || prepared.uvs === 'MADE') return prepared;
+    return { ...prepared, uvs: before.uvs };
+}
+
 /** `registered` gets the new version's id, once the transaction is over. The member is asked again: a job took its time. */
 export const landPrepared =
     (made: PreparedAsset, registered: (one: { versionId: string; userId: string }) => void): LookLanding =>
@@ -99,7 +105,7 @@ export const landPrepared =
         // The author may have changed what it is for while Blender worked.
         const representations = filesOf(asset, made);
         if (representations.length === 0) return refuse('NO_ENGINE');
-        const { version, trail } = await registerAssetVersionInTx(db, now.ctx, bookId, asset.id, AssetVersionInput.parse({ kind: 'STATIC_MESH', representations, recipe: made.recipe, origin: 'EDITED', parentVersion: parent.number, prepared: made.prepared }));
+        const { version, trail } = await registerAssetVersionInTx(db, now.ctx, bookId, asset.id, AssetVersionInput.parse({ kind: 'STATIC_MESH', representations, recipe: made.recipe, origin: 'EDITED', parentVersion: parent.number, prepared: preparedAfter(made.prepared, storedManifest(parent.manifest)?.prepared ?? null) }));
         registered({ versionId: version.id, userId: now.ctx.userId });
         return trail;
     };

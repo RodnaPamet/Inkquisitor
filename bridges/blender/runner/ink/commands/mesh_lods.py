@@ -42,6 +42,8 @@ from ..stop import Stop
 
 TRIANGLES_MIN: Final = 64
 """No level is smaller than this, and no part of one is thinned out below it."""
+_AIM: Final = TRIANGLES_MIN + 1
+"""What a part is thinned out to at the most: one step takes up to two triangles, and stops at or under what was asked for."""
 SHARE_MAX: Final = 0.6
 """A level has at most this part of the triangles of the one before it, or it is not worth a file."""
 
@@ -74,7 +76,7 @@ def _made(parts: Mapping[str, Any], level: int, ratio: float) -> dict[str, Any]:
     out = {}
     for one, o in parts.items():
         own = scene.triangle_count([o])
-        out[one] = _thinned(o, f"{o.name[:56]}_LOD{level}", 1.0 if own <= TRIANGLES_MIN else max(ratio, TRIANGLES_MIN / own))
+        out[one] = _thinned(o, f"{o.name[:56]}_LOD{level}", 1.0 if own <= _AIM else max(ratio, _AIM / own))
     return out
 
 
@@ -88,7 +90,7 @@ def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
     for level, ratio in enumerate(ratios, 1):
         objects: dict[str, Any] = {}
         triangles = None
-        if why is None and before * SHARE_MAX < TRIANGLES_MIN:
+        if why is None and before * SHARE_MAX < _AIM:
             why = "TOO_SMALL"
         if why is None:
             objects = _made(parts, level, ratio)

@@ -199,7 +199,7 @@ function partedBy(t: UvTriangles, i: number, s: ArrayLike<number>, j: number, po
 export type Counted = { readonly count: number } | { readonly tooMany: true };
 
 /** How much of a UV map lies on itself, in hundredths of all its triangles' areas; at most all of it. */
-export type Share = { readonly percent: number; readonly sampled: boolean } | { readonly tooMany: true };
+export type Share = { readonly percent: number; readonly sampled: boolean; /** Where in the list a triangle stands that lies on another; left out when none does. */ readonly at?: number } | { readonly tooMany: true };
 
 /** The area two triangles have in common: one is cut along each side of the other. */
 function sharedArea(t: UvTriangles, i: number, j: number): number {
@@ -260,7 +260,7 @@ function exactOverlap(t: UvTriangles, real: readonly number[], { minU, minV, max
     const side = Math.min(Math.max(Math.ceil(Math.sqrt(real.length)), 1), 1_024);
     const cells: Array<number[] | undefined> = new Array(side * side);
     const cell = (x: number, min: number, max: number): number => Math.min(Math.max(Math.floor(((x - min) / (max - min || 1)) * side), 0), side - 1);
-    let [work, over] = [0, 0];
+    let [work, over, largest, at] = [0, 0, 0, -1];
     for (const i of real) {
         const [u0, u1] = [cell(low(t, i, 0), minU, maxU), cell(high(t, i, 0), minU, maxU)];
         const [v0, v1] = [cell(low(t, i, 1), minV, maxV), cell(high(t, i, 1), minV, maxV)];
@@ -271,13 +271,16 @@ function exactOverlap(t: UvTriangles, real: readonly number[], { minU, minV, max
                 if (work > most) return { tooMany: true };
                 for (const j of here) {
                     if (cell(Math.max(low(t, i, 0), low(t, j, 0)), minU, maxU) !== u || cell(Math.max(low(t, i, 1), low(t, j, 1)), minV, maxV) !== v) continue;
-                    if (!partedBy(t, i, t, j, 3) && !partedBy(t, j, t, i, 3)) over += sharedArea(t, i, j);
+                    if (partedBy(t, i, t, j, 3) || partedBy(t, j, t, i, 3)) continue;
+                    const shared = sharedArea(t, i, j);
+                    over += shared;
+                    if (shared > largest) [largest, at] = [shared, i];
                 }
                 here.push(i);
             }
         }
     }
-    return { percent: share(over, area), sampled: false };
+    return { percent: share(over, area), sampled: false, ...(at < 0 ? {} : { at }) };
 }
 
 /** The same, asked at the points of a grid: how many triangles lie over each. The points stand off the lines a UV map likes. */
@@ -285,7 +288,7 @@ function sampledOverlap(t: UvTriangles, real: readonly number[], { minU, minV, m
     const over = new Uint32Array(SAMPLE_SIDE * SAMPLE_SIDE);
     const [stepU, stepV] = [(maxU - minU) / SAMPLE_SIDE || 1, (maxV - minV) / SAMPLE_SIDE || 1];
     const [offU, offV] = [0.4871, 0.5193];
-    let [work, all, twice] = [0, 0, 0];
+    let [work, all, twice, at] = [0, 0, 0, -1];
     for (const i of real) {
         const turn = areaTwice(t, i) > 0 ? 1 : -1;
         const [x0, x1] = [Math.max(Math.ceil((low(t, i, 0) - minU) / stepU - offU), 0), Math.min(Math.floor((high(t, i, 0) - minU) / stepU - offU), SAMPLE_SIDE - 1)];
@@ -300,12 +303,14 @@ function sampledOverlap(t: UvTriangles, real: readonly number[], { minU, minV, m
                     inside = turn * ((t[n]! - t[a]!) * (v - t[a + 1]!) - (t[n + 1]! - t[a + 1]!) * (u - t[a]!)) > 0;
                 }
                 if (!inside) continue;
-                twice += over[x * SAMPLE_SIDE + y]!++;
+                const before = over[x * SAMPLE_SIDE + y]!++;
+                if (before > 0 && at < 0) at = i;
+                twice += before;
                 all++;
             }
         }
     }
-    return { percent: share(twice, all), sampled: true };
+    return { percent: share(twice, all), sampled: true, ...(at < 0 ? {} : { at }) };
 }
 
 /** Which island each triangle is of, by its lowest corner. */

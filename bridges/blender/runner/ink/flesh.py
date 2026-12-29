@@ -42,8 +42,8 @@ def still_meshes(place: scene.Place) -> dict[str, Any]:
 
 
 def shown(objects: Mapping[str, Any]) -> dict[str, Any]:
-    """Those that are seen."""
-    return {one: o for one, o in objects.items() if not is_collision(o)}
+    """Those that are seen. A part of lines alone, or one that was nothing but triangles without area, has no surface to work on."""
+    return {one: o for one, o in objects.items() if len(o.data.polygons) and not is_collision(o)}
 
 
 def write_down_normals(mesh: Any, turned: scene.Floats | None = None) -> None:

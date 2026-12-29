@@ -354,6 +354,22 @@ const worse = (a: { percent: number | null; sampled: boolean; about: string | nu
     return a && a.percent! >= b.percent ? { ...a, sampled: a.sampled || b.sampled } : { percent: b.percent, sampled: (a?.sampled ?? false) || b.sampled, about: b.percent > 0 ? name : null };
 };
 
+/** Every map of the file laid on one another; one map alone is what it was already found to be. */
+function togetherOf(maps: ReadonlyArray<{ name: string; own: Float32Array }>, alone: FileFacts['uvOverlap']): FileFacts['uvTogether'] {
+    if (maps.length < 2 || alone?.percent === null) return alone;
+    const all = new Float32Array(maps.reduce((n, m) => n + m.own.length, 0));
+    const from: number[] = [];
+    let at = 0;
+    for (const { own } of maps) {
+        from.push(at);
+        all.set(own, at);
+        at += own.length;
+    }
+    const found = overlapOf(all);
+    const whose = 'tooMany' in found ? 0 : from.findLastIndex((start) => start <= (found.at ?? 0));
+    return worse(alone, found, maps[whose]!.name);
+}
+
 /**
  * `against`: the model a file of one level of detail was made from (14.4); null when it is not there or could not be read,
  * and left out for a file that is no such level.
@@ -377,6 +393,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
     const reversed = { closed: 0, count: 0, about: null as string | null };
     let normalMapped = 0;
     let uvOverlap: FileFacts['uvOverlap'] = null;
+    const maps: Array<{ name: string; own: Float32Array }> = [];
     let lightmap: { overlap: ReturnType<typeof worse>; margin: number | null; about: string | null } | null = null;
     for (const [mesh, name] of meshes) {
         const g = geometryFor(mesh);
@@ -404,7 +421,10 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
             // An unwrap that made nothing leaves every corner in one place: that is a map nothing can be drawn on.
             const own = uvTriangles(p, 'TEXCOORD_0');
             lacksUvs ||= !own || uvAreaOf(own) < 1e-12;
-            if (own) uvOverlap = worse(uvOverlap, overlapOf(own), name);
+            if (own) {
+                uvOverlap = worse(uvOverlap, overlapOf(own), name);
+                maps.push({ name, own });
+            }
             if (slots.some(([use]) => use === 'NORMAL')) {
                 normalMapped++;
                 lacksTangents ||= !p.getAttribute('TANGENT');
@@ -504,6 +524,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
         noUvs: noUvs.some,
         uvsOut: uvsOut.some,
         uvOverlap,
+        uvTogether: togetherOf(maps, uvOverlap),
         lightmap: lightmap && { overlap: lightmap.overlap.percent, sampled: lightmap.overlap.sampled, margin: lightmap.margin, about: lightmap.overlap.about ?? lightmap.about },
         density: density.high > 0 ? density : null,
         skin: skinOf(meshes, skinned),
