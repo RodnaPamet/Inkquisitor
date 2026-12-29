@@ -252,6 +252,16 @@ function pictures(file: ByteSource, document: Json, binary: { at: number; length
     });
 }
 
+/** The JSON of a GLB, unjudged: for a file that `prefilterGlb` let in. Null for one that is none. */
+export function glbDocument(file: ByteSource): Json | null {
+    try {
+        return readDocument(file).document;
+    } catch (err) {
+        if (err instanceof Refused) return null;
+        throw err;
+    }
+}
+
 export function prefilterGlb(file: ByteSource, bounds: PrefilterBounds): Prefiltered {
     try {
         if (file.size > bounds.bytes) throw new Refused('FILE_TOO_LARGE', file.size);

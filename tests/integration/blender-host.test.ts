@@ -101,7 +101,7 @@ it('a newer one, which nobody has checked, may look and may not plan a change', 
     const at = await linked();
     const { id } = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
     await hostWorks(on(says('5.3.0'), { planner: oneByOne(looking, exporting), checkpoints: countingCheckpoints() }));
-    expect(await getAgentRun(ctx, at.bookId, id)).toMatchObject({ status: 'STOPPED', stopReason: 'CALL_FAILED', calls: [{ commandId: 'views.capture', status: 'EXECUTED' }] });
+    expect(await getAgentRun(ctx, at.bookId, id)).toMatchObject({ status: 'STOPPED', stopReason: 'CALL_FAILED', calls: [{ commandId: 'views.capture', status: 'EXECUTED' }, { commandId: 'asset.export', status: 'REFUSED', errorCode: 'VERSION_UNSUPPORTED', approval: null }] });
     expect(runner.jobs).toHaveLength(1);
 });
 

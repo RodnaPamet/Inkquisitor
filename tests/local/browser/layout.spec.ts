@@ -1,11 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { signUp } from '../../e2e/helpers';
 import { expectNoAxeViolations } from '../../helpers/axe-page';
 
 /**
  * A level's Layout tab in a browser (Phase 14.3), on the local edition's production build: a level with no size is given the
  * offered one, a rule is written with the keyboard alone and worked out, a rule that cannot hold is said not to, and what is
- * not saved is asked about before a link leaves. axe on each state. Making anything in Blender is the next part.
+ * not saved is asked about before a link leaves. Then it is asked to be built, in a folder on this disk: only once the author
+ * says it is built without the rule that does not hold, and the stand-in the tool host has here answers that it builds none.
+ * axe on each state. What Blender builds is `tests/blender/`'s, and the way there `tests/integration/level-builds.test.ts`'s.
  */
 async function posted(page: Page, url: string, data: object): Promise<string> {
     const res = await page.request.post(url, { data });
@@ -30,6 +35,13 @@ async function choose(page: Page, label: string, option: string): Promise<void> 
     await page.keyboard.press('Enter');
     await expect(page.getByRole('option')).toHaveCount(0);
 }
+
+let folder: string;
+test.beforeEach(() => {
+    folder = path.join(realpathSync(mkdtempSync(path.join(os.tmpdir(), 'inkq-level-'))), 'Tower models');
+    mkdirSync(folder);
+});
+test.afterEach(() => rmSync(path.dirname(folder), { recursive: true, force: true }));
 
 test('a level is laid out, asked a rule by keyboard, and says what could not hold', async ({ page }) => {
     test.setTimeout(120_000);
@@ -99,4 +111,21 @@ test('a level is laid out, asked a rule by keyboard, and says what could not hol
     await main.getByRole('tab', { name: 'Layout' }).click();
     await expect(rules).toHaveCount(2);
     await expect(badge).toHaveText('Partly worked out');
+
+    // Building it: a folder first, and then the author's word that it is built without what does not hold.
+    const panel = main.getByTestId('layout-build');
+    await expect(panel).toContainText('No Blender project folder is linked to this game yet.');
+    expect((await page.request.post(`${api}/engine/projects`, { data: { tool: 'BLENDER', rootPath: folder } })).status()).toBe(201);
+    await page.reload();
+    await main.getByRole('tab', { name: 'Layout' }).click();
+    await expect(panel).toContainText(folder);
+    const plan = panel.getByRole('button', { name: 'Plan the build' });
+    await expect(plan).toBeDisabled();
+    await expect(panel.getByTestId('layout-build-anyway')).toContainText('This does not hold:');
+    await tabTo(page, panel.getByRole('checkbox', { name: 'Build it anyway' }));
+    await page.keyboard.press('Space');
+    await expectNoAxeViolations(page, 'a level that may be built');
+    await tabTo(page, plan);
+    await page.keyboard.press('Enter');
+    await expect(panel).toContainText('It was not built. The tool cannot do this.', { timeout: 30_000 });
 });

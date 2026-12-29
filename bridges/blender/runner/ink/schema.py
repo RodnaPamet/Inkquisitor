@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A checker for `blender-job-1.schema.json`: the few words of JSON Schema that file uses, and no others.
+"""A checker for `blender-job-2.schema.json`: the few words of JSON Schema that file uses, and no others.
 
 Blender's Python has no JSON Schema package, and the runner takes none along. A word this checker does not know fails
 the run rather than being passed over, and `tests/unit/test_schema.py` asks that of every word in the file.
@@ -123,5 +123,5 @@ class Schema:
 
 
 def load() -> Schema:
-    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender-job-1.schema.json"), encoding="utf-8") as f:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "blender-job-2.schema.json"), encoding="utf-8") as f:
         return Schema(json.load(f))

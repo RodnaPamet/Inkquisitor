@@ -8,7 +8,9 @@ be or that asks for a file outside itself. The rules a schema cannot say:
   - no object in the JSON names a key twice;
   - inputs, and outputs, are told apart without regard to case, since a disk may not have any;
   - every file a command reads is one of the inputs, and every file in `in/` is one too;
-  - a file's ending fits the command that reads or writes it.
+  - a file's ending fits the command that reads or writes it;
+  - a command that opens a `.blend` comes first, because opening one puts the whole scene in place of what was there;
+  - a place has a size exactly when it is a shape, and stands in the list once.
 """
 
 import hashlib
@@ -19,13 +21,24 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Final
 
-from . import glb, schema, strict_json
+from . import blend, glb, schema, strict_json
 from .stop import Stop
 
-JOB_BYTES_MAX: Final = 1024 * 1024
+JOB_BYTES_MAX: Final = 4 * 1024 * 1024
+"""Four thousand places of a level are about one megabyte."""
 
-READS: Final[Mapping[str, str]] = {"asset.import": ".glb"}
-WRITES: Final[Mapping[str, str]] = {"render.sheet": ".png", "export.gltf": ".glb"}
+# Which of a command's parameters name a file, and that file's ending.
+READS: Final[Mapping[str, Mapping[str, str]]] = {
+    "asset.import": {"file": ".glb"},
+    "scene.describe": {"file": ".blend"},
+    "blockout.build": {"earlier": ".blend"},
+}
+WRITES: Final[Mapping[str, Mapping[str, str]]] = {
+    "render.sheet": {"file": ".png"},
+    "export.gltf": {"file": ".glb"},
+    "blockout.build": {"blend": ".blend", "glb": ".glb", "sheet": ".png"},
+}
+SHAPES: Final = frozenset({"BOX", "RAMP", "CYLINDER", "STAIRS", "MARKER_MODEL"})
 
 # What Windows takes for a device, whatever the ending.
 _DEVICE = re.compile(r"(?:con|prn|aux|nul|com[0-9]|lpt[0-9])(?:\..*)?", re.IGNORECASE)
@@ -44,6 +57,10 @@ class Command:
     name: str
     params: Mapping[str, Any]
 
+    def files(self, table: Mapping[str, Mapping[str, str]]) -> list[tuple[str, str]]:
+        """The files it names in these parameters, each with the ending it has to have."""
+        return [(self.params[key], ending) for key, ending in table.get(self.name, {}).items() if key in self.params]
+
 
 @dataclass(frozen=True)
 class Job:
@@ -55,7 +72,7 @@ class Job:
 
     @property
     def outputs(self) -> list[str]:
-        return [c.params["file"] for c in self.commands if c.name in WRITES]
+        return [file for c in self.commands for file, _ in c.files(WRITES)]
 
 
 def is_link(path: str) -> bool:
@@ -131,12 +148,27 @@ def parse(document: Any, rules: schema.Schema) -> Job:
     if len({c.id for c in job.commands}) != len(job.commands):
         raise Stop("JOB_INVALID", "two commands have one id")
     for place, command in enumerate(job.commands):
-        ending = READS.get(command.name) or WRITES.get(command.name)
-        if ending is not None and not command.params["file"].endswith(ending):
-            raise Stop("JOB_INVALID", f"commands/{place} needs a {ending} file")
-        if command.name in READS and command.params["file"] not in files:
+        reads = command.files(READS)
+        for file, ending in [*reads, *command.files(WRITES)]:
+            if not file.endswith(ending):
+                raise Stop("JOB_INVALID", f"commands/{place} needs a {ending} file")
+        if any(file not in files for file, _ in reads):
             raise Stop("JOB_INVALID", f"commands/{place} reads a file that is not one of the inputs")
+        if place > 0 and (command.name == "blockout.build" or any(ending == ".blend" for _, ending in reads)):
+            raise Stop("JOB_INVALID", f"commands/{place} opens a scene, so it has to come first")
+        if command.name == "blockout.build":
+            _check_places(place, command.params)
     return job
+
+
+def _check_places(place: int, params: Mapping[str, Any]) -> None:
+    ids = [p["inkId"] for p in params["places"]] + params["release"]
+    if len(set(ids)) != len(ids):
+        raise Stop("JOB_INVALID", f"commands/{place} names one thing twice")
+    if any((p["size"] is not None) != (p["kind"] in SHAPES) for p in params["places"]):
+        raise Stop("JOB_INVALID", f"commands/{place}: a shape has a size, and nothing else has")
+    if "earlier" not in params and (params["release"] or any(p["keep"] for p in params["places"])):
+        raise Stop("JOB_INVALID", f"commands/{place} keeps what no file holds")
 
 
 def _sha256(path: str) -> str:
@@ -145,7 +177,7 @@ def _sha256(path: str) -> str:
 
 
 def check_inputs(folder: str, job: Job) -> int:
-    """`in/` holds the job's inputs, whole, and nothing else. A GLB among them is read for what it claims to be. Answers
+    """`in/` holds the job's inputs, whole, and nothing else. A GLB or a `.blend` among them is read for what it claims to be. Answers
     about how many bytes Blender will make of them, each as often as the job brings it in."""
     held = 0
     if sum(i.bytes for i in job.inputs) > job.input_bytes:
@@ -164,8 +196,10 @@ def check_inputs(folder: str, job: Job) -> int:
             if sizes[one.file] != one.bytes or _sha256(path) != one.sha256:
                 raise Stop("INPUT_MISMATCH", f"inputs/{index} is not the file the job names")
             if one.file.endswith(".glb"):
-                times = sum(1 for c in job.commands if c.name in READS and c.params["file"] == one.file)
+                times = sum(1 for c in job.commands for file, _ in c.files(READS) if file == one.file)
                 held += glb.admit(path, job.triangles) * times
+            elif one.file.endswith(".blend"):
+                held += blend.admit(path)
     except OSError:
         raise Stop("INPUT_MISMATCH", "an input cannot be read") from None
     if held > glb.HELD_BYTES_MAX:

@@ -56,7 +56,7 @@ import { AnswerRepository, InterviewRoundRepository, InterviewSessionRepository,
 import { CloseRoundInput, InterviewStartInput, NextRoundInput, RoundNumberParam } from '@/app-layer/schemas/interview';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { INTERVIEWABLE_KINDS, interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
 import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
@@ -143,6 +143,12 @@ function packContextOf(deps: InterviewDeps): PackContext {
     return { registry, mounts: (names) => deploymentPackMounts(registry, deps.packRecordMode, names) };
 }
 
+/** The packs a request to start names by itself, before its book is read: of a book's kinds, every one that can be asked about. */
+function packsNamedBy({ scope, kind, personaKeys }: ReturnType<typeof InterviewStartInput.parse>): string[] {
+    const kinds = scope === 'BOOK' ? [...INTERVIEWABLE_KINDS] : scope === 'KIND' && kind ? [kind] : [];
+    return packNamesFor(kinds, personaKeys ?? [], { relations: scope === 'BOOK' || scope === 'KIND', scene: scope === 'SCENE' });
+}
+
 /**
  * Start an interview. Its dials are resolved once, here, and stored on the
  * session: the request's own, then the book's defaults, then the workspace's,
@@ -159,6 +165,10 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
     // here, not after a round has been claimed and left generating.
     const packContext = packContextOf(deps);
     deps = { ...deps, packs: packContext.registry };
+    // A pack's record is replayed once a process, and for a whole book that is every pack there is: seconds of work on a
+    // busy machine. It is done here, with no transaction open. What the session pins is asked again inside it, and answered
+    // from the same verdicts.
+    await packContext.mounts(packsNamedBy(parsed));
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
         const book = await requireWritableBook(db, ctx, bookId);

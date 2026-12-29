@@ -87,6 +87,8 @@ export interface ElementPageProps {
     collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };
     /** What the Layout tab is called; omitted, the element has none (Phase 14.3). */
     layoutLabel?: string;
+    /** The viewer may have the level built in the author's tools (14.3). */
+    canBuildLevel?: boolean;
 }
 
 type Tab = 'fields' | 'layout' | 'history';
@@ -102,7 +104,7 @@ const detailsOf = (e: ElementView): Details => ({ name: e.name, status: e.status
 const valuesOf = (e: ElementView) => new Map<string, FieldValue | null>(e.fields.map((f) => [f.key, f.value as FieldValue | null]));
 
 export function ElementPage(props: ElementPageProps) {
-    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration, layoutLabel } = props;
+    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration, layoutLabel, canBuildLevel = false } = props;
     const t = useTranslations('bible.element');
     const tDetails = useTranslations('bible.details');
     const tStatus = useTranslations('bible.status');
@@ -462,7 +464,7 @@ export function ElementPage(props: ElementPageProps) {
             ) : null}
             {layoutOpened ? (
                 <div hidden={tab !== 'layout'}>
-                    <LayoutTab workspaceSlug={workspaceSlug} bookId={book.id} levelId={element.id} canEdit={editable} open={tab === 'layout'} beforeRead={autosave.flush} />
+                    <LayoutTab workspaceSlug={workspaceSlug} bookId={book.id} levelId={element.id} canEdit={editable} canBuild={canBuildLevel && editable} open={tab === 'layout'} beforeRead={autosave.flush} />
                 </div>
             ) : null}
             {tab === 'history' ? (

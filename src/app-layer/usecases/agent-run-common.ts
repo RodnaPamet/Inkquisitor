@@ -19,11 +19,17 @@ import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { toolsOffered } from '@/lib/game/tools-offered';
 import { refusedBy, rollbackNoteIn, type CheckpointRefused, type RollbackNote } from '@/lib/tools/checkpoint-view';
 import { commandSha256, planText, sha256Of } from '@/lib/tools/command';
-import { dryRunSchema, type Command, type DryRun, type Sha256 } from '@/lib/tools/contract';
+import { dryRunSchema, type Command, type DryRun, type ReadBack, type Sha256 } from '@/lib/tools/contract';
 import { APPROVAL_LIFETIME_MS, isHeldRun, isLiveRun, LIVE_RUN_STATUSES, STALE_RUN_MS, type EngineRefusal, type RollbackState, type RunStatus, type RunStopReason } from '@/lib/tools/run-vocabulary';
 import { toolJsonForStorage } from '@/lib/tools/storage';
 
 export type Trail = AuditEventPayload[];
+
+/**
+ * What a change leaves behind beside its call, in the transaction that settles it, once it was read back (14.3: a level's
+ * receipt). Under the locks of the project and the run. It hands back what is to be recorded.
+ */
+export type Landing = (db: PrismaTx, call: { workspaceId: string; bookId: string; projectLinkId: string; toolCallId: string; back: ReadBack }) => Promise<Trail>;
 
 export async function writeTrail(db: PrismaTx, ctx: AuditContext, trail: Trail, actorType?: 'SYSTEM'): Promise<void> {
     for (const event of trail) await logEvent(ctx, event, { db, ...(actorType ? { actorType } : {}) });

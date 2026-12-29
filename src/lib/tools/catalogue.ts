@@ -47,6 +47,12 @@ const ANSWER_MAX_BYTES = 1_024 * KIB;
 export const INK_IDS_MAX = 200;
 /** The model files a command may open. */
 export const MODEL_EXTENSIONS: readonly string[] = ['.glb', '.gltf', '.fbx'];
+/** A scene file of a tool's own that we have written ourselves. Only a look may name one, and its adapter opens no other. */
+export const SCENE_EXTENSIONS: readonly string[] = [...MODEL_EXTENSIONS, '.blend'];
+/** Things of one level somebody moved by hand, each with an answer: as many as a layout may hold. */
+export const HAND_EDITS_MAX = 4_000;
+export const HAND_EDIT_CHOICES = ['PUT_BACK', 'LEAVE'] as const;
+export type HandEditChoice = (typeof HAND_EDIT_CHOICES)[number];
 /** The named places a picture is taken from. No command gives a camera a position of its own. */
 export const VIEWS = ['FRONT', 'RIGHT', 'BACK', 'LEFT', 'TOP', 'THREE_QUARTER'] as const;
 export const PICTURE_SIDE_MIN = 64;
@@ -78,9 +84,9 @@ export const COMMANDS = {
         readBack: 'The figures themselves.',
     },
     'scene.describe': {
-        version: 1,
+        version: 2,
         does: 'Lists what is in the scene, with our id where a thing carries one.',
-        args: z.strictObject({ file: subject, inkIds: z.array(inkIdSchema).min(1).max(INK_IDS_MAX).nullable(), limit: z.int().min(1).max(SCENE_OBJECTS_MAX) }),
+        args: z.strictObject({ file: projectFileSchema(SCENE_EXTENSIONS).nullable(), inkIds: z.array(inkIdSchema).min(1).max(INK_IDS_MAX).nullable(), limit: z.int().min(1).max(SCENE_OBJECTS_MAX) }),
         effectsOf: reads,
         timeLimitMs: 2 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
@@ -169,12 +175,22 @@ export const COMMANDS = {
     'level.greybox': {
         version: 1,
         does: 'Builds a grey version of a level from its layout.',
-        args: 'LATER',
+        args: z.strictObject({
+            /** The layout, as it was stored: a later one is another document. */
+            documentId: inkIdSchema,
+            /** Build it although a rule that must hold does not. */
+            buildPartly: z.boolean(),
+            /** What the author said of each thing somebody moved by hand since the last time. One with no answer stops the build. */
+            handEdits: z
+                .array(z.strictObject({ inkId: inkIdSchema, choice: z.enum(HAND_EDIT_CHOICES) }))
+                .max(HAND_EDITS_MAX)
+                .refine((h) => new Set(h.map((e) => e.inkId)).size === h.length, { message: 'one thing answered twice' }),
+        }),
         // Blender has no open scene of the author's: it builds in a job file, and the finished file is copied in
         effectsOf: (tool) => (tool === 'BLENDER' ? ['WRITE_FILE'] : ['WRITE_SCENE', 'WRITE_FILE']),
         timeLimitMs: 10 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
-        writes: [],
+        writes: ['.glb', '.blend'],
         readBack: 'Every id once, each position within 1 mm and each turn within 0.1 degree.',
     },
     'level.assemble': {
