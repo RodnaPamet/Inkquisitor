@@ -83,6 +83,8 @@ def transform_of(about: str | None, matrix: Floats, is_child: bool) -> Transform
     the least there is: mirrored along X alone, a thing is not turned.
     """
     lengths = np.linalg.norm(matrix, axis=0)
+    if not lengths.any():  # shrunk to a point, which is turned no way
+        return Transform(about, 0.0, (0.0, 0.0, 0.0), False, is_child)
     turn = matrix / np.where(lengths > 0, lengths, 1.0)
     mirrored = bool(np.linalg.det(turn) < 0)
     ways = [turn * np.where(np.arange(3) == axis, -1.0, 1.0) for axis in range(3)] if mirrored else [turn]

@@ -67,6 +67,11 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 | `render.sheet` | Five views in one PNG. | `file`, `objects`, `cellPixels`, `samples` |
 | `export.gltf` | One GLB. | `file`, `objects` |
 
+A model is refused before Blender opens it when it names a file outside itself, says it holds more than the job may, or
+is packed with Draco: how large such a mesh is stands only inside the packing. `EXT_meshopt_compression` is taken.
+Pictures may be 16,384 pixels a side, and one gigabyte unpacked, all together. Of a model
+with several scenes only the one it opens on comes in, and a warning counts the objects left out.
+
 `objects` takes ids from an import. Without it a command works on everything the job brought in. The whole of a job and
 of a result, with every bound and every error code, is `runner/ink/blender-job-1.schema.json`. `seconds` is for the
 program that starts Blender: the runner cannot stop itself inside an import, so the caller ends it.

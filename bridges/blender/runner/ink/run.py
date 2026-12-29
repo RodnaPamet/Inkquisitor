@@ -92,16 +92,19 @@ def run_job(folder: str) -> int:
     if error is not None and current is not None:
         error["commandId"] = current
 
-    result.write(
-        folder,
-        {
-            "schema": "blender-result/1",
-            "jobId": job_id,
-            "status": status,
-            "blender": _blender_version(),
-            "commands": commands,
-            "outputs": outputs,
-            "error": error,
-        },
-    )
+    answer = {
+        "schema": "blender-result/1",
+        "jobId": job_id,
+        "status": status,
+        "blender": _blender_version(),
+        "commands": commands,
+        "outputs": outputs,
+        "error": error,
+    }
+    try:
+        result.write(folder, answer)
+    except ValueError as fault:  # something in it that JSON cannot hold: said, and without the figures it may stand in
+        status = "FAILED"
+        bare = [{key: one[key] for key in ("id", "name", "status", "seconds")} for one in commands]
+        result.write(folder, {**answer, "status": status, "commands": bare, "outputs": [], "error": {"code": "INTERNAL", "detail": type(fault).__name__}})
     return {"SUCCEEDED": EXIT_DONE, "REFUSED": EXIT_REFUSED, "FAILED": EXIT_FAILED}[status]

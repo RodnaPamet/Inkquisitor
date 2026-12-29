@@ -6,10 +6,15 @@ reading would end INTERNAL, for want of one.
 import json
 import os
 import struct
-from collections.abc import Callable, Mapping
+import sys
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from types import ModuleType
 
+import ink
 import pytest
+from ink.glb import admit
+from ink.result import Report
 from ink.run import EXIT_DONE, EXIT_FAILED, EXIT_REFUSED, EXIT_USAGE, run_job
 from ink.schema import load as load_rules
 from support import models
@@ -70,6 +75,27 @@ def outside(uri: str) -> bytes:
     return glb.bytes(images=[{"uri": uri}])
 
 
+Lists = Sequence[Mapping[str, object]]
+MANY: Lists = [{"componentType": 5126, "count": 2_999_997, "type": "VEC3"}, {"componentType": 5126, "count": 2_999_997, "type": "SCALAR"}]
+"""A million triangles' worth of points, which one job may hold once, and as many moments. Neither has any data."""
+
+
+def reusing(**changes: object) -> bytes:
+    """A few kilobytes whose parts all name one list."""
+    return models.pack({"asset": {"version": "2.0"}, "nodes": [{"mesh": 0}], "accessors": MANY, **changes})
+
+
+def one_mesh(primitive: Mapping[str, object], times: int = 1) -> Lists:
+    return [{"primitives": [{"attributes": {"POSITION": 0}, **primitive}] * times}]
+
+
+def packed(name: str, about: Mapping[str, object]) -> bytes:
+    glb = models.Glb()
+    glb.node("n", glb.add(models.CUBE))
+    glb.views[0]["extensions"] = {name: about}
+    return glb.bytes(extensionsUsed=[name], extensionsRequired=[name])
+
+
 HOSTILE_JOBS: list[tuple[str, Callable[[], bytes | Mapping[str, object]], str]] = [
     ("not JSON", lambda: b"{ jobId: 1 }", "JOB_UNREADABLE"),
     ("not UTF-8", lambda: b'{"jobId": "\xff"}', "JOB_UNREADABLE"),
@@ -109,6 +135,9 @@ def test_there_are_at_least_the_seventeen_the_proof_had() -> None:
     assert len(HOSTILE_JOBS) >= 17
 
 
+DRACO = "KHR_draco_mesh_compression"
+MOVEMENT = {"samplers": [{"input": 1, "output": 0}], "channels": [{"sampler": 0, "target": {"node": 0, "path": "scale"}}]}
+
 HOSTILE_MODELS: list[tuple[str, Callable[[], bytes], str]] = [
     ("two billion points in a few hundred bytes", lambda: claiming(2_000_000_000), "BUDGET_EXCEEDED"),
     ("a hundred million points, all zero", lambda: claiming(100_000_000), "BUDGET_EXCEEDED"),
@@ -116,6 +145,15 @@ HOSTILE_MODELS: list[tuple[str, Callable[[], bytes], str]] = [
     ("more objects than a job may hold", lambda: instanced(4_097), "BUDGET_EXCEEDED"),
     ("an image outside the file", lambda: outside("../../etc/passwd"), "PATH_REFUSED"),
     ("an image on the network", lambda: outside("https://example.com/a.png"), "PATH_REFUSED"),
+    # Blender takes an address that says `data:` and not `;base64,` for a path, and tidies the first part of it away
+    ("an image outside the file, called data", lambda: outside("data:x/../../../secret.png"), "PATH_REFUSED"),
+    ("a buffer outside the file, called data", lambda: models.pack({"buffers": [{"uri": "data:,/../../secret", "byteLength": 9}]}), "PATH_REFUSED"),
+    ("one list of points under 2,000 shapes", lambda: reusing(meshes=one_mesh({"targets": [{"POSITION": 0}] * 2_000})), "BUDGET_EXCEEDED"),
+    ("one list of points in 2,000 sets of lines", lambda: reusing(meshes=one_mesh({"mode": 1}, 2_000)), "BUDGET_EXCEEDED"),
+    ("one list of moments in 80 movements", lambda: reusing(meshes=one_mesh({}), animations=[MOVEMENT] * 80), "BUDGET_EXCEEDED"),
+    ("a packed list of eight gigabytes", lambda: packed("EXT_meshopt_compression", {"count": 2**25, "byteStride": 256}), "BUDGET_EXCEEDED"),
+    ("a packed list below nothing", lambda: packed("KHR_meshopt_compression", {"count": -1, "byteStride": -(2**40)}), "INPUT_MISMATCH"),
+    ("a mesh whose size is inside its packing", lambda: reusing(meshes=one_mesh({"extensions": {DRACO: {}}})), "BUDGET_EXCEEDED"),
     ("cut in the middle", lambda: CUBE["a.glb"][:200], "INPUT_MISMATCH"),
     ("empty", lambda: b"", "INPUT_MISMATCH"),
     ("plain glTF under a GLB's name", lambda: b'{"asset": {"version": "2.0"}, "buffers": [{"uri": "../secret"}]}', "INPUT_MISMATCH"),
@@ -132,6 +170,16 @@ HOSTILE_MODELS: list[tuple[str, Callable[[], bytes], str]] = [
 def test_a_hostile_model_is_refused_before_blender_reads_it(tmp_path: Path, model: Callable[[], bytes], code: str) -> None:
     inputs = {"a.glb": model()}
     assert refused(tmp_path, document(inputs, load()), inputs)[:3] == (EXIT_REFUSED, "REFUSED", code)
+
+
+def test_a_model_within_every_bound_is_let_in(tmp_path: Path) -> None:
+    # the largest a job may bring by default, no two triangles sharing a point, with everything a point can carry
+    lists: Lists = [{"componentType": 5126, "count": 2_999_997, "type": kind, "bufferView": 0} for kind in ("VEC3", "VEC3", "VEC4", "VEC2", "VEC2", "VEC4")]
+    names = ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0")
+    meshes = [{"primitives": [{"attributes": {name: i for i, name in enumerate(names)}}]}]
+    path = tmp_path / "a.glb"
+    path.write_bytes(models.pack({"nodes": [{"mesh": 0}], "meshes": meshes, "accessors": lists, "images": [{"uri": "data:image/png;base64,AAAA"}]}))
+    admit(str(path), 1_000_000)
 
 
 def test_an_instanced_mesh_counts_as_often_as_it_is_placed(tmp_path: Path) -> None:
@@ -200,6 +248,22 @@ def test_the_runner_s_own_mistake_is_internal_and_names_no_folder(tmp_path: Path
     monkeypatch.setattr("ink.run.jobs.check_inputs", broken)
     outcome = attempt(lay_out(tmp_path / "job", document(CUBE, load()), CUBE))
     assert (outcome.exit, outcome.result["error"]) == (EXIT_REFUSED, {"code": "INTERNAL", "detail": "ValueError"})
+
+
+@pytest.mark.parametrize(("found", "kind"), [(float("nan"), "ValueError"), ("\ud800", "UnicodeEncodeError")])
+def test_a_figure_json_cannot_hold_still_leaves_a_result(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, found: object, kind: str) -> None:
+    def measures(place: object, params: object, report: Report) -> None:
+        report.metrics["size"] = found
+
+    known = ModuleType("ink.commands")
+    monkeypatch.setattr(known, "COMMANDS", {"scene.describe": measures}, raising=False)
+    monkeypatch.setattr(known, "start", lambda *_: None, raising=False)
+    monkeypatch.setitem(sys.modules, "ink.commands", known)
+    monkeypatch.setattr(ink, "commands", known, raising=False)
+    outcome = attempt(lay_out(tmp_path / "job", document({}, command("scene.describe")), {}))
+    result = outcome.result
+    assert (outcome.exit, result["status"], result["error"], result["outputs"]) == (EXIT_FAILED, "FAILED", {"code": "INTERNAL", "detail": kind}, [])
+    assert [set(c) for c in result["commands"]] == [{"id", "name", "status", "seconds"}]
 
 
 @pytest.mark.parametrize("arguments", [[], ["--job"], ["--job", "/nowhere"], ["--python", "x.py"], ["--job", ".", "more"]])

@@ -1033,7 +1033,7 @@ Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in 
 
 ```
 bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-1.schema.json,
-                               glb (the pre-read), names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
+                               glb (the pre-read), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
@@ -4376,7 +4376,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims
-  (`glb.py`: triangles times placings, objects, no `uri` outside the file). A command is a module in `commands/`, a definition in
+  (`glb.py`: triangles times placings, objects, every list as often as it is used, no Draco, no `uri` outside the file:
+  `data:` without `;base64,` is a path to Blender). A picture's size is read from its bytes (`pictures.py`) before
+  Blender is asked for it. A command is a module in `commands/`, a definition in
   the schema and a README row; it calls operators only through `ops.call` (FINISHED is needed, never enough), looks at what
   came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
   alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF

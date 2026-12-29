@@ -198,6 +198,30 @@ def test_a_model_keeps_its_image_and_one_that_cannot_be_read_is_said(tmp_path: P
     assert broken.done("load")["warnings"] == ["1 of the model's images cannot be read"]
 
 
+@pytest.mark.parametrize("sizes", [[(16_385, 1)], [(16_384, 8_193), (16_384, 8_192)]], ids=["one too wide", "two too large together"])
+def test_pictures_that_would_unpack_to_gigabytes_stop_the_job(tmp_path: Path, sizes: list[tuple[int, int]]) -> None:
+    inputs = {f"{i}.glb": models.painted(models.png(*size)) for i, size in enumerate(sizes)}
+    outcome = run(tmp_path / "job", inputs, *(load(f"in/{name}", f"load-{name[0]}") for name in inputs))
+    assert failed(outcome) == (5, "FAILED", "BUDGET_EXCEEDED", f"load-{len(sizes) - 1}")
+
+
+@pytest.mark.parametrize("placing", [{"scale": [1e30] * 3}, {"translation": [1e39, 0, 0]}], ids=["too large", "too far off"])
+def test_a_model_past_all_measure_is_said_to_be(tmp_path: Path, placing: dict[str, object]) -> None:
+    outcome = run(tmp_path / "job", models.model(models.CUBE, "Thing", **placing), load(), command("scene.describe"))
+    assert failed(outcome) == (5, "FAILED", "BUDGET_EXCEEDED", "load")
+
+
+def test_what_stands_in_another_scene_of_the_model_is_said_to_be_left_out(tmp_path: Path) -> None:
+    glb = models.Glb()
+    cube = glb.add(models.CUBE)
+    for name in ("Shown", "Kept back"):
+        glb.node(name, cube)
+    outcome = run(tmp_path / "job", glb.bytes(scenes=[{"nodes": [0]}, {"nodes": [1]}]), load())
+    loaded = outcome.done("load")
+    assert [o["name"] for o in loaded["metrics"]["objects"]] == ["Shown"]
+    assert loaded["warnings"] == ["left out, because another scene of the model holds them: 1 objects"]
+
+
 def test_loose_points_are_counted(tmp_path: Path) -> None:
     glb = models.Glb()
     glb.node("Cube", glb.add(models.CUBE))

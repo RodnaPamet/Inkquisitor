@@ -25,6 +25,7 @@ class Place:
     triangles_max: int
     ids: Ids = field(default_factory=Ids)
     objects: dict[str, Any] = field(default_factory=dict)
+    picture_bytes: int = 0
 
     def path(self, file: str) -> str:
         return os.path.join(self.folder, *file.split("/"))

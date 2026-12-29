@@ -2,7 +2,8 @@
 """What a GLB says of itself, read from its header and its JSON alone.
 
 Two files of 436 and 416 bytes each used up a machine's memory in Blender's importer: they said they held two billion and
-a hundred million points. So what a file claims is added up before Blender sees it. And a GLB may name other files (a
+a hundred million points. A list that is small enough alone does the same when a few thousand parts of the model name it.
+So what a file claims is added up, as often as it is used, before Blender sees it. And a GLB may name other files (a
 `uri`), which the importer opens wherever they are: one that does is refused.
 
 This is the runner's own second lock. The host reads the file too, and more closely, before it makes a job of it.
@@ -18,7 +19,12 @@ from .stop import Stop
 
 OBJECTS_MAX: Final = 4096
 JSON_BYTES_MAX: Final = 64 * 1024 * 1024
+HELD_BYTES_MAX: Final = 2 * 1024 * 1024 * 1024
+"""How much Blender may make of a model's lists: half of the four gigabytes a host gives it."""
 _TRIANGLES, _STRIPS_AND_FANS = 4, (5, 6)
+_ENTRY_BYTES, _KEY_BYTES = 16, 256
+_NUMBERS: Final[Mapping[str, int]] = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+_MESHOPT, _DRACO = ("EXT_meshopt_compression", "KHR_meshopt_compression"), "KHR_draco_mesh_compression"
 
 
 class NotGlb(Exception):
@@ -45,11 +51,14 @@ def read_json(path: str) -> Mapping[str, Any]:
     return document
 
 
+def _whole(value: Any) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+        raise NotGlb("a count")
+    return value
+
+
 def _count(document: Mapping[str, Any], accessor: Any) -> int:
-    count = document["accessors"][accessor]["count"]
-    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
-        raise NotGlb("an accessor's count")
-    return count
+    return _whole(document["accessors"][accessor]["count"])
 
 
 def _mesh_triangles(document: Mapping[str, Any], mesh: Mapping[str, Any]) -> int:
@@ -94,9 +103,50 @@ def _largest(document: Mapping[str, Any]) -> int:
     return max((_count(document, i) for i in range(len(document.get("accessors", [])))), default=0)
 
 
+def _held(document: Mapping[str, Any]) -> int:
+    """About how many bytes Blender's importer makes of the file's lists, each counted as often as something uses it."""
+    total = 0
+    for accessor in document.get("accessors", []):
+        if accessor.get("bufferView") is None:  # no data in the file: the importer makes that many zeros
+            total += _whole(accessor["count"]) * 4 * _NUMBERS.get(accessor["type"], 16)
+    for view in document.get("bufferViews", []):
+        for packed in (view.get("extensions", {}).get(name) for name in _MESHOPT):
+            total += 0 if packed is None else _whole(packed["count"]) * _whole(packed["byteStride"])
+
+    skins: dict[int, set[Any]] = {}  # a mesh is made once for each skeleton that wears it
+    for node in document.get("nodes", []):
+        if "mesh" in node:
+            skins.setdefault(node["mesh"], set()).add(node.get("skin"))
+    for index, mesh in enumerate(document.get("meshes", [])):
+        entries = 0
+        for primitive in mesh["primitives"]:
+            attributes, targets = primitive["attributes"], primitive.get("targets", [])
+            points = _count(document, attributes["POSITION"]) if "POSITION" in attributes else 0
+            corners = _count(document, primitive["indices"]) if "indices" in primitive else points
+            entries += corners * len(attributes) + min(points, corners) * len(targets)
+        total += entries * _ENTRY_BYTES * len(skins.get(index, {None}))
+
+    for animation in document.get("animations", []):
+        for channel in animation["channels"]:
+            sampler = animation["samplers"][channel["sampler"]]
+            total += max(_count(document, sampler[end]) for end in ("input", "output")) * _KEY_BYTES
+    return total
+
+
+def _uncountable(document: Mapping[str, Any]) -> bool:
+    """A mesh packed with Draco says how large it is only inside the packing, and Blender believes that over the file."""
+    return any(_DRACO in p.get("extensions", {}) for mesh in document.get("meshes", []) for p in mesh["primitives"])
+
+
+def _is_within(uri: Any) -> bool:
+    """Data written into the address itself. `data:` alone is not enough: without `;base64,` Blender takes the rest of
+    the address for a file's path, and follows a `../` in it."""
+    return isinstance(uri, str) and uri.startswith("data:") and ";base64," in uri
+
+
 def _outside(document: Mapping[str, Any]) -> bool:
     sources = [*document.get("buffers", []), *document.get("images", [])]
-    return any("uri" in s and not (isinstance(s["uri"], str) and s["uri"].startswith("data:")) for s in sources)
+    return any("uri" in s and not _is_within(s["uri"]) for s in sources)
 
 
 def admit(path: str, triangles_max: int) -> None:
@@ -110,6 +160,10 @@ def admit(path: str, triangles_max: int) -> None:
             raise Stop("BUDGET_EXCEEDED", "the model says it holds more triangles than the job may")
         if _objects(document) > OBJECTS_MAX:
             raise Stop("BUDGET_EXCEEDED", f"the model says it holds more than {OBJECTS_MAX} objects")
+        if _uncountable(document):
+            raise Stop("BUDGET_EXCEEDED", "the model is packed with Draco, so what it holds cannot be counted")
+        if _held(document) > HELD_BYTES_MAX:
+            raise Stop("BUDGET_EXCEEDED", "the model says it holds more points and keys than Blender has room for")
     except (KeyError, IndexError, TypeError, AttributeError):
         raise Stop("INPUT_MISMATCH", "an input is not a GLB we can read: its shape") from None
     except NotGlb as fault:

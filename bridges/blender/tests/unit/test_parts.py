@@ -90,7 +90,7 @@ class TestResult:
     def test_a_result_that_cannot_be_written_whole_is_not_there(self, tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="JSON"):
             result.write(str(tmp_path), {"metrics": float("nan")})
-        assert not (tmp_path / "result.json").exists()
+        assert list(tmp_path.iterdir()) == []
 
     def test_a_name_of_any_script_is_written_as_it_is(self, tmp_path: Path) -> None:
         result.write(str(tmp_path), {"name": "Кула 塔"})
@@ -151,6 +151,10 @@ class TestTransformsAndPivot:
         root = measure.Transform("root", 5, (1, 1, 1), False, False)
         assert self.results(child)[0] == ("WARN", "child")
         assert self.results(child, root)[0] == ("FAIL", "root")
+
+    def test_a_thing_shrunk_to_a_point_is_not_said_to_be_turned(self) -> None:
+        found = measure.transform_of("gone", np.zeros((3, 3)), False)
+        assert (found.rotation_deg, found.scale, found.mirrored) == (0, (0, 0, 0), False)
 
     def test_a_stretched_object_fails_and_so_does_a_mirrored_one(self) -> None:
         assert self.results(measure.Transform("big", 0, (1, 1, 100), False, True))[1] == ("FAIL", "big")

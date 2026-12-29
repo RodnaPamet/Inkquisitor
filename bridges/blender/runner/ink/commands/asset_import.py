@@ -1,14 +1,44 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""`asset.import`: brings one GLB in, gives each of its objects an id, and says which name each id stands for."""
+"""`asset.import`: brings one GLB in, gives each of its objects an id, and says which name each id stands for.
+
+What the file's own claims could not tell is looked at here: the triangles, the pictures, and how large it all stands.
+"""
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Final
 
 import bpy
+import numpy as np
 
-from .. import glb, ops, scene
+from .. import glb, ops, pictures, scene
 from ..result import Report
 from ..stop import Stop
+
+METRES_MAX: Final = 1e7
+"""Past this Blender's half-precision places are metres apart, and further on they are no numbers at all."""
+
+
+def _unreadable(place: scene.Place, images: list[Any]) -> int:
+    """How many pictures Blender cannot open. It says so on its own stdout alone, and goes on with a pink model.
+
+    Nothing is unpacked before its size is known, and nothing stays unpacked.
+    """
+    sizes = {image: pictures.size_of(image.packed_file.data) if image.packed_file else None for image in images}
+    known = {image: size for image, size in sizes.items() if size is not None}
+    place.picture_bytes += sum(width * height * 4 for width, height in known.values())
+    if place.picture_bytes > pictures.BYTES_MAX or any(max(size) > pictures.SIDE_MAX for size in known.values()):
+        raise Stop("BUDGET_EXCEEDED", "the model's pictures are larger than Blender has room for")
+    opened = 0
+    for image in known:
+        opened += image.size[0] > 0
+        image.buffers_free()
+    return len(images) - opened
+
+
+def _stands_too_far(objects: list[Any]) -> bool:
+    places = np.array([o.matrix_world for o in objects], dtype=np.float64)
+    box = scene.bounds(objects)
+    return not (np.all(np.abs(places) <= METRES_MAX) and (box is None or np.all(np.abs(box) <= METRES_MAX)))
 
 
 def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
@@ -34,10 +64,14 @@ def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
     if triangles > place.triangles_max:
         raise Stop("BUDGET_EXCEEDED", "the scene holds more triangles than the job may")
 
-    # Blender says this on its own stdout alone, and goes on with a pink model
-    unreadable = sum(1 for image in bpy.data.images if image not in images and image.size[0] == 0)
+    if _stands_too_far(brought):
+        raise Stop("BUDGET_EXCEEDED", "the model is larger, or stands further off, than can be measured")
+    unreadable = _unreadable(place, [image for image in bpy.data.images if image not in images])
     if unreadable:
         report.warn(f"{unreadable} of the model's images cannot be read")
+    left_out = sum(1 for o in bpy.data.objects if o not in before) - len(brought)
+    if left_out:
+        report.warn(f"left out, because another scene of the model holds them: {left_out} objects")
 
     named = {place.ids.give(o.name): o for o in brought}
     place.objects.update(named)

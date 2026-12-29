@@ -63,11 +63,14 @@ def outputs_of(folder: str, files: Sequence[str]) -> list[dict[str, object]]:
 
 
 def write(folder: str, result: Mapping[str, object]) -> None:
-    """Beside its place first, then moved into it: a job killed in the middle leaves no `result.json`."""
+    """Beside its place first, then moved into it: a job killed in the middle leaves no `result.json`.
+
+    A `ValueError`, and nothing on the disk, for a number or a name that JSON cannot hold.
+    """
+    text = (json.dumps(result, ensure_ascii=False, allow_nan=False, indent=1) + "\n").encode("utf-8")
     beside = os.path.join(folder, "result.json.part")
-    with open(beside, "x", encoding="utf-8", newline="\n") as f:
-        json.dump(result, f, ensure_ascii=False, allow_nan=False, indent=1)
-        f.write("\n")
+    with open(beside, "xb") as f:
+        f.write(text)
         f.flush()
         os.fsync(f.fileno())
     os.replace(beside, os.path.join(folder, "result.json"))
