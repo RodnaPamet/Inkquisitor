@@ -31,6 +31,7 @@ import { createElement, deleteElement } from '@/app-layer/usecases/bible-element
 import { linkGameProject, listGameProjects, setProjectFolder, unlinkGameProject, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
+import { sha256Of } from '@/lib/tools/command';
 import { fakeCommand } from '@/lib/tools/fake';
 import { newCapabilityKey } from '@/lib/tools/host/capabilities';
 import { takeMachineLock } from '@/lib/tools/host/machine-lock';
@@ -395,7 +396,9 @@ describe('version control', () => {
         const deps = hostDeps(folders.appData, { checkpoints: countingCheckpoints(), planner: oneByOne(fakeCommand('fake.write', { files: [{ inkId: INK(5), file: 'Spec/towers.txt', text: '{"n":1}' }] })) });
         await writeFile(path.join(at.root, mark), '');
         await mkdir(path.dirname(file));
-        await writeFile(file, '{"n":0}');
+        // As the stand-in writes one of its own: a file somebody else wrote is refused for that (14.3).
+        const own = `ink ${INK(5)} ${sha256Of('{"n":0}')}\n{"n":0}`;
+        await writeFile(file, own);
         await chmod(file, 0o444);
         const { id } = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
         // Before the author is asked.
@@ -407,7 +410,7 @@ describe('version control', () => {
         await chmod(file, 0o444);
         expect(await hostWorks(deps)).toEqual([code]);
         expect((await getAgentRun(ctx, at.bookId, second)).calls.at(-1)).toMatchObject({ status: 'REFUSED', errorCode: code });
-        expect([await readFile(file, 'utf8'), (await stat(file)).mode & 0o777]).toEqual(['{"n":0}', 0o444]);
+        expect([await readFile(file, 'utf8'), (await stat(file)).mode & 0o777]).toEqual([own, 0o444]);
     });
 });
 
