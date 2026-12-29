@@ -117,10 +117,13 @@
  *     does, D104), and LABEL_REFUSED exempts only what the stored quote holds, so a framework name or an index number the
  *     passage carries but the quote does not is still refused (D93).
  *   - POLARITY_CHANGED: the gloss keeps every negation the quote has (`polarityKept`, both in the same reading).
- *   - LABEL_REFUSED (D61, D93): `labelRefusalsIn(gloss, 'gloss', { shownTags, heldBySource: storedQuote })` holds any
- *     hit (a framework name, a stage or translator phrase, an index number); in a gloss a phrase counts only written as
- *     a name, and one the occurrence's own stored quote holds is left alone (AS_NAMED), and a scholarly term is
- *     allowed. Each hit's entry is counted in `labelTerms`.
+ *   - LABEL_REFUSED (D61, D93, D107): `labelRefusalsIn(gloss, 'gloss', { shownTags, heldBySource: storedQuote })`
+ *     holds any hit (a framework name, a stage or translator phrase, an index number). In a gloss the ordinary phrases
+ *     (D93: a stage or translator phrase that is ordinary English as well, "the road back") and the one ordinary
+ *     framework name (D107, the entry `framework-names.ts` flags `ordinary`) count only written as a name, in Title
+ *     Case or in quotation marks; every other hit counts however it is written. Any hit the occurrence's own stored
+ *     quote also makes is left alone (AS_NAMED), and a scholarly term is allowed. Each hit's entry is counted in
+ *     `labelTerms`.
  *   - LINE_CITATION (D92): the gloss holds a citation shape `citationIn` names (an Odyssey or a Commedia citation by
  *     book or canto and line, a bare number pair that may be one, a paragraph mark, a line number, a line number of the
  *     Greek, and the lower-case and spaced forms: a verse number, a book with its line, a colon pair that is no clock
@@ -489,8 +492,11 @@ const NAME_MOVES: ReadonlySet<MoveCode> = new Set<MoveCode>(['NAME_ONESELF', 'AS
  * bound name for a naming move): what the gloss says of that word is a person's to read (rule 1). Folding as grounding
  * folds, it accepts grounding's collisions too (the owner's choice, D106; `irregular-verbs.ts`'s header lists them: felt
  * the fabric, saw the tool, founded, fell, lit and the rest), so "He feels the cold." is anchored on "the felt cloak". A
- * gloss so anchored must still be grounded in the window around its quote (NEAR, above), which a gloss of another
- * sense of the word seldom is; anchoring alone keeps nothing.
+ * gloss so anchored must still be grounded in the window around its quote (NEAR, above), and anchoring alone keeps
+ * nothing; but that is no guard against a change of sense, since the window's grounding folds as this does: the same
+ * collision that anchors the gloss ("felt" met as "feel") also counts toward its window's 70 %, so a gloss of another
+ * sense of the word is held by grounding only to the words it shares besides that one, and a person reads what it
+ * says of the word (rule 1).
  */
 export function anchored(glossSentences: readonly string[], quote: string, names: readonly string[], move: MoveCode): boolean {
     const nameStems = new Set(names.flatMap((n) => [...contentStems(n)]));

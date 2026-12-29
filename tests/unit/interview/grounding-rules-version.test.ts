@@ -31,9 +31,9 @@ const ROOT = path.join(__dirname, '../../..');
 /** Each version and the hash of the rule files it names. */
 const RECORDED: Readonly<Record<string, string>> = {
     // D103, D104: the irregular verb fold, read by grounding and by the polarity check; with D105's polarityFlippedByFold
-    // beside them, its newly-grounded rule (groundedOnlyThroughFold) and the per-word rule both functions apply
-    // (re-recorded in place: grounding-1 was never released).
-    'grounding-1': 'sha256:22c130e3f84d16e030df7a9ce4f96d3cda926c4a3c57a49ad2523959ce381878',
+    // beside them, its newly-grounded rule (groundedOnlyThroughFold, held to polarityKept and to the sentence-level rule)
+    // and the per-word rule both functions apply (re-recorded in place: grounding-1 was never released).
+    'grounding-1': 'sha256:4218f81cbcf07e8e33e75e26543e9387829765a2982960c47421b184187b5f45',
 };
 
 function rulesHash(): string {

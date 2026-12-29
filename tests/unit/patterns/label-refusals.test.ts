@@ -20,7 +20,8 @@
  *   J. the index-number shapes;
  *   K. the gloss strictness switch, under both values, with AS_NAMED the one in force: a quote leaves alone only the
  *      matches it makes itself, a phrase is read as quoted through closing punctuation and the German marks, and a
- *      framework name that is an ordinary word as well counts in a gloss only written as a name (D107);
+ *      framework name that is an ordinary word as well counts in a gloss only written as a name (D107), read at exactly
+ *      the places its own pattern finds it;
  *   L. a refusal carries no words of the text;
  *   M. the bound on what is read.
  * Each detector is shown to catch what it is for, so a rule turned off fails here.
@@ -793,6 +794,51 @@ describe('K. the gloss strictness switch (D93: AS_NAMED)', () => {
         // Every other framework name still counts in a gloss however written (none is ordinary).
         expect(entries('a snowflake settles on the oar', 'gloss')).toEqual(['Snowflake Method']);
         expect(entries('the octalysis of the feast', 'gloss')).toEqual(['Octalysis']);
+    });
+
+    it('D107: "written as a name" reads the matches the name’s own pattern finds, so a capitalised name glued to a letter outside ASCII counts', () => {
+        // The launch's pattern bounds the name by an ASCII word boundary, so a Greek letter or a kana before it is one.
+        // The reading of "written as a name" once had a boundary of its own (no letter of any script), found no such
+        // match, and dropped these as plain English.
+        for (const glued of ['αMachinations', 'のMachinations', 'Ωμέγα αMachinations go on.']) expect([glued, entries(glued, 'gloss')]).toEqual([glued, ['Machinations']]);
+        // A quoted phrase that opens with the name, the quotation closing later, is refused by its capital.
+        expect(entries('The suitors: “Machinations fill the hall.”', 'gloss')).toEqual(['Machinations']);
+        expect(entries('the "Machinations fill" of the hall', 'gloss')).toEqual(['Machinations']);
+        // A capitalised occurrence opening a later sentence mid-gloss counts (a sentence's first word included) ...
+        expect(entries('The suitors plot in the hall. Machinations fill the house.', 'gloss')).toEqual(['Machinations']);
+        // ... and the same word in plain English there does not.
+        expect(entries('The suitors plot in the hall; their machinations fill the house.', 'gloss')).toEqual([]);
+    });
+
+    it('D107, each edge decided by D93’s rule (quotation marks are its opening quotes, a backtick none; a capital is the first letter’s)', () => {
+        const cases: ReadonlyArray<readonly [string, readonly string[], string]> = [
+            ['αmachinations', [], 'glued to a Greek letter and found, but in lower case and unquoted: plain English'],
+            ['_Machinations', [], 'glued to an underscore: the pattern does not find it, so it counts nowhere, a label included'],
+            ['mACHINATIONS', [], 'its first letter in lower case, unquoted: not written as a name'],
+            ['`machinations`', [], 'a backtick is no quotation mark'],
+            ['MACHINATIONS', ['Machinations'], 'its first letter a capital'],
+            ['"machinations"', ['Machinations'], 'in quotation marks'],
+        ];
+        for (const [text, gloss, why] of cases) expect([text, why, entries(text, 'gloss')]).toEqual([text, why, [...gloss]]);
+        // In a label each one the pattern finds is refused however written; the underscore form is found by none.
+        for (const [text] of cases) expect([text, entries(text, 'label')]).toEqual([text, text === '_Machinations' ? [] : ['Machinations']]);
+    });
+
+    it('D107, one definition of where the name stands: a capitalised name counts in a gloss exactly where a label finds it', () => {
+        for (const before of ['', ' ', 'α', 'の', 'ß', 'é', '-', '‐', '"', '“', '(', '\u00A0', '_', '1', 'a', 'Z']) {
+            const text = `${before}Machinations go on`;
+            expect([text, entries(text, 'gloss')]).toEqual([text, entries(text, 'label')]);
+        }
+        // Both sides of the agreement are real: some of those are found, some are not.
+        expect(entries('αMachinations go on', 'label')).toEqual(['Machinations']);
+        expect(entries('aMachinations go on', 'label')).toEqual([]);
+    });
+
+    it('an ordinary phrase’s plural is read inside its quotation marks (the match’s named groups: before, phrase, plural)', () => {
+        // The closing mark stands after the plural: the end of the match must count it, or the quotation never closes.
+        expect(families('their “ordinary worlds” fade', 'gloss')).toEqual(['STAGE_NAME']);
+        expect(families('their "ordinary worlds," they said', 'gloss')).toEqual(['STAGE_NAME']);
+        expect(families('their ordinary worlds fade', 'gloss')).toEqual([]);
     });
 
     it('D107 leaves the launch’s own scan as it was: our own wording may not write the ordinary word, however written', () => {

@@ -33,7 +33,9 @@
  *                POLARITY_FLIPPED): a sentence grounded only through the fold
  *                is held to the whole polarity check (`polarityKept`, which
  *                reads a regular word against its best-matching source clause
- *                only), and any other keeps the negations on the words it
+ *                only) and to the sentence-level rule (each of its words held
+ *                by a source sentence negated as it is, the source sentence
+ *                read whole), and any other keeps the negations on the words it
  *                meets through the fold; a regular verb's flip in a sentence
  *                grounded without the fold is not judged there, as before the
  *                fold. When
@@ -251,8 +253,8 @@ export type RecommendationStrip =
     /**
      * Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`); and, D105, on the basis of
      * stored values and answers alone, one through which the irregular verb fold would let a flipped negation pass
-     * (`polarityFlippedByFold`: a flip `polarityKept` reads in a sentence grounded only through the fold, a flip on a
-     * word met through the fold in any other).
+     * (`polarityFlippedByFold`: in a sentence grounded only through the fold, a flip `polarityKept` reads or a word held
+     * only by source sentences negated the other way; a flip on a word met through the fold in any other).
      */
     | 'POLARITY_FLIPPED'
     /** Issue #102: markup, a script scheme, an address no clean source gives, injected text or an order to the product. */
@@ -462,10 +464,11 @@ function recommendationProblem(c: Candidate, ctx: ValidationContext): Recommenda
                 if (sources.length === 0 || !grounded(rec, sources)) return 'UNGROUNDED';
                 // D105: grounding now meets an irregular verb in another form (D104), and the owner's rule is that it
                 // let no new flipped negation through. A sentence grounded only through the fold (refused UNGROUNDED
-                // before it) is held to the whole of `polarityKept` ("Kiri finds the key" from "Kiri found no key");
-                // any other sentence to the negations on the words met through the fold ("Mara forgives Tomas" from
-                // "Mara never forgave Tomas"), so a regular verb's flip in a sentence grounded without the fold is kept
-                // exactly as it was before the fold. negation.ts's header names the one case the rule still misses.
+                // before it) is held to the whole of `polarityKept` ("Kiri finds the key" from "Kiri found no key") and
+                // to the sentence-level rule ("Mara forgives Tomas" from "Mara never, after all, forgave Tomas"); any
+                // other sentence to the negations on the words met through the fold ("Mara forgives Tomas" from "Mara
+                // never forgave Tomas"), so a regular verb's flip in a sentence grounded without the fold is kept
+                // exactly as it was before the fold. negation.ts's header names the flips the rules still let through.
                 return polarityFlippedByFold(rec, sources) ? 'POLARITY_FLIPPED' : null;
             }
             // Resting on the summary (issue #102, the owner's decision for the concept): the strict checks, over every

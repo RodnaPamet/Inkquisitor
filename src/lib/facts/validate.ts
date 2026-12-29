@@ -102,9 +102,10 @@ export function validateBibleFacts(
  *                            or eight words of the prompt, in its title or quote
  *   THREAD_NOT_GROUNDED      a sentence of the title is not supported by the quote, or (D105) the irregular verb fold
  *                            would let a flipped negation of the quote through it (`polarityFlippedByFold`: a sentence
- *                            grounded only through the fold is held to the whole of `polarityKept`, any other to the
- *                            negations on the words it meets through the fold; a regular verb's flip in a sentence
- *                            grounded without the fold is not judged, as before the fold, D104)
+ *                            grounded only through the fold is held to the whole of `polarityKept` and to the
+ *                            sentence-level rule, each of its words held by a quote sentence negated as it is; any
+ *                            other to the negations on the words it meets through the fold; a regular verb's flip in a
+ *                            sentence grounded without the fold is not judged, as before the fold, D104)
  *   THREAD_UNKNOWN           `paysOff` names no open thread shown, or one of another kind
  *   THREAD_DUPLICATE         the same thread (or the same pay-off) twice
  *
@@ -173,9 +174,10 @@ export function validateBibleThreads(
         }
         const sources = [groundingForm(quote)];
         // Grounded in its quote, and (D105) held to the flipped negations the irregular verb fold (D104) could let
-        // through: a sentence grounded only through the fold to the whole of `polarityKept`, any other to the negations
-        // on the words it meets through the fold. A title holds no polarity check of its own, so a regular verb's flip
-        // in a sentence grounded without the fold passes as before (negation.ts's header names the case still missed).
+        // through: a sentence grounded only through the fold to the whole of `polarityKept` and to the sentence-level
+        // rule, any other to the negations on the words it meets through the fold. A title holds no polarity check of
+        // its own, so a regular verb's flip in a sentence grounded without the fold passes as before (negation.ts's
+        // header names the flips the rules still let through).
         if (!sentences(groundingForm(title)).every((t) => groundSentence(t, sources).supported) || polarityFlippedByFold(groundingForm(title), sources)) {
             refuse('THREAD_NOT_GROUNDED');
             continue;

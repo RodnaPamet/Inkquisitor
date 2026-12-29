@@ -16,8 +16,9 @@
  * and passed, because polarity saw no word in common. Where a validator asks grounding and no polarity check (an
  * interview recommendation on stored values and answers, a bible fact's thread title), `polarityFlippedByFold` (the
  * same folded clauses, and `groundSentence` asked with the fold and without it, `groundedOnlyThroughFold`) refuses a
- * negation flipped on a word met through the fold, and every one `polarityKept` reads in a sentence the fold alone
- * grounds (D105; the polarity module's header names what it still does not see). The pattern reading's anchor
+ * negation flipped on a word met through the fold, and, in a sentence the fold alone grounds, every flip `polarityKept`
+ * reads and every word held only by source sentences negated the other way (D105; the polarity module's header names
+ * what it still does not see). The pattern reading's anchor
  * (`anchored`, `@/lib/patterns/dissect/validate`) compares folded stems too, so a gloss whose word in common with its
  * quote is an irregular verb in another tense is anchored (D106). No other module calls `foldIrregular`
  * (`tests/guards/irregular-verb-fold-reach.test.ts`). `contentTokens`, `stem`, `words`, `normaliseText`,

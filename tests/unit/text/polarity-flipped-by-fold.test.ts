@@ -9,7 +9,9 @@
  *
  *   - a sentence grounded ONLY through the fold (`groundedOnlyThroughFold`), held to the whole of `polarityKept`, so a
  *     flip on ANOTHER word is refused too ("Kiri finds the key." from "Kiri found no key.": refused UNGROUNDED at
- *     7b001929, at two of three words; kept by the fold's first fix, which judged only the verb);
+ *     7b001929, at two of three words; kept by the fold's first fix, which judged only the verb), and to the sentence
+ *     rule beside it, which reads each source sentence whole, so a negation a comma or a "but" cuts from its verb is
+ *     refused too (the last describe blocks, with the price it pays and the gaps it leaves);
  *   - any other sentence, on the words met through the fold alone: against every source clause holding such a word
  *     (the per-word rule, which also binds `polarityKept`: a fold-met word whose negating clause loses the best-match
  *     contest was never judged) and against the best-matching clause.
@@ -301,5 +303,140 @@ describe('a word met through the fold is judged against every source clause hold
         }
         // The regular flip in the BEST-matching clause is still seen by polarityKept, as it always was.
         expect(polarityKept('Mara thanks Tomas.', ['Mara never thanked Tomas.'])).toBe(false);
+    });
+});
+
+/**
+ * THE SENTENCE-LEVEL RULE (D105, round 2). `polarityKept` cuts each sentence into clauses at commas, colons and
+ * contrasting conjunctions, so in a sentence grounded only through the fold a negation cut from its verb, one in the
+ * other half of a contrast, and a flip in a source clause that loses or ties the best-match contest all passed: each
+ * was refused UNGROUNDED at 7b001929 (its unfolded coverage under the 70 %), and the fold let it through. The sentence
+ * rule reads each source sentence whole (`negated`), and refuses a sentence one of whose words only source sentences
+ * negated the other way hold. Each shape is held here through `polarityFlippedByFold` and through both validators, with
+ * a twin that keeps its source's polarity and is kept.
+ */
+describe('a sentence grounded only through the fold is held to the sentence-level rule too', () => {
+    /** [shape, refused sentence, its sources, the twin keeping the sources' polarity, the twin's sources]. */
+    const SHAPES: ReadonlyArray<readonly [string, string, readonly string[], string, readonly string[]]> = [
+        ['a negation a comma splits from its verb', 'Mara forgives Tomas.', ['Mara never, after all, forgave Tomas.'], 'Mara forgives Tomas.', ['Mara, after all, forgave Tomas.']],
+        ['a negation in the other half of a contrast', 'Kiri takes the boat.', ['Kiri took the oar but never took the boat.'], 'Kiri takes the boat.', ['Kiri took the oar and then took the boat.']],
+        ['a contrast opened by its negation', 'Kiri takes the boat.', ['Not Kiri but Ilse took the boat.'], 'Not Kiri but Ilse takes the boat.', ['Not Kiri but Ilse took the boat.']],
+        ['an added negation a comma splits from its verb', 'Kiri did not, in the end, take the boat.', ['Kiri took the boat.'], 'Kiri, in the end, takes the boat.', ['Kiri took the boat.']],
+        ['a flip in a source sentence that ties the best-match contest', 'Kiri takes and thanks.', ['Kiri took the boat.', 'Kiri never thanked Ilse.'], 'Kiri takes and thanks.', ['Kiri took the boat.', 'Kiri thanked Ilse.']],
+        ['a flip in the other clause of one source sentence', 'Kiri takes and thanks.', ['Kiri took the boat, but never thanked Ilse.'], 'Kiri takes and thanks.', ['Kiri took the boat, and thanked Ilse.']],
+    ];
+
+    it.each(SHAPES)('%s: refused (it was refused UNGROUNDED at 7b001929), its twin kept', (_shape, sentence, sources, twin, twinSources) => {
+        // Before the fold: under the 70 %, so refused UNGROUNDED. With it: grounded, and only through it.
+        expect(unfoldedCoverage(sentence, sources)).toBeLessThan(0.7);
+        expect(groundedOnlyThroughFold(sentence, sources)).toBe(true);
+        // The clause rule alone keeps it (this is the gap the sentence rule closes): polarityKept, unchanged, agrees.
+        expect(polarityKept(sentence, sources)).toBe(true);
+        expect(polarityFlippedByFold(sentence, sources)).toBe(true);
+        // The twin keeps its sources' polarity and is grounded: kept.
+        expect(groundSentence(twin, twinSources).supported).toBe(true);
+        expect(polarityFlippedByFold(twin, twinSources)).toBe(false);
+    });
+
+    it('the brief’s own added-negation case is refused by grounding, before this check (at 7b001929 and now)', () => {
+        // "never" is a content word the source does not hold, so 3 of 5 words, folded, are found: UNGROUNDED either way.
+        expect(groundSentence('Kiri never, in the end, takes the boat.', ['Kiri took the boat.']).coverage).toBeCloseTo(0.6, 10);
+        expect(unfoldedCoverage('Kiri never, in the end, takes the boat.', ['Kiri took the boat.'])).toBeCloseTo(0.4, 10);
+    });
+
+    it('the clause rule still sees what the sentence rule cannot: a flip in one clause of a source sentence negated in another', () => {
+        // Both read negated whole, so the sentence rule agrees; the clause holding "take" is not negated.
+        const sources = ['Kiri took the boat, but never thanked Ilse.'];
+        expect(groundedOnlyThroughFold('Kiri never takes.', sources)).toBe(true);
+        expect(polarityKept('Kiri never takes.', sources)).toBe(false);
+        expect(polarityFlippedByFold('Kiri never takes.', sources)).toBe(true);
+    });
+
+    it('THE PRICE: a faithful sentence drawn from one half of a mixed source sentence is refused, as 7b001929 refused it UNGROUNDED', () => {
+        const sources = ['Kiri took the oar but never took the boat.'];
+        // 7b001929 refused it as ungrounded (two of three words, "took" not met as "take"): nothing kept before is lost.
+        expect(unfoldedCoverage('Kiri takes the oar.', sources)).toBeCloseTo(2 / 3, 10);
+        expect(groundedOnlyThroughFold('Kiri takes the oar.', sources)).toBe(true);
+        // True of the source, but its source sentence reads negated whole: the sentence rule refuses it.
+        expect(polarityKept('Kiri takes the oar.', sources)).toBe(true);
+        expect(polarityFlippedByFold('Kiri takes the oar.', sources)).toBe(true);
+    });
+
+    it('a sentence grounded without the fold is never asked the sentence rule (the regular-verb answer is unchanged)', () => {
+        // Grounded at 3 of 4 words without the fold, so 7b001929 kept it, and so does this (negation.ts's header, gap 2).
+        expect(groundedOnlyThroughFold('Mara forgives Tomas for the fire.', ['Mara never, after all, forgave Tomas for the fire.'])).toBe(false);
+        expect(polarityFlippedByFold('Mara forgives Tomas for the fire.', ['Mara never, after all, forgave Tomas for the fire.'])).toBe(false);
+        expect(polarityFlippedByFold('Mara walks home.', ['Mara never, after all, walked home.'])).toBe(false);
+    });
+
+    describe('through both validators', () => {
+        const EL = 'el-1';
+        const recommend = (rec: string, stored: string) => {
+            const ctx: ValidationContext = {
+                detail: 3,
+                offerRecommended: true,
+                elements: new Map([[EL, { elementId: EL, fieldKeys: new Set(['backstory', 'want']), storedText: new Map([['backstory', stored]]) }]]),
+                assignments: new Map([[refKey({ elementId: EL, fieldKey: 'want' }), null]]),
+                challenge: null,
+                answerText: new Map(),
+            };
+            const c: Candidate = {
+                elementId: EL,
+                targetsFieldKeys: ['want'],
+                mode: 'FRONTIER',
+                kind: 'OPEN',
+                text: 'What does she want now?',
+                options: null,
+                scaleLabels: null,
+                challengeQuote: null,
+                recommendedAnswer: rec,
+                recommendationBasis: { fieldKeys: ['backstory'], answerIds: [] },
+                rationale: null,
+                personaKey: null,
+            };
+            const v = validateCandidate(c, ctx);
+            if (!v.ok) throw new Error(`dropped: ${v.reason}`);
+            return v.stripped;
+        };
+        const title = (t: string, quote: string) => {
+            const entry = `Name: Kiri\nKind: Character\nSummary: ${quote}.`;
+            const v = validateBibleThreads({ facts: [], threads: [{ kind: 'OPEN_QUESTION', title: t, quote, paysOff: 0 }] }, { sent: entry, entry, openThreads: [] });
+            return v.threads.length === 1 ? 'KEPT' : Object.keys(v.refusals).join(',');
+        };
+        const unstop = (s: string) => s.replace(/[.]$/, '');
+
+        it.each(SHAPES)('%s: the recommendation is stripped POLARITY_FLIPPED and the title refused THREAD_NOT_GROUNDED; the twin is kept by both', (_shape, sentence, sources, twin, twinSources) => {
+            expect(recommend(sentence, sources.join(' '))).toBe('POLARITY_FLIPPED');
+            expect(recommend(twin, twinSources.join(' '))).toBeNull();
+            // A title is held to one quote: the sources as one span of the entry.
+            expect(title(unstop(sentence), unstop(sources.join(' ')))).toBe('THREAD_NOT_GROUNDED');
+            expect(title(unstop(twin), unstop(twinSources.join(' ')))).toBe('KEPT');
+        });
+
+        it('the price, through both: stripped and refused, as at 7b001929 (UNGROUNDED there)', () => {
+            expect(recommend('Kiri takes the oar.', 'Kiri took the oar but never took the boat.')).toBe('POLARITY_FLIPPED');
+            expect(title('Kiri takes the oar', 'Kiri took the oar but never took the boat')).toBe('THREAD_NOT_GROUNDED');
+        });
+    });
+});
+
+/**
+ * THE KNOWN GAPS (negation.ts's header, "What the rules still let through"), pinned at their current answer: a change
+ * that closes one fails here, and the header is then rewritten with it. Nothing here is a behaviour to keep.
+ */
+describe('the gaps negation.ts names, as they stand', () => {
+    it('gap 1: each word of the sentence also held by a source sentence of its polarity, the clause contest tied (refused UNGROUNDED at 7b001929, kept now)', () => {
+        const sources = ['Kiri took the oar to the boat.', 'Kiri never took the boat.'];
+        expect(unfoldedCoverage('Kiri takes the boat.', sources)).toBeCloseTo(2 / 3, 10);
+        expect(groundedOnlyThroughFold('Kiri takes the boat.', sources)).toBe(true);
+        expect(polarityFlippedByFold('Kiri takes the boat.', sources)).toBe(false);
+    });
+
+    it('gap 4: a validator asking polarityKept itself is held to the clause rule, which the fold loosened for a tied contest', () => {
+        const sources = ['Kiri took the boat.', 'Kiri never thanked Ilse.'];
+        // Unfolded, "took" is not "take": the clause holding "thank" is the one best match, and refuses (as 7b001929 did).
+        // Folded, the two clauses tie and one agrees: kept. polarityFlippedByFold's sentence rule refuses it.
+        expect(polarityKept('Kiri takes and thanks.', sources)).toBe(true);
+        expect(polarityFlippedByFold('Kiri takes and thanks.', sources)).toBe(true);
     });
 });

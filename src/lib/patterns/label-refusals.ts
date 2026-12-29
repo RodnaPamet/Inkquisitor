@@ -57,10 +57,14 @@
  * allowed inside: "the road back." in quotation marks), or in Title Case (every word but the short ones capitalised).
  * So does a framework name that is an ordinary English word as well (D107: `ordinary` on its entry in
  * `framework-names.ts`, which names it), by the same test, `writtenAsName`, the one reading of "written as a name": a
- * text opening with the word is capitalised, and so counts. Every other match counts in a gloss however it is written,
- * the quote alone exempting it: every other framework name, a distinctive stage or translator phrase ("call to
- * adventure", "road of trials"), an index number. A label and a definition are held strictly, whatever the switch
- * says: no quote exemption, and an ordinary phrase or framework name counts however it is written.
+ * capitalised occurrence (its first letter a capital, a name in capitals too, never one whose first letter alone is
+ * lower case), a sentence's first word included, counts, and so does one in quotation marks (a backtick is none). The
+ * test reads exactly the places the name's own pattern finds, so a capitalised name glued to a letter outside ASCII (a
+ * Greek letter or a kana before it) counts, and one the pattern does not find (glued to an underscore, a digit or an
+ * ASCII letter) counts nowhere, a label included. Every other match counts in a gloss however it is written, the quote
+ * alone exempting it: every other framework name, a distinctive stage or translator phrase ("call to adventure", "road
+ * of trials"), an index number. A label and a definition are held strictly, whatever the switch says: no quote
+ * exemption, and an ordinary phrase or framework name counts however it is written.
  *
  * A REFUSAL CARRIES NO WORDS OF THE TEXT. It names its family and entry (an entry id, or a framework name as its owner
  * spells it), so a refusal can be counted, stored and logged without carrying author text (rule 4).
@@ -492,7 +496,10 @@ const escapeWord = (w: string): string => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 interface CompiledForm {
     /** Over folded text: whether the form stands there. */
     readonly strict: RegExp;
-    /** Over case-kept text, global: each match with the character before it, the phrase and its plural captured. */
+    /**
+     * Over case-kept text, global: each match with the character before it, the phrase and its plural captured, by name
+     * (`before`, `phrase`, `plural`), the same boundary as `strict` (a character that is neither a letter nor a digit).
+     */
     readonly named: RegExp;
 }
 
@@ -505,21 +512,29 @@ const compileForm = (form: string): CompiledForm => {
     const phrase = formWords(form).map(escapeWord).join(`${PHRASE_SEPARATOR_CLASS}{0,3}`);
     return {
         strict: new RegExp(`(?:^|[^\\p{L}\\p{N}])${phrase}(?:e?s)?(?![\\p{L}\\p{N}])`, 'u'),
-        named: new RegExp(`(^|[^\\p{L}\\p{N}])(${phrase})((?:e?s)?)(?![\\p{L}\\p{N}])`, 'giu'),
+        named: new RegExp(`(?<before>^|[^\\p{L}\\p{N}])(?<phrase>${phrase})(?<plural>(?:e?s)?)(?![\\p{L}\\p{N}])`, 'giu'),
     };
 };
 
 const COMPILED_PHRASES: readonly CompiledPhrase[] = PHRASE_REFUSALS.map((entry) => ({ entry, forms: entry.forms.map(compileForm) }));
 
+/** `flags` with each of `more` added once (a flag given twice is a SyntaxError). */
+const withFlags = (flags: string, more: string): string => [...new Set([...flags, ...more])].join('');
+
 /**
  * Each framework name's pattern, global, for reading each place the folded text writes it; and for a name that is an
- * ordinary word as well (D107), the same pattern over the case-kept text, read as a form's `named` pattern is (the
- * character before it, the match, an empty plural), so `writtenAsName` can ask whether it is written as a name.
+ * ordinary word as well (D107), the SAME pattern, its source and flags, case-insensitive, over the case-kept text
+ * (`asName`), so `writtenAsName` asks whether one of the very matches the folded text makes is written as a name. One
+ * definition of where the name stands, its pattern's own (the launch's `\b`, an ASCII word boundary): a second pattern
+ * with a boundary of its own once read the name glued to a Greek letter as a match of the folded text and as no match
+ * of the case-kept one, so a capitalised name glued to a letter outside ASCII went unrefused. `i` and lower-casing read
+ * the case-kept text alike, because `caseKept` has already decomposed (NFKD) the only letters on which they part (the
+ * long s, the Kelvin sign) and removed the combining marks.
  */
-const FRAMEWORK_TOKENS: ReadonlyArray<{ readonly name: string; readonly global: RegExp; readonly named: RegExp | null }> = PATTERN_FRAMEWORK_NAMES.map((f) => ({
+const FRAMEWORK_TOKENS: ReadonlyArray<{ readonly name: string; readonly global: RegExp; readonly asName: RegExp | null }> = PATTERN_FRAMEWORK_NAMES.map((f) => ({
     name: f.name,
-    global: new RegExp(f.pattern.source, `${f.pattern.flags}g`),
-    named: f.ordinary === true ? new RegExp(`(^|[^\\p{L}\\p{N}])(${f.pattern.source})()`, 'giu') : null,
+    global: new RegExp(f.pattern.source, withFlags(f.pattern.flags, 'g')),
+    asName: f.ordinary === true ? new RegExp(f.pattern.source, withFlags(f.pattern.flags, 'gi')) : null,
 }));
 
 /**
@@ -559,19 +574,37 @@ function readsAsName(text: string, before: string, phrase: string, plural: strin
 }
 
 /**
- * Whether any match of the patterns in the case-kept text is written as a name (`readsAsName`): an ordinary phrase's
- * forms (`CompiledForm.named`), or an ordinary framework name's pattern (`FRAMEWORK_TOKENS`). Each pattern is global and
- * captures the character before the match, the match and its plural.
+ * One place a phrase or a name stands in the case-kept text: the character before it ('' at the text's start), its words,
+ * a plural, and where it ends.
  */
-function writtenAsName(caseKeptText: string, named: Iterable<RegExp>): boolean {
-    for (const pattern of named) {
-        for (const m of caseKeptText.matchAll(pattern)) {
-            const before = m[1];
-            const start = (m.index ?? 0) + before.length;
-            const end = start + m[2].length + m[3].length;
-            if (readsAsName(caseKeptText, before, m[2], m[3], end)) return true;
-        }
+interface NameMatch {
+    readonly before: string;
+    readonly phrase: string;
+    readonly plural: string;
+    readonly end: number;
+}
+
+/** An ordinary phrase's form's matches (`CompiledForm.named`), read by its named groups. */
+function* formMatches(text: string, named: RegExp): Generator<NameMatch> {
+    for (const m of text.matchAll(named)) {
+        const { before, phrase, plural } = m.groups as { before: string; phrase: string; plural: string };
+        yield { before, phrase, plural, end: m.index + before.length + phrase.length + plural.length };
     }
+}
+
+/** Every match of each of `forms`, form by form, read lazily so the first one written as a name ends the reading. */
+function* everyFormMatch(text: string, forms: readonly CompiledForm[]): Generator<NameMatch> {
+    for (const f of forms) yield* formMatches(text, f.named);
+}
+
+/** An ordinary framework name's matches (`asName`): the whole match, the character before it, no plural. */
+function* frameworkMatches(text: string, asName: RegExp): Generator<NameMatch> {
+    for (const m of text.matchAll(asName)) yield { before: m.index === 0 ? '' : text.charAt(m.index - 1), phrase: m[0], plural: '', end: m.index + m[0].length };
+}
+
+/** Whether any of the matches in the case-kept text is written as a name (`readsAsName`). */
+function writtenAsName(caseKeptText: string, matches: Iterable<NameMatch>): boolean {
+    for (const m of matches) if (readsAsName(caseKeptText, m.before, m.phrase, m.plural, m.end)) return true;
     return false;
 }
 
@@ -618,9 +651,9 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
             const held = new Set([...foldedSource.matchAll(f.global)].map((m) => nameKey(m[0])));
             if (said.every((k) => held.has(k))) continue;
         }
-        if (asNamed && f.named !== null) {
+        if (asNamed && f.asName !== null) {
             caseKeptText ??= caseKept(clean);
-            if (!writtenAsName(caseKeptText, [f.named])) continue;
+            if (!writtenAsName(caseKeptText, frameworkMatches(caseKeptText, f.asName))) continue;
         }
         hits.push({ family: 'FRAMEWORK_NAME', entry: f.name });
     }
@@ -633,7 +666,7 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
         if (foldedSource !== null && phrase.forms.some((f) => f.strict.test(foldedSource))) continue;
         if (asNamed && entry.family !== 'SCHOLARLY_TERM' && entry.ordinary) {
             caseKeptText ??= caseKept(clean);
-            if (!writtenAsName(caseKeptText, phrase.forms.map((f) => f.named))) continue;
+            if (!writtenAsName(caseKeptText, everyFormMatch(caseKeptText, phrase.forms))) continue;
         }
         hits.push({ family: entry.family, entry: entry.id });
     }
