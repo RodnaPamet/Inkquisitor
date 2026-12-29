@@ -992,5 +992,251 @@
             "SOURCE_MISSING": "Nobody said where it came from.",
             "AUTHOR_MISSING": "Its licence asks for its maker’s name, and none was given."
         }
+    },
+    "layout": {
+        "tab": "Layout",
+        "title": "Layout",
+        "loading": "Reading the layout…",
+        "loadFailed": "The layout could not be read.",
+        "tryAgain": "Try again",
+        "none": "This level has no layout yet.",
+        "unreadable": "This level has a layout that this version of Inkquisitor cannot read. It is kept. You can start a new one beside it.",
+        "startHelp": "A layout is a grey plan of the level: its floor and walls, its doors, what lies in it and who stands in it. You say how things stand to each other, and Inkquisitor works out where they go. Nothing in the bible changes.",
+        "start": "Make a layout from this level",
+        "startedElsewhere": "Somebody started a layout of this level since you opened it. Open this page again to see it.",
+        "states": {
+            "SOLVED": "Every rule that must hold holds",
+            "PARTLY_SOLVED": "Partly worked out",
+            "NOT_SOLVED": "Not assessed",
+            "CHANGED": "Changed, not worked out yet"
+        },
+        "changedHelp": "Your changes are not saved. Save them, and Inkquisitor works out the places again. The plan shows the places from before.",
+        "unmet": "These could not be made to hold:",
+        "unplaced": "No place was found for {name}.",
+        "wishesMissed": "These wishes were missed:",
+        "conflict": "Somebody saved this layout since you opened it. Nothing of yours was saved.",
+        "reloadTheirs": "Show theirs",
+        "keepMine": "Save mine over it",
+        "save": "Save and work out the places",
+        "discard": "Discard my changes",
+        "another": "Try another arrangement",
+        "putBack": "Put back what was removed",
+        "saveFirst": "Save or discard your changes first.",
+        "leave": "Your changes to the layout are not saved. Leave them?",
+        "said": {
+            "started": "The layout is worked out.",
+            "saved": "Saved, and worked out.",
+            "reloaded": "This is the newest layout."
+        },
+        "outOfDate": {
+            "title": "Out of date",
+            "help": "The level, or something this layout names, has changed in the bible since it was worked out.",
+            "added": "{name} would be added.",
+            "removed": "{name} would be taken out.",
+            "resized": "The size of the level or of a model would change.",
+            "update": "Bring it up to date"
+        },
+        "proposed": {
+            "title": "Moved by hand",
+            "help": "These were moved in a tool. Accept a place to pin the thing there, or reject it. Until then it stays where this layout has it.",
+            "line": "{name}: {at}",
+            "accept": "Accept",
+            "reject": "Reject",
+            "acceptNamed": "Accept the new place of {name}",
+            "rejectNamed": "Reject the new place of {name}"
+        },
+        "things": "What is in the level",
+        "rulesTitle": "How things stand to each other",
+        "noRules": "No rules yet. Without one, things are put wherever there is room.",
+        "numberedRow": "{n}. {name}",
+        "sizeLine": "{width} wide, {height} high, {length} long, in metres.",
+        "radiusLine": "Reaches {radius} m around it.",
+        "amount": "How many: {amount}",
+        "needs": "Needs: {needs}",
+        "sharedDoor": "More than one door here is the same link of the bible, so they share what it needs.",
+        "edit": "Change",
+        "editNamed": "Change {name}",
+        "pin": "Pin it here",
+        "pinNamed": "Pin it here: {name}",
+        "unpin": "Let it move",
+        "unpinNamed": "Let it move: {name}",
+        "remove": "Remove",
+        "removeNamed": "Remove {name}",
+        "model": "Put its model here",
+        "modelNamed": "Put its model here: {asset}, beside {name}",
+        "modelNoHeight": "Its asset’s entry gives no height yet, so its model cannot be put here.",
+        "mustRow": "{rule}, must",
+        "wishRow": "{rule}, a wish",
+        "holds": "Holds.",
+        "doesNotHold": "Does not hold, or could not be shown to.",
+        "makeWish": "Make it a wish",
+        "makeWishNamed": "Make it a wish: {rule}",
+        "makeMust": "Make it a must",
+        "makeMustNamed": "Make it a must: {rule}",
+        "showMore": "Show more ({shown} of {of})",
+        "names": {
+            "room": {
+                "floor": "The floor",
+                "north": "The north wall",
+                "south": "The south wall",
+                "east": "The east wall",
+                "west": "The west wall"
+            },
+            "numbered": "{name} {n}",
+            "another": "{name} ({n})",
+            "marker": "{kind}: {name}",
+            "model": "Model of {name}",
+            "gone": "something that was deleted",
+            "aRow": "A row"
+        },
+        "shapes": {
+            "BOX": "Box",
+            "RAMP": "Ramp",
+            "CYLINDER": "Cylinder",
+            "STAIRS": "Stairs",
+            "MARKER_MODEL": "Marker model"
+        },
+        "markers": {
+            "PLAYER_START": "Where play begins",
+            "EXIT": "Door",
+            "SPAWN": "Who stands here",
+            "PICKUP": "Something to pick up",
+            "OBJECTIVE": "Goal",
+            "TRIGGER": "Trigger",
+            "CHECKPOINT": "Checkpoint",
+            "PATROL_POINT": "Patrol point",
+            "VIEWPOINT": "Viewpoint",
+            "SOUND": "Sound"
+        },
+        "place": {
+            "pinned": "Pinned at {at}.",
+            "solved": "Worked out at {at}.",
+            "noRoom": "No place was found for it.",
+            "notYet": "Not worked out yet.",
+            "at": "{x}, {z}, {y} m up, turned {turn}°",
+            "east": "{n} m east",
+            "west": "{n} m west",
+            "north": "{n} m north",
+            "south": "{n} m south",
+            "tipped": "{x}, {z}, {y} m up, tipped over"
+        },
+        "rules": {
+            "NEAR": {
+                "name": "is near",
+                "sentence": "{a} is near {b}, within {value} m",
+                "help": "Their nearest sides are no further apart than this."
+            },
+            "FAR_FROM": {
+                "name": "is far from",
+                "sentence": "{a} is at least {value} m from {b}",
+                "help": "Their nearest sides are no nearer than this."
+            },
+            "FACING": {
+                "name": "faces",
+                "sentence": "{a} faces {b}, within {value} degrees",
+                "help": "The front of the first points at the middle of the second, seen from above."
+            },
+            "INSIDE": {
+                "name": "is inside",
+                "sentence": "{a} is inside {b}",
+                "help": "Wholly inside a box, or within the reach of a marker."
+            },
+            "ON_TOP_OF": {
+                "name": "is on top of",
+                "sentence": "{a} is on top of {b}",
+                "help": "The first stands on the flat top of the second."
+            },
+            "ALIGNED_WITH": {
+                "name": "is in line with",
+                "sentence": "{a} is in line with {b}",
+                "help": "Their middles are on one line, along the level or across it."
+            },
+            "NEXT_TO": {
+                "name": "is next to",
+                "sentence": "{a} is next to {b}, within {value} m",
+                "help": "Side by side, no further apart than this."
+            },
+            "REACHABLE_FROM": {
+                "name": "can be reached from",
+                "sentence": "{a} can be reached on foot from {b}",
+                "help": "There is a way to walk between them, up steps and gentle slopes, without a jump."
+            },
+            "IN_VIEW_OF": {
+                "name": "can be seen from",
+                "sentence": "{a} can be seen from {b}",
+                "help": "Nothing stands between the first and somebody’s eyes at the second."
+            },
+            "HIDDEN_FROM": {
+                "name": "is hidden from",
+                "sentence": "{a} is hidden from {b}",
+                "help": "Something stands between the first and somebody’s eyes at the second."
+            }
+        },
+        "forms": {
+            "sizeWhy": "This level’s entry does not give a size a layout can be made of. Type one for this layout, in metres. The entry stays as it is.",
+            "width": "Width (m)",
+            "length": "Length (m)",
+            "height": "Height (m)",
+            "offered": "Use {width} x {length} x {height} m",
+            "startWithSize": "Make a layout of this size",
+            "notANumber": "Type a number.",
+            "notAbove": "Type a number above 0.",
+            "editing": "Change {name}",
+            "radius": "Reach (m)",
+            "pinned": "Pinned where I say",
+            "pinnedHelp": "A pinned thing never moves, even when a rule does not hold because of it.",
+            "x": "East (m)",
+            "z": "South (m)",
+            "y": "Up (m)",
+            "turn": "Turned (°)",
+            "done": "Done",
+            "cancel": "Cancel",
+            "addThing": "Add something to the level",
+            "what": "Add",
+            "pick": "Pick one",
+            "door": "Which door",
+            "standsFor": "Stands for",
+            "nothing": "Nothing in the bible",
+            "add": "Add it",
+            "addRule": "Add the rule",
+            "ruleA": "The first thing",
+            "ruleKind": "How it stands",
+            "ruleB": "The second thing",
+            "metre": "Metres",
+            "degree": "Degrees",
+            "must": "It must hold"
+        },
+        "plan": {
+            "label": "The level from above. The lists on this page say the same.",
+            "caption": "The level from above, north at the top. Places are measured from the middle of the floor. The numbers are those of the list; a line shows which way a thing looks."
+        },
+        "problems": {
+            "TOO_MANY_PIECES": "There are too many pieces.",
+            "TOO_MANY_MARKERS": "There are too many markers.",
+            "TOO_MANY_RULES": "There are too many rules.",
+            "ID_TWICE": "{name} is there twice.",
+            "FLOOR_MISSING": "The level has no floor.",
+            "FLOOR_TURNED": "The floor cannot be turned or scaled.",
+            "ROOM_TOO_SMALL": "The level is too small to lay out.",
+            "ROOM_TOO_LARGE": "The level is too large to lay out here. The most is 200 m a side.",
+            "SIZE_OUT_OF_RANGE": "{name} is too small or too large.",
+            "RADIUS_OUT_OF_RANGE": "{name} reaches too far. The most is 200 m.",
+            "PIN_INVALID": "{name} cannot be pinned there.",
+            "DOOR_MISSING": "{name} is a door of no link.",
+            "RULE_END_UNKNOWN": "A rule names something that is not here.",
+            "RULE_ON_ITSELF": "A rule names one thing twice.",
+            "RULE_MOVES_THE_ROOM": "The floor and the walls do not follow rules.",
+            "RULE_NOT_FOR_THESE": "One rule does not fit what it names. A thing stands on a flat top, and is inside a box or within a marker’s reach.",
+            "RULE_VALUE": "A rule’s figure is missing or out of range."
+        },
+        "refusals": {
+            "generic": "That did not work. Try again.",
+            "LEVEL_SIZE_MISSING": "This level has no size yet. Type one.",
+            "LEVEL_SIZE_OUT_OF_RANGE": "A layout is from 1 to 200 m a side, and from 1 to 200 m high.",
+            "LAYOUT_NOT_STARTED": "This level has no layout yet.",
+            "LAYOUT_NAMES_UNKNOWN": "The layout names something that is not in this level any more. Bring it up to date first.",
+            "BOOK_READ_ONLY_ON_PLAN": "This game is read-only on your plan.",
+            "SAMPLE_BOOK_READ_ONLY": "The sample cannot be changed."
+        }
     }
 }

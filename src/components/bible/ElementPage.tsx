@@ -8,6 +8,7 @@
  *                 with its type's primitive and autosaved
  *                 (`useElementAutosave`: debounced, one request at a time,
  *                 each answered with a change writing one version)
+ *   Layout tab    a game's LEVEL, where the tools are offered (Phase 14.3): `<LayoutTab>`, a chunk of its own.
  *   History tab   `<HistoryPanel>`: a diff between any two versions, and
  *                 restore as a new version
  *   rail          `<RelationsPanel>`
@@ -24,6 +25,7 @@
  * back. The book's home opens once the delete is done.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -58,6 +60,8 @@ import { BeatScenesList } from '@/components/manuscript/BeatScenesList';
 import type { StoryMapView } from '@/lib/canvas/api-client';
 import type { ShippedMapKind } from '@/lib/canvas/map-kinds';
 
+const LayoutTab = dynamic(() => import('@/components/game/layout/LayoutTab').then((m) => m.LayoutTab), { ssr: false });
+
 export interface ElementPageProps {
     workspaceSlug: string;
     book: { id: string; title: string };
@@ -81,9 +85,11 @@ export interface ElementPageProps {
      * whether the viewer may write and resolve them. Omitted, no comments and no presence are shown.
      */
     collaboration?: { comments: { canWrite: boolean; canResolve: boolean } | null };
+    /** What the Layout tab is called; omitted, the element has none (Phase 14.3). */
+    layoutLabel?: string;
 }
 
-type Tab = 'fields' | 'history';
+type Tab = 'fields' | 'layout' | 'history';
 
 interface Details {
     name: string;
@@ -96,7 +102,7 @@ const detailsOf = (e: ElementView): Details => ({ name: e.name, status: e.status
 const valuesOf = (e: ElementView) => new Map<string, FieldValue | null>(e.fields.map((f) => [f.key, f.value as FieldValue | null]));
 
 export function ElementPage(props: ElementPageProps) {
-    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration } = props;
+    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration, layoutLabel } = props;
     const t = useTranslations('bible.element');
     const tDetails = useTranslations('bible.details');
     const tStatus = useTranslations('bible.status');
@@ -138,6 +144,8 @@ export function ElementPage(props: ElementPageProps) {
     // Bumped when the values are replaced from the server (a restore), so every editor re-reads them.
     const [revision, setRevision] = useState(0);
     const [tab, setTab] = useState<Tab>('fields');
+    // Once opened it stays, hidden: what the author changed in it and did not save is not lost to a look at another tab.
+    const [layoutOpened, setLayoutOpened] = useState(false);
     const [versions, setVersions] = useState(props.initialVersions);
     const [hasOlder, setHasOlder] = useState(props.initialVersions.length >= versionPageSize);
     const [nameError, setNameError] = useState(false);
@@ -181,6 +189,7 @@ export function ElementPage(props: ElementPageProps) {
 
     function openTab(next: Tab) {
         setTab(next);
+        if (next === 'layout') setLayoutOpened(true);
         // The history moves with every save: read it fresh each time it is opened.
         if (next === 'history') {
             void autosave.flush().then(() => loadVersions().catch(() => toast.error(tHistory('loadFailed'))));
@@ -339,6 +348,7 @@ export function ElementPage(props: ElementPageProps) {
             }
             tabs={[
                 { key: 'fields', label: t('tabFields') },
+                ...(layoutLabel === undefined ? [] : [{ key: 'layout' as const, label: layoutLabel }]),
                 { key: 'history', label: t('tabHistory') },
             ]}
             activeTab={tab}
@@ -449,7 +459,13 @@ export function ElementPage(props: ElementPageProps) {
                         ))}
                     </Card>
                 </>
-            ) : (
+            ) : null}
+            {layoutOpened ? (
+                <div hidden={tab !== 'layout'}>
+                    <LayoutTab workspaceSlug={workspaceSlug} bookId={book.id} levelId={element.id} canEdit={editable} open={tab === 'layout'} beforeRead={autosave.flush} />
+                </div>
+            ) : null}
+            {tab === 'history' ? (
                 <HistoryPanel
                     workspaceSlug={workspaceSlug}
                     bookId={book.id}
@@ -461,7 +477,7 @@ export function ElementPage(props: ElementPageProps) {
                     canEdit={editable}
                     onRestore={restore}
                 />
-            )}
+            ) : null}
         </EntityDetailLayout>
     );
 }

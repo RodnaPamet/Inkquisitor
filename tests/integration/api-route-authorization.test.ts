@@ -25,7 +25,7 @@ import { prisma } from '@/lib/db';
 import { ALL_PERMISSION_KEYS, getPermissionsForRole, hasPermission, permissionsFor, type PermissionKey } from '@/lib/permissions';
 import { COLLABORATOR_KINDS, COLLABORATOR_ROLE, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
 import { createBook } from '@/app-layer/usecases/books';
-import { classifyRoute, exportsOf, permissionKeyOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
+import { classifyRoute, exportsOf, isToolRoute, permissionKeyOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { REPO_ROOT } from '../helpers/repo-files';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { seedBible } from '../helpers/bible';
@@ -312,8 +312,8 @@ describe('collaborator routes, given an id of a book not granted', () => {
         const hasBody = !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(c.method);
         const req = new NextRequest(`http://localhost${url}`, { method: c.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.32' }, body: hasBody ? '{}' : undefined });
         const ask = async () => handler(req, { params: Promise.resolve(params) });
-        // The engine routes, the tools' and the assets' are the desktop application's: anywhere else every id is a 404 whatever it names.
-        const res = await (/\/(engine|tools|assets)\//.test(c.file) ? inLocalLane(ask) : ask());
+        // The tools' routes are the desktop application's: anywhere else every id is a 404 whatever it names.
+        const res = await (isToolRoute(c.file) ? inLocalLane(ask) : ask());
         const body = (res.headers.get('content-type') ?? '').includes('application/json') ? ((await res.json()) as { details?: { reason?: unknown } }) : null;
         if (res.body && !body) await res.body.cancel();
         return { status: res.status, reason: body?.details?.reason ?? null };

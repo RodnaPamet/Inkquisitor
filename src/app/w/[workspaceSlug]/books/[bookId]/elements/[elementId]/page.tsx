@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
 import { ElementPage } from '@/components/bible/ElementPage';
 import { UnknownElement } from '@/components/bible/UnknownElement';
+import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { loadElementOrUnknown, VERSION_PAGE_SIZE } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
@@ -31,6 +32,9 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
     const loaded = await orNotFound(loadElementOrUnknown(ctx, bookId, elementId));
     const t = await getTranslations('bible.meta');
     const tBoard = await getTranslations('bible.board');
+    // The layout is where a level meets the tools, so it is there where they are (13.2).
+    const hasLayout = !loaded.unknownKind && loaded.book.medium === 'GAME' && loaded.element.kind === 'LEVEL' && toolsAreOffered();
+    const layoutLabel = hasLayout ? (await getTranslations('game.layout'))('tab') : undefined;
     return (
         <ClientMessages
             namespaces={[
@@ -49,6 +53,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'canvas',
                 'collaboration',
                 'game.condition',
+                'game.layout',
                 'game.number',
                 'interview.personas',
                 'interview.setup',
@@ -75,6 +80,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                     canEdit={canEdit}
                     canDelete={canDeleteParts}
                     collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
+                    layoutLabel={layoutLabel}
                 />
             )}
         </ClientMessages>

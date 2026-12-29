@@ -229,7 +229,9 @@ export type AuditAction =
     | 'PROJECT_CHECKPOINTS_PRUNED'
     | 'PROJECT_ROLLBACK_APPROVED'
     | 'PROJECT_ROLLBACK_REFUSED'
-    | 'PROJECT_ROLLED_BACK';
+    | 'PROJECT_ROLLED_BACK'
+    // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
+    | 'GAME_LAYOUT_SAVED';
 
 export interface AuditEventPayload {
     action: AuditAction;
