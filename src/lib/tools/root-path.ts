@@ -7,8 +7,11 @@
  */
 import { ROOT_PATH_MAX_CHARS } from './run-vocabulary';
 
-/** `OWN_FOLDER` is the server's to find: the path leads into this app's own files, or holds them. */
-export type RootPathProblem = 'OWN_FOLDER' | 'EMPTY' | 'TOO_LONG' | 'NOT_ABSOLUTE' | 'NETWORK_PATH' | 'CONTROL_CHARACTER' | 'DOT_SEGMENT' | 'WHOLE_DISK';
+/**
+ * `OWN_FOLDER` is the server's to find: the path leads into this app's own files, or holds them. `IN_A_PROJECT` too: a
+ * folder for copies that lies in a linked project (13.3).
+ */
+export type RootPathProblem = 'OWN_FOLDER' | 'IN_A_PROJECT' | 'EMPTY' | 'TOO_LONG' | 'NOT_ABSOLUTE' | 'NETWORK_PATH' | 'CONTROL_CHARACTER' | 'DOT_SEGMENT' | 'WHOLE_DISK';
 
 const DRIVE = /^[A-Za-z]:[\\/]/;
 // C0, DEL and C1: a newline in a path would end the line it is shown on. Direction marks are drawn as codes by the page.
@@ -31,6 +34,10 @@ export function cleanRootPath(typed: string): { ok: true; path: string } | { ok:
     if (parts.some((p) => p === '.' || p === '..')) return { ok: false, problem: 'DOT_SEGMENT' };
     return { ok: true, path: windows ? `${text[0].toUpperCase()}:\\${parts.join('\\')}` : `/${parts.join('/')}` };
 }
+
+/** Our own folder in the one the author chose for copies (13.3): what the app may remove, and nothing else there. */
+export const CHOSEN_CHECKPOINTS = 'Inkquisitor checkpoints';
+export const chosenCheckpointsIn = (cleaned: string): string => `${cleaned}${DRIVE.test(cleaned) ? '\\' : '/'}${CHOSEN_CHECKPOINTS}`;
 
 /**
  * The text a folder is keyed by, so that two spellings of one folder meet: composed characters, and on Windows no

@@ -152,6 +152,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s runs, newest first (Phase 13.2)' },
     { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s runs, newest first (Phase 13.2)' },
     { model: 'AgentToolCall', fields: ['runId', 'position'], justification: 'a run’s calls in order, and its newest (its unique key, Phase 13.2)' },
+    { model: 'ProjectCheckpoint', fields: ['workspaceId', 'bookId', 'runId', 'createdAt'], justification: 'a run’s copies, newest first (Phase 13.3)' },
+    { model: 'ProjectCheckpoint', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s copies, newest first, and a book’s for the purges (Phase 13.3)' },
     { model: 'ToolApproval', fields: ['workspaceId', 'bookId', 'runId'], justification: 'a run’s decisions (Phase 13.2)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
@@ -181,6 +183,7 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
     GameDocument: 'a game’s documents, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
+    EngineReceipt: 'a game’s receipts, read whole only by the workspace export (13.3): `[workspaceId, bookId, …]` finds the book’s, a page in id order',
     AgentStep: 'a game’s runs’ steps, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
     NotificationPreference:
         'a person’s notification switches in one workspace (#110): by primary key `[workspaceId, userId, kind]`, at most the three kinds',

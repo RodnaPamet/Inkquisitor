@@ -164,12 +164,14 @@ describe('the archive', () => {
         }
         expect(manifest).toMatchObject({ format: 'inkquisitor-export', formatVersion: 2, exportedAt: '2026-11-27T12:00:00.000Z' });
         // A game's engine work (13.2): what was handed over, the run, and what was asked and answered in it.
-        for (const table of ['documents', 'runs', 'steps', 'tool-calls', 'approvals']) expect([table, lines(`books/002/engine/${table}.jsonl`).length, lines(`books/001/engine/${table}.jsonl`).length]).toEqual([table, 1, 0]);
+        for (const table of ['documents', 'runs', 'steps', 'tool-calls', 'approvals', 'receipts']) expect([table, lines(`books/002/engine/${table}.jsonl`).length, lines(`books/001/engine/${table}.jsonl`).length]).toEqual([table, 1, 0]);
         expect(lines('books/002/engine/runs.jsonl')[0]).toMatchObject({ goal: 'Raise the gate of gatehouse.', status: 'QUEUED' });
         expect(JSON.parse(lines('books/002/engine/documents.jsonl')[0].body)).toEqual({ title: 'gatehouse' });
         expect(JSON.stringify(lines('books/002/engine/tool-calls.jsonl'))).not.toContain('v2:');
+        // 13.3: what was made in the engine is carried; the copies of a project are not.
+        expect(lines('books/002/engine/receipts.jsonl')[0]).toMatchObject({ enginePath: 'Assets/gatehouse.asset', verdict: 'MATCHED', rolledBackAt: null });
         // Never where the engine and its project are on this computer.
-        for (const file of files.values()) for (const p of ['/projects/gatehouse', '/opt/gatehouse']) expect(file.includes(p)).toBe(false);
+        for (const file of files.values()) for (const p of ['/projects/gatehouse', '/opt/gatehouse', '/copies/gatehouse']) expect(file.includes(p)).toBe(false);
         const audit = lines(ROOT_FILES.audit.path);
         expect(audit.length).toBeGreaterThan(0);
         expect(JSON.stringify(audit)).not.toContain(PASSPHRASE);

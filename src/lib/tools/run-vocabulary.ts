@@ -53,11 +53,13 @@ export const RUN_STOP_REASONS = [
     'NOT_PERMITTED',
     'BOOK_READ_ONLY',
     'HOST_STOPPED',
+    // 13.3: something changed during the batch that its plan did not name.
+    'UNDECLARED_WRITE',
 ] as const;
 export type RunStopReason = (typeof RUN_STOP_REASONS)[number];
 
 /** Why the engine routes refuse, each a 409. */
-export const ENGINE_REFUSALS = ['RUN_IN_PROGRESS', 'FOLDER_LINKED_ELSEWHERE', 'FOLDER_MISSING', 'PLAN_CHANGED', 'APPROVAL_EXPIRED', 'CALL_UNSETTLED'] as const;
+export const ENGINE_REFUSALS = ['RUN_IN_PROGRESS', 'FOLDER_LINKED_ELSEWHERE', 'FOLDER_MISSING', 'PLAN_CHANGED', 'APPROVAL_EXPIRED', 'CALL_UNSETTLED', 'ROLLBACK_PENDING', 'ROLLBACK_CONFLICT', 'NOTHING_TO_ROLL_BACK'] as const;
 export type EngineRefusal = (typeof ENGINE_REFUSALS)[number];
 
 /** What stops a plan before the author is asked, beside the adapter's own codes (`ADAPTER_ERRORS`). */
@@ -93,6 +95,31 @@ export const ROOT_PATH_MAX_CHARS = 1_024;
 export const RUN_GOAL_MAX = 4_000;
 /** The arguments, the plan or the answer of one call, as stored. */
 export const TOOL_JSON_MAX_CHARS = 4 * 1_024 * 1_024;
+
+// ─── The copy before a batch, and going back to it (13.3) ──────────
+
+export const CHECKPOINT_KINDS = ['BATCH', 'UNDO'] as const;
+export type CheckpointKind = (typeof CHECKPOINT_KINDS)[number];
+export const VCS_KINDS = ['NONE', 'GIT', 'PERFORCE', 'OTHER'] as const;
+/** ASKED and APPROVED wait for the host. RUNNING moves files. UNFINISHED was cut off, and nothing else is done to the project first. */
+export const ROLLBACK_STATES = ['ASKED', 'SHOWN', 'APPROVED', 'RUNNING', 'UNFINISHED', 'REFUSED', 'DONE'] as const;
+export type RollbackState = (typeof ROLLBACK_STATES)[number];
+/** The author's yes stands, or files are being moved: no run starts on the project. One a project (a partial unique index). */
+export const OPEN_ROLLBACK_STATES = ['APPROVED', 'RUNNING', 'UNFINISHED'] as const satisfies readonly RollbackState[];
+/** While it is one of these, the page asks how it stands. */
+export const isMovingRollback = (state: string | null | undefined): boolean => state === 'ASKED' || state === 'APPROVED' || state === 'RUNNING';
+
+/** The copies of one run a page reads, newest first. */
+export const CHECKPOINTS_LISTED_MAX = 20;
+/** The names of files one row holds, and one answer names. What is past it is counted. */
+export const FILES_NAMED_MAX = 1_000;
+export const FILES_NAMED_CHARS_MAX = 100_000;
+
+/**
+ * The most a copy may hold under a yes to `bytes`: a project grows a little between the plan and the copy. The page shows
+ * this figure, so it is what the author says yes to.
+ */
+export const checkpointAtMost = (bytes: number): number => bytes + Math.max(64 * 1_024 ** 2, Math.ceil(bytes / 10));
 
 export const isLiveRun = (status: string): boolean => (LIVE_RUN_STATUSES as readonly string[]).includes(status);
 export const isHeldRun = (status: string): boolean => (HELD_RUN_STATUSES as readonly string[]).includes(status);

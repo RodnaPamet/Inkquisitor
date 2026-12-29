@@ -239,6 +239,15 @@ export interface ToolCallCheckPayload {
     callId: string;
 }
 
+/**
+ * Phase 13.3 (D78): go back to the copy from before a batch. The checkpoint's row says what is asked: what it would do
+ * (ASKED), or to do it (APPROVED, with the author's choices).
+ */
+export interface RunRollbackPayload {
+    workspaceId: string;
+    checkpointId: string;
+}
+
 /** Phase 13.2: look at a linked folder, and keep our own files in it as the author allows. `userId`: who asked. */
 export interface ProjectFolderPayload {
     workspaceId: string;
@@ -276,6 +285,7 @@ export interface JobPayloadMap {
     'lifecycle-email': LifecycleEmailPayload;
     'game-run': GameRunPayload;
     'tool-call-check': ToolCallCheckPayload;
+    'run-rollback': RunRollbackPayload;
     'project-folder': ProjectFolderPayload;
     'project-bible': ProjectBiblePayload;
 }
@@ -492,6 +502,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'run-rollback': {
+        // One attempt: files are moved once for one yes. A rollback that was cut off is ended by the tool host's next start.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
     'project-folder': {
         // One attempt: the author asks again.
         attempts: 1,
@@ -577,7 +594,7 @@ export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build'])
 export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
 
 /** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
-export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'project-folder', 'project-bible']);
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible']);
 
 /**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:

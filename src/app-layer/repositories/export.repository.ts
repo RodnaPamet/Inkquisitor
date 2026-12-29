@@ -103,6 +103,9 @@ export const BookExportReaders = {
     agentSteps: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.agentStep.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     agentToolCalls: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.agentToolCall.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 13.3: what was made in the engine. The checkpoints are copies on this computer, and are left out. */
+    engineReceipts: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.engineReceipt.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     toolApprovals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.toolApproval.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
