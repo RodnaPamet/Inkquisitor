@@ -110,7 +110,8 @@ model GameProjectLink {
   bibleWrittenAt DateTime?
   /// The folder the author chose for this project's copies (encrypted); null: the app's own data. Each copy keeps its own.
   checkpointRoot String?
-  /// The author's yes to trusting the project's files (13.6): until then Git is not started on it.
+  /// The author's yes to trusting the project's files (13.6): until then Git is not started on it. Since 13.3's last part it
+  /// covers the mark a checkpoint writes into its `.git` as well, and a yes from before that was taken back.
   filesTrusted   Boolean   @default(false)
   /// What the tool host read of its version control: counts and file names, JSON (encrypted). CHECK: with its moment.
   versionControl       String?
@@ -338,8 +339,9 @@ model ProjectCheckpoint {
   manifestSha256 String?
   /// Which files the batch changed (encrypted; paths), at most a page of them. The whole list is beside the copy.
   manifest       String?
-  /// NONE | GIT | PERFORCE | OTHER (CHECK). NONE until something here reads version control (13.6).
+  /// NONE | GIT | PERFORCE | OTHER (CHECK). What the project is under, by its marks on the disk.
   vcsKind        String    @default("NONE")
+  /// The commit that holds the files its copies leave out, kept by a mark of ours; null: everything is in the copies.
   vcsBase        String?
   files          Int       @default(0)
   bytes          BigInt    @default(0)

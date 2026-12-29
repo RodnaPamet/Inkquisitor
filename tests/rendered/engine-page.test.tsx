@@ -52,7 +52,7 @@ const run = (over: Partial<RunView> = {}): RunView => ({
 });
 const NONE = { names: [], more: 0 };
 const copy = (over: Partial<CheckpointView> = {}): CheckpointView => ({
-    id: 'copy_1', kind: 'BATCH', state: 'READY', why: null, files: 12, bytes: 3_400_000, createdAt: '2026-12-29T10:02:00.000Z',
+    id: 'copy_1', kind: 'BATCH', state: 'READY', why: null, files: 12, bytes: 3_400_000, inGit: false, createdAt: '2026-12-29T10:02:00.000Z',
     seen: { changes: [], more: 0, changed: 0, undeclared: 0 }, offered: true, rollback: null, ...over,
 });
 const shown = (over: Partial<RollbackShown> = {}): RollbackShown => ({
@@ -381,6 +381,11 @@ describe('going back', () => {
         open(initialOf(over({ rollback: at('UNFINISHED', { refused: refusedBy('ROLLBACK_REFUSED', 'STORE_MISSING') }) }), [project({ rollback: { runId: 'run_1', checkpointId: 'copy_1', state: 'UNFINISHED' } })]));
         expect(screen.getByText(/its copies cannot be found. Bring them back to where they were/)).toBeInTheDocument();
         expect(document.body.textContent).not.toContain('Close every program');
+        // And when they are gone for good, the one way out, step by step, with the names of the buttons it speaks of.
+        const wayOut = screen.getByText(/^If the copies are gone for good/).textContent!;
+        const steps = ['rename the project’s folder', 'Look again', 'let the folder go', 'link it again under its new name', '.inkquisitor/local'].map((s) => wayOut.indexOf(s));
+        expect(steps).toEqual([...steps].sort((a, b) => a - b));
+        expect(steps).not.toContain(-1);
     });
 
     it('it is done: what came back, what was taken away and where it is, what was kept', () => {
@@ -392,6 +397,21 @@ describe('going back', () => {
         expect(screen.getByText(/No open editor was asked/)).toBeInTheDocument();
         // Two files are not as the copy has them, so it is not said.
         expect(screen.queryByText('The project is as this copy has it.')).toBeNull();
+    });
+
+    it('a copy that leans on Git says so; what is not to be had there is named when it is seen, before the way back and after it', () => {
+        const lost = { names: ['tower\u202e.blend'], more: 3 };
+        const seen = { changes: [{ path: 'tower.blend', did: 'CHANGED' as const, declared: false }], more: 0, changed: 1, undeclared: 1, lost };
+        const { unmount } = open(initialOf(over({ inGit: true, seen, rollback: at('SHOWN', { shown: shown({ lost }) }) })));
+        expect(screen.getByText(/Git keeps them for this copy/)).toBeInTheDocument();
+        for (const title of ['The old content could not be found right after the step: 4', 'Cannot come back, and will stay as they are now: 4']) expect(list(title)).toEqual([shownText(lost.names[0])]);
+        expect(screen.getAllByText(/If you moved the project’s .git away, bring it back/)).toHaveLength(2);
+        expect(button('Go back to this copy')).toBeEnabled(); // everything else can
+        unmount();
+        open(initialOf(over({ state: 'ROLLED_BACK', rollback: at('DONE', { did: did({ lost }) }) })));
+        expect(list('Could not come back, and stayed as they were: 4')).toEqual([shownText(lost.names[0])]);
+        expect(screen.queryByText('The project is as this copy has it.')).toBeNull();
+        expect(screen.queryByText(/Git keeps them for this copy/)).toBeNull();
     });
 
     it('a refusal says that nothing was put back, and why', () => {
@@ -467,7 +487,10 @@ describe('the folders', () => {
         const now = initialOf(null, [project({ filesAllowed: true, versionControl: { kind: 'GIT', perforce: false, git: { state: 'NOT_TRUSTED' }, readAt: '2026-12-30T10:00:00.000Z' } })]);
         const { requests } = serve(now, { [`PUT ${API}/projects/link_1/folder`]: { status: 202, json: { sent: true } } });
         open(now);
-        await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: 'I trust the files of this project' })));
+        // The yes is to the mark as well, so its words name it, where it is, and when it goes.
+        const box = screen.getByRole('checkbox', { name: 'I trust the files of this project' });
+        expect(box).toHaveAccessibleDescription(expect.stringMatching(/refs\/inkquisitor\/pin, is written into the project’s \.git.*taken away again/));
+        await act(async () => fireEvent.click(box));
         expect(posted(requests)[0].body).toEqual({ filesAllowed: true, bibleAllowed: false, filesTrusted: true });
     });
 

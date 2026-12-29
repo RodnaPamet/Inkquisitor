@@ -205,6 +205,10 @@ export class Swap {
     async isHere(): Promise<boolean> {
         return this.plan.root.path === this.g.root || this.plan.root.id === (await folderId(this.g.root));
     }
+    /** The same, of a folder that was let go and linked again: at the old place there may be a fresh copy of the project by now, which this swap never touched. */
+    async wasBegunHere(): Promise<boolean> {
+        return this.plan.root.id === (await folderId(this.g.root)) || (this.plan.root.path === this.g.root && (await look(this.staging)) !== null);
+    }
 
     /**
      * Before a swap is taken up again: our folder in the project is one version control ignores, so a clean-up may have

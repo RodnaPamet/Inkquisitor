@@ -21,7 +21,7 @@ jest.mock('@/app-layer/jobs/queue', () => ({
 import { existsSync, writeFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { idlePruner, placeOf, projectCheckpoints, pruneAll, resumeAll } from '@/app-layer/tool-host/checkpoints';
+import { clearMarks, idlePruner, placeOf, projectCheckpoints, pruneAll, resumeAll } from '@/app-layer/tool-host/checkpoints';
 import type { ToolHostDeps } from '@/app-layer/tool-host/deps';
 import { executeProjectFolder } from '@/app-layer/tool-host/folder';
 import { executeRunRollback } from '@/app-layer/tool-host/rollback';
@@ -45,6 +45,7 @@ import { APPROVAL_LIFETIME_MS, checkpointAtMost } from '@/lib/tools/run-vocabula
 import { PLENTY, pictureOf as pictureOfAll } from '../helpers/checkpoints';
 import { runInLocalLane } from '../helpers/edition';
 import { INK } from '../helpers/fake-tool';
+import { gitTop, type GitTop } from '../helpers/git-project';
 import { hostDeps, hostFolders, oneByOne, type HostFolders } from '../helpers/tool-host';
 import { makeGame } from '../helpers/tool-runs';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
@@ -70,7 +71,7 @@ afterAll(async () => {
     await prisma.$disconnect();
 });
 
-const store = (disk: Project['disk'] = { freeBytes: async () => PLENTY }) => projectCheckpoints({ appData: folders.appData, versionControl: null, disk });
+const store = (disk: Project['disk'] = { freeBytes: async () => PLENTY }) => projectCheckpoints({ appData: folders.appData, disk });
 const write = (n: number, file = 'Notes/gate.txt') => fakeCommand('fake.write', { files: [{ inkId: INK(3), file, text: `gate ${n}` }] });
 const deps = (over: Parameters<typeof hostDeps>[1] = {}): ToolHostDeps => hostDeps(folders.appData, { planner: oneByOne(write(1)), checkpoints: store(), ...over });
 
@@ -502,6 +503,179 @@ describe('a host that was cut off', () => {
         await unlinkGameProject(ctx, at.bookId, at.linkId);
         const { project } = await linkGameProject(ctx, at.bookId, { tool: 'BLENDER', rootPath: renamed });
         expect((await carriedOut({ ...at, linkId: project.id, root: renamed }, deps({ planner: oneByOne(write(4)) }))).outcome).toBe('DONE');
+    });
+
+    /** Half put back, its folder away, let go. Then the folder is there again, under this name, and linked. */
+    async function letGoMidway(name: (root: string) => string) {
+        const { rename } = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+        const at = await linked();
+        const { runId, before } = await carriedOut(at);
+        await diesAt(at, runId, 'taken');
+        await rename(at.root, `${at.root} away`);
+        await lookAtProjectFolder(ctx, at.bookId, at.linkId);
+        expect(await hostWorks(deps())).toEqual(['MISSING']);
+        await unlinkGameProject(ctx, at.bookId, at.linkId);
+        const root = name(at.root);
+        await rename(`${at.root} away`, root);
+        expect(await pictureOf(root)).not.toEqual(before);
+        const { project } = await linkGameProject(ctx, at.bookId, { tool: 'BLENDER', rootPath: root });
+        const again: At = { ...at, linkId: project.id, root };
+        const rollback = async () => (await prisma.projectCheckpoint.findFirstOrThrow({ where: { projectLinkId: at.linkId, kind: 'BATCH' } })).rollbackState;
+        expect(await rollback()).toBe('RUNNING');
+        return { again, before, rollback };
+    }
+    const names: Array<[string, (root: string) => string]> = [['under its old name', (root) => root], ['under another name', (root) => `${root} two`]];
+
+    it.each(names)('let go in the middle of a rollback, and linked again %s: the next host ends the rollback before it takes a job', async (_as, name) => {
+        const { again, before, rollback } = await letGoMidway(name);
+        await resumeAll(store());
+        expect([await rollback(), await pictureOf(again.root)]).toEqual(['DONE', before]);
+        // The author starts on a whole project, and what they do then is not taken back by anything older.
+        expect((await carriedOut(again, deps({ planner: oneByOne(write(7)) }))).outcome).toBe('DONE');
+        const theirs = await pictureOf(again.root);
+        await resumeAll(store());
+        expect(await pictureOf(again.root)).toEqual(theirs);
+    });
+
+    it.each(names)('and with a host that is still running, the first look at it does (%s)', async (_as, name) => {
+        const { again, before, rollback } = await letGoMidway(name);
+        expect(await hostWorks(deps())).toEqual(['LINKED']);
+        // Our own note of the folder may name the new link by then.
+        const theirs = (all: Record<string, string>) => Object.fromEntries(Object.entries(all).filter(([file]) => file !== '.inkquisitor/project.json'));
+        expect([await rollback(), theirs(await pictureOf(again.root))]).toEqual(['DONE', theirs(before)]);
+    });
+
+    it('a folder that was let go in the middle of a rollback, and is not linked, is left alone', async () => {
+        const { rename } = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+        const at = await linked();
+        await diesAt(at, (await carriedOut(at)).runId, 'taken');
+        const halfWay = await pictureOf(at.root);
+        await rename(at.root, `${at.root} away`);
+        await lookAtProjectFolder(ctx, at.bookId, at.linkId);
+        await hostWorks(deps());
+        await unlinkGameProject(ctx, at.bookId, at.linkId);
+        await rename(`${at.root} away`, at.root);
+        await resumeAll(store());
+        expect(await pictureOf(at.root)).toEqual(halfWay);
+    });
+});
+
+describe('a project in Git', () => {
+    let t: GitTop;
+    beforeAll(() => {
+        t = gitTop();
+    });
+    afterAll(() => t.remove());
+    const gitDeps = () => ({ appData: folders.appData, disk: { freeBytes: async () => PLENTY }, git: { environment: t.environment } });
+    /** `also`: what somebody else does while the step is made. */
+    const inGit = (also: () => Promise<void> = async () => undefined): ToolHostDeps =>
+        deps({
+            checkpoints: projectCheckpoints(gitDeps()),
+            apply: async (real) => {
+                const done = await real();
+                await also();
+                return done;
+            },
+        });
+    const marks = (root: string): string[] => t.git(root, 'for-each-ref', '--format=%(refname:lstrip=2)', 'refs/inkquisitor').split('\n').filter(Boolean);
+    /** A linked project, everything committed, and the author's answer. */
+    async function committed(trusted = true): Promise<At> {
+        const at = await linked();
+        await rm(path.join(at.root, '.git'), { recursive: true });
+        expect(await hostWorks(inGit())).toEqual(['LINKED']);
+        t.git(at.root, 'init', '-q');
+        t.git(at.root, 'add', '-A');
+        t.git(at.root, 'commit', '-q', '-m', 'mine');
+        if (trusted) await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: true });
+        expect(await hostWorks(inGit())).toEqual(trusted ? ['LINKED'] : []);
+        return at;
+    }
+    const row = (id: string) => prisma.projectCheckpoint.findUniqueOrThrow({ where: { id } });
+
+    it('what the last commit holds stays there under a mark, and comes back all the same; with a no all of it is copied', async () => {
+        const at = await committed();
+        const { runId, before } = await carriedOut(at, inGit(() => writeFile(path.join(at.root, 'Assets/tower.blend'), 'not in the plan')));
+        const [copy] = (await view(at, runId)).checkpoints;
+        expect(copy).toMatchObject({ inGit: true, seen: { undeclared: 1, changes: expect.arrayContaining([expect.objectContaining({ path: 'Assets/tower.blend' })]) } });
+        expect(copy.seen!.lost).toBeUndefined();
+        const { vcsKind, vcsBase } = await row(copy.id);
+        expect([vcsKind, vcsBase, marks(at.root)]).toEqual(['GIT', t.git(at.root, 'rev-parse', 'HEAD').trim(), [`pin/${copy.id}`]]);
+        const shown = await look(at, runId, inGit());
+        expect(shown.rollback!.shown!.lost).toBeUndefined();
+        await goBack(at, runId, shown);
+        expect(await hostWorks(inGit())).toEqual(['DONE']);
+        expect((await view(at, runId)).checkpoints.find((c) => c.id === copy.id)!.rollback!.did!.lost).toBeUndefined();
+        expect(t.git(at.root, 'status', '--porcelain')).toBe('');
+
+        const other = await committed(false);
+        const plain = (await view(other, (await carriedOut(other, inGit())).runId)).checkpoints[0];
+        expect([plain.inGit, await row(plain.id), marks(other.root)]).toMatchObject([false, { vcsKind: 'GIT', vcsBase: null }, []]);
+        expect(plain.files).toBeGreaterThan(copy.files);
+        expect(Object.keys(before)).toContain('Assets/tower.blend');
+    });
+
+    it('its `.git` moved away in the middle: what cannot come back is named three times, the rest goes back, and all of it once it is there again', async () => {
+        const { rename } = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+        const at = await committed();
+        const { runId, before } = await carriedOut(at, inGit(async () => {
+            await writeFile(path.join(at.root, 'Assets/tower.blend'), 'not in the plan');
+            await rename(path.join(at.root, '.git'), `${at.root} git`);
+        }));
+        expect((await view(at, runId)).checkpoints[0].seen).toMatchObject({ lost: { names: ['Assets/tower.blend'], more: 0 } });
+        const shown = await look(at, runId, inGit());
+        expect(shown.rollback!.shown).toMatchObject({ lost: { names: ['.git', 'Assets/tower.blend'], more: 0 }, blocked: { names: [], more: 0 } });
+        await goBack(at, runId, shown);
+        expect(await hostWorks(inGit())).toEqual(['DONE']);
+        const after = (await view(at, runId)).checkpoints.find((c) => c.id === shown.id)!;
+        expect(after.rollback!.did).toMatchObject({ lost: { names: ['.git', 'Assets/tower.blend'], more: 0 }, keptMine: { names: [], more: 0 } });
+        expect(existsSync(path.join(at.root, 'Notes/gate.txt'))).toBe(false);
+        expect(await readFile(path.join(at.root, 'Assets/tower.blend'), 'utf8')).toBe('not in the plan');
+
+        await rename(`${at.root} git`, path.join(at.root, '.git'));
+        await goBack(at, runId, await look(at, runId, inGit(), shown.id));
+        expect(await hostWorks(inGit())).toEqual(['DONE']);
+        expect(before['Assets/tower.blend']).toBe((await pictureOf(at.root))['Assets/tower.blend']);
+    });
+
+    it('the mark goes with a no, once what it held was brought in; and the way back is still there', async () => {
+        const at = await committed();
+        const { runId } = await carriedOut(at, inGit());
+        const id = (await view(at, runId)).checkpoints[0].id;
+        expect(marks(at.root)).toEqual([`pin/${id}`]);
+        await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: false });
+        expect(await hostWorks(inGit())).toEqual(['LINKED']);
+        expect(marks(at.root)).toEqual([]);
+        await goBack(at, runId, await look(at, runId, inGit()));
+        expect(await hostWorks(inGit())).toEqual(['DONE']);
+        expect(t.git(at.root, 'status', '--porcelain')).toBe('');
+        expect(marks(at.root)).toEqual([]);
+    });
+
+    it('a mark whose folder was let go, or whose game was purged, is taken away by the host; one that is still needed is not', async () => {
+        const [stays, letGo, purged] = [await committed(), await committed(), await committed()];
+        for (const at of [stays, letGo, purged]) {
+            await carriedOut(at, inGit());
+            expect(marks(at.root)).toHaveLength(1);
+        }
+        await unlinkGameProject(ctx, letGo.bookId, letGo.linkId);
+        await prisma.book.update({ where: { id: purged.bookId }, data: { deletedAt: new Date(Date.now() - 40 * 24 * 60 * 60_000) } });
+        expect(await purgeDeletedBooks({ workspaceIds: [ctx.workspaceId], cursorName: `purge-${purged.bookId}`, appData: folders.appData })).toMatchObject({ purged: 1 });
+        // The purge runs where no Git is ever started, so it is the host's next idle turn that does it.
+        expect(marks(purged.root)).toHaveLength(1);
+        await idlePruner(gitDeps())();
+        expect([stays, letGo, purged].map((at) => marks(at.root).length)).toEqual([1, 0, 0]);
+        expect((await clearMarks(gitDeps())).taken).toBe(0);
+    });
+
+    it('a yes given before its words named the mark is asked for again', async () => {
+        const [yes, no] = [await committed(), await committed(false)];
+        await prisma.$executeRawUnsafe(await readFile('prisma/migrations/20261230180000_trust_covers_the_mark/migration.sql', 'utf8'));
+        const links = await Promise.all([yes, no].map(async (at) => (await listGameProjects(ctx, at.bookId)).projects[0]));
+        // The question is on the page, unanswered, and nothing Git said under the old yes is.
+        expect(links[0]).toMatchObject({ filesTrusted: false, state: 'LINKED', versionControl: { kind: 'GIT', git: { state: 'NOT_TRUSTED' } } });
+        expect(links[1]).toMatchObject({ filesTrusted: false, state: 'LINKED' });
+        const copy = (await view(yes, (await carriedOut(yes, inGit())).runId)).checkpoints[0];
+        expect([copy.inGit, marks(yes.root)]).toEqual([false, []]);
     });
 });
 

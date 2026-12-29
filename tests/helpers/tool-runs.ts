@@ -37,7 +37,7 @@ export const COUNTED = { files: 1, bytes: 12 } as const;
 export async function checkpointRow(at: CheckpointPlace & { runId: string }): Promise<string> {
     const id = `checkpoint-${randomUUID()}`;
     await noteCheckpointBegun(at, { id, runId: at.runId, kind: 'BATCH', vcs: null });
-    const facts = { state: 'READY', manifestSha256: 'a'.repeat(64), files: COUNTED.files, bytes: BigInt(COUNTED.bytes), verifiedAt: new Date(), rolledBackAt: null } as const;
+    const facts = { state: 'READY', manifestSha256: 'a'.repeat(64), vcsBase: null, files: COUNTED.files, bytes: BigInt(COUNTED.bytes), verifiedAt: new Date(), rolledBackAt: null } as const;
     await inHostScope(at.workspaceId, (db) => ProjectCheckpointRepository.mirror(db, at.workspaceId, id, facts));
     return id;
 }

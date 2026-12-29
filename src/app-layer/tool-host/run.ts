@@ -146,7 +146,7 @@ const readBackOf = async (d: Desk, command: Command): Promise<ReadBack | null> =
     return r.ok ? r.value : null;
 };
 
-const placeOfRun = (held: HeldRun, d: Desk): CheckpointPlace => ({ workspaceId: held.workspaceId, bookId: held.bookId, projectLinkId: held.projectLinkId, tool: held.tool, projectRoot: d.root, checkpointRoot: held.checkpointRoot });
+const placeOfRun = (held: HeldRun, d: Desk): CheckpointPlace => ({ workspaceId: held.workspaceId, bookId: held.bookId, projectLinkId: held.projectLinkId, tool: held.tool, projectRoot: d.root, checkpointRoot: held.checkpointRoot, filesTrusted: held.filesTrusted });
 /** Whatever goes wrong with a copy, there is none: nothing is changed without it. Its name reaches the log, and nothing else of it. */
 const noCopy = (held: HeldRun) => (err: unknown): { ok: false; refused: ReturnType<typeof refusedBy> } => {
     logger.warn('tool_host.checkpoint_failed', { component: 'tool-host', runId: held.runId, code: safeErrorMeta(err).code ?? safeErrorMeta(err).name });

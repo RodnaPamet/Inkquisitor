@@ -30,7 +30,7 @@ const panel = () => within(screen.getByTestId('engine-version-control'));
 it('before the author trusts the files, that Git is there is all that is said', () => {
     show({ git: { state: 'NOT_TRUSTED' } }, false);
     expect(panel().getByText('Git')).toBeInTheDocument();
-    expect(panel().queryByText(/branch|since your|Locks/)).toBeNull();
+    expect(panel().queryByText(/\bbranch\b|since your|Locks/)).toBeNull();
     const trust = panel().getByRole('checkbox', { name: 'I trust the files of this project' });
     expect(trust).toHaveAttribute('aria-checked', 'false');
     expect(trust).toHaveAccessibleDescription(/can name programs to run/);

@@ -827,7 +827,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
                 expect((await listGameProjects(ctx, gameId)).projects.map((p) => p.checkpointRoot)).toContain(copies);
                 const file = `${MARKER}.txt`;
                 const keeps = hostDeps(folders.appData, {
-                    checkpoints: projectCheckpoints({ appData: folders.appData, versionControl: null }),
+                    checkpoints: projectCheckpoints({ appData: folders.appData }),
                     apply: async (real) => {
                         await writeFile(path.join(root, file), marked('one'));
                         return real();

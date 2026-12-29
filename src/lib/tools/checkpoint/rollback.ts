@@ -12,6 +12,10 @@
  * rolled back; the look again, on that; everything that comes back laid out and hashed on the project's disk; the
  * editor lets go; the swap (`journal.ts`), which ends whole or not at all; the editor loads again; each file is compared.
  *
+ * WHAT WAS LEFT IN GIT (`copies.ts`) is brought into the store before anything moves, so from then on a rollback, and one
+ * that is taken up again after a crash, reads the store alone. A file whose old content cannot be had any more is LOST: it
+ * is named, and left as it is; the rest can still go back.
+ *
  * WHAT IT DOES NOT COVER, which the page has to say: changes still in an editor's memory, anything outside the project
  * folder, the folders of `caches.ts` (`.git` among them), times and owners. A file that comes back has the time of now, so that a
  * tool sees that it changed. One that was a hard link comes back as a file of its own (`shared` names them): its other name, which may be
@@ -23,9 +27,12 @@ import { isProjectPath, type AdapterError, type CallOptions, type EditorAdapter,
 import { isDiskFull, look, placeOf } from './files';
 import { Swap, type Step, type SwapEnd } from './journal';
 import { CHECKPOINT_SPARE_BYTES } from './limits';
-import { changedPaths, isUntouched, readEntry, sameEntry, takeManifest, type Entry, type Manifest } from './manifest';
+import { changedPaths, isUntouched, readEntry, sameEntry, takeManifest, type Entry, type FileEntry, type Manifest } from './manifest';
+import { forgetLeft, heldBy } from './copies';
 import {
+    bringBack,
     declaredBy,
+    filesOf,
     editorProblem,
     giveUp,
     listInfos,
@@ -38,7 +45,7 @@ import {
     refuse,
     saveInfo,
     saveManifest,
-    sizeOf,
+    roomFor,
     takeNow,
     THIS_RUN,
     type CheckpointInfo,
@@ -207,11 +214,18 @@ export interface RollbackPreview {
     items: RollbackItem[];
     conflicts: string[];
     blocked: string[];
+    /** What was there cannot be had any more, so they stay as they are (a `.git` that has gone among them). None is among the others. */
+    lost: string[];
     /** Whether it is known how the batch left each file. */
     leftKnown: boolean;
     /** The checkpoint of now that is taken first. */
     size: CheckpointSize;
 }
+
+/** The files of the checkpoint that these steps put back, and the files of now that they take away. */
+const wantedBack = (steps: readonly Step[]): FileEntry[] => steps.flatMap((s) => (s.do === 'PUT' && s.to.kind === 'FILE' ? [s.to] : []));
+const takenOut = (steps: readonly Step[]): FileEntry[] => steps.flatMap((s) => (s.do === 'TAKE' && s.from.kind === 'FILE' ? [s.from] : []));
+export const keepingMine = (files: readonly string[]): Choices => Object.fromEntries(files.map((f) => [f, 'KEEP_MINE' as const]));
 
 const failure = (err: unknown): Outcome<never> => cannot(isDiskFull(err) ? 'NO_SPACE' : 'DISK_ERROR');
 
@@ -227,10 +241,15 @@ export async function previewRollback(p: Project, id: string, choices: Choices =
             const { info, before, left } = k.value;
             const now = await takeManifest({ ...g, previous: left ?? before });
             if (!now.ok) return cannot(now.why, now.files);
-            const size = await sizeOf(g);
+            const size = await roomFor(g);
             if (!size.ok) return size;
-            const { items, conflicts, blocked } = planRollback(before, left, now.value.manifest, choices, declaredBy(g, info.declared, before));
-            return { ok: true, value: { items, conflicts, blocked, leftKnown: left !== null, size: size.value } };
+            const plan = (said: Choices) => planRollback(before, left, now.value.manifest, said, declaredBy(g, info.declared, before));
+            const first = plan(choices);
+            // A repository, or a pipe, that has gone: nobody holds it, and moving something out of the way does not bring it back.
+            const gone = first.blocked.filter((at) => before.get(at)?.kind === 'OTHER' && !now.value.manifest.has(at));
+            const lost = [...gone, ...(await bringBack(g, info, wantedBack(first.steps)))].sort(byName);
+            const { items, conflicts, blocked } = plan({ ...choices, ...keepingMine(lost) });
+            return { ok: true, value: { items, conflicts, blocked, lost, leftKnown: left !== null, size: size.value } };
         } catch (err) {
             return failure(err);
         }
@@ -279,17 +298,20 @@ export async function rollBack(p: Project, id: string, o: RollbackOptions): Prom
             if ((await pendingRollbacks(g)).length > 0) return refuse('ROLLBACK_PENDING', 'ROLLBACK_PENDING');
             const k = await known(g, id);
             if (!k.ok) return k;
-            const { before, left } = k.value;
+            const { info, before, left } = k.value;
             const ready = await editorProblem(o.editor);
             if (!ready.ok) return ready;
 
             const first = await takeManifest({ ...g, previous: left ?? before, signal: o.signal });
             if (!first.ok) return cannot(first.why, first.files);
-            const early = await problemOf(g, planRollback(before, left, first.value.manifest, choices));
+            const plan = planRollback(before, left, first.value.manifest, choices);
+            const early = await problemOf(g, plan);
             if (early) return early;
+            const lost = await bringBack(g, info, wantedBack(plan.steps), o.signal);
+            if (lost.length > 0) return cannot('GONE_FROM_GIT', lost); // the caller keeps them as they are, or nothing moves
 
             const undoId = o.undoId ?? randomUUID();
-            const taken = await takeNow(g, 'UNDO', { id: undoId, confirmedBytes: o.confirmedBytes, declared: [], signal: o.signal });
+            const taken = await takeNow(g, 'UNDO', { id: undoId, confirmedBytes: o.confirmedBytes, declared: [...new Set(plan.steps.map((s) => s.path))], signal: o.signal });
             if (!taken.ok) return taken;
             undo = taken.value;
             const now = await loadManifest(g, undo, 'before');
@@ -297,6 +319,9 @@ export async function rollBack(p: Project, id: string, o: RollbackOptions): Prom
             const planned = planRollback(before, left, now, choices);
             const late = await problemOf(g, planned);
             if (late) return await callOff(g, null, undo, late);
+            // The way back of the swap, and of this whole rollback, needs the bytes of now here, whatever Git holds of them.
+            const absent = [...(await bringBack(g, undo, takenOut(planned.steps), o.signal)), ...(await bringBack(g, info, wantedBack(planned.steps), o.signal))];
+            if (absent.length > 0) return await callOff(g, null, undo, cannot('GONE_FROM_GIT', absent));
 
             swap = await Swap.begin(g, { checkpointId: id, undoId, steps: planned.steps });
             const { damaged } = await swap.stage();
@@ -446,12 +471,75 @@ export async function resumeRollbacks(p: Project): Promise<Outcome<Resumed[]>> {
                 if (info.state === 'WRITING' && info.takenBy !== THIS_RUN) await giveUp(g, info, 'CUT_OFF');
                 // the checkpoint of just before a rollback that never came to move anything
                 if (info.kind === 'UNDO' && info.state === 'READY' && !info.afterSha256 && !needed.has(info.id) && !needed.has('')) await giveUp(g, info, 'CALLED_OFF');
+                else if (info.kind === 'BATCH' && info.state === 'READY' && (info.afterSha256 || info.takenBy !== THIS_RUN) && info.kept?.sought === false) await seek(g, info).catch(() => undefined);
             }
             return { ok: true, value: resumed };
         } catch (err) {
             return failure(err);
         }
     });
+}
+
+/** A batch, or the look after it, that was cut off: what has changed is brought in once, while Git most likely still has it. */
+async function seek(g: Ground, info: CheckpointInfo): Promise<void> {
+    const before = await loadManifest(g, info, 'before');
+    if (!before) return;
+    let after = await loadManifest(g, info, 'after');
+    if (!after) {
+        const now = await takeManifest({ ...g, previous: before });
+        if (!now.ok) return;
+        after = now.value.manifest;
+    }
+    if ((await bringBack(g, info, filesOf(before, changedPaths(before, after)))).length > 0) return;
+    const seen = await readInfo(g, info.id);
+    if (seen?.kept) await saveInfo(g, { ...seen, kept: { ...seen.kept, sought: true } });
+}
+
+/**
+ * The author no longer trusts the project's files: everything a rollback may still ask Git for is brought in, and then the
+ * marks go. A checkpoint this cannot be done for whole, for want of room or of an answer, keeps its mark; ask again later.
+ */
+export async function leaveGit(p: Project): Promise<Outcome<{ stillThere: number }>> {
+    const opened = await openProject(p);
+    if (!opened.ok) return opened;
+    const g = opened.value;
+    return oneAtATime(g, async () => {
+        try {
+            let stillThere = 0;
+            for (const { id, state, kept } of await listInfos(g)) {
+                if (state !== 'READY' && state !== 'ROLLED_BACK') continue;
+                if (!kept) {
+                    if (!((await g.versionControl?.unpin(id, g.root)) ?? true)) stillThere++; // one that could not be taken away the last time
+                    continue;
+                }
+                const k = await known(g, id);
+                if (!k.ok) continue;
+                const { info, before, left } = k.value;
+                const held = await heldBy(g, id);
+                const old = filesOf(before, left ? changedPaths(before, left) : before.keys()).filter((e) => !held.has(e.sha256));
+                const fits = (await g.disk.freeBytes(g.store)) >= CHECKPOINT_SPARE_BYTES + old.reduce((n, e) => n + e.size, 0);
+                if (!fits || (await bringBack(g, info, old)).length > 0) {
+                    stillThere++;
+                    continue;
+                }
+                const now = await readInfo(g, id);
+                if (now) await saveInfo(g, { ...now, kept: null });
+                await forgetLeft(g, id);
+                if (!((await g.versionControl?.unpin(id, g.root)) ?? true)) stillThere++;
+            }
+            return { ok: true, value: { stillThere } };
+        } catch (err) {
+            return failure(err);
+        }
+    });
+}
+
+/** Whether a rollback that was cut off is one of this very folder: under another link, or another name. */
+export async function wasCutOffHere(p: Project): Promise<boolean> {
+    const opened = await openProject(p);
+    if (!opened.ok) return false;
+    for (const { id } of await pendingRollbacks(opened.value)) if (await (await Swap.find(opened.value, id))?.wasBegunHere()) return true;
+    return false;
 }
 
 async function resumeOne(g: Ground, id: string): Promise<Omit<Resumed, 'checkpointId'>> {
