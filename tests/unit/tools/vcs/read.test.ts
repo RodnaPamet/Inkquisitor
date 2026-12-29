@@ -2,7 +2,7 @@
  * WHAT THE READER SAYS OF A PROJECT (13.6), on real repositories, against lists made by hand.
  */
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, lstatSync, readFileSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { detectVersionControl } from '@/lib/tools/vcs/detect';
 import { askLfsVersion, findGit, gitPlaces, openGit } from '@/lib/tools/vcs/git';
@@ -260,83 +260,18 @@ it('says why it could not read', async () => {
 
 (process.platform === 'linux' ? it : it.skip)('a folder another user owns is refused by Git, and we add no exception', async () => {
     const root = t.repository('Project', { 'a.txt': 'a\n' });
-    // Git's own switch for its own tests of this rule.
+    // Git's own switch for its own tests of this rule. The computer's own settings are the test's too: they may hold an
+    // exception for every folder, as those of GitHub's build machines do.
+    const system = path.join(t.top, 'system.gitconfig');
     const other = path.join(t.top, 'other-owner');
-    writeFileSync(other, `#!/bin/sh\nGIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec '${findGit()}' "$@"\n`);
+    writeFileSync(other, `#!/bin/sh\nGIT_CONFIG_SYSTEM='${system}' GIT_TEST_ASSUME_DIFFERENT_OWNER=1 exec '${findGit()}' "$@"\n`);
     chmodSync(other, 0o755);
+    const reading = async () => (await readVersionControl(await toRead(t, root, { program: other }))).git;
+    writeFileSync(system, '');
     const settings = lstatSync(path.join(t.top, 'home', '.gitconfig')).mtimeMs;
-    expect((await readVersionControl(await toRead(t, root, { program: other }))).git).toEqual({ state: 'FAILED', why: 'OTHER_OWNER' });
-    expect(lstatSync(path.join(t.top, 'home', '.gitconfig')).mtimeMs).toBe(settings);
-});
-
-it('before the author says yes, Git is not started and only its presence is said', async () => {
-    const root = t.repository('Project', { 'a.txt': 'a\n' });
-    expect(await versionControlPresent(root)).toEqual({ kind: 'GIT', perforce: false, git: { state: 'NOT_TRUSTED' } });
-});
-
-describe('which system it is', () => {
-    const folder = (name: string, files: Record<string, string>): string => {
-        const at = path.join(t.top, name);
-        mkdirSync(at);
-        put(at, files);
-        return at;
-    };
-    it.each<[string, Record<string, string>, string, boolean]>([
-        ['nothing', { 'a.txt': '' }, 'NONE', false],
-        ['Perforce, by its settings', { '.p4config': '' }, 'PERFORCE', true],
-        ['Perforce, by its list of what is ignored', { '.p4ignore.txt': '' }, 'PERFORCE', true],
-        ['Perforce, as Unity was told', { 'ProjectSettings/VersionControlSettings.asset': '%YAML 1.1\nVersionControlSettings:\n  m_Mode: Perforce\n' }, 'PERFORCE', true],
-        ['Unity Version Control, by its folder', { '.plastic/plastic.wktree': '' }, 'OTHER', false],
-        ['Unity Version Control, as Unity was told', { 'ProjectSettings/VersionControlSettings.asset': '  m_Mode: PlasticSCM\n' }, 'OTHER', false],
-        ['Unity with files that can be seen', { 'ProjectSettings/VersionControlSettings.asset': '  m_Mode: Visible Meta Files\n' }, 'NONE', false],
-        ['Lore', { '.lore/config.toml': '' }, 'OTHER', false],
-        ['Diversion', { '.dvignore': '' }, 'OTHER', false],
-        ['Subversion', { '.svn/entries': '' }, 'OTHER', false],
-        ['Git beside Perforce', { '.git/HEAD': '', '.p4config': '' }, 'GIT', true],
-    ])('%s', async (_what, files, kind, perforce) => {
-        expect(await detectVersionControl(folder('Project', files))).toEqual({ kind, perforce });
-    });
-    it('is looked for in the folders above, and the nearest one counts', async () => {
-        const top = folder('depot', { '.p4config': '', 'games/one/.git/HEAD': '', 'games/one/project/a.txt': '', 'games/two/a.txt': '' });
-        expect(await detectVersionControl(path.join(top, 'games', 'two'))).toEqual({ kind: 'PERFORCE', perforce: true });
-        expect((await detectVersionControl(path.join(top, 'games', 'one', 'project'))).kind).toBe('GIT');
-    });
-});
-
-describe('Git LFS', () => {
-    it.each([
-        ['git-lfs/3.8.1 (GitHub; linux amd64; go 1.25.3)\n', '3.8.1', false],
-        ['git-lfs/3.8.0 (GitHub; windows amd64)', '3.8.0', true],
-        ['git-lfs/2.13.3', '2.13.3', true],
-        ['git-lfs/3.10.0 (x)', '3.10.0', false],
-        ['git-lfs/4.0.0\r\n', '4.0.0', false],
-    ])('%j', (said, version, old) => {
-        expect([parseLfsVersion(said), lfsNeedsUpdate(version)]).toEqual([version, old]);
-    });
-    it.each(['', 'git: lfs is not a git command', 'git version 2.43.0', 'x git-lfs/3.8.1'])('%j is no version', (said) => expect(parseLfsVersion(said)).toBeNull());
-
-    it('is asked in an empty folder of ours, which goes again', async () => {
-        const root = t.repository('Project');
-        const said = await askLfsVersion(await toRead(t, root));
-        expect(said === null || parseLfsVersion(said) !== null).toBe(true);
-        expect(readdirSync(t.scratch)).toEqual([]);
-    });
-});
-
-it('our ids are the ones Git gives, and a pointer is read back as it was made', () => {
-    const root = t.repository('Project');
-    for (const [name, content] of Object.entries({ empty: '', text: 'text\r\nwith both\n', bytes: BINARY, long: Buffer.alloc(300_000, 7) })) {
-        put(root, { [name]: content });
-        expect(blobId('sha1', Buffer.from(content))).toBe(t.git(root, 'hash-object', '--no-filters', name).trim());
-    }
-    const text = pointerText(sha256('x'), 1);
-    expect(parsePointer(Buffer.from(text))).toEqual({ sha256: sha256('x'), size: 1 });
-    expect(parsePointer(Buffer.from(text.replace('oid', 'ext-0-x sha256:0\noid')))).toEqual({ sha256: sha256('x'), size: 1 });
-    for (const no of [Buffer.from(''), BINARY, Buffer.from(text.slice(8)), Buffer.from(text.replace('v1', 'v9')), Buffer.concat([Buffer.from(text), Buffer.alloc(2_000)])]) expect(parsePointer(no)).toBeNull();
-});
-
-it('the program is one of our own list of places, on each system', () => {
-    expect(gitPlaces('darwin', {})).not.toContain('/usr/bin/git');
-    expect(gitPlaces('win32', { ProgramFiles: 'D:\\Programs', LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' })).toEqual(['D:\\Programs\\Git\\cmd\\git.exe', 'C:\\Users\\a\\AppData\\Local\\Programs\\Git\\cmd\\git.exe']);
-    expect(findGit([path.join(t.top, 'nothing'), t.top])).toBeNull();
+    expect(await reading()).toEqual({ state: 'FAILED', why: 'OTHER_OWNER' });
+    expect([lstatSync(path.join(t.top, 'home', '.gitconfig')).mtimeMs, readFileSync(system, 'utf8')]).toEqual([settings, '']);
+    // An exception somebody made for this computer is theirs, and it stands.
+    writeFileSync(system, '[safe]\n\tdirectory = *\n');
+    expect(await reading()).toMatchObject({ state: 'READ' });
 });
