@@ -1178,7 +1178,7 @@ bridges/blender/runner/ink/  → commands/blockout_build (`blockout.build` v2), 
 src/lib/tools/adapters/blender/ → levels (THE plan and the comparison, pure; `LevelDesk`), side's grey level, check-level (the recorder's level)
 prisma/migrations/20261230170000_agent_run_asked → AgentRun.asked (`src/lib/tools/run-asked.ts`): what a button asked a run for
 src/app-layer/usecases/      → level-builds (the author's side), level-build-steps (the host's: the desk, the receipt, the proposed pins)
-src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/build; src/components/game/layout/BuildPanel.tsx
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds; src/components/game/layout/BuildPanel.tsx
 tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
 ```
 

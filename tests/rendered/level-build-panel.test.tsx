@@ -13,7 +13,7 @@ import { mockFetch } from '../helpers/bible-ui';
 import { fullLayout, LEVEL } from '../helpers/level-layouts';
 import messages from '../../messages/game/en.json';
 
-const API = `/api/w/ada/books/game_1/elements/${LEVEL}/layout/build`;
+const API = `/api/w/ada/books/game_1/elements/${LEVEL}/layout/builds`;
 const words = messages.layout.build;
 const JAR = 'oiljar001';
 const DOOR = 'door00001';

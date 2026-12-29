@@ -28,7 +28,7 @@ export function layoutApi(slug: string, bookId: string, levelId: string) {
         save: (baseNumber: number, { pieces, markers, rules, seed }: LayoutPart) => bibleFetch<LevelLayoutView>(base, { method: 'PUT', body: { baseNumber, seed, pieces: pieces.map(authorsRow), markers: markers.map(authorsRow), rules } }),
         decide: (baseNumber: number, id: string, decision: PinDecision) => bibleFetch<LevelLayoutView>(`${base}/pins`, { method: 'POST', body: { baseNumber, id, decision } }),
         /** The grey level in each linked Blender folder. `game.run`, as asking for one is. */
-        builds: () => bibleFetch<LevelBuildsView>(`${base}/build`),
-        build: (asked: LevelBuildAsked) => bibleFetch<unknown>(`${base}/build`, { method: 'POST', body: asked }),
+        builds: () => bibleFetch<LevelBuildsView>(`${base}/builds`),
+        build: (asked: LevelBuildAsked) => bibleFetch<unknown>(`${base}/builds`, { method: 'POST', body: asked }),
     };
 }

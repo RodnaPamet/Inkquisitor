@@ -26,7 +26,7 @@ jest.mock('@/lib/tools/engine-check', () => {
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
-import * as buildRoute from '@/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/build/route';
+import * as buildRoute from '@/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds/route';
 import { projectCheckpoints } from '@/app-layer/tool-host/checkpoints';
 import { offerTools, type ToolHostDeps } from '@/app-layer/tool-host/deps';
 import { executeProjectFolder } from '@/app-layer/tool-host/folder';
