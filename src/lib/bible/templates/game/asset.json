@@ -1,0 +1,190 @@
+{
+  "kind": "ASSET",
+  "label": "Asset",
+  "description": "One thing to be made for the game that the player sees or hears: a model, a picture, a sound or an effect.",
+  "fields": [
+    {
+      "key": "purpose",
+      "label": "What it is for",
+      "help": "Where the player meets it, and what it has to tell them.",
+      "type": "text",
+      "required": true,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "asset_type",
+      "label": "Type",
+      "help": "What has to be made.",
+      "type": "choice",
+      "tagKey": "type",
+      "options": [
+        {
+          "value": "character",
+          "label": "Character"
+        },
+        {
+          "value": "creature",
+          "label": "Creature"
+        },
+        {
+          "value": "prop",
+          "label": "Prop"
+        },
+        {
+          "value": "building_piece",
+          "label": "Building piece"
+        },
+        {
+          "value": "material",
+          "label": "Material"
+        },
+        {
+          "value": "effect",
+          "label": "Effect"
+        },
+        {
+          "value": "audio",
+          "label": "Audio"
+        },
+        {
+          "value": "interface_art",
+          "label": "Interface art"
+        }
+      ],
+      "required": true,
+      "order": 2,
+      "dependsOn": [
+        "purpose"
+      ]
+    },
+    {
+      "key": "look",
+      "label": "What it must look like",
+      "help": "The shape, colour, material and age somebody who makes it needs to know.",
+      "type": "richtext",
+      "required": false,
+      "order": 3,
+      "dependsOn": [
+        "asset_type"
+      ]
+    },
+    {
+      "key": "triangle_limit",
+      "label": "Most triangles",
+      "help": "The most triangles the finished model may have.",
+      "type": "number",
+      "unit": "triangle",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 0,
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "asset_type"
+      ]
+    },
+    {
+      "key": "texture_pixels",
+      "label": "Largest texture side",
+      "help": "The longest side of its largest picture.",
+      "type": "number",
+      "unit": "pixel",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 0,
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "asset_type"
+      ]
+    },
+    {
+      "key": "height_metres",
+      "label": "Real height",
+      "help": "How tall it stands in the world.",
+      "type": "number",
+      "unit": "metre",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 6,
+      "dependsOn": [
+        "asset_type"
+      ]
+    },
+    {
+      "key": "skeleton",
+      "label": "Skeleton",
+      "help": "Whether it has bones, so that it can move.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "rigged",
+          "label": "Has one"
+        },
+        {
+          "value": "static",
+          "label": "None"
+        }
+      ],
+      "required": false,
+      "order": 7,
+      "dependsOn": [
+        "asset_type"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 8,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "depends_on",
+      "label": "depends on",
+      "inverseLabel": "needed by",
+      "targetKinds": [
+        "ASSET"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What it takes from the other one, and what has to be made again if that changes.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "depicts",
+      "label": "depicts",
+      "inverseLabel": "depicted by",
+      "targetKinds": [
+        "CHARACTER",
+        "SETTING",
+        "OBJECT"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Which side of it this shows. The asset is the thing that gets made, the entry is who or what it is in the story, and this link joins them.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

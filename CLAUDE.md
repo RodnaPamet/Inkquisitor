@@ -56,6 +56,7 @@ npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/ (the draft game spec, 12.4) from the templates
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
@@ -1024,6 +1025,25 @@ src/lib/tools/fake/          → the fake tool: its program (faults, one a call)
 scripts/engine-record.ts, docs/engine-records/, tests/fakes/engines/ → the by-hand records; recorded answers, each with its label
 tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts → THE suite every adapter runs, and what feeds it
 tests/unit/tools/, tests/guards/engine-records-current.test.ts
+```
+
+Phase 12.4 (the first eleven game kinds; D74; its first pull request) added:
+
+```
+src/lib/bible/templates/game/ → the eleven templates, in `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`; `isGameKind` (kinds.ts)
+src/app-layer/usecases/bible-common.ts → `assertNotGameYet`, `assertStoryKindsOnly` (409 NOT_FOR_GAMES_YET)
+docs/user/game.md; tests/helpers/game-bible.ts (`seedGame`, the demonstration's bible)
+tests/unit/game/first-kinds.test.ts, tests/integration/game-bible.test.ts, tests/rendered/game-bible-pages.test.tsx
+```
+
+Phase 12.4 (the draft game spec and its export; D74, D75, D77; its second pull request) added:
+
+```
+src/lib/game/snapshot.ts     → GameSnapshot, a whole game as it was read (`ExportSnapshot` kind GAME); its one reader, usecases/game-snapshot.ts
+src/lib/game/spec/           → vocabulary (client-safe), schema (made from the templates), build, refuse (THE check of a built spec), markdown: pure
+docs/game/schemas/           → game-spec.schema.json (generated: src/lib/game/schemas.ts, scripts/game-schemas.ts) and the worked example
+src/lib/export/options.ts    → GAME_SPEC_JSON, GAME_SPEC_MARKDOWN; `exportReads` (MANUSCRIPT | BIBLE | GAME)
+tests/unit/game/{spec,spec-schema}.test.ts, tests/integration/game-spec-export.test.ts, tests/helpers/game-spec.ts (`EXAMPLE_GAME`)
 ```
 
 Phase 13.2, first half (the tables of a run, its usecases and the author's yes; D77; no tool host, job or page yet) added:
@@ -4329,6 +4349,29 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
   written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
   leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **The game kinds (Phase 12.4; D74).** A kind is its template in `templates/game/`: fields, then `tags`. A stored value
+  names its field by KEY, so a shipped key is never renamed or retyped. A game link carries only `why_it_matters`,
+  `amount`, `chance` and `needs`, each one type and one label everywhere, its help saying what it means there; never a
+  fifth key. A link goes to its own kind or a later one, so no story template gains one, and `relationTypesInto(kind)`
+  answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
+  GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
+  before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
+  also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
+  names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
+- **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
+  a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
+  schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`
+  moves tags the schema does not show: `spec.test.ts` lists each). ONE MOMENT: a game is recorded from a `RepeatableRead`
+  transaction, so a row's version is the one its fields came from. SAME GAME, SAME BYTES: `buildGameSpec` reads no clock, database or random source, every list is sorted by id, and a file is
+  written by `serialiseGameSpec` alone. A row is known by its ID, never its `key` (the slug) or name; every row and link
+  names the version it came from. EVERY FIELD THE FILE COULD HOLD IS THERE, an empty one `null`, never guessed, zero or
+  open; what is left out is counted in `leftOut`, zeros included. Design text is left out unless asked for; a summary, a
+  `related_to` link and an entry of the author's own kind always are; no scene, answer, comment, fact or person is ever
+  read (`game-spec-export.test.ts` plants a marker). A CONDITION that needs a deleted entry makes no spec: 409
+  `SPEC_NOT_READY` naming each, asked again by the exporter over the recorded game, and `refuseGameSpec` checks every
+  built spec before a byte is stored (`SPEC_INVALID` is our fault, never the author's). The Markdown is made from the
+  spec object alone. The first spec of a game needs `noticeSeen` (409 `SPEC_NOTICE_NOT_SEEN`). Both kinds are named by
+  the first twelve characters of the JSON's SHA-256.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as

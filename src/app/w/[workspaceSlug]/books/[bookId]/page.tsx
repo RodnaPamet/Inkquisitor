@@ -46,6 +46,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 'billing',
                 'canvas.kinds',
                 'collaboration.nav',
+                'game.board',
                 'game.project',
                 'interview.launch',
                 'interview.personas',

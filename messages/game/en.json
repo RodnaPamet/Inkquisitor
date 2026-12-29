@@ -12,6 +12,63 @@
         "gameHelp": "Its story and its script. It has no manuscript import, prose checks, readiness checklist or submission materials.",
         "fixed": "This cannot be changed later."
     },
+    "board": {
+        "game": "The game",
+        "gameHelp": "What the player does and plays with, and the spaces they do it in.",
+        "story": "The story",
+        "storyHelp": "Who is in it, where it happens and what happens."
+    },
+    "exports": {
+        "intro": "Export the game's spec for the tools it is made in, its script, or its bible. Each export records the version it was built from, so it can be built again exactly. Ready files are kept for 30 days, and only the newest of each kind.",
+        "kinds": {
+            "GAME_SPEC_JSON": "Game spec (JSON)",
+            "GAME_SPEC_MARKDOWN": "Game spec (Markdown)"
+        },
+        "kindHelp": {
+            "GAME_SPEC_JSON": "the game's entries, figures, links and the words players read, as one file a tool can read. This is a draft format and may still change",
+            "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading"
+        },
+        "language": "Language of the words players read",
+        "languageHelp": "A short code, such as en, de or pt-BR.",
+        "languageInvalid": "This is not a language code. Write one such as en, de or pt-BR.",
+        "detail": "Design notes",
+        "details": {
+            "DATA_ONLY": "Leave them out",
+            "WITH_DESIGN_TEXT": "Put them in"
+        },
+        "detailHelp": {
+            "DATA_ONLY": "the file says how many it left out",
+            "WITH_DESIGN_TEXT": "what each thing is for, how it behaves and why it matters, in your words"
+        },
+        "notice": "This file holds your names and the words players read. In a public repository, everyone can read them.",
+        "noticeSeen": "I have read this",
+        "madeWith": {
+            "DATA_ONLY": "{language}, without design notes",
+            "WITH_DESIGN_TEXT": "{language}, with design notes"
+        },
+        "problems": {
+            "title": "Settle this first",
+            "help": "Each of these needs something that was deleted. Open the entry and change what it needs, then export again.",
+            "entry": "{entry}: {field}",
+            "link": "{entry} to {to}: {field}",
+            "more": "Not listed here: {count}"
+        },
+        "reasons": {
+            "EMPTY_GAME": "The game has no entries of its own yet, so there is nothing to export.",
+            "SPEC_NOT_READY": "Something in the game needs an entry that was deleted. Change what it needs, then export again.",
+            "SPEC_INVALID": "The spec that was built did not pass our own check, so no file was kept. This is a fault in Inkquisitor, not in your game.",
+            "SPEC_NOTICE_NOT_SEEN": "Read what this file holds and tick the box, then build it.",
+            "EXPORT_KIND_NOT_FOR_BOOK": "A book has no game spec to export."
+        }
+    },
+    "interrogate": {
+        "title": "Not available for a game yet",
+        "body": "The stress test and the gap hunt read a whole bible at once. They have only been tried on books, so neither is offered for a game yet. Nothing is sent and nothing is charged.",
+        "past": "Earlier stress tests"
+    },
+    "research": {
+        "storyOnly": "Research about a game is about its story for now, so only the story's entries are offered here."
+    },
     "number": {
         "range": "From {min} to {max}.",
         "notSet": "Not set",

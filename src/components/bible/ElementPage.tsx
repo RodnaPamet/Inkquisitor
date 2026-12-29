@@ -42,7 +42,7 @@ import { ToggleGroup } from '@/components/ui/toggle-group';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf, type ElementView, type RestoreResult, type VersionMetaView } from '@/lib/bible/api-client';
 import type { FieldValue } from '@/lib/bible/field-values';
-import { BIBLE_ELEMENT_STATUSES, type BibleKind } from '@/lib/bible/kinds';
+import { BIBLE_ELEMENT_STATUSES, isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { RelationOption } from '@/lib/bible/ui-model';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
@@ -316,7 +316,8 @@ export function ElementPage(props: ElementPageProps) {
             }
             actions={
                 <div className="flex flex-wrap items-center gap-tight">
-                    {canEdit ? (
+                    {/* 12.4: a kind with no craft pack cannot be asked about yet (the server refuses it), so nothing offers it. */}
+                    {canEdit && isInterviewableKind(element.kind) ? (
                         <InterviewLauncher
                             workspaceSlug={workspaceSlug}
                             bookId={book.id}

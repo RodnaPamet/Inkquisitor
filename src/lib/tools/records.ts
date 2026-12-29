@@ -18,13 +18,14 @@
  * application must carry `docs/engine-records`, `bridges` and the three source files, or nothing reads CURRENT: a missing
  * file closes writes, and never opens them. Node only.
  */
-import { lstatSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { COMMANDS, type CatalogueEntry, type CommandId } from './catalogue';
 import { sha256Of } from './command';
 import { sha256Schema, TOOLS, type Sha256, type Tool } from './contract';
+import { readListedFile } from './paths';
 
 export const RECORDS_FOLDER = 'docs/engine-records';
 export const RECORD_FORMAT_VERSION = 1;
@@ -112,13 +113,13 @@ const LEFTOVERS = new Set(['__pycache__', '.DS_Store', 'Thumbs.db']);
 export function readFolder(folder: string): HashedFile[] {
     const files: HashedFile[] = [];
     const walk = (at: string, from: string): void => {
-        for (const name of readdirSync(at)) {
+        for (const there of readdirSync(at, { withFileTypes: true })) {
+            const { name } = there;
             if (LEFTOVERS.has(name)) continue;
             const full = path.join(at, name);
-            const there = lstatSync(full);
             const relative = from ? `${from}/${name}` : name;
             if (there.isDirectory()) walk(full, relative);
-            else if (there.isFile()) files.push({ path: relative, bytes: readFileSync(full) });
+            else if (there.isFile()) files.push({ path: relative, bytes: readListedFile(full) });
             else throw new Error('a bridge folder holds something that is no file and no folder');
         }
     };

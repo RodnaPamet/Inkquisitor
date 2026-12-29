@@ -12,22 +12,28 @@
  *                     the DOCX, the EPUB and the PDF: the title and byline, part and chapter headings, scenes parted by
  *                     `* * *`, no scene titles (an author's working labels are not printed).
  *
+ *   GAME_SPEC_JSON    a game's spec for the tools it is made in (12.4, D77): `language` names the words' language, and
+ *                     `detail` says whether the design notes go in (`DATA_ONLY`, the default, leaves them out).
+ *   GAME_SPEC_MARKDOWN  the same spec to read, made from the same object. Both hold the game's names and the words a
+ *                     player reads, so the first of a game is refused until someone has seen that said (`noticeSeen`).
+ *
  * Client-safe: no server import, so the exports page builds its form from the same lists.
  */
 import { z } from 'zod';
 import type { ProjectMedium } from '@/lib/bible/kinds';
+import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from '@/lib/game/spec/vocabulary';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
 /** The kinds this version builds: what a request offers and an export row it can read holds. */
-export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
+export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN'] as const;
 export type ExportKindCode = (typeof SHIPPED_EXPORT_KINDS)[number];
 
 /**
- * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's spec, design
- * document and ink beside them. Each joins `SHIPPED_EXPORT_KINDS` with its builder (12.4, 12.9); until then a row of one
+ * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's design
+ * document and ink beside them. Each joins `SHIPPED_EXPORT_KINDS` with its builder (12.9); until then a row of one
  * is an export this version does not know, left out of the page and counted.
  */
-export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE'] as const;
+export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE'] as const;
 export type StoredExportKind = (typeof STORED_EXPORT_KINDS)[number];
 
 export function isShippedExportKind(kind: string): kind is ExportKindCode {
@@ -39,11 +45,17 @@ export type ExportStatusCode = (typeof EXPORT_STATUSES)[number];
 
 /**
  * What a project of each medium may export (12.1, D74). A game has no store edition and no print interior: its script
- * leaves as DOCX or Markdown and its bible as before.
+ * leaves as DOCX or Markdown and its bible as before. Its spec is a game's alone (12.4): a book has none.
  */
 const NOT_A_GAMES: readonly ExportKindCode[] = ['EPUB', 'PRINT_PDF'];
+/** A game's spec, in its two forms (12.4). */
+export const SPEC_KINDS = ['GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN'] as const satisfies readonly ExportKindCode[];
+export type SpecKind = (typeof SPEC_KINDS)[number];
+export function isSpecKind(kind: ExportKindCode): kind is SpecKind {
+    return (SPEC_KINDS as readonly ExportKindCode[]).includes(kind);
+}
 export function exportKindsForMedium(medium: ProjectMedium): readonly ExportKindCode[] {
-    return medium === 'GAME' ? SHIPPED_EXPORT_KINDS.filter((k) => !NOT_A_GAMES.includes(k)) : SHIPPED_EXPORT_KINDS;
+    return SHIPPED_EXPORT_KINDS.filter((k) => (medium === 'GAME' ? !NOT_A_GAMES.includes(k) : !isSpecKind(k)));
 }
 
 /** The DOCX fonts (D39): named in the document, not embedded — the reader's word processor supplies them. */
@@ -55,11 +67,23 @@ export const DOCX_FONT_NAME: Readonly<Record<DocxFont, string>> = { TIMES_NEW_RO
 export const BOOK_FONTS = ['EB_GARAMOND', 'LIBRE_BASKERVILLE'] as const;
 export type BookFont = (typeof BOOK_FONTS)[number];
 
-/** Which kinds read the manuscript (and so need a scene with words: rule 6) and which the bible. */
-export const MANUSCRIPT_KINDS: readonly ExportKindCode[] = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN'];
-export const BIBLE_KINDS: readonly ExportKindCode[] = ['BIBLE_PDF', 'BIBLE_MARKDOWN'];
-export function readsManuscript(kind: ExportKindCode): boolean {
-    return MANUSCRIPT_KINDS.includes(kind);
+/**
+ * The recorded version each kind is built from: the manuscript (so it needs a scene with words: rule 6), the bible's
+ * bundle, or the whole game (12.4). Every shipped kind is named, so `tsc` asks for a new one's.
+ */
+export type ExportReads = 'MANUSCRIPT' | 'BIBLE' | 'GAME';
+const READS: Readonly<Record<ExportKindCode, ExportReads>> = {
+    MANUSCRIPT_DOCX: 'MANUSCRIPT',
+    EPUB: 'MANUSCRIPT',
+    PRINT_PDF: 'MANUSCRIPT',
+    MANUSCRIPT_MARKDOWN: 'MANUSCRIPT',
+    BIBLE_PDF: 'BIBLE',
+    BIBLE_MARKDOWN: 'BIBLE',
+    GAME_SPEC_JSON: 'GAME',
+    GAME_SPEC_MARKDOWN: 'GAME',
+};
+export function exportReads(kind: ExportKindCode): ExportReads {
+    return READS[kind];
 }
 
 export interface ExportOptions {
@@ -68,7 +92,19 @@ export interface ExportOptions {
     trim?: TrimSizeId;
     /** EPUB: carry the book's current cover (when it has one). */
     cover?: boolean;
+    /** A game's spec (12.4): the language its words are in, a code such as `en` or `pt-BR`. */
+    language?: string;
+    /** A game's spec: whether the design notes go in. */
+    detail?: SpecDetail;
+    /** A game's spec: whoever asked had been told that the file holds the game's names and the words players read. */
+    noticeSeen?: boolean;
 }
+
+const specOptions = {
+    language: z.string().max(SPEC_LANGUAGE_MAX).regex(SPEC_LANGUAGE).default('en'),
+    detail: z.enum(SPEC_DETAILS).default('DATA_ONLY'),
+    noticeSeen: z.boolean().default(false),
+};
 
 /** The request body: a kind and the options that kind takes (others refused, so nothing silent is stored). */
 export const ExportRequestSchema = z.discriminatedUnion('kind', [
@@ -78,6 +114,8 @@ export const ExportRequestSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('MANUSCRIPT_MARKDOWN') }).strict(),
     z.object({ kind: z.literal('BIBLE_PDF') }).strict(),
     z.object({ kind: z.literal('BIBLE_MARKDOWN') }).strict(),
+    z.object({ kind: z.literal('GAME_SPEC_JSON'), ...specOptions }).strict(),
+    z.object({ kind: z.literal('GAME_SPEC_MARKDOWN'), ...specOptions }).strict(),
 ]);
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
@@ -103,6 +141,12 @@ export const EXPORT_FAILURE_REASONS = [
     'EMPTY_BIBLE',
     /** The bible is past the bundle's bounds. */
     'BIBLE_TOO_LARGE',
+    /** The game has no entry of its own (12.4): a spec would hold no row. */
+    'EMPTY_GAME',
+    /** Something in the game needs an entry that was deleted (12.4): the author settles it first. */
+    'SPEC_NOT_READY',
+    /** The spec we built failed our own check (12.4): a fault of ours, so no file is handed out. */
+    'SPEC_INVALID',
     /** The recorded version is gone (a purge took a scene it held): the export cannot be rebuilt. */
     'VERSION_GONE',
     /** The cover the export named was deleted (a book keeps its newest covers; owner decision 2026-12-22). */
@@ -163,6 +207,8 @@ export const EXPORT_CONTENT_TYPE: Readonly<Record<ExportKindCode, string>> = {
     MANUSCRIPT_MARKDOWN: 'text/markdown; charset=utf-8',
     BIBLE_PDF: 'application/pdf',
     BIBLE_MARKDOWN: 'application/zip',
+    GAME_SPEC_JSON: 'application/json; charset=utf-8',
+    GAME_SPEC_MARKDOWN: 'text/markdown; charset=utf-8',
 };
 
 const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
@@ -172,12 +218,20 @@ const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
     MANUSCRIPT_MARKDOWN: '-manuscript.md',
     BIBLE_PDF: '-bible.pdf',
     BIBLE_MARKDOWN: '-bible.zip',
+    GAME_SPEC_JSON: '-game-spec.json',
+    GAME_SPEC_MARKDOWN: '-game-spec.md',
 };
 
-/** `<book slug><suffix>`, ASCII ("book" when the title leaves nothing). */
-export function exportFileName(slug: string, kind: ExportKindCode): string {
-    return `${slug || 'book'}${SUFFIX[kind]}`;
+/**
+ * `<book slug><suffix>`, ASCII ("book" when the title leaves nothing). A game's spec is named by its SHA-256 too (12.4):
+ * the first `SPEC_NAME_HEX` characters before the extension, so two files of one name are one file.
+ */
+export function exportFileName(slug: string, kind: ExportKindCode, specSha256?: string): string {
+    const suffix = SUFFIX[kind];
+    const dot = suffix.lastIndexOf('.');
+    return `${slug || 'book'}${specSha256 ? `${suffix.slice(0, dot)}-${specSha256.slice(0, SPEC_NAME_HEX)}${suffix.slice(dot)}` : suffix}`;
 }
+export const SPEC_NAME_HEX = 12;
 
 /** An export file may be at most this large (a 150,000-word book's PDF is a few megabytes). */
 export const EXPORT_MAX_BYTES = 200 * 1024 * 1024;
