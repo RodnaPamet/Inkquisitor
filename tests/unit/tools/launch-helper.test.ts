@@ -62,6 +62,30 @@ it('ends when it prints more than it may, when its time is up, and when it is ca
     await expect(startHelper(node(''), place, { signal: off.signal })).rejects.toThrow();
 });
 
+it('one that ends by itself after printing more than it may is not taken for one that said it all', async () => {
+    for (let i = 0; i < 5; i++) {
+        const h = await startHelper(node('process.stdout.write("x".repeat(5_001))', { outputMaxBytes: 5_000 }), place, { signal: never });
+        expect(await h.over).toMatchObject({ end: 'TOO_MUCH_OUTPUT' });
+    }
+    // At the bound it is whole.
+    const h = await startHelper(node('process.stdout.write("x".repeat(5_000))', { outputMaxBytes: 5_000 }), place, { signal: never });
+    expect([await h.over, h.output().length]).toEqual([expect.objectContaining({ end: 'EXITED', exitCode: 0 }), 5_000]);
+});
+
+it('one whose output was still open when we stopped reading is not taken for one that said it all', async () => {
+    // Another program, out of the first one's group, holds the pipe for longer than we wait.
+    const code = 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"] }); c.unref(); process.stdout.write(String(c.pid), () => process.exit(0))';
+    const h = await startHelper(node(code), place, { signal: never });
+    const over = await h.over;
+    const other = Number(h.output().toString());
+    try {
+        process.kill(other);
+    } catch {
+        // It went with the tree.
+    }
+    expect(over).toMatchObject({ end: 'TOO_LONG', exitCode: 0 });
+});
+
 it('is never a program of the project’s, nor one that is looked up', async () => {
     const own = path.join(place.projectRoot!, 'git');
     writeFileSync(own, '#!/bin/sh\n');

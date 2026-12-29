@@ -59,6 +59,12 @@ export interface GameProjectView {
 
 type OfLink = Pick<GameProjectView, 'liveRun' | 'unsettled' | 'program'>;
 const NOTHING_YET: OfLink = { liveRun: null, unsettled: null, program: null };
+/** The reading as it may be shown. A no counts at once, whether or not the host has looked again since. */
+function versionControlOf(l: GameProjectLinkRow): GameProjectView['versionControl'] {
+    if (!l.versionControl || !l.versionControlReadAt) return null;
+    const read = JSON.parse(l.versionControl) as VersionControlSummary;
+    return { ...read, git: read.git && !l.filesTrusted ? { state: 'NOT_TRUSTED' } : read.git, readAt: l.versionControlReadAt.toISOString() };
+}
 const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectView => ({
     id: l.id,
     tool: l.tool as Tool,
@@ -70,7 +76,7 @@ const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectVie
     bibleAllowed: l.bibleAllowed,
     bibleWrittenAt: l.bibleWrittenAt?.toISOString() ?? null,
     filesTrusted: l.filesTrusted,
-    versionControl: l.versionControl && l.versionControlReadAt ? { ...(JSON.parse(l.versionControl) as VersionControlSummary), readAt: l.versionControlReadAt.toISOString() } : null,
+    versionControl: versionControlOf(l),
     createdAt: l.createdAt.toISOString(),
     ...of,
 });

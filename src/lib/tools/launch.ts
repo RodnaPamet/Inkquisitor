@@ -309,11 +309,15 @@ export async function startHelper(profile: HelperProfile, place: HelperPlace, o:
     of.stdout.on('data', o.onOutput ?? keep('output'));
     of.stderr.on('data', keep('said'));
     const ended = Promise.all([of.stdout, of.stderr].map((s) => new Promise<void>((resolve) => s.once('close', resolve).once('end', resolve))));
-    const over = of.over(async () => {
-        let timer: NodeJS.Timeout | undefined;
-        await Promise.race([ended, new Promise<void>((resolve) => (timer = setTimeout(resolve, DRAIN_MS)))]);
-        clearTimeout(timer);
-    });
+    let drained = false;
+    const over = of
+        .over(async () => {
+            let timer: NodeJS.Timeout | undefined;
+            await Promise.race([ended.then(() => void (drained = true)), new Promise<void>((resolve) => (timer = setTimeout(resolve, DRAIN_MS)))]);
+            clearTimeout(timer);
+        })
+        // It may have ended before its last words were read: what is not whole is never handed on as the whole answer.
+        .then((o): ProgramOver => (o.end !== 'EXITED' ? o : bytes.output > max ? { ...o, end: 'TOO_MUCH_OUTPUT' } : drained ? o : { ...o, end: 'TOO_LONG' }));
     const takes = (): boolean => Boolean(of.stdin?.writable);
     return {
         over,

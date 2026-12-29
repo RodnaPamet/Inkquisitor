@@ -34,6 +34,13 @@ function plantAll(at: string): void {
     set('core.pager', 'pager');
     set('credential.helper', 'credential');
     set('alias.lfs', '!alias-lfs');
+    set('core.alternateRefsCommand', 'alternate-refs');
+    set('core.askPass', 'ask-pass');
+    set('core.editor', 'editor');
+    set('core.gitProxy', 'git-proxy');
+    set('gpg.program', 'gpg');
+    set('merge.cl.driver', 'merge-driver');
+    set('uploadpack.packObjectsHook', 'pack-objects');
 }
 const ATTRIBUTES = '*.cl filter=cl diff=cl\n*.pr filter=pr\n*.eq filter=a=b\n*.big filter=lfs diff=lfs merge=lfs -text\n';
 const FILES = { 'one.cl': 'one\n', 'two.pr': 'two\n', 'three.eq': 'three\n', 'four.big': 'four\n', 'plain.txt': 'plain\n' };

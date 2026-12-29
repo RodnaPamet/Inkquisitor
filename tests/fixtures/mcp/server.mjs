@@ -42,6 +42,11 @@ function make() {
         if (!said) return inputRequired({ inputRequests: { ok: inputRequired.elicit({ message: `Write over ${file}?`, requestedSchema: FORM }) } });
         return done(`asks ${file} ${said.overwrite}`, said.overwrite ? 'written' : 'left');
     });
+    tool('asks_two', 'Asks two things before it writes.', {}, (_args, ctx) => {
+        const said = ['gate', 'bridge'].map((k) => acceptedContent(ctx.mcpReq.inputResponses, k, FORM));
+        if (said.includes(undefined)) return inputRequired({ inputRequests: { gate: inputRequired.elicit({ message: 'Move the gate?', requestedSchema: FORM }), bridge: inputRequired.elicit({ message: 'Raise the bridge?', requestedSchema: FORM }) } });
+        return done(`asks_two ${said.map((s) => s.overwrite)}`, 'written');
+    });
     tool('long', 'Works for a while.', { ask: z.boolean() }, async ({ ask }, ctx) => {
         const task = await tasks.create(ctx);
         const handle = store.handle(task.taskId);

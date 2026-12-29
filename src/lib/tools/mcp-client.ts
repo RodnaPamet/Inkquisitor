@@ -13,7 +13,7 @@
  *   - a tool that calls others by name (`callsByName`) is judged by the INNER name.
  *
  * WHAT IT MAY ASK US: nothing but a question to the author, in words and a form (WAITING_APPROVAL). The call is called
- * off; when the author has answered, it is made again with their answer, which is given only to the very same question.
+ * off; when the author has answered, it is made again with their answers, each given only to the very same question.
  * Sampling, roots and a page to open are refused in both protocols, by name, and the call fails. What it logs is dropped.
  * A task that takes long is WAITING_TOOL, and is asked about with `task`.
  *
@@ -113,8 +113,8 @@ export type McpAnswer =
 export interface McpCallOptions {
     readonly deadlineMs: number;
     readonly signal: AbortSignal;
-    /** The author's answer to the question this very call asked before. */
-    readonly given?: McpGiven;
+    /** The author's answers to the questions this very call asked before, all of them: a server may ask more than one. */
+    readonly given?: readonly McpGiven[];
 }
 export interface McpConnection {
     readonly toolListSha256: Sha256;
@@ -353,7 +353,7 @@ export async function connectMcpServer(server: McpServer, place: McpPlace, o: En
                 listMaxPages: LIST_PAGES_MAX,
             },
         );
-        const desk: Desk = { client, tasks, watch, asked: null, given: null };
+        const desk: Desk = { client, tasks, watch, asked: null, given: [] };
         client.setRequestHandler('elicitation/create', (request) => answerQuestion(desk, request.params as ElicitRequestFormParams));
         const transport = watched(wire(), watch);
         // The library asks which protocol it is without looking at our signal, so what is under way is closed for it.
@@ -362,6 +362,10 @@ export async function connectMcpServer(server: McpServer, place: McpPlace, o: En
         signal.addEventListener('abort', giveUp, { once: true });
         try {
             await client.connect(transport, { signal, timeout: o.deadlineMs });
+        } catch (err) {
+            // Nothing of this copy is left when a second one is started, or when we say that there is no connection.
+            await transport.close().catch(nothing);
+            throw err;
         } finally {
             signal.removeEventListener('abort', giveUp);
         }
@@ -383,7 +387,7 @@ export async function connectMcpServer(server: McpServer, place: McpPlace, o: En
         if (watch.refusal) throw new Error(watch.refusal);
         const found = toolListSha256(tools);
         if (found !== server.toolListSha256) {
-            await desk.client.close();
+            await desk.client.close().catch(nothing);
             return { state: 'NEEDS_REVIEW', error: adapterError('TOOL_LIST_CHANGED'), toolListSha256: found };
         }
         return { state: 'READY', connection: connectionOf(server, desk, found, tools.filter((t) => server.tools.includes(t.name)), life) };
@@ -403,20 +407,28 @@ interface Desk {
     readonly watch: Watch;
     /** The question the call under way was stopped by. */
     asked: McpQuestion | null;
-    given: McpGiven | null;
+    given: readonly McpGiven[];
 }
 
 const questionOf = ({ message, requestedSchema }: ElicitRequestFormParams): McpQuestion => {
     const form = canonicalJsonStringify(requestedSchema ?? null);
     return { sha256: sha256Of(JSON.stringify([message, form])), message: seen(message), form: seen(form) };
 };
-const answerTo = (given: McpGiven) => ({ action: 'accept' as const, content: { ...given.content } });
+/** What the author said to this very question, or null: they were not asked it yet. */
+function answerTo(given: readonly McpGiven[], question: McpQuestion) {
+    const said = given.find((g) => g.question === question.sha256);
+    return said ? { action: 'accept' as const, content: { ...said.content } } : null;
+}
+
+/** The server's name for a long task: sent back as it is, and held to the bound like anything else it says. */
+const waiting = (taskId: string): McpAnswer => (tooLong(taskId) ? { state: 'UNKNOWN', reason: 'BAD_ANSWER', detail: 'TOO_LARGE' } : { state: 'WAITING_TOOL', taskId });
 
 /** The author's answer, where this is the question they answered; otherwise the call ends here, and they are asked. */
 async function answerQuestion(desk: Desk, params: ElicitRequestFormParams) {
     const question = questionOf(params);
     if (tooLong(question.message.text, question.form.text)) desk.watch.refusal ??= 'TOO_LARGE';
-    if (desk.given?.question === question.sha256) return answerTo(desk.given);
+    const answer = answerTo(desk.given, question);
+    if (answer) return answer;
     desk.asked ??= question;
     desk.watch.stop();
     throw new Error('the author has not answered this yet');
@@ -446,7 +458,7 @@ function connectionOf(server: McpServer, desk: Desk, listed: Sha256, allowedTool
         const stopped = new AbortController();
         const { signal, late } = until(o, stopped.signal);
         Object.assign(watch, { refusal: null, stop: () => stopped.abort() });
-        Object.assign(desk, { asked: null, given: o.given ?? null });
+        Object.assign(desk, { asked: null, given: o.given ?? [] });
         busy = true;
         try {
             const answer = await send(signal);
@@ -474,12 +486,13 @@ function connectionOf(server: McpServer, desk: Desk, listed: Sha256, allowedTool
         if (task.status === 'completed') return done(task.result as CallToolResult);
         if (task.status === 'failed' || task.status === 'cancelled') return unknown('BAD_ANSWER', task.status === 'failed' ? 'TASK_FAILED' : 'TASK_CANCELLED');
         if (task.status === 'input_required') {
-            const answers: Record<string, ReturnType<typeof answerTo>> = {};
+            const answers: Record<string, NonNullable<ReturnType<typeof answerTo>>> = {};
             for (const [key, request] of Object.entries(task.inputRequests)) {
                 const question = questionOf(request.params as ElicitRequestFormParams);
                 if (tooLong(question.message.text, question.form.text)) return unknown('BAD_ANSWER', 'TOO_LARGE');
-                if (o.given?.question !== question.sha256) return { state: 'WAITING_APPROVAL', question };
-                answers[key] = answerTo(o.given);
+                const answer = answerTo(o.given ?? [], question);
+                if (!answer) return { state: 'WAITING_APPROVAL', question };
+                answers[key] = answer;
             }
             await tasks.update(taskId, answers as never, { signal, timeout: o.deadlineMs });
         }
@@ -498,7 +511,7 @@ function connectionOf(server: McpServer, desk: Desk, listed: Sha256, allowedTool
                 // With the tool as it was reviewed: the headers it asks for go along, and the library never sends the call again
                 // after a list it fetched by itself.
                 const outcome = await tasks.callTool({ name: tool, arguments: { ...args } }, { signal, timeout: o.deadlineMs, toolDefinition });
-                return outcome.kind === 'task' ? { state: 'WAITING_TOOL', taskId: outcome.task.taskId } : done(outcome.result);
+                return outcome.kind === 'task' ? waiting(outcome.task.taskId) : done(outcome.result);
             });
         },
         task: (taskId, o) => ask(o, async (signal) => ofTask(await tasks.get(taskId, { signal, timeout: o.deadlineMs }), o, signal)),

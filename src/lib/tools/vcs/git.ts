@@ -114,7 +114,7 @@ export type GitAnswer<T> = { ok: true; value: T } | { ok: false; why: GitFailure
 const no = (why: GitFailure): { ok: false; why: GitFailure } => ({ ok: false, why });
 
 /** The values we need; of every other setting only its name is kept. Git writes a name in small letters. */
-const READ_SETTINGS = ['core.filemode', 'lfs.storage'] as const;
+const READ_SETTINGS = ['core.filemode', 'core.symlinks', 'lfs.storage'] as const;
 export interface GitSettings {
     readonly names: ReadonlySet<string>;
     readonly values: Readonly<Partial<Record<(typeof READ_SETTINGS)[number], string>>>;

@@ -355,6 +355,8 @@ describe('version control', () => {
         await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false });
         expect((await linkOf(at.linkId)).filesTrusted).toBe(true);
         await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: false });
+        // At once: the host may not be there to look again.
+        expect(await seen(at.bookId)).toMatchObject({ git: { state: 'NOT_TRUSTED' } });
         await hostWorks(deps);
         expect(await seen(at.bookId)).toMatchObject({ git: { state: 'NOT_TRUSTED' } });
         const answers = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'GAME_PROJECT_TRUST_SET', entityId: at.linkId }, orderBy: { createdAt: 'asc' } });

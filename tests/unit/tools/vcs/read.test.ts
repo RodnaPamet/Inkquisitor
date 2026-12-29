@@ -159,6 +159,14 @@ it('reads a project that lies below the repository, in its own paths', async () 
     expect(states(await read(path.join(top, 'game')))).toEqual({ 'a.txt': 'CHANGED', 'art/b.txt': 'CLEAN', 'new.txt': 'UNTRACKED' });
 });
 
+it('nothing is kept in a partial clone: its objects may be on a server only', async () => {
+    const root = t.repository('Project', { 'a.txt': 'a\n' });
+    expect((await read(root)).files.get('a.txt')!.kept).toMatchObject({ in: 'GIT' });
+    t.git(root, 'config', 'remote.origin.promisor', 'true');
+    const g = await read(root);
+    expect([g.partial, g.files.get('a.txt')]).toEqual([true, { state: 'CLEAN', kept: null }]);
+});
+
 it('a repository with no commit, with no branch, and in the middle of a merge', async () => {
     const empty = path.join(t.top, 'empty');
     mkdirSync(empty);
@@ -212,6 +220,12 @@ it('reads a second working folder and a repository with SHA-256 names', async ()
     rmSync(path.join(root, 'moved'));
     symlinkSync('still.sh', path.join(root, 'moved'));
     expect(states(await read(root))).toEqual({ link: 'CLEAN', moved: 'CHANGED', 'run.sh': 'CHANGED', 'still.sh': 'CLEAN' });
+    // Where Git was told that there are no links, it lays a file with the link's text there. `git status` says the same.
+    t.git(root, 'config', 'core.symlinks', 'false');
+    for (const l of ['link', 'moved']) rmSync(path.join(root, l));
+    put(root, { link: 'run.sh', moved: 'still.sh' });
+    expect(states(await read(root))).toMatchObject({ link: 'CLEAN', moved: 'CHANGED' });
+    expect(t.git(root, 'status', '--porcelain')).toBe(' M moved\n M run.sh\n');
 });
 
 it('a disk that takes two spellings for one name does the same here', async () => {

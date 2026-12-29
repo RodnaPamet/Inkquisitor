@@ -119,13 +119,37 @@ describe('a question to the author', () => {
         expect(asked.question.message.text).toBe('Write over level.umap?');
         expect(JSON.parse(asked.question.form.text)).toMatchObject({ properties: { overwrite: { type: 'boolean' } } });
         expect(called()).toEqual([]);
-        const given = { question: asked.question.sha256, content: { overwrite: true } };
+        const given = [{ question: asked.question.sha256, content: { overwrite: true } }];
         expect(await c.call('asks', { file: 'level.umap' }, { ...within, given })).toMatchObject({ state: 'DONE', said: { text: 'written' } });
         // An answer is for its own question.
         expect(await c.call('asks', { file: 'other.umap' }, { ...within, given })).toMatchObject({ state: 'WAITING_APPROVAL' });
         expect(called()).toEqual(['asks level.umap true']);
         expect(await c.call('echo', { text: 'still here' }, within)).toMatchObject({ state: 'DONE' });
     });
+});
+
+it('a call that asks twice is answered with both answers', async () => {
+    const c = await connected({ tools: ['asks_two'] });
+    const given: { question: Sha256; content: { overwrite: boolean } }[] = [];
+    const words: string[] = [];
+    let now = await c.call('asks_two', {}, within);
+    for (let i = 0; i < 2; i++) {
+        if (now.state !== 'WAITING_APPROVAL') throw new Error(JSON.stringify(now));
+        words.push(now.question.message.text);
+        given.push({ question: now.question.sha256, content: { overwrite: i === 0 } });
+        now = await c.call('asks_two', {}, { ...within, given });
+    }
+    expect(words.sort()).toEqual(['Move the gate?', 'Raise the bridge?']);
+    expect(now).toMatchObject({ state: 'DONE' });
+    expect(called()).toHaveLength(1);
+});
+
+it('a task that asks for more than words is refused by name, and one whose name has no end is not kept', async () => {
+    const c = await connected({ file: 'bad-server.mjs', flags: ['modern'], tools: ['task', 'long_task', 'fine'] });
+    expect(await c.call('task', {}, within)).toEqual({ state: 'WAITING_TOOL', taskId: 'one' });
+    expect(await c.task('one', within)).toEqual({ state: 'UNKNOWN', reason: 'BAD_ANSWER', detail: 'ASKED_FOR_SAMPLING' });
+    expect(await c.call('long_task', {}, within)).toEqual({ state: 'UNKNOWN', reason: 'BAD_ANSWER', detail: 'TOO_LARGE' });
+    expect(await c.call('fine', {}, within)).toMatchObject({ state: 'DONE' });
 });
 
 it('a long task is waited for, asks in between, and can be called off', async () => {
@@ -148,7 +172,7 @@ it('a long task is waited for, asks in between, and can be called off', async ()
     const asking = await started(true);
     const asked = await until(asking);
     if (asked.state !== 'WAITING_APPROVAL') throw new Error(JSON.stringify(asked));
-    expect(await until(asking, { given: { question: asked.question.sha256, content: { overwrite: true } } })).toMatchObject({ state: 'DONE', said: { text: expect.stringContaining('"overwrite":true') } });
+    expect(await until(asking, { given: [{ question: asked.question.sha256, content: { overwrite: true } }] })).toMatchObject({ state: 'DONE', said: { text: expect.stringContaining('"overwrite":true') } });
     const off = await started(false);
     await c.cancelTask(off);
     expect(await until(off)).toEqual({ state: 'UNKNOWN', reason: 'BAD_ANSWER', detail: 'TASK_CANCELLED' });

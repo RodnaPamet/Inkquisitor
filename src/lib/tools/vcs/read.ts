@@ -9,8 +9,10 @@
  * WHETHER A FILE CHANGED is worked out from OUR manifest of the project (13.3's `takeManifest`), against the last commit:
  * its SHA-256 and size make the exact text Git LFS would have committed for it, and that text's id is looked for first;
  * any other file is read once more for the id Git gives its bytes. No filter of the repository takes part, so:
- *   - a text file whose line endings Git turns on the way in is LINE_ENDINGS: not a change, and not the committed bytes;
- *   - where another filter or an encoding is set, a clean file can read as changed. `otherFilters` says so.
+ *   - a text file whose line endings Git turns on the way in is LINE_ENDINGS: not a change, and not the
+ *     committed bytes. One past 8 MiB is not read for it, and reads as changed;
+ *   - where another filter is set a clean file can read as changed, and `otherFilters` says so. It can as well where an
+ *     attribute names an encoding (`working-tree-encoding`) or `ident`, and nothing says so: no attribute is read.
  *
  * WHERE THE SAME BYTES ARE KEPT (`kept`): in the last commit, or as an LFS object that is on this computer. It is said
  * only where it can be kept to: never in a partial clone, whose objects may be on a server, and never of a file too
@@ -152,6 +154,8 @@ async function readGit(o: ToRead, git: Git): Promise<GitState> {
     const tree = commit === null ? new Map<string, TreeLine>() : listed(parseTree(got(await git.tree(commit))));
     const partial = isPartial(settings.names);
     const watchesMode = process.platform !== 'win32' && settings.values['core.filemode'] !== 'false';
+    // Windows, mostly: Git lays a link there as a file that holds where it leads.
+    const linksAreFiles = settings.values['core.symlinks'] === 'false';
     const store = lfsStore(place, settings);
 
     // On a disk that takes `Art` and `art` for one, so does Git; and a Mac may give an accent in two characters.
@@ -180,7 +184,7 @@ async function readGit(o: ToRead, git: Git): Promise<GitState> {
         if (!there || (there.kind !== 'FILE' && there.kind !== 'LINK')) return { state: inIndex?.skip && !there ? 'NOT_HERE' : 'DELETED', kept: null };
         const settled = inTree !== undefined && inIndex !== undefined && !inIndex.unmerged;
         if (there.kind === 'LINK') return settled && inTree.mode === '120000' && blobId(place.objectFormat, Buffer.from(there.target)) === inTree.id ? { state: 'CLEAN', kept: null } : changed;
-        const modeStands = committed.mode === '120000' ? false : !watchesMode || (committed.mode === '100755') === ((there.mode & 0o100) !== 0);
+        const modeStands = committed.mode === '120000' ? linksAreFiles : !watchesMode || (committed.mode === '100755') === ((there.mode & 0o100) !== 0);
         if (blobId(place.objectFormat, Buffer.from(pointerText(there.sha256, there.size))) === committed.id) {
             used = true;
             if (!settled || !modeStands) return changed;

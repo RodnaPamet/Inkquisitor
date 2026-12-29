@@ -180,7 +180,7 @@
                     "BISECT": "A bisect is not finished."
                 },
                 "partial": "Part of this repository may not be on this computer. Nothing is fetched.",
-                "otherFilters": "This repository sends some files through a program of its own. Inkquisitor does not start it, so a file may be listed as changed where Git would not say so.",
+                "otherFilters": "Git may send some files of this project through another program. Inkquisitor does not start it, so a file may be listed as changed where Git would not say so.",
                 "lfsUpdate": "Update Git LFS: version {version} has known security problems. Version 3.8.1 closes them.",
                 "locksNotChecked": "Locks are not checked.",
                 "perforce": "This project is in Perforce. A file you have not checked out is left alone.",
