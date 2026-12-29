@@ -8,7 +8,7 @@ from ink import job, schema, stop
 from support.folders import command, document, load
 
 RULES = schema.load()
-FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-1.schema.json").read_text("utf-8"))
+FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-2.schema.json").read_text("utf-8"))
 
 
 def test_every_word_of_the_file_is_one_the_checker_knows() -> None:
@@ -34,7 +34,11 @@ def test_every_word_of_the_file_is_one_the_checker_knows() -> None:
 def test_the_commands_of_the_schema_are_the_ones_the_reader_and_the_result_know() -> None:
     named = [r["$ref"].removeprefix("#/$defs/") for r in FILE["$defs"]["command"]["oneOf"]]
     assert named == FILE["$defs"]["result"]["properties"]["commands"]["items"]["properties"]["name"]["enum"]
-    assert {*job.READS, *job.WRITES} == {n for n in named if "file" in FILE["$defs"][n]["properties"]["params"]["properties"]}
+    paths = [{"$ref": "#/$defs/in"}, {"$ref": "#/$defs/out"}]
+    for table, path in zip((job.READS, job.WRITES), paths, strict=True):
+        assert {n: set(files) for n, files in table.items()} == {
+            n: files for n in named if (files := {k for k, v in FILE["$defs"][n]["properties"]["params"]["properties"].items() if v == path})
+        }
     codes = FILE["$defs"]["result"]["properties"]["error"]["anyOf"][1]["properties"]["code"]["enum"]
     assert set(codes) == stop.CODES
 
@@ -42,7 +46,7 @@ def test_the_commands_of_the_schema_are_the_ones_the_reader_and_the_result_know(
 @pytest.mark.parametrize(
     ("place", "changed"),
     [
-        ("/schema", {"schema": "blender-job/2"}),
+        ("/schema", {"schema": "blender-job/1"}),
         ("/budget/seconds", {"budget": {"seconds": True, "inputBytes": 1, "triangles": 1}}),
         ("/budget/seconds", {"budget": {"seconds": 0, "inputBytes": 1, "triangles": 1}}),
         ("/budget/triangles", {"budget": {"seconds": 1, "inputBytes": 1}}),

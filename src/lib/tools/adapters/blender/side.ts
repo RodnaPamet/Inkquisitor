@@ -7,9 +7,13 @@
  *   `asset.export` makes the file in Blender and WE put it into the project: that copy is the write, and the only one. The
  *   dry run really makes it, so that what is approved is known, and the apply puts those bytes there, or makes them again.
  *   ITS PROOF is the hash of what lies there, and then a second Blender, which opens it and counts its triangles.
+ *   `level.greybox` (14.3) builds a layout as a `.blend` and a `.glb` of ours, into the folder of that level. Its dry run
+ *   opens the last `.blend` and says what would change, and builds nothing; the apply builds, and copies both in.
+ *   ITS PROOF is a second Blender that opens the file that lies there, and our own reading of the GLB (`levels.ts`).
  *
- * WHAT IS OPENED was looked at first: only a `.glb`, and only one whose own claims fit (`prefilter.ts`). The runner looks
- * again, by rules of its own.
+ * WHAT IS OPENED was looked at first: a `.glb`, and only one whose own claims fit (`prefilter.ts`), or a `.blend`, and only
+ * where we built one last (`LevelDesk`). The runner looks again, by rules of its own, and refuses a `.blend` that would open
+ * another file.
  *
  * WHAT IS OURS in the project is what `ledger.ts` says we wrote. Anything else at the place of an export stops it.
  *
@@ -19,13 +23,14 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, open, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { prefilterGlb } from '@/lib/game/asset/prefilter';
+import { buildRefusal } from '@/lib/game/layout/check';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { answerText, notWritten, planStillHolds, refuse, ToolGone, type ToolRequest } from '../../channel';
 import { COMMANDS, type CatalogueEntry } from '../../catalogue';
 import { realDisk } from '../../checkpoint/files';
 import { takeManifest, type Manifest } from '../../checkpoint/manifest';
 import { capabilityExceeded, sha256Of } from '../../command';
-import type { Applied, Change, Command, CommandArgs, DryRun, Installation, Observed, Output, ProjectPath, Sha256, State } from '../../contract';
+import type { AdapterError, Applied, Change, Command, CommandArgs, DryRun, Installation, Observed, Output, ProjectPath, Sha256, State } from '../../contract';
 import { mergeEffects } from '../../effects';
 import { SCENE_OBJECTS_MAX } from '../../ink-id';
 import { caseRuleOf, readProjectFile, resolveProjectPath, writeProjectFile, type CaseRule } from '../../paths';
@@ -35,6 +40,7 @@ import { boxGlb, CHECK_BOX } from './check-box';
 import { JOB_LIMITS, type RunnerCommand } from './job';
 import type { StartRunner } from './launch';
 import { WrittenLedger } from './ledger';
+import { differencesOf, measuredOf, planLevel, seenIn, seenInGlb, standsOf, wantedOf, type LevelDesk, type LevelPlan, type LevelToBuild, type Seen, type Stand, type Thing } from './levels';
 import { firstLine, JOB_TRIANGLES_MAX, runBlenderJob, type JobDone } from './run-job';
 import { isThatVersion } from './version';
 
@@ -49,6 +55,8 @@ export interface BlenderSideOptions {
     readonly start: StartRunner;
     /** Whether a program can be shut in here at all (Linux). */
     readonly canStart: () => boolean;
+    /** The layouts and what was built from them; without it no level is built, and no `.blend` opened. */
+    readonly levels?: LevelDesk;
     /** A test's: how many of our files a look can show. */
     readonly shownMax?: number;
 }
@@ -61,10 +69,15 @@ const PICTURE_SIDE_MAX = 16_384;
 /** Blender's own time is up before the caller stops waiting. */
 const MARGIN_MS = 2_000;
 const INPUT = 'in/model.glb';
+const SCENE_INPUT = 'in/level.blend';
+/** What a thing in a level is said to stand in: its name follows. The files are named whole, in `writes`. */
+const IN_SCENE = 'level.blend';
+const LEVEL_OUT = { blend: 'out/level.blend', glb: 'out/level.glb', sheet: 'out/sheet.png' } as const;
 /** The views the runner's sheet has. */
 const SHEET_VIEWS: readonly string[] = ['FRONT', 'RIGHT', 'BACK', 'THREE_QUARTER'];
 
 type ExportArgs = CommandArgs['asset.export'];
+type LevelArgs = CommandArgs['level.greybox'];
 interface Product {
     bytes: Buffer;
     sha256: Sha256;
@@ -78,6 +91,24 @@ interface Planned {
     there: Sha256 | null;
     change: Change | null;
 }
+/** A level as it is to be built, and what lies where it goes. */
+interface PlannedLevel {
+    level: LevelToBuild;
+    wanted: Thing[];
+    plan: LevelPlan;
+    blend: Lying;
+    glb: Lying;
+    /** The bytes of the last build, when it is the one to work on. */
+    earlier: Buffer | null;
+    /** Everything that would be done: the things, and the files where that is more. */
+    changes: Change[];
+}
+/** A place for a file of ours, and what is there now. */
+interface Lying {
+    path: ProjectPath;
+    there: { bytes: Buffer; sha256: Sha256 } | null;
+    ours: boolean;
+}
 /** One question: who asked, and until when. */
 interface Asked {
     readonly gaveUp: AbortSignal;
@@ -85,6 +116,7 @@ interface Asked {
 }
 
 const figure = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : refuse('TOOL_ERROR', 'RESULT_UNREADABLE'));
+const readable = (seen: Seen | null): Seen => seen ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
 const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) && v.every((r) => r !== null && typeof r === 'object') ? (v as Record<string, unknown>[]) : refuse('TOOL_ERROR', 'RESULT_UNREADABLE'));
 /** A file has no id of the bible's, so it gets one from its place: the same place is the same thing. */
 const inkIdOf = (file: string): string => `glb${sha256Of(file.toLowerCase()).slice(0, 20)}`;
@@ -93,6 +125,8 @@ export class BlenderSide {
     private readonly instance = `blender-${randomBytes(8).toString('hex')}`;
     private readonly seenCalls = new Set<string>();
     private readonly made = new Map<string, Product>();
+    /** The last scene that was described, by its bytes: a dry run is asked for three times over one file. */
+    private described: { sha256: Sha256; seen: Seen } | null = null;
     private installation: Installation | null = null;
     private root: string | null = null;
     /** Where the job folders really are: the sandbox opens no folder through a link. */
@@ -120,6 +154,7 @@ export class BlenderSide {
         // No Blender of ours keeps a file open, so there is nothing to let go of and nothing to load again.
         if (request.op === 'RELEASE' || request.op === 'RELOAD') return this.look({ inkIds: null, limit: SCENE_OBJECTS_MAX }, asked);
         if (request.op === 'OBSERVE') return this.observe(request.command, request.callId, asked);
+        if (request.command.id === 'level.greybox') return this.serveLevel(request, request.command.args as LevelArgs, asked);
         const planned = request.command.id === 'asset.export' ? await this.plan(request.command.args as ExportArgs, asked, request.op === 'APPLY' ? request.callId : null) : null;
         if (request.op === 'DRY_RUN') return this.dryRun(request.command, planned, asked);
         if (request.op === 'READ_BACK') return this.readBack(planned, asked);
@@ -170,6 +205,13 @@ export class BlenderSide {
         return read.value;
     }
 
+    /** A `.blend` of the project. Only the last build of a level is ever opened. */
+    private async scene(file: ProjectPath): Promise<{ bytes: Buffer; sha256: Sha256 }> {
+        if (!(await this.o.levels?.isBuilt(file))) return refuse('INVALID_ARGS', 'NOT_BUILT_HERE');
+        const read = await readProjectFile(this.root!, file, { maxBytes: PRODUCT_MAX_BYTES });
+        return read.ok ? read.value : refuse(read.error.code, read.error.detail);
+    }
+
     // --- Looking ---
 
     /** Over every file of the project but our own notes; and those of ours among them. */
@@ -209,15 +251,18 @@ export class BlenderSide {
         const brought: RunnerCommand = { id: 'import', name: 'asset.import', version: 1, params: { file: INPUT } };
 
         if (c.id === 'project.check') {
-            const done = await this.blender(callId, [{ file: INPUT, bytes: boxGlb(CHECK_BOX.gltf) }], [brought, { id: 'scene', name: 'scene.describe', version: 1, params: {} }], asked);
+            const done = await this.blender(callId, [{ file: INPUT, bytes: boxGlb(CHECK_BOX.gltf) }], [brought, { id: 'scene', name: 'scene.describe', version: 2, params: {} }], asked);
             const size = done.result.commands[1]!.metrics?.sizeMetres;
             if (!Array.isArray(size) || size.length !== 3 || size.some((v, i) => Math.abs(figure(v) - CHECK_BOX.blender[i]!) > 1e-3)) refuse('TOOL_ERROR', 'MEASURES_DISAGREE');
             await report('project.json', { tool: 'BLENDER', toolVersion: done.result.blender, metresPerUnit: 1, up: 'Z', unsaved: false }, done);
         } else if (c.id === 'scene.describe') {
             const args = c.args as CommandArgs['scene.describe'];
-            const { bytes, sha256 } = await this.model(args.file);
-            const done = await this.blender(callId, [{ file: INPUT, bytes }], [brought, { id: 'scene', name: 'scene.describe', version: 1, params: {} }], asked);
-            const metrics = done.result.commands[1]!.metrics ?? {};
+            const isScene = args.file !== null && extensionOf(args.file) === '.blend';
+            const { bytes, sha256 } = isScene ? await this.scene(args.file!) : await this.model(args.file);
+            const done = isScene
+                ? await this.blender(callId, [{ file: SCENE_INPUT, bytes }], [{ id: 'scene', name: 'scene.describe', version: 2, params: { file: SCENE_INPUT } }], asked)
+                : await this.blender(callId, [{ file: INPUT, bytes }], [brought, { id: 'scene', name: 'scene.describe', version: 2, params: {} }], asked);
+            const metrics = done.result.commands.at(-1)!.metrics ?? {};
             const all = rows(metrics.objects);
             const nameOf = new Map(all.map((o) => [o.id, o.name]));
             const wanted = all.filter((o) => args.inkIds === null || args.inkIds.includes(String(o.inkId)));
@@ -294,15 +339,9 @@ export class BlenderSide {
         };
     }
 
-    private async apply({ command: c, capability, callId }: Extract<ToolRequest, { op: 'APPLY' }>, planned: Planned | null, asked: Asked): Promise<Applied> {
-        if (this.seenCalls.has(callId)) refuse('CAPABILITY_REFUSED', 'CALL_USED');
-        await planStillHolds(this.root!, c);
-        const now = await this.dryRun(c, planned, asked);
-        if (now.changes.some((ch) => ch.editedByHand)) refuse('EDITED_BY_HAND');
-        if (now.truncated) refuse('TOO_LARGE', 'TRUNCATED');
-        if (now.stateSha256 !== capability.stateSha256) refuse('STATE_CHANGED');
-        const exceeded = capabilityExceeded(capability, now);
-        if (exceeded) refuse(exceeded.code, exceeded.detail);
+    private async apply(request: Extract<ToolRequest, { op: 'APPLY' }>, planned: Planned | null, asked: Asked): Promise<Applied> {
+        const { callId } = request;
+        const now = await this.mayApply(request, () => this.dryRun(request.command, planned, asked));
         if (!planned?.change) {
             this.seenCalls.add(callId);
             return { changes: [], wrote: [], outputs: [], stateSha256: now.stateSha256 };
@@ -332,6 +371,156 @@ export class BlenderSide {
             if (figure(second.result.commands[0]!.metrics?.triangles) !== product.triangles) differences = [{ op: 'UPDATE', inkId: inkIdOf(to), where: to, fields: ['triangles'], editedByHand: false }];
         }
         return { checked: 1, expected: 1, differences, stateSha256: (await this.state(asked)).stateSha256 };
+    }
+
+    // --- A grey level (14.3) ---
+
+    private async serveLevel(request: Extract<ToolRequest, { op: 'DRY_RUN' | 'APPLY' | 'READ_BACK' }>, args: LevelArgs, asked: Asked): Promise<unknown> {
+        if (request.op === 'READ_BACK') return this.readBackLevel(args, asked);
+        const planned = await this.planLevel(args, asked);
+        return request.op === 'DRY_RUN' ? this.dryRunLevel(planned, asked) : this.applyLevel(request, planned, asked);
+    }
+
+    private async lying(file: ProjectPath): Promise<Lying> {
+        const found = await resolveProjectPath(this.root!, file);
+        if (!found.ok) return refuse(found.error.code, found.error.detail);
+        if (found.value.kind === 'MISSING') return { path: file, there: null, ours: false };
+        if (found.value.kind === 'FOLDER') return refuse('PATH_REFUSED', 'NOT_A_FILE');
+        const read = await readProjectFile(this.root!, file, { maxBytes: PRODUCT_MAX_BYTES });
+        if (!read.ok) return refuse(read.error.code, read.error.detail);
+        return { path: file, there: read.value, ours: await this.ground!.ledger.isOurs(file, read.value.sha256) };
+    }
+
+    /** What stands in a `.blend`, by a Blender that opens it with its scripts off. */
+    private async describe({ bytes, sha256 }: { bytes: Buffer; sha256: Sha256 }, asked: Asked): Promise<Seen> {
+        const done = await this.aside([{ file: SCENE_INPUT, bytes }], [{ id: 'scene', name: 'scene.describe', version: 2, params: { file: SCENE_INPUT } }], asked);
+        const seen = readable(seenIn(done.result.commands[0]!.metrics?.objects));
+        this.described = { sha256, seen };
+        return seen;
+    }
+
+    private async levelOf(args: LevelArgs): Promise<{ level: LevelToBuild; wanted: Thing[]; blend: Lying; glb: Lying }> {
+        const level = (await this.o.levels?.read(args.documentId)) ?? refuse('INVALID_ARGS', 'NO_LAYOUT');
+        const no = buildRefusal(level.layout, args.buildPartly);
+        if (no) refuse('INVALID_ARGS', no);
+        const blend = level.last?.enginePath ?? (`${level.folder}/level.blend` as ProjectPath);
+        const glb = `${blend.slice(0, -'.blend'.length)}.glb` as ProjectPath;
+        return { level, wanted: wantedOf(level.layout), blend: await this.lying(blend), glb: await this.lying(glb) };
+    }
+
+    private async planLevel(args: LevelArgs, asked: Asked): Promise<PlannedLevel> {
+        const { level, wanted, blend, glb } = await this.levelOf(args);
+        const choices = new Map(args.handEdits.map((h) => [h.inkId, h.choice]));
+        const opened = level.last ? blend.there : null;
+        const seen = opened && (this.described?.sha256 === opened.sha256 ? this.described.seen : await this.describe(opened, asked));
+        const receipt = level.last ? standsOf(level.last.measured) : new Map<string, Stand>();
+        const proposed = new Set([...level.layout.pieces, ...level.layout.markers].filter((t) => t.proposedPin).map((t) => t.id));
+        const plan = planLevel({ wanted, seen, receipt, byHand: opened !== null && !blend.ours, choices, proposed, where: IN_SCENE });
+
+        const changes = [...plan.changes];
+        const file = (at: Lying, more: { fields: string[] } | null): void => {
+            const inkId = inkIdOf(at.path);
+            if (!at.there) changes.push({ op: 'CREATE', inkId, where: at.path, fields: ['file'], editedByHand: false });
+            else if (!at.ours) changes.push({ op: 'UPDATE', inkId, where: at.path, fields: ['file'], editedByHand: choices.get(inkId) !== 'PUT_BACK' });
+            else if (more) changes.push({ op: 'UPDATE', inkId, where: at.path, ...more, editedByHand: false });
+        };
+        // A `.blend` nobody of us built is the author's. One we built last may hold their work: that is what `plan` is about.
+        if (!opened) file(blend, null);
+        // Somebody copied a thing of ours, its id with it. An id stands once, so the copy loses it and is theirs.
+        else if (seen!.twice.size > 0) changes.push({ op: 'UPDATE', inkId: inkIdOf(blend.path), where: blend.path, fields: ['copies'], editedByHand: false });
+        file(glb, glb.there && this.glbStands(glb.there.bytes, wanted, plan) ? null : { fields: ['places'] });
+        if (plan.left.length > 0 && !changes.some((c) => c.where === glb.path)) changes.push({ op: 'UPDATE', inkId: inkIdOf(glb.path), where: glb.path, fields: ['places'], editedByHand: false });
+        return { level, wanted, plan, blend, glb, earlier: opened?.bytes ?? null, changes };
+    }
+
+    /** Whether our own GLB still shows this layout: it is left behind when a write stopped between the two files. */
+    private glbStands(bytes: Buffer, wanted: readonly Thing[], { staying, absent }: Pick<LevelPlan, 'staying'> & { absent: Iterable<string> }): boolean {
+        const seen = seenInGlb(bytes);
+        return seen !== null && differencesOf(wanted, seen, { staying, absent: new Set(absent), where: IN_SCENE }).differences.length === 0;
+    }
+
+    private async dryRunLevel({ changes, blend, glb }: PlannedLevel, asked: Asked): Promise<DryRun> {
+        const { stateSha256, truncated } = await this.look({ inkIds: null, limit: SCENE_OBJECTS_MAX }, asked);
+        const writes = changes.length > 0;
+        return { stateSha256, effects: mergeEffects(['WRITE_FILE'], writes && (blend.there || glb.there) ? ['DESTROY'] : []), changes, writes: writes ? [blend.path, glb.path] : [], truncated };
+    }
+
+    /** What every change of a project asks last, right before anything is made. */
+    private async mayApply({ command: c, capability, callId }: Extract<ToolRequest, { op: 'APPLY' }>, dryRun: () => Promise<DryRun>): Promise<DryRun> {
+        if (this.seenCalls.has(callId)) refuse('CAPABILITY_REFUSED', 'CALL_USED');
+        await planStillHolds(this.root!, c);
+        const now = await dryRun();
+        if (now.changes.some((ch) => ch.editedByHand)) refuse('EDITED_BY_HAND');
+        if (now.truncated) refuse('TOO_LARGE', 'TRUNCATED');
+        if (now.stateSha256 !== capability.stateSha256) refuse('STATE_CHANGED');
+        const exceeded = capabilityExceeded(capability, now);
+        if (exceeded) refuse(exceeded.code, exceeded.detail);
+        return now;
+    }
+
+    private async applyLevel(request: Extract<ToolRequest, { op: 'APPLY' }>, planned: PlannedLevel, asked: Asked): Promise<Applied & { error?: Pick<AdapterError, 'code' | 'detail'> }> {
+        const { callId } = request;
+        const { level, plan, blend, glb, earlier, changes } = planned;
+        const now = await this.mayApply(request, () => this.dryRunLevel(planned, asked));
+        if (changes.length === 0) {
+            this.seenCalls.add(callId);
+            return { changes: [], wrote: [], outputs: [], stateSha256: now.stateSha256 };
+        }
+        const params = { layoutSha256: level.sha256, places: plan.places, release: plan.release, ...LEVEL_OUT };
+        const done = earlier
+            ? await this.blender(callId, [{ file: SCENE_INPUT, bytes: earlier }], [{ id: 'build', name: 'blockout.build', version: 2, params: { ...params, earlier: SCENE_INPUT } }], asked)
+            : await this.blender(callId, [], [{ id: 'build', name: 'blockout.build', version: 2, params }], asked);
+        const made = (name: keyof typeof LEVEL_OUT) => done.outputs.get(LEVEL_OUT[name])!;
+        const files = [blend, glb].map((at) => ({ ...at, made: at === blend ? made('blend') : made('glb') }));
+        if (files.some((f) => f.made.bytes.length > PRODUCT_MAX_BYTES)) refuse('TOO_LARGE', 'PRODUCT');
+        const { metrics, warnings = [] } = done.result.commands[0]!;
+        const report = await keep(path.join(this.jobs, callId), 'level.json', { layoutNumber: level.layout.layoutNumber, layoutSha256: level.sha256, ...metrics, warnings: warnings.map(firstLine) });
+        const outputs: Output[] = [{ kind: 'PICTURE', jobPath: LEVEL_OUT.sheet as ProjectPath, sha256: made('sheet').sha256, bytes: made('sheet').bytes.length }, report];
+        for (const f of files) await this.ground!.ledger.note(f.path, f.made.sha256);
+        if (asked.gaveUp.aborted) throw new ToolGone(true, 'CONNECTION_LOST'); // nobody waits any more, and nothing was written
+
+        this.seenCalls.add(callId);
+        const wrote: { path: ProjectPath; sha256: Sha256 }[] = [];
+        const applied = async (): Promise<Applied> => {
+            const after = await this.state({ ...asked, gaveUp: new AbortController().signal }).catch(() => {
+                throw new Error('written, and the project could not be read again');
+            });
+            return { changes, wrote, outputs, stateSha256: after.stateSha256 };
+        };
+        for (const f of files) {
+            const written = await writeProjectFile(this.root!, f.path, f.made.bytes, { rule: { extensions: COMMANDS['level.greybox'].writes, maxBytes: PRODUCT_MAX_BYTES, text: false }, expected: f.there?.sha256 ?? null });
+            if (written.ok) wrote.push({ path: f.path, sha256: written.value.sha256 });
+            else if (wrote.length === 0 || written.mayHaveChanged) return notWritten(written);
+            else return { ...(await applied()), error: { code: written.error.code, detail: written.error.detail } };
+        }
+        return applied();
+    }
+
+    /** By a Blender of its own, over the bytes that lie there: nothing of what the build said is asked. */
+    private async readBackLevel(args: LevelArgs, asked: Asked): Promise<unknown> {
+        const { level, wanted, blend, glb } = await this.levelOf(args);
+        const left = new Set(args.handEdits.filter((h) => h.choice === 'LEAVE').map((h) => h.inkId));
+        const seen = blend.there ? await this.describe(blend.there, asked) : null;
+        const staying = new Set([...left, ...[...level.layout.pieces, ...level.layout.markers].filter((t) => t.proposedPin).map((t) => t.id)]);
+        const absent = new Set([...left].filter((id) => !seen?.things.has(id)));
+        const back = differencesOf(wanted, seen ?? { things: new Map(), twice: new Set() }, { staying, absent, where: IN_SCENE });
+        const wrong = (at: Lying, field: string): void => void back.differences.push({ op: at.there ? 'UPDATE' : 'CREATE', inkId: inkIdOf(at.path), where: at.path, fields: [field], editedByHand: false });
+        if (!blend.there) wrong(blend, 'file');
+        if (!glb.there || !glb.ours) wrong(glb, 'file');
+        else if (!this.glbStands(glb.there.bytes, wanted, { staying, absent })) wrong(glb, 'places');
+        if (seen) {
+            const last = level.last?.measured ?? {};
+            const kept = Object.fromEntries([...absent].flatMap((id) => (last[id] ? [[id, last[id]]] : [])));
+            this.o.levels!.built({
+                documentId: args.documentId,
+                enginePath: blend.path,
+                // What was taken out by hand keeps the place it had, so that the next build asks about it again.
+                measured: { ...measuredOf(seen.things, wanted.map((w) => w.inkId)), ...kept },
+                left: [...left].filter((id) => seen.things.has(id)),
+                comparedWith: level.last?.id ?? null,
+            });
+        }
+        return { ...back, stateSha256: (await this.state(asked)).stateSha256 };
     }
 }
 

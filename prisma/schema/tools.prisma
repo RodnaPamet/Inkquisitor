@@ -162,6 +162,8 @@ model AgentRun {
   specDocumentId   String?
   /// What the author asked for, in their words (encrypted); null for a plan code made.
   goal             String?
+  /// What they asked for by pressing a button (14.3, `run-asked.ts`): ids and codes, an object (CHECK). Null for a trial.
+  asked            Json?
   /// `COMMAND_CATALOGUE_VERSION` when it was made: a plan made under other rules is told apart.
   catalogueVersion Int
   /// The version of the loop that drives it (13.5); null for a run code drives.

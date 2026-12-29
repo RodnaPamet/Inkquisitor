@@ -35,7 +35,7 @@ function layoutOf(part: LayoutPart): LevelLayout {
     return { ...full, pieces, markers, rules: part.rules, solver: { ...full.solver, seed: part.seed, state, unmet } };
 }
 const viewOf = (part: LayoutPart | null, over: Partial<LevelLayoutView> = {}): LevelLayoutView => ({
-    levelId: LEVEL, number: part ? 1 : 0, layout: part && layoutOf(part), size: { width: 18, length: 12, height: 4 }, sizeUsable: true, subjects: SUBJECTS,
+    levelId: LEVEL, number: part ? 1 : 0, documentId: part ? 'document0001' : null, layout: part && layoutOf(part), size: { width: 18, length: 12, height: 4 }, sizeUsable: true, subjects: SUBJECTS,
     names: { [JAR]: 'Oil jar', [DOOR]: 'Lamp room' }, assets: [], outOfDate: part ? false : null, update: null, ...over,
 });
 /** A server that holds one layout, and solves what is put into it. */
@@ -55,7 +55,7 @@ function serve(view: LevelLayoutView, more: Parameters<typeof mockFetch>[0] = {}
 }
 const tab = (over: Partial<Parameters<typeof LayoutTab>[0]> = {}) => (
     <KeyboardShortcutProvider>
-        <LayoutTab workspaceSlug="ada" bookId="game_1" levelId={LEVEL} canEdit open beforeRead={() => Promise.resolve()} {...over} />
+        <LayoutTab workspaceSlug="ada" bookId="game_1" levelId={LEVEL} canEdit canBuild={false} open beforeRead={() => Promise.resolve()} {...over} />
     </KeyboardShortcutProvider>
 );
 async function open(view: LevelLayoutView, over: Partial<Parameters<typeof LayoutTab>[0]> = {}, more: Parameters<typeof mockFetch>[0] = {}) {

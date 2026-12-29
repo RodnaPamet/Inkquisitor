@@ -13,6 +13,8 @@ import { placeOf, roomPartOf, shapeOf, type LayoutMarker, type LayoutPart, type 
 
 export interface LayoutWords {
     readonly nameOf: (id: string) => string;
+    /** Whether the layout holds it. */
+    readonly knows: (id: string) => boolean;
     readonly rule: (rule: LayoutRule) => string;
     readonly place: (thing: LayoutPiece | LayoutMarker, workedOut: boolean) => string;
     readonly at: (place: Pick<LayoutPlace, 'position' | 'rotation'>) => string;
@@ -65,6 +67,7 @@ export function useLayoutWords(view: LevelLayoutView, part: LayoutPart | null): 
         };
         return {
             nameOf,
+            knows: (id) => names.has(id),
             at,
             rule: (r) => t(`rules.${r.rule}.sentence`, { a: nameOf(r.a), b: nameOf(r.b), value: String(r.value) }),
             place: (thing, workedOut) => {

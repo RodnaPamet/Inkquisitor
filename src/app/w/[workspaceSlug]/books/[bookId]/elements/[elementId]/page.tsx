@@ -53,6 +53,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'canvas',
                 'collaboration',
                 'game.condition',
+                'game.engine.errors',
                 'game.layout',
                 'game.number',
                 'interview.personas',
@@ -81,6 +82,7 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                     canDelete={canDeleteParts}
                     collaboration={{ comments: ctx.permissions.comments.view ? { canWrite: canComment, canResolve: canComment && ctx.permissions.comments.resolve } : null }}
                     layoutLabel={layoutLabel}
+                    canBuildLevel={hasLayout && ctx.permissions.game.run}
                 />
             )}
         </ClientMessages>

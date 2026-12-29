@@ -63,12 +63,13 @@ import { engineChecked, type EngineFacts } from '@/lib/tools/engine-check';
 import { FAKE_CATALOGUE } from '@/lib/tools/fake/commands';
 import { UNKNOWN_VERSION, type FoundBy } from '@/lib/tools/found-vocabulary';
 import type { RecordFacts } from '@/lib/tools/records';
+import { runAskedSchema, type RunAsked } from '@/lib/tools/run-asked';
 import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, RUN_CALLS_MAX, STALE_RUN_MS, type ConnectionState, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
 import { readBibleBundle } from './bible-export';
 import { memberMayStillAct } from './entitlements';
 import { bookIsWritable } from './book-writability';
-import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, refusedForStorage, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
+import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, refusedForStorage, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Landing, type Trail } from './agent-run-common';
 
 /** A test's clock; in service every time is the database's. */
 export interface StepClock {
@@ -87,6 +88,8 @@ export interface HeldRun {
     readonly rootPath: string;
     /** The folder the author chose for the copies; null: the app's own data. It cannot change while a run is not over. */
     readonly checkpointRoot: string | null;
+    /** What the author asked it for (14.3); null for a trial. */
+    readonly asked: RunAsked | null;
     readonly claim: Date;
 }
 
@@ -162,11 +165,11 @@ export async function claimAgentRun(payload: { workspaceId: string; runId: strin
     const { workspaceId, runId } = payload;
     return inHostScope(workspaceId, async (db, scope) => {
         if (!(await WorkspaceRepository.isLive(db, workspaceId))) return { claimed: false, why: 'WORKSPACE_DELETED' } as const;
-        const asked = await AgentRunRepository.find(db, workspaceId, runId);
-        if (!asked) return { claimed: false, why: 'NOT_QUEUED' } as const;
+        const known = await AgentRunRepository.find(db, workspaceId, runId);
+        if (!known) return { claimed: false, why: 'NOT_QUEUED' } as const;
         const at = await clockOf(db, clock);
         const trail: Trail = [];
-        const run = await settleProject(db, workspaceId, asked.projectLinkId, at, trail);
+        const run = await settleProject(db, workspaceId, known.projectLinkId, at, trail);
         const refuse = async (why: Extract<ClaimResult, { claimed: false }>['why']) => {
             await writeTrail(db, scope, trail, 'SYSTEM');
             return { claimed: false, why } as const;
@@ -177,11 +180,17 @@ export async function claimAgentRun(payload: { workspaceId: string; runId: strin
             await stopRun(db, workspaceId, run, { reason: standing, at }, trail);
             return refuse(standing);
         }
+        const wish = await AgentRunRepository.askedOf(db, workspaceId, runId);
+        const asked = wish === null ? null : runAskedSchema.safeParse(wish);
+        if (asked?.success === false) {
+            await stopRun(db, workspaceId, run, { reason: 'CALL_FAILED', at }, trail);
+            return refuse('CALL_FAILED');
+        }
         const link = await GameProjectLinkRepository.find(db, workspaceId, run.bookId, run.projectLinkId);
         if (!link || !(await AgentRunRepository.claim(db, workspaceId, runId, at))) return refuse('NOT_QUEUED');
         const approved = await AgentToolCallRepository.newestIn(db, workspaceId, runId, ['APPROVED']);
         await writeTrail(db, scope, trail, 'SYSTEM');
-        const held: HeldRun = { workspaceId, runId, bookId: run.bookId, projectLinkId: link.id, tool: link.tool as Tool, rootPath: link.rootPath, checkpointRoot: link.checkpointRoot, claim: at };
+        const held: HeldRun = { workspaceId, runId, bookId: run.bookId, projectLinkId: link.id, tool: link.tool as Tool, rootPath: link.rootPath, checkpointRoot: link.checkpointRoot, asked: asked?.data ?? null, claim: at };
         return { claimed: true, held, approved } as const;
     });
 }
@@ -381,6 +390,8 @@ export interface Proposal {
     command: Command;
     /** What the tool said it would change. Null for a READ alone. */
     dryRun: DryRun | null;
+    /** Why the tool could not say what it would change: its plan is kept as refused, so that the author can read why. */
+    failed?: AdapterError | null;
     engine: EngineFacts;
     /** The connected tool's list, as this session has it. */
     toolListSha256: Sha256;
@@ -453,7 +464,8 @@ export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: Step
         const { text: dryRun, tooLarge } = jsonOr(plan.dryRun);
         const code = await planRefusal();
         if (code) {
-            const call = await write({ dryRun: tooLarge ? null : dryRun, stateSha256: plan.dryRun?.stateSha256 ?? null, status: 'REFUSED', errorCode: code, result: NO_COPY.includes(code) && plan.checkpoint?.ok === false ? refusedForStorage(plan.checkpoint.refused) : null });
+            const why = NO_COPY.includes(code) && plan.checkpoint?.ok === false ? refusedForStorage(plan.checkpoint.refused) : plan.failed ? resultForStorage({ refused: { code, detail: plan.failed.detail ?? null } }, rulesIn(plan.failed)) : null;
+            const call = await write({ dryRun: tooLarge ? null : dryRun, stateSha256: plan.dryRun?.stateSha256 ?? null, status: 'REFUSED', errorCode: code, result: why });
             trail.push(refusedEvent(call, run.bookId, code));
             await stopRun(db, workspaceId, run, { reason: stopOfRefusal(code), at, claim: held.claim }, trail);
             await writeTrail(db, scope, trail, 'SYSTEM');
@@ -468,7 +480,7 @@ export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: Step
         /** Why the author is not even asked. */
         async function planRefusal(): Promise<string | null> {
             if (isSwitchedOff(effects)) return 'CAPABILITY_REFUSED';
-            if (!plan.dryRun) return 'INVALID_ARGS';
+            if (!plan.dryRun) return plan.failed?.code ?? 'INVALID_ARGS';
             // A tool that could not show all it holds cannot say what a change would touch (13.1, rule 5).
             if (plan.dryRun.truncated || tooLarge) return 'TOO_LARGE';
             if (!engineChecked(plan.engine, plan.command.id, plan.records)) return ENGINE_NOT_CHECKED;
@@ -476,6 +488,8 @@ export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: Step
             const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), plan.toolListSha256);
             if (connection) return connection;
             if (await AgentToolCallRepository.unsettledOf(db, workspaceId, held.projectLinkId)) return 'CALL_UNSETTLED';
+            // The tool would refuse it whatever the author says yes to. The plan is kept: it names what somebody changed.
+            if (plan.dryRun.changes.some((c) => c.editedByHand)) return 'EDITED_BY_HAND';
             if (needsCheckpoint(effects) && !plan.checkpoint?.ok) return codeOfRefused(plan.checkpoint?.refused ?? null);
             return null;
         }
@@ -666,7 +680,7 @@ function stopAfter(said: ApplyOutcome, verdict: Verdict | null, around: AroundBa
  * What the tool said, and what was read back afterwards (null: it could not be). `settled: false`: the run is no longer
  * this worker's, and the call has become UNKNOWN; only `settleUnknownCall` may say more.
  */
-export async function settleToolCall(held: HeldRun, callId: string, said: ApplyOutcome, readBack: ReadBack | null, around: AroundBatch | null = null, clock: StepClock = {}): Promise<Settled> {
+export async function settleToolCall(held: HeldRun, callId: string, said: ApplyOutcome, readBack: ReadBack | null, around: AroundBatch | null = null, clock: StepClock = {}, landing: Landing | null = null): Promise<Settled> {
     const { workspaceId } = held;
     const verdict: Verdict | null = said.outcome === 'EXECUTED' ? (readBack?.verdict ?? 'NOT_ASSESSED') : (readBack?.verdict ?? null);
     const errorCode = said.outcome === 'UNKNOWN' ? said.reason : said.outcome === 'EXECUTED' ? null : said.error.code;
@@ -679,7 +693,8 @@ export async function settleToolCall(held: HeldRun, callId: string, said: ApplyO
         const at = await clockOf(db, clock);
         const as = { status: said.outcome, errorCode, verdict } as const;
         if (!(await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['INTENDED'], ...as, result, settledAt: said.outcome === 'UNKNOWN' ? null : at }))) return { settled: false };
-        const trail: Trail = [settledEvent(call, run.bookId, as)];
+        const landed = landing && readBack ? await landing(db, { workspaceId, bookId: run.bookId, projectLinkId: run.projectLinkId, toolCallId: call.id, back: readBack }) : [];
+        const trail: Trail = [settledEvent(call, run.bookId, as), ...landed];
         if (reason) await stopRun(db, workspaceId, run, { reason, at, claim: held.claim }, trail);
         else await AgentRunRepository.move(db, workspaceId, run.id, { from: ['WAITING_TOOL'], to: 'RUNNING', claim: held.claim, at });
         await writeTrail(db, scope, trail, 'SYSTEM');
@@ -723,7 +738,7 @@ export async function unknownCallToCheck(payload: { workspaceId: string; runId: 
  * A call nobody could account for, read back. MATCHED is EXECUTED; MISMATCHED with the state of before is FAILED;
  * anything else is for the author to look at, and stays UNKNOWN and open. The run it belonged to stays as it ended.
  */
-export async function settleUnknownCall(workspaceId: string, at: { bookId: string; runId: string; callId: string }, back: ReadBack, clock: StepClock = {}): Promise<'EXECUTED' | 'FAILED' | 'ASK_AUTHOR' | null> {
+export async function settleUnknownCall(workspaceId: string, at: { bookId: string; runId: string; callId: string }, back: ReadBack, clock: StepClock = {}, landing: Landing | null = null): Promise<'EXECUTED' | 'FAILED' | 'ASK_AUTHOR' | null> {
     const rules = rulesIn(back);
     return inHostScope(workspaceId, async (db, scope) => {
         const run = await AgentRunRepository.findInBook(db, workspaceId, at.bookId, at.runId);
@@ -739,7 +754,8 @@ export async function settleUnknownCall(workspaceId: string, at: { bookId: strin
         const result = resultForStorage({ ...said, readBack: back }, [...new Set([...earlier, ...rules])]);
         const as = { status: open ? 'UNKNOWN' : was, errorCode: was === 'EXECUTED' ? null : call.errorCode, verdict: back.verdict } as const;
         await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['UNKNOWN'], ...as, result, settledAt: open ? null : await clockOf(db, clock) });
-        if (!open) await writeTrail(db, scope, [settledEvent(call, run.bookId, as)], 'SYSTEM');
+        const landed = landing && was === 'EXECUTED' ? await landing(db, { workspaceId, bookId: run.bookId, projectLinkId: run.projectLinkId, toolCallId: call.id, back }) : [];
+        if (!open) await writeTrail(db, scope, [settledEvent(call, run.bookId, as), ...landed], 'SYSTEM');
         return was;
     });
 }

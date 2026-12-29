@@ -20,6 +20,7 @@ import { layoutApi, type LayoutAsset, type LevelLayoutView, type TypedSize } fro
 import { unmetMusts, unplacedIn } from '@/lib/game/layout/check';
 import { withModelBeside, withoutThing } from '@/lib/game/layout/edit';
 import { partOf, placeOf, ROOM_PARTS, roomPartOf, type LayoutMarker, type LayoutPart, type LayoutPiece, type LayoutRule } from '@/lib/game/layout/schema';
+import { BuildPanel } from './BuildPanel';
 import { AddRule, AddThing, SizeForm, ThingForm } from './LayoutForms';
 import { LayoutPlan } from './LayoutPlan';
 import { useLayoutWords, type LayoutWords } from './use-layout-words';
@@ -33,13 +34,15 @@ export interface LayoutTabProps {
     bookId: string;
     levelId: string;
     canEdit: boolean;
+    /** The viewer may have it built (`game.run`). */
+    canBuild: boolean;
     /** The tab is the one on show. It is read again each time it is opened, unless something in it is not saved. */
     open: boolean;
     /** What has to be done before the level is read: the page's own edits of its fields, saved. */
     beforeRead: () => Promise<unknown>;
 }
 
-export function LayoutTab({ workspaceSlug, bookId, levelId, canEdit, open, beforeRead }: LayoutTabProps) {
+export function LayoutTab({ workspaceSlug, bookId, levelId, canEdit, canBuild, open, beforeRead }: LayoutTabProps) {
     const t = useTranslations('game.layout');
     const api = useMemo(() => layoutApi(workspaceSlug, bookId, levelId), [workspaceSlug, bookId, levelId]);
     const [view, setView] = useState<LevelLayoutView | null>(null);
@@ -60,6 +63,8 @@ export function LayoutTab({ workspaceSlug, bookId, levelId, canEdit, open, befor
     useEffect(() => {
         if (open && !unsaved.current) load();
     }, [open, load]);
+    // A build is over. What could not be read shows what it showed.
+    const landed = useCallback(() => void api.read().then((now) => { if (!unsaved.current) setView((shown) => (shown && shown.number > now.number ? shown : now)); }, () => undefined), [api]);
     if (failed) {
         return (
             <Card className="space-y-default p-5" role="alert">
@@ -71,10 +76,21 @@ export function LayoutTab({ workspaceSlug, bookId, levelId, canEdit, open, befor
         );
     }
     if (!view) return <p role="status" className="text-sm text-content-muted">{t('loading')}</p>;
-    return <LayoutEditor api={api} view={view} setView={setView} canEdit={canEdit} onUnsaved={(is) => { unsaved.current = is; }} />;
+    return <LayoutEditor api={api} view={view} setView={setView} canEdit={canEdit} build={canBuild ? { workspaceSlug, bookId } : null} onUnsaved={(is) => { unsaved.current = is; }} onLanded={landed} />;
 }
 
-function LayoutEditor({ api, view, setView, canEdit, onUnsaved }: { api: ReturnType<typeof layoutApi>; view: LevelLayoutView; setView: (view: LevelLayoutView) => void; canEdit: boolean; onUnsaved: (unsaved: boolean) => void }) {
+interface LayoutEditorProps {
+    api: ReturnType<typeof layoutApi>;
+    view: LevelLayoutView;
+    setView: (view: LevelLayoutView) => void;
+    canEdit: boolean;
+    /** Where it is built; null for a viewer who may not. */
+    build: { workspaceSlug: string; bookId: string } | null;
+    onUnsaved: (unsaved: boolean) => void;
+    /** Read it again, unless something is not saved. */
+    onLanded: () => void;
+}
+function LayoutEditor({ api, view, setView, canEdit, build, onUnsaved, onLanded }: LayoutEditorProps) {
     const t = useTranslations('game.layout');
     const { layout } = view;
     /** What the author changed and did not save. Null: nothing. */
@@ -293,6 +309,7 @@ function LayoutEditor({ api, view, setView, canEdit, onUnsaved }: { api: ReturnT
                     {canEdit && dirty ? <p className="text-xs text-content-muted">{t('saveFirst')}</p> : null}
                 </Card>
             ) : null}
+            {build ? <BuildPanel {...build} api={api} view={view} dirty={dirty} words={words} onLanded={onLanded} /> : null}
             <div className="grid gap-section 2xl:grid-cols-2">
                 {/* While a save is under way nothing here can be changed, and what is half typed stays. */}
                 <fieldset disabled={busy} className="min-w-0 space-y-section">

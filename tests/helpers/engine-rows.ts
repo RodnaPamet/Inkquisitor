@@ -44,7 +44,7 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
         await ToolLookRepository.done(db, workspaceId, now, now, []);
         const link = await GameProjectLinkRepository.create(db, workspaceId, { bookId, tool: 'BLENDER', rootPath, rootKey: projectRootKey(workspaceId, rootPath), connectionId: connection.id });
         const { document } = await storeGameDocumentInTx(db, workspaceId, bookId, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: JSON.stringify({ title: tag }), baseNumber: null });
-        const run = await AgentRunRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, specDocumentId: document.id, goal: `Raise the gate of ${tag}.`, catalogueVersion: 1, maxCalls: 10, maxMinutes: 30, requestedById: ctx.userId });
+        const run = await AgentRunRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, specDocumentId: document.id, goal: `Raise the gate of ${tag}.`, asked: { do: 'GREYBOX', levelId: 'levelaaaa0001', documentId: 'documentaaa01', buildPartly: false, handEdits: [] }, catalogueVersion: 1, maxCalls: 10, maxMinutes: 30, requestedById: ctx.userId });
         const step = await AgentStepRepository.create(db, workspaceId, { bookId, runId: run.id, position: 1, aiCallId: null, request: JSON.stringify({ goal: tag }), answer: JSON.stringify({ said: tag }), stopReason: 'TOOL_USE' });
         const call = await AgentToolCallRepository.create(db, workspaceId, {
             bookId,

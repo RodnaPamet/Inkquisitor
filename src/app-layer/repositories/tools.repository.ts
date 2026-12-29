@@ -12,6 +12,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { Tool } from '@/lib/tools/contract';
 import type { FindProblem, FoundBy, LookNote, LookStatus } from '@/lib/tools/found-vocabulary';
+import type { RunAsked } from '@/lib/tools/run-asked';
 import { LIVE_RUN_STATUSES, OPEN_ROLLBACK_STATES, type ApprovalDecision, type CallStatus, type CheckpointKind, type ConnectionState, type DocumentKind, type LinkState, type RollbackState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 
 type Db = PrismaTx;
@@ -225,6 +226,9 @@ export const GameDocumentRepository = {
     async newestWithBody(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<(GameDocumentMeta & { body: string }) | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: { ...DOCUMENT_SELECT, body: true } });
     },
+    async findWithBody(db: Db, workspaceId: string, bookId: string, id: string): Promise<(GameDocumentMeta & { body: string }) | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: { ...DOCUMENT_SELECT, body: true } });
+    },
     async findMeta(db: Db, workspaceId: string, bookId: string, id: string): Promise<GameDocumentMeta | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: DOCUMENT_SELECT });
     },
@@ -262,15 +266,23 @@ export const AgentRunRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { bookId: string; projectLinkId: string; specDocumentId: string | null; goal: string | null; catalogueVersion: number; maxCalls: number; maxMinutes: number; requestedById: string },
+        data: { bookId: string; projectLinkId: string; specDocumentId: string | null; goal: string | null; asked: RunAsked | null; catalogueVersion: number; maxCalls: number; maxMinutes: number; requestedById: string },
     ): Promise<AgentRunRow> {
         return db.agentRun.create({
-            data: { workspaceId, bookId: data.bookId, projectLinkId: data.projectLinkId, specDocumentId: data.specDocumentId, goal: data.goal, catalogueVersion: data.catalogueVersion, maxCalls: data.maxCalls, maxMinutes: data.maxMinutes, requestedById: data.requestedById },
+            data: { workspaceId, bookId: data.bookId, projectLinkId: data.projectLinkId, specDocumentId: data.specDocumentId, goal: data.goal, asked: data.asked ?? undefined, catalogueVersion: data.catalogueVersion, maxCalls: data.maxCalls, maxMinutes: data.maxMinutes, requestedById: data.requestedById },
             select: RUN_SELECT,
         });
     },
     async find(db: Db, workspaceId: string, id: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, id }, select: RUN_SELECT });
+    },
+    /** What the author asked it for (14.3), as it is stored: read on its own, since a list of runs has no use for it. */
+    async askedOf(db: Db, workspaceId: string, id: string): Promise<unknown> {
+        return (await db.agentRun.findFirst({ where: { workspaceId, id }, select: { asked: true } }))?.asked ?? null;
+    },
+    /** The newest run on this project that was asked to build this level. */
+    async newestForLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelId: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, bookId, projectLinkId, asked: { path: ['levelId'], equals: levelId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: RUN_SELECT });
     },
     async findInBook(db: Db, workspaceId: string, bookId: string, id: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, bookId, id }, select: RUN_SELECT });
@@ -648,7 +660,7 @@ export const EngineReceiptRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { bookId: string; projectLinkId: string; toolCallId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number>> | null; verdict: Verdict; stateSha256: string } & ReceiptSubject,
+        data: { bookId: string; projectLinkId: string; toolCallId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number | readonly number[]>> | null; verdict: Verdict; stateSha256: string } & ReceiptSubject,
     ): Promise<{ id: string }> {
         return db.engineReceipt.create({
             data: {
@@ -661,12 +673,24 @@ export const EngineReceiptRepository = {
                 assetVersionId: data.subject === 'ASSET_VERSION' ? data.assetVersionId : null,
                 enginePath: data.enginePath,
                 settingsSha256: data.settingsSha256,
-                measured: data.measured ? { ...data.measured } : undefined,
+                measured: data.measured ? Object.fromEntries(Object.entries(data.measured).map(([k, v]) => [k, typeof v === 'number' ? v : [...v]])) : undefined,
                 verdict: data.verdict,
                 stateSha256: data.stateSha256,
             },
             select: { id: true },
         });
+    },
+    /** The last build of one level in one project that was not taken back (14.3). */
+    async newestOfLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelElementId: string): Promise<{ id: string; enginePath: string; measured: unknown } | null> {
+        return db.engineReceipt.findFirst({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null, document: { levelElementId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { id: true, enginePath: true, measured: true } });
+    },
+    /** The same for the page: when, from which number, and whether it was read back whole. */
+    async lastBuiltOfLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelElementId: string): Promise<{ enginePath: string; verdict: string; createdAt: Date; document: { number: number } | null } | null> {
+        return db.engineReceipt.findFirst({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null, document: { levelElementId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { enginePath: true, verdict: true, createdAt: true, document: { select: { number: true } } } });
+    },
+    /** Where the levels of a project were built, newest first; `take` rows. */
+    async levelPlaces(db: Db, workspaceId: string, bookId: string, projectLinkId: string, take: number): Promise<{ enginePath: string; document: { levelElementId: string | null } | null }[]> {
+        return db.engineReceipt.findMany({ where: { workspaceId, bookId, projectLinkId, subject: 'LAYOUT', rolledBackAt: null }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: { enginePath: true, document: { select: { levelElementId: true } } } });
     },
     /** Every receipt of the batches sent under this copy: what they say is in the engine is not there any more. */
     async rolledBack(db: Db, workspaceId: string, checkpointId: string, at: Date): Promise<number> {

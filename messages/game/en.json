@@ -112,7 +112,7 @@
     "engine": {
         "title": "Engine",
         "intro": "Link the folder of your engine project, and Inkquisitor can work on it through plans. A plan says what it would change. Nothing changes before you approve it, and nothing counts as done until it was read back.",
-        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool; a real tool is only looked at. Before it writes, a copy of the project is kept that you can go back to.",
+        "trialOnly": "A run you start here is a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool; a real tool is only looked at. The plan to build a level starts on that level’s Layout tab, and waits for you here. Before it writes, a copy of the project is kept that you can go back to.",
         "limitedProtection": "Limited protection: on this system a tool that Inkquisitor starts has no hard limit on its memory. It is watched, and ended when it takes too much.",
         "notPermitted": "Only the game’s owner and its full editors can work with its engine project.",
         "readOnly": "This game is read-only, so no folder can be linked and no run can start. What is here stays as the record.",
@@ -727,6 +727,65 @@
             "LAYOUT_NAMES_UNKNOWN": "The layout names something that is not in this level any more. Bring it up to date first.",
             "BOOK_READ_ONLY_ON_PLAN": "This game is read-only on your plan.",
             "SAMPLE_BOOK_READ_ONLY": "The sample cannot be changed."
+        },
+        "build": {
+            "title": "In Blender",
+            "help": "The rough shape of this level, as plain boxes and markers, in a project folder on this computer. You see the whole plan and approve it before anything is written.",
+            "loadFailed": "What was built could not be read.",
+            "tryAgain": "Try again",
+            "noFolder": "No Blender project folder is linked to this game yet.",
+            "toEngine": "Open the Engine page",
+            "folderMissing": "This folder was not found when it was last looked at.",
+            "neverBuilt": "This level was never built here.",
+            "builtThis": "Built from this layout, number {number}, on {at}.",
+            "builtOther": "Built from layout number {number}, on {at}. The layout has changed since.",
+            "builtBefore": "Built on {at}.",
+            "notAsPlanned": "It could not be confirmed that everything stands as planned.",
+            "working": "The plan is being worked on.",
+            "waits": "The plan is ready, and waits for you.",
+            "stopped": "It was not built. {why}",
+            "build": "Plan the build",
+            "again": "Plan a new build",
+            "saveFirst": "Save or discard your changes first.",
+            "closeFirst": "If the level is open in Blender, save it and close it there first.",
+            "partly": "Not every rule that must hold holds.",
+            "leftOut": "{name} is left out, because no place was found for it.",
+            "unmet": "This does not hold: {rule}",
+            "anyway": "Build it anyway",
+            "refusals": {
+                "LAYOUT_PARTLY_SOLVED": "Not every rule that must hold holds. Tick the box to build it anyway.",
+                "LAYOUT_NOT_ASSESSED": "The places of this layout were not worked out, so there is nothing to build.",
+                "VERSION_CONFLICT": "The layout was saved again since you opened it. Open this tab again to see the newest one.",
+                "RUN_IN_PROGRESS": "Other work on this folder is not over yet.",
+                "FOLDER_MISSING": "The project folder was not found.",
+                "CALL_UNSETTLED": "It is not known whether an earlier step in this folder happened. Settle it on the Engine page first.",
+                "ROLLBACK_PENDING": "This folder is being put back to an earlier copy, and that is not over."
+            },
+            "why": {
+                "OPENS_OTHER_FILES": "The level in Blender now uses files outside it, such as a linked library or a font. Inkquisitor does not open such a file. Take them out, or pack them into the file.",
+                "NOT_BUILT_HERE": "The file that is there was not built by Inkquisitor.",
+                "NO_LAYOUT": "The layout it was to be built from is gone.",
+                "PARTLY_SOLVED": "Not every rule that must hold holds.",
+                "NOT_ASSESSED": "The places of the layout were not worked out."
+            },
+            "hand": {
+                "help": "These were changed in Blender since the last build. Say whose place counts. A place you keep comes back here, for you to accept or reject; a size you changed is not taken over.",
+                "forAll": "For all of them",
+                "keepMine": "Keep mine",
+                "takeLayout": "Take the layout",
+                "each": "Decide for each",
+                "line": "{name}: {how}",
+                "takenOut": "{name}: taken out",
+                "notInLayout": "{name}: moved, and no longer in the layout",
+                "did": {
+                    "position": "moved",
+                    "rotation": "turned",
+                    "size": "another size",
+                    "kind": "another shape"
+                },
+                "overFiles": "Write over these files, which were changed outside Inkquisitor",
+                "showMore": "Show more ({shown} of {of})"
+            }
         }
     },
     "assets": {

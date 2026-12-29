@@ -51,6 +51,8 @@ on:
       - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-assets.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/level-build-steps.ts
+      - src/app-layer/usecases/level-builds.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
       - src/app-layer/usecases/tools.ts
@@ -94,6 +96,8 @@ on:
       - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-assets.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/level-build-steps.ts
+      - src/app-layer/usecases/level-builds.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
       - src/app-layer/usecases/tools.ts
@@ -192,6 +196,7 @@ jobs:
           tests/integration/tool-runs.test.ts
           tests/integration/tools-found.test.ts
           tests/integration/blender-host.test.ts
+          tests/integration/level-builds.test.ts
         env:
           INKQUISITOR_EDITION: local
           INKQUISITOR_LOCAL_TEST_LANE: '1'

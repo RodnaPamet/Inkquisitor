@@ -39,6 +39,7 @@ import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { COMMAND_CATALOGUE_VERSION } from '@/lib/tools/catalogue-version';
 import type { Command, DryRun } from '@/lib/tools/contract';
 import { batchSeenIn, rollbackNoteIn, type BatchSeen, type RollbackNote } from '@/lib/tools/checkpoint-view';
+import type { RunAsked } from '@/lib/tools/run-asked';
 import { APPROVAL_LIFETIME_MS, checkpointAtMost, CHECKPOINTS_LISTED_MAX, isDone, isLiveRun, mayHoldForRun, RUN_CALLS_MAX, RUN_DETAIL_BYTES_MAX, RUN_GOAL_MAX, RUN_MINUTES_MAX, RUNS_LISTED_MAX, type CallStatus, type CheckpointKind, type RollbackState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { goalTooLong, sanitiseGoalForStorage } from '@/lib/tools/storage';
 import { logger } from '@/lib/observability/logger';
@@ -116,7 +117,7 @@ export interface CheckpointView {
     rollback: (Omit<RollbackNote, 'undoId' | 'choices'> & { state: RollbackState }) | null;
 }
 
-const summaryOf = (r: AgentRunRow): RunSummary => ({
+export const summaryOf = (r: AgentRunRow): RunSummary => ({
     id: r.id,
     projectLinkId: r.projectLinkId,
     status: r.status as RunStatus,
@@ -248,6 +249,8 @@ export interface AgentRunInput {
     specDocumentId?: string | null;
     /** Whether it is meant to change anything: a run that only looks may go on beside an unsettled call. */
     changes: boolean;
+    /** What they asked for by pressing a button (14.3); a run without it is a trial. */
+    asked?: RunAsked | null;
     maxCalls?: number;
     maxMinutes?: number;
 }
@@ -280,6 +283,7 @@ export async function createAgentRun(ctx: WorkspaceRequestContext, bookId: strin
                 projectLinkId: link.id,
                 specDocumentId: input.specDocumentId ?? null,
                 goal,
+                asked: input.asked ?? null,
                 catalogueVersion: COMMAND_CATALOGUE_VERSION,
                 maxCalls: Math.min(input.maxCalls ?? RUN_CALLS_MAX, RUN_CALLS_MAX),
                 maxMinutes: Math.min(input.maxMinutes ?? RUN_MINUTES_MAX, RUN_MINUTES_MAX),
@@ -320,7 +324,11 @@ async function sendRun(ctx: WorkspaceRequestContext, run: { id: string; bookId: 
 export async function startAgentRun(ctx: WorkspaceRequestContext, bookId: string, input: unknown, deps: RunDeps = {}): Promise<RunSummary> {
     assertToolsOffered();
     const { projectLinkId } = AgentRunStartInput.parse(input);
-    const run = await createAgentRun(ctx, bookId, { projectLinkId, changes: true });
+    return startRun(ctx, bookId, { projectLinkId, changes: true }, deps);
+}
+/** Make it, and tell the host. */
+export async function startRun(ctx: WorkspaceRequestContext, bookId: string, input: AgentRunInput, deps: RunDeps): Promise<RunSummary> {
+    const run = await createAgentRun(ctx, bookId, input);
     await sendRun(ctx, { id: run.id, bookId }, null, deps);
     return run;
 }

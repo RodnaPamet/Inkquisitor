@@ -8,7 +8,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { BLENDER_MEMORY_MAX_BYTES, blenderProfile, startBlender } from '@/lib/tools/adapters/blender/launch';
-import type { Command } from '@/lib/tools/contract';
+import { CRATE, checkLayout, checkPart, memoryDesk, type MemoryDesk } from '@/lib/tools/adapters/blender/check-level';
+import { COMMANDS } from '@/lib/tools/catalogue';
+import type { Command, Session } from '@/lib/tools/contract';
 import { RECORDERS, runRecorder } from '@/lib/tools/record-run';
 import { takeMachineLock, type MachineLock } from '@/lib/tools/host/machine-lock';
 import { askTool, launchTool } from '@/lib/tools/launch';
@@ -47,7 +49,7 @@ describe('the contract of a tool adapter: Blender itself', () => {
 
     const observe = async (id: Command['id'], args: object) => {
         const call = aCall({ deadlineMs: 120_000 });
-        const seen = await s.adapter.observe(await connected(s), { id, version: 1, args: args as never, plan: null }, call);
+        const seen = await s.adapter.observe(await connected(s), { id, version: COMMANDS[id].version, args: args as never, plan: null } as Command, call);
         if (!seen.ok) throw new Error(`${id}: ${seen.error.code} ${seen.error.detail ?? ''}`);
         return { ...seen.value, folder: path.join(s.jobsRoot, call.callId) };
     };
@@ -81,6 +83,64 @@ describe('the contract of a tool adapter: Blender itself', () => {
         }
         // nothing of a dry run or a read-back is left behind
         expect((await readdir(s.jobsRoot)).filter((n) => n.startsWith('own-') || n.endsWith('.home'))).toEqual([]);
+    });
+});
+
+describe('a grey level, on Blender itself', () => {
+    const FOLDER = 'Inkquisitor/levels/check';
+    const [ONE, TWO] = ['documentone00001', 'documenttwo00001'];
+    let s: BlenderSubject;
+    let desk: MemoryDesk;
+    let session: Session;
+    beforeEach(async () => {
+        const part = checkPart();
+        desk = memoryDesk({ [ONE]: checkLayout(), [TWO]: checkLayout({ ...part, pieces: part.pieces.map((p) => (p.id === CRATE ? { ...p, size: [2, 0.8, 1.2] } : p)) }, 2) });
+        s = await makeBlenderSubject({ real: { executable, version }, levels: desk });
+        session = await connected(s);
+    });
+    afterEach(() => s.dispose());
+
+    const long = () => aCall({ deadlineMs: 240_000 });
+    async function build(documentId: string, handEdits: object[] = []) {
+        const c = await planned(s, { id: 'level.greybox', version: COMMANDS['level.greybox'].version, args: { documentId, buildPartly: false, handEdits }, plan: null } as unknown as Command);
+        const { outcome, dry } = await carriedOut(s, session, c, { call: long() });
+        const back = outcome.outcome === 'EXECUTED' ? await s.adapter.readBack(session, c, long()) : null;
+        return { dry, outcome, back: back?.ok ? back.value : null };
+    }
+    /** The author at work in the file: a program of the test's own, run in the same Blender. */
+    async function byHand(code: string) {
+        const at = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ink-blender-by-hand-')));
+        const [app, runner, jobFolder, privateFolder] = ['app', 'runner', 'job', 'home'].map((n) => path.join(at, n)) as [string, string, string, string];
+        for (const f of [app, runner, jobFolder, privateFolder]) await mkdir(f);
+        const file = path.join(s.projectRoot, FOLDER, 'level.blend');
+        await copyFile(file, path.join(jobFolder, 'level.blend'));
+        await writeFile(path.join(runner, 'runner.py'), `import sys\nimport bpy\njob = sys.argv[sys.argv.index("--job") + 1]\nbpy.ops.wm.open_mainfile(filepath=job + "/level.blend")\nours = {o.get("ink_id"): o for o in bpy.data.objects}\n${code}\nbpy.ops.wm.save_mainfile()\n`);
+        const lock = await takeMachineLock(app);
+        const ended = await startBlender({ runner, projectRoot: s.projectRoot, lock, mayStart: async () => true })(executable, { jobFolder, privateFolder }, { seconds: 120, signal: never });
+        lock.release();
+        expect(ended).toMatchObject({ end: 'EXITED', exitCode: 0 });
+        await copyFile(path.join(jobFolder, 'level.blend'), file);
+        await rm(at, { recursive: true, force: true });
+    }
+
+    it('it is built, read back by a second Blender, and changes only what the layout changed', async () => {
+        expect((await build(ONE)).back).toMatchObject({ verdict: 'MATCHED', checked: 9, expected: 9 });
+        expect((await build(ONE)).dry).toMatchObject({ changes: [], writes: [] });
+        const second = await build(TWO);
+        expect(second.dry.changes.map((c) => [c.op, c.where, c.fields])).toEqual([['UPDATE', 'level.blend: BOX_000001', ['size']], ['UPDATE', `${FOLDER}/level.glb`, ['places']]]);
+        expect(second.back).toMatchObject({ verdict: 'MATCHED' });
+    });
+
+    it('a crate moved by hand stops it; left there it stays, and the author’s own object with it', async () => {
+        await build(ONE);
+        await byHand(`ours["${CRATE}"].location = (0.0, 0.0, 0.0)\nbpy.ops.mesh.primitive_uv_sphere_add(location=(1, 2, 3))\nbpy.context.object.name = "My ball"`);
+        const stopped = await build(ONE);
+        expect(stopped.outcome).toMatchObject({ outcome: 'FAILED', error: { code: 'EDITED_BY_HAND' } });
+        expect(stopped.dry.changes.filter((c) => c.editedByHand)).toMatchObject([{ op: 'UPDATE', inkId: CRATE, fields: ['position'] }]);
+        const kept = await build(ONE, [{ inkId: CRATE, choice: 'LEAVE' }]);
+        expect(kept.back).toMatchObject({ verdict: 'MATCHED' });
+        expect(desk.builds.at(-1)).toMatchObject({ left: [CRATE] });
+        await byHand('assert tuple(round(n, 4) for n in bpy.data.objects["My ball"].location) == (1.0, 2.0, 3.0)\nassert tuple(ours["checkcrate000001"].location) == (0.0, 0.0, 0.0)');
     });
 });
 
@@ -151,8 +211,9 @@ it('every command the engine recorder drives holds on this Blender (no record is
     try {
         const run = await runRecorder(await RECORDERS.BLENDER!(), (found) => found.find((i) => i.toolVersion === version) ?? null, { signal: never, deadlineMs: 120_000 });
         expect(run?.installation).toMatchObject({ tool: 'BLENDER', toolVersion: version, supported: 'YES' });
-        expect(Object.fromEntries(run!.results)).toEqual({ 'project.check': 'PASS', 'scene.describe': 'PASS', 'views.capture': 'PASS', 'asset.validate': 'PASS', 'asset.export': 'PASS' });
-        expect(run!.pictures).toHaveLength(1);
+        expect(Object.fromEntries(run!.results)).toEqual({ 'project.check': 'PASS', 'scene.describe': 'PASS', 'views.capture': 'PASS', 'asset.validate': 'PASS', 'asset.export': 'PASS', 'level.greybox': 'PASS' });
+        // the sheet of a model, and of the level it built twice
+        expect(run!.pictures).toHaveLength(3);
         await rm(run!.jobsRoot, { recursive: true, force: true });
     } finally {
         process.env.PATH = before;

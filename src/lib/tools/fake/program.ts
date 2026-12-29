@@ -287,6 +287,8 @@ export class FakeProgram {
             }
             return { items: files.length, steps };
         }
+        // Of what changes a project it does its own alone, and never says of another that there was nothing to do.
+        if (c.plan !== null && !c.id.startsWith('fake.')) refuse('UNSUPPORTED_COMMAND', 'NOT_THE_STAND_INS');
         return { items: 0, steps: [] };
     }
 
