@@ -4,7 +4,7 @@
  *
  * This is the store alone. Who builds a document asks its own permission and the writability seam first, then hands the
  * text here inside the same transaction: `saveSpecDocument` comes with 15.2, over 12.4's `buildGameSpec`, and a layout's
- * save with 14.4. The body is JSON code made from the bible, so it is not cleaned again: another byte is another hash.
+ * save with 14.3. The body is JSON code made from the bible, so it is not cleaned again: another byte is another hash.
  */
 import { GameDocumentRepository, ToolLocks, type GameDocumentMeta } from '@/app-layer/repositories/tools.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';

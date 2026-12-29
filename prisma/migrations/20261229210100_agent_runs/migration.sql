@@ -196,7 +196,8 @@ ALTER TABLE "AgentStep" ADD CONSTRAINT "AgentStep_position_positive" CHECK ("pos
 ALTER TABLE "AgentStep" ADD CONSTRAINT "AgentStep_codes" CHECK (("stopReason" IS NULL OR "stopReason" ~ '^[A-Za-z][A-Za-z0-9_]{1,63}$') AND ("aiCallId" IS NULL OR "aiCallId" ~ '^[A-Za-z0-9_-]{1,64}$'));
 
 ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_status_known" CHECK ("status" IN ('PROPOSED', 'APPROVED', 'REFUSED', 'INTENDED', 'EXECUTED', 'PARTIAL', 'FAILED', 'UNKNOWN'));
-ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_effects_known" CHECK (cardinality("effects") >= 1 AND "effects" <@ ARRAY['READ', 'WRITE_SCENE', 'WRITE_FILE', 'BUILD', 'NETWORK', 'DESTROY', 'EXEC_CODE', 'PUBLISH']::text[]);
+-- IS NOT NULL first: a CHECK that comes to NULL passes, and every rule below reads this column.
+ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_effects_known" CHECK ("effects" IS NOT NULL AND cardinality("effects") >= 1 AND "effects" <@ ARRAY['READ', 'WRITE_SCENE', 'WRITE_FILE', 'BUILD', 'NETWORK', 'DESTROY', 'EXEC_CODE', 'PUBLISH']::text[]);
 ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_verdict_known" CHECK ("verdict" IS NULL OR "verdict" IN ('MATCHED', 'MISMATCHED', 'NOT_ASSESSED'));
 ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_shapes" CHECK ("position" >= 1 AND "commandVersion" >= 1 AND "commandId" ~ '^[a-z][A-Za-z0-9_]*([.][A-Za-z0-9_]+)*$' AND length("commandId") <= 100
     AND "argsSha256" ~ '^[0-9a-f]{64}$' AND ("stateSha256" IS NULL OR "stateSha256" ~ '^[0-9a-f]{64}$')
@@ -217,7 +218,7 @@ ALTER TABLE "AgentToolCall" ADD CONSTRAINT "AgentToolCall_settled" CHECK ("statu
 
 ALTER TABLE "ToolApproval" ADD CONSTRAINT "ToolApproval_scope_known" CHECK ("scope" IN ('CALL', 'RUN'));
 ALTER TABLE "ToolApproval" ADD CONSTRAINT "ToolApproval_decision_known" CHECK ("decision" IN ('APPROVED', 'REFUSED'));
-ALTER TABLE "ToolApproval" ADD CONSTRAINT "ToolApproval_effects_known" CHECK (cardinality("effects") >= 1 AND "effects" <@ ARRAY['READ', 'WRITE_SCENE', 'WRITE_FILE', 'BUILD', 'NETWORK', 'DESTROY', 'EXEC_CODE', 'PUBLISH']::text[]);
+ALTER TABLE "ToolApproval" ADD CONSTRAINT "ToolApproval_effects_known" CHECK ("effects" IS NOT NULL AND cardinality("effects") >= 1 AND "effects" <@ ARRAY['READ', 'WRITE_SCENE', 'WRITE_FILE', 'BUILD', 'NETWORK', 'DESTROY', 'EXEC_CODE', 'PUBLISH']::text[]);
 ALTER TABLE "ToolApproval" ADD CONSTRAINT "ToolApproval_hash_shapes" CHECK (("commandSha256" IS NULL OR "commandSha256" ~ '^[0-9a-f]{64}$') AND ("stateSha256" IS NULL OR "stateSha256" ~ '^[0-9a-f]{64}$'));
 -- CALL names its call, what was shown and when it lapses. RUN allows BUILD and nothing else, holds no hash, is never
 -- "used", and ends with its run. `decidedById` is cleared with the account, so nothing here asks for it.

@@ -30,11 +30,12 @@ import {
     settleLostRuns,
     settleReadCall,
     settleToolCall,
+    recordProjectFound,
     settleUnknownCall,
 } from '@/app-layer/usecases/tool-call-steps';
 import { AppError } from '@/lib/errors/types';
 import { fakeCommand } from '@/lib/tools/fake';
-import { APPROVAL_LIFETIME_MS, isDone, STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
+import { APPROVAL_LIFETIME_MS, isDone, STALE_RUN_MS, TOOL_JSON_MAX_CHARS } from '@/lib/tools/run-vocabulary';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { INK, makeFakeSubject, type FakeSubject } from '../helpers/fake-tool';
@@ -167,6 +168,21 @@ describe('a change, from the plan to the read-back', () => {
         expect(await refusal(decide(ctx, bookId, runId, { forRun: true }))).toEqual({ status: 400, reason: 'NOT_FOR_A_RUN' });
         expect((await callsOf(runId))[2]).toEqual(['PROPOSED', null]);
     });
+
+    it('a build allowed for its run whose project changed is offered again, and the same yes may be given again', async () => {
+        const runId = await makeRun(ctx, bookId, linkId);
+        const { held } = await host.claim(ctx.workspaceId, runId);
+        await host.propose(held, fakeCommand('fake.build', { tests: 3 }), { checkpoints: null });
+        await decide(ctx, bookId, runId, { forRun: true });
+        const { held: again, approved } = await host.claim(ctx.workspaceId, runId);
+        await subject.program.placeByHand('A well of theirs');
+        const noCheckpoints = new TestHost(subject, host.session, null);
+        expect(await noCheckpoints.carryOut(again, approved!)).toEqual({ refused: 'STATE_CHANGED' });
+        expect((await decide(ctx, bookId, runId, { forRun: true })).status).toBe('QUEUED');
+        expect(await prisma.toolApproval.count({ where: { runId } })).toBe(1);
+        const third = await host.claim(ctx.workspaceId, runId);
+        expect(await noCheckpoints.carryOut(third.held, third.approved!)).toMatchObject({ said: { outcome: 'EXECUTED' } });
+    });
 });
 
 describe('refused before the author is asked', () => {
@@ -227,6 +243,9 @@ describe('refused before the author is asked', () => {
         // Seen again it still needs it: only the author's look makes it ready.
         expect(await recordToolConnection(ctx.workspaceId, { ...seen, toolListSha256: list('b') })).toEqual({ id: found.id, state: 'NEEDS_REVIEW' });
         expect((await recordToolConnection(ctx.workspaceId, { ...seen, toolListSha256: list('b'), supported: false })).state).toBe('UNSUPPORTED');
+        // What the author turned off stays off, the fake's included.
+        await prisma.toolConnection.update({ where: { id: found.id }, data: { state: 'OFF' } });
+        for (const over of [{}, { trusted: true }, { supported: false }]) expect((await recordToolConnection(ctx.workspaceId, { ...seen, toolListSha256: list('b'), ...over })).state).toBe('OFF');
     });
 });
 
@@ -371,7 +390,36 @@ describe('the project changed between the yes and the change', () => {
     });
 });
 
+describe('the folder is not where it was', () => {
+    it('found missing, or another one, before the plan or after the yes: nothing is sent', async () => {
+        const runId = await makeRun(ctx, bookId, linkId);
+        const { held, call } = await host.approved(ctx, bookId, runId, gate());
+        expect(await recordProjectFound(held, { state: 'MOVED', connectionId: null, engineVersion: null, projectFileId: null })).toBe(true);
+        expect(await host.carryOut(held, call)).toEqual({ refused: 'FOLDER_MISSING' });
+        expect([await statusOf(runId), await callsOf(runId), await everIntended(runId), host.checkpoints!.asked.length]).toEqual([['STOPPED', 'CALL_FAILED'], [['REFUSED', 'FOLDER_MISSING']], 0, 0]);
+        // A worker whose run is over says nothing more about the folder.
+        expect(await recordProjectFound(held, { state: 'LINKED', connectionId: null, engineVersion: null, projectFileId: null })).toBe(false);
+        expect((await prisma.gameProjectLink.findUniqueOrThrow({ where: { id: linkId } })).state).toBe('MOVED');
+
+        const other = await anotherProject();
+        const second = await makeRun(ctx, bookId, other.linkId);
+        const taken = await other.host.claim(ctx.workspaceId, second);
+        await prisma.gameProjectLink.update({ where: { id: other.linkId }, data: { state: 'MISSING' } });
+        expect(await other.host.propose(taken.held, other.subject.writing(1))).toEqual({ ok: false, code: 'FOLDER_MISSING' });
+    });
+});
+
 describe('what a tool says is not what happened', () => {
+    it('an answer that fills the room there is for it is said to be too large, and the call is settled all the same', async () => {
+        const runId = await makeRun(ctx, bookId, linkId, { changes: false });
+        const { held } = await host.claim(ctx.workspaceId, runId);
+        const looking = await host.propose(held, subject.reading, { dryRun: null });
+        // Fits as it came, and no longer once the rules it set off stand beside it.
+        const value = 'x'.repeat(TOOL_JSON_MAX_CHARS - JSON.stringify({ looked: { ok: true, value: '' } }).length);
+        expect(await settleReadCall(held, looking.ok ? looking.call.id : '', { ok: true, value })).toMatchObject({ settled: true });
+        expect((await getAgentRun(ctx, bookId, runId)).calls[0]).toMatchObject({ status: 'EXECUTED', result: { tooLarge: true, injectionRules: [] } });
+    });
+
     it('"done" with nothing changed stops the run READ_BACK_FAILED', async () => {
         const runId = await makeRun(ctx, bookId, linkId);
         const { held, call } = await host.approved(ctx, bookId, runId, gate());
@@ -491,6 +539,10 @@ describe('nobody knows what became of it', () => {
         subject.fail('NONE', 'NONE', 'ANSWER_LOST_AFTER');
         expect(await host.carryOut(held, call)).toMatchObject({ said: { outcome: 'UNKNOWN' }, settled: { stopped: 'CALL_UNKNOWN' } });
         expect(await statusOf(runId)).toEqual(['STOPPED', 'CALL_UNKNOWN']);
+        // Read back later, what was said at the time stays beside what was found.
+        const back = await subject.adapter.readBack(host.session, await planned(subject, gate()), aCall());
+        expect(await settleUnknownCall(ctx.workspaceId, { bookId, runId, callId: call.id }, back.ok ? back.value : (null as never))).toBe('EXECUTED');
+        expect((await getAgentRun(ctx, bookId, runId)).calls[0]).toMatchObject({ done: true, result: { said: { outcome: 'UNKNOWN' }, readBack: { verdict: 'MATCHED' }, injectionRules: [] } });
 
         const other = await anotherProject();
         const second = await makeRun(ctx, bookId, other.linkId);
@@ -656,6 +708,10 @@ describe('a linked folder', () => {
         const folder = `/projects/${randomUUID()}`;
         const both = await Promise.allSettled([linkFolder(ctx, bookId, folder), linkFolder(ctx, second, folder)]);
         expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+        // Two clicks at once for the same game are one link, and neither is told that it is another game's.
+        const twice = `/projects/${randomUUID()}`;
+        const [one, two] = await Promise.all([1, 2].map(() => linkGameProject(ctx, bookId, { tool: 'BLENDER', rootPath: twice })));
+        expect([one.project.id === two.project.id, [one.created, two.created].sort()]).toEqual([true, [false, true]]);
         const own = workspaceCtx(await createAccount());
         await linkFolder(own, await makeGame(own), subject.projectRoot);
         // Let go, it may be another game's.

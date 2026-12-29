@@ -70,6 +70,9 @@ describe('a run, whoever writes', () => {
         await expect(set(`"status" = 'INTENDED', "intendedAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_has_checkpoint/);
         await expect(set(`"status" = 'EXECUTED', "intendedAt" = ${at}, "checkpointId" = 'checkpoint-1', "settledAt" = ${at}`)).rejects.toThrow(/AgentToolCall_change_has_verdict/);
         await expect(set(`"status" = 'FAILED', "intendedAt" = ${at}, "checkpointId" = 'checkpoint-1'`)).rejects.toThrow(/AgentToolCall_settled/);
+        // No effects at all is a mistake, never a look: a NULL would pass every rule above.
+        await expect(prisma.$executeRawUnsafe(`INSERT INTO "AgentToolCall" ("id", "workspaceId", "bookId", "runId", "position", "commandId", "commandVersion", "effects", "args", "argsSha256", "status", "settledAt")
+            VALUES ('call_null_${rows.runId}', '${ctx.workspaceId}', '${bookId}', '${rows.runId}', 2, 'scene.create', 1, NULL, '{}', '${'0'.repeat(64)}', 'EXECUTED', ${at})`)).rejects.toThrow(/AgentToolCall_effects_known/);
         await expect(set(`"status" = 'DONE'`)).rejects.toThrow(/AgentToolCall_/);
     });
 
@@ -84,6 +87,7 @@ describe('a run, whoever writes', () => {
         await expect(prisma.toolApproval.updateMany({ where: { toolCallId: rows.callId }, data: { decision: 'APPROVED' } })).rejects.toThrow(/TOOL_APPROVAL_USED_ONCE/);
         // For the rest of a run: a build, and nothing else.
         await expect(insert(`appr_${rows.runId}`, null, { scope: 'RUN' })).rejects.toThrow(/ToolApproval_scope_columns/);
+        await expect(prisma.$executeRawUnsafe(`INSERT INTO "ToolApproval" ("id", "workspaceId", "bookId", "runId", "scope", "decision", "effects") VALUES ('appr_null_${rows.runId}', '${ctx.workspaceId}', '${bookId}', '${rows.runId}', 'RUN', 'APPROVED', NULL)`)).rejects.toThrow(/ToolApproval_effects_known/);
         await insert(`appr_${rows.runId}`, null, { scope: 'RUN', effects: 'BUILD' });
 
         const other = await seedEngineRows(ctx, await makeGame(ctx), 'lapsed');

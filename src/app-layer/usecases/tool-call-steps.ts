@@ -111,6 +111,8 @@ function connectionProblem(connection: { state: string; toolListSha256: string |
     if (connection.state === 'NEEDS_REVIEW' || (connection.state === 'READY' && connection.toolListSha256 !== toolListSha256)) return 'TOOL_LIST_CHANGED';
     return connection.state === 'READY' ? null : 'NOT_CONNECTED';
 }
+/** Why a change may not be sent to this folder: it is not where it was, or another one stands there. */
+const folderProblem = (link: GameProjectLinkRow | null): 'FOLDER_MISSING' | null => (link?.state === 'LINKED' ? null : 'FOLDER_MISSING');
 async function connectionOf(db: PrismaTx, held: HeldRun, link: GameProjectLinkRow | null) {
     return link?.connectionId ? ToolConnectionRepository.find(db, held.workspaceId, link.connectionId) : null;
 }
@@ -194,12 +196,14 @@ export async function recordToolConnection(
     return inHostScope(workspaceId, async (db) => {
         const at = await clockOf(db, clock);
         const known = (await ToolConnectionRepository.listForTool(db, workspaceId, seen.tool)).find((c) => c.executable === executable) ?? null;
-        const state = !seen.supported ? 'UNSUPPORTED'
+        // Turned off by the author, it stays off whatever is found.
+        const state = known?.state === 'OFF' ? 'OFF'
+            : !seen.supported ? 'UNSUPPORTED'
             : seen.trusted && seen.toolListSha256 ? 'READY'
             : !known ? 'FOUND'
             : known.state === 'READY' && known.toolListSha256 !== seen.toolListSha256 ? 'NEEDS_REVIEW'
             : known.state === 'UNSUPPORTED' ? 'FOUND'
-            : (known.state as 'FOUND' | 'READY' | 'NEEDS_REVIEW' | 'OFF');
+            : (known.state as 'FOUND' | 'READY' | 'NEEDS_REVIEW');
         const now = { toolVersion: seen.toolVersion, adapterVersion: seen.adapterVersion, toolListSha256: seen.toolListSha256, state, lastSeenAt: at } as const;
         if (!known) return ToolConnectionRepository.create(db, workspaceId, { tool: seen.tool, executable, ...now });
         await ToolConnectionRepository.seen(db, workspaceId, known.id, now);
@@ -207,9 +211,9 @@ export async function recordToolConnection(
     });
 }
 
-/** What the host found where the author said the project is. */
+/** What the host found where the author said the project is. False: the run is no longer this worker's, and nothing was written. */
 export async function recordProjectFound(held: HeldRun, found: { state: Exclude<LinkState, 'UNLINKED'>; connectionId: string | null; engineVersion: string | null; projectFileId: string | null }): Promise<boolean> {
-    return inHostScope(held.workspaceId, (db) => GameProjectLinkRepository.found(db, held.workspaceId, held.projectLinkId, found));
+    return inHostScope(held.workspaceId, async (db) => (await holdRun(db, held)) !== null && GameProjectLinkRepository.found(db, held.workspaceId, held.projectLinkId, found));
 }
 
 /** Whether a folder the host resolved is the one that was linked: the key of where it really leads. */
@@ -247,7 +251,7 @@ const stopOfRefusal = (code: string): RunStopReason => (code === 'CHECKPOINT_REQ
 export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: StepClock = {}): Promise<ProposalResult> {
     const { workspaceId } = held;
     const checked = checkCommand(catalogueOf(plan.engine), held.tool, plan.command, plan.starting);
-    // A command we do not know has no effects to record: the run stops, and the trail says why.
+    // A command we do not know has no effects to record, so no call is: the run stops, and the caller has the code.
     if (!checked.ok) {
         await endAgentRun(held, { reason: 'CALL_FAILED' }, clock);
         return { ok: false, code: checked.error.code };
@@ -307,7 +311,7 @@ export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: Step
             if (plan.dryRun.truncated || tooLarge) return 'TOO_LARGE';
             if (!engineChecked(plan.engine, plan.command.id, plan.records)) return ENGINE_NOT_CHECKED;
             const link = await GameProjectLinkRepository.find(db, workspaceId, held.bookId, held.projectLinkId);
-            const connection = connectionProblem(await connectionOf(db, held, link), plan.toolListSha256);
+            const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), plan.toolListSha256);
             if (connection) return connection;
             if (needsCheckpoint(effects) && !plan.checkpoints) return 'CHECKPOINT_REQUIRED';
             return (await AgentToolCallRepository.unsettledOf(db, workspaceId, held.projectLinkId)) ? 'CALL_UNSETTLED' : null;
@@ -360,7 +364,7 @@ async function judge(db: PrismaTx, held: HeldRun, callId: string, now: SeenNow, 
     const standing = (await standingOf(db, workspaceId, run.bookId, run.requestedById)) ?? (approval.decidedById === run.requestedById ? null : await standingOf(db, workspaceId, run.bookId, approval.decidedById));
     if (standing) return stop(standing, standing);
     const link = await GameProjectLinkRepository.find(db, workspaceId, run.bookId, run.projectLinkId);
-    const connection = connectionProblem(await connectionOf(db, held, link), now.toolListSha256);
+    const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), now.toolListSha256);
     if (connection) return stop(connection, 'CALL_FAILED');
     // The yes was for exactly this: this command with these arguments, against this state.
     if (!argsAsPlanned(call) || (approval.scope === 'CALL' && (approval.commandSha256 !== callCommandSha256(call) || approval.stateSha256 !== call.stateSha256))) return stop('PLAN_CHANGED', 'CALL_FAILED');
@@ -455,11 +459,17 @@ export async function intendToolCall(held: HeldRun, callId: string, now: SeenNow
 
 // ─── What became of it ─────────────────────────────────────────────
 
-/** A tool's answer as it is stored: whole or not at all, with the injection rules it set off. */
-function resultForStorage(answer: Record<string, unknown>): string {
+/** The injection rules a tool's answer sets off; none for one too large to be stored. */
+function rulesIn(answer: unknown): string[] {
     const { text } = jsonOr(answer);
-    if (text === null) return toolJsonForStorage({ tooLarge: true });
-    return toolJsonForStorage({ ...answer, injectionRules: scanInjection(text).ruleIds });
+    return text === null ? [] : scanInjection(text).ruleIds;
+}
+/**
+ * A tool's answer as it is stored: whole or not at all, with the injection rules it set off. It never throws for size: the
+ * tool has acted by now, and a call that could not be settled would be lost.
+ */
+function resultForStorage(answer: Record<string, unknown>, injectionRules: readonly string[] = rulesIn(answer)): string {
+    return jsonOr({ ...answer, injectionRules: [...injectionRules] }).text ?? toolJsonForStorage({ tooLarge: true, injectionRules: [...injectionRules] });
 }
 
 export type Settled = { settled: true; goesOn: boolean; stopped: RunStopReason | null } | { settled: false };
@@ -520,7 +530,7 @@ export async function settleReadCall(held: HeldRun, callId: string, looked: { ok
  * anything else is for the author to look at, and stays UNKNOWN and open. The run it belonged to stays as it ended.
  */
 export async function settleUnknownCall(workspaceId: string, at: { bookId: string; runId: string; callId: string }, back: ReadBack, clock: StepClock = {}): Promise<'EXECUTED' | 'FAILED' | 'ASK_AUTHOR' | null> {
-    const result = resultForStorage({ readBack: back });
+    const rules = rulesIn(back);
     return inHostScope(workspaceId, async (db, scope) => {
         const run = await AgentRunRepository.findInBook(db, workspaceId, at.bookId, at.runId);
         if (!run) return null;
@@ -530,6 +540,9 @@ export async function settleUnknownCall(workspaceId: string, at: { bookId: strin
         if (!call || call.status !== 'UNKNOWN' || call.settledAt || !call.stateSha256) return null;
         const was = settleUnknown(call.stateSha256 as Sha256, back);
         const open = was === 'ASK_AUTHOR';
+        // What the tool said at the time stays beside what was found later.
+        const { injectionRules: earlier = [], ...said } = (call.result ? JSON.parse(call.result) : {}) as { injectionRules?: string[] };
+        const result = resultForStorage({ ...said, readBack: back }, [...new Set([...earlier, ...rules])]);
         const as = { status: open ? 'UNKNOWN' : was, errorCode: was === 'EXECUTED' ? null : call.errorCode, verdict: back.verdict } as const;
         await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['UNKNOWN'], ...as, result, settledAt: open ? null : await clockOf(db, clock) });
         if (!open) await writeTrail(db, scope, [settledEvent(call, run.bookId, as)], 'SYSTEM');

@@ -88,8 +88,8 @@ export async function linkGameProject(ctx: WorkspaceRequestContext, bookId: stri
     if (!clean.ok) throw new ValidationError('That is not a folder this computer could have.', { reason: 'PATH_INVALID', problem: clean.problem });
     const path = toolPathForStorage(clean.path);
     const rootKey = projectRootKey(ctx.workspaceId, path);
-    try {
-        return await runInWorkspaceContext(ctx, async (db) => {
+    const link = () =>
+        runInWorkspaceContext(ctx, async (db) => {
             await requireWritableGame(db, ctx, bookId);
             const held = await GameProjectLinkRepository.findLiveByRootKey(db, ctx.workspaceId, rootKey);
             if (held) {
@@ -101,8 +101,16 @@ export async function linkGameProject(ctx: WorkspaceRequestContext, bookId: stri
             await writeTrail(db, ctx, [{ action: 'GAME_PROJECT_LINKED', entityType: 'GameProjectLink', entityId: row.id, details: { bookId, tool } }]);
             return { project: viewOf(row, null, null), created: true };
         });
+    try {
+        return await link();
     } catch (err) {
-        // Two people, or two clicks, at once: the index let one through.
+        if (!isUniqueViolation(err)) throw err;
+    }
+    // Two people, or two clicks, at once: the index let one through. Asked again, the other finds that link, which is this
+    // game's own as often as another's.
+    try {
+        return await link();
+    } catch (err) {
         if (isUniqueViolation(err)) throw engineRefusal('FOLDER_LINKED_ELSEWHERE');
         throw err;
     }

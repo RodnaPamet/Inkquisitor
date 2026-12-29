@@ -73,7 +73,8 @@ describe('a tool’s JSON', () => {
     it('a document is kept byte for byte, and is JSON', () => {
         const body = '{ "b": 1,\n  "a": 2 }';
         expect(documentBodyForStorage(body)).toBe(body);
-        expect(() => documentBodyForStorage('# not one')).toThrow();
+        // The refusal does not quote it: it is the author's text.
+        expect(() => documentBodyForStorage('Maren drowned')).toThrow(/^a document to store is not JSON$/);
     });
 });
 

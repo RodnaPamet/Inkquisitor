@@ -33,12 +33,14 @@ export function projectDataFolder(root: string, bookId: string): string {
 export async function removeProjectData(bookId: string, root: string | null = appDataRoot()): Promise<boolean> {
     if (root === null) return false;
     const folder = projectDataFolder(root, bookId);
-    const found = await fs.lstat(folder).catch((err: NodeJS.ErrnoException) => {
-        if (err.code === 'ENOENT' || err.code === 'ENOTDIR') return null;
+    try {
+        // Not asked for first, and not forced: a folder that is not there says so. A link is removed as a link: what it
+        // leads to is not ours.
+        await fs.rm(folder, { recursive: true, maxRetries: 3 });
+        return true;
+    } catch (err) {
+        const { code } = err as NodeJS.ErrnoException;
+        if (code === 'ENOENT' || code === 'ENOTDIR') return false;
         throw err;
-    });
-    if (!found) return false;
-    // A link is removed as a link: what it leads to is not ours.
-    await fs.rm(folder, { recursive: true, force: true, maxRetries: 3 });
-    return true;
+    }
 }

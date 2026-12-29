@@ -43,7 +43,12 @@ export function toolJsonForStorage(value: unknown): string {
 /** An exported document, byte for byte. It has to be JSON, which is what every one of them is. */
 export function documentBodyForStorage(body: string): string {
     if (body.length > TOOL_JSON_MAX_CHARS) throw new ToolJsonTooLargeError();
-    JSON.parse(body);
+    try {
+        JSON.parse(body);
+    } catch {
+        // The parser's own message quotes the text, which is the author's (rule 4).
+        throw new Error('a document to store is not JSON');
+    }
     return body;
 }
 

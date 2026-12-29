@@ -270,7 +270,10 @@ export async function decideToolCall(ctx: WorkspaceRequestContext, bookId: strin
             if (said.forRun && !mayHoldForRun(call.effects)) throw new ValidationError('Only a build may be allowed for a whole run.', { reason: 'NOT_FOR_A_RUN' });
             const open = await AgentToolCallRepository.unsettledOf(db, ctx.workspaceId, projectLinkId);
             if (open) throw engineRefusal('CALL_UNSETTLED', { runId: open.runId, callId: open.id });
-            if (said.forRun) await ToolApprovalRepository.createForRun(db, ctx.workspaceId, decided);
+            // Said once for a run, it stands: a build offered again (its project changed) takes the same yes again.
+            if (said.forRun) {
+                if (!(await ToolApprovalRepository.forRun(db, ctx.workspaceId, runId))) await ToolApprovalRepository.createForRun(db, ctx.workspaceId, decided);
+            }
             else await ToolApprovalRepository.createForCall(db, ctx.workspaceId, { ...decided, ...shown, decision: 'APPROVED', expiresAt: new Date(at.getTime() + APPROVAL_LIFETIME_MS) });
             await AgentToolCallRepository.approve(db, ctx.workspaceId, call.id);
             await AgentRunRepository.move(db, ctx.workspaceId, run.id, { from: ['WAITING_APPROVAL'], to: 'QUEUED', at });
