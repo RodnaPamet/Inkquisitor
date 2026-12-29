@@ -5,7 +5,7 @@
  * Never pruned: one whose rollback is not finished, and the checkpoint of just before that rollback; one still being
  * written; one whose batch is running now. A pruned one keeps its note, which says PRUNED, and nothing else: no path, no copy,
  * no quarantine. The note is written first, so one that was cut off half way never reads as usable, and the next run
- * clears the rest.
+ * clears the rest: the mark in the project's `.git` too, which nothing leans on any more.
  */
 import { readdir } from 'node:fs/promises';
 import { Swap } from './journal';
@@ -45,11 +45,12 @@ export async function pruneCheckpoints(p: Project): Promise<Outcome<{ pruned: st
             const pruned: string[] = [];
             for (const i of infos) {
                 if (due.has(i.id)) {
-                    await saveInfo(g, { ...i, state: 'PRUNED', declared: [], files: 0, bytes: 0, beforeSha256: null, afterSha256: null });
+                    await saveInfo(g, { ...i, state: 'PRUNED', declared: [], files: 0, bytes: 0, beforeSha256: null, afterSha256: null, kept: null });
                     pruned.push(i.id);
                     await g.disk.step('pruned');
                 } else if (i.state !== 'PRUNED' && i.state !== 'INCOMPLETE') continue;
                 if ((await readdir(folderOf(g, i.id))).length > 1) await emptyFolder(g, i.id);
+                await g.versionControl?.unpin(i.id, g.root); // nothing to do where there is no mark
             }
             return { ok: true, value: { pruned } };
         } catch {

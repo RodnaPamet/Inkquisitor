@@ -66,8 +66,8 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
         // 13.3: a copy of the project, what changed meanwhile, a rollback that was asked for, and a thing that was made.
         const checkpointId = `copy-${call.id}`;
         await GameProjectLinkRepository.keepCopiesIn(db, workspaceId, bookId, link.id, copiesIn);
-        await ProjectCheckpointRepository.create(db, workspaceId, { id: checkpointId, bookId, projectLinkId: link.id, runId: run.id, kind: 'BATCH', storeRoot: copiesIn, vcsKind: 'NONE', vcsBase: null, createdAt: now });
-        await ProjectCheckpointRepository.mirror(db, workspaceId, checkpointId, { state: 'READY', manifestSha256: hash, files: 1, bytes: BigInt(1), verifiedAt: now, rolledBackAt: null });
+        await ProjectCheckpointRepository.create(db, workspaceId, { id: checkpointId, bookId, projectLinkId: link.id, runId: run.id, kind: 'BATCH', storeRoot: copiesIn, vcsKind: 'NONE', createdAt: now });
+        await ProjectCheckpointRepository.mirror(db, workspaceId, checkpointId, { state: 'READY', manifestSha256: hash, vcsBase: null, files: 1, bytes: BigInt(1), verifiedAt: now, rolledBackAt: null });
         await ProjectCheckpointRepository.seen(db, workspaceId, checkpointId, JSON.stringify({ changes: [{ path: tag, did: 'ADDED', declared: true }], more: 0, changed: 1, undeclared: 0 }));
         await ProjectCheckpointRepository.rollback(db, workspaceId, checkpointId, { from: [null], to: 'ASKED', rollback: JSON.stringify({ refused: { code: tag } }), at: now, byId: ctx.userId });
         await EngineReceiptRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, toolCallId: call.id, subject: 'SPEC', documentId: document.id, enginePath: `Assets/${tag}.asset`, settingsSha256: null, measured: { width: 2 }, verdict: 'MATCHED', stateSha256: hash });

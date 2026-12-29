@@ -114,7 +114,7 @@ test('link a folder, approve a plan by keyboard, and see it done once it was rea
 
     await project.getByRole('button', { name: 'Let go' }).click();
     const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Nothing in the folder is touched');
+    await expect(dialog).toContainText('None of your files is touched');
     await expectNoAxeViolations(page, 'the question before letting go');
     await dialog.getByRole('button', { name: 'Let go' }).click();
     await expect(main.getByText('No folder is linked yet.')).toBeVisible();
@@ -149,4 +149,20 @@ test('what Git says of the project waits for the author’s word (13.6)', async 
     await expect(said).toContainText('level.txt');
     await expectNoAxeViolations(page, 'what Git says');
     expect(readFileSync(path.join(folder, '.git/index')).equals(index)).toBe(true);
+
+    // The yes named a mark. It is there while a copy leans on that commit, the page says so, and a no takes it away.
+    const marks = () => git('for-each-ref', 'refs/inkquisitor/pin').toString().split('\n').filter(Boolean).length;
+    git('checkout', '-q', '--', '.');
+    expect(marks()).toBe(0);
+    await main.getByRole('button', { name: 'Start a trial run' }).click();
+    const file = main.getByTestId('engine-call-2');
+    await file.getByRole('button', { name: 'Approve' }).click({ timeout: 20_000 });
+    await expect(file.getByTestId('engine-call-status')).toHaveText('Done, and read back', { timeout: 20_000 });
+    await expect(main.getByTestId('engine-copy')).toContainText('Git keeps them for this copy');
+    expect(marks()).toBe(1);
+    await main.getByTestId('engine-call-3').getByRole('button', { name: 'Refuse' }).click({ timeout: 20_000 });
+    const trust = said.getByRole('checkbox', { name: 'I trust the files of this project' });
+    await expect(trust).toBeEnabled({ timeout: 20_000 });
+    await trust.click();
+    await expect.poll(marks, { timeout: 20_000 }).toBe(0);
 });

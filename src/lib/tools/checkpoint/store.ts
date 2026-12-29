@@ -9,6 +9,7 @@
  *   - `copies/<2>/<sha256>`: each different content once, named by its hash. A copy is never a hard link to the
  *     author's file, and what is put back is never a link to the copy: a program that writes into its file in place
  *     would write into both.
+ *   - `kept.json`: which contents were left in Git instead (`copies.ts`).
  *   - `quarantine/`: what a rollback took out of the project. Nothing is thrown away.
  *   - `rollback/`: the journal of a rollback under way (`journal.ts`).
  * The copies are NOT encrypted. They go with the folder, which the purge of a game and of a workspace deletes (13.3's
@@ -16,10 +17,12 @@
  *
  * WHY NOT A HIDDEN GIT REF. In our tests an ordinary `git lfs prune` destroyed such a ref's large files, line endings
  * were rewritten, nested repositories kept only links, ignored files were missed, and `git push --mirror` sent it to the
- * server. So this reads and writes nothing in `.git`, and works the same with no version control at all.
+ * server. So this makes no commit and no object in `.git`, and works the same with no version control at all.
  *
- * WHAT IS COPIED: every file outside `caches.ts`. Leaving a clean tracked file in Git waits for the reader of 13.6. That
- * is a lot of room, so the caller shows `measureCheckpoint` and passes back what the author said yes to.
+ * WHAT IS COPIED: every file outside `caches.ts`, but those the project's version control is sure to hold
+ * (`version-control-slot.ts`): a file whose very bytes are in the last commit stays in Git once that commit is pinned.
+ * NEVER ONE THE PLAN WRITES: that is copied before the change. In doubt a file is copied, so the author is shown the size
+ * of the WHOLE project (`measureCheckpoint`) and says yes to that; the copy is as large at most.
  *
  * WHEN IT IS WHOLE. The project is walked, copied, and walked again. Each copy is hashed as it lies in the store, and
  * READY is written only when the second walk found what the first one did and every file of it is held. A project that
@@ -31,16 +34,20 @@
  * goes to a log; a refusal names files to its caller, who shows them to the author.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, realpath, rename, rm, stat } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { sha256Of } from '../command';
 import { isProjectPath, sha256Schema, TOOLS, type AdapterError, type AdapterErrorCode, type ProjectPath, type Result, type Sha256, type State, type Tool } from '../contract';
 import { caseRuleOf, liesInside, resolveProjectPath, type CaseRule } from '../paths';
 import { isLeftOut } from './caches';
-import { eachOf, errorCode, hashFile, isDiskFull, isMissing, isStoredPath, look, realDisk, realPlace, setMode, settleFile, settleFolder, writeWhole, type Disk } from './files';
+import { bringIn, copyPlace, folderOf, heldBy, linkIn, makeCopy, saveLeft } from './copies';
+import { eachOf, errorCode, hashFile, isDiskFull, isMissing, isStoredPath, look, realDisk, realPlace, settleFolder, writeWhole, type Disk } from './files';
 import { CHECKPOINT_SPARE_BYTES, COPY_TRIES, FILES_AT_ONCE } from './limits';
 import { changedPaths, isUntouched, manifestLines, measureProject, parseManifest, takeManifest, type Entry, type FileEntry, type Manifest, type ManifestProblem } from './manifest';
+import type { InGit, VersionControlKeeper, VersionControlLook } from './version-control-slot';
+
+export { copyPlace, folderOf, heldBy };
 
 /** One linked project and where its checkpoints are. */
 export interface Project {
@@ -50,6 +57,8 @@ export interface Project {
     projectKey: string;
     projectRoot: string;
     tool: Tool;
+    /** What the project's version control may hold for it. Without one everything is copied. */
+    versionControl?: VersionControlKeeper;
     /** For a test. */
     disk?: Partial<Disk>;
 }
@@ -62,6 +71,7 @@ export interface Ground {
     readonly store: string;
     readonly caseRule: CaseRule;
     readonly disk: Disk;
+    readonly versionControl: VersionControlKeeper | null;
 }
 
 export const CHECKPOINT_STATES = ['WRITING', 'READY', 'INCOMPLETE', 'ROLLED_BACK', 'PRUNED'] as const;
@@ -86,6 +96,8 @@ export type Why =
     | 'IN_THE_WAY'
     | 'NOTHING_TO_DO'
     | 'COPY_DAMAGED'
+    /** The old content was left in Git, and cannot be had there any more. */
+    | 'GONE_FROM_GIT'
     | 'FILE_HELD'
     | 'UNFINISHED';
 
@@ -134,6 +146,16 @@ const infoSchema = z.strictObject({
     declared: z.array(z.custom<string>(isStoredPath)),
     /** Why it is INCOMPLETE. */
     why: z.string().max(40).nullable(),
+    /** What was left in Git: the pinned commit it is in, and the hash of the list of it. Null: everything is in `copies`. */
+    kept: z
+        .strictObject({
+            commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
+            sha256: sha256Schema,
+            /** The batch was cut off, and a later start brought in what had changed by then. */
+            sought: z.boolean(),
+        })
+        .nullable()
+        .default(null),
 });
 export type CheckpointInfo = z.infer<typeof infoSchema>;
 
@@ -141,7 +163,6 @@ export type CheckpointInfo = z.infer<typeof infoSchema>;
 export const THIS_RUN = randomUUID();
 
 const INFO = 'checkpoint.json';
-export const folderOf = (g: Ground, id: string): string => path.join(g.store, id);
 
 /** Finds both folders and refuses a store inside the project, or a project inside the store. */
 export async function openProject(p: Project): Promise<Outcome<Ground>> {
@@ -154,7 +175,7 @@ export async function openProject(p: Project): Promise<Outcome<Ground>> {
         const planned = await realPlace(p.storeFolder); // asked before anything is made: the wrong place is not touched
         if (liesInside(root, planned, caseRule) || liesInside(planned, root, caseRule)) return blocked('STORE_IN_PROJECT');
         await mkdir(planned, { recursive: true, mode: 0o700 });
-        return { ok: true, value: { projectKey: p.projectKey, tool: p.tool, root, store: await realpath(planned), caseRule, disk } };
+        return { ok: true, value: { projectKey: p.projectKey, tool: p.tool, root, store: await realpath(planned), caseRule, disk, versionControl: p.versionControl ?? null } };
     } catch (err) {
         return blocked(isDiskFull(err) ? 'NO_SPACE' : 'DISK_ERROR');
     }
@@ -202,16 +223,6 @@ export const listCheckpoints = async (p: Project): Promise<Outcome<CheckpointInf
 
 // --- Copies ---
 
-export const copyPlace = (g: Ground, id: string, sha256: Sha256): string => path.join(folderOf(g, id), 'copies', sha256.slice(0, 2), sha256);
-
-/** Which contents a checkpoint holds, by their names. */
-export async function heldBy(g: Ground, id: string): Promise<Set<string>> {
-    const held = new Set<string>();
-    const copies = path.join(folderOf(g, id), 'copies');
-    for (const two of await readdir(copies).catch(() => [])) for (const name of await readdir(path.join(copies, two))) if (/^[0-9a-f]{64}$/.test(name)) held.add(name);
-    return held;
-}
-
 /** Notes what a checkpoint weighs now that something may lie in its quarantine: that room is the author's too. */
 export async function noteWeight(g: Ground, info: CheckpointInfo): Promise<CheckpointInfo> {
     let bytes = 0;
@@ -257,26 +268,30 @@ const newestManifest = async (g: Ground): Promise<Manifest | null> => {
 /** Copies one file and hashes the copy. False when the source was not the file of the manifest any more: the next round copies it again. */
 async function copyIn(g: Ground, id: string, e: FileEntry, signal?: AbortSignal): Promise<boolean> {
     const source = path.join(g.root, e.path);
-    const place = copyPlace(g, id, e.sha256);
-    const beside = path.join(folderOf(g, id), 'copies', `${randomUUID()}.new`);
     try {
         const there = await look(source);
         if (!there?.isFile()) return false;
-        await g.disk.copyFile(source, beside);
-        await setMode(beside, 0o600);
-        const copy = await hashFile(beside, signal);
-        if (copy.sha256 !== e.sha256) return false; // it moved: before the copy or under it
-        await settleFile(beside);
-        await mkdir(path.dirname(place), { recursive: true, mode: 0o700 });
-        await rename(beside, place);
-        return true;
+        return await makeCopy(g, id, e.sha256, (to) => g.disk.copyFile(source, to), signal); // false: it moved, before the copy or under it
     } catch (err) {
         if (isMissing(err) && !(await look(source))) return false; // it went under the copy
         throw err;
-    } finally {
-        await rm(beside, { force: true });
     }
 }
+
+/**
+ * Brings contents of a checkpoint into its store (`bringIn`) and weighs it anew. Returns the paths among `at` whose content
+ * is lost. `at`: files of the checkpoint's own manifest.
+ */
+export async function bringBack(g: Ground, info: CheckpointInfo, at: Iterable<FileEntry>, signal?: AbortSignal): Promise<string[]> {
+    const files = [...at];
+    const { brought, lost } = await bringIn(g, info, files.map((e) => e.sha256), signal);
+    if (brought > 0) {
+        const now = await readInfo(g, info.id);
+        if (now) await saveInfo(g, await noteWeight(g, now));
+    }
+    return files.filter((e) => lost.has(e.sha256)).map((e) => e.path).sort();
+}
+export const filesOf = (m: Manifest, at: Iterable<string>): FileEntry[] => [...at].map((p) => m.get(p)).filter((e): e is FileEntry => e?.kind === 'FILE');
 
 // --- The editor ---
 
@@ -316,9 +331,41 @@ export async function sizeOf(g: Ground, signal?: AbortSignal): Promise<Outcome<C
     return { ok: true, value: { ...measured.value, neededBytes, freeBytes, fits: freeBytes >= neededBytes } };
 }
 
+/**
+ * The same, and when the whole project does not fit: whether it does without what version control is sure to hold. That
+ * reads the project, so it is asked only then. `bytes` stays the whole: a pin may still be refused later.
+ */
+export async function roomFor(g: Ground, signal?: AbortSignal): Promise<Outcome<CheckpointSize>> {
+    const size = await sizeOf(g, signal);
+    if (!size.ok || size.value.fits || !g.versionControl) return size;
+    const taken = await takeManifest({ ...g, previous: await newestManifest(g), signal });
+    const seen = taken.ok ? await lookAt(g, taken.value.manifest, signal) : null;
+    if (!taken.ok || !seen) return size;
+    const neededBytes = weightOf(taken.value.manifest, (e) => !seen.git.has(e.sha256) && !seen.lfs.has(e.sha256)) + CHECKPOINT_SPARE_BYTES;
+    return { ok: true, value: { ...size.value, neededBytes, fits: size.value.freeBytes >= neededBytes } };
+}
+
 export async function measureCheckpoint(p: Project, signal?: AbortSignal): Promise<Outcome<CheckpointSize>> {
     const g = await openProject(p);
-    return g.ok ? orRefuse(() => sizeOf(g.value, signal)) : g;
+    return g.ok ? orRefuse(() => roomFor(g.value, signal)) : g;
+}
+
+/** Each different content once. */
+function weightOf(m: Manifest, counts: (e: FileEntry) => boolean): number {
+    const weights = new Map<string, number>();
+    for (const e of m.values()) if (e.kind === 'FILE' && counts(e)) weights.set(e.sha256, e.size);
+    return [...weights.values()].reduce((a, b) => a + b, 0);
+}
+
+/** What version control holds of these files. An LFS object on another disk than the store cannot be given a name in it. */
+async function lookAt(g: Ground, manifest: Manifest, signal?: AbortSignal): Promise<VersionControlLook | null> {
+    const seen = (await g.versionControl?.look({ ...g, manifest, signal })) ?? null;
+    signal?.throwIfAborted();
+    if (!seen) return null;
+    const store = await look(g.store);
+    const lfs = new Map<Sha256, string>();
+    for (const [sha256, object] of seen.lfs) if ((await look(object).catch(() => null))?.dev === store?.dev) lfs.set(sha256, object);
+    return { ...seen, lfs };
 }
 
 export interface TakeOptions {
@@ -378,7 +425,7 @@ export async function takeNow(g: Ground, kind: CheckpointInfo['kind'], o: Omit<T
     const { bytes, neededBytes, freeBytes, fits } = size.value;
     const space = { neededBytes, freeBytes, disk: 'STORE' as const };
     if (!(bytes <= o.confirmedBytes)) return blocked('SIZE_NOT_CONFIRMED', [], { space });
-    if (!fits) return refuse('CHECKPOINT_NO_SPACE', 'NO_SPACE', [], { space });
+    if (!fits && !g.versionControl) return refuse('CHECKPOINT_NO_SPACE', 'NO_SPACE', [], { space });
 
     const previous = await newestManifest(g);
     try {
@@ -405,19 +452,20 @@ export async function takeNow(g: Ground, kind: CheckpointInfo['kind'], o: Omit<T
         afterLate: false,
         declared: o.declared,
         why: null,
+        kept: null,
     };
     let failed: Outcome<never>;
     try {
         await saveInfo(g, info);
         await mkdir(path.join(folderOf(g, id), 'copies'), { mode: 0o700 });
-        const copied = await copyProject(g, id, previous, o.signal);
+        const copied = await copyProject(g, id, previous, { declared: o.declared, whole: fits, signal: o.signal });
         if (copied.ok) {
-            const manifest = copied.value;
-            const files = [...manifest.values()].filter((e) => e.kind === 'FILE');
-            const weights = new Map(files.map((e) => [e.sha256, e.size]));
+            const { manifest, left, commit } = copied.value;
+            const here = (e: Entry) => e.kind === 'FILE' && !left.has(e.sha256);
+            const kept = commit !== null && left.size > 0 ? { commit, sha256: await saveLeft(g, id, left), sought: false } : null;
             const beforeSha256 = await saveManifest(g, id, 'before', manifest);
             await g.disk.step('checkpoint: all held');
-            info = { ...info, state: 'READY', verifiedAt: g.disk.now().toISOString(), files: files.length, bytes: [...weights.values()].reduce((a, b) => a + b, 0), beforeSha256 };
+            info = { ...info, state: 'READY', verifiedAt: g.disk.now().toISOString(), files: [...manifest.values()].filter(here).length, bytes: weightOf(manifest, here), beforeSha256, kept };
             await saveInfo(g, info);
             await settleFolder(g.store);
             return { ok: true, value: info };
@@ -434,7 +482,8 @@ export async function takeNow(g: Ground, kind: CheckpointInfo['kind'], o: Omit<T
 /** INCOMPLETE: half a copy is of no use, so its room is given back first, which also makes room for the note. */
 export async function giveUp(g: Ground, info: CheckpointInfo, why: string): Promise<void> {
     await emptyFolder(g, info.id);
-    await saveInfo(g, { ...info, state: 'INCOMPLETE', why, declared: [], files: 0, bytes: 0, beforeSha256: null, afterSha256: null });
+    await saveInfo(g, { ...info, state: 'INCOMPLETE', why, declared: [], files: 0, bytes: 0, beforeSha256: null, afterSha256: null, kept: null });
+    await g.versionControl?.unpin(info.id, g.root);
 }
 
 /** Deletes all of a checkpoint but its note. Everything in there is ours, and no link in it is followed. */
@@ -443,22 +492,54 @@ export async function emptyFolder(g: Ground, id: string): Promise<void> {
     for (const name of await readdir(folder)) if (name !== INFO) await rm(path.join(folder, name), { recursive: true, force: true });
 }
 
-/** Copies until the project was the same before and after a copy. */
-async function copyProject(g: Ground, id: string, previous: Manifest | null, signal?: AbortSignal): Promise<Outcome<Manifest>> {
+interface Copied {
+    manifest: Manifest;
+    /** The contents that are in Git and not here, and the pinned commit they are in. */
+    left: ReadonlyMap<Sha256, InGit>;
+    commit: string | null;
+}
+
+/** Copies until the project was the same before and after a copy. `whole`: all of it fits, whatever version control holds. */
+async function copyProject(g: Ground, id: string, previous: Manifest | null, o: { declared: readonly string[]; whole: boolean; signal?: AbortSignal }): Promise<Outcome<Copied>> {
+    const { signal } = o;
     const held = new Set<string>();
     let last = await takeManifest({ ...g, previous, signal });
+    if (!last.ok) return blocked(last.why, last.files);
+    const files = last.value.manifest;
+    // Asked once: what it says is about contents, so it stands for a later round too.
+    const seen = await lookAt(g, files, signal);
+    const isDeclared = declaredBy(g, o.declared, new Map());
+    let inGit = seen?.git ?? new Map<Sha256, InGit>();
+    const mayStay = (e: Entry) => e.kind === 'FILE' && inGit.has(e.sha256) && !isDeclared(e.path);
+    const { commit = null } = seen ?? {};
+    const pinned = commit !== null && [...files.values()].some(mayStay);
+    if (!pinned || !(await g.versionControl!.pin(id, g.root, commit))) inGit = new Map();
+    else await g.disk.step('pinned');
+    const ofProject = new Set([...files.values()].flatMap((e) => (e.kind === 'FILE' ? [e.id] : [])));
+    if (!o.whole) {
+        const neededBytes = weightOf(files, (e) => !mayStay(e) && (isDeclared(e.path) || !seen?.lfs.has(e.sha256))) + CHECKPOINT_SPARE_BYTES;
+        const freeBytes = await g.disk.freeBytes(g.store);
+        if (freeBytes < neededBytes) return refuse('CHECKPOINT_NO_SPACE', 'NO_SPACE', [], { space: { neededBytes, freeBytes, disk: 'STORE' } });
+    }
     let moved: string[] = [];
     for (let i = 0; i < COPY_TRIES; i++) {
         if (!last.ok) return blocked(last.why, last.files);
         const { manifest } = last.value;
         const wanted = new Map<string, FileEntry>();
-        for (const e of manifest.values()) if (e.kind === 'FILE' && !held.has(e.sha256)) wanted.set(e.sha256, e);
+        /** Of those, the ones a file of the plan has: a copy, and never a second name. */
+        const planned = new Set<string>();
+        for (const e of manifest.values()) {
+            if (e.kind !== 'FILE' || held.has(e.sha256) || mayStay(e)) continue;
+            wanted.set(e.sha256, e);
+            if (isDeclared(e.path)) planned.add(e.sha256);
+        }
         const unread: string[] = [];
         const missed: string[] = [];
         await eachOf(wanted.values(), FILES_AT_ONCE, async (e) => {
             signal?.throwIfAborted();
             try {
-                if (await copyIn(g, id, e, signal)) held.add(e.sha256);
+                const object = planned.has(e.sha256) ? undefined : seen?.lfs.get(e.sha256);
+                if ((object !== undefined && (await linkIn(g, id, e, object, ofProject, signal))) || (await copyIn(g, id, e, signal))) held.add(e.sha256);
                 else missed.push(e.path);
             } catch (err) {
                 if (signal?.aborted || isDiskFull(err) || !['EACCES', 'EPERM', 'EBUSY', 'EIO'].includes(errorCode(err))) throw err;
@@ -472,7 +553,10 @@ async function copyProject(g: Ground, id: string, previous: Manifest | null, sig
             if (moved.length === 0) {
                 for (const folder of await readdir(path.join(folderOf(g, id), 'copies'))) await settleFolder(path.join(folderOf(g, id), 'copies', folder));
                 await settleFolder(path.join(folderOf(g, id), 'copies'));
-                return { ok: true, value: again.value.manifest };
+                const left = new Map<Sha256, InGit>();
+                for (const e of again.value.manifest.values()) if (e.kind === 'FILE' && !held.has(e.sha256)) left.set(e.sha256, inGit.get(e.sha256)!);
+                if (left.size === 0) await g.versionControl?.unpin(id, g.root); // nothing leans on it after all
+                return { ok: true, value: { manifest: again.value.manifest, left, commit } };
             }
         }
         last = again;
@@ -520,6 +604,8 @@ export interface BatchEnd {
     stop: 'UNDECLARED_WRITE' | null;
     /** The batch was cut off and this look came later, so what the author did since is among the changes. */
     late: boolean;
+    /** Files that changed though no plan named them, whose old content was left in Git and cannot be had now. */
+    lost: readonly string[];
 }
 
 const did = (before: Entry | undefined, after: Entry | undefined): BatchChange['did'] => (!before ? 'ADDED' : !after ? 'REMOVED' : 'CHANGED');
@@ -561,7 +647,15 @@ export async function finishBatch(p: Project, id: string, o: { signal?: AbortSig
             await saveInfo(g, { ...info, afterSha256, afterLate: late });
             const isDeclared = declaredBy(g, info.declared, before);
             const changes = changedPaths(before, after).map((at) => ({ path: at, did: did(before.get(at), after.get(at)), declared: isDeclared(at) }));
-            return { ok: true, value: { changes, stop: changes.some((c) => !c.declared) ? 'UNDECLARED_WRITE' : null, late } };
+            // Now, and not when somebody wants to go back: until then a commit may be rewritten and `.git` may go.
+            await g.disk.step('batch looked at');
+            const old = filesOf(before, changes.map((c) => c.path));
+            // A disk that is full now takes nothing from what was seen: these are named, and asked for again later.
+            const lost = await bringBack(g, info, old, o.signal).catch(async () => {
+                const held = await heldBy(g, id);
+                return old.filter((e) => !held.has(e.sha256)).map((e) => e.path);
+            });
+            return { ok: true, value: { lost, changes, stop: changes.some((c) => !c.declared) ? 'UNDECLARED_WRITE' : null, late } };
         } catch (err) {
             return isDiskFull(err) ? refuse('CHECKPOINT_NO_SPACE', 'NO_SPACE') : blocked('DISK_ERROR');
         }

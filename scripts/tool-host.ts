@@ -26,14 +26,13 @@ import { initSentry, shutdownSentry } from '../src/lib/observability/sentry';
 import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } from '../src/lib/redis';
 import { isTestServer } from '../src/lib/edition';
 import { appDataRoot } from '../src/lib/tools/app-data';
-import { VERSION_CONTROL_READER } from '../src/lib/tools/checkpoint/version-control-slot';
 import { newCapabilityKey } from '../src/lib/tools/host/capabilities';
 import { HostAlreadyRunningError, takeMachineLock, type MachineLock } from '../src/lib/tools/host/machine-lock';
 import { STALE_RUN_MS } from '../src/lib/tools/run-vocabulary';
 import { abortRunningJobs, jobShutdownSignal } from '../src/app-layer/jobs/shutdown-signal';
 import { GAME_QUEUE_NAME, TOOL_HOST_JOBS } from '../src/app-layer/jobs/types';
 import { createJobWorker } from '../src/app-layer/jobs/worker';
-import { idlePruner, projectCheckpoints, PRUNE_EVERY_MS, resumeAll } from '../src/app-layer/tool-host/checkpoints';
+import { clearMarks, idlePruner, projectCheckpoints, PRUNE_EVERY_MS, resumeAll } from '../src/app-layer/tool-host/checkpoints';
 import { offerTools } from '../src/app-layer/tool-host/deps';
 import { registerToolHostJobs, settleRunsLeftBehind } from '../src/app-layer/tool-host/jobs';
 import { trialPlan } from '../src/app-layer/tool-host/trial-plan';
@@ -69,9 +68,11 @@ async function bootstrap(): Promise<void> {
     if (!appData) throw new Error('no app data'); // the start-up check has asked
     lock = await takeMachineLock(appData);
     if (lock.endedChild) log.warn('ended a program an earlier tool host had left running');
-    const checkpoints = projectCheckpoints({ appData, versionControl: VERSION_CONTROL_READER });
+    const checkpoints = projectCheckpoints({ appData });
     // A project it could not be done for is asked about again before its next job, and nothing is done to it until then.
     await resumeAll(checkpoints).catch((err: unknown) => log.error({ error: safeErrorMeta(err) }, 'could not end the rollbacks that were cut off'));
+    // Not waited for: Git may take its time, and no job needs it.
+    void clearMarks({ appData }).catch((err: unknown) => log.warn({ error: safeErrorMeta(err) }, 'could not clear the marks nobody needs any more'));
     await settle();
     sweep = setInterval(() => void settle(), STALE_RUN_MS);
 

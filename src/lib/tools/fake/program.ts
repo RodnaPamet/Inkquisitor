@@ -16,6 +16,7 @@ import path from 'node:path';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { capabilityExceeded, commandSha256, planText, sha256Of } from '../command';
 import type { VIEWS } from '../catalogue';
+import { isVersionControl } from '../checkpoint/caches';
 import { adapterError, isProjectPath, type AdapterError, type Applied, type Capability, type Change, type Command, type DryRun, type Observed, type Output, type ProjectPath, type SeenObject, type Sha256, type State, type Tool } from '../contract';
 import { mergeEffects, type Effect } from '../effects';
 import { SCENE_OBJECTS_MAX } from '../ink-id';
@@ -235,7 +236,7 @@ export class FakeProgram {
         return { stateSha256, unsaved: fault === 'UNSAVED_WORK', busy: fault === 'BUSY' ? 'COMPILING' : 'NO', objects, truncated: asked.length > most || cut };
     }
 
-    /** Over the whole scene and every file of the project but our own notes. A link is counted as a link and not followed. */
+    /** Over the whole scene and every file of the project but our own notes and what version control keeps for itself. A link is counted as a link and not followed. */
     private async stateHash(): Promise<{ stateSha256: Sha256; cut: boolean }> {
         const files: string[] = [];
         let cut = false;
@@ -244,7 +245,7 @@ export class FakeProgram {
             for (const there of listed.sort((a, b) => (a.name < b.name ? -1 : 1))) {
                 const { name } = there;
                 const relative = from ? `${from}/${name}` : name;
-                if (relative === LOCAL_FOLDER) continue;
+                if (relative === LOCAL_FOLDER || isVersionControl(relative, 'BLIND')) continue;
                 if (files.length >= FILES_MAX) {
                     cut = true;
                     return;

@@ -198,6 +198,7 @@ describe('after a batch', () => {
         expect(bad.end).toEqual({
             stop: 'UNDECLARED_WRITE',
             late: false,
+            lost: [],
             changes: [
                 { path: 'Other', did: 'ADDED', declared: false },
                 { path: 'Other/x.txt', did: 'ADDED', declared: false },

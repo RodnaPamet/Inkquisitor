@@ -32,7 +32,7 @@ export const countOf = (f: FilesNamed): number => f.names.length + f.more;
 export const REFUSED_WHYS = {
     PROJECT_MISSING: 1, UNREADABLE: 1, NAME_NOT_TEXT: 1, OTHER_DISK: 1, MOVING: 1, TOO_MANY_FILES: 1, ABORTED: 1, STORE_IN_PROJECT: 1, WRITE_REFUSED: 1,
     SIZE_NOT_CONFIRMED: 1, NO_SPACE: 1, DISK_ERROR: 1, ID_TAKEN: 1, NO_SUCH_CHECKPOINT: 1, NOT_READY: 1, BATCH_CLOSED: 1, EDITOR: 1, ROLLBACK_PENDING: 1,
-    CHANGED_SINCE: 1, IN_THE_WAY: 1, NOTHING_TO_DO: 1, COPY_DAMAGED: 1, FILE_HELD: 1, UNFINISHED: 1, STORE_MISSING: 1, CUT_OFF: 1,
+    CHANGED_SINCE: 1, IN_THE_WAY: 1, NOTHING_TO_DO: 1, COPY_DAMAGED: 1, GONE_FROM_GIT: 1, FILE_HELD: 1, UNFINISHED: 1, STORE_MISSING: 1, CUT_OFF: 1,
 } as const satisfies Readonly<Record<Why | 'STORE_MISSING' | 'CUT_OFF', 1>>;
 /** What the host refuses for, beside the store. */
 export const REFUSED_BY_HOST = ['FOLDER_MISSING', 'APPROVAL_EXPIRED', 'NOT_PERMITTED', 'HOST_STOPPED'] as const;
@@ -53,6 +53,8 @@ export interface BatchSeen {
     more: number;
     changed: number;
     undeclared: number;
+    /** Of the undeclared ones: the old content was left in Git, and could not be had right after the step. */
+    lost?: FilesNamed;
     /** False: the tool was never asked, so whatever changed is somebody else's work, and going back would undo that alone. */
     sent?: false;
 }
@@ -72,6 +74,8 @@ export interface RollbackShown {
     conflicts: number;
     /** These stand in the way and cannot be moved: nothing can be put back until they are gone. */
     blocked: FilesNamed;
+    /** Their old content cannot be had any more: they stay as they are, whatever is chosen. */
+    lost?: FilesNamed;
     /** False: the batch was cut off, so nobody knows how it left a file, and every one is asked about. */
     leftKnown: boolean;
     /** The copy of now that is made first. */
@@ -91,6 +95,8 @@ export interface RollbackDid {
     /** What the batch had made, now in the quarantine. */
     takenAway: FilesNamed;
     keptMine: FilesNamed;
+    /** Left as they were, because their old content cannot be had any more. */
+    lost?: FilesNamed;
     /** They were one file with another name, and came back as files of their own. */
     shared: FilesNamed;
     /** Not as they should be when they were read again. */

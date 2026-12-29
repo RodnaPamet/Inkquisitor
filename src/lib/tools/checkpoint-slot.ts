@@ -26,6 +26,8 @@ export interface CheckpointPlace {
     projectRoot: string;
     /** The folder the author chose for the copies; null: the app's own data. */
     checkpointRoot: string | null;
+    /** The author trusts the project's files: what Git is sure to hold may stay in it, under a mark of ours. */
+    filesTrusted: boolean;
 }
 
 export interface CheckpointRequest extends CheckpointPlace {

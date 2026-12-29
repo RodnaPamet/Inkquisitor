@@ -202,6 +202,10 @@ export const GameProjectLinkRepository = {
     async listByIds(db: Db, workspaceId: string, ids: readonly string[]): Promise<GameProjectLinkRow[]> {
         return db.gameProjectLink.findMany({ where: { workspaceId, id: { in: [...ids] } }, orderBy: { id: 'asc' }, take: ids.length, select: LINK_SELECT });
     },
+    /** Links that were let go while a rollback of theirs was cut off. */
+    async letGoMidway(db: Db, workspaceId: string, take: number): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, state: 'UNLINKED', checkpoints: { some: { rollbackState: { in: ['RUNNING', 'UNFINISHED'] } } } }, orderBy: { id: 'asc' }, take, select: LINK_SELECT });
+    },
     /** The folders a book's links name for their copies, a page in id order: what a purge has to clear beside the app data. */
     async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; checkpointRoot: string | null }>> {
         return db.gameProjectLink.findMany({ where: { workspaceId, bookId, checkpointRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, checkpointRoot: true } });
@@ -540,6 +544,7 @@ const CHECKPOINT_SELECT = {
     runId: true,
     kind: true,
     storeRoot: true,
+    vcsBase: true,
     manifest: true,
     files: true,
     bytes: true,
@@ -559,6 +564,8 @@ export type ProjectCheckpointRow = Prisma.ProjectCheckpointGetPayload<{ select: 
 export interface CheckpointFacts {
     state: 'READY' | 'ROLLED_BACK';
     manifestSha256: string;
+    /** The commit it leans on; null: everything is in the copies. */
+    vcsBase: string | null;
     files: number;
     bytes: bigint;
     verifiedAt: Date;
@@ -569,9 +576,9 @@ const STANDING = ['WRITING', 'READY', 'ROLLED_BACK'];
 
 export const ProjectCheckpointRepository = {
     /** Before the first byte is copied, so that a copy that was cut off is known. */
-    async create(db: Db, workspaceId: string, data: { id: string; bookId: string; projectLinkId: string; runId: string; kind: CheckpointKind; storeRoot: string | null; vcsKind: string; vcsBase: string | null; createdAt: Date }): Promise<void> {
+    async create(db: Db, workspaceId: string, data: { id: string; bookId: string; projectLinkId: string; runId: string; kind: CheckpointKind; storeRoot: string | null; vcsKind: string; createdAt: Date }): Promise<void> {
         await db.projectCheckpoint.create({
-            data: { workspaceId, id: data.id, bookId: data.bookId, projectLinkId: data.projectLinkId, runId: data.runId, kind: data.kind, storeRoot: data.storeRoot, vcsKind: data.vcsKind, vcsBase: data.vcsBase, createdAt: data.createdAt },
+            data: { workspaceId, id: data.id, bookId: data.bookId, projectLinkId: data.projectLinkId, runId: data.runId, kind: data.kind, storeRoot: data.storeRoot, vcsKind: data.vcsKind, createdAt: data.createdAt },
             select: { id: true },
         });
     },
@@ -586,7 +593,7 @@ export const ProjectCheckpointRepository = {
     async mirror(db: Db, workspaceId: string, id: string, facts: CheckpointFacts): Promise<boolean> {
         const r = await db.projectCheckpoint.updateMany({
             where: { workspaceId, id, state: { in: STANDING } },
-            data: { state: facts.state, manifestSha256: facts.manifestSha256, files: facts.files, bytes: facts.bytes, verifiedAt: facts.verifiedAt, rolledBackAt: facts.rolledBackAt },
+            data: { state: facts.state, manifestSha256: facts.manifestSha256, vcsBase: facts.vcsBase, files: facts.files, bytes: facts.bytes, verifiedAt: facts.verifiedAt, rolledBackAt: facts.rolledBackAt },
         });
         return r.count === 1;
     },
@@ -628,6 +635,15 @@ export const ProjectCheckpointRepository = {
     /** The folders a book's copies were put in that an author had chosen, a page in id order (for the purges). */
     async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; projectLinkId: string; storeRoot: string | null }>> {
         return db.projectCheckpoint.findMany({ where: { workspaceId, bookId, storeRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, projectLinkId: true, storeRoot: true } });
+    },
+    /** Whether a link has a copy, or ever had one: whether something was changed under it. */
+    async anyOf(db: Db, workspaceId: string, projectLinkId: string): Promise<boolean> {
+        return (await db.projectCheckpoint.findFirst({ where: { workspaceId, projectLinkId }, select: { id: true } })) !== null;
+    },
+    /** Of these, the ones that can still be gone back to, outside row-level security: ids only. One whose folder was let go cannot. */
+    async stillWaysBack(db: PrismaClient, ids: readonly string[]): Promise<string[]> {
+        const rows = await db.projectCheckpoint.findMany({ where: { id: { in: [...ids] }, state: { in: STANDING }, projectLink: { state: { not: 'UNLINKED' } } }, take: ids.length, select: { id: true } });
+        return rows.map((r) => r.id);
     },
     /** The projects with a copy that stands, or only those something was cut off on, outside row-level security: ids only. */
     async projectsWithCopies(db: PrismaClient, only: 'CUT_OFF' | 'ALL', after: string, take: number): Promise<Array<{ workspaceId: string; projectLinkId: string }>> {

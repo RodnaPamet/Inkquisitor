@@ -19,7 +19,7 @@ import type { Tool } from '../contract';
 import type { CaseRule } from '../paths';
 import { LOCAL_FOLDER } from '../plan-file';
 
-const VERSION_CONTROL = ['.git', '.hg', '.svn', '.bzr', '.jj', '.plastic'];
+const VERSION_CONTROL = ['.git', '.hg', '.svn', '.bzr', '.jj', '.plastic', '.lore', '.diversion'];
 
 const CACHES: Readonly<Record<Tool, readonly string[]>> = {
     BLENDER: [],

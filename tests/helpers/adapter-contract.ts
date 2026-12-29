@@ -12,7 +12,7 @@
  * broken on purpose and expects them to fail.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { capabilityText, commandSha256, sha256Of } from '@/lib/tools/command';
 import { settleUnknown, type AdapterErrorCode, type ApplyOutcome, type CallOptions, type Capability, type Command, type DryRun, type EditorAdapter, type Session, type UnknownReason } from '@/lib/tools/contract';
@@ -156,6 +156,24 @@ export interface ContractCheck {
 }
 
 const looks: ContractCheck[] = [
+    {
+        name: 'what lies in the folder of version control is no part of its state: a checkpoint writes a mark there after the yes (13.3)',
+        writes: false,
+        run: async (s) => {
+            const session = await connected(s);
+            const state = async () => {
+                const r = await s.adapter.read(session, { limit: 1 }, aCall());
+                if (!r.ok) throw new Error(r.error.code);
+                return r.value.stateSha256;
+            };
+            const before = await state();
+            const mark = path.join(s.projectRoot, '.git', 'refs', 'inkquisitor', 'pin');
+            await mkdir(mark, { recursive: true });
+            await writeFile(path.join(mark, 'a-checkpoint'), `${'0'.repeat(40)}\n`);
+            expect(await state()).toBe(before);
+            await session.close();
+        },
+    },
     {
         name: 'it finds a tool, connects to the project it was given and to no other',
         writes: false,
