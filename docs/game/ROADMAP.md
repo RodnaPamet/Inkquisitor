@@ -198,9 +198,19 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 | H9 | Version drift: an unknown tool version is refused in words |
 | H10 | Hostile text from a tool (a name, a log, an error) reaches no prompt unfenced and no log |
 | H11 | Which engine records are stale |
-| H12 | Which folder with code no guard reads |
+| H12 | Which folder with code no guard reads, and which language or package list no security check reads |
 | H13 | Which new check is ready to become required, and how near each job is to its time limit |
 | H14 | "Report what you could not verify." |
+
+**THE SECURITY CHECKS COVER WHAT WE ADD** (the owner's word, 29 December 2026). A pull request that brings a new language, a new package list or a new program into the repository brings its security check too, in the same pull request, inside a check the ruleset already requires (`Security`, `CodeQL`), so nothing merges past it. A code scan for the language; an audit of the package list for known vulnerabilities; the secret scan reads every file already. A check is only ever added. Where a scan is not possible, the pull request says so in words.
+
+| What comes in | Its check | Subphase |
+|---|---|---|
+| Python in `bridges/` | CodeQL (built, #226); the package audit in `Security` | 14.2 |
+| The desktop application's own packages, Electron among them | `npm audit` over its lock in `Security` | 11.5 |
+| C++ in `bridges/unreal/` | CodeQL `c-cpp` with no build | 15.1, or the first subphase that adds C++ |
+| C# in `bridges/unity/` | CodeQL `csharp` with no build; the audit of any NuGet package | 16.2 |
+| Python in `bridges/maya/` | Its lock joins the package audit | 18.1 |
 
 **LICENCES OF FOLDERS (D80).** The product stays under its own licence. `bridges/blender/` is GPL-3.0-or-later, because it uses Blender's Python interface, and it runs as a separate process that shares only files. `bridges/unreal/`, `bridges/unity/` and `bridges/maya/` are MIT, because they land in other people's projects. The list of such folders is closed and a guard holds it.
 
@@ -212,7 +222,7 @@ The prompts name these and do not repeat them. `docs/ROADMAP.md` section 3 appli
 
 ## How the house rules hold
 
-These wordings take effect with the decision named, not before. D68, D75, D77, D78 and D80 are decided; what they add already stands in `docs/ROADMAP.md` section 3. The rest are **proposed**.
+These wordings take effect with the decision named, not before. D68, D75, D77, D78, D80 and D84 are decided; what they add already stands in `docs/ROADMAP.md`, sections 2 and 3. The rest are **proposed**.
 
 | Rule or decision | What it has to say as well | Decision |
 |---|---|---|

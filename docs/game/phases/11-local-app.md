@@ -266,6 +266,8 @@ Linux is a beta (.deb, AppImage), built, not walked. No Intel Mac.
 
 THE TOOL HOST (13.2), if it has landed: build it with BUILD_TOOL_HOST=1 and pack it with the four folders under bridges/, each with its licence and its source. Its pages stay behind TOOLS_RELEASED.
 
+THE SECURITY CHECKS (THE SECURITY CHECKS COVER WHAT WE ADD). The required `Security` job audits `desktop/package-lock.json` as well as the root's, at moderate and above. Electron stands among the development packages and still ships inside the application, so this audit does NOT leave development packages out. CodeQL reads `desktop/` already.
+
 LEFT FOR LATER: backups and hosted screens (11.6), local embeddings (11.7), signing, updates and stores (11.8).
 
 BY HAND: on Windows 11 and an Apple silicon Mac, the window at 100 % and 200 % scale, a second screen, the draft buffer after a kill, the story map, downloading the bible PDF, and the system's dark mode.
