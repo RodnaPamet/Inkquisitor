@@ -44,7 +44,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, BibleApiError, bibleFetch, type ElementPageView } from '@/lib/bible/api-client';
 import { pickerQuery } from '@/lib/bible/picker-query';
 import type { FieldValue } from '@/lib/bible/field-values';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import {
     RESEARCH_API,
     researchApi,
@@ -70,6 +70,8 @@ export interface ResearchPageProps {
     elements: Array<{ id: string; name: string; kind: BibleKind }>;
     /** The book holds more elements than `elements`: the picker says so while nothing is typed, never a silent cut. */
     elementsTruncated?: boolean;
+    /** 12.4: a game's brief names entries of its story only, so the search offers no other. */
+    storyKindsOnly?: boolean;
     /** Phase 5.1: the manuscript chapters a brief may be scoped to (titles; null is untitled). */
     chapters?: Array<{ id: string; title: string | null; partTitle: string | null }>;
     kindLabels: Record<BibleKind, string>;
@@ -127,7 +129,7 @@ const SCOPE_SEARCH_DEBOUNCE_MS = 200;
  * POST page request, never in a URL (audit A-117). The search reads one past the page: more than a page matching is
  * said (`more`), never a silent cut; and so is a first page the book holds more entries than (`firstPageCut`).
  */
-function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], initialTruncated: boolean, kindLabels: ResearchPageProps['kindLabels']) {
+function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'], initialTruncated: boolean, storyKindsOnly: boolean, kindLabels: ResearchPageProps['kindLabels']) {
     const [query, setQuery] = useState('');
     // What the server answered, and for which search: a stale answer (or none, with nothing typed) is never shown.
     const [found, setFound] = useState<{ q: string; elements: ResearchPageProps['elements'] | null; more: boolean } | null>(null);
@@ -137,7 +139,7 @@ function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'
         const mine = ++seq.current;
         if (q === undefined) return;
         const timer = setTimeout(() => {
-            bibleFetch<ElementPageView>(BIBLE_API.elementPage(ids.slug, ids.bookId), { method: 'POST', body: { q, take: SCOPE_SEARCH_PAGE + 1 } })
+            bibleFetch<ElementPageView>(BIBLE_API.elementPage(ids.slug, ids.bookId), { method: 'POST', body: { q, take: SCOPE_SEARCH_PAGE + 1, ...(storyKindsOnly ? { kinds: [...BOOK_KINDS] } : {}) } })
                 .then((page) => {
                     if (mine !== seq.current) return;
                     setFound({
@@ -151,7 +153,7 @@ function useScopeOptions(ids: ResearchIds, initial: ResearchPageProps['elements'
                 });
         }, SCOPE_SEARCH_DEBOUNCE_MS);
         return () => clearTimeout(timer);
-    }, [q, ids]);
+    }, [q, ids, storyKindsOnly]);
     const answered = q !== undefined && found?.q === q ? found : null;
     const options: ComboboxOption[] = useMemo(
         () => (q === undefined ? initial : (answered?.elements ?? [])).map((e) => ({ value: e.id, label: `${e.name} (${kindLabels[e.kind] ?? e.kind})` })),
@@ -172,6 +174,7 @@ function NewBriefForm({
     ids,
     elements,
     elementsTruncated,
+    storyKindsOnly,
     chapters,
     kindLabels,
     onCreated,
@@ -179,11 +182,13 @@ function NewBriefForm({
     ids: ResearchIds;
     elements: ResearchPageProps['elements'];
     elementsTruncated: boolean;
+    storyKindsOnly: boolean;
     chapters: NonNullable<ResearchPageProps['chapters']>;
     kindLabels: ResearchPageProps['kindLabels'];
     onCreated: () => Promise<void>;
 }) {
     const t = useTranslations('research.newBrief');
+    const tGame = useTranslations('game.research');
     const errorText = useErrorText();
     const [question, setQuestion] = useState('');
     const [purpose, setPurpose] = useState('');
@@ -193,7 +198,7 @@ function NewBriefForm({
     const [depth, setDepth] = useState<ResearchDepth>('QUICK');
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const scopeSearch = useScopeOptions(ids, elements, elementsTruncated, kindLabels);
+    const scopeSearch = useScopeOptions(ids, elements, elementsTruncated, storyKindsOnly, kindLabels);
     const chapterOptions: ComboboxOption[] = useMemo(
         () => chapters.map((c, i) => ({ value: c.id, label: [c.partTitle, c.title ?? t('untitledChapter', { n: i + 1 })].filter(Boolean).join(' · ') })),
         [chapters, t],
@@ -241,7 +246,7 @@ function NewBriefForm({
                 <FormField label={t('purpose')} description={t('purposeHelp')} required>
                     <Textarea id="brief-purpose" value={purpose} onChange={(e) => setPurpose(e.target.value)} rows={2} />
                 </FormField>
-                <FormField label={t('scope')} description={t('scopeHelp', { max: SCOPE_ELEMENTS_MAX })}>
+                <FormField label={t('scope')} description={storyKindsOnly ? `${t('scopeHelp', { max: SCOPE_ELEMENTS_MAX })} ${tGame('storyOnly')}` : t('scopeHelp', { max: SCOPE_ELEMENTS_MAX })}>
                     <Combobox
                         multiple
                         options={scopeSearch.options}
@@ -889,7 +894,7 @@ function BriefCard({ brief, ids, canEdit, kindLabels, onChanged, initialReview, 
     );
 }
 
-export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, elementsTruncated = false, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
+export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, elements, elementsTruncated = false, storyKindsOnly = false, chapters = [], kindLabels, canEdit, initialReview = null }: ResearchPageProps) {
     const t = useTranslations('research');
     const [briefs, setBriefs] = useState(initial);
     const ids: ResearchIds = useMemo(() => ({ slug: workspaceSlug, bookId: book.id }), [workspaceSlug, book.id]);
@@ -909,7 +914,7 @@ export function ResearchPage({ workspaceSlug, book, briefs: initial, truncated, 
         >
             <div className="space-y-section">
                 {!canEdit ? <p className="text-sm text-content-muted">{t('readOnly')}</p> : null}
-                {canEdit ? <NewBriefForm ids={ids} elements={elements} elementsTruncated={elementsTruncated} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
+                {canEdit ? <NewBriefForm ids={ids} elements={elements} elementsTruncated={elementsTruncated} storyKindsOnly={storyKindsOnly} chapters={chapters} kindLabels={kindLabels} onCreated={reload} /> : null}
                 <section aria-labelledby="briefs-title" className="space-y-default">
                     <h2 id="briefs-title" className="text-base font-semibold text-content-emphasis">
                         {t('briefs.title')}

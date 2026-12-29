@@ -52,10 +52,12 @@ npm run build:check       # the build, failing on any warning, a Node-only proxy
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
 npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
+npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/ (the draft game spec, 12.4) from the templates
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
@@ -94,6 +96,7 @@ npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/_
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
 npm run test:local        # Jest, local project (tests/local): the local edition from its production build (build first), real PostgreSQL and Redis
+npm run test:local:browser   # Playwright (tests/local/browser): the local edition's own pages, with the tool host beside the server (build first; LOCAL_E2E_PORT, default 3110)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
@@ -1024,6 +1027,52 @@ src/lib/tools/fake/          → the fake tool: its program (faults, one a call)
 scripts/engine-record.ts, docs/engine-records/, tests/fakes/engines/ → the by-hand records; recorded answers, each with its label
 tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts → THE suite every adapter runs, and what feeds it
 tests/unit/tools/, tests/guards/engine-records-current.test.ts
+```
+
+Phase 12.4 (the first eleven game kinds; D74; its first pull request) added:
+
+```
+src/lib/bible/templates/game/ → the eleven templates, in `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`; `isGameKind` (kinds.ts)
+src/app-layer/usecases/bible-common.ts → `assertNotGameYet`, `assertStoryKindsOnly` (409 NOT_FOR_GAMES_YET)
+docs/user/game.md; tests/helpers/game-bible.ts (`seedGame`, the demonstration's bible)
+tests/unit/game/first-kinds.test.ts, tests/integration/game-bible.test.ts, tests/rendered/game-bible-pages.test.tsx
+```
+
+Phase 12.4 (the draft game spec and its export; D74, D75, D77; its second pull request) added:
+
+```
+src/lib/game/snapshot.ts     → GameSnapshot, a whole game as it was read (`ExportSnapshot` kind GAME); its one reader, usecases/game-snapshot.ts
+src/lib/game/spec/           → vocabulary (client-safe), schema (made from the templates), build, refuse (THE check of a built spec), markdown: pure
+docs/game/schemas/           → game-spec.schema.json (generated: src/lib/game/schemas.ts, scripts/game-schemas.ts) and the worked example
+src/lib/export/options.ts    → GAME_SPEC_JSON, GAME_SPEC_MARKDOWN; `exportReads` (MANUSCRIPT | BIBLE | GAME)
+tests/unit/game/{spec,spec-schema}.test.ts, tests/integration/game-spec-export.test.ts, tests/helpers/game-spec.ts (`EXAMPLE_GAME`)
+```
+
+Phase 13.2, first half (the tables of a run, its usecases and the author's yes; D77; no tool host, job or page yet) added:
+
+```
+prisma/schema/tools.prisma   → ToolConnection, GameProjectLink, GameDocument, AgentRun, AgentStep, AgentToolCall, ToolApproval; RLS, CHECKs
+                               and triggers in 20261229210000_tool_projects and 20261229210100_agent_runs
+src/lib/game/                → release.ts (TOOLS_RELEASED), tools-offered.ts (whether the engine routes are there at all)
+src/lib/tools/               → run-vocabulary (states, reasons, bounds; client-safe), root-path (a folder as typed), storage (THE sanitisers and the
+                               folder's keyed hash), app-data (<app data>/projects/<bookId>/), checkpoint-slot (13.3 fills it), engine-check
+src/app-layer/usecases/      → game-projects, agent-runs (the author's side), tool-call-steps (the tool host's side, under the job's scope),
+                               agent-run-common, game-documents (the store); repositories/tools.repository.ts (ToolLocks)
+src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/**,runs/**}
+tests/integration/{tool-runs,tool-tables,tool-routes}.test.ts; tests/helpers/{tool-runs,engine-rows}.ts (seedEngineRows: one row of each table)
+```
+
+Phase 13.2, second half (the tool host, the launch policy, the project folder and the Engine page; D77, Q26) added:
+
+```
+scripts/tool-host.ts         → THE TOOL HOST: the local edition's own process on GAME_QUEUE_NAME (npm run tool-host; bundled only with BUILD_TOOL_HOST=1)
+src/app-layer/tool-host/     → its jobs: run (a run, step by step), folder (a look, the bible), trial-plan (the one plan there is), deps, jobs
+src/lib/tools/               → launch (THE launch policy), host/{processes,machine-lock,capabilities}, project-folder (`.inkquisitor/`), shown-text,
+                               protection, api-client; lib/edition.ts: the capability `tools`
+prisma/migrations/20261229210200_project_folder_answers → the author's two answers about the folder, and when the bible was last written into it
+src/app/w/[workspaceSlug]/books/[bookId]/engine → src/components/engine/{EnginePage,ProjectCard,CallCard}; usecases/engine-page.ts
+tests/guards/tool-host-stays-local.test.ts; tests/integration/tool-host.test.ts; tests/helpers/tool-host.ts; tests/fixtures/tool-host/
+tests/local/browser/ (its playwright.config.ts) → the local edition's pages in a browser
 ```
 
 Phase 13.3, first part (the checkpoint store and its rollback on plain folders; D78) added:
@@ -4324,6 +4373,29 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
   written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
   leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **The game kinds (Phase 12.4; D74).** A kind is its template in `templates/game/`: fields, then `tags`. A stored value
+  names its field by KEY, so a shipped key is never renamed or retyped. A game link carries only `why_it_matters`,
+  `amount`, `chance` and `needs`, each one type and one label everywhere, its help saying what it means there; never a
+  fifth key. A link goes to its own kind or a later one, so no story template gains one, and `relationTypesInto(kind)`
+  answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
+  GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
+  before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
+  also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
+  names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
+- **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
+  a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
+  schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`
+  moves tags the schema does not show: `spec.test.ts` lists each). ONE MOMENT: a game is recorded from a `RepeatableRead`
+  transaction, so a row's version is the one its fields came from. SAME GAME, SAME BYTES: `buildGameSpec` reads no clock, database or random source, every list is sorted by id, and a file is
+  written by `serialiseGameSpec` alone. A row is known by its ID, never its `key` (the slug) or name; every row and link
+  names the version it came from. EVERY FIELD THE FILE COULD HOLD IS THERE, an empty one `null`, never guessed, zero or
+  open; what is left out is counted in `leftOut`, zeros included. Design text is left out unless asked for; a summary, a
+  `related_to` link and an entry of the author's own kind always are; no scene, answer, comment, fact or person is ever
+  read (`game-spec-export.test.ts` plants a marker). A CONDITION that needs a deleted entry makes no spec: 409
+  `SPEC_NOT_READY` naming each, asked again by the exporter over the recorded game, and `refuseGameSpec` checks every
+  built spec before a byte is stored (`SPEC_INVALID` is our fault, never the author's). The Markdown is made from the
+  spec object alone. The first spec of a game needs `noticeSeen` (409 `SPEC_NOTICE_NOT_SEEN`). Both kinds are named by
+  the first twelve characters of the JSON's SHA-256.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
@@ -4339,7 +4411,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
@@ -4369,6 +4441,32 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   hold one exact version, one system, the bridge folder's hash and the contract's for that one command; an edit to
   `contract.ts` or `effects.ts` stales every one. A stale record closes writes by itself; the guard only asks that it is
   made again, removed or named in its `STALE` list in the same change. A recorded answer without its label fails.
+- **A run on an engine project (Phase 13.2; D77, Q24, Q31).** `game.run` is the OWNER's and an EDITOR's, never a
+  collaborator's, and every engine usecase asks `assertToolsOffered` first (a 404 in the hosted edition, and in
+  the local one while `TOOLS_RELEASED` is false, but in its test lane: `toolsOffered`). A call is PROPOSED → APPROVED → INTENDED
+  → settled: INTENDED is COMMITTED BEFORE the tool is asked, in the commit that uses the yes; no transaction is open while
+  a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
+  (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
+  for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
+  needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
+  (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
+  call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
+  `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
+  `toolPathForStorage`, never a prose sanitiser; a new table of engine work gets a row in `seedEngineRows`, and its files
+  go with `removeProjectData`.
+- **The tool host (Phase 13.2; D77, Q26).** ONLY `scripts/tool-host.ts` starts a tool, writes in a project folder or
+  moves a run on: nothing of the web server, the worker, the exporter or another script reaches its modules
+  (`tool-host-stays-local.test.ts`), no image holds it, and it refuses to start in the online edition. Its jobs are
+  `TOOL_HOST_JOBS`, ids only, sent AFTER the commit; a job that cannot be sent stops its run `HOST_STOPPED`. A PROGRAM IS
+  STARTED ONLY BY `launchTool`: arguments from a constant profile, no shell, an executable outside the project, an
+  environment that is a list of names (never `...process.env`), a time and a memory limit, and its whole tree ended with it.
+  One host and one program at a time on a computer (`takeMachineLock`): the next host ends what a killed one had started,
+  by process id AND start time, before it settles a run. A CAPABILITY is good for one host's life. IN THE PROJECT FOLDER
+  `project.json` (two ids and a number), `.gitignore` and `local/` are always written; what holds a name waits for
+  `filesAllowed`, the bible for `bibleAllowed`; it goes one way, and nothing read there is trusted. THE PAGE draws every
+  text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
+  button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
+  whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
 - **Checkpoints (Phase 13.3; D78).** THE AUTHOR'S WORK IS NEVER OVERWRITTEN: a file is put back or taken away only while
   it is as the batch left it (`ROLLBACK_CONFLICT` names every other, and nothing changes), it is renamed aside and looked
   at again there, and a new one takes only a FREE name (`placeFree`); never `writeFile` or a plain `rename` onto a file of
@@ -4751,7 +4849,7 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   integration test never skips because the database is missing: it fails.
 - **Local** (`tests/local`, `npm run test:local`): the local edition's production build, started as the desktop
   application will start it (`tests/helpers/local-server.ts`), on a real PostgreSQL and Redis; build first. Not part of
-  `npm test`; the **Local** workflow runs it.
+  `npm test`; the **Local** workflow runs it, and `tests/local/browser` (Playwright, 13.2) after it.
 - **Integration fixtures**: `tests/helpers/workspaces.ts` creates accounts
   through the real provisioning path, with unique emails; never clean
   `AuditLog` (it is append-only by trigger).
@@ -4766,7 +4864,7 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   two production secrets and expects it to exit 1. `playwright.config.ts`
   gives the server obviously-fake production secrets, no breach check and no
   rate limits; a spec signs up its own unique account (`tests/e2e/helpers.ts`).
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (read only by `playwright.config.ts`)
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (read only by the two Playwright configs)
   launches another Chromium binary when the expected build is not installed.
 - **No test calls a model provider or any network service.** `jest.setup.js`
   clears `ANTHROPIC_API_KEY` and silences logs (a suite that reads log lines

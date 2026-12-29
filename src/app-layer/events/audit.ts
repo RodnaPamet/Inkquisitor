@@ -200,7 +200,15 @@ export type AuditAction =
     | 'BILLING_SUBSCRIPTION_KEPT'
     | 'BILLING_DUPLICATE_SUBSCRIPTION_CANCELLED'
     | 'BILLING_PLAN_CHANGED'
-    | 'BILLING_STATUS_CHANGED';
+    | 'BILLING_STATUS_CHANGED'
+    // Phase 13.2 (D77): an engine folder linked to a game or let go, a tool's call approved, refused or settled, a run
+    // stopped. Ids, codes, counts and effects only: never a path, a goal, a name or a tool's words.
+    | 'GAME_PROJECT_LINKED'
+    | 'GAME_PROJECT_UNLINKED'
+    | 'TOOL_CALL_APPROVED'
+    | 'TOOL_CALL_REFUSED'
+    | 'TOOL_CALL_SETTLED'
+    | 'AGENT_RUN_STOPPED';
 
 export interface AuditEventPayload {
     action: AuditAction;

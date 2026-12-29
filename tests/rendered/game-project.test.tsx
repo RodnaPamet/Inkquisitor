@@ -157,7 +157,7 @@ describe('a game\'s pages', () => {
         expect([screen.queryByTestId('chapter-recheck'), screen.queryByTestId('prose-check-settings')]).not.toContain(null);
     });
 
-    it('its exports offer the bible\'s two and the script\'s two, with no cover', async () => {
+    it('its exports offer the bible\'s two, the script\'s two and the spec\'s two (12.4), with no cover', async () => {
         mockFetch({});
         const view = (medium: ProjectMedium): ExportsPageView => ({
             book: { id: 'p', title: 'x', medium },
@@ -167,6 +167,7 @@ describe('a game\'s pages', () => {
             coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
             unknownKindExports: 0,
             holds: { words: 5, scenes: 1, elements: 1 },
+            game: medium === 'GAME' ? { specNoticeSeen: false } : null,
         });
         const kindsOffered = async (medium: ProjectMedium) => {
             const { unmount } = render(
@@ -177,11 +178,11 @@ describe('a game\'s pages', () => {
             const cover = document.getElementById('exports-cover') !== null;
             fireEvent.click(document.getElementById('exports-new')!);
             const dialog = await screen.findByRole('dialog');
-            const values = within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value')).filter((v) => /^(?:EPUB|PRINT_PDF|BIBLE_|MANUSCRIPT_)/.test(v ?? ''));
+            const values = within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value')).filter((v) => /^(?:EPUB|PRINT_PDF|BIBLE_|MANUSCRIPT_|GAME_)/.test(v ?? ''));
             unmount();
             return { cover, values: values.sort() };
         };
-        expect(await kindsOffered('GAME')).toEqual({ cover: false, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN'] });
+        expect(await kindsOffered('GAME')).toEqual({ cover: false, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN'] });
         expect(await kindsOffered('BOOK')).toEqual({ cover: true, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'EPUB', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'PRINT_PDF'] });
     });
 });

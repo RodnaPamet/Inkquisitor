@@ -36,7 +36,7 @@ import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { executorRegistry } from './executor-registry';
 import { beat } from './heartbeat';
 import { enqueue, isValidBullMqJobId } from './queue';
-import { EXPORT_QUEUE_NAME, QUEUE_NAME, queueOf, type JobName, type JobPayload } from './types';
+import { EXPORT_QUEUE_NAME, GAME_QUEUE_NAME, QUEUE_NAME, queueOf, type JobName, type JobPayload } from './types';
 
 export interface JobWorkerOptions {
     connection: Redis;
@@ -46,8 +46,8 @@ export interface JobWorkerOptions {
     /**
      * The jobs this worker may run (Phase 6.2): the exporter runs `EXPORTER_JOBS` and nothing else, the long Worker
      * `LONG_JOBS` and the nightly Worker `NIGHTLY_JOBS` (A-67). A job outside the list is skipped with a warning, never
-     * run. Omitted: every job whose own queue is `QUEUE_NAME` (`queueOf`), so neither the exporter's, a long nor a
-     * nightly job.
+     * run. Omitted: every job whose own queue is `QUEUE_NAME` (`queueOf`), so neither the exporter's, the tool host's,
+     * a long nor a nightly job.
      */
     jobs?: readonly JobName[];
     /**
@@ -62,12 +62,12 @@ export interface JobWorkerOptions {
 
 /**
  * The main Worker's `relocateTo`: a long or nightly job goes to its own queue (`queueOf`). Nothing else is moved: a
- * main-queue job is the main Worker's own, and the exporter's job is never moved to a queue the worker consumes (only
- * the exporter can run it).
+ * main-queue job is the main Worker's own, and the exporter's and the tool host's jobs are left alone (only the
+ * exporter, and only the tool host, can run them).
  */
 export function relocateToOwnQueue(name: JobName): string | null {
     const own = queueOf(name);
-    return own === QUEUE_NAME || own === EXPORT_QUEUE_NAME ? null : own;
+    return [QUEUE_NAME, EXPORT_QUEUE_NAME, GAME_QUEUE_NAME].includes(own) ? null : own;
 }
 
 /**

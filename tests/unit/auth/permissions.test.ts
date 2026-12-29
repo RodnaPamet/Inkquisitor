@@ -11,7 +11,7 @@ it('OWNER holds every key', () => {
 it('EDITOR writes content, the author bio included, and builds exports but manages nothing and reads no audit trail', () => {
     expect(grants('EDITOR').sort()).toEqual([
         'authorBio.edit', 'bible.edit', 'bible.export', 'bible.view', 'books.create', 'books.export', 'comments.resolve', 'comments.view',
-        'comments.write', 'interview.ask', 'members.view', 'series.view', 'workspace.shared', 'workspace.view',
+        'comments.write', 'game.run', 'interview.ask', 'members.view', 'series.view', 'workspace.shared', 'workspace.view',
     ]);
 });
 
@@ -62,6 +62,13 @@ describe('collaborators (Phase 7.3, D46)', () => {
         expect(hasPermission(getPermissionsForRole('READER'), 'comments.moderate')).toBe(false);
         for (const role of ['OWNER', 'EDITOR', 'READER'] as const) {
             for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) expect(hasPermission(permissionsFor(role, kind), 'comments.moderate')).toBe(false);
+        }
+    });
+
+    it('the engine work of a game (game.run, 13.2, Q31) is the OWNER\'s and an EDITOR\'s, never a collaborator\'s of any kind, on any role', () => {
+        for (const role of ['OWNER', 'EDITOR', 'READER'] as const) {
+            expect([role, hasPermission(getPermissionsForRole(role), 'game.run')]).toEqual([role, role !== 'READER']);
+            for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) expect(hasPermission(permissionsFor(role, kind), 'game.run')).toBe(false);
         }
     });
 

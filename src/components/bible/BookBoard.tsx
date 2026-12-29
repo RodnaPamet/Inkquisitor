@@ -26,18 +26,22 @@
  *
  * Readiness (Phase 6.1, D38): a link to the book's Readiness page, for every viewer.
  *
+ * A GAME (12.4, D74) shows two groups, "The game" (its own kinds) and "The
+ * story" (a book's), each kind in its fixed order; a game kind with no entry
+ * says what it is for. A book's board is one list, as it always was.
+ *
  * Word search (Phase 3.4): `<BookSearch>` above the kinds, for every viewer.
  *
  * Interviews (Phase 2.4): "Grill me" on the whole book (the header) and on a
  * kind's card (every entry of that kind; a kind with no entry has nothing to
- * ask about and offers none) open the interview setup sheet, for editors
+ * ask about and offers none, and neither does one with no craft pack, 12.4) open the interview setup sheet, for editors
  * only; "Interviews" lists the book's interviews for every viewer.
  */
 import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2 } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -49,7 +53,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, type BoardKindView, type BookView, type ElementListItemView, type ElementPageView } from '@/lib/bible/api-client';
 import { completeness, type Completeness } from '@/lib/bible/completeness';
 import { SHIPPED_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { isGameKind, isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 import type { KindSummary } from '@/lib/bible/ui-model';
 import { GameBadge } from '@/components/game/GameBadge';
 import { CompletenessMeter } from './CompletenessMeter';
@@ -89,9 +93,11 @@ export interface BookBoardProps {
     /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
     canSeeComments?: boolean;
     canShare?: boolean;
+    /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
+    engineLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -103,6 +109,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const tSample = useTranslations('onboarding.sample');
     const tCollab = useTranslations('collaboration.nav');
     const tGame = useTranslations('game.project');
+    const tGroups = useTranslations('game.board');
     /** 12.1 (D74): a game has no Readiness page and no materials, and its manuscript is its script. */
     const game = book.medium === 'GAME';
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
@@ -111,6 +118,26 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const download = useExportDownload(workspaceSlug, book.id);
 
     const byKind = new Map<BibleKind, BoardKindView>(board.map((k) => [k.kind, k]));
+
+    const cards = (shown: readonly KindSummary[], headingLevel: 'h2' | 'h3' = 'h2') =>
+        shown.map((k) => (
+            <KindCard
+                key={k.kind}
+                summary={k}
+                board={byKind.get(k.kind) ?? { kind: k.kind, entryCount: 0, filledFieldCount: 0, entries: [], nextCursor: null }}
+                workspaceSlug={workspaceSlug}
+                bookId={book.id}
+                onAdd={canEdit ? () => setCreating({ kind: k.kind }) : undefined}
+                canInterview={canEdit && isInterviewableKind(k.kind)}
+                headingLevel={headingLevel}
+            />
+        ));
+    const groups = game
+        ? [
+              { id: 'game', title: tGroups('game'), help: tGroups('gameHelp'), kinds: kinds.filter((k) => isGameKind(k.kind)) },
+              { id: 'story', title: tGroups('story'), help: tGroups('storyHelp'), kinds: kinds.filter((k) => !isGameKind(k.kind)) },
+          ]
+        : null;
 
     return (
         <DashboardLayout
@@ -144,6 +171,12 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                                 </Link>
                             </>
                         )}
+                        {engineLabel ? (
+                            <Link href={APP_ROUTES.engine(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-engine">
+                                <Gamepad2 className="size-4" aria-hidden="true" />
+                                {engineLabel}
+                            </Link>
+                        ) : null}
                         {canExport ? (
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />
@@ -261,22 +294,25 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                 <BookSearch workspaceSlug={workspaceSlug} bookId={book.id} kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))} />
             </Card>
             <UnknownKindsNotice count={unknownKindEntries} />
-            <div className="grid grid-cols-1 gap-default md:grid-cols-2 xl:grid-cols-3" role="list" aria-label={t('kindsAria')}>
-                {kinds.map((k) => {
-                    const entry = byKind.get(k.kind) ?? { kind: k.kind, entryCount: 0, filledFieldCount: 0, entries: [], nextCursor: null };
-                    return (
-                        <KindCard
-                            key={k.kind}
-                            summary={k}
-                            board={entry}
-                            workspaceSlug={workspaceSlug}
-                            bookId={book.id}
-                            onAdd={canEdit ? () => setCreating({ kind: k.kind }) : undefined}
-                            canInterview={canEdit}
-                        />
-                    );
-                })}
-            </div>
+            {groups ? (
+                groups.map((g) => (
+                    <section key={g.id} className="space-y-default" aria-labelledby={`board-group-${g.id}`} data-testid={`board-group-${g.id}`}>
+                        <div className="space-y-tight">
+                            <h2 id={`board-group-${g.id}`} className="text-lg font-semibold text-content-emphasis">
+                                {g.title}
+                            </h2>
+                            <p className="text-sm text-content-muted">{g.help}</p>
+                        </div>
+                        <div className="grid grid-cols-1 gap-default md:grid-cols-2 xl:grid-cols-3" role="list" aria-labelledby={`board-group-${g.id}`}>
+                            {cards(g.kinds, 'h3')}
+                        </div>
+                    </section>
+                ))
+            ) : (
+                <div className="grid grid-cols-1 gap-default md:grid-cols-2 xl:grid-cols-3" role="list" aria-label={t('kindsAria')}>
+                    {cards(kinds)}
+                </div>
+            )}
             {canEdit ? (
                 <CreateElementModal
                     open={creating !== null}
@@ -303,6 +339,7 @@ function KindCard({
     bookId,
     onAdd,
     canInterview = false,
+    headingLevel: Heading = 'h2',
 }: {
     summary: KindSummary;
     board: BoardKindView;
@@ -311,6 +348,8 @@ function KindCard({
     onAdd?: () => void;
     /** The viewer may run an interview (`bible.edit`): "Grill me" on this kind. */
     canInterview?: boolean;
+    /** Under a group's own heading the card's is one level down. */
+    headingLevel?: 'h2' | 'h3';
 }) {
     const t = useTranslations('bible.board');
     const tInterview = useTranslations('interview.launch');
@@ -351,9 +390,9 @@ function KindCard({
         <Card role="listitem" aria-labelledby={headingId} className="flex flex-col gap-default p-5" data-kind={summary.kind}>
             <div className="flex items-start justify-between gap-tight">
                 <div className="min-w-0 space-y-tight">
-                    <h2 id={headingId} className="text-base font-semibold text-content-emphasis">
+                    <Heading id={headingId} className="text-base font-semibold text-content-emphasis">
                         {summary.label}
-                    </h2>
+                    </Heading>
                     <p className="text-xs text-content-muted">
                         {entryCount === 0 ? t('noEntries') : entryCount === 1 ? t('entriesOne') : t('entries', { count: entryCount })}
                     </p>
@@ -384,6 +423,11 @@ function KindCard({
                     ) : null}
                 </div>
             </div>
+            {entryCount === 0 && isGameKind(summary.kind) ? (
+                <p className="text-sm text-content-muted" data-testid={`purpose-${summary.kind}`}>
+                    {summary.description}
+                </p>
+            ) : null}
             <CompletenessMeter value={kindCompleteness} label={t('completenessOf', { kind: summary.label })} />
             {entries.length > 0 ? (
                 <ul className="divide-y divide-[var(--border-subtle)]" aria-label={t('entriesOf', { kind: summary.label })}>

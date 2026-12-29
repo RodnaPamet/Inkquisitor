@@ -2,7 +2,7 @@
  * The bible's field templates: what fields an element of each kind has, and
  * which typed relations it may hold (Phase 1.1).
  *
- * One JSON file per kind under `./templates/`, original content written under
+ * One JSON file per kind under `./templates/` (a game's under `./templates/game/`, 12.4), original content written under
  * neutral craft labels (no published framework's names or beats; the banned
  * list is a test, `tests/unit/bible/templates.test.ts`). Every file is parsed
  * with `templateSchema` when this module loads, so an invalid template stops
@@ -18,7 +18,7 @@
  *                                     START, or undefined; `related_to` is
  *                                     built in for every pair of kinds
  *   relationTypesFrom(kind)           every relation an element of `kind` may start
- *   relationTypesInto(kind)           every relation that may END at `kind`,
+ *   relationTypesInto(kind, medium)   every relation that may END at `kind`,
  *                                     with the kind that starts it (read from
  *                                     this end with its inverse label)
  *   relationFieldDefs(fromKind, key)  a relation type's fields (Phase 3.3,
@@ -51,6 +51,18 @@ import theme from './templates/theme.json';
 import timelineEvent from './templates/timeline_event.json';
 import worldRule from './templates/world_rule.json';
 
+import ability from './templates/game/ability.json';
+import asset from './templates/game/asset.json';
+import coreLoop from './templates/game/core_loop.json';
+import encounter from './templates/game/encounter.json';
+import enemy from './templates/game/enemy.json';
+import item from './templates/game/item.json';
+import level from './templates/game/level.json';
+import mechanic from './templates/game/mechanic.json';
+import quest from './templates/game/quest.json';
+import resource from './templates/game/resource.json';
+import system from './templates/game/system.json';
+
 /** The raw template files, by shipped kind (exported for the template tests). */
 export const RAW_TEMPLATES: Readonly<Record<ShippedKind, unknown>> = Object.freeze({
     PREMISE: premise,
@@ -69,6 +81,17 @@ export const RAW_TEMPLATES: Readonly<Record<ShippedKind, unknown>> = Object.free
     OBJECT: object,
     RESEARCH: research,
     CUSTOM: custom,
+    CORE_LOOP: coreLoop,
+    SYSTEM: system,
+    MECHANIC: mechanic,
+    RESOURCE: resource,
+    ABILITY: ability,
+    ITEM: item,
+    ENEMY: enemy,
+    LEVEL: level,
+    ENCOUNTER: encounter,
+    QUEST: quest,
+    ASSET: asset,
 });
 
 /**
@@ -207,8 +230,12 @@ export interface IncomingRelationType {
     type: RelationTypeDef;
 }
 
-export function relationTypesInto(kind: BibleKind): readonly IncomingRelationType[] {
-    return SHIPPED_KINDS.flatMap((fromKind) =>
+/**
+ * The relations that may end at `kind` in a project of this medium. A BOOK's unless said otherwise: a game's kinds link to
+ * the story's from their own side (12.4), so a character is the end of links no book can hold.
+ */
+export function relationTypesInto(kind: BibleKind, medium: ProjectMedium = 'BOOK'): readonly IncomingRelationType[] {
+    return kindsForMedium(medium).flatMap((fromKind) =>
         TEMPLATES[fromKind].relationTypes.filter((r) => r.targetKinds.includes(kind)).map((type) => ({ fromKind, type })),
     );
 }

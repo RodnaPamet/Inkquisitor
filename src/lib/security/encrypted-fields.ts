@@ -106,6 +106,14 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     // Phase 7.3 (D46): a comment's body and a collaborator's editor question, as written.
     Comment: Object.freeze(['body']),
     EditorQuestion: Object.freeze(['text']),
+    // Phase 13.2 (D77): where a tool and a project are on this computer, an exported document, what the author asked of a
+    // run, and what was sent to a tool or a model and came back.
+    ToolConnection: Object.freeze(['executable']),
+    GameProjectLink: Object.freeze(['rootPath']),
+    GameDocument: Object.freeze(['body']),
+    AgentRun: Object.freeze(['goal']),
+    AgentStep: Object.freeze(['request', 'answer']),
+    AgentToolCall: Object.freeze(['args', 'dryRun', 'result']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */

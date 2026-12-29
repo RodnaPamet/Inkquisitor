@@ -1,0 +1,263 @@
+{
+  "kind": "RESOURCE",
+  "label": "Resource",
+  "description": "Something the player holds an amount of and gains or spends, such as coins, wood, health or time. A single thing they carry is an item.",
+  "fields": [
+    {
+      "key": "shown_name",
+      "label": "Name shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "purpose",
+      "label": "What it is for",
+      "help": "What the player wants it for, and what they give up by spending it.",
+      "type": "text",
+      "required": true,
+      "order": 2,
+      "dependsOn": []
+    },
+    {
+      "key": "start_amount",
+      "label": "Start amount",
+      "help": "How much the player has at the start.",
+      "type": "number",
+      "unit": "count",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 0,
+      "required": false,
+      "order": 3,
+      "dependsOn": [
+        "purpose"
+      ]
+    },
+    {
+      "key": "cap",
+      "label": "Most you can hold",
+      "help": "How much the player can hold at one time. Leave it empty while it is not decided.",
+      "type": "number",
+      "unit": "count",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 0,
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "purpose"
+      ]
+    },
+    {
+      "key": "lost_on_failure",
+      "label": "Lost on failure",
+      "help": "How much of it the player loses when they fail.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "none",
+          "label": "Nothing"
+        },
+        {
+          "value": "some",
+          "label": "Some"
+        },
+        {
+          "value": "all",
+          "label": "All"
+        }
+      ],
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "purpose"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 6,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "converts_to",
+      "label": "converts to",
+      "inverseLabel": "made from",
+      "targetKinds": [
+        "RESOURCE"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "How much of the first makes ONE of the second.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why the player would trade one for the other.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "pays_for",
+      "label": "pays for",
+      "inverseLabel": "paid for with",
+      "targetKinds": [
+        "ABILITY",
+        "ITEM"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "The price: how much of the resource one of them costs.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the price makes the player weigh up.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "earned_from",
+      "label": "earned from",
+      "inverseLabel": "rewards with",
+      "targetKinds": [
+        "ENEMY",
+        "LEVEL",
+        "ENCOUNTER",
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "How many are paid out for winning or finishing. What lies about in the world is found, not earned.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "chance",
+          "label": "Chance",
+          "help": "How often it is paid out, in every hundred times. Nothing else sets this, so leave it empty while it is not decided.",
+          "type": "number",
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why this is the right reward for winning or finishing.",
+          "type": "text",
+          "required": false,
+          "order": 3,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "opens",
+      "label": "opens",
+      "inverseLabel": "opened by",
+      "targetKinds": [
+        "LEVEL",
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What it is worth to the player to get in this way. This link means any way in. One exact door is kept on the link from level to level.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "shown_by",
+      "label": "shown by",
+      "inverseLabel": "shows",
+      "targetKinds": [
+        "ASSET"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player should understand from seeing or hearing it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "is_in_the_world",
+      "label": "is in the story as",
+      "inverseLabel": "is in the game as",
+      "targetKinds": [
+        "OBJECT"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What carries over from the story to play. A resource is how it plays, an object is what it is in the story, and this link joins the two.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

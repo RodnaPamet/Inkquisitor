@@ -353,7 +353,7 @@ describe('a whole-project session', () => {
             return Object.fromEntries((row.packPins as Array<{ name: string; contentHash: string }>).map((x) => [x.name, x.contentHash]));
         };
         expect(await pinsOf('BOOK')).toEqual(recorded);
-        // While no game kind ships, a game's session covers the story's kinds alone.
+        // While no game kind has a pack (12.5), a game's session covers the story's kinds alone.
         expect(Object.keys(await pinsOf('GAME')).sort()).toEqual(Object.keys(recorded).sort());
         expect(Object.keys(recorded).filter((n) => n.startsWith('craft-'))).toHaveLength(BOOK_KINDS.length);
     });

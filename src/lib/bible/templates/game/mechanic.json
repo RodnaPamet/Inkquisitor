@@ -1,0 +1,233 @@
+{
+  "kind": "MECHANIC",
+  "label": "Mechanic",
+  "description": "One thing the player does and the rule that answers it, such as a wall jump, a parry or a trade.",
+  "fields": [
+    {
+      "key": "player_action",
+      "label": "What the player does",
+      "help": "The action in one sentence, as you would tell a new player.",
+      "type": "text",
+      "required": true,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "rule",
+      "label": "The rule",
+      "help": "What the game does in answer, and when it says no.",
+      "type": "text",
+      "required": true,
+      "order": 2,
+      "dependsOn": [
+        "player_action"
+      ]
+    },
+    {
+      "key": "feedback",
+      "label": "What the player sees and hears",
+      "help": "How the player knows at once that it worked, or that it did not.",
+      "type": "text",
+      "required": false,
+      "order": 3,
+      "dependsOn": [
+        "rule"
+      ]
+    },
+    {
+      "key": "failure",
+      "label": "What failing costs",
+      "help": "What the player loses when it goes wrong, and how soon they can try again.",
+      "type": "text",
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "rule"
+      ]
+    },
+    {
+      "key": "input_kind",
+      "label": "Input",
+      "help": "What the player does with their hands to start it.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "press",
+          "label": "Press"
+        },
+        {
+          "value": "hold",
+          "label": "Hold"
+        },
+        {
+          "value": "aim",
+          "label": "Aim"
+        },
+        {
+          "value": "choose",
+          "label": "Choose"
+        },
+        {
+          "value": "move",
+          "label": "Move"
+        },
+        {
+          "value": "automatic",
+          "label": "Automatic"
+        }
+      ],
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "player_action"
+      ]
+    },
+    {
+      "key": "duration_seconds",
+      "label": "Time it takes",
+      "help": "How long it lasts from start to end.",
+      "type": "number",
+      "unit": "second",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 6,
+      "dependsOn": [
+        "player_action"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 7,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "produces",
+      "label": "produces",
+      "inverseLabel": "produced by",
+      "targetKinds": [
+        "RESOURCE"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "How many one use gives.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why this action should give it.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "consumes",
+      "label": "uses up",
+      "inverseLabel": "used up by",
+      "targetKinds": [
+        "RESOURCE"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "How many one use takes.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the cost makes the player think about.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "uses",
+      "label": "uses",
+      "inverseLabel": "used by",
+      "targetKinds": [
+        "ABILITY"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the ability lets this action do.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "obeys",
+      "label": "obeys",
+      "inverseLabel": "obeyed by",
+      "targetKinds": [
+        "WORLD_RULE"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "How the law of the world shows in what the player can and cannot do.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "expresses",
+      "label": "expresses",
+      "inverseLabel": "expressed by",
+      "targetKinds": [
+        "THEME"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What doing this over and over makes the player feel about the theme.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}
