@@ -20,7 +20,9 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 const isTheHosts = (rel: string): boolean =>
     /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake|discovery)\//.test(rel) ||
     /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel);
+    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel) ||
+    // What starts `git` and what speaks to another tool's server (13.6). `detect.ts` and `perforce.ts` only look at files.
+    /^src\/lib\/tools\/(mcp-client|local-fetch|vcs\/(git|objects|lfs|read))\.ts$/.test(rel);
 
 /** The one process that may, what builds the by-hand records of a tool (13.1), and the desktop application, which starts the host as a process. */
 const MAY = ['scripts/tool-host.ts', 'scripts/engine-record.ts'];
@@ -72,6 +74,9 @@ it('the host itself does, so the names above are the ones that exist', () => {
     for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/discovery/host.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/tool-host/rollback.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/lib/tools/checkpoint/store.ts', 'src/lib/tools/checkpoint/rollback.ts']) {
         expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
     }
+    // 13.6's: the reader is the host's now, the client is once the first server is (15.x).
+    for (const rel of ['src/lib/tools/vcs/git.ts', 'src/lib/tools/vcs/read.ts']) expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
+    for (const rel of ['src/lib/tools/mcp-client.ts', 'src/lib/tools/local-fetch.ts']) expect([rel, files.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
 });
 
 it.each([

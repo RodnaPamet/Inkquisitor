@@ -25,6 +25,10 @@ import { EFFECT_IDS } from '@/lib/tools/effects';
 import { FAKE_CATALOGUE } from '@/lib/tools/fake';
 import { CALL_STATUSES, CALLS_SPENT, ENGINE_NOT_CHECKED, ENGINE_REFUSALS, LINK_STATES, ROLLBACK_STATES, RUN_STATUSES, RUN_STOP_REASONS } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
+import { VERSION_CONTROL_KINDS } from '@/lib/tools/vcs/detect';
+import { GIT_FAILURES } from '@/lib/tools/vcs/git';
+import { READ_ONLY_REASONS } from '@/lib/tools/vcs/perforce';
+import { UNFINISHED } from '@/lib/tools/vcs/read';
 import { mockFetch } from '../helpers/bible-ui';
 import messages from '../../messages/game/en.json';
 
@@ -35,7 +39,7 @@ const HASH = { command: 'a'.repeat(64), state: 'b'.repeat(64) };
 const project = (over: Partial<GameProjectView> = {}): GameProjectView => ({
     id: 'link_1', tool: 'BLENDER', rootPath: '/home/ada/Tower', state: 'LINKED', engineVersion: '0.0.0-fake', looked: true,
     program: { executable: '/opt/blender 4/blender', toolVersion: '4.5.1', state: 'READY' },
-    filesAllowed: false, bibleAllowed: false, bibleWrittenAt: null, createdAt: '2026-12-29T10:00:00.000Z', liveRun: null, unsettled: null, checkpointRoot: null, rollback: null, ...over,
+    filesAllowed: false, bibleAllowed: false, bibleWrittenAt: null, createdAt: '2026-12-29T10:00:00.000Z', liveRun: null, unsettled: null, checkpointRoot: null, filesTrusted: false, versionControl: null, rollback: null, ...over,
 });
 const change = (op: Change['op'], where: string, over: Partial<Change> = {}): Change => ({ op, inkId: 'ink-1' as Change['inkId'], where, fields: [], editedByHand: false, ...over });
 const call = (over: Partial<ToolCallView> = {}): ToolCallView => ({
@@ -459,6 +463,14 @@ describe('the folders', () => {
         expect(posted(requests)[1].body).toEqual({ filesAllowed: false, bibleAllowed: false });
     });
 
+    it('trusting its files keeps the two answers as they are', async () => {
+        const now = initialOf(null, [project({ filesAllowed: true, versionControl: { kind: 'GIT', perforce: false, git: { state: 'NOT_TRUSTED' }, readAt: '2026-12-30T10:00:00.000Z' } })]);
+        const { requests } = serve(now, { [`PUT ${API}/projects/link_1/folder`]: { status: 202, json: { sent: true } } });
+        open(now);
+        await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: 'I trust the files of this project' })));
+        expect(posted(requests)[0].body).toEqual({ filesAllowed: true, bibleAllowed: false, filesTrusted: true });
+    });
+
     it('while a run on it is not over nothing else is offered but that run', () => {
         open(initialOf(run()));
         const card = within(screen.getByTestId('engine-project'));
@@ -519,7 +531,10 @@ it('every code there is has its words', () => {
         ['rollbacks', ROLLBACK_STATES, e.copies.said],
         ['why there is no copy, or nothing was put back', [...Object.keys(REFUSED_WHYS), ...REFUSED_BY_HOST], e.copies.why],
         ['another tool’s own undo', Object.keys({ UNITY_ASSISTANT: 1, UNREAL_FILE_SANDBOX: 1 } satisfies Record<OtherUndo, 1>), e.copies.otherUndo],
-        ['errors', ['ROLLBACK_PENDING', ...Object.keys(ADAPTER_ERRORS), ...UNKNOWN_REASONS, ENGINE_NOT_CHECKED, CALLS_SPENT, 'APPROVAL_REFUSED', 'APPROVAL_EXPIRED', 'APPROVAL_USED', 'PLAN_CHANGED'], e.errors],
+        ['errors', ['ROLLBACK_PENDING', ...Object.keys(ADAPTER_ERRORS), ...UNKNOWN_REASONS, ENGINE_NOT_CHECKED, CALLS_SPENT, 'APPROVAL_REFUSED', 'APPROVAL_EXPIRED', 'APPROVAL_USED', 'PLAN_CHANGED', ...READ_ONLY_REASONS], e.errors],
+        ['version control', VERSION_CONTROL_KINDS, e.projects.versionControl.kinds],
+        ['why Git was not read', [...GIT_FAILURES, 'PROJECT_NOT_READ'], e.projects.versionControl.failed],
+        ['what is not finished', UNFINISHED, e.projects.versionControl.unfinished],
     ];
     for (const [what, codes, words] of need) expect([what, codes.filter((c) => !Object.hasOwn(words, c))]).toEqual([what, []]);
 });

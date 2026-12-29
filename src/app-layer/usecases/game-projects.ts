@@ -28,6 +28,7 @@ import { appDataRoot } from '@/lib/tools/app-data';
 import { chosenCheckpointsIn, cleanRootPath, pathsOverlap } from '@/lib/tools/root-path';
 import { isLiveRun, PROJECT_LINKS_LISTED_MAX, type LinkState } from '@/lib/tools/run-vocabulary';
 import { projectRootKey, toolPathForStorage } from '@/lib/tools/storage';
+import type { VersionControlSummary } from '@/lib/tools/vcs/summary';
 import { isUniqueViolation, requireGame } from './bible-common';
 import { requireWritableGame } from './book-writability';
 import { assertNoOpenRollback, assertToolsOffered, engineRefusal, mayNeedSettling, settleProject, writeTrail, type Trail } from './agent-run-common';
@@ -45,6 +46,10 @@ export interface GameProjectView {
     filesAllowed: boolean;
     bibleAllowed: boolean;
     bibleWrittenAt: string | null;
+    /** The author trusts the project's files, so Git may be asked about them. */
+    filesTrusted: boolean;
+    /** What the tool host read of its version control; null: it has not looked. */
+    versionControl: (VersionControlSummary & { readAt: string }) | null;
     createdAt: string;
     /** Where copies of it go; null: the app's own data. */
     checkpointRoot: string | null;
@@ -58,6 +63,12 @@ export interface GameProjectView {
 
 type OfLink = Pick<GameProjectView, 'liveRun' | 'unsettled' | 'program' | 'rollback'>;
 const NOTHING_YET: OfLink = { liveRun: null, unsettled: null, program: null, rollback: null };
+/** The reading as it may be shown. A no counts at once, whether or not the host has looked again since. */
+function versionControlOf(l: GameProjectLinkRow): GameProjectView['versionControl'] {
+    if (!l.versionControl || !l.versionControlReadAt) return null;
+    const read = JSON.parse(l.versionControl) as VersionControlSummary;
+    return { ...read, git: read.git && !l.filesTrusted ? { state: 'NOT_TRUSTED' } : read.git, readAt: l.versionControlReadAt.toISOString() };
+}
 const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectView => ({
     id: l.id,
     tool: l.tool as Tool,
@@ -69,6 +80,8 @@ const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectVie
     bibleAllowed: l.bibleAllowed,
     bibleWrittenAt: l.bibleWrittenAt?.toISOString() ?? null,
     checkpointRoot: l.checkpointRoot,
+    filesTrusted: l.filesTrusted,
+    versionControl: versionControlOf(l),
     createdAt: l.createdAt.toISOString(),
     ...of,
 });
@@ -219,14 +232,16 @@ async function onQuietLink(ctx: WorkspaceRequestContext, bookId: string, project
     return { workspaceId: ctx.workspaceId, projectLinkId, userId: ctx.userId };
 }
 
-/** The author's answers: files that hold names, and the bible beside them. The host makes the folders. */
+/** The author's answers: files that hold names, the bible beside them, and whether the project's files are trusted. The host makes the folders, and reads its version control again. */
 export async function setProjectFolder(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, input: unknown, deps: FolderDeps = {}): Promise<void> {
     assertToolsOffered();
     const said = ProjectFolderInput.parse(input);
     if (said.bibleAllowed && !said.filesAllowed) throw new ValidationError('The bible needs the first yes.', { reason: 'BIBLE_NEEDS_FILES' });
-    const errand = await onQuietLink(ctx, bookId, projectLinkId, async (db, link) => {
+    const errand = await onQuietLink(ctx, bookId, projectLinkId, async (db, link, trail) => {
         await assertNoOpenRollback(db, ctx.workspaceId, link.id);
         await GameProjectLinkRepository.allow(db, ctx.workspaceId, bookId, link.id, said);
+        if (said.filesTrusted === undefined || said.filesTrusted === link.filesTrusted) return;
+        trail.push({ action: 'GAME_PROJECT_TRUST_SET', entityType: 'GameProjectLink', entityId: link.id, details: { bookId, trusted: said.filesTrusted } });
     });
     await sendWith(deps)('project-folder', errand);
 }

@@ -109,6 +109,7 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'ToolConnection.executable': MACHINE_PATH,
     'GameProjectLink.rootPath': MACHINE_PATH,
     'GameProjectLink.checkpointRoot': MACHINE_PATH,
+    'GameProjectLink.versionControl': 'the names of files in the author’s engine project, and counts: none of it was written in the app',
     'GameDocument.body': 'a spec or a layout made by code from the bible, whose text is indexed where it is written',
     'AgentRun.goal': INDEXED,
     'AgentStep.request': TOOL_TEXT,

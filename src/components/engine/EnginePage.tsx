@@ -36,8 +36,8 @@ import { useEngineWords } from './use-engine-words';
 /** While something is under way, and while a plan waits for the author (whose approval may lapse, or who may have another window). */
 export const ENGINE_POLL_MS = 2_000;
 export const ENGINE_WAIT_POLL_MS = 15_000;
-/** How many times the page asks again after something was sent to the host that leaves no run: a look, the bible, a check. */
-export const ENGINE_ERRAND_LOOKS = 20;
+/** How many times the page asks again after something was sent to the host that leaves no run: a look, the bible, a check. A look may read every file of a large project (two minutes at most, 13.6). */
+export const ENGINE_ERRAND_LOOKS = 65;
 
 const TOOL_CHOICES: readonly Tool[] = ['BLENDER', 'MAYA', 'UNITY', 'UNREAL'];
 const RUN_VARIANT: Readonly<Record<RunStatus, StatusBadgeVariant>> = { QUEUED: 'info', RUNNING: 'info', WAITING_APPROVAL: 'warning', WAITING_TOOL: 'info', STOPPED: 'neutral', DONE: 'success', FAILED: 'error' };

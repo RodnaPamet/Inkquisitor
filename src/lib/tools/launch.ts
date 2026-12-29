@@ -27,6 +27,11 @@
  * which is native code; so there the page says "limited protection" (`protection.ts`).
  *
  * What a program prints is untrusted: bounded, kept for its adapter, never logged. Node only, in the tool host only.
+ *
+ * A HELPER (`startHelper`, 13.6): a small program that answers and goes, or that we talk to: `git`, a server of the
+ * tool protocol. It has input when it is asked for, 256 KiB of output unless its profile says otherwise, and it does not
+ * take the one place of a heavy tool. The rules for the program, its environment and its end are the same ones, in the
+ * same code. An argument of a helper is still ours: the module that owns the program makes it from a closed list.
  */
 import { spawn } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
@@ -82,65 +87,62 @@ export function launchEnvironment(from: Readonly<Record<string, string | undefin
     return made;
 }
 
-const isFullPath = (p: string): boolean => path.isAbsolute(p) && !p.includes('\0');
-
-/** The program where it really is, once it may be started, held apart from these folders. */
-async function programApartFrom(folders: readonly string[], at: { executable: string; jobFolder: string }, platform: HostPlatform): Promise<string> {
-    const no = (reason: LaunchRefusal): never => {
-        throw new LaunchRefusedError(reason);
-    };
-    let program = '';
-    let job = '';
+const no = (reason: LaunchRefusal): never => {
+    throw new LaunchRefusedError(reason);
+};
+const allFullPaths = (paths: readonly string[]): void => {
+    if (!paths.every((p) => path.isAbsolute(p) && !p.includes('\0'))) no('NOT_A_FULL_PATH');
+};
+const realOf = (p: string): string => {
     try {
-        [program, job] = [realpathSync(at.executable), realpathSync(at.jobFolder)];
-        if (!statSync(program).isFile()) return no('NOT_A_PROGRAM');
-    } catch (err) {
-        if (err instanceof LaunchRefusedError) throw err;
+        return realpathSync(p);
+    } catch {
         return no('NOT_A_PROGRAM');
     }
+};
+
+/** The program where it really is: a file, no script of a shell's, and outside each of these folders (their real paths). */
+async function programApartFrom(folders: readonly string[], executable: string, platform: HostPlatform): Promise<string> {
+    const program = realOf(executable);
+    if (!statSync(program, { throwIfNoEntry: false })?.isFile()) return no('NOT_A_PROGRAM');
     if (platform === 'win32' && !['.exe', '.com'].includes(path.extname(program).toLowerCase())) return no('NEEDS_A_SHELL');
-    for (const folder of folders) {
-        const rule = await caseRuleOf(folder);
-        if (liesInside(folder, program, rule)) return no('INSIDE_THE_PROJECT');
-        if (liesInside(folder, job, rule)) return no('JOB_INSIDE_THE_PROJECT');
-    }
+    for (const folder of folders) if (liesInside(folder, program, await caseRuleOf(folder))) return no('INSIDE_THE_PROJECT');
+    return program;
+}
+
+/** The same for one that has a job folder of ours, which lies outside them too. */
+async function withJobApartFrom(folders: readonly string[], at: { executable: string; jobFolder: string }, platform: HostPlatform): Promise<string> {
+    const program = await programApartFrom(folders, at.executable, platform);
+    const job = realOf(at.jobFolder);
+    for (const folder of folders) if (liesInside(folder, job, await caseRuleOf(folder))) return no('JOB_INSIDE_THE_PROJECT');
     return program;
 }
 
 /** The program where it really is, once it may be started. */
 export async function launchableProgram(place: LaunchPlace, platform: HostPlatform = hostPlatform()): Promise<string> {
-    if (![place.executable, place.projectRoot, place.jobFolder].every(isFullPath)) throw new LaunchRefusedError('NOT_A_FULL_PATH');
-    let project = '';
-    try {
-        project = realpathSync(place.projectRoot);
-    } catch {
-        throw new LaunchRefusedError('NOT_A_PROGRAM');
-    }
-    return programApartFrom([project], place, platform);
+    allFullPaths([place.executable, place.projectRoot, place.jobFolder]);
+    return withJobApartFrom([realOf(place.projectRoot)], place, platform);
 }
 
 /** Why a program of ours is over. */
-export type LaunchEnd = 'EXITED' | 'STOPPED' | 'TOO_LONG' | 'TOO_MUCH_MEMORY' | 'NOT_STARTED';
+export type LaunchEnd = 'EXITED' | 'STOPPED' | 'TOO_LONG' | 'TOO_MUCH_MEMORY' | 'TOO_MUCH_OUTPUT' | 'NOT_STARTED';
+
+export interface ProgramOver {
+    end: LaunchEnd;
+    exitCode: number | null;
+    /** False: something of it could not be ended. */
+    gone: boolean;
+}
 
 export interface LaunchedTool {
     readonly mark: ProcessMark;
     /** Settles once nothing of it is left. Never rejects. */
-    readonly over: Promise<{ end: LaunchEnd; exitCode: number | null; /** False: something of it could not be ended. */ gone: boolean }>;
+    readonly over: Promise<ProgramOver>;
     /** What it has printed, cut at `OUTPUT_MAX_CHARS`. Untrusted. */
     printed(): { text: string; cut: boolean };
     stop(): Promise<void>;
 }
-/** What a program of ours is given, once it was looked at. */
-interface Start {
-    program: string;
-    args: readonly string[];
-    folder: string;
-    variables?: Readonly<Record<string, string>>;
-    /** A word on its command line that is ours alone: what left its tree is still known by it. */
-    marker?: string;
-    memoryMaxBytes: number;
-    timeMaxMs: number;
-}
+
 interface LaunchDeps {
     lock: MachineLock;
     signal: AbortSignal;
@@ -152,12 +154,153 @@ const LAST_WORDS_MS = 1_000;
 /** Ten times a second where the answer is a file; every few seconds where a program has to be asked. */
 const MEMORY_POLL_MS: Readonly<Record<HostPlatform, number>> = { linux: 100, darwin: 2_000, win32: 5_000 };
 
+interface Started {
+    readonly program: string;
+    readonly args: readonly string[];
+    readonly folder: string;
+    readonly environment: Record<string, string>;
+    readonly input: boolean;
+    readonly memoryMaxBytes: number;
+    readonly timeMaxMs: number;
+    /** The one place for a heavy tool, for a program that takes it. */
+    readonly lock: MachineLock | null;
+    readonly signal: AbortSignal;
+    /** The call's own folder, when the program is told of it: what left the tree may still name it. */
+    readonly marker?: string;
+}
+
+/** Starts the program, and sees to its end. The caller listens to what it prints in the same turn. */
+function begin(o: Started, platform: HostPlatform) {
+    const windows = platform === 'win32';
+    // It leads a group of its own: what it leaves behind is known by it.
+    const child = spawn(o.program, o.args, { cwd: o.folder, env: o.environment as NodeJS.ProcessEnv, shell: false, detached: !windows, windowsHide: true, stdio: [o.input ? 'pipe' : 'ignore', 'pipe', 'pipe'] });
+    // The same turn: nothing else runs between the start and the note of it.
+    const mark = child.pid === undefined ? null : markOf(child.pid, platform);
+    if (mark) o.lock?.started(mark);
+    // It has ended already, or the system does not say when it started. One that cannot be written down does not run on;
+    // in this same turn nobody has been told of its end, so the id is still its own.
+    else if (child.pid !== undefined) {
+        try {
+            process.kill(windows ? child.pid : -child.pid, 'SIGKILL');
+        } catch {
+            // Nothing is left of it.
+        }
+    }
+    const [stdout, stderr] = [child.stdout!, child.stderr!];
+    // A program that ended while we wrote to it is over; that is told by its end, not by the pipe.
+    child.stdin?.on('error', () => undefined);
+
+    let end: LaunchEnd | null = null;
+    let exitCode: number | null = null;
+    const exited = new Promise<void>((resolve) => {
+        child.once('error', () => {
+            end ??= 'NOT_STARTED';
+            resolve();
+        });
+        child.once('exit', (code) => {
+            exitCode = code;
+            end ??= mark || code !== null ? 'EXITED' : 'NOT_STARTED';
+            resolve();
+        });
+    });
+    // What it printed last may still be on its way when it has ended.
+    const saidAll = Promise.all([stdout, stderr].map((s) => new Promise<void>((resolve) => s.once('close', resolve).once('end', resolve))));
+    const known: KnownProcesses = new Map();
+    const endIt = async (why: LaunchEnd): Promise<boolean> => {
+        end ??= why;
+        return mark ? endTree(mark, { marker: o.marker, platform, known }) : true;
+    };
+    const timer = setTimeout(() => void endIt('TOO_LONG'), o.timeMaxMs);
+    const onAbort = () => void endIt('STOPPED');
+    o.signal.addEventListener('abort', onAbort, { once: true });
+    let asking = false;
+    const memory = setInterval(() => {
+        if (asking || !mark || end) return;
+        asking = true;
+        void remember(mark, known, platform)
+            .then(() => memoryOf(mark.pid, platform))
+            .then((bytes) => (bytes > o.memoryMaxBytes ? endIt('TOO_MUCH_MEMORY') : true))
+            .catch(() => undefined)
+            .finally(() => (asking = false));
+    }, MEMORY_POLL_MS[platform]);
+
+    /** `lastWordsMs`: how long the last of its output may take to arrive once nothing of it is left. `whole`: it all came. */
+    const over = async (lastWordsMs: number): Promise<ProgramOver & { whole: boolean }> => {
+        await exited;
+        clearTimeout(timer);
+        clearInterval(memory);
+        o.signal.removeEventListener('abort', onAbort);
+        // What it started may still run after it: that goes too, and the place is free only then.
+        const gone = await endIt('EXITED');
+        let whole = false;
+        if (end !== 'NOT_STARTED') {
+            let late: NodeJS.Timeout | undefined;
+            await Promise.race([saidAll.then(() => void (whole = true)), new Promise<void>((resolve) => (late = setTimeout(resolve, lastWordsMs)))]);
+            clearTimeout(late);
+        }
+        child.stdin?.destroy();
+        for (const stream of [stdout, stderr]) stream.destroy();
+        if (mark && gone) o.lock?.ended(mark);
+        return { end: end ?? 'EXITED', exitCode, gone, whole };
+    };
+    return { stdin: child.stdin, stdout, stderr, mark, pid: child.pid ?? 0, endIt, over };
+}
+
+interface Heavy {
+    program: string;
+    args: readonly string[];
+    folder: string;
+    environment: Record<string, string>;
+    marker?: string;
+    memoryMaxBytes: number;
+    timeMaxMs: number;
+}
+
+/** A program that takes the one place: a tool, or a question to one. */
+async function start(at: Heavy, o: LaunchDeps, platform: HostPlatform): Promise<LaunchedTool & { answered(): Promise<{ text: string; cut: boolean }> }> {
+    if (o.lock.busy()) throw new ToolSlotTakenError();
+    o.signal.throwIfAborted();
+    const of = begin({ ...at, input: false, lock: o.lock, signal: o.signal }, platform);
+    const all = { text: '', cut: false };
+    const out = { text: '', cut: false };
+    const keep = (kept: typeof all, said: string): void => {
+        const room = OUTPUT_MAX_CHARS - kept.text.length;
+        kept.cut ||= said.length > room;
+        kept.text += said.slice(0, Math.max(0, room));
+    };
+    for (const stream of [of.stdout, of.stderr]) {
+        stream.setEncoding('utf8');
+        stream.on('data', (said: string) => {
+            keep(all, said);
+            if (stream === of.stdout) keep(out, said);
+        });
+    }
+    const ended = of.over(LAST_WORDS_MS);
+    const over = ended.then(({ end, exitCode, gone }): ProgramOver => ({ end, exitCode, gone }));
+    if (!of.mark) {
+        // There is nothing to write down.
+        await over;
+    }
+    return {
+        mark: of.mark ?? { pid: of.pid, startedAt: '' },
+        over,
+        printed: () => ({ ...all }),
+        // An answer whose end never came is a cut one, however short.
+        answered: async () => ({ text: out.text, cut: out.cut || !(await ended).whole }),
+        async stop() {
+            await of.endIt('STOPPED');
+            await over;
+        },
+    };
+}
+
 export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: LaunchDeps): Promise<LaunchedTool> {
-    const program = await launchableProgram(place);
+    const platform = hostPlatform();
+    const program = await launchableProgram(place, platform);
     const folders = { PROJECT: place.projectRoot, JOB: place.jobFolder };
     const args = profile.args.map((a) => (typeof a === 'string' ? a : folders[a.folder]));
     const marker = profile.args.some((a) => typeof a !== 'string' && a.folder === 'JOB') ? place.jobFolder : undefined;
-    return start({ program, args, folder: place.jobFolder, marker, memoryMaxBytes: profile.memoryMaxBytes, timeMaxMs: profile.timeMaxMs }, o);
+    return start({ program, args, folder: place.jobFolder, environment: launchEnvironment(o.environment, platform), marker, memoryMaxBytes: profile.memoryMaxBytes, timeMaxMs: profile.timeMaxMs }, o, platform);
 }
 
 /** A question to a program: constants of our release, none of them a folder. */
@@ -185,7 +328,8 @@ export interface ToolAnswer {
 const QUESTION_MEMORY_MAX_BYTES = 4 * 1_024 ** 3;
 
 export async function askTool(question: ToolQuestion, place: AskPlace, o: LaunchDeps): Promise<ToolAnswer> {
-    if (![place.executable, place.jobFolder].every(isFullPath)) throw new LaunchRefusedError('NOT_A_FULL_PATH');
+    allFullPaths([place.executable, place.jobFolder]);
+    const platform = hostPlatform();
     const apart = place.apart.flatMap((folder) => {
         try {
             return [realpathSync(folder)];
@@ -193,108 +337,87 @@ export async function askTool(question: ToolQuestion, place: AskPlace, o: Launch
             return [];
         }
     });
-    const program = await programApartFrom(apart, place, hostPlatform());
-    const asked = await start({ program, args: question.args, folder: place.jobFolder, variables: question.variables, memoryMaxBytes: QUESTION_MEMORY_MAX_BYTES, timeMaxMs: question.timeMaxMs }, o);
+    const program = await withJobApartFrom(apart, place, platform);
+    const environment = { ...question.variables, ...launchEnvironment(o.environment, platform) };
+    const asked = await start({ program, args: question.args, folder: place.jobFolder, environment, memoryMaxBytes: QUESTION_MEMORY_MAX_BYTES, timeMaxMs: question.timeMaxMs }, o, platform);
     const { end, exitCode } = await asked.over;
-    return { end, exitCode, ...asked.answered() };
+    return { end, exitCode, ...(await asked.answered()) };
 }
 
-async function start(at: Start, o: LaunchDeps): Promise<LaunchedTool & { answered(): { text: string; cut: boolean } }> {
+// ─── A helper ───────────────────────────────────────────────
+
+export interface HelperProfile {
+    readonly id: string;
+    /** Whole arguments, each a constant of ours or made from a closed list by the one module that owns the program. */
+    readonly args: readonly string[];
+    /** Constants of ours, over the clean environment. */
+    readonly environment?: Readonly<Record<string, string>>;
+    readonly memoryMaxBytes: number;
+    readonly timeMaxMs: number;
+    /** `HELPER_OUTPUT_MAX_BYTES` unless it is said. Past it the program is ended. */
+    readonly outputMaxBytes?: number;
+}
+export interface HelperPlace {
+    readonly executable: string;
+    /** Where it starts. */
+    readonly folder: string;
+    /** The project it is about: the program lies outside it. Null: it is about none. */
+    readonly projectRoot: string | null;
+}
+export interface Helper {
+    /** Settles once nothing of it is left and what it printed is here. Never rejects. */
+    readonly over: Promise<ProgramOver>;
+    /** False when it takes no more: it has ended, or its input was closed. */
+    write(text: string): boolean;
+    endInput(): void;
+    /** What it printed, unless `onOutput` took it. Untrusted. */
+    output(): Buffer;
+    /** What it said beside that, cut at the same bound. Untrusted. */
+    said(): string;
+    stop(): Promise<void>;
+}
+/** What is kept of what a helper prints. */
+export const HELPER_OUTPUT_MAX_BYTES = 256 * 1_024;
+/** How long the last of the output may take to arrive once nothing of the program is left. */
+const DRAIN_MS = 2_000;
+
+/** `input`: it is written to. `onOutput`: takes each piece as it comes, and then nothing is kept and nothing is counted. */
+export async function startHelper(profile: HelperProfile, place: HelperPlace, o: { signal: AbortSignal; input?: boolean; onOutput?: (piece: Buffer) => void; environment?: Readonly<Record<string, string | undefined>> }): Promise<Helper> {
     const platform = hostPlatform();
-    if (o.lock.busy()) throw new ToolSlotTakenError();
+    allFullPaths([place.executable, place.folder, ...(place.projectRoot === null ? [] : [place.projectRoot])]);
+    const folder = realOf(place.folder);
+    const program = await programApartFrom(place.projectRoot === null ? [] : [realOf(place.projectRoot)], place.executable, platform);
     o.signal.throwIfAborted();
-    const { marker } = at;
-
-    const windows = platform === 'win32';
-    // It leads a group of its own: what it leaves behind is known by it.
-    const child = spawn(at.program, [...at.args], { cwd: at.folder, env: { ...at.variables, ...launchEnvironment(o.environment, platform) } as unknown as NodeJS.ProcessEnv, shell: false, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    // The same turn: nothing else runs between the start and the note of it.
-    const mark = child.pid === undefined ? null : markOf(child.pid, platform);
-    if (mark) o.lock.started(mark);
-    // It has ended already, or the system does not say when it started. One that cannot be written down does not run on;
-    // in this same turn nobody has been told of its end, so the id is still its own.
-    else if (child.pid !== undefined) {
-        try {
-            process.kill(windows ? child.pid : -child.pid, 'SIGKILL');
-        } catch {
-            // Nothing is left of it.
-        }
-    }
-
-    const all = { text: '', cut: false };
-    const out = { text: '', cut: false };
-    const keep = (kept: typeof all, said: string): void => {
-        const room = OUTPUT_MAX_CHARS - kept.text.length;
-        kept.cut ||= said.length > room;
-        kept.text += said.slice(0, Math.max(0, room));
+    const environment = { ...launchEnvironment(o.environment, platform), ...profile.environment };
+    const of = begin({ program, args: profile.args, folder, environment, input: o.input ?? false, memoryMaxBytes: profile.memoryMaxBytes, timeMaxMs: profile.timeMaxMs, lock: null, signal: o.signal }, platform);
+    const max = profile.outputMaxBytes ?? HELPER_OUTPUT_MAX_BYTES;
+    const kept = { output: [] as Buffer[], said: [] as Buffer[] };
+    const bytes = { output: 0, said: 0 };
+    const keep = (what: 'output' | 'said') => (piece: Buffer) => {
+        const room = max - bytes[what];
+        if (room > 0) kept[what].push(piece.subarray(0, room));
+        bytes[what] += piece.length;
+        if (what === 'output' && piece.length > room) void of.endIt('TOO_MUCH_OUTPUT');
     };
-    for (const stream of [child.stdout, child.stderr]) {
-        stream.setEncoding('utf8');
-        stream.on('data', (said: string) => {
-            keep(all, said);
-            if (stream === child.stdout) keep(out, said);
-        });
-    }
-    let end: LaunchEnd | null = null;
-    let exitCode: number | null = null;
-    const exited = new Promise<void>((resolve) => {
-        child.once('error', () => {
-            end ??= 'NOT_STARTED';
-            resolve();
-        });
-        child.once('exit', (code) => {
-            exitCode = code;
-            end ??= mark || code !== null ? 'EXITED' : 'NOT_STARTED';
-            resolve();
-        });
-    });
-    // Its last words may still be on their way when it has ended.
-    const saidAll = new Promise<void>((resolve) => child.once('close', () => resolve()));
-    const known: KnownProcesses = new Map();
-    const endIt = async (why: LaunchEnd): Promise<boolean> => {
-        end ??= why;
-        return mark ? endTree(mark, { marker, platform, known }) : true;
-    };
-    const timer = setTimeout(() => void endIt('TOO_LONG'), at.timeMaxMs);
-    const onAbort = () => void endIt('STOPPED');
-    o.signal.addEventListener('abort', onAbort, { once: true });
-    let asking = false;
-    const memory = setInterval(() => {
-        if (asking || !mark || end) return;
-        asking = true;
-        void remember(mark, known, platform)
-            .then(() => memoryOf(mark.pid, platform))
-            .then((bytes) => (bytes > at.memoryMaxBytes ? endIt('TOO_MUCH_MEMORY') : true))
-            .catch(() => undefined)
-            .finally(() => (asking = false));
-    }, MEMORY_POLL_MS[platform]);
-
-    const over = exited.then(async () => {
-        clearTimeout(timer);
-        clearInterval(memory);
-        o.signal.removeEventListener('abort', onAbort);
-        // What it started may still run after it: that goes too, and the place is free only then.
-        const gone = await endIt('EXITED');
-        if (gone && end !== 'NOT_STARTED') {
-            let late: NodeJS.Timeout | undefined;
-            await Promise.race([saidAll, new Promise<void>((resolve) => (late = setTimeout(resolve, LAST_WORDS_MS)))]);
-            clearTimeout(late);
-        }
-        for (const stream of [child.stdout, child.stderr]) stream.destroy();
-        if (mark && gone) o.lock.ended(mark);
-        return { end: end ?? 'EXITED', exitCode, gone };
-    });
-    if (!mark) {
-        // There is nothing to write down.
-        await over;
-    }
+    of.stdout.on('data', o.onOutput ?? keep('output'));
+    of.stderr.on('data', keep('said'));
+    const over = of
+        .over(DRAIN_MS)
+        // It may have ended before its last words were read: what is not whole is never handed on as the whole answer.
+        .then(({ end, exitCode, gone, whole }): ProgramOver => ({ end: end !== 'EXITED' ? end : bytes.output > max ? 'TOO_MUCH_OUTPUT' : whole ? end : 'TOO_LONG', exitCode, gone }));
+    const takes = (): boolean => Boolean(of.stdin?.writable);
     return {
-        mark: mark ?? { pid: child.pid ?? 0, startedAt: '' },
         over,
-        printed: () => ({ ...all }),
-        answered: () => ({ ...out }),
+        write: (text) => {
+            if (!takes()) return false;
+            of.stdin!.write(text);
+            return true;
+        },
+        endInput: () => void of.stdin?.end(),
+        output: () => Buffer.concat(kept.output),
+        said: () => Buffer.concat(kept.said).toString('utf8'),
         async stop() {
-            await endIt('STOPPED');
+            await of.endIt('STOPPED');
             await over;
         },
     };

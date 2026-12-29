@@ -17,6 +17,8 @@ export interface GoBack {
     files: Record<string, RollbackChoice>;
     others: RollbackChoice | null;
 }
+/** What may stand in the folder, and whether its files are trusted (left out, that stays as it is). */
+export type FolderAnswers = { filesAllowed: boolean; bibleAllowed: boolean; filesTrusted?: boolean };
 export interface ProjectList {
     projects: GameProjectView[];
     truncated: boolean;
@@ -40,7 +42,7 @@ export const engineApi = (slug: string, bookId: string) => ({
     link: async (tool: Tool, rootPath: string) => (await post<{ project: GameProjectView }>(`${engine(slug, bookId)}/projects`, { tool, rootPath })).project,
     unlink: (id: string) => post<unknown>(`${project(slug, bookId, id)}/unlink`),
     lookAgain: (id: string) => post<unknown>(`${project(slug, bookId, id)}/folder`),
-    allow: (id: string, answers: { filesAllowed: boolean; bibleAllowed: boolean }) => bibleFetch<unknown>(`${project(slug, bookId, id)}/folder`, { method: 'PUT', body: answers }),
+    allow: (id: string, answers: FolderAnswers) => bibleFetch<unknown>(`${project(slug, bookId, id)}/folder`, { method: 'PUT', body: answers }),
     writeBible: (id: string) => post<unknown>(`${project(slug, bookId, id)}/bible`),
     keepCopiesIn: (id: string, folder: string | null) => bibleFetch<unknown>(`${project(slug, bookId, id)}/checkpoints`, { method: 'PUT', body: { folder } }),
     runs: () => bibleFetch<RunList>(`${engine(slug, bookId)}/runs`),
