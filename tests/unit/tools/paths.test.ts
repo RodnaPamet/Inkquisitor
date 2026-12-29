@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { sha256Of } from '@/lib/tools/command';
 import { PROJECT_PATH_MAX_CHARS, projectPathProblem } from '@/lib/tools/path-text';
-import { caseRuleOf, liesInside, readProjectFile, resolveProjectPath, SOURCE_FILE_MAX_BYTES, sourceFileRule, stillInside, writeProjectFile, type CaseRule } from '@/lib/tools/paths';
+import { caseRuleOf, liesInside, readListedFile, readProjectFile, resolveProjectPath, SOURCE_FILE_MAX_BYTES, sourceFileRule, stillInside, writeProjectFile, type CaseRule } from '@/lib/tools/paths';
 
 let top: string;
 let root: string;
@@ -125,6 +125,24 @@ it('an open file whose folder was swapped for a link is no longer inside', async
         expect(await stillInside(handle, root, 'Art/gate.txt')).toMatchObject({ code: 'PATH_REFUSED', detail: 'LEAVES_PROJECT' });
     } finally {
         await handle.close();
+    }
+});
+
+it('a file that a walk listed is opened once: a link or a folder in its place since is refused, not followed', async () => {
+    const top = await realpath(await mkdtemp(path.join(os.tmpdir(), 'inkq-listed-')));
+    try {
+        const listed = path.join(top, 'listed.txt');
+        await writeFile(listed, 'ours');
+        await writeFile(path.join(top, 'secret.txt'), 'not ours');
+        expect(readListedFile(listed).toString('utf8')).toBe('ours');
+        await rm(listed);
+        await symlink(path.join(top, 'secret.txt'), listed);
+        expect(() => readListedFile(listed)).toThrow(/ELOOP/);
+        await rm(listed);
+        await mkdir(listed);
+        expect(() => readListedFile(listed)).toThrow();
+    } finally {
+        await rm(top, { recursive: true, force: true });
     }
 });
 
