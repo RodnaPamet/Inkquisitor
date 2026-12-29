@@ -382,7 +382,7 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 | [12.H](phases/12-game-bible.md) | Harden Phase 12 | 12.1 to 12.10. For the first release, run it over 12.1 to 12.5 and what they touch, and run it again when the rest has landed | — |
 | [13.1](phases/13-tool-broker.md) | The adapter contract, the effect classes and the fake tool | 10.1 | — |
 | [13.2](phases/13-tool-broker.md) | The tool host, approvals and the audit trail | 13.1, 10.3 | Two PRs |
-| [13.3](phases/13-tool-broker.md) | Checkpoints and rollback | 13.1, and 13.2 for the run, the project row and the tool host | Two PRs |
+| [13.3](phases/13-tool-broker.md) | Checkpoints and rollback | 13.1, and 13.2 for the run, the project row and the tool host | Three PRs |
 | [13.4](phases/13-tool-broker.md) | Find the tools and say so in words | 13.1, and 13.2 for the rows and the tool host | — |
 | [13.5](phases/13-tool-broker.md) | The tool loop and its harness | 13.2, 13.3, 10.4 | Paid, Two PRs |
 | [13.6](phases/13-tool-broker.md) | The protocol client and the version-control reader | 13.2 | — |
@@ -402,7 +402,7 @@ At most three lanes: **app** (11), **bible** (12, 17), **tools** (13 to 16). If 
 | [15.6](phases/15-unreal.md) | Tests, pictures and a build that starts | 15.2, 15.3, 14.4; 15.5's first pull request where the project has C++ | Real, Two PRs |
 | [15.7](phases/15-unreal.md) | A small loop you can play: pick up, open, talk, finish, end, save | 12.7, 12.9, 15.4 with its script, 15.6, and 15.5's first pull request (its model half is not needed) | Real, Two PRs |
 | [15.H](phases/15-unreal.md) | Harden Phase 15 | 15.1 to 15.7 | Real |
-| [16.1](phases/16-unity.md) | The spike: connect, compile, reload, test, capture | 13.6, 14.1 (MARKER_MODEL and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered | Real |
+| [16.1](phases/16-unity.md) | The spike: connect, compile, reload, test, capture | 13.6, 14.1 (the marker model and the transform), 14.4 (its FBX export), and the owner's written acceptance of the risk (Q10) if Unity has not answered | Real |
 | [16.2](phases/16-unity.md) | The connection: our package, the author's CLI, and nothing else | 16.1, Unity's written answer, 12.9, 13.6, 15.1 (the makers' standing, the named acts) | Real, Two PRs |
 | [16.3](phases/16-unity.md) | The bible as data in the project | 16.2, 12.9, 13.3 | Real |
 | [16.4](phases/16-unity.md) | Grey levels and approved models | 16.3, 14.3, 14.4 | Real, Two PRs |

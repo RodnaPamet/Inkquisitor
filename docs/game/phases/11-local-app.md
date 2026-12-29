@@ -4,7 +4,7 @@
 
 **Goal.** A person installs Inkquisitor on a Windows computer or a Mac, opens it with no account and no service of ours, writes, closes the lid, comes back, and can restore everything on another machine. Their model key is their own.
 
-**Depends on / Unblocks.** Depends on Phase 10 (10.H before release). The owner's go-ahead of 2026-12-28 stops at the first slice in Blender (D68), so ask before 11.1 starts. Unblocks 17.5 (11.5, 11.7), 17.6 (11.7, 11.8), 18.1 (11.5), 19.2 (11.4), 19.3 (11.4, 11.8), 19.4 (11.H) and the first release (with 12.1 to 12.5). 13.4 and 14.6 gain a file dialog from 11.5, and take a typed path until then.
+**Depends on / Unblocks.** Depends on Phase 10 (10.H before release). The owner's go-ahead of 2026-12-28 stops at the first slice in Blender (D68), so ask before 11.1 starts. Unblocks 17.5 (11.5, 11.7), 17.6 (11.7, 11.8), 18.1 (11.5), 19.2 (11.4), 19.3 (11.4, 11.8), 19.4 (11.H) and the first release (with 12.1 to 12.5). 13.4 gains a file dialog in 11.5, beside its typed path, and 14.6 its own over the same handle; until then both take a typed path alone.
 
 **Exit test.**
 - *Code proves:* the full suite passes on the bundled database with no Redis; the packed app installs, starts, writes, quits and leaves no process on a Windows and a macOS runner; a page on another origin, a false Host and a missing launch secret are refused; a backup made on one data folder restores into another with only the recovery code.
@@ -65,7 +65,7 @@ MIGRATIONS, scripts/local/migrate.ts, about forty lines, in place of the Prisma 
 - A test refuses a migration that holds BEGIN, CONCURRENTLY or VACUUM until the runner has a rule for it.
 
 THE SUPERVISOR, scripts/local/supervisor.ts, plain Node, no Electron.
-- Order: one lock a data folder; PostgreSQL; migrations; web server; worker; then the tool host (13.2), when that has landed. Stop in reverse. The exporter refuses to start in production without bubblewrap, EPUBCheck and a browser, so no child runs it before 11.7; an export that needs it says so in words. Each step has a deadline and a name, and events (STARTING, READY, FAILED with a code) that a caller shows.
+- Order: one lock a data folder; PostgreSQL; migrations; web server; worker; then the tool host (13.2, scripts/tool-host.ts), but only where the tools are offered (toolsOffered in src/lib/game/tools-offered.ts), since it refuses to start anywhere else. Stop in reverse. The exporter refuses to start in production without bubblewrap, EPUBCheck and a browser, so no child runs it before 11.7; an export that needs it says so in words. Each step has a deadline and a name, and events (STARTING, READY, FAILED with a code) that a caller shows.
 - Each child is stock Node running dist/local-child.mjs <role>. It gets its settings as one JSON line on stdin, sets process.env, and only then imports the bundle, so that src/env.ts reads them. No secret is ever in an argument or an inherited variable: the supervisor builds each child's environment from a list. It takes the edition's variable from scripts/local-environment.ts: 10.3's guard (tests/guards/edition-single-reading.test.ts) lets no other script spell it. When stdin ends, the child runs the shutdown its SIGTERM handler runs. Windows has no SIGTERM, so this is the only clean stop. Bundle it in scripts/build-worker.mjs; tests/unit/platform/worker-bundle-imports.test.ts covers each bundle.
 - A second channel (Node's ipc) carries messages defined in scripts/local/messages.ts; 11.2 and 11.4 add theirs.
 - A child that dies is started again after 1, 4 and 15 seconds, then the supervisor stops trying and reports CHILD_KEEPS_FAILING with the last 80 log lines, redacted through src/lib/observability/redaction.ts. PostgreSQL's own last lines are added to a database failure.
@@ -99,7 +99,7 @@ THE BACKEND. BullMQ has a PostgreSQL backend of its own (createPostgresBackend, 
 - THE RETRY WRAPPER. BullMQ's own SQL deadlocks under load and then fails the job. Wrap pool.query: on 40P01 or 40001 wait a few milliseconds and send the same statement again, at most QUEUE_RETRY_MAX (5) times, counted in the log. This is safe only while each BullMQ action is one statement: a test reads the installed package's version and fails when it moves, until someone has read its SQL again.
 - src/app-layer/jobs/backend.ts answers which backend the edition uses. queue.ts, worker.ts, register-schedules.ts, scripts/worker.ts and scripts/exporter.ts ask it and stop taking a Redis client by type. The workers' onCompleted hooks write the heartbeat to Redis: give the local edition its own. Make queue objects only after the database has answered, and make them again after a failed start: BullMQ keeps a failed connection for good.
 - The supervisor runs BullMQ's own schema step after our migrations, into the schema `bullmq`. Keep-counts stay above zero.
-- Deduplication, delays, custom ids, removal and every name in ALL_QUEUE_NAMES (four today, five with 13.2's) behave as before. If 13.2 has landed, the tool host asks backend.ts too.
+- Deduplication, delays, custom ids, removal and every name in ALL_QUEUE_NAMES (five today, the tool host's among them) behave as before. The tool host (scripts/tool-host.ts) asks backend.ts too.
 If the backend fails its proof on Windows or macOS, stop and report. The fallback is pg-boss, which needs UUID ids: that is a decision, not a quick swap.
 
 NO REDIS IN THE LOCAL EDITION. Through capabilities().sharedStore (10.3): the REDIS_URL rule goes from each place it stands, which is src/lib/startup-checks.ts (both editionConfigProblems, asked whatever NODE_ENV says, and productionConfigProblems), src/env-schema.ts (which repeats it), resolveRedisUrl in src/lib/redis.ts (which throws without it in the local edition) and scripts/local-environment.ts (which sets it); src/lib/health/readiness.ts drops the check and src/lib/observability/shutdown.ts closes nothing. The sign-up and prose budgets, presence and the switch lock already use memory since 10.3: keep its tests. No `heartbeat` job: health is the time of the last completed job plus a live child. The two healthcheck scripts stay the server's.
@@ -241,7 +241,8 @@ THE PACKAGE, desktop/, its own package.json, lock, tsconfig and tests; versions 
 - Ports, each with a row in docs/carve-manifest.md and a line in NOTICE: Presenton's child-server handling, Goose's start-up diagnostics, Invoke's one quit function (add a time limit), AFFiNE's navigation and external-link rules from its MIT part only. Take no code that sets sandbox to false or runs Electron as Node.
 
 THE WINDOW.
-- sandbox, contextIsolation and web security on; nodeIntegration off; one persistent partition. The preload exposes `inkquisitor`, a frozen object with only: model key functions (11.4), backup functions (11.6), openLogFolder, version. Later subphases add one each, and move the test of the exact list: chooseToolFile (13.4), chooseAssetFiles (14.6), chooseStudyFolder (17.5), chooseStudyFiles (17.6), giveMayaToken (18.1). A chosen file or folder goes to the tool host as a one-use handle; the page never gets a path. Each main-process handler checks that the sender is the main frame of our own origin.
+- sandbox, contextIsolation and web security on; nodeIntegration off; one persistent partition. The preload exposes `inkquisitor`, a frozen object with only: model key functions (11.4), backup functions (11.6), openLogFolder, version, chooseToolFile. Later subphases add one each, and move the test of the exact list: chooseAssetFiles (14.6), chooseStudyFolder (17.5), chooseStudyFiles (17.6), giveMayaToken (18.1). A chosen file or folder goes on to the server or the tool host as a one-use handle; the page never gets a path. Each main-process handler checks that the sender is the main frame of our own origin.
+- chooseToolFile is the dialog behind 13.4's "Choose it myself". The shell tells the server which path a handle stands for, over the second channel of 11.1. The page posts the handle to POST /api/w/<slug>/tools, where chooseTool (src/app-layer/usecases/tools.ts) takes one in place of the path, once, and makes every check it makes of a typed one. The typed path stays beside it. A used or unknown handle is refused.
 - app.commandLine host-resolver-rules `MAP localhost 127.0.0.1`.
 - launch-header.ts is the only module that uses webRequest.onBeforeSendHeaders: Electron keeps only the last listener. It adds X-Inkq-Launch to our exact origin and to nothing else, and takes it off again if a redirect leaves it. Order: header hook, server READY, window.
 - When the server child dies, cancel every request to our origin at once, and let none through until a new server has said READY with a new secret. Another program may take the port meanwhile.
@@ -264,7 +265,7 @@ PRIVACY. No telemetry and no crash upload. "Save a support file" writes one file
 THE WORKFLOW, .github/workflows/desktop.yml, name Desktop: windows-latest x64 and macos-latest arm64; typecheck, unit tests, package, install, start, a smoke walk (first run, a book, an element, a scene, quit, start, all still there), no process left, uninstall leaves the data folder. Unsigned, no secrets, contents: read, not required. Playwright's Electron driver needs a fuse the shipped app turns off, so the walk runs on a test build and the hardened build gets start-and-quit. It has its own workflow test, and takes over the checks of windows-checkout.yml (10.1), which is deleted.
 Linux is a beta (.deb, AppImage), built, not walked. No Intel Mac.
 
-THE TOOL HOST (13.2), if it has landed: build it with BUILD_TOOL_HOST=1 and pack it with the four folders under bridges/, each with its licence and its source. Its pages stay behind TOOLS_RELEASED.
+THE TOOL HOST (13.2): build it with BUILD_TOOL_HOST=1, which also makes dist/asset-check-worker.mjs (14.1), and pack both with every folder that stands under bridges/ (bridges/blender today; the others come with their phases), each with its licence and its source. It and its pages stay behind TOOLS_RELEASED.
 
 THE SECURITY CHECKS (THE SECURITY CHECKS COVER WHAT WE ADD). The required `Security` job audits `desktop/package-lock.json` as well as the root's, at moderate and above. Electron stands among the development packages and still ships inside the application, so this audit does NOT leave development packages out. CodeQL reads `desktop/` already.
 
@@ -277,6 +278,7 @@ TESTS, each failing when the behaviour regresses:
 - with the server killed and another program on the port, that program receives no request with the secret;
 - window.open, a file: link, a custom scheme and a navigation to another origin are refused, and an https link opens outside;
 - the preload object has exactly its listed functions, and a call from a frame of another origin is refused;
+- a used or unknown handle is refused by the tools route, and a program chosen by handle inside a linked project is refused as a typed one is;
 - the shipped build's fuses read as listed; a test-lane or stub variable set in the user's environment reaches no child;
 - the bundle check fails on a planted .env, a planted symlink and a deleted pack;
 - quitting in the middle of a stream ends the call ABORTED and leaves no process;
@@ -295,7 +297,7 @@ Make backups the author can restore on another computer, refuse a database newer
 THE BACKUP, scripts/local/backup.ts, run by the supervisor.
 - When: after each day of use (at quit, or at the next start if the app was killed), before every migration, before every update, and on "Back up now". Never while a restore runs.
 - What: pg_dump -Fc from one snapshot, leaving out BACKUP_EXCLUDED, a reviewed list of two parts; the stored files (FILE_STORAGE_ROOT); and a manifest: format 1, app version, newest migration, PostgreSQL major, row counts a table, each file's SHA-256.
-- BACKUP_EXCLUDED. In the database: the schema `bullmq`, since a restored book must not run old jobs, and the data of 17.1's evidence tables. In the storage folder, which is the tool host's app data too (13.2): `evidence/` (17), and under `projects/<id>/` the folders `checkpoints/` (up to 20 GB a project), `jobs/`, `staging/`, `work/` and `builds/`. The asset store `projects/<id>/blobs/` stays IN: those files may exist nowhere else. The counts leave out what the dump leaves out, and a restored checkpoint row reads PRUNED. Settings says that old undo copies are not backed up. A later subphase that makes a folder there adds it to this list or says why not.
+- BACKUP_EXCLUDED. In the database: the schema `bullmq`, since a restored book must not run old jobs, and the data of 17.1's evidence tables. In the storage folder, which is the tool host's app data too (13.2): `evidence/` (17), and under `projects/<id>/` the folders `checkpoints/` (up to 20 GB a project), `jobs/`, `work/`, `builds/`, `previews/` (14.5) and `blobs/staging/` (half-made copies, which the tool host empties as it starts). The rest of the asset store `projects/<id>/blobs/` stays IN: those files may exist nowhere else. Out too is what belongs to this computer alone: `tool-host/` (its lock), `scratch/` and `git-marks/` (13.3). The counts leave out what the dump leaves out, and a restored checkpoint row reads PRUNED. Settings says that old undo copies are not backed up. A later subphase that makes a folder there adds it to this list or says why not.
 - How: one file, inkquisitor-<date>-<time>.inkbackup, encrypted in chunks with AES-256-GCM under a key of its own, which is wrapped under a subkey of DATA_ENCRYPTION_KEY. recovery.json (11.4) travels unencrypted at the head of the file, so the recovery code alone gives that key back. An author who answered "Not now" (11.4) has no recovery.json yet: such a backup opens on this machine only, and the page and the file's own manifest say so, every time, until the code is confirmed. Chunks carry their number and a last-chunk mark, so a cut or reordered file is refused.
 - Write to a temporary name, flush, rename, then read it back: open it, check each hash, run pg_restore --list. Only then does it count (BACKUP_VERIFIED). A failure keeps the older ones, and the app says so until one succeeds.
 - Kept: 7 daily, 4 weekly, and the last 3 made before a migration. A backup is deleted only after a newer one is verified. Below 2 GB free, or when the disk fills, stop, delete nothing, say BACKUP_NO_SPACE.
@@ -305,6 +307,7 @@ RESTORING, scripts/local/restore.ts, from Settings, and from the first-run page 
 - Choose a file; the app reads the manifest and shows date, app version and counts. On a new computer it asks for the recovery code.
 - A backup from a newer app: BACKUP_IS_NEWER. An older one is restored, then migrated.
 - Restore into a NEW database beside the live one: app_user and the owner first, then pg_restore --exit-on-error, then migrations, then the checks scripts/restore-verify.ts makes (counts, policies, the audit chain, a decryption). Only then switch. The database that was live is kept 30 days under another name. Any failure leaves the live one untouched and names the step.
+- A restore keeps the `git-marks/` folder that is on the disk: its notes are the only way to find our marks in the author's repositories and take them away.
 - The restored machine makes its own database passwords and session secret, and keeps DATA_ENCRYPTION_KEY.
 
 THE STAMP. An app older than its database refuses to start (DATABASE_IS_NEWER, 11.1) and says which version is needed. An update backs up first; if the migration fails, the app restores that backup by itself and says so.
@@ -342,7 +345,7 @@ TESTS, each failing when the behaviour regresses:
 - an app with one migration fewer refuses the database and writes nothing;
 - each refused usecase answers NOT_IN_THIS_EDITION locally and works online;
 - every link in the local edition's menus leads to a page that is not a 404;
-- a backup of a storage folder holding a checkpoint, a job folder, a build, an evidence file and an asset blob carries the blob and none of the others;
+- a backup of a storage folder holding a checkpoint, a job folder, a build, an evidence file, a half-made copy, a note of a Git mark and an asset blob carries the blob and none of the others, and a restore leaves the note on the disk where it was;
 - no page of the local edition says "scanned", "zero retention" or a plan's name.
 ```
 
@@ -427,7 +430,7 @@ A RECORD gate gets a strict schema in src/lib/launch/record.ts, and only the own
 
 NO PUBLIC BUILD while 7.H items 1 and 12 are open (Q28). The release job runs the checklist for the local edition and refuses to publish on any failure; a pre-release for named testers says so in its title and is not linked from the site.
 
-BY HAND, on a clean Windows 11 machine and a clean Apple silicon Mac: download with a browser, install, first run, write, update from the version before, restart, uninstall, install again, books still there. Record what each system's warning said, word for word, as THE BY-HAND RECORD for the tool `desktop` (13.1's schema and script; if 13.1 has not landed, make them here, and it extends them).
+BY HAND, on a clean Windows 11 machine and a clean Apple silicon Mac: download with a browser, install, first run, write, update from the version before, restart, uninstall, install again, books still there. Record what each system's warning said, word for word, as THE BY-HAND RECORD for the tool `desktop` (13.1's schema and script, which know that name; its two hashes are null).
 
 LEFT FOR LATER: payment and the shop (Q18), store listings, a Linux signature.
 
@@ -473,7 +476,7 @@ THIS PHASE'S OWN ITEMS.
 12. Start to first word, idle memory and installed size against 11.5's targets. Say which are missed.
 13. Hand the penetration tester (7.H item 1) the listener, the preload, the update path and the backup format.
 
-BY HAND: H1, H8 and items 2, 4, 5, 7, 8, 11 and 12, by a person, on Windows 11 x64 and macOS on Apple silicon. PASS, FAIL or NOT_RUN in words, as THE BY-HAND RECORD for the tool `desktop`. 13.1 makes the record's schema (src/lib/tools/records.ts), its script and tests/guards/engine-records-current.test.ts; if it has not landed, make them here in its shape. A NOT_RUN keeps the release closed.
+BY HAND: H1, H8 and items 2, 4, 5, 7, 8, 11 and 12, by a person, on Windows 11 x64 and macOS on Apple silicon. PASS, FAIL or NOT_RUN in words, as THE BY-HAND RECORD for the tool `desktop`. 13.1 made the record's schema (src/lib/tools/records.ts), its script and tests/guards/engine-records-current.test.ts. A NOT_RUN keeps the release closed.
 
 Report what you could not verify.
 ```
@@ -491,4 +494,4 @@ Report what you could not verify.
 - **BullMQ's PostgreSQL backend deadlocks** and our wrapper hides it. Each version bump has to be read, not trusted.
 - **Size and memory**: about 1.1 GB unpacked before PostgreSQL, and 1.2 GB in use, on Linux. Both are above what people expect of a writing tool.
 - **The keychain of an unsigned Mac build** asks again after each update. Testers will meet it before 11.8.
-- **The engine-record schema and its guard** belong to 13.1. 11.8 and 11.H need them, so whichever lands first makes them.
+- **The engine-record schema and its guard** are 13.1's, and built. 11.8 and 11.H write records for the tool `desktop` with them.

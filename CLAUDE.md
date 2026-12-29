@@ -10,7 +10,7 @@ and the work is its phases, one pull request per subphase. Phase 8 (story
 patterns: dissection, a built-in catalogue, recombination, on a Tensor Logic
 engine) keeps each subphase's full prompt and its design in
 `docs/patterns/ROADMAP.md`. Phases 10–19 (the desktop application, and game
-development with Blender, Unreal, Unity and Maya; planned, nothing built) keep
+development with Blender, Unreal, Unity and Maya; being built, nothing released) keep
 theirs in `docs/game/ROADMAP.md` and `docs/game/phases/`.
 
 Inkquisitor is carved out of inflect-compliance (same owner, same licensor,
