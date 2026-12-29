@@ -36,6 +36,8 @@ export interface MadeUp {
 export interface MadeUpMachine extends DiscoveryHost {
     /** Every program that was started, with its arguments. */
     readonly started: Array<{ program: string; args: readonly string[] }>;
+    /** What was put in the environment of each. */
+    readonly told: Array<Readonly<Record<string, string>>>;
 }
 
 export function madeUpMachine(m: MadeUp): MadeUpMachine {
@@ -47,10 +49,12 @@ export function madeUpMachine(m: MadeUp): MadeUpMachine {
     const under = (folder: string) => [...files.values()].filter((f) => key(f.at).startsWith(key(folder) + p.sep)).map((f) => f.at.slice(p.normalize(folder).replace(/(.)[\\/]$/, '$1').length + 1));
     const real = (at: string): string => (links.has(key(at)) ? real(links.get(key(at))!) : at);
     const started: MadeUpMachine['started'] = [];
+    const told: MadeUpMachine['told'] = [];
     return {
         platform: m.platform,
         places: { home: null, appData: null, programData: null, programFiles: [], unityCliHome: null, ...m.places },
         started,
+        told,
         async list(folder) {
             if (m.broken?.includes(folder)) throw new Error('the disk does not answer');
             return [...new Set(under(folder).map((rest) => rest.split(p.sep)[0]))].sort();
@@ -73,8 +77,9 @@ export function madeUpMachine(m: MadeUp): MadeUpMachine {
             return { verified: by !== 'BROKEN', trusted: by !== 'BROKEN' && !m.ownCertificate, text: by === 'BROKEN' ? 'a sealed resource is missing or invalid' : `Executable=${file}\nAuthority=Developer ID Application: ${by} (AAAA111122)\nAuthority=Apple Root CA` };
         },
         searchPath: async () => m.path ?? [],
-        async run(program, args) {
+        async run(program, args, _timeMaxMs, variables = {}) {
             started.push({ program, args });
+            told.push(variables);
             return { end: 'EXITED', exitCode: 1, text: '', cut: false, ...held(m.answers, program) };
         },
     };

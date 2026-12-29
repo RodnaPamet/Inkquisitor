@@ -49,6 +49,11 @@ it('a program on the path of the author’s own shell is found and says its vers
     expect(lock.busy()).toBe(false);
 });
 
+it('a program is told the constants it is asked with, and they take nothing of its environment', async () => {
+    const says = await program(path.join(top, 'My tools', 'says'), 'echo "$UNITY_NO_CLOUD $PATH"');
+    expect((await computer().run(says, [], 5_000, { UNITY_NO_CLOUD: '1', PATH: '/nowhere' })).text.trim()).toBe('1 /usr/bin:/bin:/usr/sbin:/sbin');
+});
+
 it('a real login shell says its path', async () => {
     const c = computer();
     const said = await loginShellPath('linux', '/bin/bash', c.run);

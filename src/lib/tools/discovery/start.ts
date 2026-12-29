@@ -14,6 +14,8 @@ export interface ProgramToStart {
     realPath: string;
     chosenByAuthor: boolean;
 }
+/** Said to a program that would otherwise report our asking to its maker: opening a page of ours is not the author's use of it. */
+const QUIET: Partial<Record<Tool, Readonly<Record<string, string>>>> = { UNITY: { UNITY_NO_CLI_INVOKED_TELEMETRY: '1', UNITY_NO_CRASH_REPORT: '1', UNITY_NO_CLOUD: '1' } };
 export type StartCheck = { ok: true; signature: Signature } | { ok: false; signature: Signature; why: 'NOT_SIGNED' | 'SIGNATURE_BROKEN' };
 
 export async function mayStartNow(host: DiscoveryHost, p: ProgramToStart): Promise<StartCheck> {
@@ -24,5 +26,5 @@ export async function mayStartNow(host: DiscoveryHost, p: ProgramToStart): Promi
 
 export async function startChecked(host: DiscoveryHost, p: ProgramToStart, args: readonly string[], timeMaxMs: number): Promise<{ check: StartCheck; answer: Answer | null }> {
     const check = await mayStartNow(host, p);
-    return { check, answer: check.ok ? await host.run(p.realPath, args, timeMaxMs).catch(() => ({ end: 'NOT_STARTED' as const, exitCode: null, text: '', cut: false })) : null };
+    return { check, answer: check.ok ? await host.run(p.realPath, args, timeMaxMs, QUIET[p.tool]).catch(() => ({ end: 'NOT_STARTED' as const, exitCode: null, text: '', cut: false })) : null };
 }

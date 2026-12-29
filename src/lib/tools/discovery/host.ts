@@ -86,7 +86,7 @@ export function thisComputer(d: ComputerDeps): DiscoveryHost {
     const platform = hostPlatform();
     const until = Date.now() + LOOK_ASKS_MAX_MS;
     const ofSystem = systemAsker(d.signal);
-    const ask = async (program: string, args: readonly string[], timeMaxMs: number): Promise<Answer> => {
+    const ask: DiscoveryHost['run'] = async (program, args, timeMaxMs, variables): Promise<Answer> => {
         d.signal.throwIfAborted();
         const left = until - Date.now();
         if (left <= 0) return { end: 'TOO_LONG', exitCode: null, text: '', cut: false };
@@ -94,7 +94,7 @@ export function thisComputer(d: ComputerDeps): DiscoveryHost {
         await mkdir(own, { recursive: true });
         const folder = await mkdtemp(path.join(own, 'ask-'));
         try {
-            const said = await askTool({ args, timeMaxMs: Math.min(timeMaxMs, left) }, { executable: program, apart: d.apart, jobFolder: folder }, { lock: d.lock, signal: d.signal });
+            const said = await askTool({ args, variables, timeMaxMs: Math.min(timeMaxMs, left) }, { executable: program, apart: d.apart, jobFolder: folder }, { lock: d.lock, signal: d.signal });
             d.signal.throwIfAborted();
             return { ...said, end: said.end === 'EXITED' || said.end === 'NOT_STARTED' ? said.end : 'TOO_LONG' };
         } catch (err) {

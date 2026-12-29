@@ -48,7 +48,7 @@ export interface DiscoveryHost {
     /** The folders programs are looked for in, first the ones of the author's own shell. */
     searchPath(): Promise<readonly string[]>;
     /** Start a tool's program to ask it something. Only `startChecked` (`start.ts`) calls it. */
-    run(program: string, args: readonly string[], timeMaxMs: number): Promise<Answer>;
+    run(program: string, args: readonly string[], timeMaxMs: number, variables?: Readonly<Record<string, string>>): Promise<Answer>;
 }
 
 export const pathsOf = (platform: HostPlatform): typeof path.posix => (platform === 'win32' ? path.win32 : path.posix);

@@ -17,6 +17,7 @@ code and its row together.
 |---|---|---|---|
 | Its own program | `unity` on the search path, in `~/.local/bin`, or in `UNITY_CLI_HOME` and its `bin`; asked `editors -i --format json` | [Unity](https://docs.unity.com/en-us/unity-cli/use-unity-cli). That `bin` may be in it is a guess | not checked |
 | Its answer | an envelope with `success`, `command`, `data`, `errors`, `warnings`; exit code 11 means none | [Unity](https://docs.unity.com/en-us/unity-cli/reference/output-formats). What is inside `data` is not documented | not checked: the recorded answer is written by hand |
+| What it is told | `UNITY_NO_CLI_INVOKED_TELEMETRY`, `UNITY_NO_CRASH_REPORT` and `UNITY_NO_CLOUD`, each `1` | [Unity](https://docs.unity.com/en-us/unity-cli/data-collection-privacy-controls/turn-off-data-collection) | not checked |
 | Unity Hub's data folder | `%APPDATA%\UnityHub`; `~/Library/Application Support/UnityHub`; `~/.config/unityhub` and `~/.config/UnityHub` | [Unity](https://docs.unity.com/en-us/hub/hub-log-locations); the second Linux spelling from the `unity-hub` crate 0.6.1 | not checked |
 | Editors added by hand | `editors.json` there | the same crate, from before Hub 4 | not checked |
 | A folder the author chose | `secondaryInstallPath.json` there | the same crate | not checked |

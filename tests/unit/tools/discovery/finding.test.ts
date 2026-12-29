@@ -213,6 +213,8 @@ describe('Unity’s own program', () => {
         const m = machine({ exitCode: 0, text: whole });
         expect(short(await lookForTools(m, { known: [], apart: [] }))).toEqual(['UNITY 6000.7.1f1 VENDOR /v/6000.7.1f1/Editor/Unity', `UNITY 6000.3.2f1 FOLDER ${editor}`]);
         expect(m.started).toEqual([{ program: list, args: ['editors', '-i', '--format', 'json'] }]);
+        // It reports nothing of our asking to Unity.
+        expect(m.told).toEqual([{ UNITY_NO_CLI_INVOKED_TELEMETRY: '1', UNITY_NO_CRASH_REPORT: '1', UNITY_NO_CLOUD: '1' }]);
     });
 
     it.each([

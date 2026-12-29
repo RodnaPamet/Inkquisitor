@@ -15,8 +15,9 @@
  *   and what is not).
  *
  * A QUESTION (`askTool`, 13.4) is a program asked for its version or its list: it opens no project, so it names none. It is
- * started and ended by the same code as an editor, under every rule above. Two things differ: it is held apart from EVERY
- * linked project, and what it answers is taken from its standard output alone. It takes the one place too, so a host
+ * started and ended by the same code as an editor, under every rule above. Three things differ: it is held apart from EVERY
+ * linked project, what it answers is taken from its standard output alone, and constants of ours may be added to its
+ * environment. It takes the one place too, so a host
  * that dies while it hangs leaves it written down for the next one. It does not wait: a place that is taken is
  * `ToolSlotTakenError`, and the caller goes on without the answer. A look of its own is a job, and the host does one
  * job at a time, so there the place is free.
@@ -134,6 +135,7 @@ interface Start {
     program: string;
     args: readonly string[];
     folder: string;
+    variables?: Readonly<Record<string, string>>;
     /** A word on its command line that is ours alone: what left its tree is still known by it. */
     marker?: string;
     memoryMaxBytes: number;
@@ -162,6 +164,8 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
 export interface ToolQuestion {
     readonly args: readonly string[];
     readonly timeMaxMs: number;
+    /** Added to its environment: constants of our release too. */
+    readonly variables?: Readonly<Record<string, string>>;
 }
 export interface AskPlace {
     readonly executable: string;
@@ -190,7 +194,7 @@ export async function askTool(question: ToolQuestion, place: AskPlace, o: Launch
         }
     });
     const program = await programApartFrom(apart, place, hostPlatform());
-    const asked = await start({ program, args: question.args, folder: place.jobFolder, memoryMaxBytes: QUESTION_MEMORY_MAX_BYTES, timeMaxMs: question.timeMaxMs }, o);
+    const asked = await start({ program, args: question.args, folder: place.jobFolder, variables: question.variables, memoryMaxBytes: QUESTION_MEMORY_MAX_BYTES, timeMaxMs: question.timeMaxMs }, o);
     const { end, exitCode } = await asked.over;
     return { end, exitCode, ...asked.answered() };
 }
@@ -203,7 +207,7 @@ async function start(at: Start, o: LaunchDeps): Promise<LaunchedTool & { answere
 
     const windows = platform === 'win32';
     // It leads a group of its own: what it leaves behind is known by it.
-    const child = spawn(at.program, [...at.args], { cwd: at.folder, env: launchEnvironment(o.environment, platform) as NodeJS.ProcessEnv, shell: false, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(at.program, [...at.args], { cwd: at.folder, env: { ...at.variables, ...launchEnvironment(o.environment, platform) } as unknown as NodeJS.ProcessEnv, shell: false, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     // The same turn: nothing else runs between the start and the note of it.
     const mark = child.pid === undefined ? null : markOf(child.pid, platform);
     if (mark) o.lock.started(mark);
