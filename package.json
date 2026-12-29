@@ -42,6 +42,7 @@
     "continuity:embeddings": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-embeddings.ts",
     "continuity:labels": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/selection-labels.ts",
     "legal:sub-processors": "tsx scripts/render-sub-processors.ts",
+    "game:schemas": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/game-schemas.ts",
     "engine:record": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/engine-record.ts",
     "export:goldens": "SKIP_ENV_VALIDATION=1 tsx scripts/export-goldens.ts",
     "redteam:injection": "tsx scripts/injection-redteam.ts",

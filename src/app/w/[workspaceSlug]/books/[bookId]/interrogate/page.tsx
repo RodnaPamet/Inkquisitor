@@ -35,6 +35,7 @@ export default async function BookInterrogatePage({ params }: { params: Promise<
             namespaces={[
                 'ai',
                 'billing',
+                'game.interrogate',
                 'interrogation',
                 'interview.personas',
                 'interview.setup',

@@ -104,7 +104,7 @@ function huntOf(over: Partial<GapHuntView> = {}): GapHuntView {
 }
 
 function gapPage(over: Partial<GapHuntPage> = {}): GapHuntPage {
-    return { assessed: true, hunt: huntOf(), ranking: { available: true, worstMicroUsd: 20_000 }, unknownKindEntries: 0, canEdit: true, ...over };
+    return { notForGamesYet: false, assessed: true, hunt: huntOf(), ranking: { available: true, worstMicroUsd: 20_000 }, unknownKindEntries: 0, canEdit: true, ...over };
 }
 
 function mount({ stress = stressPage(), gaps = gapPage(), canEdit = true, planAccess = null }: { stress?: StressTestPage; gaps?: GapHuntPage; canEdit?: boolean; planAccess?: PlanAccess | null } = {}) {

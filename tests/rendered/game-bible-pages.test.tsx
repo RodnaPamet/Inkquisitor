@@ -1,0 +1,210 @@
+/**
+ * A game's bible in the interface (12.4, D74): the board in two groups, "The game" and "The story", where an empty game
+ * kind says what it is for; an entry and a link that cannot be asked about yet offer no interview; the interrogation page
+ * says the stress test and the gap hunt are not for games yet, and the research picker offers the story's entries only.
+ * A book's pages beside each are what they were.
+ */
+import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { axe } from 'jest-axe';
+
+jest.mock('next/navigation', () => ({
+    useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
+    usePathname: () => '/w/ada/books/book_1',
+    useSearchParams: () => new URLSearchParams(),
+}));
+
+import { BookBoard } from '@/components/bible/BookBoard';
+import { ElementPage } from '@/components/bible/ElementPage';
+import { RelationSheet } from '@/components/bible/RelationSheet';
+import { InterrogatePage } from '@/components/interrogation/InterrogatePage';
+import { ResearchPage } from '@/components/research/ResearchPage';
+import type { BookView, RelationView } from '@/lib/bible/api-client';
+import { BOOK_KINDS, kindsForMedium, SHIPPED_GAME_KINDS, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
+import { getTemplate, relationFieldDefs } from '@/lib/bible/templates';
+import { kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
+import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
+import type { GapHuntPage, StressTestPage } from '@/lib/interrogation/api-client';
+import { API, BOOK, elementView, KIND_LABELS, mockFetch, pageProps, SLUG } from '../helpers/bible-ui';
+
+const project = (medium: ProjectMedium): BookView => ({
+    ...BOOK,
+    medium,
+    logline: null,
+    penName: null,
+    genre: null,
+    audience: null,
+    targetLength: null,
+    stage: 'PLANNING',
+    version: 1,
+    sample: false,
+    createdAt: '2026-12-29T10:00:00.000Z',
+    updatedAt: '2026-12-29T10:00:00.000Z',
+});
+
+beforeEach(() => mockFetch({}));
+
+describe('the board', () => {
+    const board = (medium: ProjectMedium, held: Partial<Record<BibleKind, number>> = {}) => (
+        <BookBoard
+            areaLabels={BOOK_AREA_LABELS}
+            workspaceSlug={SLUG}
+            book={project(medium)}
+            kinds={kindSummaries(medium)}
+            board={kindsForMedium(medium).map((kind) => ({ kind, entryCount: held[kind] ?? 0, filledFieldCount: 0, entries: [], nextCursor: null }))}
+            canEdit
+        />
+    );
+    const kindsIn = (el: HTMLElement) => [...el.querySelectorAll('[data-kind]')].map((c) => c.getAttribute('data-kind'));
+
+    it('a game’s is two groups, each kind in its order, a card’s heading below its group’s', async () => {
+        const { container } = render(board('GAME'));
+        expect(kindsIn(screen.getByRole('region', { name: 'The game' }))).toEqual([...SHIPPED_GAME_KINDS]);
+        expect(kindsIn(screen.getByRole('region', { name: 'The story' }))).toEqual([...BOOK_KINDS]);
+        expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['The game', 'The story']));
+        expect(screen.getByRole('heading', { level: 3, name: 'Core loop' })).toBeInTheDocument();
+        expect(within(screen.getByRole('list', { name: 'The game' })).getAllByRole('listitem').length).toBeGreaterThanOrEqual(SHIPPED_GAME_KINDS.length);
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('an empty game kind says what it is for, and stops once it holds an entry; a story kind never did', () => {
+        render(board('GAME', { LEVEL: 1 }));
+        for (const kind of SHIPPED_GAME_KINDS) {
+            if (kind === 'LEVEL') expect(screen.queryByTestId('purpose-LEVEL')).toBeNull();
+            else expect(screen.getByTestId(`purpose-${kind}`)).toHaveTextContent(getTemplate(kind).description);
+        }
+        expect(BOOK_KINDS.filter((k) => screen.queryByTestId(`purpose-${k}`))).toEqual([]);
+    });
+
+    it('offers an interview about a story kind with an entry and about no game kind; both can be added to', () => {
+        render(board('GAME', { LEVEL: 2, CHARACTER: 2 }));
+        expect(screen.getByTestId('grill-CHARACTER')).toBeInTheDocument();
+        expect(screen.queryByTestId('grill-LEVEL')).toBeNull();
+        expect([screen.getByTestId('add-LEVEL'), screen.getByTestId('add-CHARACTER')]).toHaveLength(2);
+        expect(document.getElementById('grill-book')).not.toBeNull();
+    });
+
+    it('a book’s is one list with no group and no purpose', () => {
+        render(board('BOOK'));
+        expect(screen.queryByText('The story')).toBeNull();
+        expect(kindsIn(screen.getByRole('list', { name: 'Bible sections' }))).toEqual([...BOOK_KINDS]);
+        expect(screen.getByRole('heading', { level: 2, name: 'Character' })).toBeInTheDocument();
+        expect(document.querySelector('[data-testid^="purpose-"]')).toBeNull();
+    });
+});
+
+describe('an entry that cannot be asked about yet', () => {
+    it('has its fields and its links, and no "Enrich"; a character in the same game has it', () => {
+        const page = (kind: BibleKind) => <ElementPage {...pageProps({ element: elementView({ kind, name: 'The Vault' }), kindLabels: Object.fromEntries(kindSummaries('GAME').map((k) => [k.kind, k.label])) as Record<BibleKind, string>, relationOptions: relationOptionsFor(kind, 'GAME') })} />;
+        const { unmount } = render(page('LEVEL'));
+        expect(screen.getByText('Place in the game')).toBeInTheDocument();
+        expect(screen.getByTestId('relations-panel')).toBeInTheDocument();
+        expect(screen.queryByTestId('enrich')).toBeNull();
+        unmount();
+        render(page('CHARACTER'));
+        expect(screen.getByTestId('enrich')).toBeInTheDocument();
+    });
+
+    it('nor does a link with such an end; its fields are edited all the same', async () => {
+        const relation = (from: BibleKind, type: string, to: BibleKind): RelationView => ({
+            id: 'r1',
+            type,
+            label: getTemplate(from).relationTypes.find((r) => r.key === type)!.label,
+            inverseLabel: 'x',
+            symmetric: false,
+            from: { id: 'a', name: 'One', kind: from },
+            to: { id: 'b', name: 'Two', kind: to },
+            note: null,
+            fields: relationFieldDefs(from, type).map((field) => ({ field, value: null })),
+            versionNumber: 1,
+            versions: [],
+        });
+        const open = async (r: RelationView) => {
+            mockFetch({ [`GET ${API}/relations/r1`]: { json: { relation: r } } });
+            const view = render(<RelationSheet open onOpenChange={() => {}} workspaceSlug={SLUG} bookId={BOOK.id} relationId="r1" title="A link" canEdit />);
+            const sheet = await screen.findByTestId('relation-sheet');
+            const seen = { save: within(sheet).queryByRole('button', { name: 'Save' }) !== null, question: document.getElementById('relation-sheet-question') !== null, text: sheet.textContent ?? '' };
+            view.unmount();
+            return seen;
+        };
+        const door = await open(relation('LEVEL', 'set_in', 'SETTING'));
+        expect(door).toMatchObject({ save: true, question: false });
+        expect(door.text).toContain('Why it matters');
+        expect(await open(relation('CHARACTER', 'loves', 'CHARACTER'))).toMatchObject({ save: true, question: true });
+    });
+});
+
+describe('the interrogation page', () => {
+    const page = (over: { gaps?: Partial<GapHuntPage>; stress?: Partial<StressTestPage> } = {}) => (
+        <KeyboardShortcutProvider>
+            <InterrogatePage
+                workspaceSlug={SLUG}
+                book={BOOK}
+                canEdit
+                stress={{ assessed: false, estimate: null, unavailable: 'NOT_FOR_GAMES_YET', tests: [], canEdit: true, ...over.stress }}
+                gaps={{
+                    notForGamesYet: true,
+                    assessed: false,
+                    hunt: { id: null, ranked: false, unrankedReason: null, candidates: [], picks: [], sessions: [], changedSince: false, elementsCut: false, costMicroUsd: 0, createdAt: null, elementNames: {} },
+                    ranking: { available: false, reason: 'NOT_EVALUATED' },
+                    unknownKindEntries: 0,
+                    canEdit: true,
+                    ...over.gaps,
+                }}
+            />
+        </KeyboardShortcutProvider>
+    );
+
+    it('says neither is for a game yet, with no price and no button that would start one; the panel stays', async () => {
+        const { container } = render(page());
+        expect(screen.getByTestId('not-for-games-yet')).toHaveTextContent('Nothing is sent and nothing is charged.');
+        expect(['stress-test', 'gap-hunt', 'stress-start', 'gap-rank', 'gap-refresh'].filter((id) => document.getElementById(id) !== null)).toEqual([]);
+        expect(container.textContent).not.toMatch(/\$\d|[Nn]ot assessed/);
+        expect(document.getElementById('interrogate-panel')).not.toBeNull();
+        expect(screen.queryByText('Earlier stress tests')).toBeNull();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('still lists a test the game already holds', () => {
+        render(page({ stress: { tests: [{ id: 't1', status: 'STOPPED', outcome: 'NOT_EVALUATED', modelRefused: false, createdAt: '2026-12-28T10:00:00.000Z', finishedAt: null, confirmedWorstMicroUsd: 1, costMicroUsd: 0, coverage: null, weakPoints: [], sessionElementIds: [] }] } }));
+        expect(within(screen.getByRole('region', { name: 'Earlier stress tests' })).getAllByTestId('stress-test')).toHaveLength(1);
+    });
+
+    it('a book’s has both', () => {
+        render(page({ gaps: { notForGamesYet: false }, stress: { unavailable: null } }));
+        expect(screen.queryByTestId('not-for-games-yet')).toBeNull();
+        expect([document.getElementById('stress-test'), document.getElementById('gap-hunt')]).not.toContain(null);
+    });
+});
+
+describe('a research brief', () => {
+    it('about a game searches its story’s entries only and says so; about a book, all of them, as it did', async () => {
+        const search = `POST ${API}/elements/page`;
+        const typed = async (storyKindsOnly: boolean) => {
+            const { requests } = mockFetch({ [search]: { json: { elements: [], nextCursor: null } } });
+            const view = render(<ResearchPage workspaceSlug={SLUG} book={BOOK} briefs={[]} truncated={false} elements={[{ id: 'e1', name: 'Wren', kind: 'CHARACTER' }]} storyKindsOnly={storyKindsOnly} kindLabels={KIND_LABELS} canEdit />);
+            const said = view.container.textContent?.includes('only the story\'s entries are offered here') ?? false;
+            const user = userEvent.setup();
+            await user.click(screen.getByRole('combobox', { name: 'Choose entries' }));
+            await user.type(screen.getByPlaceholderText('Search entries…'), 'Vault');
+            await waitFor(() => expect((requests.at(-1)?.body as { q?: string } | undefined)?.q).toBe('Vault'));
+            view.unmount();
+            return { said, kinds: (requests.at(-1)!.body as { kinds?: string[] }).kinds };
+        };
+        expect(await typed(true)).toEqual({ said: true, kinds: [...BOOK_KINDS] });
+        expect(await typed(false)).toEqual({ said: false, kinds: undefined });
+    });
+
+    it('refused for naming a game’s own entry is worded, never quoted', async () => {
+        mockFetch({ [`POST ${API}/research/briefs`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'server words', details: { reason: 'NOT_FOR_GAMES_YET', kind: 'LEVEL' } } } } });
+        render(<ResearchPage workspaceSlug={SLUG} book={BOOK} briefs={[]} truncated={false} elements={[]} storyKindsOnly kindLabels={KIND_LABELS} canEdit />);
+        const user = userEvent.setup();
+        await user.type(screen.getByLabelText(/^Question/), 'How were bells cast?');
+        await user.type(screen.getByLabelText(/^What it is for/), 'The tower.');
+        await user.click(screen.getByRole('button', { name: 'Save brief' }));
+        const alert = await screen.findByRole('alert');
+        expect(alert).toHaveTextContent('one of the game\'s own entries');
+        expect(alert).not.toHaveTextContent('server words');
+    });
+});

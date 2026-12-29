@@ -30,7 +30,7 @@
  * No path reaches a log or an error: a refusal carries a code. Node only.
  */
 import { randomBytes } from 'node:crypto';
-import { constants, type BigIntStats } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync, type BigIntStats } from 'node:fs';
 import { link, lstat, mkdir, open, realpath, rename, rmdir, stat, unlink, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Of } from './command';
@@ -149,6 +149,20 @@ export async function stillInside(handle: FileHandle, root: string, relative: st
 
 /** No symbolic link at the last part, where the system can say so. The real path is asked either way. */
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+
+/**
+ * A file's bytes, opened once and judged by what was opened, for a walk that has already listed the name as a file: a
+ * link put in its place since is refused (ELOOP) and not followed, where the system can say so.
+ */
+export function readListedFile(absolute: string): Buffer {
+    const fd = openSync(absolute, constants.O_RDONLY | NO_FOLLOW);
+    try {
+        if (!fstatSync(fd).isFile()) throw new Error('what was listed as a file is none');
+        return readFileSync(fd);
+    } finally {
+        closeSync(fd);
+    }
+}
 
 /** The bytes of one file in the project, at most `maxBytes`. A file that is not there is INVALID_ARGS. */
 export async function readProjectFile(root: string, relative: string, o: { maxBytes: number; caseRule?: CaseRule }): Promise<Result<{ bytes: Buffer; sha256: Sha256 }>> {

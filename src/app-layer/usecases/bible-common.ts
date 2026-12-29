@@ -31,7 +31,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue, encodeFieldValue, normaliseFieldValue, sameFieldValue, type FieldValue, type FieldValueRefusal } from '@/lib/bible/field-values';
 import type { BibleVersionSource } from '@/lib/bible/kinds';
-import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
+import { isGameKind, kindsForMedium, mediumOf } from '@/lib/bible/kinds';
 import { buildSnapshot, serialiseSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { slugCandidates } from '@/lib/bible/slug';
@@ -65,6 +65,26 @@ export async function requireGame(db: PrismaTx, ctx: WorkspaceRequestContext, bo
     const book = await requireBook(db, ctx, bookId);
     if (mediumOf(book.medium) !== 'GAME') throw new NotFoundError('Book not found.');
     return book;
+}
+
+/** Why a tool that reads a whole bible with a model is refused for a game (12.4): its prompt was only ever judged over a novel's kinds. */
+export const NOT_FOR_GAMES_YET = 'NOT_FOR_GAMES_YET';
+
+/**
+ * 409 for a game, before anything is estimated, asked of the plan, charged or written (12.4): the stress test and the
+ * gap hunt. Subphase 12.10 judges each over a game and takes its refusal away.
+ */
+export function assertNotGameYet(book: { medium: string }): void {
+    if (mediumOf(book.medium) === 'GAME') throw notForGamesYet();
+}
+
+/** 409 for a research scope that names one of a game's own entries (12.4): a brief about a game is about its story until 12.10. */
+export function assertStoryKindsOnly(kinds: Iterable<string>): void {
+    for (const kind of kinds) if (isGameKind(kind)) throw notForGamesYet(kind);
+}
+
+function notForGamesYet(kind?: string): ConflictError {
+    return new ConflictError('This is not available for a game yet.', { reason: NOT_FOR_GAMES_YET, ...(kind ? { kind } : {}) });
 }
 
 export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementId: string) {

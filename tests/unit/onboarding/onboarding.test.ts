@@ -87,6 +87,12 @@ describe('the next suggested topic', () => {
         expect(second?.fieldKey).not.toBe(first?.fieldKey);
     });
 
+    it('never suggests a kind no session could be started on: a game with ten empty levels is asked about its one setting', () => {
+        const topic = nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10], ['ITEM', 10], ['SETTING', 1]]), filled: [], template: getTemplate });
+        expect(topic?.kind).toBe('SETTING');
+        expect(nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10]]), filled: [], template: getTemplate })).toBeNull();
+    });
+
     it('weighs a wider gap above a narrower one in the same field', () => {
         const template = () => ({ label: 'Kind', fields: [{ ...getTemplate('CHARACTER').fields[0], dependsOn: [] }] });
         const wide = nextTopic({ medium: 'BOOK', counts: counts([['CHARACTER', 4], ['SETTING', 4]]), filled: [{ kind: 'CHARACTER', key: template().fields[0].key, n: 3 }], template });

@@ -65,7 +65,7 @@ import { redactLogObject } from '@/lib/observability/redaction';
 import { _resetSentryForTests, initSentry } from '@/lib/observability/sentry';
 import { withApiErrorHandling } from '@/lib/errors/api';
 import { createBook } from '@/app-layer/usecases/books';
-import { createElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { addRelation, saveRelationFields } from '@/app-layer/usecases/bible-relations';
 import { importConceptNote } from '@/app-layer/usecases/bible-import';
 import { callStructured } from '@/app-layer/usecases/model-calls';
@@ -625,6 +625,35 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         const url = new URL(issued.url);
         const served = await serveExportDownload(ctx, bookId, docx.id, { expires: url.searchParams.get('expires'), sig: url.searchParams.get('sig') }, { storage });
         expect(served.bytes.byteLength).toBeGreaterThan(0);
+    }
+
+    // Phase 12.4: a game's spec. Every name and word of the game carries the marker; the refusal that names what to settle
+    // says it to the author, and the spec holds it; the log lines, the audit rows and the job do not.
+    {
+        const switched = process.env.GAME;
+        process.env.GAME = 'on';
+        try {
+            const storage = new LocalStorageProvider();
+            const game = await createBook(ctx, { title: marked('The Bell game'), medium: 'GAME' });
+            const lamp = await createElement(ctx, game.id, { kind: 'ITEM', name: marked('Lamp'), summary: marked('It is lit.'), fields: [{ key: 'shown_name', value: marked('Lamp') }, { key: 'use', value: marked('Lights a room.') }] });
+            const lost = await createElement(ctx, game.id, { kind: 'ITEM', name: marked('Lost key') });
+            const quest = await createElement(ctx, game.id, { kind: 'QUEST', name: marked('The debt'), fields: [{ key: 'needs', value: { any: [{ is: 'HAS', id: lamp.id, atLeast: 1 }, { is: 'HAS', id: lost.id, atLeast: 1 }] } }] });
+            const ask = () => wrapped(() => requestExport(ctx, game.id, { kind: 'GAME_SPEC_JSON', detail: 'WITH_DESIGN_TEXT', noticeSeen: true }, { enqueue: async () => undefined }));
+            const { id } = (await (await ask()).json()) as { id: string };
+            expect((await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: id }, { storage, scan: CLEAN_SCAN })).status).toBe('READY');
+            const issued = new URL((await issueExportDownload(ctx, game.id, id, 'https://app.example')).url);
+            const served = await serveExportDownload(ctx, game.id, id, { expires: issued.searchParams.get('expires'), sig: issued.searchParams.get('sig') }, { storage });
+            expect(Buffer.from(served.bytes).toString('utf8')).toContain(MARKER);
+            const late = (await (await ask()).json()) as { id: string };
+            await deleteElement(ctx, game.id, lost.id);
+            const refused = await ask();
+            expect(refused.status).toBe(409);
+            expect(await refused.text()).toContain(quest.id);
+            expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: late.id }, { storage, scan: CLEAN_SCAN })).toMatchObject({ status: 'FAILED', failureReason: 'SPEC_NOT_READY' });
+        } finally {
+            if (switched === undefined) delete process.env.GAME;
+            else process.env.GAME = switched;
+        }
     }
 
     // Phase 6.3 (D40): submission materials. A blurb's answers carry the marker; its draft (through the request
