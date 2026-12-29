@@ -2,7 +2,7 @@
 import raw from '@/lib/game/asset/licences.json';
 import { LICENCES, licencesFileSchema, licenceTable, OWN_WORK, type Licence } from '@/lib/game/asset/licences';
 
-const planted = (over: Partial<Licence>): Licence => ({ ...(raw.licences.find((l) => l.code === 'cc0-1.0') as Licence), code: 'planted-1.0', name: 'The Planted Licence', spdxId: null, ...over });
+const planted = (over: Partial<Licence>): Licence => ({ ...(raw.licences.find((l) => l.code === 'cc0-1.0') as Licence), code: 'planted-1.0', name: 'The Planted Licence', spdxId: null, reviewedAt: null, reviewedBy: null, ...over });
 const withRow = (row: Licence) => licenceTable({ ...raw, licences: [...raw.licences, row] });
 
 describe('what a row allows', () => {
@@ -15,12 +15,26 @@ describe('what a row allows', () => {
     });
 
     it('a planted licence for both is allowed; none, and one with no row, are unknown', () => {
-        expect(withRow(planted({ reviewedAt: '2026-12-29', reviewedBy: 'the owner' })).standing('planted-1.0')).toEqual({ standing: 'ALLOWED', code: 'planted-1.0', name: 'The Planted Licence', reviewed: true });
+        expect(withRow(planted({ reviewedAt: '2026-12-29', reviewedBy: 'the owner' })).standing('planted-1.0')).toEqual({ standing: 'ALLOWED', code: 'planted-1.0', name: 'The Planted Licence', reviewed: true, shareAlike: false });
         expect([LICENCES.standing(null), LICENCES.standing('planted-1.0'), LICENCES.standing('CC-BY-4.0')]).toEqual([
             { standing: 'UNKNOWN', code: null },
             { standing: 'UNKNOWN', code: 'planted-1.0' },
             { standing: 'UNKNOWN', code: 'CC-BY-4.0' },
         ]);
+    });
+
+    it('a share-alike licence is allowed and says so; one that also takes no money for it, or leaves the EU out, stays refused', () => {
+        expect(['cc-by-sa-4.0', 'cc-by-sa-3.0'].map((c) => LICENCES.standing(c))).toEqual([
+            { standing: 'ALLOWED', code: 'cc-by-sa-4.0', name: 'Creative Commons Attribution-ShareAlike 4.0', reviewed: false, shareAlike: true },
+            { standing: 'ALLOWED', code: 'cc-by-sa-3.0', name: 'Creative Commons Attribution-ShareAlike 3.0', reviewed: false, shareAlike: true },
+        ]);
+        expect(LICENCES.rows.filter((l) => l.shareAlike).map((l) => l.code)).toEqual(['cc-by-sa-4.0', 'cc-by-sa-3.0']);
+        expect(withRow(planted({ shareAlike: true, commercialUse: false })).standing('planted-1.0')).toMatchObject({ standing: 'REFUSED', because: 'NOT_COMMERCIAL' });
+        expect(withRow(planted({ shareAlike: true, euAllowed: false })).standing('planted-1.0')).toMatchObject({ standing: 'REFUSED', because: 'NOT_IN_THE_EU' });
+    });
+
+    it('a licence that forbids changes has no row, so nothing under it is approved', () => {
+        expect(['cc-by-nd-4.0', 'cc-by-nd-3.0', 'cc-by-nc-nd-4.0'].map((c) => LICENCES.standing(c).standing)).toEqual(['UNKNOWN', 'UNKNOWN', 'UNKNOWN']);
     });
 
     it('of the committed rows: the model that leaves the EU out, and the one for no money', () => {

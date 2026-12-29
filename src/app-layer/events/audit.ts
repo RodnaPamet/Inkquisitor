@@ -213,10 +213,19 @@ export type AuditAction =
     // counts and the hash that was decided on: never a key, a maker's name or an address.
     | 'GAME_ASSET_CREATED'
     | 'GAME_ASSET_CHANGED'
+    | 'GAME_ASSET_FILES_ASKED'
     | 'GAME_ASSET_VERSION_REGISTERED'
     | 'GAME_ASSET_VERSION_DECIDED'
     // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
-    | 'GAME_LAYOUT_SAVED';
+    | 'GAME_LAYOUT_SAVED'
+    // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.
+    | 'PROJECT_CHECKPOINT_FOLDER_SET'
+    | 'PROJECT_CHECKPOINT_TAKEN'
+    | 'PROJECT_CHECKPOINT_NOT_TAKEN'
+    | 'PROJECT_CHECKPOINTS_PRUNED'
+    | 'PROJECT_ROLLBACK_APPROVED'
+    | 'PROJECT_ROLLBACK_REFUSED'
+    | 'PROJECT_ROLLED_BACK';
 
 export interface AuditEventPayload {
     action: AuditAction;

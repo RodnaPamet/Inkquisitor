@@ -40,5 +40,11 @@ export type CheckStage = (typeof CHECK_STAGES)[number];
 export const CHECK_VERDICTS = ['PASS', 'FAIL', 'NOT_ASSESSED'] as const;
 export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
 
+/** One file for each engine and its levels of detail, with room over. */
+export const ASKED_FILES_MAX = 16;
+/** What a person may add here. A preview and a sheet are made by the application (14.3). */
+export const ASKED_ROLES = ['engine-unreal', 'engine-unity', 'master'] as const satisfies readonly RepresentationRole[];
+export type AskedRole = (typeof ASKED_ROLES)[number];
+
 export const VERSIONS_PER_ASSET_LISTED_MAX = 50;
 export const ASSETS_PER_GAME_LISTED_MAX = 200;

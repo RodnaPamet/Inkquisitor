@@ -214,6 +214,8 @@ const CLASSIFIED: Record<string, Classification> = {
     // A game's assets (14.1).
     GameAsset: { read: ['book.gameAssets'] },
     GameAssetVersion: { read: ['book.gameAssetVersions'] },
+    ProjectCheckpoint: { left: 'engineConnections' },
+    EngineReceipt: { read: ['book.engineReceipts'] },
 
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },

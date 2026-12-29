@@ -1097,6 +1097,18 @@ scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and 
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
+Phase 13.3, second part (checkpoints in a run, the rollback and its page; D78) added:
+
+```
+prisma/migrations/20261230100000_project_checkpoints → ProjectCheckpoint (a copy's row), EngineReceipt (append-only but for rolledBackAt);
+                               GameProjectLink.checkpointRoot, AgentToolCall's size of the copy and its foreign key
+src/app-layer/tool-host/     → checkpoints (THE store in the slot; resumeAll, pruneAll), rollback (the job `run-rollback`)
+src/app-layer/usecases/      → checkpoint-steps (the host's side), run-rollback (LOOK and GO_BACK), checkpoint-purge (a folder the author chose)
+src/lib/tools/               → checkpoint-view (what the page is handed; client-safe), checkpoint/version-control-slot (13.6 fills it)
+src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/[projectLinkId]/checkpoints,runs/[runId]/rollback}
+src/components/engine/{CopyCard,WhyRefused}.tsx; tests/integration/tool-checkpoints.test.ts
+```
+
 Phase 14.1, first part (an asset's contract, the transforms, the licences and the two asset tables; D77, D85, D87) added:
 
 ```
@@ -1106,6 +1118,18 @@ src/lib/game/asset/          → schema (`inkquisitor-asset` v1), vocabulary, na
 prisma/schema/assets.prisma  → GameAsset, GameAssetVersion (manifest encrypted, append-only but for its checks and its one decision)
 src/app-layer/{usecases/game-assets,repositories/game-asset.repository,schemas/assets}.ts → no route, job or page yet (the second part)
 tests/fixtures/game/marker-places.json; tests/unit/game/asset/; tests/integration/game-assets.test.ts; tests/helpers/game-assets.ts
+```
+
+Phase 14.1, second part (the files, their checks and the Assets page; D77, D80) added:
+
+```
+src/lib/game/asset/          → prefilter (what a GLB claims, read before anything opens it) over strict-json and picture-size, check-ids,
+                               check-limits.json + check-limits (THE dated limits), ask (files asked for by path), blobs (`<app data>/projects/<bookId>/blobs/`)
+src/lib/game/asset/checks/   → worker + run (THE bounded worker), measure, surface (a port: NOTICE), facts, judge (figures → results); scripts/asset-check-worker.ts
+prisma/migrations/20261230140000_asset_files → GameAsset.ask… (encrypted), EngineReceipt.assetVersionId
+src/app-layer/               → usecases/{asset-files (what is asked),asset-file-steps (the host's side),asset-page}, tool-host/assets (`asset-file`, `asset-check`)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/**; src/app/w/[workspaceSlug]/books/[bookId]/assets → src/components/assets/
+tests/helpers/{glb,asset-files}.ts (the hostile files); tests/integration/{asset-files,asset-routes}.test.ts; tests/local/browser/assets.spec.ts
 ```
 
 Phase 14.3, first part (a level's layout, its start, its solver, its checks and the Layout tab; D77; no Blender yet) added:
@@ -4484,7 +4508,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
   (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
   for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
-  needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
+  needs a copy of the project first (`CHECKPOINT_REQUIRED`; its size is in the question and the yes) and a CURRENT engine record
   (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
   call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
   `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
@@ -4514,6 +4538,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
   back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
   `resumeRollbacks` runs before anything else at a start.
+  IN A RUN: the disk is right and a row mirrors it (`bringUpToDisk`), written BEFORE the first byte. `declaredStillHeld`
+  right before the tool is asked, `finishBatch` after it whatever came of it, with no signal; a change the plan did not
+  name stops the run `UNDECLARED_WRITE`. A step that was never sent (`seen.sent` false) offers no way back: what changed
+  is the author's. Copies that are not there settle nothing: a rollback cut off stays open (`STORE_MISSING`). A rollback
+  is LOOK, then GO_BACK naming the hash of what was shown and an answer for every file that is not as the batch left it;
+  another hash is shown again and moves nothing. An open one (`APPROVED`, `RUNNING`, `UNFINISHED`) holds up every run
+  and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
+  purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
+  alone: no log, audit row or job holds one.
 - **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
   only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
   hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above
@@ -4528,6 +4561,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
   "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
   (`states.test.ts` holds them equal).
+  FILES COME BY PATH, never as bytes: the page sends where they are, the row keeps it encrypted (and the full export leaves
+  it out), and the tool host copies each to `blobs/`, under its own hash, NOT ENCRYPTED, which the page says. NOTHING OPENS A
+  MODEL BEFORE `prefilterGlb` READ ITS CLAIMS; a library reads it only in `measureInWorker` (a deadline, a heap and a memory
+  bound, a process-wide watch) and never follows a link. The rules are those of the Blender runner's `glb.py`, a program
+  under the GPL: take the rule, never the code, and an attack found on one side is tried on the other (`HOSTILE_GLBS`).
+  A LIMIT IS A ROW of `check-limits.json` with a source; no value is NOT_ASSESSED and holds nothing back. An edit to what a
+  check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
+  (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
+  host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the

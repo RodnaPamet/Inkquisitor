@@ -1,17 +1,23 @@
 /**
- * THE PLAN OF A TRIAL RUN (Phase 13.2): look at the project, then build it, then done. Written by code, for the fake tool
- * alone, so that every step between a plan and its proof can be seen to work before a real tool or a model is there. It
- * asks for no checkpoint, because nothing can take one yet (13.3). 13.5 puts a model's turn in its place.
+ * THE PLAN OF A TRIAL RUN (Phase 13.2): look at the project, write one small file into it, build it, done. Written by
+ * code, for the fake tool alone, so that every step between a plan and its proof can be seen to work before a real tool
+ * or a model is there: since 13.3 the copy before a change, and the way back, are among them. The file is ours, says so,
+ * and holds nothing of the author's. 13.5 puts a model's turn in its place.
  */
 import type { Command } from '@/lib/tools/contract';
 import { fakeCommand } from '@/lib/tools/fake';
 import type { Planner } from './deps';
 
 const TESTS = 3;
+/** The one file of a trial. It is the only one with this id, so a second trial writes over the first one's. */
+export const TRIAL_FILE = 'inkquisitor-trial.txt';
+const TRIAL_INK_ID = 'inkquisitortrial0001';
+const TRIAL_TEXT = 'Written by an Inkquisitor trial run. You can delete this file.\n';
 const LOOK: Command = { id: 'project.check', version: 1, args: {}, plan: null };
 
 export const trialPlan: Planner = async (_run, soFar) => {
     const did = (commandId: string): boolean => soFar.some((c) => c.commandId === commandId && c.status === 'EXECUTED');
     if (!did('project.check')) return LOOK;
+    if (!did('fake.write')) return fakeCommand('fake.write', { files: [{ inkId: TRIAL_INK_ID, file: TRIAL_FILE, text: TRIAL_TEXT }] });
     return did('fake.build') ? null : fakeCommand('fake.build', { tests: TESTS });
 };

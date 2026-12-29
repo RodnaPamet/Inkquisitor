@@ -36,6 +36,7 @@ import { exportsOf, isToolRoute, readRoute, routeHandlerFiles, urlAndParamsFor }
 import { seedInterview } from '../helpers/interview';
 import { seedBible } from '../helpers/bible';
 import { inLocalLane } from '../helpers/edition';
+import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
@@ -133,7 +134,7 @@ describe('a deleted book', () => {
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const engine = await seedEngineRows(ctx, game.id, 'routes');
         const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
-        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId })[p] ?? value(p);
+        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -218,11 +219,17 @@ describe('a deleted book', () => {
                 'POST interviews/[sessionId]/editor-questions/route.ts': { elementId: seeded.characterId, fieldKey: 'wound', text: 'After deletion?' },
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
+                'POST assets/route.ts': { elementId: seeded.characterId },
+                'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
+                'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
+                'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
                 'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
                 'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },
                 'POST elements/[elementId]/layout/pins/route.ts': { baseNumber: 0, id: 'afterdeletion', decision: 'REJECT' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
+                'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
+                'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },
                 'POST engine/runs/route.ts': { projectLinkId: engine.projectLinkId },
                 'POST engine/runs/[runId]/calls/[callId]/decision/route.ts': { decision: 'APPROVED', commandSha256: '0'.repeat(64), stateSha256: '0'.repeat(64) },
             };
@@ -369,9 +376,17 @@ describe('the purge', () => {
             await prisma.toolApproval.count({ where: { bookId } }),
             await prisma.gameAsset.count({ where: { bookId } }),
             await prisma.gameAssetVersion.count({ where: { bookId } }),
+            await prisma.projectCheckpoint.count({ where: { bookId } }),
+            await prisma.engineReceipt.count({ where: { bookId } }), // the spec's, and the asset version's (14.1)
         ];
+        // 13.3: copies in a folder the author chose, beside something of their own.
+        const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
+        await fs.writeFile(path.join(chosen, 'my own.txt'), 'the author’s');
+        const links: string[] = [];
         for (const g of games) {
-            await seedEngineRows(ctx, g.id, 'purge');
+            const { projectLinkId } = await seedEngineRows(ctx, g.id, 'purge', chosen);
+            links.push(projectLinkId);
+            await fs.mkdir(path.join(chosen, CHOSEN_CHECKPOINTS, projectLinkId), { recursive: true });
             await fs.mkdir(path.join(appData, 'projects', g.id, 'checkpoints'), { recursive: true });
             await fs.writeFile(path.join(appData, 'projects', g.id, 'checkpoints', 'tower.blend'), 'a scene');
         }
@@ -384,10 +399,13 @@ describe('the purge', () => {
         const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
         expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
         rm.mockRestore();
-        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
-        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
+        expect((await fs.readdir(chosen)).sort()).toEqual([CHOSEN_CHECKPOINTS, 'my own.txt']);
+        expect(await fs.readdir(path.join(chosen, CHOSEN_CHECKPOINTS))).toEqual([links[1]]);
+        await fs.rm(chosen, { recursive: true });
         expect(await fs.readdir(path.join(appData, 'projects'))).toEqual([kept.id]);
         await fs.rm(appData, { recursive: true });
     });

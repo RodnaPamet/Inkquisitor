@@ -75,6 +75,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 canSeeComments={ctx.permissions.comments.view}
                 canShare={ctx.permissions.books.share && !book.sample}
                 engineLabel={book.medium === 'GAME' && ctx.permissions.game.run && toolsAreOffered() ? (await getTranslations('game.engine'))('title') : null}
+                assetsLabel={book.medium === 'GAME' && toolsAreOffered() ? (await getTranslations('game.assets'))('title') : null}
             />
         </ClientMessages>
     );

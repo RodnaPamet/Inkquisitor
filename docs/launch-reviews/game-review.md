@@ -247,6 +247,11 @@ row. The mark is a hidden one in the picture, and a signed record in the file wh
 4. Is our duty met by the files we hand over, when an engine's import then removes the mark?
 5. Is the statement for a game store, which the app builds from the record of where each asset came from, one an author
    may rely on?
+6. An author may bring in a model that somebody else made under a share-alike licence (Creative Commons
+   Attribution-ShareAlike). Before they approve it the app asks them to tick one sentence: "If you change this asset and
+   give the changed copy to anyone, that copy may have to carry the same licence." What does such a licence mean for the
+   whole game that the model is in, sold as one product? Is the sentence enough, and may the app say more? Until counsel
+   answers, no page says anything about the whole game.
 
 ### 6. Reports of security holes (Regulation (EU) 2024/2847; before the release of 11.8)
 

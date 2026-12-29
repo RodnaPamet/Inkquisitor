@@ -71,6 +71,9 @@ const NODE_ESM_ALLOW_LIST = [
     'array-iterate',
     'quotation',
     'cuss',
+    // glTF-Transform's own two (14.1, the checks of an asset): its entry for `require` requires them, and they are ESM alone.
+    'property-graph',
+    'ktx-parse',
 ].join('|');
 
 const shared = {

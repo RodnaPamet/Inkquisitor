@@ -217,6 +217,8 @@ describe('collaborator routes, given an id of a book not granted', () => {
         ids.set('agentRun', engine.runId);
         ids.set('toolCall', engine.callId);
         ids.set('projectLink', engine.projectLinkId);
+        ids.set('asset', engine.assetId);
+        ids.set('assetVersion', engine.versionId);
         for (const kind of COLLABORATOR_KINDS) {
             const user = await createBareUser();
             const m = await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: user.id, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind }, select: { id: true } });
@@ -285,6 +287,8 @@ describe('collaborator routes, given an id of a book not granted', () => {
             runId: file.includes('/engine/') ? 'agentRun' : 'researchRun',
             callId: 'toolCall',
             projectLinkId: 'projectLink',
+            assetId: 'asset',
+            versionId: 'assetVersion',
             findingId: 'researchFinding',
             flagId: 'staleFlag',
             stressTestId: 'stressTest',

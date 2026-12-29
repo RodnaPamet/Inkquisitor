@@ -31,6 +31,7 @@ import { recordNewSession, verifySession } from '@/lib/security/session-tracker'
 import { buildWorkspaceObjectKey, getStorageProvider } from '@/lib/storage';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
+import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
@@ -178,7 +179,7 @@ describe('the purge, 30 days on', () => {
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
         // The fixture is not empty where it matters (a purge over nothing proves nothing).
-        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'GameAsset', 'GameAssetVersion']) expect(before[t]).toBeGreaterThan(0);
+        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'ProjectCheckpoint', 'EngineReceipt', 'GameAsset', 'GameAssetVersion']) expect(before[t]).toBeGreaterThan(0);
         expect(SCOPED.length).toBeGreaterThanOrEqual(60);
 
         const storage = getStorageProvider();
@@ -193,6 +194,13 @@ describe('the purge, 30 days on', () => {
             await fs.mkdir(path.join(kept(id), 'checkpoints'), { recursive: true });
             await fs.writeFile(path.join(kept(id), 'checkpoints', 'tower.blend'), 'a scene');
         }
+
+        // 13.3: and copies in a folder the author chose, beside something of their own.
+        const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
+        await fs.writeFile(path.join(chosen, 'my own.txt'), 'the author’s');
+        const more = await createBook(ctx, { title: 'Copies elsewhere', medium: 'GAME' });
+        const { projectLinkId } = await seedEngineRows(ctx, more.id, 'chosen', chosen);
+        await fs.mkdir(path.join(chosen, CHOSEN_CHECKPOINTS, projectLinkId), { recursive: true });
 
         const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } })).name;
         await requestWorkspaceDeletion(ctx, { confirmName: name, deleteAccount: true }, { removeJobs });
@@ -228,6 +236,8 @@ describe('the purge, 30 days on', () => {
         // The computer's disk: neither book's folder; the neighbour's stand.
         expect((await fs.readdir(path.join(appData, 'projects'))).sort()).toEqual([...neighbour.bookIds].sort());
         await fs.rm(appData, { recursive: true });
+        expect(await fs.readdir(chosen)).toEqual(['my own.txt']);
+        await fs.rm(chosen, { recursive: true });
         // Jobs: none names it.
         const named = (await getQueue(queueName).getJobs(['delayed', 'waiting', 'completed', 'failed'], 0, 500)).filter((j) => (j.data as { workspaceId?: string }).workspaceId === owner.workspaceId);
         expect(named).toEqual([]);

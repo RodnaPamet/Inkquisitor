@@ -63,6 +63,8 @@ afterAll(() => prisma.$disconnect());
 const BODIES: Record<string, unknown> = {
     'POST projects': { tool: 'BLENDER', rootPath: '/projects/another tower' },
     'PUT projects/[projectLinkId]/folder': { filesAllowed: true, bibleAllowed: true },
+    'PUT projects/[projectLinkId]/checkpoints': { folder: '/copies/another disk' },
+    'POST runs/[runId]/rollback': { do: 'LOOK' },
     'POST runs/[runId]/calls/[callId]/decision': { decision: 'APPROVED', commandSha256: '0'.repeat(64), stateSha256: '0'.repeat(64) },
 };
 async function call(r: (typeof routes)[number], bookId: string): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -80,8 +82,8 @@ const written = async () => [await prisma.gameProjectLink.count({ where: { works
 it('these are all of them', () => {
     expect(routes.map((r) => r.tail).sort()).toEqual([
         'GET projects', 'GET runs', 'GET runs/[runId]', 'POST projects', 'POST projects/[projectLinkId]/bible', 'POST projects/[projectLinkId]/folder', 'POST projects/[projectLinkId]/unlink',
-        'POST runs', 'POST runs/[runId]/calls/[callId]/check', 'POST runs/[runId]/calls/[callId]/close', 'POST runs/[runId]/calls/[callId]/decision', 'POST runs/[runId]/stop',
-        'PUT projects/[projectLinkId]/folder',
+        'POST runs', 'POST runs/[runId]/calls/[callId]/check', 'POST runs/[runId]/calls/[callId]/close', 'POST runs/[runId]/calls/[callId]/decision', 'POST runs/[runId]/rollback', 'POST runs/[runId]/stop',
+        'PUT projects/[projectLinkId]/checkpoints', 'PUT projects/[projectLinkId]/folder',
     ]);
 });
 
@@ -119,7 +121,7 @@ it('in the test lane each answers for a game', async () => {
     // Nothing to close: the call is as it was.
     expect(await at('POST runs/[runId]/calls/[callId]/close')).toMatchObject({ status: 200, body: { run: { calls: [{ status: 'PROPOSED' }] } } });
     // Beside a run that is not over, our own files stay as they are, and no other run starts.
-    for (const tail of ['PUT projects/[projectLinkId]/folder', 'POST projects/[projectLinkId]/folder', 'POST projects/[projectLinkId]/bible', 'POST runs']) {
+    for (const tail of ['PUT projects/[projectLinkId]/folder', 'POST projects/[projectLinkId]/folder', 'POST projects/[projectLinkId]/bible', 'POST runs', 'PUT projects/[projectLinkId]/checkpoints', 'POST runs/[runId]/rollback']) {
         expect([tail, await at(tail)]).toMatchObject([tail, { status: 409, body: { error: { details: { reason: 'RUN_IN_PROGRESS' } } } }]);
     }
     // Nothing is unknown, so nothing is asked.
@@ -138,6 +140,10 @@ it('what is sent to the tool host is ids, after the rows are there', async () =>
     expect(await prisma.gameProjectLink.findUniqueOrThrow({ where: { id: rows.projectLinkId } })).toMatchObject({ filesAllowed: true, bibleAllowed: true, bibleWrittenAt: null });
     expect((await at('POST projects/[projectLinkId]/folder')).status).toBe(202);
     expect((await at('POST projects/[projectLinkId]/bible')).status).toBe(202);
+    expect(await at('PUT projects/[projectLinkId]/checkpoints')).toMatchObject({ status: 200 });
+    // Where the copies go is encrypted, so it is read back through the page's own route.
+    expect(await at('GET projects')).toMatchObject({ body: { projects: expect.arrayContaining([expect.objectContaining({ id: rows.projectLinkId, checkpointRoot: '/copies/another disk' })]) } });
+    expect(await at('POST runs/[runId]/rollback')).toMatchObject({ status: 202, body: { run: { checkpoints: [{ id: rows.checkpointId, rollback: { state: 'ASKED' } }] } } });
     const started = await at('POST runs');
     expect(started.status).toBe(201);
     const { id } = started.body.run as { id: string };
@@ -145,6 +151,7 @@ it('what is sent to the tool host is ids, after the rows are there', async () =>
         ['project-folder', ids, undefined],
         ['project-folder', ids, undefined],
         ['project-bible', ids, undefined],
+        ['run-rollback', { workspaceId: owner.workspaceId, checkpointId: rows.checkpointId }, undefined],
         ['game-run', { workspaceId: owner.workspaceId, runId: id }, `game-run-${id}`],
     ]);
     await prisma.agentRun.update({ where: { id }, data: { status: 'STOPPED', stopReason: 'AUTHOR_STOPPED', finishedAt: new Date() } });

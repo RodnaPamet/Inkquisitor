@@ -6,7 +6,9 @@
  *   claim → the folder → the tool → [the approved call] → plan → look, or ask the author → ...
  *
  * AN APPROVED CALL: what the tool says now, asked again; the checkpoint; asked once more, and the yes used in the same
- * commit as the intention; then the capability, the change, and the reading back. In that order, and no step twice.
+ * commit as the intention; are its files still the ones in the copy; then the capability, the change, the reading back,
+ * and what changed meanwhile, whatever came of it. In that order, and no step twice. What the plan did not name stops
+ * the run (13.3).
  *
  * THE SIGN OF LIFE has a timer of its own, so a slow render is not a dead worker. When it is told that the run is no
  * longer this worker's (the author stopped it), whatever is under way is called off.
@@ -41,13 +43,16 @@ import {
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { projectDataFolder } from '@/lib/tools/app-data';
-import type { CheckpointRequest, CheckpointTaken } from '@/lib/tools/checkpoint-slot';
+import type { CheckpointMeasured, CheckpointPlace, CheckpointRequest, CheckpointTaken } from '@/lib/tools/checkpoint-slot';
+import { refusedBy } from '@/lib/tools/checkpoint-view';
+import { openEditorOf } from '@/lib/tools/checkpoint/rollback';
 import { checkCommand } from '@/lib/tools/command';
-import type { CallOptions, Command, DryRun, EditorAdapter, Installation, ReadBack, Session, Tool } from '@/lib/tools/contract';
+import { adapterError, type ApplyOutcome, type CallOptions, type Command, type DryRun, type EditorAdapter, type Installation, type ReadBack, type Session, type Tool } from '@/lib/tools/contract';
+import { mergeEffects, needsCheckpoint, type Effect } from '@/lib/tools/effects';
 import type { EngineFacts } from '@/lib/tools/engine-check';
 import { writePlan } from '@/lib/tools/plan-file';
 import { findProjectFolder } from '@/lib/tools/project-folder';
-import { RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
+import { checkpointAtMost, RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
 import type { ToolHostDeps } from './deps';
 import { openFolder } from './folder';
 
@@ -78,7 +83,7 @@ const CALL_MAX_MS = 60 * 60_000;
 const newCallId = (): string => randomBytes(16).toString('hex');
 
 /** A tool, connected to the project, for the length of one job. */
-interface Desk {
+export interface Desk {
     readonly root: string;
     readonly adapter: EditorAdapter;
     readonly fake: boolean;
@@ -90,7 +95,7 @@ interface Desk {
 const engineOf = (d: Desk): EngineFacts => (d.fake ? { fake: true } : { fake: false, tool: d.session.tool, toolVersion: d.session.toolVersion });
 
 /** The first installation that may be used, connected; or the adapter's code. */
-async function sitDown(deps: ToolHostDeps, at: { tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
+export async function sitDown(deps: ToolHostDeps, at: { tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
     const jobsRoot = path.join(projectDataFolder(deps.appData, at.bookId), 'jobs');
     await mkdir(jobsRoot, { recursive: true });
     const offered = deps.offer({ tool: at.tool, projectRoot: at.root, jobsRoot, verifyMac: deps.capabilities.verify, lock: deps.lock });
@@ -114,6 +119,13 @@ const readBackOf = async (d: Desk, command: Command): Promise<ReadBack | null> =
     return r.ok ? r.value : null;
 };
 
+const placeOfRun = (held: HeldRun, d: Desk): CheckpointPlace => ({ workspaceId: held.workspaceId, bookId: held.bookId, projectLinkId: held.projectLinkId, tool: held.tool, projectRoot: d.root, checkpointRoot: held.checkpointRoot });
+/** Whatever goes wrong with a copy, there is none: nothing is changed without it. Its name reaches the log, and nothing else of it. */
+const noCopy = (held: HeldRun) => (err: unknown): { ok: false; refused: ReturnType<typeof refusedBy> } => {
+    logger.warn('tool_host.checkpoint_failed', { component: 'tool-host', runId: held.runId, code: safeErrorMeta(err).code ?? safeErrorMeta(err).name });
+    return { ok: false, refused: refusedBy('CHECKPOINT_REQUIRED', 'DISK_ERROR') };
+};
+
 /** From the author's yes to the proof. */
 async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentToolCallRow, signal: AbortSignal): Promise<void> {
     const command = storedCommand(call);
@@ -121,18 +133,41 @@ async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentT
     const before = await seen();
     const still = await recheckApprovedCall(held, call.id, before);
     if (!still.ok) throw new JobIsOver(still.code);
-    const { workspaceId, bookId, projectLinkId, runId } = held;
-    const wanted: CheckpointRequest = { workspaceId, bookId, projectLinkId, runId, toolCallId: call.id, projectRoot: d.root, writes: before.dryRun.writes };
-    // One that could not be taken, for whatever reason, is none: nothing is changed without it.
-    const checkpoint = deps.checkpoints ? await deps.checkpoints.take(wanted, signal).catch((err: unknown): CheckpointTaken => ({ ok: false, reason: safeErrorMeta(err).name })) : null;
-    signal.throwIfAborted();
-    const intended = await intendToolCall(held, call.id, await seen(), checkpoint);
-    if (!intended.ok) throw new JobIsOver(intended.code);
+    const store = needsCheckpoint(call.effects as Effect[]) ? deps.checkpoints : null;
+    const place = placeOfRun(held, d);
+    const wanted: CheckpointRequest = {
+        ...place,
+        runId: held.runId,
+        toolCallId: call.id,
+        writes: before.dryRun.writes,
+        confirmedBytes: checkpointAtMost(Number(call.checkpointBytes ?? 0)),
+        editor: openEditorOf(d.adapter, d.session, () => d.options()),
+    };
+    const checkpoint: CheckpointTaken | null = store ? await store.take(wanted, signal).catch(noCopy(held)) : null;
+    /** The second look. It has no signal: what the batch left has to be known, most of all when it was called off. */
+    const finish = async (sent: boolean) => (store && checkpoint?.ok ? store.finish(place, checkpoint.checkpointId, sent).catch(noCopy(held)) : null);
+    let intended: Awaited<ReturnType<typeof intendToolCall>>;
+    try {
+        signal.throwIfAborted();
+        intended = await intendToolCall(held, call.id, await seen(), checkpoint);
+    } catch (err) {
+        await finish(false); // the copy says that nothing was sent, and offers no rollback
+        throw err;
+    }
+    if (!intended.ok) {
+        await finish(false);
+        throw new JobIsOver(intended.code);
+    }
     const { commandSha256, stateSha256, checkpointId, effects, writes } = intended;
     const capability = deps.capabilities.mint({ callId: call.id, instanceId: d.session.instanceId, commandSha256, stateSha256, checkpointId, effects, writes, expiresAt: intended.expiresAt.toISOString() });
-    const said = await d.adapter.apply(d.session, intended.command, capability, d.options(call.id));
+    // The author may have saved one of these files since it was copied. Then nothing is sent, and the plan is made again.
+    const copied = store && checkpoint?.ok ? await store.stillHeld(place, checkpoint.checkpointId).catch(noCopy(held)) : null;
+    const moved = copied !== null && (!copied.ok || copied.moved.length > 0);
+    const said: ApplyOutcome = moved ? { outcome: 'FAILED', error: adapterError('STATE_CHANGED', 'MOVED_SINCE_COPY') } : await d.adapter.apply(d.session, intended.command, capability, d.options(call.id));
     const back = said.outcome === 'EXECUTED' || said.outcome === 'PARTIAL' ? await readBackOf(d, intended.command) : null;
-    const settled = await settleToolCall(held, call.id, said, back);
+    const after = await finish(!moved);
+    // While nothing was sent, whatever changed is the author's own.
+    const settled = await settleToolCall(held, call.id, said, back, checkpoint?.ok ? { moved, undeclared: moved ? 0 : after?.ok ? after.seen.undeclared : null } : null);
     if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
     if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');
 }
@@ -151,7 +186,12 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
         command = planned.value;
         dryRun = await dryRunOf(d, command);
     }
-    const proposed = await proposeToolCall(held, { command, dryRun, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoints: deps.checkpoints });
+    // The size of the copy is part of what the author is asked, so it is measured before they are.
+    const known = checkCommand(catalogueOf(engine), held.tool, command);
+    const copies = known.ok && needsCheckpoint(mergeEffects(known.value.effects, dryRun?.effects ?? []));
+    const checkpoint: CheckpointMeasured | null = copies && deps.checkpoints ? await deps.checkpoints.measure(placeOfRun(held, d), signal).catch(noCopy(held)) : null;
+    signal.throwIfAborted();
+    const proposed = await proposeToolCall(held, { command, dryRun, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoint });
     if (!proposed.ok) throw new JobIsOver(proposed.code);
     if (proposed.next === 'WAIT') throw new JobIsOver('WAITING_APPROVAL');
     if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);
@@ -164,7 +204,7 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
 async function work(deps: ToolHostDeps, held: HeldRun, approved: AgentToolCallRow | null, signal: AbortSignal): Promise<string> {
     const at = await linkOfRun(held);
     if (!at) throw new RunStops('CALL_FAILED', 'NOT_LINKED');
-    const { found, error } = await openFolder(deps, at);
+    const { found, error } = await openFolder(deps, held.workspaceId, at);
     if (found.state !== 'LINKED') {
         await recordProjectFound(held, { state: found.state, connectionId: at.link.connectionId, engineVersion: at.link.engineVersion, projectFileId: at.link.projectFileId });
         // The yes was for a project that is not there any more.

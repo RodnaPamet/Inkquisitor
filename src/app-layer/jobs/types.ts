@@ -239,6 +239,15 @@ export interface ToolCallCheckPayload {
     callId: string;
 }
 
+/**
+ * Phase 13.3 (D78): go back to the copy from before a batch. The checkpoint's row says what is asked: what it would do
+ * (ASKED), or to do it (APPROVED, with the author's choices).
+ */
+export interface RunRollbackPayload {
+    workspaceId: string;
+    checkpointId: string;
+}
+
 /** Phase 13.2: look at a linked folder, and keep our own files in it as the author allows. `userId`: who asked. */
 export interface ProjectFolderPayload {
     workspaceId: string;
@@ -248,6 +257,21 @@ export interface ProjectFolderPayload {
 
 /** Phase 13.2 (Q26): write the bible into a linked folder as Markdown, one way, at the author's click. */
 export type ProjectBiblePayload = ProjectFolderPayload;
+
+/** Phase 14.1: copy the files the author named into the game's folder, and make them the asset's next version. `userId`: who asked. */
+export interface AssetFilePayload {
+    workspaceId: string;
+    assetId: string;
+    userId: string;
+}
+
+/** Phase 14.1: check one version of an asset. `userId`: who added it, or asked for it again. */
+export interface AssetCheckPayload {
+    workspaceId: string;
+    bookId: string;
+    versionId: string;
+    userId: string;
+}
 
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
@@ -276,8 +300,11 @@ export interface JobPayloadMap {
     'lifecycle-email': LifecycleEmailPayload;
     'game-run': GameRunPayload;
     'tool-call-check': ToolCallCheckPayload;
+    'run-rollback': RunRollbackPayload;
     'project-folder': ProjectFolderPayload;
     'project-bible': ProjectBiblePayload;
+    'asset-file': AssetFilePayload;
+    'asset-check': AssetCheckPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -492,6 +519,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'run-rollback': {
+        // One attempt: files are moved once for one yes. A rollback that was cut off is ended by the tool host's next start.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
     'project-folder': {
         // One attempt: the author asks again.
         attempts: 1,
@@ -501,6 +535,20 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
     },
     'project-bible': {
         // One attempt: the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'asset-file': {
+        // One attempt: the row says why it was refused, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'asset-check': {
+        // One attempt: a version whose check was cut off waits, and the author asks again.
         attempts: 1,
         backoff: { type: 'fixed', delay: 0 },
         removeOnComplete: 200,
@@ -572,12 +620,12 @@ export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build'])
 /**
  * The tool host's queue (Phase 13.2, D77). Only `scripts/tool-host.ts` consumes it, and only in the local edition: the
  * hosted service runs no tool, and its worker never takes one of these. The list is closed; a later subphase adds its
- * own name to it (`tools-discover`, `asset-check`, `evidence-tool-run`, `asset-generate`).
+ * own name to it (`tools-discover`, `evidence-tool-run`, `asset-generate`).
  */
 export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
 
 /** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
-export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'project-folder', 'project-bible']);
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'asset-file', 'asset-check']);
 
 /**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:

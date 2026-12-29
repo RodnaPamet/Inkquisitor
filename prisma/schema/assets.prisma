@@ -18,13 +18,14 @@
 //  data, and the two purges remove them (`src/lib/tools/app-data.ts`).
 //
 //  The manifest is encrypted: it holds the names inside other people's files,
-//  their maker's name and where they came from. States are TEXT under a CHECK,
+//  their maker's name and where they came from. So is what the author asked
+//  to add: it holds paths on their computer. States are TEXT under a CHECK,
 //  mirrored in `src/lib/game/asset/`.
 // ─────────────────────────────────────────────────────────────────
 
 /// One thing to be made for a game.
 model GameAsset {
-  id             String   @id @default(cuid())
+  id             String    @id @default(cuid())
   workspaceId    String
   bookId         String
   /// The ASSET entry it is for (a trigger holds the kind). SET NULL with the entry, that column alone; then RETIRED (trigger, CHECK).
@@ -38,21 +39,33 @@ model GameAsset {
   /// `TARGET_PROFILES`: which engines it is for, at most one profile an engine (CHECK).
   targetProfiles String[]
   /// DRAFT | LOCKED | RETIRED (CHECK).
-  state          String   @default("DRAFT")
+  state          String    @default("DRAFT")
   /// The version lock of the asset's own row: every change names the one it was made from.
-  version        Int      @default(1)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  version        Int       @default(1)
+  /// WAITING | READING | REFUSED (CHECK): files on this computer the author asked to have as its next version. Null: none asked for.
+  askState       String?
+  /// The files by their paths, and where they came from (encrypted JSON, `AssetAsk`). Gone once they are a version.
+  ask            String?
+  askedAt        DateTime?
+  /// Who asked. SET NULL with the account, so no CHECK asks for it.
+  askedById      String?
+  /// Why it was refused, and which of the files is to blame, from 0 (CHECK: REFUSED alone).
+  askReason      String?
+  askFile        Int?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   book     Book               @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   /// The database's own clause is SET NULL ("elementId"), which Prisma cannot spell.
   element  BibleElement?      @relation(fields: [bookId, elementId], references: [bookId, id], onDelete: NoAction)
+  askedBy  User?              @relation("GameAssetAskedBy", fields: [askedById], references: [id], onDelete: SetNull)
   versions GameAssetVersion[]
 
   @@unique([bookId, key])
   @@unique([workspaceId, bookId, id])
   @@index([workspaceId, bookId, createdAt])
   @@index([bookId, elementId])
+  @@index([askedById])
 }
 
 /// One version: these bytes, from there, checked so and decided so. One APPROVED an asset: `GameAssetVersion_one_approved` (migration only).
@@ -91,6 +104,7 @@ model GameAssetVersion {
   parent    GameAssetVersion?  @relation("AssetVersionParent", fields: [workspaceId, bookId, assetId, parentId], references: [workspaceId, bookId, assetId, id], onDelete: NoAction)
   children  GameAssetVersion[] @relation("AssetVersionParent")
   decidedBy User?              @relation("AssetVersionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  receipts  EngineReceipt[]
 
   @@unique([assetId, number])
   @@unique([workspaceId, bookId, id])

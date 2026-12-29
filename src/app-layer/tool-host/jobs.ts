@@ -14,8 +14,10 @@ import { settleLostRuns } from '@/app-layer/usecases/tool-call-steps';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { runJob } from '@/lib/observability/job-runner';
 import { STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
+import { executeAssetCheck, executeAssetFile } from './assets';
 import type { ToolHostDeps } from './deps';
 import { executeProjectBible, executeProjectFolder } from './folder';
+import { executeRunRollback } from './rollback';
 import { executeGameRun, executeToolCallCheck } from './run';
 
 async function timed(name: JobName, part: () => Promise<{ ran: boolean; outcome: string }>, details: Record<string, string>): Promise<JobRunResult> {
@@ -30,8 +32,11 @@ async function timed(name: JobName, part: () => Promise<{ ran: boolean; outcome:
 export function registerToolHostJobs(deps: ToolHostDeps): void {
     executorRegistry.register('game-run', (p) => timed('game-run', () => executeGameRun(p, deps), { runId: p.runId }));
     executorRegistry.register('tool-call-check', (p) => timed('tool-call-check', () => executeToolCallCheck(p, deps), { callId: p.callId }));
+    executorRegistry.register('run-rollback', (p) => timed('run-rollback', () => executeRunRollback(p, deps), { checkpointId: p.checkpointId }));
     executorRegistry.register('project-folder', (p) => timed('project-folder', () => executeProjectFolder(p, deps), { projectLinkId: p.projectLinkId }));
     executorRegistry.register('project-bible', (p) => timed('project-bible', () => executeProjectBible(p, deps), { projectLinkId: p.projectLinkId }));
+    executorRegistry.register('asset-file', (p) => timed('asset-file', () => executeAssetFile(p, deps), { assetId: p.assetId }));
+    executorRegistry.register('asset-check', (p) => timed('asset-check', () => executeAssetCheck(p, deps), { versionId: p.versionId }));
 }
 
 const WORKSPACES_A_SWEEP = 100;

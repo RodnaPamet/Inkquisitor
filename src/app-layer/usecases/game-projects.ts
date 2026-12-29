@@ -15,22 +15,22 @@
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { AgentRunRepository, AgentToolCallRepository, GameProjectLinkRepository, ToolConnectionRepository, ToolLocks, type GameProjectLinkRow } from '@/app-layer/repositories/tools.repository';
+import { AgentRunRepository, AgentToolCallRepository, GameProjectLinkRepository, ProjectCheckpointRepository, ToolConnectionRepository, ToolLocks, type GameProjectLinkRow } from '@/app-layer/repositories/tools.repository';
 import { enqueue } from '@/app-layer/jobs/queue';
 import type { ProjectFolderPayload } from '@/app-layer/jobs/types';
-import { GameProjectLinkInput, ProjectFolderInput } from '@/app-layer/schemas/tools';
+import { CheckpointFolderInput, GameProjectLinkInput, ProjectFolderInput } from '@/app-layer/schemas/tools';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import type { Tool } from '@/lib/tools/contract';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { appDataRoot } from '@/lib/tools/app-data';
-import { cleanRootPath, pathsOverlap } from '@/lib/tools/root-path';
+import { chosenCheckpointsIn, cleanRootPath, pathsOverlap } from '@/lib/tools/root-path';
 import { isLiveRun, PROJECT_LINKS_LISTED_MAX, type LinkState } from '@/lib/tools/run-vocabulary';
 import { projectRootKey, toolPathForStorage } from '@/lib/tools/storage';
 import { isUniqueViolation, requireGame } from './bible-common';
 import { requireWritableGame } from './book-writability';
-import { assertToolsOffered, engineRefusal, mayNeedSettling, settleProject, writeTrail, type Trail } from './agent-run-common';
+import { assertNoOpenRollback, assertToolsOffered, engineRefusal, mayNeedSettling, settleProject, writeTrail, type Trail } from './agent-run-common';
 
 export interface GameProjectView {
     id: string;
@@ -46,14 +46,18 @@ export interface GameProjectView {
     bibleAllowed: boolean;
     bibleWrittenAt: string | null;
     createdAt: string;
+    /** Where copies of it go; null: the app's own data. */
+    checkpointRoot: string | null;
+    /** It is being put back, or was cut off doing so: nothing else begins on it. */
+    rollback: { runId: string; checkpointId: string; state: string } | null;
     /** The run that is not over, if there is one. */
     liveRun: { id: string; status: string } | null;
     /** A change on it nobody has accounted for: no other starts until it is settled. */
     unsettled: { runId: string; callId: string } | null;
 }
 
-type OfLink = Pick<GameProjectView, 'liveRun' | 'unsettled' | 'program'>;
-const NOTHING_YET: OfLink = { liveRun: null, unsettled: null, program: null };
+type OfLink = Pick<GameProjectView, 'liveRun' | 'unsettled' | 'program' | 'rollback'>;
+const NOTHING_YET: OfLink = { liveRun: null, unsettled: null, program: null, rollback: null };
 const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectView => ({
     id: l.id,
     tool: l.tool as Tool,
@@ -64,6 +68,7 @@ const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectVie
     filesAllowed: l.filesAllowed,
     bibleAllowed: l.bibleAllowed,
     bibleWrittenAt: l.bibleWrittenAt?.toISOString() ?? null,
+    checkpointRoot: l.checkpointRoot,
     createdAt: l.createdAt.toISOString(),
     ...of,
 });
@@ -95,11 +100,13 @@ export async function listGameProjects(ctx: WorkspaceRequestContext, bookId: str
         const projects: GameProjectView[] = [];
         for (const l of rows.slice(0, PROJECT_LINKS_LISTED_MAX)) {
             const open = await AgentToolCallRepository.unsettledOf(db, ctx.workspaceId, l.id);
+            const rollback = await ProjectCheckpointRepository.openRollback(db, ctx.workspaceId, l.id);
             const connection = l.connectionId ? await ToolConnectionRepository.find(db, ctx.workspaceId, l.connectionId) : null;
             projects.push(
                 viewOf(l, {
                     liveRun: live.get(l.id) ?? null,
                     unsettled: open ? { runId: open.runId, callId: open.id } : null,
+                    rollback: rollback ? { runId: rollback.runId, checkpointId: rollback.id, state: rollback.rollbackState! } : null,
                     program: connection ? { executable: connection.executable, toolVersion: connection.toolVersion, state: connection.state } : null,
                 }),
             );
@@ -151,7 +158,7 @@ async function linkFolder(ctx: WorkspaceRequestContext, bookId: string, input: u
                 throw engineRefusal('FOLDER_LINKED_ELSEWHERE');
             }
             const live = await GameProjectLinkRepository.listLiveInWorkspace(db, ctx.workspaceId, LINKS_COMPARED_MAX);
-            if (live.some((l) => pathsOverlap(l.rootPath, path))) throw engineRefusal('FOLDER_LINKED_ELSEWHERE');
+            if (live.some((l) => pathsOverlap(l.rootPath, path) || (l.checkpointRoot !== null && pathsOverlap(chosenCheckpointsIn(l.checkpointRoot), path)))) throw engineRefusal('FOLDER_LINKED_ELSEWHERE');
             const connection = (await ToolConnectionRepository.listForTool(db, ctx.workspaceId, tool)).find((c) => c.state === 'READY') ?? null;
             const row = await GameProjectLinkRepository.create(db, ctx.workspaceId, { bookId, tool, rootPath: path, rootKey, connectionId: connection?.id ?? null });
             await writeTrail(db, ctx, [{ action: 'GAME_PROJECT_LINKED', entityType: 'GameProjectLink', entityId: row.id, details: { bookId, tool } }]);
@@ -166,7 +173,8 @@ async function linkFolder(ctx: WorkspaceRequestContext, bookId: string, input: u
 
 /**
  * Let a folder go. Nothing in it is touched, and its runs stay as the record. Refused while a run on it is not over, and
- * while a change nobody has accounted for is open: linking the same folder again would forget it.
+ * while a change nobody has accounted for is open: linking the same folder again would forget it. Refused too while it is
+ * being put back, unless the folder is not there any more: then nobody can finish that.
  */
 export async function unlinkGameProject(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string): Promise<void> {
     assertToolsOffered();
@@ -180,6 +188,7 @@ export async function unlinkGameProject(ctx: WorkspaceRequestContext, bookId: st
         if (live && isLiveRun(live.status)) throw engineRefusal('RUN_IN_PROGRESS', { runId: live.id });
         const open = await AgentToolCallRepository.unsettledOf(db, ctx.workspaceId, link.id);
         if (open) throw engineRefusal('CALL_UNSETTLED', { runId: open.runId, callId: open.id });
+        if (link.state === 'LINKED') await assertNoOpenRollback(db, ctx.workspaceId, link.id);
         if (!(await GameProjectLinkRepository.unlink(db, ctx.workspaceId, bookId, link.id))) throw new NotFoundError('Linked folder not found.');
         await writeTrail(db, ctx, [...trail, { action: 'GAME_PROJECT_UNLINKED', entityType: 'GameProjectLink', entityId: link.id, details: { bookId, tool: link.tool } }]);
     });
@@ -197,13 +206,15 @@ async function requireQuietLink(db: PrismaTx, ctx: WorkspaceRequestContext, book
     return link;
 }
 
-async function onQuietLink(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, then: (db: PrismaTx, link: GameProjectLinkRow) => Promise<void>): Promise<ProjectFolderPayload> {
+async function onQuietLink(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, then: (db: PrismaTx, link: GameProjectLinkRow, trail: Trail) => Promise<void>): Promise<ProjectFolderPayload> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
     await runInWorkspaceContext(ctx, async (db) => {
         const trail: Trail = [];
-        await then(db, await requireQuietLink(db, ctx, bookId, projectLinkId, trail));
+        const mine: Trail = [];
+        await then(db, await requireQuietLink(db, ctx, bookId, projectLinkId, trail), mine);
         await writeTrail(db, ctx, trail, 'SYSTEM');
+        await writeTrail(db, ctx, mine);
     });
     return { workspaceId: ctx.workspaceId, projectLinkId, userId: ctx.userId };
 }
@@ -214,20 +225,49 @@ export async function setProjectFolder(ctx: WorkspaceRequestContext, bookId: str
     const said = ProjectFolderInput.parse(input);
     if (said.bibleAllowed && !said.filesAllowed) throw new ValidationError('The bible needs the first yes.', { reason: 'BIBLE_NEEDS_FILES' });
     const errand = await onQuietLink(ctx, bookId, projectLinkId, async (db, link) => {
+        await assertNoOpenRollback(db, ctx.workspaceId, link.id);
         await GameProjectLinkRepository.allow(db, ctx.workspaceId, bookId, link.id, said);
     });
     await sendWith(deps)('project-folder', errand);
 }
 
-/** "Look again": the author has put the folder back, or plugged the disk in. */
+/**
+ * "Look again": the author has put the folder back, or plugged the disk in. Allowed while a rollback was cut off: the host
+ * ends that first, whatever it was asked for.
+ */
 export async function lookAtProjectFolder(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, deps: FolderDeps = {}): Promise<void> {
     await sendWith(deps)('project-folder', await onQuietLink(ctx, bookId, projectLinkId, async () => undefined));
 }
 
 /** Write the bible into the folder, over what an earlier writing left there. Only after both answers. */
 export async function writeBibleToProject(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, deps: FolderDeps = {}): Promise<void> {
-    const errand = await onQuietLink(ctx, bookId, projectLinkId, async (_db, link) => {
+    const errand = await onQuietLink(ctx, bookId, projectLinkId, async (db, link) => {
+        await assertNoOpenRollback(db, ctx.workspaceId, link.id);
         if (!link.bibleAllowed) throw new ValidationError('The bible may not be written there.', { reason: 'BIBLE_NOT_ALLOWED' });
     });
     await sendWith(deps)('project-bible', errand);
+}
+
+/**
+ * Where copies of the project go from now on (13.3): a folder the author chose, which is usually on the project's own
+ * disk, or null, the app's own data. The copies there are stay where they are, and the host still finds and prunes them.
+ */
+export async function setCheckpointFolder(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, input: unknown): Promise<void> {
+    assertToolsOffered();
+    const { folder } = CheckpointFolderInput.parse(input);
+    const clean = folder === null ? null : cleanRootPath(folder);
+    if (clean && !clean.ok) throw new ValidationError('That is not a folder this computer could have.', { reason: 'PATH_INVALID', problem: clean.problem });
+    const chosen = clean?.ok ? toolPathForStorage(clean.path) : null;
+    const own = appDataRoot();
+    if (own && chosen && pathsOverlap(own, chosenCheckpointsIn(chosen))) throw new ValidationError('That is a folder of this app.', { reason: 'PATH_INVALID', problem: 'OWN_FOLDER' });
+    await onQuietLink(ctx, bookId, projectLinkId, async (db, link, trail) => {
+        await assertNoOpenRollback(db, ctx.workspaceId, link.id);
+        if (chosen) {
+            const live = await GameProjectLinkRepository.listLiveInWorkspace(db, ctx.workspaceId, LINKS_COMPARED_MAX);
+            if (live.some((l) => pathsOverlap(l.rootPath, chosenCheckpointsIn(chosen)))) throw new ValidationError('That folder lies in a linked project.', { reason: 'PATH_INVALID', problem: 'IN_A_PROJECT' });
+        }
+        if (link.checkpointRoot === chosen) return;
+        await GameProjectLinkRepository.keepCopiesIn(db, ctx.workspaceId, bookId, link.id, chosen);
+        trail.push({ action: 'PROJECT_CHECKPOINT_FOLDER_SET', entityType: 'GameProjectLink', entityId: link.id, details: { bookId, chosen: chosen !== null } });
+    });
 }
