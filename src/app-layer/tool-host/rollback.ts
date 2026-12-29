@@ -19,7 +19,7 @@ import { noteCheckpointBegun, noteCheckpointEnded, noteRollbackEnded, noteRollba
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { otherUndoSystems } from '@/lib/tools/checkpoint/others';
-import { openEditorOf, previewRollback, quarantineFolder, rollBack, type Choices, type RollbackPreview } from '@/lib/tools/checkpoint/rollback';
+import { keepingMine, openEditorOf, previewRollback, quarantineFolder, rollBack, type Choices, type RollbackPreview } from '@/lib/tools/checkpoint/rollback';
 import { listCheckpoints, type OpenEditor, type Project } from '@/lib/tools/checkpoint/store';
 import { countOf, cutToShow, namedFiles, refusedBy, type CheckpointRefused, type RollbackChoices, type RollbackDid, type RollbackNote, type RollbackShown } from '@/lib/tools/checkpoint-view';
 import { sha256Of } from '@/lib/tools/command';
@@ -31,7 +31,7 @@ import type { ToolHostDeps } from './deps';
 import { sitDown, type Desk, type RunOutcome } from './run';
 
 /** What a yes names: every file, not only the ones that were shown. */
-const hashOf = (p: RollbackPreview): string => sha256Of(JSON.stringify([p.leftKnown, p.blocked, p.items.map((i) => [i.path, i.does, i.conflict])]));
+const hashOf = (p: RollbackPreview): string => sha256Of(JSON.stringify([p.leftKnown, p.blocked, p.items.map((i) => [i.path, i.does, i.conflict]), p.lost]));
 
 async function shownOf(p: RollbackPreview, project: Project, again: boolean): Promise<RollbackShown> {
     // The ones that need an answer come first, so that a cut hides none of them behind one that does not.
@@ -41,6 +41,7 @@ async function shownOf(p: RollbackPreview, project: Project, again: boolean): Pr
         more,
         conflicts: p.conflicts.length,
         blocked: namedFiles(p.blocked),
+        ...(p.lost.length > 0 ? { lost: namedFiles(p.lost) } : {}),
         leftKnown: p.leftKnown,
         files: p.size.files,
         bytes: p.size.bytes,
@@ -66,14 +67,17 @@ const NO_EDITOR: readonly string[] = ['NOT_INSTALLED', 'NOT_CONNECTED'];
 
 async function carryOut(project: Project, note: RollbackNote, id: string, p: RollbackPreview, editor: OpenEditor | null, signal: AbortSignal): Promise<{ did: RollbackDid } | { refused: CheckpointRefused } | { unfinished: true }> {
     const undoId = note.undoId!;
-    const done = await rollBack(project, id, { undoId, choices: choicesFor(p, note.choices), confirmedBytes: checkpointAtMost(note.shown!.bytes), ...(editor ? { editor } : {}), signal });
+    // What cannot be had any more stays as it is, as the author was shown; everything else goes back.
+    const lost = new Set(p.lost);
+    const done = await rollBack(project, id, { undoId, choices: { ...choicesFor(p, note.choices), ...keepingMine(p.lost) }, confirmedBytes: checkpointAtMost(note.shown!.bytes), ...(editor ? { editor } : {}), signal });
     if (!done.ok) return done.error.why === 'UNFINISHED' ? { unfinished: true } : { refused: refusedAs(done.error) };
     const r = done.value;
     return {
         did: {
             restored: r.restored.length,
             takenAway: namedFiles(r.takenAway),
-            keptMine: namedFiles(r.keptMine),
+            keptMine: namedFiles(r.keptMine.filter((f) => !lost.has(f))),
+            ...(lost.size > 0 ? { lost: namedFiles(p.lost) } : {}),
             shared: namedFiles(r.shared),
             differs: namedFiles(r.differs),
             quarantine: r.takenAway.length > 0 ? quarantineFolder(project, id, undoId) : null,
@@ -110,7 +114,7 @@ export async function executeRunRollback(of: RunRollbackPayload, deps: ToolHostD
     if (!whole) return refuse(refusedBy('ROLLBACK_PENDING', 'ROLLBACK_PENDING'));
     // The copies are where they were put, whatever folder the author has chosen since.
     const place = { ...placeOf(workspaceId, link, root), checkpointRoot: row.storeRoot };
-    const project = await projectOf(deps.appData, place);
+    const project = await projectOf(deps, place);
     if (!project) return refuse(refusedBy('ROLLBACK_REFUSED', 'STORE_MISSING'));
 
     let desk: Desk | null = null;
@@ -119,7 +123,7 @@ export async function executeRunRollback(of: RunRollbackPayload, deps: ToolHostD
     try {
         const preview = await previewRollback(project, checkpointId);
         if (!preview.ok) return await refuse(refusedAs(preview.error));
-        if (preview.value.items.length === 0 && preview.value.blocked.length === 0) return await refuse(refusedBy('ROLLBACK_REFUSED', 'NOTHING_TO_DO'));
+        if (preview.value.items.length === 0 && preview.value.blocked.length === 0) return await refuse(refusedBy('ROLLBACK_REFUSED', preview.value.lost.length > 0 ? 'GONE_FROM_GIT' : 'NOTHING_TO_DO', preview.value.lost));
         if (errand.does === 'LOOK' || hashOf(preview.value) !== note.shown?.sha256) {
             await noteRollbackShown(workspaceId, checkpointId, { ...(note.did ? { did: note.did } : {}), shown: await shownOf(preview.value, project, errand.does === 'DO') });
             return said('SHOWN', true, { files: preview.value.items.length, conflicts: preview.value.conflicts.length });

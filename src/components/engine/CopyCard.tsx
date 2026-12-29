@@ -38,6 +38,19 @@ function Named({ title, files, id }: { title: string; files: FilesNamed; id: str
     );
 }
 
+const NONE: FilesNamed = { names: [], more: 0 };
+/** Files whose old content was left in Git and is not there any more. */
+function Lost({ title, files, id }: { title: string; files: FilesNamed | undefined; id: string }) {
+    const t = useTranslations('game.engine.copies');
+    if (!files || countOf(files) === 0) return null;
+    return (
+        <>
+            <Named id={id} title={title} files={files} />
+            <p className="text-sm text-content-warning">{t('lostHelp')}</p>
+        </>
+    );
+}
+
 function Seen({ copy }: { copy: CheckpointView }) {
     const t = useTranslations('game.engine.copies');
     const n = useCount();
@@ -58,6 +71,7 @@ function Seen({ copy }: { copy: CheckpointView }) {
             ) : null}
             <Rows id={`${id}-declared`} title={t('declared', { count: seen.changed - seen.undeclared })} rows={rows(true)} />
             {seen.more > 0 ? <p className="text-sm text-content-muted">{t('more', { count: n(seen.more) })}</p> : null}
+            <Lost id={`${id}-lost`} title={t('lostSeen', { count: countOf(seen.lost ?? NONE) })} files={seen.lost} />
         </div>
     );
 }
@@ -117,6 +131,7 @@ function Shown({ shown, busy, onLook, onGo }: { shown: RollbackShown; busy: bool
                 </div>
             ) : null}
             {shown.more > 0 ? <p className="text-sm text-content-muted">{t('more', { count: n(shown.more) })}</p> : null}
+            <Lost id={`${id}-lost`} title={t('lost', { count: countOf(shown.lost ?? NONE) })} files={shown.lost} />
             {isBlocked ? (
                 <>
                     <Named id={`${id}-blocked`} title={t('blocked', { count: countOf(shown.blocked) })} files={shown.blocked} />
@@ -153,13 +168,14 @@ function Did({ did }: { did: RollbackDid }) {
                 <p>{t('doneCutOff')}</p>
             ) : (
                 <>
-                    {countOf(did.keptMine) + countOf(did.differs) === 0 ? <p>{t('done')}</p> : null}
+                    {countOf(did.keptMine) + countOf(did.differs) + countOf(did.lost ?? NONE) === 0 ? <p>{t('done')}</p> : null}
                     <p>{t('restored', { count: did.restored })}</p>
                 </>
             )}
             <Named id={`${id}-away`} title={t('takenAway', { count: countOf(did.takenAway) })} files={did.takenAway} />
             {did.quarantine ? <p className="break-words">{t('quarantine', { folder: shownText(did.quarantine) })}</p> : null}
             <Named id={`${id}-kept`} title={t('kept', { count: countOf(did.keptMine) })} files={did.keptMine} />
+            <Named id={`${id}-lost`} title={t('lostDid', { count: countOf(did.lost ?? NONE) })} files={did.lost ?? NONE} />
             <Named id={`${id}-shared`} title={t('shared', { count: countOf(did.shared) })} files={did.shared} />
             <Named id={`${id}-differs`} title={t('differs', { count: countOf(did.differs) })} files={did.differs} />
             {did.cutOff || did.editorAsked ? null : <p>{t('noEditor')}</p>}
@@ -196,7 +212,7 @@ export function CopyCard({ copy, position, busy, quiet, onLook, onGo }: CopyCard
                 <StatusBadge variant={VARIANT[copy.state] ?? 'neutral'}>{t(`states.${copy.state}`)}</StatusBadge>
             </div>
             {copy.state === 'PRUNED' ? <p className="text-sm text-content-default">{t('pruned')}</p> : null}
-            {copy.state === 'READY' || copy.state === 'ROLLED_BACK' ? <p className="text-sm text-content-muted">{t('holds', { files: n(copy.files), size: size(copy.bytes), date: formatDateTime(copy.createdAt) })}</p> : null}
+            {copy.state === 'READY' || copy.state === 'ROLLED_BACK' ? <p className="text-sm text-content-muted">{t('holds', { files: n(copy.files), size: size(copy.bytes), date: formatDateTime(copy.createdAt) })}{copy.inGit ? ` ${t('inGit')}` : ''}</p> : null}
             {copy.why ? <p className="text-sm text-content-default">{t.has(`why.${copy.why}`) ? t(`why.${copy.why}`) : t('why.DISK_ERROR')}</p> : null}
             <Seen copy={copy} />
             {rollback?.did && state !== 'RUNNING' && state !== 'UNFINISHED' ? <Did did={rollback.did} /> : null}
@@ -211,6 +227,7 @@ export function CopyCard({ copy, position, busy, quiet, onLook, onGo }: CopyCard
                 </p>
             ) : null}
             {state === 'UNFINISHED' ? <p className="text-sm text-content-warning">{t(rollback?.refused?.why === 'STORE_MISSING' ? 'unfinishedStore' : 'unfinished')}</p> : null}
+            {state === 'UNFINISHED' && rollback?.refused?.why === 'STORE_MISSING' ? <p className="max-w-prose text-sm text-content-default">{t('storeGone')}</p> : null}
             {state === 'REFUSED' ? <p className="text-sm font-medium text-content-emphasis">{t('refused')}</p> : null}
             {(state === 'REFUSED' || state === 'UNFINISHED') && rollback?.refused ? <WhyRefused refused={rollback.refused} /> : null}
             {state === 'SHOWN' && rollback?.shown && open ? <Shown key={rollback.shown.sha256} shown={rollback.shown} busy={busy} onLook={() => onLook(copy.id)} onGo={(said) => onGo({ checkpointId: copy.id, ...said })} /> : null}

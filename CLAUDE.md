@@ -1182,6 +1182,16 @@ tests/helpers/{layout-checker,random-layouts,level-layouts}.ts; tests/unit/game/
 tests/rendered/layout-tab.test.tsx; tests/local/browser/layout.spec.ts
 ```
 
+Phase 13.3, last part (checkpoints lean on Git and Git LFS; D78) added:
+
+```
+src/lib/tools/checkpoint/    → version-control-slot (what the store asks), version-control (its one filling: `gitKeeper`, the marks and
+                               `sweepMarks`), copies (what a checkpoint holds, `kept.json`, `bringIn`)
+prisma/migrations/20261230180000_trust_covers_the_mark → every old yes to `filesTrusted` taken back, to be asked in the new words
+<app data>/git-marks/<checkpointId>.json → each mark of ours in an author's `.git`, written down before it is made
+tests/unit/tools/checkpoint/version-control.test.ts → real repositories: gc, amend, prune, a `.git` that went, a death at every step
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4581,8 +4591,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   have become a link, or a link a file, a moment ago. Nothing is deleted whose bytes the checkpoint of now does not hold;
   it goes to `quarantine/`, a link as its text in `names.json`. A lasting
   step of the swap has its journal line on the disk first, can say from the files alone whether it was made, and calls
-  `disk.step`, so `crash.test.ts` dies there too. The store is never in the project, never hard-links to it, and reads and
-  writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
+  `disk.step`, so `crash.test.ts` dies there too. The store is never in the project, never hard-links to it, and touches
+  nothing in `.git` but the mark below; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
   back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
   `resumeRollbacks` runs before anything else at a start.
   IN A RUN: the disk is right and a row mirrors it (`bringUpToDisk`), written BEFORE the first byte. `declaredStillHeld`
@@ -4594,6 +4604,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
   purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
   alone: no log, audit row or job holds one.
+  WHAT GIT HOLDS (its last part). WHEN IN DOUBT A FILE IS COPIED. Only with `filesTrusted`, and only where the reader's
+  `kept` says the very bytes are in the last commit, may a file the plan does not name stay there, once
+  `refs/inkquisitor/pin/<checkpointId>` stands; no mark, everything copied. An LFS object gets a second name in the store
+  (`git lfs prune` asks nobody). A rollback reads `copies/` alone, so whatever it may need goes through `bringIn` first:
+  after the batch, at a start, before the swap. What cannot be had is `lost`: named after the step, in the preview and
+  after it, and kept as it is; never a silent gap. A mark is written down in `git-marks/` before it is made and struck off
+  once it is gone, and `sweepMarks` (start, idle) takes away every one whose checkpoint cannot be gone back to: a purge
+  starts no Git. After a no, what is still needed is brought in, then the mark goes (`leaveGit`). A tool's state hash
+  leaves the folders of version control out, or the mark reads as STATE_CHANGED. New words for what a yes covers take the
+  old yes back. A rollback cut off on a folder that was let go is ended under the link that names that folder next; a fresh
+  copy of the project in its place is not that folder.
 - **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
   only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
   hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above

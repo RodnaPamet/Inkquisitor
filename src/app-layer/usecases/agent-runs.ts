@@ -108,6 +108,8 @@ export interface CheckpointView {
     why: string | null;
     files: number;
     bytes: number;
+    /** The files that are not in it are as the last commit had them, and Git holds them for it. */
+    inGit: boolean;
     createdAt: string;
     /** What changed in the project meanwhile; null: nobody could look, or it was before a rollback. */
     seen: BatchSeen | null;
@@ -167,6 +169,7 @@ function checkpointView(c: ProjectCheckpointRow): CheckpointView {
         why: c.why,
         files: c.files,
         bytes: Number(c.bytes),
+        inGit: c.vcsBase !== null,
         createdAt: c.createdAt.toISOString(),
         seen: batchSeenIn(c.manifest),
         offered: isWayBack(c),

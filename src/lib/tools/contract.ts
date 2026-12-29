@@ -97,7 +97,8 @@ export interface SeenObject {
 export interface State {
     /**
      * Over everything the tool holds, whatever was asked for and however little was listed. Our own `.inkquisitor/local`
-     * is left out, so no command may write there: a half-done one would read as FAILED.
+     * is left out, so no command may write there: a half-done one would read as FAILED. So are the folders of version
+     * control (`.git`): a checkpoint writes a mark there between the author's yes and the change (13.3).
      */
     stateSha256: Sha256;
     unsaved: boolean;

@@ -106,6 +106,46 @@ Exporting the same game twice, with the same choices, gives the same file. The f
 fingerprint, so two files with the same name are the same spec. If you rename an entry, its id in the file stays, so a
 tool can tell it is the same thing.
 
+## Linking your engine's project folder
+
+**This is not open yet.** It comes with the desktop version. This is what will happen in the folder, so that you can
+decide with your eyes open.
+
+Before a step changes your project, Inkquisitor makes a copy of it, so that you can go back. Every file is copied unless
+you say otherwise.
+
+If the project is in Git, you are asked one question: **I trust the files of this project**. Until you say yes, Git is
+never started on it, and everything is copied. With a yes:
+
+- Git is asked what changed since your last commit.
+- A file that is exactly as your last commit has it, and that the step does not plan to change, may stay in Git instead of
+  being copied.
+- For that, **a small mark is written into the project's `.git`**: a reference named `refs/inkquisitor/pin/`, followed by
+  the copy's number. It makes Git keep that commit, even if you rewrite or delete it afterwards. Your branches, your
+  stashes, what you staged and your files stay as they are.
+- The mark is taken away when its copy is deleted. If you say no again, everything a copy still needs is copied out of Git
+  first, and then the mark goes. If you let the folder go, or delete the game for good, it goes within the hour, or when
+  the app next starts.
+- `git push --mirror` sends every reference, this one too. An ordinary `git push` does not.
+
+If you move or delete `.git`, the old content of a file that was left there may be gone with it. You are then told which
+files cannot come back. All the others still can.
+
+### When a going back was cut off and its copies are gone
+
+If the app stops while your project is being put back, it finishes that the next time it starts. It needs the copies for
+it. If they are on a disk that is not connected, connect it, then choose **Look again**.
+
+If the copies are gone for good, it cannot be finished, and nothing new starts on that folder. This is the way out:
+
+1. Close every program that has the project open, and rename the project's folder.
+2. Choose **Look again**. The folder is now shown as not found.
+3. Choose **Let go**.
+4. Link the folder again, under its new name.
+
+The project is then as it was left: part of its files are back, and others are not. Files that were being moved are inside
+it, in `.inkquisitor/local`, in a folder whose name begins with `rollback-`. They are not deleted.
+
 ## What does not work for a game yet
 
 - **Interviews** ask about the story's entries only. An entry of the game has no **Enrich**, and its card no

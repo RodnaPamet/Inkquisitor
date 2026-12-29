@@ -89,6 +89,8 @@ export interface HeldRun {
     readonly rootPath: string;
     /** The folder the author chose for the copies; null: the app's own data. It cannot change while a run is not over. */
     readonly checkpointRoot: string | null;
+    /** The author trusts its files (13.6). It cannot change while a run is not over either. */
+    readonly filesTrusted: boolean;
     readonly claim: Date;
 }
 
@@ -183,7 +185,7 @@ export async function claimAgentRun(payload: { workspaceId: string; runId: strin
         if (!link || !(await AgentRunRepository.claim(db, workspaceId, runId, at))) return refuse('NOT_QUEUED');
         const approved = await AgentToolCallRepository.newestIn(db, workspaceId, runId, ['APPROVED']);
         await writeTrail(db, scope, trail, 'SYSTEM');
-        const held: HeldRun = { workspaceId, runId, bookId: run.bookId, projectLinkId: link.id, tool: link.tool as Tool, rootPath: link.rootPath, checkpointRoot: link.checkpointRoot, claim: at };
+        const held: HeldRun = { workspaceId, runId, bookId: run.bookId, projectLinkId: link.id, tool: link.tool as Tool, rootPath: link.rootPath, checkpointRoot: link.checkpointRoot, filesTrusted: link.filesTrusted, claim: at };
         return { claimed: true, held, approved } as const;
     });
 }

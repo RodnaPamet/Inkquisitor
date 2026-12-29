@@ -12,7 +12,7 @@
  *
  * Audit rows are ids, codes and counts, written last, as SYSTEM. Paths are in the encrypted columns alone.
  */
-import { EngineReceiptRepository, ProjectCheckpointRepository, AgentRunRepository, ToolLocks, type CheckpointFacts, type ProjectCheckpointRow } from '@/app-layer/repositories/tools.repository';
+import { EngineReceiptRepository, GameProjectLinkRepository, ProjectCheckpointRepository, AgentRunRepository, ToolLocks, type CheckpointFacts, type GameProjectLinkRow, type ProjectCheckpointRow } from '@/app-layer/repositories/tools.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { CheckpointInfo } from '@/lib/tools/checkpoint/store';
@@ -30,14 +30,14 @@ const COPIES_READ_MAX = 1_000;
 
 const factsOf = (i: CheckpointInfo): CheckpointFacts | null =>
     (i.state === 'READY' || i.state === 'ROLLED_BACK') && i.beforeSha256 && i.verifiedAt
-        ? { state: i.state, manifestSha256: i.beforeSha256, files: i.files, bytes: BigInt(i.bytes), verifiedAt: new Date(i.verifiedAt), rolledBackAt: i.rolledBackAt ? new Date(i.rolledBackAt) : null }
+        ? { state: i.state, manifestSha256: i.beforeSha256, vcsBase: i.kept?.commit ?? null, files: i.files, bytes: BigInt(i.bytes), verifiedAt: new Date(i.verifiedAt), rolledBackAt: i.rolledBackAt ? new Date(i.rolledBackAt) : null }
         : null;
 const codeOf = (why: string | null): string => (why && /^[A-Z][A-Z0-9_]{1,63}$/.test(why) ? why : 'CUT_OFF');
 
 // ─── A copy ────────────────────────────────────────────────────────
 
 /** Before the first byte: which copy, of what, and where. */
-export async function noteCheckpointBegun(at: CheckpointPlace, copy: { id: string; runId: string; kind: CheckpointKind; vcs: { kind: string; base: string | null } | null }): Promise<void> {
+export async function noteCheckpointBegun(at: CheckpointPlace, copy: { id: string; runId: string; kind: CheckpointKind; /** What the project is under, by its marks. */ vcs: string | null }): Promise<void> {
     await inHostScope(at.workspaceId, async (db) => {
         await ToolLocks.project(db, at.projectLinkId);
         await ProjectCheckpointRepository.create(db, at.workspaceId, {
@@ -47,8 +47,7 @@ export async function noteCheckpointBegun(at: CheckpointPlace, copy: { id: strin
             runId: copy.runId,
             kind: copy.kind,
             storeRoot: at.checkpointRoot === null ? null : toolPathForStorage(at.checkpointRoot),
-            vcsKind: copy.vcs?.kind ?? 'NONE',
-            vcsBase: copy.vcs?.base ?? null,
+            vcsKind: copy.vcs ?? 'NONE',
             createdAt: await ToolLocks.now(db),
         });
     });
@@ -106,14 +105,14 @@ export async function bringUpToDisk(at: CheckpointPlace, infos: readonly Checkpo
             const undo = note.undoId ? byId.get(note.undoId) : undefined;
             const files = ended.get(row.id)?.unfinished;
             if (files) await ProjectCheckpointRepository.rollback(db, workspaceId, row.id, { from: ['RUNNING', 'UNFINISHED'], to: 'UNFINISHED', rollback: rollbackNoteText({ ...note, refused: refusedBy('ROLLBACK_REFUSED', 'UNFINISHED', files) }), at: now });
-            else if (undo?.afterSha256) await rollbackDone(db, workspaceId, row, note, { ...NOTHING_KNOWN }, now, trail);
+            else if (undo?.afterSha256) await rollbackDone(db, workspaceId, row, note, { ...NOTHING_KNOWN, ...(note.shown?.lost ? { lost: note.shown.lost } : {}) }, now, trail);
             else await rollbackRefused(db, workspaceId, row, note, refusedBy('ROLLBACK_REFUSED', 'CUT_OFF'), now, trail);
         }
         for (const row of rows) {
             const info = byId.get(row.id);
             const facts = info ? factsOf(info) : null;
             if (facts) {
-                if (row.state !== facts.state || row.bytes !== facts.bytes) await ProjectCheckpointRepository.mirror(db, workspaceId, row.id, facts);
+                if (row.state !== facts.state || row.bytes !== facts.bytes || row.vcsBase !== facts.vcsBase) await ProjectCheckpointRepository.mirror(db, workspaceId, row.id, facts);
             } else if (info?.state === 'PRUNED') await ProjectCheckpointRepository.pruned(db, workspaceId, [row.id]);
             else if (info?.state === 'INCOMPLETE' || (!info && row.state === 'WRITING')) await ProjectCheckpointRepository.giveUp(db, workspaceId, row.id, codeOf(info?.why ?? null));
         }
@@ -130,6 +129,18 @@ export async function placesOfCopies(at: CheckpointPlace): Promise<CheckpointPla
         return [...new Set(rows.map((r) => r.storeRoot))].map((checkpointRoot) => ({ ...at, checkpointRoot }));
     });
 }
+
+/** Each live folder of a workspace, oldest first. */
+export const liveLinksOf = (workspaceId: string): Promise<GameProjectLinkRow[]> => inHostScope(workspaceId, (db) => GameProjectLinkRepository.listLiveInWorkspace(db, workspaceId, LET_GO_READ_MAX));
+const LET_GO_READ_MAX = 500;
+/**
+ * Links that were let go with a rollback of theirs cut off, for a link that nothing was changed under yet: one of them may
+ * be of the same folder, which the disk says. Once something was, ending an old rollback would undo what came after it.
+ */
+export const letGoMidway = (at: CheckpointPlace): Promise<GameProjectLinkRow[]> =>
+    inHostScope(at.workspaceId, async (db) =>
+        (await ProjectCheckpointRepository.anyOf(db, at.workspaceId, at.projectLinkId)) ? [] : GameProjectLinkRepository.letGoMidway(db, at.workspaceId, LET_GO_READ_MAX),
+    );
 
 export async function notePruned(at: CheckpointPlace, ids: readonly string[]): Promise<void> {
     if (ids.length === 0) return;
