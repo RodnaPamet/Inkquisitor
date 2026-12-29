@@ -1,0 +1,115 @@
+{
+  "kind": "CORE_LOOP",
+  "label": "Core loop",
+  "description": "The short round of play the player repeats: what they do, why they do it again, how long one round lasts and what changes each time.",
+  "fields": [
+    {
+      "key": "repeated_action",
+      "label": "What the player repeats",
+      "help": "The steps of one round, in the order the player takes them.",
+      "type": "text",
+      "required": true,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "return_reason",
+      "label": "Why they do it again",
+      "help": "What the end of one round gives the player that makes them start the next.",
+      "type": "text",
+      "required": true,
+      "order": 2,
+      "dependsOn": [
+        "repeated_action"
+      ]
+    },
+    {
+      "key": "loop_minutes",
+      "label": "Length of one round",
+      "help": "How long one round lasts for a player who knows it.",
+      "type": "number",
+      "unit": "minute",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 3,
+      "dependsOn": [
+        "repeated_action"
+      ]
+    },
+    {
+      "key": "variation",
+      "label": "What changes each time",
+      "help": "What keeps the tenth round from feeling like the first.",
+      "type": "text",
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "repeated_action"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 5,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "runs_through",
+      "label": "runs through",
+      "inverseLabel": "part of the round in",
+      "targetKinds": [
+        "MECHANIC"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What this part of the round is for, and what the round would lose without it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "pays_out",
+      "label": "pays out",
+      "inverseLabel": "paid out by",
+      "targetKinds": [
+        "RESOURCE"
+      ],
+      "fields": [
+        {
+          "key": "amount",
+          "label": "How many",
+          "help": "How many one round pays out.",
+          "type": "number",
+          "unit": "count",
+          "min": 1,
+          "max": 1000000,
+          "decimals": 0,
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        },
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player does with it before the next round.",
+          "type": "text",
+          "required": false,
+          "order": 2,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

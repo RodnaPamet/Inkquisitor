@@ -1026,6 +1026,15 @@ tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts �
 tests/unit/tools/, tests/guards/engine-records-current.test.ts
 ```
 
+Phase 12.4 (the first eleven game kinds; D74; its first pull request) added:
+
+```
+src/lib/bible/templates/game/ → the eleven templates, in `RAW_TEMPLATES` and `SHIPPED_GAME_KINDS`; `isGameKind` (kinds.ts)
+src/app-layer/usecases/bible-common.ts → `assertNotGameYet`, `assertStoryKindsOnly` (409 NOT_FOR_GAMES_YET)
+docs/user/game.md; tests/helpers/game-bible.ts (`seedGame`, the demonstration's bible)
+tests/unit/game/first-kinds.test.ts, tests/integration/game-bible.test.ts, tests/rendered/game-bible-pages.test.tsx
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4315,6 +4324,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
   written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
   leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **The game kinds (Phase 12.4; D74).** A kind is its template in `templates/game/`: fields, then `tags`. A stored value
+  names its field by KEY, so a shipped key is never renamed or retyped. A game link carries only `why_it_matters`,
+  `amount`, `chance` and `needs`, each one type and one label everywhere, its help saying what it means there; never a
+  fifth key. A link goes to its own kind or a later one, so no story template gains one, and `relationTypesInto(kind)`
+  answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
+  GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
+  before the plan, a price, a charge or a row, and a game kind linked to a story entry is left out of the question and
+  research calls; 12.10 judges each and takes its refusal away, never sooner. A page offers no interview about a kind
+  with no pack (`isInterviewableKind`).
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as

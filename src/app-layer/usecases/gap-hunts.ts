@@ -47,7 +47,7 @@ import { GAP_ELEMENTS_READ_MAX, GAP_HUNTS_LISTED_MAX, type GapCandidate, type Ga
 import { CODE_DEFAULT_DIALS } from '@/lib/interview/dial-settings';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
-import { readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
+import { assertNotGameYet, readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { storedTextOf } from './interview-state';
 import { modelBudgetState, modelUnavailableReason } from './model-calls';
@@ -78,8 +78,8 @@ interface GapInput {
 /** Kinds the book view leads with: the ones that say what the story is. */
 const VIEW_FIRST: readonly string[] = ['PREMISE', 'THEME', 'CHARACTER', 'PLOT'];
 
-async function readGapInput(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<GapInput> {
-    const book = await requireBook(db, ctx, bookId);
+async function readGapInput(db: PrismaTx, ctx: WorkspaceRequestContext, book: Awaited<ReturnType<typeof requireBook>>): Promise<GapInput> {
+    const bookId = book.id;
     const medium = mediumOf(book.medium);
     const { rows: elements, truncated: elementsCut } = await readElementsUnderCap(db, ctx.workspaceId, book, { kinds: kindsForMedium(medium), cap: GAP_ELEMENTS_READ_MAX });
     const stored = await storedTextOf(db, ctx, bookId, elements);
@@ -144,6 +144,8 @@ export interface GapHuntView {
 }
 
 export interface GapHuntPage {
+    /** 12.4: true for a game, which this version ranks nothing for (`NOT_FOR_GAMES_YET`): no candidate, no price; the page says so. */
+    notForGamesYet: boolean;
     /** Rule 6: false for a book with nothing in it (no candidate can be measured). */
     assessed: boolean;
     /** The newest stored hunt, else the code's unranked order now. */
@@ -200,11 +202,17 @@ function previewOf(input: GapInput, reason: GapUnrankedReason): GapHuntView {
 export async function getGapHuntPage(ctx: WorkspaceRequestContext, bookId: string, deps: GapHuntDeps = {}): Promise<GapHuntPage> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        const input = await readGapInput(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
+        if (mediumOf(book.medium) === 'GAME') {
+            const nothing: GapHuntView = { id: null, ranked: false, unrankedReason: null, candidates: [], picks: [], sessions: [], changedSince: false, elementsCut: false, costMicroUsd: 0, createdAt: null, elementNames: {} };
+            return { notForGamesYet: true, assessed: false, hunt: nothing, ranking: { available: false, reason: 'NOT_EVALUATED' }, unknownKindEntries: await unknownKindEntries(db, ctx.workspaceId, book), canEdit: ctx.permissions.bible.edit };
+        }
+        const input = await readGapInput(db, ctx, book);
         const latest = await GapHuntRepository.latestForBook(db, ctx.workspaceId, bookId);
         const reason = unrankableReason(deps);
         const fitted = reason ? null : fittedBlocks(input, deps.worstCase ?? ((b) => gapRankWorstCase(b)));
         return {
+            notForGamesYet: false,
             assessed: input.elementCount > 0,
             hunt: latest ? await viewOfRow(db, ctx, bookId, latest, input) : previewOf(input, reason ?? 'NO_VALID_PICK'),
             ranking: reason ? { available: false, reason } : fitted ? { available: true, worstMicroUsd: fitted.worstMicroUsd } : { available: false, reason: 'CALL_OVER_BUDGET' },
@@ -217,7 +225,11 @@ export async function getGapHuntPage(ctx: WorkspaceRequestContext, bookId: strin
 /** Run a gap hunt (`bible.edit`; the header): ranked by the model when it can be, else the code's order, labelled. */
 export async function runGapHunt(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd?: number }, deps: GapHuntDeps = {}): Promise<GapHuntView> {
     await assertPermission(ctx, 'bible.edit');
-    const read = await runInWritableBook(ctx, bookId, (db) => readGapInput(db, ctx, bookId));
+    const read = await runInWritableBook(ctx, bookId, async (db) => {
+        const book = await requireBook(db, ctx, bookId);
+        assertNotGameYet(book);
+        return readGapInput(db, ctx, book);
+    });
     if (read.elementCount === 0) throw new ConflictError('There is nothing in this book to rank yet.', { reason: 'NOTHING_TO_RANK' });
     if (read.candidates.length === 0) throw new ConflictError('No field the book holds is left empty.', { reason: 'NO_GAPS' });
     const worst = deps.worstCase ?? ((b: readonly AuthorDataBlock[]) => gapRankWorstCase(b));

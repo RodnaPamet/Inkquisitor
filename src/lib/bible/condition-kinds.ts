@@ -1,6 +1,6 @@
 /**
- * Which kinds of entry a condition's atom may name (12.3, D74), as plain strings: the game kinds join the `BibleKind`
- * list with their templates (12.4), and a condition is judged the same before and after.
+ * Which kinds of entry a condition's atom may name (12.3, D74), as plain strings: a kind this version has no
+ * template for is judged the same. Each named here has one since 12.4 (`tests/unit/game/first-kinds.test.ts`).
  *
  *   HAS      the player has it: an item, an ability or a resource
  *   DONE     the player finished it: a quest

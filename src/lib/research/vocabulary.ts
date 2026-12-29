@@ -287,6 +287,8 @@ export const BRIEF_REFUSALS = [
     'SCOPE_ELEMENT_NOT_IN_BOOK',
     'SCOPE_CHAPTER_NOT_IN_BOOK',
     'SCOPE_SCENE_NOT_IN_BOOK',
+    // One of a game's own entries in the scope (12.4: `assertStoryKindsOnly`), until 12.10 judges research over a game.
+    'NOT_FOR_GAMES_YET',
     'URL_INVALID',
     'RUN_IN_PROGRESS',
     // The workspace's long-job bound (A-67: `assertLongJobRoom`), which a run's dispatch asks too.

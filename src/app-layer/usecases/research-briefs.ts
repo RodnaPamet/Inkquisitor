@@ -57,6 +57,7 @@ import { DEPTH_BUDGETS, EMPTY_PROGRESS, effectiveRunState } from '@/lib/research
 import { assertUploadClean } from './bible-import';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
+import { assertStoryKindsOnly } from './bible-common';
 import { assertLongJobRoom } from './long-jobs';
 import { assertBriefLeavesNoBookText, readBookText, requireBrief } from './research-common';
 import { ManuscriptChapterRepository, ManuscriptSceneRepository } from '@/app-layer/repositories/manuscript.repository';
@@ -102,6 +103,8 @@ export async function createResearchBrief(ctx: WorkspaceRequestContext, bookId: 
             for (const id of scopeIds) {
                 if (!book.elements.has(id)) throw new ValidationError('A scope element is not in this book.', { reason: 'SCOPE_ELEMENT_NOT_IN_BOOK' });
             }
+            // 12.4: before the brief's words are judged or anything is written.
+            assertStoryKindsOnly(scopeIds.map((id) => book.elements.get(id)!.kind));
             if ((await ManuscriptChapterRepository.findByIds(db, ctx.workspaceId, bookId, chapterIds)).length !== chapterIds.length) {
                 throw new ValidationError('A scope chapter is not in this book.', { reason: 'SCOPE_CHAPTER_NOT_IN_BOOK' });
             }
@@ -246,6 +249,8 @@ export async function dispatchResearchRun(ctx: WorkspaceRequestContext, bookId: 
                 });
             }
             const book = await readBookText(db, ctx, bookId);
+            // 12.4: a brief another release wrote may name one; nothing is charged for it.
+            assertStoryKindsOnly(brief.scopeElementIds.flatMap((id) => book.elements.get(id)?.kind ?? []));
             assertBriefLeavesNoBookText({ question: brief.question, purpose: brief.purpose, urls: decodeSourceUrls(brief.sourceUrls) }, book.index);
             // A-67: the workspace's long jobs, every kind and every book counted, before anything is charged or written.
             await assertLongJobRoom(db, ctx);

@@ -76,8 +76,20 @@ export type GameKind = (typeof GAME_KINDS)[number];
 export const STORED_KINDS = [...GAME_KINDS, ...BOOK_KINDS] as const;
 export type BibleKind = (typeof STORED_KINDS)[number];
 
-/** The game kinds this version has a template for, in the same order. Empty: a kind joins it with its template (12.4). */
-export const SHIPPED_GAME_KINDS = [] as const satisfies readonly GameKind[];
+/** The game kinds this version has a template for, in the same order: the first eleven (12.4). The five before them join with theirs (12.8). */
+export const SHIPPED_GAME_KINDS = [
+    'CORE_LOOP',
+    'SYSTEM',
+    'MECHANIC',
+    'RESOURCE',
+    'ABILITY',
+    'ITEM',
+    'ENEMY',
+    'LEVEL',
+    'ENCOUNTER',
+    'QUEST',
+    'ASSET',
+] as const satisfies readonly GameKind[];
 
 /** The shipped game kinds this version can ask about. Empty: a kind joins it with its craft pack (12.5). */
 export const INTERVIEWABLE_GAME_KINDS = [] as const satisfies readonly (typeof SHIPPED_GAME_KINDS)[number][];
@@ -89,6 +101,11 @@ export type ShippedKind = (typeof SHIPPED_KINDS)[number];
 /** Every kind with a craft pack, in the same order. */
 export const INTERVIEWABLE_KINDS = [...INTERVIEWABLE_GAME_KINDS, ...BOOK_KINDS] as const;
 export type InterviewableKind = (typeof INTERVIEWABLE_KINDS)[number];
+
+/** One of a game's own kinds, shipped or not. */
+export function isGameKind(value: string): value is GameKind {
+    return (GAME_KINDS as readonly string[]).includes(value);
+}
 
 /** A kind this version has a template for, in either medium. */
 export function isShippedKind(value: unknown): value is ShippedKind {
@@ -123,7 +140,7 @@ export function kindInMedium(medium: ProjectMedium, kind: string): kind is Shipp
     return (kindsForMedium(medium) as readonly string[]).includes(kind);
 }
 
-/** The kinds a session over a whole project of this medium asks about. */
+/** The kinds a session over a whole project of this medium asks about, and the ones a reminder may suggest asking about. */
 export function interviewableKindsFor(medium: ProjectMedium): readonly InterviewableKind[] {
     return medium === 'BOOK' ? BOOK_KINDS : INTERVIEWABLE_KINDS;
 }

@@ -1420,6 +1420,7 @@
             "MODEL_RATE_LIMITED": "Too many AI requests in this workspace just now. Wait a minute, then run the brief again.",
             "SCOPE_CHAPTER_NOT_IN_BOOK": "A chapter you chose is no longer in this book.",
             "SCOPE_SCENE_NOT_IN_BOOK": "A scene you chose is no longer in this book.",
+            "NOT_FOR_GAMES_YET": "Research cannot be about one of the game's own entries yet. Choose entries of its story, such as a character or a setting.",
             "NOTE_FULL": "The scene’s note is full; shorten it, then accept."
         }
     },
@@ -2406,6 +2407,7 @@
             "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new amount and confirm again.",
             "STRESS_TEST_IN_PROGRESS": "A stress test of this book is already running.",
             "LONG_JOBS_IN_FLIGHT": "This workspace already has as many long tasks under way as it can run at once (sources being read, research runs and stress tests). Try again when one of them finishes.",
+            "NOT_FOR_GAMES_YET": "This is not available for a game yet. Nothing was sent and nothing was charged.",
             "NOTHING_TO_TEST": "There is nothing in this book to test yet.",
             "CALL_OVER_BUDGET": "This book is too large for one call within its budget.",
             "STRESS_TEST_NOT_EVALUATED": "The stress test is not available in this deployment yet.",

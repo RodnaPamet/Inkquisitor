@@ -1,0 +1,173 @@
+{
+  "kind": "ABILITY",
+  "label": "Ability",
+  "description": "Something the player can do once they have it, such as a dash, a grapple or a second language.",
+  "fields": [
+    {
+      "key": "shown_name",
+      "label": "Name shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 1,
+      "dependsOn": []
+    },
+    {
+      "key": "shown_text",
+      "label": "Text shown",
+      "help": "The words the player reads. Yours: nothing writes them for you.",
+      "type": "text",
+      "playerText": true,
+      "required": false,
+      "order": 2,
+      "dependsOn": []
+    },
+    {
+      "key": "effect",
+      "label": "What it lets the player do",
+      "help": "What the player can do with it that they could not do before.",
+      "type": "text",
+      "required": true,
+      "order": 3,
+      "dependsOn": []
+    },
+    {
+      "key": "cooldown_seconds",
+      "label": "Wait before reuse",
+      "help": "How long the player waits before they can use it again.",
+      "type": "number",
+      "unit": "second",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 4,
+      "dependsOn": [
+        "effect"
+      ]
+    },
+    {
+      "key": "reach_metres",
+      "label": "Reach",
+      "help": "How far it works from the player.",
+      "type": "number",
+      "unit": "metre",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 2,
+      "required": false,
+      "order": 5,
+      "dependsOn": [
+        "effect"
+      ]
+    },
+    {
+      "key": "power",
+      "label": "Strength",
+      "help": "How strong it is, in the points your game counts in.",
+      "type": "number",
+      "unit": "point",
+      "min": 0,
+      "max": 1000000,
+      "decimals": 0,
+      "required": false,
+      "order": 6,
+      "dependsOn": [
+        "effect"
+      ]
+    },
+    {
+      "key": "use_mode",
+      "label": "Use",
+      "help": "Whether the player starts it or it works all the time.",
+      "type": "choice",
+      "options": [
+        {
+          "value": "active",
+          "label": "Active"
+        },
+        {
+          "value": "passive",
+          "label": "Always on"
+        }
+      ],
+      "required": false,
+      "order": 7,
+      "dependsOn": [
+        "effect"
+      ]
+    },
+    {
+      "key": "tags",
+      "label": "Tags",
+      "help": "Your own words for sorting entries, one per item. Keep each one short.",
+      "type": "list",
+      "required": false,
+      "order": 8,
+      "dependsOn": []
+    }
+  ],
+  "relationTypes": [
+    {
+      "key": "opens",
+      "label": "opens",
+      "inverseLabel": "opened by",
+      "targetKinds": [
+        "LEVEL",
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What it is worth to the player to get in this way. This link means any way in. One exact door is kept on the link from level to level.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "granted_by",
+      "label": "granted by",
+      "inverseLabel": "grants",
+      "targetKinds": [
+        "ITEM",
+        "LEVEL",
+        "QUEST"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "Why the player gets it here and not sooner.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    },
+    {
+      "key": "shown_by",
+      "label": "shown by",
+      "inverseLabel": "shows",
+      "targetKinds": [
+        "ASSET"
+      ],
+      "fields": [
+        {
+          "key": "why_it_matters",
+          "label": "Why it matters",
+          "help": "What the player should understand from seeing or hearing it.",
+          "type": "text",
+          "required": false,
+          "order": 1,
+          "dependsOn": []
+        }
+      ]
+    }
+  ]
+}

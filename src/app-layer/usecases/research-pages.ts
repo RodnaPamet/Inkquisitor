@@ -28,6 +28,7 @@ import { ResearchIdParam, SOURCES_PER_BRIEF_MAX } from '@/app-layer/schemas/rese
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
+import { BOOK_KINDS, mediumOf } from '@/lib/bible/kinds';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { getFieldDef } from '@/lib/bible/templates';
 import { decodeResearchValue, decodeSourceUrls } from '@/lib/research/storage';
@@ -351,10 +352,12 @@ const SCOPE_PICKER_ELEMENTS = 100;
 
 /** Everything the Research page's server component hands its client component (`bible.view`). */
 export async function loadResearchPage(ctx: WorkspaceRequestContext, bookId: string) {
-    const [book, list, elements, outline] = await Promise.all([
-        getBook(ctx, bookId),
+    const book = await getBook(ctx, bookId);
+    // 12.4: a brief about a game names entries of its story only (`assertStoryKindsOnly`), so those are all that is offered.
+    const storyKindsOnly = mediumOf(book.medium) === 'GAME';
+    const [list, elements, outline] = await Promise.all([
         listResearchBriefs(ctx, bookId),
-        listElements(ctx, bookId, { take: SCOPE_PICKER_ELEMENTS }),
+        listElements(ctx, bookId, { take: SCOPE_PICKER_ELEMENTS, ...(storyKindsOnly ? { kinds: [...BOOK_KINDS] } : {}) }),
         getManuscriptOutline(ctx, bookId),
     ]);
     const latest = list.briefs[0]?.latestRun ?? null;
@@ -364,6 +367,7 @@ export async function loadResearchPage(ctx: WorkspaceRequestContext, bookId: str
     return {
         book,
         ...list,
+        storyKindsOnly,
         elements: elements.elements.map((e) => ({ id: e.id, name: e.name, kind: e.kind })),
         // The first page is cut (more entries than it holds): the picker says so while nothing is typed (1.H).
         elementsTruncated: elements.nextCursor !== null,

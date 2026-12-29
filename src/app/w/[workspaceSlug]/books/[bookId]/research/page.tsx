@@ -35,6 +35,7 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
                 'enrichment',
                 'game.condition',
                 'game.number',
+                'game.research',
                 'interview.personas',
                 'research',
                 'richtext',
@@ -49,6 +50,7 @@ export default async function BookResearchPage({ params }: { params: Promise<{ w
                 truncated={data.truncated}
                 elements={data.elements}
                 elementsTruncated={data.elementsTruncated}
+                storyKindsOnly={data.storyKindsOnly}
                 chapters={data.chapters}
                 kindLabels={kindLabels()}
                 canEdit={canEdit}

@@ -12,6 +12,20 @@
         "gameHelp": "Its story and its script. It has no manuscript import, prose checks, readiness checklist or submission materials.",
         "fixed": "This cannot be changed later."
     },
+    "board": {
+        "game": "The game",
+        "gameHelp": "What the player does and plays with, and the spaces they do it in.",
+        "story": "The story",
+        "storyHelp": "Who is in it, where it happens and what happens."
+    },
+    "interrogate": {
+        "title": "Not available for a game yet",
+        "body": "The stress test and the gap hunt read a whole bible at once. They have only been tried on books, so neither is offered for a game yet. Nothing is sent and nothing is charged.",
+        "past": "Earlier stress tests"
+    },
+    "research": {
+        "storyOnly": "Research about a game is about its story for now, so only the story's entries are offered here."
+    },
     "number": {
         "range": "From {min} to {max}.",
         "notSet": "Not set",

@@ -39,7 +39,7 @@ import {
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import { interviewableKindsFor, mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { readElementsUnderCap } from './bible-common';
 import { getFieldDef, getRelationFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
@@ -472,13 +472,14 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         const relations = (await BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX)).filter(relationEndsKnown);
         const otherIds = [...new Set(relations.map((r) => (r.fromElementId === session.targetElementId ? r.toElementId : r.fromElementId)))];
         const others = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, otherIds);
-        related = others.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
+        // 12.4: an entry of a kind with no craft pack is not shown to the question call either: its prompt was judged over none.
+        related = others.filter((o) => isInterviewableKind(o.kind)).map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
     } else if (session.scope === 'SELECTION') {
         // A selected relation's ends that are not themselves selected: the link's context (Phase 3.3).
         const inScope = new Set(ids);
         const endIds = [...new Set(relationRows.flatMap((r) => [r.relation!.fromElementId, r.relation!.toElementId]))].filter((id) => !inScope.has(id)).slice(0, RELATED_MAX);
         const ends = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, endIds);
-        related = ends.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
+        related = ends.filter((o) => isInterviewableKind(o.kind)).map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
     } else if (pending) {
         related = pending.related;
     } else if (scene) {
