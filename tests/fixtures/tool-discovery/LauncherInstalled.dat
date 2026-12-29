@@ -1,0 +1,6 @@
+{
+	"InstallationList": [
+		{ "InstallLocation": "C:\\Program Files\\Epic Games\\UE_5.9", "NamespaceId": "ue", "ItemId": "1", "ArtifactId": "UE_5.9", "AppVersion": "5.9.1-1+++UE5+Release-5.9-Windows", "AppName": "UE_5.9" },
+		{ "InstallLocation": "C:\\Games\\Something", "AppName": "Fortress" }
+	]
+}

@@ -1097,6 +1097,17 @@ scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and 
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
+Phase 13.4 (the programs of this computer, found and said in words; D77, D79) added:
+
+```
+prisma/migrations/20261230110000_tools_found → ToolConnection: NOT_FOUND, foundBy, publisherChecked, chosenByAuthor, lastAnswerAt; ToolLook (RLS)
+src/lib/tools/discovery/     → index (lookForTools), machine (DiscoveryHost), host (this computer), registry, signature, start, login-path, {blender,maya,unity,unreal}
+src/lib/tools/               → found-vocabulary (codes; client-safe), tools-api, launch.ts's askTool (a program asked a question)
+src/app-layer/               → tool-host/discover.ts (the job `tools-discover`), usecases/tools.ts; tool-call-steps' takeLookErrand, recordToolsFound
+src/app/{api/w/[workspaceSlug]/tools/**,w/[workspaceSlug]/settings/tools}, src/components/tools/ToolsPage.tsx; docs/game/tool-places.md
+tests/helpers/made-up-machine.ts, tests/fixtures/tool-discovery/, tests/unit/tools/discovery/; tests/integration/tools-found.test.ts
+```
+
 Phase 13.3, second part (checkpoints in a run, the rollback and its page; D78) added:
 
 ```
@@ -4483,7 +4494,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   moves a run on: nothing of the web server, the worker, the exporter or another script reaches its modules
   (`tool-host-stays-local.test.ts`), no image holds it, and it refuses to start in the online edition. Its jobs are
   `TOOL_HOST_JOBS`, ids only, sent AFTER the commit; a job that cannot be sent stops its run `HOST_STOPPED`. A PROGRAM IS
-  STARTED ONLY BY `launchTool`: arguments from a constant profile, no shell, an executable outside the project, an
+  STARTED ONLY BY `launchTool`, or asked one question by `askTool` (13.4): arguments from a constant profile, no shell, an executable outside the project, an
   environment that is a list of names (never `...process.env`), a time and a memory limit, and its whole tree ended with it.
   One host and one program at a time on a computer (`takeMachineLock`): the next host ends what a killed one had started,
   by process id AND start time, before it settles a run. A CAPABILITY is good for one host's life. IN THE PROJECT FOLDER
@@ -4492,6 +4503,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
   button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
   whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
+- **Finding the tools (Phase 13.4; D77, D79).** The finder asks only a `DiscoveryHost`, so a new place comes with a made-up
+  machine that finds it ALONE and a row in `docs/game/tool-places.md` saying who has checked it. A list, a registry key and
+  a publisher's text are claims: a program counts when its file is there and its name and place fit, by its REAL path, and
+  never inside a linked project; its row holds that path. A PROGRAM IS STARTED TO BE ASKED only through `startChecked`, over `askTool` (`launchTool`'s
+  rules without a project): `blender --version` and Unity's list, no other (the author's own shell, for its search path, is `login-path.ts`'s); its maker's signature is asked right before
+  (Linux has none; on macOS the certificate is Apple's or the name counts for nothing), else the author's own choice, and a changed file never. What cannot be read is a NOTE and the next place
+  is asked. A look is a job somebody asked for, never a timer. A program that is gone is NOT_FOUND and keeps its row; OFF is
+  the author's and no look moves it. The page never says "not installed", says "not checked" of what nobody asked, and links
+  to a maker's own page alone.
 - **Checkpoints (Phase 13.3; D78).** THE AUTHOR'S WORK IS NEVER OVERWRITTEN: a file is put back or taken away only while
   it is as the batch left it (`ROLLBACK_CONFLICT` names every other, and nothing changes), it is renamed aside and looked
   at again there, and a new one takes only a FREE name (`placeFree`); never `writeFile` or a plain `rename` onto a file of

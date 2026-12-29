@@ -49,7 +49,9 @@ on:
       - src/app-layer/usecases/game-projects.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
+      - src/app-layer/usecases/tools.ts
       - src/components/engine/**
+      - src/components/tools/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -84,7 +86,9 @@ on:
       - src/app-layer/usecases/game-projects.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
+      - src/app-layer/usecases/tools.ts
       - src/components/engine/**
+      - src/components/tools/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -173,6 +177,7 @@ jobs:
           tests/integration/tool-host.test.ts
           tests/integration/tool-routes.test.ts
           tests/integration/tool-runs.test.ts
+          tests/integration/tools-found.test.ts
         env:
           INKQUISITOR_EDITION: local
           INKQUISITOR_LOCAL_TEST_LANE: '1'

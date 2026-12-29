@@ -15,6 +15,7 @@
  *   settleToolCall       what the tool said and what was read back. Only EXECUTED with MATCHED lets the run go on
  *   settleReadCall       what a look brought back
  *   takeFolderErrand     a linked folder with no run on it: may we look, and write our own files there?
+ *   takeLookErrand       the programs of this computer (13.4): may we look, and what is known? Then `recordToolsFound`
  *   settleUnknownCall    "Check what happened": only a read-back settles UNKNOWN (`settleUnknown`)
  *   endAgentRun          done, or stopped by the host
  *
@@ -37,10 +38,13 @@ import {
     ToolApprovalRepository,
     ToolConnectionRepository,
     ToolLocks,
+    ToolLookRepository,
+    TOOL_CONNECTIONS_READ_MAX,
     type AgentRunRow,
     type AgentToolCallRow,
     type GameProjectLinkRow,
     type ToolApprovalRow,
+    type ToolConnectionRow,
 } from '@/app-layer/repositories/tools.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { scanInjection } from '@/lib/ai/guard';
@@ -50,14 +54,16 @@ import { scopeReachesBook } from '@/lib/db/book-scope';
 import { jobScope, runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { COMMANDS, type CommandCatalogue } from '@/lib/tools/catalogue';
 import { checkCommand, planText, sha256Of } from '@/lib/tools/command';
-import { settleUnknown, type AdapterError, type AdapterErrorCode, type ApplyOutcome, type Command, type DryRun, type ProjectPath, type ReadBack, type Sha256, type Tool } from '@/lib/tools/contract';
+import { settleUnknown, TOOLS, type AdapterError, type AdapterErrorCode, type ApplyOutcome, type Command, type DryRun, type ProjectPath, type ReadBack, type Sha256, type Tool } from '@/lib/tools/contract';
 import type { CheckpointMeasured, CheckpointTaken } from '@/lib/tools/checkpoint-slot';
 import { refusedBy, type CheckpointRefused } from '@/lib/tools/checkpoint-view';
+import type { KnownProgram, LookedAt } from '@/lib/tools/discovery';
 import { isExactlyRead, isSwitchedOff, mergeEffects, needsCheckpoint, type Effect } from '@/lib/tools/effects';
 import { engineChecked, type EngineFacts } from '@/lib/tools/engine-check';
 import { FAKE_CATALOGUE } from '@/lib/tools/fake/commands';
+import { UNKNOWN_VERSION, type FoundBy } from '@/lib/tools/found-vocabulary';
 import type { RecordFacts } from '@/lib/tools/records';
-import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, RUN_CALLS_MAX, STALE_RUN_MS, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, RUN_CALLS_MAX, STALE_RUN_MS, type ConnectionState, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
 import { readBibleBundle } from './bible-export';
 import { memberMayStillAct } from './entitlements';
@@ -109,6 +115,14 @@ async function memberNow(db: PrismaTx, workspaceId: string, bookId: string, user
     const ctx = memberContext({ requestId: HOST_REQUEST_ID, userId, workspaceId, workspaceSlug: slug }, membership);
     if (!ctx.permissions.game.run || !scopeReachesBook(ctx.bookScope, bookId) || !(await memberMayStillAct(db, ctx))) return no;
     return (await bookIsWritable(db, workspaceId, bookId)) ? { ctx } : { no: 'BOOK_READ_ONLY' };
+}
+/** Whether this person may use the tools of the workspace now: a look belongs to no book. */
+async function mayUseTools(db: PrismaTx, workspaceId: string, userId: string): Promise<boolean> {
+    const slug = await WorkspaceRepository.findSlug(db, workspaceId);
+    const membership = slug ? await MembershipRepository.findForUser(db, workspaceId, userId) : null;
+    if (!slug || !membership) return false;
+    const ctx = memberContext({ requestId: HOST_REQUEST_ID, userId, workspaceId, workspaceSlug: slug }, membership);
+    return ctx.permissions.game.run && memberMayStillAct(db, ctx);
 }
 /** Why a run may not go on for this person, as they stand now; null when it may. */
 export async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> | null> {
@@ -206,6 +220,7 @@ export async function recordToolConnection(
 ): Promise<{ id: string; state: string }> {
     const executable = toolPathForStorage(seen.executable);
     return inHostScope(workspaceId, async (db) => {
+        await ToolLocks.connections(db, workspaceId);
         const at = await clockOf(db, clock);
         const known = (await ToolConnectionRepository.listForTool(db, workspaceId, seen.tool)).find((c) => c.executable === executable) ?? null;
         // Turned off by the author, it stays off whatever is found.
@@ -214,7 +229,7 @@ export async function recordToolConnection(
             : seen.trusted && seen.toolListSha256 ? 'READY'
             : !known ? 'FOUND'
             : known.state === 'READY' && known.toolListSha256 !== seen.toolListSha256 ? 'NEEDS_REVIEW'
-            : known.state === 'UNSUPPORTED' ? 'FOUND'
+            : known.state === 'UNSUPPORTED' || known.state === 'NOT_FOUND' ? 'FOUND'
             : (known.state as 'FOUND' | 'READY' | 'NEEDS_REVIEW');
         const now = { toolVersion: seen.toolVersion, adapterVersion: seen.adapterVersion, toolListSha256: seen.toolListSha256, state, lastSeenAt: at } as const;
         if (!known) return ToolConnectionRepository.create(db, workspaceId, { tool: seen.tool, executable, ...now });
@@ -222,6 +237,82 @@ export async function recordToolConnection(
         return { id: known.id, state };
     });
 }
+
+// ─── The look for the programs of this computer (13.4) ─────────────
+
+export type LookErrand = { ok: true; /** Which asking this look answers: a later one stays open. */ askedAt: Date | null; known: KnownProgram[]; /** Every linked project's folder: no program in one is ever started. */ apart: string[] } | { ok: false; why: 'WORKSPACE_DELETED' | 'NOT_PERMITTED' };
+
+const lookErrand = async (db: PrismaTx, workspaceId: string, tools: readonly Tool[], askedAt: Date | null): Promise<Extract<LookErrand, { ok: true }>> => {
+    const known: KnownProgram[] = [];
+    for (const tool of tools) {
+        // One nobody looked for is an adapter's own (the fake's), and no look can say that it is gone.
+        for (const c of await ToolConnectionRepository.listForTool(db, workspaceId, tool)) if (c.foundBy) known.push({ id: c.id, tool, executable: c.executable, foundBy: c.foundBy as FoundBy, chosenByAuthor: c.chosenByAuthor });
+    }
+    return { ok: true, askedAt, known, apart: (await GameProjectLinkRepository.listLiveInWorkspace(db, workspaceId, LINKS_COMPARED_MAX)).map((l) => l.rootPath) };
+};
+/** May the host look round this computer for this person now? The look is under way from here on. */
+export async function takeLookErrand(of: { workspaceId: string; userId: string }): Promise<LookErrand> {
+    return inHostScope(of.workspaceId, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, of.workspaceId))) return { ok: false, why: 'WORKSPACE_DELETED' } as const;
+        const askedAt = (await ToolLookRepository.find(db, of.workspaceId))?.askedAt ?? null;
+        const may = await mayUseTools(db, of.workspaceId, of.userId);
+        if (askedAt) await ToolLookRepository.turn(db, of.workspaceId, askedAt, may ? 'RUNNING' : 'FAILED');
+        return may ? lookErrand(db, of.workspaceId, TOOLS, askedAt) : ({ ok: false, why: 'NOT_PERMITTED' } as const);
+    });
+}
+/** The same, for a run that needs this tool. Who may run was asked when the run was taken. */
+export const lookErrandOfRun = (workspaceId: string, tool: Tool): Promise<Extract<LookErrand, { ok: true }>> => inHostScope(workspaceId, (db) => lookErrand(db, workspaceId, [tool], null));
+
+/**
+ * The version of a program that is there. A look that learned nothing, or only the beginning of it (a folder's "2027" where
+ * the add-on had said "2027.3"), does not take back what was known.
+ */
+const versionOfFound = (known: ToolConnectionRow | undefined, said: string): string => (known && (said === UNKNOWN_VERSION || known.toolVersion.startsWith(`${said}.`)) ? known.toolVersion : said);
+/** What became of it, from what was known. A new version of one the author allowed needs a new look by them. */
+function stateOfFound(known: ToolConnectionRow | undefined, toolVersion: string): ConnectionState {
+    if (!known || known.state === 'NOT_FOUND') return 'FOUND';
+    const other = known.toolVersion !== toolVersion;
+    if (known.state === 'UNSUPPORTED' && other) return 'FOUND';
+    if (known.state === 'READY' && other) return 'NEEDS_REVIEW';
+    return known.state as ConnectionState;
+}
+
+/**
+ * Write down what a look found: `recordToolConnection` for many at once, by a look and not by an adapter, so nothing of
+ * what an add-on said is touched. A program that is gone keeps its row (NOT_FOUND). The state of every one, by its path.
+ */
+export async function recordToolsFound(workspaceId: string, looked: LookedAt, o: { /** The look this ends; null: a run's, which nobody waits for on the page. */ askedAt: Date | null }, clock: StepClock = {}): Promise<Map<string, ConnectionState>> {
+    return inHostScope(workspaceId, async (db) => {
+        await ToolLocks.connections(db, workspaceId);
+        const at = await clockOf(db, clock);
+        const states = new Map<string, ConnectionState>();
+        for (const tool of TOOLS) {
+            const rows = await ToolConnectionRepository.listForTool(db, workspaceId, tool);
+            for (const f of looked.found.filter((x) => x.tool === tool)) {
+                const path = toolPathForStorage(f.executable);
+                const known = rows.filter((r) => f.known.includes(r.id) || (r.foundBy !== null && r.executable === path));
+                // One the author typed and that turns out to be here already is the row there was.
+                const row = known.find((r) => r.lastSeenAt !== null) ?? known[0];
+                // Read again: the author may have chosen one, or turned one off, while the look went on.
+                const chosenByAuthor = f.chosenByAuthor || known.some((r) => r.chosenByAuthor);
+                const toolVersion = versionOfFound(row, f.toolVersion);
+                const state = stateOfFound(row, toolVersion);
+                const how = { foundBy: chosenByAuthor ? 'AUTHOR' : f.foundBy, publisherChecked: f.publisherChecked, chosenByAuthor, problem: f.problem } as const;
+                if (row) await ToolConnectionRepository.found(db, workspaceId, row.id, { executable: path, toolVersion, state, lastSeenAt: at, ...how });
+                else if (rows.length < TOOL_CONNECTIONS_READ_MAX) rows.push(await ToolConnectionRepository.create(db, workspaceId, { tool, executable: path, toolVersion, adapterVersion: null, toolListSha256: null, state, lastSeenAt: at, ...how }));
+                states.set(f.executable, state);
+                for (const twin of known) {
+                    if (twin.id !== row?.id && !(await ToolConnectionRepository.forgetUnseen(db, workspaceId, twin.id))) await ToolConnectionRepository.gone(db, workspaceId, twin.id, 'SAME_FILE');
+                }
+            }
+        }
+        for (const { id, problem } of looked.gone) await ToolConnectionRepository.gone(db, workspaceId, id, problem);
+        if (o.askedAt) await ToolLookRepository.done(db, workspaceId, o.askedAt, at, looked.notes);
+        return states;
+    });
+}
+/** The look broke off. What was known stays as it was. */
+export const failLook = (workspaceId: string, askedAt: Date | null): Promise<void> => inHostScope(workspaceId, async (db) => (askedAt ? ToolLookRepository.turn(db, workspaceId, askedAt, 'FAILED') : undefined));
 
 /** What the host found where the author said the project is. False: the run is no longer this worker's, and nothing was written. */
 export async function recordProjectFound(held: HeldRun, found: { state: Exclude<LinkState, 'UNLINKED'>; connectionId: string | null; engineVersion: string | null; projectFileId: string | null }): Promise<boolean> {

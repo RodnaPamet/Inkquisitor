@@ -53,3 +53,9 @@ export const RunRollbackInput = z.discriminatedUnion('do', [
         others: z.enum(ROLLBACK_CHOICES).nullable(),
     }),
 ]);
+
+/** "Choose it myself" (Phase 13.4): a program's full path. */
+export const ToolChoiceInput = z.strictObject({ tool: z.enum(TOOLS), path: z.string().max(ROOT_PATH_MAX_CHARS * 4) });
+
+/** "Turn off", and its way back. */
+export const ToolUseInput = z.strictObject({ use: z.boolean() });

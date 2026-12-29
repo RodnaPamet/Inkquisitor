@@ -1,0 +1,7 @@
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Autodesk\Maya\2027\Setup\InstallPath
+    MAYA_INSTALL_LOCATION    REG_SZ    E:\Autodesk\Maya2027\
+    MAYASHAREDVER    REG_SZ    2027
+
+HKEY_LOCAL_MACHINE\SOFTWARE\Autodesk\Maya\2027\Setup\Other
+    MAYA_INSTALL_LOCATION    REG_SZ    E:\Elsewhere\

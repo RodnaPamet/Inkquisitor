@@ -17,7 +17,8 @@
  */
 import type { Effect } from './effects';
 
-export const CONNECTION_STATES = ['FOUND', 'READY', 'NEEDS_REVIEW', 'UNSUPPORTED', 'OFF'] as const;
+/** NOT_FOUND: it is not where it was (13.4). OFF is the author's own, whatever is found later. */
+export const CONNECTION_STATES = ['FOUND', 'READY', 'NEEDS_REVIEW', 'UNSUPPORTED', 'NOT_FOUND', 'OFF'] as const;
 export type ConnectionState = (typeof CONNECTION_STATES)[number];
 
 export const LINK_STATES = ['LINKED', 'MISSING', 'MOVED', 'UNLINKED'] as const;

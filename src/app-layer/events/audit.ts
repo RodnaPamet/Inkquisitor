@@ -205,6 +205,10 @@ export type AuditAction =
     // stopped. Ids, codes, counts and effects only: never a path, a goal, a name or a tool's words.
     | 'GAME_PROJECT_LINKED'
     | 'GAME_PROJECT_UNLINKED'
+    // Phase 13.4: what the author said of a program found on this computer. The tool's code, never a path.
+    | 'TOOL_CHOSEN'
+    | 'TOOL_TURNED_OFF'
+    | 'TOOL_TURNED_ON'
     | 'TOOL_CALL_APPROVED'
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'
