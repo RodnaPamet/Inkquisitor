@@ -57,7 +57,7 @@ export interface RecordRun {
 /** A command with two cases is as good as its worse one. */
 const WORST_FIRST: readonly RecordResult[] = ['FAIL', 'NOT_RUN', 'PASS'];
 
-/** Runs every case of a recorder in a project made for it. */
+/** Runs every case of a recorder in a project made for it. Null when there is no tool to run, or the person stopped it: a case that was cut off says nothing of the tool. */
 export async function runRecorder(recorder: Recorder, installationOf: (found: readonly Installation[]) => Installation | null, o: { signal: AbortSignal; deadlineMs: number }): Promise<RecordRun | null> {
     const throwaway = await realpath(await mkdtemp(path.join(os.tmpdir(), 'inkquisitor-record-project-')));
     const jobsRoot = await realpath(await mkdtemp(path.join(os.tmpdir(), 'inkquisitor-record-jobs-')));
@@ -91,6 +91,7 @@ export async function runRecorder(recorder: Recorder, installationOf: (found: re
         };
         const connected = await adapter.connect({ installation, projectRoot: throwaway }, call());
         for (const c of recorder.cases) {
+            if (o.signal.aborted) break;
             const { id } = c.command;
             const at = connected.ok ? await runCase({ adapter, session: connected.value, projectRoot: throwaway, call, sign: (cap) => ({ ...cap, mac: macOf(cap).toString('hex') }), kept }, c).catch(() => ({ result: 'FAIL' as const, files: [] })) : { result: 'FAIL' as const, files: [] };
             const so = results.get(id);
@@ -98,6 +99,7 @@ export async function runRecorder(recorder: Recorder, installationOf: (found: re
             for (const f of at.files) if (f.output.kind === 'PICTURE') pictures.push({ name: `${id}-${pictures.length + 1}.png`, sha256: f.output.sha256 });
         }
         if (connected.ok) await connected.value.close();
+        if (o.signal.aborted) return null;
         ran = true;
         return { installation, results, pictures, jobsRoot };
     } finally {

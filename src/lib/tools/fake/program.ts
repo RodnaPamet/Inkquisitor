@@ -349,6 +349,8 @@ export class FakeProgram {
         const found = await resolveProjectPath(root, f.file);
         if (!found.ok) return refuse(found.error.code, found.error.detail);
         const file = found.value.path;
+        // our notes are left out of the state, so a change there could not be told from none
+        if (`${file.toLowerCase()}/`.startsWith(`${LOCAL_FOLDER}/`)) return refuse('PATH_REFUSED', 'LOCAL');
         let expected: Sha256 | null = null;
         let mine = true;
         if (found.value.kind !== 'MISSING') {

@@ -95,7 +95,10 @@ export interface SeenObject {
 }
 
 export interface State {
-    /** Over everything the tool holds, whatever was asked for and however little was listed. */
+    /**
+     * Over everything the tool holds, whatever was asked for and however little was listed. Our own `.inkquisitor/local`
+     * is left out, so no command may write there: a half-done one would read as FAILED.
+     */
     stateSha256: Sha256;
     unsaved: boolean;
     busy: 'NO' | 'COMPILING' | 'PLAYING' | 'DIALOG_OPEN';

@@ -34,7 +34,8 @@ describe('the effect classes', () => {
     });
     it('a file an engine loads as code is new code; starting an engine runs what is there', () => {
         expect(effectsOfWrites(['Assets/Inkquisitor/Gate.prefab'])).toEqual(['WRITE_FILE']);
-        for (const p of ['Assets/Door.CS', 'Plugins/x/x.uplugin', 'Content/Python/init_unreal.py', 'a/userSetup.mel', 'Assets/a.asmdef', 'b.dll']) expect(effectsOfWrites(['a.png', p])).toEqual(['WRITE_FILE', 'EXEC_CODE']);
+        for (const p of ['Assets/Door.CS', 'Plugins/x/x.uplugin', 'Content/Python/init_unreal.py', 'a/userSetup.mel', 'Assets/a.asmdef', 'b.dll', 'Packages/manifest.json', 'Assets/Plugins/iOS/x.mm']) expect(effectsOfWrites(['a.png', p])).toEqual(['WRITE_FILE', 'EXEC_CODE']);
+        expect(effectsOfWrites(['Assets/Data/manifest.json'])).toEqual(['WRITE_FILE']);
         expect(effectsOfWrites([])).toEqual([]);
         for (const tool of TOOLS) expect(effectsWhenStarting(tool, ['READ'])).toEqual(tool === 'BLENDER' ? ['READ'] : ['READ', 'BUILD']);
     });
@@ -60,6 +61,7 @@ describe('the catalogue', () => {
         expect(e.does.length).toBeGreaterThan(10);
         expect(e.readBack.length).toBeGreaterThan(5);
         for (const ending of e.writes) expect(ending).toMatch(/^\.[a-z0-9]+$/);
+        expect(isSwitchedOff(effectsOfWrites(e.writes.map((ending) => `x${ending}`)))).toBe(false); // no command writes what an engine loads as code
         // a command that writes nothing in the project has no list; one whose arguments come later has none yet
         if (e.args !== 'LATER') expect(e.writes.length > 0).toBe(!isExactlyRead(e.effectsOf('UNREAL', {})));
     });

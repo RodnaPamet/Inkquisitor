@@ -112,7 +112,8 @@ describe('what is pinned', () => {
         expect(contractHashFrom({ ...now, catalogue: now.catalogue.replace(own, own.replace('2 * MINUTE', '3 * MINUTE')) }, 'scene.describe', entry)).not.toBe(hash);
         const others = entrySource(now.catalogue, 'nav.bake')!;
         expect(contractHashFrom({ ...now, catalogue: now.catalogue.replace(others, others.replace('30 * MINUTE', '3 * MINUTE')) }, 'scene.describe', entry)).toBe(hash);
-        // a bound that stands elsewhere in the catalogue reaches the hash through the schema
+        // a bound that stands elsewhere in the catalogue reaches the hash through what the entry comes to
+        for (const over of [{ timeLimitMs: 1 }, { answerMaxBytes: 1 }, { writes: ['.txt'] }]) expect(contractHashFrom(now, 'scene.describe', { ...entry, ...over })).not.toBe(hash);
         expect(contractHashFrom(now, 'scene.describe', { ...entry, args: z.strictObject({}) })).not.toBe(hash);
         expect(contractHashFrom({ ...now, contract: now.contract.replace(/\n/g, '\r\n'), catalogue: now.catalogue.replace(/\n/g, '\r\n') }, 'scene.describe', entry)).toBe(hash);
     });
@@ -184,8 +185,14 @@ describe('the script', () => {
         expect(await runRecorder(recorder(), () => null, options)).toBeNull();
     });
 
+    it('a run the person stopped is no record: what was cut off is not a failure of the tool', async () => {
+        const stop = new AbortController();
+        const stopping = (a: EditorAdapter): EditorAdapter => new Proxy(a, { get: (t, k: keyof EditorAdapter) => (k === 'observe' ? (...x: Parameters<EditorAdapter['observe']>) => (stop.abort(), t.observe(...x)) : typeof t[k] === 'function' ? (t[k] as (...x: unknown[]) => unknown).bind(t) : t[k]) });
+        expect(await runRecorder(recorder({ wrap: stopping }), (found) => found[0], { ...options, signal: stop.signal })).toBeNull();
+    });
+
     it('leaves none of those projects behind', () => {
-        expect(projects).toHaveLength(4);
+        expect(projects).toHaveLength(5);
         for (const p of projects) expect([path.basename(p).startsWith('inkquisitor-record-project-'), existsSync(p)]).toEqual([true, false]);
     });
 

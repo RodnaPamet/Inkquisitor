@@ -158,7 +158,30 @@ describe('a write', () => {
         };
         expect(await write('Art/late.txt', 'mine', null, { beforeRename: swap })).toMatchObject({ ok: false, mayHaveChanged: false, error: { code: 'PATH_REFUSED' } });
         expect(await readdir(outside)).toEqual(['secret.txt']);
+        await rm(path.join(root, 'Art'));
+        await rename(path.join(root, 'Old'), path.join(root, 'Art'));
+        // another folder under the same name, no link: the file we began is not in it
+        const other = async () => {
+            await rename(path.join(root, 'Art'), path.join(root, 'Old'));
+            await mkdir(path.join(root, 'Art'));
+        };
+        expect(await write('Art/late.txt', 'mine', null, { beforeRename: other })).toMatchObject({ ok: false, mayHaveChanged: false, error: { code: 'PATH_REFUSED', detail: 'SWAPPED' } });
+        expect(await readdir(path.join(root, 'Art'))).toEqual([]);
         await rm(path.join(root, 'Old'), { recursive: true }); // the file we began is in the folder that was moved away, where we no longer look
+    });
+
+    it('one that is refused after it began leaves no folder it made, and keeps one that is in use', async () => {
+        const stop = () => Promise.reject(new Error('stopped'));
+        expect(await write('New/Deep/a.txt', 'mine', null, { beforeRename: stop })).toMatchObject({ ok: false, mayHaveChanged: false, error: { code: 'TOOL_ERROR' } });
+        expect(await readdir(root)).toEqual(['Art']);
+        const theirs = async () => {
+            await writeFile(path.join(root, 'New/b.txt'), 'theirs');
+            return stop();
+        };
+        expect(await write('New/Deep/a.txt', 'mine', null, { beforeRename: theirs })).toMatchObject({ ok: false, mayHaveChanged: false });
+        expect((await readdir(root, { recursive: true })).sort()).toEqual(['Art', 'Art/gate.txt', 'New', 'New/b.txt'].map((p) => path.normalize(p)));
+        expect(await write('Art/a.txt', 'mine', null, { beforeRename: stop })).toMatchObject({ ok: false });
+        expect(await readdir(path.join(root, 'Art'))).toEqual(['gate.txt']);
     });
 
     it('takes only the endings of its command, a bounded size and clean text', async () => {

@@ -149,15 +149,15 @@ export interface ContractSources {
 }
 
 /**
- * The contract's hash for one command: the two files, the entry's own source, and the schema its arguments come to, since
- * an entry may name a list or a bound that stands elsewhere in the catalogue.
+ * The contract's hash for one command: the two files, the entry's own source, and what that source comes to (the schema of
+ * its arguments, its limits, its endings), since an entry may name a list or a bound that stands elsewhere in the catalogue.
  */
 export function contractHashFrom(sources: ContractSources, command: string, entry: CatalogueEntry): Sha256 | null {
     const source = entrySource(sources.catalogue, command);
     if (source === null) return null;
     const args = entry.args === 'LATER' ? 'LATER' : z.toJSONSchema(entry.args, { unrepresentable: 'any' });
     const text = (s: string) => sha256Of(s.replace(/\r\n/g, '\n'));
-    return sha256Of(canonicalJsonStringify({ contract: text(sources.contract), effects: text(sources.effects), entry: text(source), args }));
+    return sha256Of(canonicalJsonStringify({ contract: text(sources.contract), effects: text(sources.effects), entry: text(source), args, limits: [entry.timeLimitMs, entry.answerMaxBytes], writes: [...entry.writes] }));
 }
 
 export function contractHashOf(root: string, command: CommandId): Sha256 | null {

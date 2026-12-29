@@ -16,7 +16,8 @@
  *   - no part of the path may be a link or a junction, even one that stays inside, because a write through it changes a
  *     place the plan did not show;
  *   - the bytes go to a new file beside the target, which then takes its name in one step, and the result is read back;
- *   - nothing here deletes.
+ *   - nothing here deletes, but for what this very write made and could not finish: its own new file, and the folders it
+ *     made for it that are still empty. A refusal leaves the project as it was.
  *
  * WHAT IT CANNOT DO. Node has no way to open a file relative to an open folder. Between our last look and the change,
  * another program of the same user can still swap a folder for a link. The checks make that window small and tell us
@@ -29,7 +30,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
-import { link, lstat, mkdir, open, realpath, rename, stat, unlink, type FileHandle } from 'node:fs/promises';
+import { link, lstat, mkdir, open, realpath, rename, rmdir, stat, unlink, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { sha256Of } from './command';
 import { adapterError, isProjectPath, refused, type AdapterError, type ProjectPath, type Result, type Sha256 } from './contract';
@@ -236,8 +237,9 @@ export async function writeProjectFile(
     let temporary: string | null = null;
     let renamed = false;
     let handle: FileHandle | null = null;
+    const made: string[] = [];
     try {
-        const folder = await makeFolders(target.value);
+        const folder = await makeFolders(target.value, made);
         if (!folder.ok) return no(folder.error);
         const name = path.posix.basename(relative);
         const besideName = `.${name.slice(0, 100)}.${randomBytes(8).toString('hex')}.ink-tmp`;
@@ -279,6 +281,8 @@ export async function writeProjectFile(
     } finally {
         await handle?.close().catch(() => undefined);
         if (temporary) await unlink(temporary).catch(() => undefined); // our own file, made above under a name of our own
+        // folders made for a file that did not come; one that holds something by now stays
+        if (!renamed) for (const at of made.reverse()) await rmdir(at).catch(() => undefined);
     }
 }
 
@@ -299,14 +303,15 @@ async function hashThere(root: string, relative: string, at: ResolvedPath, o: { 
     return read.ok ? { ok: true, value: read.value.sha256 } : read;
 }
 
-/** Makes the folders above the target one at a time, and looks at each after it is made. */
-async function makeFolders(target: ResolvedPath): Promise<Result<null>> {
+/** Makes the folders above the target one at a time, and looks at each after it is made. `made` takes the new ones. */
+async function makeFolders(target: ResolvedPath, made: string[]): Promise<Result<null>> {
     const parts = path.relative(target.root, path.dirname(target.absolute)).split(path.sep).filter(Boolean);
     let at = target.root;
     for (const part of parts) {
         at = path.join(at, part);
         try {
             await mkdir(at);
+            made.push(at);
         } catch (err) {
             if (errorCode(err) !== 'EEXIST') throw err;
         }

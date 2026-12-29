@@ -61,6 +61,22 @@ it('replacing a file adds DESTROY to the write, and a new file does not', async 
     expect((await carriedOut(subject, session, second, { over: { effects: ['WRITE_FILE'] } })).outcome).toMatchObject({ outcome: 'FAILED', error: { code: 'CAPABILITY_REFUSED', detail: 'EFFECTS' } });
 });
 
+it('a tool that names fewer effects than the catalogue is not believed', async () => {
+    const session = await connected(subject);
+    const c = await planned(subject, fakeCommand('fake.remove', { inkIds: [INK(1)] }));
+    const { stateSha256 } = await dryRunOf(subject, session, c);
+    jest.spyOn(subject.program, 'send').mockResolvedValueOnce(JSON.stringify({ value: { stateSha256, effects: ['WRITE_SCENE'], changes: [], writes: [], truncated: false } }));
+    expect(await subject.adapter.dryRun(session, c, aCall())).toMatchObject({ ok: false, error: { code: 'TOOL_ERROR', detail: 'EFFECT_DROPPED' } });
+});
+
+it('no command writes among our own notes, which the state leaves out', async () => {
+    const session = await connected(subject);
+    for (const file of ['.inkquisitor/local/x.txt', '.Inkquisitor/LOCAL/x.txt']) {
+        const c = await planned(subject, fakeCommand('fake.write', { files: [{ inkId: INK(3), file, text: 'x' }] }));
+        expect(await subject.adapter.dryRun(session, c, aCall())).toMatchObject({ ok: false, error: { code: 'PATH_REFUSED', detail: 'LOCAL' } });
+    }
+});
+
 it("a file and a box that are not ours are never changed", async () => {
     const session = await connected(subject);
     await mkdir(path.join(subject.projectRoot, 'Notes'));
@@ -155,4 +171,6 @@ it('a caller that gives up after the command was sent has an UNKNOWN', async () 
     const applied = subject.adapter.apply(session, c, allowed(subject, session, c, dry, call), call);
     stop.abort();
     expect(await applied).toEqual({ outcome: 'UNKNOWN', reason: 'CONNECTION_LOST' });
+    // the tool went on without us, and only a look afterwards says so (it also waits for the tool, before the folder goes)
+    expect(await subject.adapter.readBack(session, c, aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
 });

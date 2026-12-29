@@ -82,10 +82,13 @@ export const CODE_EXTENSIONS: readonly string[] = [
     '.cpp', '.cc', '.cxx', '.c', '.h', '.hpp', '.hh', '.inl', '.uplugin', '.uproject',
     '.py', '.pyc', '.pyd', '.pyw', '.pth', '.mel', '.mod', '.mll',
     '.dll', '.so', '.dylib', '.exe', '.bat', '.cmd', '.ps1', '.sh', '.js', '.lua',
+    '.a', '.lib', '.bundle', '.jar', '.aar', '.java', '.kt', '.m', '.mm', '.jslib',
 ];
+/** Files that hold no code and still bring some in: Unity fetches and compiles every package they name. */
+const CODE_LISTS = /(?:^|\/)packages\/(?:manifest|packages-lock)\.json$/i;
 
 /** The class of writing these project paths. We cannot know every folder an engine loads, so a code file counts anywhere in the project. */
 export function effectsOfWrites(paths: readonly string[]): readonly Effect[] {
     if (paths.length === 0) return [];
-    return paths.some((p) => CODE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))) ? ['WRITE_FILE', 'EXEC_CODE'] : ['WRITE_FILE'];
+    return paths.some((p) => CODE_LISTS.test(p) || CODE_EXTENSIONS.some((ext) => p.toLowerCase().endsWith(ext))) ? ['WRITE_FILE', 'EXEC_CODE'] : ['WRITE_FILE'];
 }

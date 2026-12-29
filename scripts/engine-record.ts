@@ -43,7 +43,10 @@ async function main(): Promise<number> {
     const stop = new AbortController();
     process.once('SIGINT', () => stop.abort());
     const run = await runRecorder(await make(), pick, { signal: stop.signal, deadlineMs: CALL_LIMIT_MS });
-    if (!run) return 1;
+    if (!run) {
+        if (stop.signal.aborted) out('Stopped. Nothing was written.');
+        return 1;
+    }
 
     const date = new Date().toISOString().slice(0, 10);
     const record = recordOf(run, { os: system, release: os.release(), date, role: args.role }, recordFactsAt(ROOT));
