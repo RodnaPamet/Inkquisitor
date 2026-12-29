@@ -74,7 +74,7 @@ export class Glb {
     }
     floats(of: readonly number[], type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4', bounds = false): number {
         const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type];
-        const axis = (pick: (...n: number[]) => number) => Array.from({ length: width }, (_, i) => Math.fround(pick(...of.filter((_n, j) => j % width === i))));
+        const axis = (pick: (...n: number[]) => number) => Array.from({ length: width }, (_, i) => Math.fround(of.reduce((best, n, j) => (j % width === i ? pick(best, n) : best), of[i]!)));
         this.accessors.push({ bufferView: this.view(Buffer.from(new Float32Array(of).buffer)), componentType: 5126, count: of.length / width, type, ...(bounds ? { min: axis(Math.min), max: axis(Math.max) } : {}) });
         return this.accessors.length - 1;
     }

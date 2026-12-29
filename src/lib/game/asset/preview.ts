@@ -12,8 +12,9 @@
  *     collision            what is only bumped into
  *
  * AT MOST `PREVIEW_TRIANGLES_MAX` TRIANGLES. The largest parts give way first: a small one keeps all of its own. A mesh is
- * made smaller once, where it is, and then placed. meshoptimizer stops where a shape would tear, so what it gives back is
- * counted, and its rougher method takes over where that is too many.
+ * made smaller once, where it is, and then placed; one that stands very often stands fewer times, from all over, before it
+ * is nothing. meshoptimizer stops where a shape would tear, so what it gives back is counted, and its rougher method takes
+ * over where that is too many. HOW LARGE IT IS is measured on all of the author's points, never on what is left of them.
  *
  * It runs in the checks' worker (`checks/run.ts`), on a file that has passed the reading of its claims, and nowhere else.
  * Not shown: movements, shapes a face can take, and a material's rarer effects (glass, clear coat), which are counted.
@@ -36,6 +37,8 @@ export const PREVIEW_PARTS_MAX = 256;
 export const PREVIEW_PIXELS_MAX = 64 * PREVIEW_PICTURE_SIDE_MAX * PREVIEW_PICTURE_SIDE_MAX;
 /** How many sets of UVs three.js can read. */
 const UV_SETS = 4;
+/** What stands very often keeps this many of its triangles, or all it has, and fewer of it stand. */
+const STANDING_TRIANGLES = 12;
 /** What of a material's extensions is written again. Anything else is an effect that is left out. */
 const KEPT_EFFECTS = ['KHR_materials_unlit', 'KHR_materials_emissive_strength'];
 
@@ -74,6 +77,28 @@ export function fewer(corners: Uint32Array, points: Float32Array, most: number):
 const times = (a: Matrix, b: Matrix): number[] => Array.from({ length: 16 }, (_, i) => [0, 1, 2, 3].reduce((sum, k) => sum + a[k * 4 + (i % 4)]! * b[Math.floor(i / 4) * 4 + k]!, 0));
 const placeOf = (m: Matrix, [x, y, z]: Point): Point => [m[0]! * x + m[4]! * y + m[8]! * z + m[12]!, m[1]! * x + m[5]! * y + m[9]! * z + m[13]!, m[2]! * x + m[6]! * y + m[10]! * z + m[14]!];
 
+/** What is kept is a 32-bit float: a number past those is none. */
+const isSomewhere = (p: Point): boolean => p.every((n) => Number.isFinite(Math.fround(n)));
+
+/** How far a level reaches, by every point of the author's that a triangle of it uses. */
+class Reach {
+    private readonly low: Point = [Infinity, Infinity, Infinity];
+    private readonly high: Point = [-Infinity, -Infinity, -Infinity];
+    add(points: Float32Array, used: Uint32Array, matrixOf: (point: number) => Matrix): void {
+        for (const i of used) {
+            const here = placeOf(matrixOf(i), [points[i * 3]!, points[i * 3 + 1]!, points[i * 3 + 2]!]);
+            if (!isSomewhere(here)) continue;
+            for (const k of [0, 1, 2] as const) {
+                if (here[k] < this.low[k]) this.low[k] = here[k];
+                if (here[k] > this.high[k]) this.high[k] = here[k];
+            }
+        }
+    }
+    get bounds(): PreviewBounds | null {
+        return this.low[0] === Infinity ? null : { low: this.low, high: this.high };
+    }
+}
+
 /** What turns a surface's direction as its points are turned: the cofactors, so that a flat scale does no harm. */
 function directionsOf(m: Matrix): { mirrored: boolean; turn: (n: Point) => Point } {
     const [a, b, c, d, e, f, g, h, i] = [m[0]!, m[1]!, m[2]!, m[4]!, m[5]!, m[6]!, m[8]!, m[9]!, m[10]!];
@@ -110,11 +135,12 @@ function standings({ node, times: many }: Placed): Matrix[] {
     return Array.from({ length: many }, (_, i) => times(world, composed(place(i), turn(i), size(i))));
 }
 
+const isWorn = (node: Node): boolean => (node.getSkin()?.listJoints().length ?? 0) > 0;
 /** For a mesh that wears a skeleton: the matrix of each point, from the bones that hold it, as they stand at rest. */
 function wornBy(node: Node, p: Primitive): ((point: number) => Matrix) | null {
     const skin = node.getSkin();
-    const joints = skin?.listJoints() ?? [];
-    if (!skin || joints.length === 0) return null;
+    if (!skin || !isWorn(node)) return null;
+    const joints = skin.listJoints();
     const back = skin.getInverseBindMatrices();
     const bones = joints.map((j, i) => (back && i < back.getCount() ? times(j.getWorldMatrix(), back.getElement(i, new Array<number>(16))) : j.getWorldMatrix()));
     const held = p.listSemantics().flatMap((s) => {
@@ -153,8 +179,6 @@ class Part {
     private readonly points: number[] = [];
     private readonly lists: number[][];
     private readonly corners: number[] = [];
-    readonly low: Point = [Infinity, Infinity, Infinity];
-    readonly high: Point = [-Infinity, -Infinity, -Infinity];
 
     constructor(
         readonly level: number | 'collision',
@@ -183,10 +207,8 @@ class Part {
             if (at !== undefined) return at;
             const m = matrixOf(i);
             const here = placeOf(m, [points[i * 3]!, points[i * 3 + 1]!, points[i * 3 + 2]!]);
-            // What is kept is a 32-bit float: a number past those is none.
-            if (!here.every((n) => Number.isFinite(Math.fround(n)))) return known.set(i, -1).get(i)!;
+            if (!isSomewhere(here)) return known.set(i, -1).get(i)!;
             if (m !== turnsBy) [turnsBy, turn] = [m, directionsOf(m).turn];
-            for (const k of [0, 1, 2] as const) [this.low[k], this.high[k]] = [Math.min(this.low[k], here[k]), Math.max(this.high[k], here[k])];
             this.points.push(...here);
             lists.forEach(({ of, has, width, turns, name }, l) => {
                 const own = Array.from({ length: width }, (_, k) => {
@@ -210,7 +232,6 @@ class Part {
         const from = this.points.length / 3;
         for (const n of other.points) this.points.push(n);
         for (const n of other.corners) this.corners.push(n + from);
-        for (const k of [0, 1, 2] as const) [this.low[k], this.high[k]] = [Math.min(this.low[k], other.low[k]), Math.max(this.high[k], other.high[k])];
     }
     write(out: Document): Primitive {
         const buffer = out.getRoot().listBuffers()[0]!;
@@ -221,6 +242,34 @@ class Part {
     }
 }
 
+/** One part of a mesh, as the author's file has it, and what is drawn of it. */
+interface Own {
+    readonly p: Primitive;
+    readonly points: Float32Array;
+    /** Every point a triangle of it uses, once. */
+    readonly used: Uint32Array;
+    readonly whole: number;
+    corners: Uint32Array;
+    /** How often it stands, how often of those it is drawn, and how many were looked at. */
+    stands: number;
+    kept: number;
+    met: number;
+}
+function ownOf(p: Primitive): Own | null {
+    const a = p.getAttribute('POSITION');
+    const all = a ? cornersOf(p) : new Uint32Array();
+    if (!a || all.length === 0) return null;
+    const points = numbers(a, 3);
+    const isSound = (corner: number): boolean => [0, 1, 2].every((k) => Number.isFinite(points[corner * 3 + k]!));
+    // A point that is nowhere would take the rest with it.
+    const corners = points.every(Number.isFinite) ? all : all.filter((_, i) => [0, 1, 2].every((k) => isSound(all[i - (i % 3) + k]!)));
+    const seen = new Uint8Array(points.length / 3);
+    const used = corners.filter((c) => seen[c] === 0 && (seen[c] = 1) === 1);
+    return { p, points, used, whole: all.length / 3, corners, stands: 0, kept: 0, met: 0 };
+}
+/** Whether the `n`th place it stands in is one of those that are drawn: from the first to the last of them, evenly. */
+const isKept = (n: number, { kept, stands }: Own): boolean => Math.floor(((n + 1) * kept) / stands) > Math.floor((n * kept) / stands);
+
 interface Gathered {
     readonly parts: Part[];
     readonly levels: PreviewList['levels'];
@@ -230,44 +279,36 @@ interface Gathered {
 }
 function gather(document: Document): Gathered {
     const placed = placedIn(document);
-    interface Own {
-        readonly p: Primitive;
-        readonly points: Float32Array;
-        corners: Uint32Array;
-        readonly whole: number;
-        stands: number;
-    }
     const meshes = new Map<Mesh, Own[]>();
-    for (const { mesh, times: many } of placed) {
-        if (!meshes.has(mesh)) {
-            const own = mesh.listPrimitives().flatMap((p): Own[] => {
-                const a = p.getAttribute('POSITION');
-                const corners = a ? cornersOf(p) : new Uint32Array();
-                return a && corners.length > 0 ? [{ p, points: numbers(a, 3), corners, whole: corners.length / 3, stands: 0 }] : [];
-            });
-            meshes.set(mesh, own);
-        }
-        for (const own of meshes.get(mesh)!) own.stands += many;
+    for (const { node, mesh, times: many } of placed) {
+        if (!meshes.has(mesh)) meshes.set(mesh, mesh.listPrimitives().flatMap((p) => ownOf(p) ?? []));
+        // A skeleton says where it stands by itself, and is worn once.
+        for (const own of meshes.get(mesh)!) own.stands += isWorn(node) ? 1 : many;
     }
     const all = [...meshes.values()].flat();
     const cap = capFor(all.map((o) => o.whole * o.stands), PREVIEW_TRIANGLES_MAX);
     for (const o of all) {
+        o.kept = o.stands;
         if (o.whole * o.stands <= cap) continue;
-        // A point that is nowhere would take the rest with it.
-        const sound = o.points.every(Number.isFinite) ? o.corners : o.corners.filter((_, i) => [0, 1, 2].every((k) => [0, 1, 2].every((n) => Number.isFinite(o.points[o.corners[i - (i % 3) + k]! * 3 + n]!))));
-        o.corners = fewer(sound, o.points.every(Number.isFinite) ? o.points : o.points.map((n) => (Number.isFinite(n) ? n : 0)), Math.floor(cap / o.stands));
+        const each = Math.max(Math.floor(cap / o.stands), Math.min(o.whole, STANDING_TRIANGLES, cap));
+        o.corners = fewer(o.corners, o.points.every(Number.isFinite) ? o.points : o.points.map((n) => (Number.isFinite(n) ? n : 0)), each);
+        o.kept = each === 0 ? 0 : Math.min(o.stands, Math.floor(cap / each));
     }
 
     const parts = new Map<string, Part>();
     const materials = new Map<Material | null, number>([[null, -1]]);
-    const levels = new Map<number, number>();
+    const levels = new Map<number, { triangles: number; reach: Reach }>();
     let bumped: number | null = null;
     for (const one of placed) {
         const own = meshes.get(one.mesh)!;
         const whole = own.reduce((n, o) => n + o.whole, 0) * one.times;
         if (one.collision) bumped = (bumped ?? 0) + whole;
-        else levels.set(one.level, (levels.get(one.level) ?? 0) + whole);
-        for (const { p, points, corners } of own) {
+        else levels.set(one.level, { triangles: (levels.get(one.level)?.triangles ?? 0) + whole, reach: levels.get(one.level)?.reach ?? new Reach() });
+        for (const o of own) {
+            const { p, points, corners, used } = o;
+            const worn = wornBy(one.node, p);
+            const standing = worn ? [worn] : standings(one).map((m) => () => m);
+            if (!one.collision) for (const where of standing) levels.get(one.level)!.reach.add(points, used, where);
             if (corners.length === 0) continue;
             const level = one.collision ? 'collision' : one.level;
             // What is bumped into is drawn as a shape: it has no material here.
@@ -280,9 +321,7 @@ function gather(document: Document): Gathered {
             ];
             const key = [level, materials.get(material), ...carried.map((c) => c.name)].join('/');
             const part = parts.get(key) ?? parts.set(key, new Part(level, material, carried)).get(key)!;
-            const worn = wornBy(one.node, p);
-            // A skeleton says where it stands by itself, and is worn once.
-            for (const m of worn ? [null] : standings(one)) part.add(p, points, corners, worn ?? (() => m!));
+            for (const where of standing) if (isKept(o.met++, o)) part.add(p, points, corners, where);
         }
     }
     const whole = [...parts.values()].filter((p) => p.triangles > 0);
@@ -290,10 +329,7 @@ function gather(document: Document): Gathered {
     const materialsIn = (of: readonly Part[]): number => new Set(of.flatMap((p) => p.material ?? [])).size;
     return {
         parts: drawn,
-        levels: [...levels].sort(([a], [b]) => a - b).flatMap(([level, triangles]) => {
-            const bounds = boundsOf(drawn.filter((p) => p.level === level));
-            return bounds ? [{ level, triangles, bounds }] : [];
-        }),
+        levels: drawn.every((p) => p.level === 'collision') ? [] : [...levels].sort(([a], [b]) => a - b).flatMap(([level, { triangles, reach: { bounds } }]) => (bounds ? [{ level, triangles, bounds }] : [])),
         collision: bumped === null ? null : { triangles: bumped },
         lost: materialsIn(whole) - materialsIn(drawn),
     };
@@ -304,9 +340,10 @@ function fewParts(parts: Part[]): Part[] {
     if (parts.length <= PREVIEW_PARTS_MAX) return parts;
     const levels = new Set(parts.map((p) => p.level));
     const bySize = [...parts].sort((a, b) => b.triangles - a.triangles);
-    const kept = bySize.slice(0, PREVIEW_PARTS_MAX - levels.size);
+    const whole = PREVIEW_PARTS_MAX - levels.size;
+    const [kept, small] = [bySize.slice(0, whole), bySize.slice(whole)];
     for (const level of levels) {
-        const rest = bySize.slice(kept.length).filter((p) => p.level === level && !kept.includes(p));
+        const rest = small.filter((p) => p.level === level);
         if (rest.length === 0) continue;
         const one = new Part(level, null, []);
         rest.forEach((p) => one.take(p));
@@ -314,8 +351,6 @@ function fewParts(parts: Part[]): Part[] {
     }
     return kept;
 }
-const boundsOf = (parts: readonly Part[]): PreviewBounds | null =>
-    parts.length === 0 ? null : { low: [0, 1, 2].map((k) => Math.min(...parts.map((p) => p.low[k]!))) as Point, high: [0, 1, 2].map((k) => Math.max(...parts.map((p) => p.high[k]!))) as Point };
 
 // ─── Its materials and pictures ────────────────────────────────────
 

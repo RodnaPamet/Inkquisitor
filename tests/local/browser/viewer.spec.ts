@@ -211,11 +211,14 @@ test('every button is worked by keyboard alone, and does what it says', async ({
     await press('Close the picture');
     await expect(viewer(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Look at it' })).toBeFocused();
+    // Its picture came the same way as the rest: by itself, from here.
+    expect(network.requests.some((url) => /\/preview\/[0-9a-f]{64}\.webp$/.test(url))).toBe(true);
     await nothingRefused(page, network);
 });
 
 test('opened and closed twenty times it leaves no drawing context behind; one the browser takes away is shown again', async ({ page }) => {
-    test.setTimeout(240_000);
+    // Drawn on the processor each time takes over two minutes here, and a runner may be slower.
+    test.setTimeout(600_000);
     const network = await watched(page);
     await assetWith(page, [markerModelGlb()]);
     for (let i = 0; i < 20; i++) {

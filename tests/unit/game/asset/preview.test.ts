@@ -172,6 +172,20 @@ describe('its parts', () => {
         expect(list.shown.materialsPlainer).toBeGreaterThan(700);
         expect(isSimplified(list)).toBe(true);
     });
+    it('a crowded model of three levels loses no triangle of any of them, however its smallest parts are gathered', async () => {
+        const g = new Glb();
+        const points = g.floats(box().points.flat(), 'VEC3', true);
+        // The first level's parts are the smallest: they are gathered first, and the last level has some to gather too.
+        const corners = [1, 12, 12].map((n) => g.corners(box().triangles.slice(0, n).flat()));
+        for (const level of [0, 1, 2]) {
+            g.meshes.push({ name: `Many_LOD${level}`, primitives: Array.from({ length: 150 }, (_, i) => ({ attributes: { POSITION: points }, indices: corners[level], material: level * 150 + i })) });
+            g.node(`Many_LOD${level}`, level);
+        }
+        const { list, json, of } = await shown(g.bytes({ materials: Array.from({ length: 450 }, (_, i) => ({ name: `m${i}` })) }));
+        expect(json.meshes!.reduce((n, m) => n + m.primitives.length, 0)).toBeLessThanOrEqual(PREVIEW_PARTS_MAX);
+        expect([0, 1, 2].map((level) => of(`level_${level}`).length)).toEqual([150, 1_800, 1_800]);
+        expect(list.shown.triangles).toBe(3_750);
+    });
     it('an effect three.js would need more for is left out and counted; one it draws by itself is written again', async () => {
         const glass = { extensions: { KHR_materials_transmission: { transmissionFactor: 1 }, KHR_materials_emissive_strength: { emissiveStrength: 4 } } };
         const { list, json } = await shown(crateGlb({ material: glass, document: { extensionsUsed: ['KHR_materials_transmission', 'KHR_materials_emissive_strength'] } }));
@@ -190,6 +204,43 @@ describe('fewer triangles', () => {
         const [low, high] = [list.levels[0]!.bounds.low, list.levels[0]!.bounds.high];
         expect([low[0], low[2], high[0], high[2]].map((n) => Math.round(n * 10) / 10)).toEqual([-5, -5, 5, 5]);
         expect(of('level_0')).toHaveLength(list.shown.triangles);
+    }, 120_000);
+    it('the size said is the author’s file’s own, whatever thin mast the smaller copy lost', async () => {
+        const g = new Glb();
+        // A million single leaves, and one of them hair-thin and twenty metres up.
+        const [rows, side] = [1_000, 0.004];
+        const points = new Float32Array(rows * rows * 9);
+        for (let i = 0; i < rows * rows; i++) {
+            const [x, y, z] = [(i % rows) / 100 - 5, (i % 7) / 10, Math.floor(i / rows) / 100 - 5];
+            points.set(i === 4 ? [0, 0, 0, 0.001, 0, 0, 0, 20, 0] : [x, y, z, x + side, y, z, x, y + side, z], i * 9);
+        }
+        g.accessors.push({ bufferView: g.view(Buffer.from(points.buffer)), componentType: 5126, count: points.length / 3, type: 'VEC3', min: [-5, 0, -5], max: [4.994, 20, 4.99] });
+        g.meshes.push({ name: 'Tree', primitives: [{ attributes: { POSITION: 0 } }] });
+        g.node('Tree', 0);
+        const { list } = await shown(g.bytes());
+        expect(isSimplified(list)).toBe(true);
+        expect(list.levels[0]!.bounds.high.map((n) => Math.round(n * 1000) / 1000)).toEqual([4.994, 20, 4.99]);
+    }, 120_000);
+    it('what stands very often beside a lot of large things is shown standing fewer times, and never not at all', async () => {
+        const g = new Glb();
+        const side = 60;
+        const ground = { points: Array.from({ length: (side + 1) ** 2 }, (_, i) => [(i % (side + 1)) / 6, Math.sin(i) / 4, Math.floor(i / (side + 1)) / 6] as [number, number, number]), triangles: Array.from({ length: side * side }, (_, i) => i + Math.floor(i / side)).flatMap((a) => [[a, a + side + 1, a + 1], [a + 1, a + side + 1, a + side + 2]] as const) };
+        const [points, corners] = [g.floats(ground.points.flat(), 'VEC3', true), g.corners(ground.triangles.flat())];
+        for (let i = 0; i < 200; i++) {
+            g.meshes.push({ name: `Rock ${i}`, primitives: [{ attributes: { POSITION: points }, indices: corners }] });
+            g.node(`Rock ${i}`, i, { translation: [i * 10, 0, 0] });
+        }
+        const blade = g.mesh({ points: [[0, 0, 0], [0.1, 0, 0], [0, 1, 0]], triangles: [[0, 1, 2]] });
+        g.meshes[blade]!.name = 'Blade';
+        const places = g.floats(Array.from({ length: 3_000 }, (_, i) => [0, 0, -100 - i]).flat(), 'VEC3');
+        g.node('Grass', blade, { extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: places } } } });
+        const { list, of } = await shown(g.bytes({ extensionsUsed: ['EXT_mesh_gpu_instancing'] }));
+        const far = of('level_0').filter((t) => t.at[0]![2]! < -50).map((t) => t.at[0]![2]!);
+        expect(far.length).toBeGreaterThan(100);
+        // From all over it, and not the first of them.
+        expect([Math.max(...far) > -200, Math.min(...far) < -3_000]).toEqual([true, true]);
+        expect(list.levels[0]!.bounds.low[2]).toBeCloseTo(-3_099, 1);
+        expect(list.shown.triangles).toBeLessThanOrEqual(PREVIEW_TRIANGLES_MAX);
     }, 120_000);
     it('a small part keeps all of its own, and the large ones share what is left', () => {
         expect(capFor([10, 20, 30], 100)).toBe(Infinity);

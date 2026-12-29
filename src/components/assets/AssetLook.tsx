@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic';
 import { useFormatter, useTranslations } from 'next-intl';
 import { useCount } from '@/components/engine/use-figures';
+import type { AssetViewerProps } from '@/components/game/AssetViewer';
 import { Button } from '@/components/ui/button';
 import { Heading } from '@/components/ui/typography';
 import type { AssetsApi, VersionMetaView, VersionView } from '@/lib/game/asset/api-client';
@@ -23,7 +24,14 @@ import { Pick } from './AddFiles';
 import { PictureBoundary } from './PictureBoundary';
 import { useAssetWords } from './use-asset-words';
 
-const AssetViewer = dynamic(() => import('@/components/game/AssetViewer'), { ssr: false });
+/**
+ * Asked for anew by each mount: a lazy component whose file did not come once never comes again, and then the boundary's
+ * "Try again" would do nothing (as `StoryMapWorkspace.tsx` has it).
+ */
+function Viewer(props: AssetViewerProps) {
+    const [AssetViewer] = useState(() => dynamic(() => import('@/components/game/AssetViewer'), { ssr: false }));
+    return <AssetViewer {...props} />;
+}
 
 /** How often it is asked after, and how often once it went on for long. */
 export const PREVIEW_POLL_MS = 1_000;
@@ -185,7 +193,7 @@ export function AssetLook({ api, version, versions, canRun }: AssetLookProps) {
                         <Simplified key={s.number} number={s.number} view={s.view} />
                     ))}
                     <PictureBoundary key={shown.map((s) => `${s.versionId}-${s.view.sha256}-${s.round}`).join()}>
-                        <AssetViewer
+                        <Viewer
                             models={shown.map((s) => ({ url: api.previewFile(s.versionId, s.view.list.open), levels: s.view.list.levels, hasCollision: s.view.list.collision !== null, label: t('version.one', { number: s.number }) }))}
                             onBroken={onBroken}
                         />
