@@ -61,8 +61,10 @@ Nothing of Maya is started, and found does not mean licensed.
 
 ## Who signed it
 
-Asked on Windows (`Get-AuthenticodeSignature`) and macOS (`codesign`) before a program is started. The names are how the
-makers are known to sign; a name that is another reads "Publisher not checked" and asks for the author's own choice.
+Asked on Windows (`Get-AuthenticodeSignature`) and macOS (`codesign`) before a program is started. On macOS the certificate
+has to be one that Apple issued (`-R=anchor apple generic`), because anybody can make one of their own with a maker's name on
+it. The names are how the makers are known to sign; a name that is another reads "Publisher not checked" and asks for the
+author's own choice.
 
 | Tool | The organisation's name begins with | Checked |
 |---|---|---|
@@ -70,6 +72,10 @@ makers are known to sign; a name that is another reads "Publisher not checked" a
 | Maya | `Autodesk` | not checked |
 | Unity | `Unity Technologies` | not checked |
 | Unreal Engine | `Epic Games` | not checked |
+
+A Mac's application is checked as a whole, and one that writes into its own folder no longer fits its signature. It then reads
+"changed after its maker signed it" and is never started. Look at each tool AFTER it has been opened and used once: if one
+of them does that to itself, the rule for it is the owner's to decide.
 
 ## The registry's letters
 
@@ -83,7 +89,7 @@ By a person, on Windows 11 and on a Mac, each with two versions of one tool and 
 whose names holds a letter outside English:
 
 1. open Settings, Tools, and compare every row with what is there: version, path, how it was found, publisher;
-2. choose the one in the unusual folder; turn one off; look again;
+2. choose the one in the unusual folder; turn one off; look again; on the Mac, once more after each tool was used;
 3. rename a program's folder, look again, name it back, look again.
 
 | Date | System | Tools and versions | What was wrong |

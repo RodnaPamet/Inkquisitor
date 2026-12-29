@@ -90,11 +90,11 @@ export const ToolConnectionRepository = {
             data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastAnswerAt: data.toolListSha256 ? data.lastSeenAt : undefined, lastErrorCode: null },
         });
     },
-    /** A look found the file (13.4). What its add-on said the last time stays. */
-    async found(db: Db, workspaceId: string, id: string, data: { toolVersion: string; state: ConnectionState; lastSeenAt: Date } & HowFound): Promise<void> {
+    /** A look found the file (13.4), and where it really is: a link the author named is not the program. What its add-on said the last time stays. */
+    async found(db: Db, workspaceId: string, id: string, data: { executable: string; toolVersion: string; state: ConnectionState; lastSeenAt: Date } & HowFound): Promise<void> {
         await db.toolConnection.updateMany({
             where: { workspaceId, id },
-            data: { toolVersion: data.toolVersion, state: data.state, lastSeenAt: data.lastSeenAt, foundBy: data.foundBy, publisherChecked: data.publisherChecked, chosenByAuthor: data.chosenByAuthor, lastErrorCode: data.problem },
+            data: { executable: data.executable, toolVersion: data.toolVersion, state: data.state, lastSeenAt: data.lastSeenAt, foundBy: data.foundBy, publisherChecked: data.publisherChecked, chosenByAuthor: data.chosenByAuthor, lastErrorCode: data.problem },
         });
     },
     /** A look did not find it. The row stays; one the author turned off stays that. */

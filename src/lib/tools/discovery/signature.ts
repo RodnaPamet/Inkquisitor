@@ -28,10 +28,15 @@ const isMaker = (tool: Tool, organisation: string): boolean => {
     return MAKERS[tool].some((m) => said === m || (said.startsWith(m) && /^[ ,.]/.test(said.slice(m.length))));
 };
 
-/** `O=` of a certificate's subject. A name that holds a comma stands in quotes. */
+/**
+ * `O=` of a certificate's subject. A name that holds a comma stands in quotes, so the subject is read part by part: what
+ * looks like an `O=` inside another part's quotes is that part's text. A part that cannot be read ends it: nobody known.
+ */
 export function organisationOf(subject: string): string | null {
-    const m = /(?:^|,\s*)O=(?:"([^"]*)"|([^,]*))/.exec(subject);
-    return m ? (m[1] ?? m[2]) : null;
+    for (const [, name, quoted, plain] of subject.matchAll(/\s*([A-Za-z0-9.]+)=(?:"((?:[^"]|"")*)"|([^,"]*))(?:,|$)/gy)) {
+        if (name === 'O') return quoted?.replaceAll('""', '"') ?? plain;
+    }
+    return null;
 }
 
 /** What `Get-AuthenticodeSignature` said, as our one line of JSON has it. */
@@ -49,10 +54,15 @@ export function readAuthenticode(tool: Tool, text: string): Signature {
     return organisation !== null && isMaker(tool, organisation) ? 'MAKER' : 'OTHER';
 }
 
-/** What `codesign` said: whether the file is whole, and `Authority=Developer ID Application: <name> (<team>)`. */
-export function readCodesign(tool: Tool, said: { verified: boolean; text: string }): Signature {
+/**
+ * What `codesign` said: whether the file is whole, whether Apple stands behind the certificate, and
+ * `Authority=Developer ID Application: <name> (<team>)`. Without Apple that name is worth nothing: anybody can make a
+ * certificate of their own with a maker's name on it.
+ */
+export function readCodesign(tool: Tool, said: { verified: boolean; trusted: boolean; text: string }): Signature {
     if (/code object is not signed at all/i.test(said.text)) return 'NONE';
     if (!said.verified) return 'BROKEN';
+    if (!said.trusted) return 'OTHER';
     const m = /^Authority=Developer ID Application: (.+?) \([0-9A-Z]{10}\)$/m.exec(said.text);
     return m && isMaker(tool, m[1]) ? 'MAKER' : 'OTHER';
 }

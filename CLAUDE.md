@@ -4494,9 +4494,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **Finding the tools (Phase 13.4; D77, D79).** The finder asks only a `DiscoveryHost`, so a new place comes with a made-up
   machine that finds it ALONE and a row in `docs/game/tool-places.md` saying who has checked it. A list, a registry key and
   a publisher's text are claims: a program counts when its file is there and its name and place fit, by its REAL path, and
-  never inside a linked project. A PROGRAM IS STARTED TO BE ASKED only through `startChecked`, over `askTool` (`launchTool`'s
+  never inside a linked project; its row holds that path. A PROGRAM IS STARTED TO BE ASKED only through `startChecked`, over `askTool` (`launchTool`'s
   rules without a project): `blender --version` and Unity's list, no other (the author's own shell, for its search path, is `login-path.ts`'s); its maker's signature is asked right before
-  (Linux has none), else the author's own choice, and a changed file never. What cannot be read is a NOTE and the next place
+  (Linux has none; on macOS the certificate is Apple's or the name counts for nothing), else the author's own choice, and a changed file never. What cannot be read is a NOTE and the next place
   is asked. A look is a job somebody asked for, never a timer. A program that is gone is NOT_FOUND and keeps its row; OFF is
   the author's and no look moves it. The page never says "not installed", says "not checked" of what nobody asked, and links
   to a maker's own page alone.

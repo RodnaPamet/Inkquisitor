@@ -260,10 +260,15 @@ export async function takeLookErrand(of: { workspaceId: string; userId: string }
 /** The same, for a run that needs this tool. Who may run was asked when the run was taken. */
 export const lookErrandOfRun = (workspaceId: string, tool: Tool): Promise<Extract<LookErrand, { ok: true }>> => inHostScope(workspaceId, (db) => lookErrand(db, workspaceId, [tool], null));
 
-/** What became of a program that is there, from what was known of it. A new version of one the author allowed needs a new look by them. */
+/**
+ * The version of a program that is there. A look that learned nothing, or only the beginning of it (a folder's "2027" where
+ * the add-on had said "2027.3"), does not take back what was known.
+ */
+const versionOfFound = (known: ToolConnectionRow | undefined, said: string): string => (known && (said === UNKNOWN_VERSION || known.toolVersion.startsWith(`${said}.`)) ? known.toolVersion : said);
+/** What became of it, from what was known. A new version of one the author allowed needs a new look by them. */
 function stateOfFound(known: ToolConnectionRow | undefined, toolVersion: string): ConnectionState {
     if (!known || known.state === 'NOT_FOUND') return 'FOUND';
-    const other = known.toolVersion !== toolVersion && toolVersion !== UNKNOWN_VERSION;
+    const other = known.toolVersion !== toolVersion;
     if (known.state === 'UNSUPPORTED' && other) return 'FOUND';
     if (known.state === 'READY' && other) return 'NEEDS_REVIEW';
     return known.state as ConnectionState;
@@ -287,10 +292,11 @@ export async function recordToolsFound(workspaceId: string, looked: LookedAt, o:
                 const row = known.find((r) => r.lastSeenAt !== null) ?? known[0];
                 // Read again: the author may have chosen one, or turned one off, while the look went on.
                 const chosenByAuthor = f.chosenByAuthor || known.some((r) => r.chosenByAuthor);
-                const state = stateOfFound(row, f.toolVersion);
+                const toolVersion = versionOfFound(row, f.toolVersion);
+                const state = stateOfFound(row, toolVersion);
                 const how = { foundBy: chosenByAuthor ? 'AUTHOR' : f.foundBy, publisherChecked: f.publisherChecked, chosenByAuthor, problem: f.problem } as const;
-                if (row) await ToolConnectionRepository.found(db, workspaceId, row.id, { toolVersion: f.toolVersion, state, lastSeenAt: at, ...how });
-                else if (rows.length < TOOL_CONNECTIONS_READ_MAX) rows.push(await ToolConnectionRepository.create(db, workspaceId, { tool, executable: path, toolVersion: f.toolVersion, adapterVersion: null, toolListSha256: null, state, lastSeenAt: at, ...how }));
+                if (row) await ToolConnectionRepository.found(db, workspaceId, row.id, { executable: path, toolVersion, state, lastSeenAt: at, ...how });
+                else if (rows.length < TOOL_CONNECTIONS_READ_MAX) rows.push(await ToolConnectionRepository.create(db, workspaceId, { tool, executable: path, toolVersion, adapterVersion: null, toolListSha256: null, state, lastSeenAt: at, ...how }));
                 states.set(f.executable, state);
                 for (const twin of known) {
                     if (twin.id !== row?.id && !(await ToolConnectionRepository.forgetUnseen(db, workspaceId, twin.id))) await ToolConnectionRepository.gone(db, workspaceId, twin.id, 'SAME_FILE');

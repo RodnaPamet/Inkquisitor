@@ -23,6 +23,7 @@ import * as lookRoute from '@/app/api/w/[workspaceSlug]/tools/look/route';
 import * as toolsRoute from '@/app/api/w/[workspaceSlug]/tools/route';
 import { executeToolsDiscover, findInstalled } from '@/app-layer/tool-host/discover';
 import { linkGameProject } from '@/app-layer/usecases/game-projects';
+import { recordToolConnection } from '@/app-layer/usecases/tool-call-steps';
 import { askForLook, chooseTool, getTools, setToolUse, type FoundProgramView, type ToolsView } from '@/app-layer/usecases/tools';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
@@ -90,6 +91,18 @@ it('what an adapter wrote down is not judged by a look', async () => {
     expect(of(await look(linux()), 'BLENDER')).toMatchObject([{ executable: '/opt/other/blender', foundBy: null, state: 'READY' }]);
 });
 
+it('what the add-on said of the version stands when a look knows less; another version is the author’s to look at again', async () => {
+    const at = '/usr/bin/blender';
+    const blender = (said: string): MadeUp => ({ ...linux(at), path: ['/usr/bin'], answers: { [at]: { exitCode: 0, text: said } } });
+    const [found] = of(await look(blender('Blender 4.5.1 LTS')), 'BLENDER');
+    await recordToolConnection(ctx.workspaceId, { tool: 'BLENDER', executable: at, toolVersion: '4.5.1', adapterVersion: '1', toolListSha256: 'a'.repeat(64), supported: true, trusted: true });
+    const after = async (said: string) => of(await look(blender(said)), 'BLENDER').map((p) => [p.id === found.id, p.toolVersion, p.state, p.problem]);
+    expect(await after('')).toEqual([[true, '4.5.1', 'READY', 'NO_ANSWER']]);
+    expect(await after('Blender 4.5')).toEqual([[true, '4.5.1', 'READY', null]]);
+    expect(await after('Blender 4.5.1 LTS')).toEqual([[true, '4.5.1', 'READY', null]]);
+    expect(await after('Blender 4.5.10 LTS')).toEqual([[true, '4.5.10', 'NEEDS_REVIEW', null]]);
+});
+
 it('turned off, it stays off: through a look, through its disappearing, for a run too; and turned on it is looked at again', async () => {
     const [found] = of(await look(linux(MAYA(2027))), 'MAYA');
     await setToolUse(ctx, found.id, { use: false });
@@ -139,6 +152,18 @@ describe('"Choose it myself"', () => {
         await chooseTool(ctx, { tool: 'MAYA', path: '/home/author/bin/maya' });
         await hostLooks({ ...linux(MAYA(2027)), links: { '/home/author/bin/maya': MAYA(2027) } });
         expect(of(await getTools(ctx), 'MAYA')).toMatchObject([{ id: found.id, executable: MAYA(2027), state: 'FOUND', chosenByAuthor: true }]);
+    });
+
+    it('through a link, the row is the program it leads to: an adapter that has it makes no second one, and turning it off holds', async () => {
+        await chooseTool(ctx, { tool: 'MAYA', path: '/home/author/bin/maya' });
+        const machine = await hostLooks({ ...linux(mine), links: { '/home/author/bin/maya': mine } });
+        const [row] = of(await getTools(ctx), 'MAYA');
+        expect(row).toMatchObject({ executable: mine, state: 'FOUND', chosenByAuthor: true });
+        const [installed] = await findInstalled(on(machine), ctx.workspaceId, 'MAYA', never);
+        await recordToolConnection(ctx.workspaceId, { tool: 'MAYA', executable: installed.executable, toolVersion: '2027.3', adapterVersion: '1', toolListSha256: 'a'.repeat(64), supported: true, trusted: true });
+        expect(of(await getTools(ctx), 'MAYA')).toMatchObject([{ id: row.id, state: 'READY', bridge: '1' }]);
+        await setToolUse(ctx, row.id, { use: false });
+        expect(await findInstalled(on(machine), ctx.workspaceId, 'MAYA', never)).toEqual([]);
     });
 
     it.each([

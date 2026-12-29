@@ -66,7 +66,8 @@ async function listPrograms(host: DiscoveryHost): Promise<string[]> {
 }
 function isListProgram(real: string, platform: HostPlatform): boolean {
     const name = pathsOf(platform).basename(real);
-    return name === (platform === 'win32' ? 'unity.exe' : 'unity') && !fits(real, platform) && !(platform === 'linux' && /^\/(?:usr\/)?s?bin\//.test(real));
+    // A Mac's disk may give the editor's name back in small letters.
+    return name === (platform === 'win32' ? 'unity.exe' : 'unity') && !fits(real, platform) && !(platform === 'darwin' && /\.app\/contents\/macos\/unity$/i.test(real)) && !(platform === 'linux' && /^\/(?:usr\/)?s?bin\//.test(real));
 }
 
 async function ownList(f: Finding): Promise<Candidate[]> {

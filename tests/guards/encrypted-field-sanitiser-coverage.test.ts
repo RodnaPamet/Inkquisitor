@@ -203,7 +203,7 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
     // Phase 13.2 (D77): a goal is prose. A path is checked and never cleaned (cleaned, it is another path), and a tool's or
     // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
-    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create', 'found'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
     'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },

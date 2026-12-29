@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, open, readdir, realpath, rm, stat } from 'node:fs/promi
 import { constants } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { LOOK_ASKS_MAX_MS } from '../found-vocabulary';
+import { LOOK_ASKS_MAX_MS, LOOK_STALE_MS } from '../found-vocabulary';
 import { ToolSlotTakenError, type MachineLock } from '../host/machine-lock';
 import { hostPlatform, type HostPlatform } from '../host/processes';
 import { askTool, LaunchRefusedError } from '../launch';
@@ -23,6 +23,8 @@ import type { Answer, DiscoveryHost, Places } from './machine';
 const NAMES_MAX = 5_000;
 const FILE_MAX_BYTES = 4 * 1_024 * 1_024;
 const SYSTEM_ASK_MS = 60_000;
+/** All the questions of one look to the system together. After it a signature is "not checked", and the look goes on. */
+const SYSTEM_ASKS_MAX_MS = LOOK_STALE_MS / 2;
 const SYSTEM_ANSWER_MAX_BYTES = 16 * 1_024 * 1_024;
 const SEARCH_FOLDERS_MAX = 200;
 
@@ -43,14 +45,27 @@ export function placesOf(from: Readonly<Record<string, string | undefined>>, pla
 }
 
 const system32 = (...parts: string[]): string => path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', ...parts);
+/** Asked beside whether the file is whole: that Apple issued its certificate. */
+const FROM_APPLE = '-R=anchor apple generic';
+/** How `codesign` ends: whole and from Apple; not whole, or not signed; whole, and the certificate is another's. */
+const CODESIGN = { YES: 0, NOT_WHOLE: 1, NOT_FROM_APPLE: 3 } as const;
 /** The file's name goes in by the environment, so that no letter of it is ever read as a command. */
 const ASK_WINDOWS =
     "$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; $s=Get-AuthenticodeSignature -LiteralPath $env:INKQUISITOR_FILE; @{status=[string]$s.Status; subject=[string]$s.SignerCertificate.Subject} | ConvertTo-Json -Compress";
 
-function askSystem(program: string, args: readonly string[], more: Record<string, string> = {}): Promise<{ code: number | null; out: string; err: string }> {
+type AskSystem = (program: string, args: readonly string[], more?: Record<string, string>) => Promise<{ code: number | null; out: string; err: string }>;
+
+const systemAsker = (signal: AbortSignal): AskSystem => {
+    const until = Date.now() + SYSTEM_ASKS_MAX_MS;
+    return async (program, args, more = {}) => {
+        const left = until - Date.now();
+        return left <= 0 || signal.aborted ? { code: null, out: '', err: '' } : askSystem(program, args, more, Math.min(SYSTEM_ASK_MS, left), signal);
+    };
+};
+function askSystem(program: string, args: readonly string[], more: Record<string, string>, timeout: number, signal: AbortSignal): Promise<{ code: number | null; out: string; err: string }> {
     const env = { SystemRoot: process.env.SystemRoot ?? 'C:\\Windows', LC_ALL: 'C', ...more } as unknown as NodeJS.ProcessEnv;
     return new Promise((resolve) => {
-        execFile(program, [...args], { encoding: 'utf8', timeout: SYSTEM_ASK_MS, maxBuffer: SYSTEM_ANSWER_MAX_BYTES, windowsHide: true, env }, (error, out, err) => {
+        execFile(program, [...args], { encoding: 'utf8', timeout, signal, maxBuffer: SYSTEM_ANSWER_MAX_BYTES, windowsHide: true, env }, (error, out, err) => {
             // A number is what the program ended with; anything else, and it did not start or was cut off.
             const code = error === null ? 0 : typeof error.code === 'number' ? error.code : null;
             resolve({ code, out, err });
@@ -70,6 +85,7 @@ export interface ComputerDeps {
 export function thisComputer(d: ComputerDeps): DiscoveryHost {
     const platform = hostPlatform();
     const until = Date.now() + LOOK_ASKS_MAX_MS;
+    const ofSystem = systemAsker(d.signal);
     const ask = async (program: string, args: readonly string[], timeMaxMs: number): Promise<Answer> => {
         d.signal.throwIfAborted();
         const left = until - Date.now();
@@ -128,20 +144,23 @@ export function thisComputer(d: ComputerDeps): DiscoveryHost {
         },
         async registry(key) {
             if (platform !== 'win32') return null;
-            const said = await askSystem(system32('reg.exe'), ['query', key, '/s']);
+            const said = await ofSystem(system32('reg.exe'), ['query', key, '/s']);
             return said.code === 0 ? said.out : null;
         },
         async signature(file) {
             if (platform === 'win32') {
-                const said = await askSystem(system32('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ASK_WINDOWS], { INKQUISITOR_FILE: file });
-                return said.code === 0 ? { verified: true, text: said.out } : null;
+                const said = await ofSystem(system32('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', ASK_WINDOWS], { INKQUISITOR_FILE: file });
+                return said.code === 0 ? { verified: true, trusted: true, text: said.out } : null;
             }
             if (platform !== 'darwin') return null;
             // An application is signed as a whole, so the whole is what is asked about.
             const end = file.lastIndexOf('.app/Contents/');
             const whole = end < 0 ? file : file.slice(0, end + '.app'.length);
-            const [checked, about] = [await askSystem('/usr/bin/codesign', ['--verify', '--strict', whole]), await askSystem('/usr/bin/codesign', ['--display', '--verbose=2', whole])];
-            return checked.code === null ? null : { verified: checked.code === 0, text: `${about.err}\n${checked.err}` };
+            const checked = await ofSystem('/usr/bin/codesign', ['--verify', '--strict', FROM_APPLE, whole]);
+            const about = await ofSystem('/usr/bin/codesign', ['--display', '--verbose=2', whole]);
+            // It ends with something else when it did not understand us, which says nothing of the file.
+            if (about.code === null || !Object.values<number | null>(CODESIGN).includes(checked.code)) return null;
+            return { verified: checked.code !== CODESIGN.NOT_WHOLE, trusted: checked.code === CODESIGN.YES, text: `${about.err}\n${checked.err}` };
         },
         searchPath() {
             searched ??= (async () => {

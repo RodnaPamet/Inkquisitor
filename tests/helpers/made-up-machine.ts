@@ -23,6 +23,8 @@ export interface MadeUp {
     registry?: Record<string, string>;
     /** Who signed a program, or `BROKEN`. One that is not here is not signed. */
     signed?: Record<string, string>;
+    /** Signed with a certificate its signer made themselves: macOS. */
+    ownCertificate?: boolean;
     /** The folders of PATH. */
     path?: string[];
     /** What a program answers when it is started; one that is not here says nothing and ends with 1. */
@@ -65,10 +67,10 @@ export function madeUpMachine(m: MadeUp): MadeUpMachine {
             const by = held(m.signed, file);
             if (m.platform === 'win32') {
                 const status = by === undefined ? 'NotSigned' : by === 'BROKEN' ? 'HashMismatch' : 'Valid';
-                return { verified: true, text: JSON.stringify({ status, subject: by ? `CN="${by}", O="${by}", L=Somewhere, C=NL` : '' }) };
+                return { verified: true, trusted: true, text: JSON.stringify({ status, subject: by ? `CN="${by}", O="${by}", L=Somewhere, C=NL` : '' }) };
             }
-            if (by === undefined) return { verified: false, text: `${file}: code object is not signed at all` };
-            return { verified: by !== 'BROKEN', text: by === 'BROKEN' ? 'a sealed resource is missing or invalid' : `Executable=${file}\nAuthority=Developer ID Application: ${by} (AAAA111122)\nAuthority=Apple Root CA` };
+            if (by === undefined) return { verified: false, trusted: false, text: `${file}: code object is not signed at all` };
+            return { verified: by !== 'BROKEN', trusted: by !== 'BROKEN' && !m.ownCertificate, text: by === 'BROKEN' ? 'a sealed resource is missing or invalid' : `Executable=${file}\nAuthority=Developer ID Application: ${by} (AAAA111122)\nAuthority=Apple Root CA` };
         },
         searchPath: async () => m.path ?? [],
         async run(program, args) {

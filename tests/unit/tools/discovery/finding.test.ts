@@ -188,9 +188,11 @@ describe('who made it is asked before it is started', () => {
 
     it('and on a Mac', async () => {
         const app = '/Applications/Blender.app/Contents/MacOS/Blender';
-        const of = (by?: string) => madeUpMachine({ platform: 'darwin', files: { [app]: '' }, ...(by ? { signed: { [app]: by } } : {}), answers: { [app]: { exitCode: 0, text: 'Blender 4.5.1' } } });
-        const read = async (by?: string) => (await lookForTools(of(by), { known: [], apart: [] })).found.map((f) => [f.publisherChecked, f.toolVersion, f.problem]);
+        const of = (by?: string, ownCertificate = false) => madeUpMachine({ platform: 'darwin', ownCertificate, files: { [app]: '' }, ...(by ? { signed: { [app]: by } } : {}), answers: { [app]: { exitCode: 0, text: 'Blender 4.5.1' } } });
+        const read = async (by?: string, own?: boolean) => (await lookForTools(of(by, own), { known: [], apart: [] })).found.map((f) => [f.publisherChecked, f.toolVersion, f.problem]);
         expect([await read('Stichting Blender Foundation'), await read(), await read('BROKEN')]).toEqual([[[true, '4.5.1', null]], [[false, 'unknown', 'NOT_SIGNED']], [[false, 'unknown', 'SIGNATURE_BROKEN']]]);
+        // Its maker's name, on a certificate somebody made themselves.
+        expect(await read('Stichting Blender Foundation', true)).toEqual([[false, 'unknown', 'NOT_SIGNED']]);
     });
 
     it('the version of a whole uninstall entry is enough: nothing is started', async () => {
@@ -238,9 +240,13 @@ describe('Unity’s own program', () => {
     it('others are called so too: the editor itself, and a program of the system’s, are never started', async () => {
         const onWindows = madeUpMachine({ platform: 'win32', places: WINDOWS, files: { [WIN_UNITY]: '' }, path: [WIN_UNITY.slice(0, -'\\Unity.exe'.length)], signed: { [WIN_UNITY]: 'Unity Technologies ApS' } });
         const onLinux = madeUpMachine({ platform: 'linux', files: { '/usr/bin/unity': '' }, path: ['/usr/bin'] });
+        // A disk that gives the name back as it was asked for.
+        const small = '/V/Unity.app/Contents/MacOS/unity';
+        const onMac = madeUpMachine({ platform: 'darwin', files: { [small]: '' }, path: ['/V/Unity.app/Contents/MacOS'], signed: { [small]: 'Unity Technologies ApS' } });
         await lookForTools(onWindows, { known: [], apart: [] });
+        await lookForTools(onMac, { known: [], apart: [] });
         await lookForTools(onLinux, { known: [], apart: [] });
-        expect([onWindows.started, onLinux.started]).toEqual([[], []]);
+        expect([onWindows.started, onMac.started, onLinux.started]).toEqual([[], [], []]);
     });
 });
 

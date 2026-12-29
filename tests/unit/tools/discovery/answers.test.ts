@@ -34,6 +34,8 @@ describe('who signed it', () => {
         ['its maker', windows('Valid', 'CN="Epic Games, Inc.", O="Epic Games, Inc.", L=Cary, C=US'), 'MAKER'],
         ['somebody whose name begins like it', windows('Valid', 'CN=Epic Gamesmith, O=Epic Gamesmith, C=US'), 'OTHER'],
         ['somebody who writes the maker’s name into another part', windows('Valid', 'CN="x, O=Epic Games", O=Somebody, C=US'), 'OTHER'],
+        ['and with more behind it', windows('Valid', 'CN="x, O=Epic Games, Inc.", O=Somebody, C=US'), 'OTHER'],
+        ['a subject that cannot be read', windows('Valid', 'CN="x, O=Epic Games, Inc., C=US'), 'OTHER'],
         ['nobody', windows('NotSigned'), 'NONE'],
         ['its maker, and it was changed', windows('HashMismatch', 'O="Epic Games, Inc."'), 'BROKEN'],
         ['a maker whose word is not taken here', windows('NotTrusted', 'O="Epic Games, Inc."'), 'NOT_KNOWN'],
@@ -42,17 +44,20 @@ describe('who signed it', () => {
     ])('Windows: %s', (_who, said, is) => expect(said).toBe(is));
 
     it('macOS: the authority’s line, and only the developer’s', () => {
+        const said = (text: string, over: object = {}) => ({ verified: true, trusted: true, text, ...over });
         const by = (name: string) => `Executable=/x\nAuthority=Developer ID Application: ${name} (AB12CD34EF)\nAuthority=Apple Root CA\n`;
-        expect(readCodesign('UNITY', { verified: true, text: by('Unity Technologies ApS') })).toBe('MAKER');
-        expect(readCodesign('UNITY', { verified: true, text: by('Autodesk, Inc.') })).toBe('OTHER');
-        expect(readCodesign('MAYA', { verified: true, text: by('Autodesk, Inc.') })).toBe('MAKER');
-        expect(readCodesign('MAYA', { verified: true, text: 'Signature=adhoc' })).toBe('OTHER');
-        expect(readCodesign('MAYA', { verified: false, text: by('Autodesk') })).toBe('BROKEN');
-        expect(readCodesign('MAYA', { verified: false, text: '/x: code object is not signed at all' })).toBe('NONE');
+        expect(readCodesign('UNITY', said(by('Unity Technologies ApS')))).toBe('MAKER');
+        expect(readCodesign('UNITY', said(by('Autodesk, Inc.')))).toBe('OTHER');
+        expect(readCodesign('MAYA', said(by('Autodesk, Inc.')))).toBe('MAKER');
+        // The name on a certificate somebody made themselves.
+        expect(readCodesign('MAYA', said(by('Autodesk, Inc.'), { trusted: false }))).toBe('OTHER');
+        expect(readCodesign('MAYA', said('Signature=adhoc', { trusted: false }))).toBe('OTHER');
+        expect(readCodesign('MAYA', said(by('Autodesk'), { verified: false, trusted: false }))).toBe('BROKEN');
+        expect(readCodesign('MAYA', said('/x: code object is not signed at all', { verified: false, trusted: false }))).toBe('NONE');
     });
 
     it('a comma in quotes is in the name', () => {
-        expect([organisationOf('CN=a, O="A, B, Inc.", C=US'), organisationOf('O=A B, C=US'), organisationOf('CN=a')]).toEqual(['A, B, Inc.', 'A B', null]);
+        expect([organisationOf('CN=a, O="A, B, Inc.", C=US'), organisationOf('O=A B, C=US'), organisationOf('CN=a'), organisationOf('CN="a ""b"", O=x", O=C')]).toEqual(['A, B, Inc.', 'A B', null, 'C']);
     });
 
     it('it may start when its maker signed it, or the author chose it and it is whole, or there is nothing to ask', () => {

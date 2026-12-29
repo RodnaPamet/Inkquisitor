@@ -25,6 +25,13 @@ export interface Answer {
     cut: boolean;
 }
 
+/** `verified`: the file is what was signed. `trusted`: a macOS signature whose certificate Apple stands behind. */
+export interface SignatureSaid {
+    verified: boolean;
+    trusted: boolean;
+    text: string;
+}
+
 export interface DiscoveryHost {
     readonly platform: HostPlatform;
     readonly places: Places;
@@ -37,7 +44,7 @@ export interface DiscoveryHost {
     /** What `reg.exe query <key> /s` prints; null when there is no such key. Windows alone. */
     registry(key: string): Promise<string | null>;
     /** What the system's own program says of a file's signature (`signature.ts` reads it); null when it could not be asked. */
-    signature(file: string): Promise<{ verified: boolean; text: string } | null>;
+    signature(file: string): Promise<SignatureSaid | null>;
     /** The folders programs are looked for in, first the ones of the author's own shell. */
     searchPath(): Promise<readonly string[]>;
     /** Start a tool's program to ask it something. Only `startChecked` (`start.ts`) calls it. */
