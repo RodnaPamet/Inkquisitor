@@ -62,3 +62,105 @@ export const STRUCTURE_LINK_TYPES = [
     'uses',
 ] as const;
 export type StructureLinkType = (typeof STRUCTURE_LINK_TYPES)[number];
+
+/** The levels, the other entries and the links read at most, each read one past to know of a cut. */
+export const STRUCTURE_PLACES_MAX = 2_000;
+export const STRUCTURE_THINGS_MAX = 10_000;
+export const STRUCTURE_LINKS_MAX = 10_000;
+/**
+ * The steps the lock checks may take to tell the rings apart (one step is one link looked at). Finding what stays shut
+ * takes one look at each link; naming each ring takes more in a game that is one great knot, and past this the page says
+ * it stopped.
+ */
+export const STRUCTURE_LOCK_STEPS_MAX = 5_000_000;
+/** The findings of one kind the page is given; the count says how many there are. */
+export const STRUCTURE_SHOWN_MAX = 50;
+/** The entries of one path or ring, and of one list beside a finding, the page is given; the rest is counted. */
+export const STRUCTURE_TRAIL_MAX = 12;
+
+/** Why a check was not made, or not made in full. */
+export const STRUCTURE_REASONS = [
+    /** No entry is linked to another in a way a check reads. */
+    'NO_LINKS',
+    /** The game holds nothing this check is about. */
+    'NOTHING',
+    /** No level is marked as a start. */
+    'NO_START',
+    /** No level is marked as an ending, so any stop may be one. */
+    'NO_ENDING',
+    /** The game is larger than what is read at once. */
+    'CUT',
+    /** The rings are too many and too tangled to tell apart within the steps allowed. */
+    'STOPPED',
+] as const;
+export type StructureReason = (typeof STRUCTURE_REASONS)[number];
+
+/** `RAN` in full; `PARTLY`, over what was read or until it stopped; `NOT_ASSESSED`, not at all. */
+export type StructureCheckState = 'RAN' | 'PARTLY' | 'NOT_ASSESSED';
+
+export interface StructureCheckView {
+    id: StructureFindingId;
+    state: StructureCheckState;
+    reason: StructureReason | null;
+    /** How many entries, ways, quests or conditions it was made over. */
+    over: number;
+    found: number;
+}
+
+/** Why one thing waits for the next one on a ring. */
+export type RingLink = 'NEEDS' | 'REQUIRES' | 'FOUND_IN' | 'EARNED_FROM' | 'GRANTED_BY' | 'PAID_WITH' | 'MADE_FROM' | 'MET_IN' | 'REACHED_BY' | 'STARTS_IN';
+
+export interface EntryRef {
+    id: string;
+    kind: StructureKind;
+    name: string;
+}
+export interface WayRef {
+    from: EntryRef;
+    to: EntryRef;
+}
+/** One thing on a ring: an entry, or a way between two levels. */
+export type RingNode = { entry: EntryRef; way: null } | { entry: null; way: WayRef };
+export interface RingStep {
+    node: RingNode;
+    /** How it waits for the next one round; the last one waits for the first. */
+    waits: RingLink;
+}
+
+/** The first and the last of a long list, and how many lie between them unshown. */
+export interface Trail<T> {
+    first: T[];
+    leftOut: number;
+    last: T[];
+}
+
+/**
+ * What a finding says beside its own name:
+ *   ONLY_FROM_UNREACHED   the levels that lead here are out of reach themselves (`others`)
+ *   OPENED_BUT_NO_WAY     something opens it (`others`) and no level leads to it
+ *   SEVERAL_OPEN_IT       several things open it (`others`) and nothing says how they combine
+ *   NEEDS_NO_SOURCE       it needs something nothing says the source of (`others`)
+ */
+export type StructureDetail = 'ONLY_FROM_UNREACHED' | 'OPENED_BUT_NO_WAY' | 'SEVERAL_OPEN_IT' | 'NEEDS_NO_SOURCE';
+
+export interface StructureFindingView {
+    finding: StructureFindingId;
+    /** The entry it is about: for a way, the level it leads to; for a ring, the first entry on it. */
+    entry: EntryRef;
+    way: WayRef | null;
+    detail: StructureDetail | null;
+    others: { shown: EntryRef[]; leftOut: number };
+    /** The levels from a start to here, for what was reached. */
+    path: Trail<EntryRef> | null;
+    ring: Trail<RingStep> | null;
+    /** ABOVE_CAP: what is asked for, and the most there can be. */
+    figures: { asked: number; cap: number } | null;
+}
+
+export interface StructureView {
+    checks: StructureCheckView[];
+    /** At most `STRUCTURE_SHOWN_MAX` of each kind, in the checks' order. */
+    findings: StructureFindingView[];
+    /** 12.2: entries of a kind this version does not know, which no check read. */
+    unknownKindEntries: number;
+}
