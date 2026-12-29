@@ -37,6 +37,7 @@
       "label": "Role",
       "help": "What it mostly is to the player.",
       "type": "choice",
+      "tagKey": "role",
       "options": [
         {
           "value": "tool",
@@ -78,6 +79,7 @@
       "label": "Rarity",
       "help": "How special it should feel. This sets no chance of getting one: that is on the link to where it is earned.",
       "type": "choice",
+      "tagKey": "rarity",
       "options": [
         {
           "value": "common",

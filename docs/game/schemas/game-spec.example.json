@@ -1,0 +1,229 @@
+{
+  "bookId": "ckbook0000000000000000001",
+  "detail": "DATA_ONLY",
+  "format": "inkquisitor-game-spec",
+  "formatVersion": 0,
+  "language": "en",
+  "leftOut": [
+    {
+      "count": 0,
+      "what": "CUSTOM_ENTRY"
+    },
+    {
+      "count": 3,
+      "what": "DESIGN_TEXT"
+    },
+    {
+      "count": 0,
+      "what": "NOT_KNOWN"
+    },
+    {
+      "count": 0,
+      "what": "RELATED_LINK"
+    },
+    {
+      "count": 0,
+      "what": "SUMMARY"
+    },
+    {
+      "count": 0,
+      "what": "UNLINKED_STORY_ENTRY"
+    },
+    {
+      "count": 0,
+      "what": "UNWRITABLE_TAG"
+    }
+  ],
+  "links": [
+    {
+      "fields": {
+        "needs": {
+          "any": [
+            {
+              "atLeast": 1,
+              "id": "ckitem0000000000000000001",
+              "is": "HAS"
+            },
+            {
+              "atLeast": 1,
+              "id": "ckabil0000000000000000001",
+              "is": "HAS"
+            }
+          ]
+        }
+      },
+      "from": "cklevl0000000000000000001",
+      "id": "ckrel00000000000000000001",
+      "source": {
+        "id": "ckrel00000000000000000001",
+        "version": 3
+      },
+      "to": "cklevl0000000000000000002",
+      "type": "leads_to"
+    },
+    {
+      "fields": {
+        "amount": {
+          "n": 1,
+          "unit": "count"
+        }
+      },
+      "from": "ckitem0000000000000000001",
+      "id": "ckrel00000000000000000002",
+      "source": {
+        "id": "ckrel00000000000000000002",
+        "version": 1
+      },
+      "to": "cklevl0000000000000000001",
+      "type": "found_in"
+    },
+    {
+      "fields": {},
+      "from": "ckitem0000000000000000001",
+      "id": "ckrel00000000000000000003",
+      "source": {
+        "id": "ckrel00000000000000000003",
+        "version": 0
+      },
+      "to": "cklevl0000000000000000002",
+      "type": "opens"
+    },
+    {
+      "fields": {},
+      "from": "cklevl0000000000000000002",
+      "id": "ckrel00000000000000000004",
+      "source": {
+        "id": "ckrel00000000000000000004",
+        "version": 1
+      },
+      "to": "cksett0000000000000000001",
+      "type": "set_in"
+    }
+  ],
+  "refs": [
+    {
+      "id": "cksett0000000000000000001",
+      "key": "the-old-archive",
+      "kind": "SETTING",
+      "name": "The Old Archive"
+    }
+  ],
+  "rows": [
+    {
+      "fields": {
+        "cooldown_seconds": {
+          "n": 30,
+          "unit": "second"
+        },
+        "power": null,
+        "reach_metres": null,
+        "shown_name": {
+          "text": "Long Breath",
+          "textId": "ckabil0000000000000000001.shown_name"
+        },
+        "shown_text": null,
+        "use_mode": "active"
+      },
+      "id": "ckabil0000000000000000001",
+      "key": "long-breath",
+      "kind": "ABILITY",
+      "name": "Long Breath",
+      "source": {
+        "id": "ckabil0000000000000000001",
+        "version": 2
+      },
+      "status": "DRAFT",
+      "tags": [
+        "ink.kind.ability"
+      ]
+    },
+    {
+      "fields": {
+        "item_role": "tool",
+        "power": null,
+        "rarity": "rare",
+        "shown_name": {
+          "text": "Grapple Hook",
+          "textId": "ckitem0000000000000000001.shown_name"
+        },
+        "shown_text": null,
+        "stack_limit": {
+          "n": 1,
+          "unit": "count"
+        },
+        "weight_kg": {
+          "n": 2.5,
+          "unit": "kilogram"
+        }
+      },
+      "id": "ckitem0000000000000000001",
+      "key": "grapple-hook",
+      "kind": "ITEM",
+      "name": "Grapple Hook",
+      "source": {
+        "id": "ckitem0000000000000000001",
+        "version": 4
+      },
+      "status": "SETTLED",
+      "tags": [
+        "ink.kind.item",
+        "ink.rarity.rare",
+        "ink.role.tool"
+      ]
+    },
+    {
+      "fields": {
+        "flow_role": "start",
+        "height_metres": null,
+        "length_metres": null,
+        "place_type": "indoor",
+        "play_minutes": {
+          "n": 4.5,
+          "unit": "minute"
+        },
+        "shown_name": null,
+        "width_metres": null
+      },
+      "id": "cklevl0000000000000000001",
+      "key": "entry-hall",
+      "kind": "LEVEL",
+      "name": "Entry Hall",
+      "source": {
+        "id": "cklevl0000000000000000001",
+        "version": 3
+      },
+      "status": "SETTLED",
+      "tags": [
+        "ink.kind.level",
+        "ink.type.indoor",
+        "own.first_hour"
+      ]
+    },
+    {
+      "fields": {
+        "flow_role": null,
+        "height_metres": null,
+        "length_metres": null,
+        "place_type": null,
+        "play_minutes": {
+          "n": 12,
+          "unit": "minute"
+        },
+        "shown_name": null,
+        "width_metres": null
+      },
+      "id": "cklevl0000000000000000002",
+      "key": "drowned-archive",
+      "kind": "LEVEL",
+      "name": "Drowned Archive",
+      "source": {
+        "id": "cklevl0000000000000000002",
+        "version": 2
+      },
+      "status": "IN_PROGRESS",
+      "tags": [
+        "ink.kind.level"
+      ]
+    }
+  ]
+}

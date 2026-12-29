@@ -113,6 +113,7 @@
       "label": "Weight class",
       "help": "How much of a fight it is on its own.",
       "type": "choice",
+      "tagKey": "role",
       "options": [
         {
           "value": "minor",

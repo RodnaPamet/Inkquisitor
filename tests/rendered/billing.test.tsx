@@ -183,6 +183,7 @@ const EXPORTS: ExportsPageView = {
     coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
     unknownKindExports: 0,
     holds: { words: 82_000, scenes: 40, elements: 12 },
+    game: null,
 };
 
 function mountExports(planAccess: { plan: 'FREE' | 'AUTHOR' | 'PRO'; canManageBilling: boolean } | null) {
