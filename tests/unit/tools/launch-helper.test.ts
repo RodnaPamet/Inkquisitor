@@ -3,7 +3,8 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import os from 'node:os';
 import path from 'node:path';
 import { startOf } from '@/lib/tools/host/processes';
-import { startHelper, type HelperPlace, type HelperProfile } from '@/lib/tools/launch';
+import { takeMachineLock } from '@/lib/tools/host/machine-lock';
+import { askTool, startHelper, type HelperPlace, type HelperProfile } from '@/lib/tools/launch';
 
 let top: string;
 let place: HelperPlace;
@@ -84,6 +85,26 @@ it('one whose output was still open when we stopped reading is not taken for one
         // It went with the tree.
     }
     expect(over).toMatchObject({ end: 'TOO_LONG', exitCode: 0 });
+});
+
+it('a question whose answer was still open when we stopped reading is a cut one, however short (13.4, joined with 13.6)', async () => {
+    mkdirSync(path.join(top, 'app data'));
+    mkdirSync(path.join(top, 'job'));
+    const lock = await takeMachineLock(path.join(top, 'app data'));
+    try {
+        const ask = (code: string) => askTool({ args: ['-e', code], timeMaxMs: 20_000 }, { executable: process.execPath, apart: [place.projectRoot!], jobFolder: path.join(top, 'job') }, { lock, signal: never });
+        expect(await ask('process.stdout.write("5.2.6")')).toEqual({ end: 'EXITED', exitCode: 0, text: '5.2.6', cut: false });
+        // Another program, out of the first one's group, holds the pipe for longer than we wait.
+        const held = await ask('const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"] }); c.unref(); process.stdout.write(String(c.pid), () => process.exit(0))');
+        try {
+            process.kill(Number(held.text));
+        } catch {
+            // It went with the tree.
+        }
+        expect(held).toMatchObject({ exitCode: 0, cut: true });
+    } finally {
+        lock.release();
+    }
 });
 
 it('is never a program of the project’s, nor one that is looked up', async () => {
