@@ -1170,6 +1170,18 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/assets/**; src/app/w/[workspaceSlug
 tests/helpers/{glb,asset-files}.ts (the hostile files); tests/integration/{asset-files,asset-routes}.test.ts; tests/local/browser/assets.spec.ts
 ```
 
+Phase 14.3, first part (a level's layout, its start, its solver, its checks and the Layout tab; D77; no Blender yet) added:
+
+```
+src/lib/game/layout/         → schema (`inkquisitor-level-layout` v1), limits, start (the level as the bible has it; out of date), solve (THE
+                               solver) over geometry, space and steps, check (what is refused; `buildRefusal`), diff, edit, storage, api-client;
+                               docs/game/schemas/level-layout.schema.json (generated)
+src/app-layer/usecases/game-layouts.ts, schemas/layouts.ts → read, start or bring up to date, save, decide one proposed pin (`GameDocument` LAYOUT)
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/{.,start,pins}; src/components/game/layout/ → LayoutTab on a LEVEL's page
+tests/helpers/{layout-checker,random-layouts,level-layouts}.ts; tests/unit/game/layout/; tests/integration/game-layouts.test.ts;
+tests/rendered/layout-tab.test.tsx; tests/local/browser/layout.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4605,6 +4617,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
   (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
   host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
+- **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
+  sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
+  page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
+  same bytes on every machine, so no clock, random source, power or sine takes part in a decision, and work is counted steps,
+  never time; an edit of where things land moves `LAYOUT_SOLVER_VERSION` and the golden. A PIN ALWAYS WINS, and what it breaks
+  is in `unmet`, which is asked again of the finished places and never what the search believed; a thing with no room has
+  `solved: null` and is named; no pieces is NOT_SOLVED, "not assessed". Things are measured as they stand, never by the
+  upright box round a turned one; two share a place only when one is wholly in the other and is to be. What a rule means is the solver's header, and
+  `tests/helpers/layout-checker.ts` judges it a second way, slowly: never share code between the two. A build asks
+  `buildRefusal`. A place a tool read back is a `proposedPin`: it moves nothing until the author accepts it on the tab, one at
+  a time. No size is ever chosen for the author. The tab says every state in words, never that a rule holds while something is
+  unsaved, and its picture shows and does not edit. Tab and routes are there only where the tools are offered.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

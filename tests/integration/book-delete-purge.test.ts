@@ -26,13 +26,13 @@ import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
-import { getBookBoard, getElement } from '@/app-layer/usecases/bible-elements';
+import { createElement, getBookBoard, getElement } from '@/app-layer/usecases/bible-elements';
 import { createBook, deleteBook, getBook, listBooks, listDeletedBooks, restoreBook } from '@/app-layer/usecases/books';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { createChapter, createScene, getManuscriptOutline } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
 import { runStressTest, scriptedTester } from '../helpers/interrogation';
-import { exportsOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
+import { exportsOf, isToolRoute, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { seedInterview } from '../helpers/interview';
 import { seedBible } from '../helpers/bible';
 import { inLocalLane } from '../helpers/edition';
@@ -130,11 +130,11 @@ describe('a deleted book', () => {
         const signed = new URL((await issueExportDownload(ctx, seeded.bookId, exportId, 'http://localhost')).url).search;
         // Materials (Phase 6.3): a query letter's version 1 and an agent's variant, so their routes have rows to read.
         const { variantId } = await seedMaterials(ctx, seeded.bookId, 'routes');
-        // The engine routes (Phase 13.2) are a game's alone, so a game of its own answers for them.
+        // The tools' routes (Phase 13.2, and a level's layout, 14.3) are a game's alone, so a game of its own answers for them.
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const engine = await seedEngineRows(ctx, game.id, 'routes');
-        const ofTheTools = (file: string) => /\/(engine|assets)\//.test(file);
-        const engineValue = (p: string) => ({ bookId: game.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
+        const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
+        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -166,7 +166,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                ofTheTools(file) ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                isToolRoute(file) ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
@@ -224,6 +224,9 @@ describe('a deleted book', () => {
                 'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
                 'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
+                'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
+                'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },
+                'POST elements/[elementId]/layout/pins/route.ts': { baseNumber: 0, id: 'afterdeletion', decision: 'REJECT' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
                 'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },
@@ -247,8 +250,8 @@ describe('a deleted book', () => {
                 }),
                 { params: Promise.resolve(params) },
             );
-            // The engine and asset routes are the desktop application's: anywhere else they are a 404 before any deletion.
-            return ofTheTools(file) ? inLocalLane(ask) : ask();
+            // The tools' routes are the desktop application's: anywhere else they are a 404 before any deletion.
+            return isToolRoute(file) ? inLocalLane(ask) : ask();
         };
         const cases = routes.flatMap((file) => exportsOf(readRoute(file), file).handlers.map((h) => ({ file, method: h.method })));
         session.userId = owner.userId;

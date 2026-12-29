@@ -17,7 +17,7 @@ beforeAll(async () => {
 });
 afterAll(() => prisma.$disconnect());
 
-const store = (doc: Partial<GameDocumentWrite>, book = bookId) => runInWorkspaceContext(ctx, (db) => storeGameDocumentInTx(db, ctx.workspaceId, book, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{"n":1}', ...doc }));
+const store = (doc: Partial<GameDocumentWrite>, book = bookId) => runInWorkspaceContext(ctx, (db) => storeGameDocumentInTx(db, ctx.workspaceId, book, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{"n":1}', baseNumber: null, ...doc }));
 
 describe('a document', () => {
     it('is numbered within its kind and its level; the same text again is the same document', async () => {

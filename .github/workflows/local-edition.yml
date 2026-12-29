@@ -49,6 +49,7 @@ on:
       - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-assets.ts
+      - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-projects.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
@@ -56,6 +57,7 @@ on:
       - src/components/assets/**
       - src/components/engine/**
       - src/components/tools/**
+      - src/components/game/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -90,6 +92,7 @@ on:
       - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-assets.ts
+      - src/app-layer/usecases/game-layouts.ts
       - src/app-layer/usecases/game-projects.ts
       - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
@@ -97,6 +100,7 @@ on:
       - src/components/assets/**
       - src/components/engine/**
       - src/components/tools/**
+      - src/components/game/**
       - src/lib/game/**
       - src/lib/tools/**
       - tests/e2e/helpers.ts
@@ -178,6 +182,7 @@ jobs:
           tests/integration/readyz.test.ts
           tests/integration/sign-up.test.ts
           tests/integration/session-revocation.test.ts
+          tests/integration/game-layouts.test.ts
           tests/integration/interview-model-wiring.test.ts
           tests/integration/interview-stream.test.ts
           tests/integration/collaboration.test.ts

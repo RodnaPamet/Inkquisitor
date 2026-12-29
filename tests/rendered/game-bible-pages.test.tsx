@@ -5,7 +5,7 @@
  * A book's pages beside each are what they were.
  */
 import { BOOK_AREA_LABELS } from '../helpers/book-area-labels';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
 
@@ -27,6 +27,7 @@ import { kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { GapHuntPage, StressTestPage } from '@/lib/interrogation/api-client';
 import { API, BOOK, elementView, KIND_LABELS, mockFetch, pageProps, SLUG } from '../helpers/bible-ui';
+import { fullLayout, LEVEL } from '../helpers/level-layouts';
 
 const project = (medium: ProjectMedium): BookView => ({
     ...BOOK,
@@ -104,6 +105,25 @@ describe('an entry that cannot be asked about yet', () => {
         unmount();
         render(page('CHARACTER'));
         expect(screen.getByTestId('enrich')).toBeInTheDocument();
+    });
+
+    it('has a Layout tab only when the page is given one, and what was changed in it survives a look at another tab (14.3)', async () => {
+        const props = pageProps({ element: elementView({ id: LEVEL, kind: 'LEVEL', name: 'The Vault' }) });
+        const { unmount } = render(<ElementPage {...props} />);
+        expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Fields', 'History']);
+        unmount();
+        const view = { levelId: LEVEL, number: 1, layout: fullLayout(), size: { width: 18, length: 12, height: 4 }, sizeUsable: true, subjects: [], names: {}, assets: [], outOfDate: false, update: null };
+        mockFetch({ [`GET /api/w/${props.workspaceSlug}/books/${props.book.id}/elements/${LEVEL}/layout`]: { json: view } });
+        render(<ElementPage {...props} layoutLabel="Layout" />);
+        fireEvent.click(screen.getByRole('tab', { name: 'Layout' }));
+        fireEvent.click(await screen.findByRole('button', { name: 'Remove Cylinder 1' }));
+        expect(screen.getByTestId('layout-badge')).toHaveTextContent('Changed, not worked out yet');
+        fireEvent.click(screen.getByRole('tab', { name: 'Fields' }));
+        expect(screen.getByTestId('element-details')).toBeInTheDocument();
+        expect(screen.getByTestId('layout-tab')).not.toBeVisible();
+        fireEvent.click(screen.getByRole('tab', { name: 'Layout' }));
+        expect(screen.getByTestId('layout-badge')).toBeVisible();
+        expect(screen.getByTestId('layout-badge')).toHaveTextContent('Changed, not worked out yet');
     });
 
     it('nor does a link with such an end; its fields are edited all the same', async () => {
