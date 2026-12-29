@@ -17,6 +17,7 @@ import { validateRoundsSummary } from '@/lib/interview/compaction-prompt';
 import { questionOrderBlocks } from '@/lib/interview/question-order/prompt';
 import { validateQuestionOrder } from '@/lib/interview/question-order/validate';
 import { validateCandidate, candidateFrom, GeneratedQuestionsSchema } from '@/lib/interview/candidates';
+import { ONLINE } from '../../helpers/edition';
 
 const longValue = (seed: string) => `${seed}-`.repeat(8);
 /** A production environment fit to run, with AI switched off (as the E2E server's). */
@@ -53,8 +54,8 @@ describe('production refuses the stub unless the server is plainly a local test 
     it('refuses it beside a provider key, and a value other than 1', () => {
         const local = { APP_URL: 'http://localhost:3312', NEXTAUTH_URL: 'http://127.0.0.1:3312' };
         expect(productionConfigProblems({ ...PROD, ...local, AI_DISABLED: undefined, AI_MODEL_STUB: '1', ANTHROPIC_API_KEY: longValue('k'), AI_RETENTION_MODE: 'zdr' }).some((p) => p.includes('beside ANTHROPIC_API_KEY'))).toBe(true);
-        expect(stubModelProblems({ AI_MODEL_STUB: 'yes' })).toEqual(['AI_MODEL_STUB must be 1 or unset.']);
-        expect(stubModelProblems({ AI_MODEL_STUB: '0', NODE_ENV: 'production' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: 'yes' })).toEqual(['AI_MODEL_STUB must be 1 or unset.']);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '0', NODE_ENV: 'production' })).toEqual([]);
     });
 
     it('lets a loopback test server start with it, no key needed, and says so at every start', () => {
@@ -70,16 +71,16 @@ describe('production refuses the stub unless the server is plainly a local test 
         const unchecked = { ...PROD, AI_DISABLED: undefined, AI_MODEL_STUB: '1', APP_URL: 'https://inkquisitor.example', NEXTAUTH_URL: 'https://inkquisitor.example', NEXT_PHASE: 'phase-production-build' };
         expect(productionConfigProblems(unchecked)).toEqual([]);
         // The stub itself still refuses: no call is possible, and none would be answered by the stub.
-        expect(stubModelActive(unchecked)).toBe(false);
-        expect(aiUnavailableReason(unchecked)).toBe('CREDENTIAL_NOT_CONFIGURED');
-        expect(stubModelActive({ ...unchecked, APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://127.0.0.1:3332' })).toBe(true);
-        expect(stubModelActive({ AI_MODEL_STUB: '1', NODE_ENV: 'development' })).toBe(true);
+        expect(stubModelActive({ ...ONLINE, ...unchecked })).toBe(false);
+        expect(aiUnavailableReason({ ...ONLINE, ...unchecked })).toBe('CREDENTIAL_NOT_CONFIGURED');
+        expect(stubModelActive({ ...ONLINE, ...unchecked, APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://127.0.0.1:3332' })).toBe(true);
+        expect(stubModelActive({ ...ONLINE, AI_MODEL_STUB: '1', NODE_ENV: 'development' })).toBe(true);
     });
 
     it('makes a call possible without a key, but never past the kill switch', () => {
-        expect(aiUnavailableReason({ AI_MODEL_STUB: '1', NODE_ENV: 'production', APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://localhost:3332' })).toBeNull();
-        expect(aiUnavailableReason({ AI_MODEL_STUB: '1', AI_DISABLED: '1' })).toBe('AI_DISABLED');
-        expect(aiUnavailableReason({})).toBe('CREDENTIAL_NOT_CONFIGURED');
+        expect(aiUnavailableReason({ ...ONLINE, AI_MODEL_STUB: '1', NODE_ENV: 'production', APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://localhost:3332' })).toBeNull();
+        expect(aiUnavailableReason({ ...ONLINE, AI_MODEL_STUB: '1', AI_DISABLED: '1' })).toBe('AI_DISABLED');
+        expect(aiUnavailableReason(ONLINE)).toBe('CREDENTIAL_NOT_CONFIGURED');
     });
 
     it.each([
@@ -240,20 +241,20 @@ describe('the stub\'s latency (Phase 7.H-b: the load test holds streams as long 
     it('refuses, while the stub is on, a value it would not read, so a typo never silently means the default', () => {
         const names = (problems: string[]) => problems.some((p) => p.includes('AI_MODEL_STUB_LATENCY_MS'));
         for (const bad of ['20s', '-1', '1.5', String(STUB_LATENCY_MAX_MS + 1), '9999999']) {
-            expect(names(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: bad }))).toBe(true);
+            expect(names(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: bad }))).toBe(true);
             // The reader reads the same value as the default: the check and the reader agree.
             expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: bad })).toBe(STUB_LATENCY_MS);
         }
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20000' })).toEqual([]);
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20000' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toEqual([]);
         expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toBe(15_000);
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '  ' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '  ' })).toEqual([]);
     });
 
     it('says nothing about the latency while the stub is off: it is the stub\'s own setting', () => {
         for (const stub of [undefined, '0']) {
-            expect(stubModelProblems({ AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: '20s' })).toEqual([]);
-            expect(stubModelProblems({ AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS + 1) })).toEqual([]);
+            expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: '20s' })).toEqual([]);
+            expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS + 1) })).toEqual([]);
         }
     });
 

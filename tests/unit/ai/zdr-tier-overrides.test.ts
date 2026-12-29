@@ -8,9 +8,10 @@
 import { aiConfigProblems } from '@/lib/ai/config';
 import { MODEL_FAMILIES, ZDR_ELIGIBLE, zdrEligible } from '@/lib/ai/model-capabilities';
 import { TIER_DEFAULTS } from '@/lib/ai/tiers';
+import { ONLINE } from '../../helpers/edition';
 
 const ZDR = { ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'zdr' } as const;
-const problemsFor = (e: Record<string, string>) => aiConfigProblems(e).filter((p) => /zero-data-retention organization cannot call/.test(p));
+const problemsFor = (e: Record<string, string>) => aiConfigProblems({ ...ONLINE, ...e }).filter((p) => /zero-data-retention organization cannot call/.test(p));
 
 it('refuses a Fable override, and an unknown model, under zdr; naming the variable', () => {
     expect(problemsFor({ ...ZDR, AI_MODEL_DEEP: 'claude-fable-5-2' })).toEqual([expect.stringMatching(/^AI_MODEL_DEEP /)]);

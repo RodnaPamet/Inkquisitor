@@ -10,7 +10,8 @@
  *
  *   - when the flag is set explicitly (never by default), and
  *   - outside production, or in a production build whose `APP_URL` and `NEXTAUTH_URL` are BOTH loopback addresses
- *     (a local test server: the end-to-end suite runs the production build).
+ *     (a local test server: the end-to-end suite runs the production build). In the LOCAL edition (10.3, D70), which is
+ *     always on loopback, only in its own test lane. `isTestServer` (`src/lib/edition.ts`) is that answer.
  *
  * Anywhere else the flag is a start-up problem and the provider is never registered. Where it is on, every start says
  * so (`socialProviderWarnings`).
@@ -18,10 +19,11 @@
  * A pure function of the environment, so the start-up checks, the provider list and the sign-in page all read ONE
  * answer, and it is unit-tested directly.
  */
-import { isLoopbackUrl } from '@/lib/ai/model-stub';
+import { capabilities, isTestServer, testServerRule, type EditionVariables } from '@/lib/edition';
 import { applePrivateKeyProblem } from './apple-client-secret';
 
-export type AuthEnvRecord = Readonly<Record<string, string | undefined>>;
+/** The edition's variables are required members: a record without them would read as the online edition. */
+export type AuthEnvRecord = Readonly<Record<string, string | undefined>> & EditionVariables;
 
 /** The provider ids as next-auth names them (and as `Account.provider` stores them). */
 import { SOCIAL_PROVIDER_IDS, TEST_SIGN_IN_PROVIDER_ID, type SocialProviderId } from './sign-in-providers';
@@ -48,11 +50,9 @@ export function testSignInRequested(e: AuthEnvRecord): boolean {
     return present(e.AUTH_TEST_SIGN_IN) && e.AUTH_TEST_SIGN_IN.trim() === '1';
 }
 
-/** Whether the test sign-in is registered: the flag, and not a real production host. */
+/** Whether the test sign-in is registered: the flag, on a test server. */
 export function testSignInEnabled(e: AuthEnvRecord): boolean {
-    if (!testSignInRequested(e)) return false;
-    if (e.NODE_ENV !== 'production') return true;
-    return isLoopbackUrl(e.APP_URL) && isLoopbackUrl(e.NEXTAUTH_URL);
+    return testSignInRequested(e) && isTestServer(e);
 }
 
 /**
@@ -61,7 +61,10 @@ export function testSignInEnabled(e: AuthEnvRecord): boolean {
  */
 export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
     const problems: string[] = [];
-    for (const id of SOCIAL_PROVIDER_IDS) {
+    // The local edition (10.3) signs in its one owner, not through a provider: none is asked for, and its own start-up
+    // rules refuse the variables (`editionConfigProblems`).
+    const social = capabilities(e).signIn === 'SOCIAL';
+    if (social) for (const id of SOCIAL_PROVIDER_IDS) {
         const names = SOCIAL_PROVIDER_VARIABLES[id];
         const set = names.filter((name) => present(e[name]));
         if (set.length > 0 && set.length < names.length) {
@@ -70,7 +73,7 @@ export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
     }
     // Apple's key signs the client secret on every request next-auth handles (a session read included): a key that
     // is not one is found here, at start, not by the first visitor.
-    if (configuredSocialProviders(e).includes('apple')) {
+    if (social && configuredSocialProviders(e).includes('apple')) {
         const keyProblem = applePrivateKeyProblem(e.APPLE_PRIVATE_KEY as string);
         if (keyProblem) problems.push(keyProblem);
     }
@@ -78,13 +81,8 @@ export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
     if (present(raw) && raw.trim() !== '0' && raw.trim() !== '1') problems.push('AUTH_TEST_SIGN_IN must be 1 or unset.');
     if (e.NODE_ENV !== 'production') return problems;
 
-    if (testSignInRequested(e) && !testSignInEnabled(e)) {
-        problems.push(
-            'AUTH_TEST_SIGN_IN=1 signs in anyone who names an address, with no proof: only a loopback test server may ' +
-                'run it (APP_URL and NEXTAUTH_URL must both be loopback addresses). Unset it.',
-        );
-    }
-    if (configuredSocialProviders(e).length === 0 && !testSignInEnabled(e)) {
+    problems.push(...testSignInProblems(e));
+    if (social && configuredSocialProviders(e).length === 0 && !testSignInEnabled(e)) {
         problems.push(
             'No sign-in provider is configured: nobody could sign in. Configure at least one of Google ' +
                 '(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET), Microsoft (MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET) or ' +
@@ -92,6 +90,12 @@ export function socialProviderConfigProblems(e: AuthEnvRecord): string[] {
         );
     }
     return problems;
+}
+
+/** The test sign-in asked for where it may not run (`isTestServer`). */
+export function testSignInProblems(e: AuthEnvRecord): string[] {
+    if (!testSignInRequested(e) || testSignInEnabled(e)) return [];
+    return [`AUTH_TEST_SIGN_IN=1 signs in anyone who names an address, with no proof: only a test server may run it (${testServerRule(e)}). Unset it.`];
 }
 
 /** What must be said at every start: the test sign-in is on. */

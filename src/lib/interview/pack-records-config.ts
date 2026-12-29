@@ -24,21 +24,31 @@
  * refuses the stub (and a structural mode) beside a real host. Production
  * without the loopback stub still mounts only real-model records (D11).
  *
+ * THE LOCAL EDITION (10.3, D70) reads `model` always, development included: it
+ * is a person's own computer, and its address is loopback whatever it runs.
+ * Only its own test lane reads as the online edition's test server does
+ * (`isTestServer`, `src/lib/edition.ts`).
+ *
  * A pack with no record, or with a record that does not pass, never mounts
  * anywhere.
  */
 import { loopbackStubMode } from '@/lib/ai/model-stub';
+import { isTestServer, wholeEnvironment, type EditionVariables } from '@/lib/edition';
 
 export const PACK_RECORD_MODES = ['model', 'structural'] as const;
 export type PackRecordMode = (typeof PACK_RECORD_MODES)[number];
 
-/** The variables this file reads, from `process.env`, `env` or a test's object. */
+/** The variables this file reads, from `process.env`, `env` or a test's object. The edition's are required members (src/lib/edition.ts). */
 export type PackEnvRecord = {
     readonly [K in 'NODE_ENV' | 'AI_MODEL_STUB' | 'ANTHROPIC_API_KEY' | 'APP_URL' | 'NEXTAUTH_URL']?: string | undefined;
-};
+} & EditionVariables;
 
 /** Which evaluation records mount a pack in this environment (D11; D13's loopback stub). */
 export function packRecordModeOf(e: PackEnvRecord): PackRecordMode {
+    if (!isTestServer(e)) return 'model';
     if (e.NODE_ENV !== 'production') return 'structural';
     return loopbackStubMode(e) ? 'structural' : 'model';
 }
+
+/** The same over a WHOLE environment (`process.env`), which leaves nothing out: what the web server and the worker ask at start. */
+export const packRecordModeOfEnvironment = (e: Readonly<Record<string, string | undefined>>): PackRecordMode => packRecordModeOf(wholeEnvironment(e));

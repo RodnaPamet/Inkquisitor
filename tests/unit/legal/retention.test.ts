@@ -4,6 +4,7 @@
  */
 import { PROVIDER_RETENTION_STATEMENTS, RETENTION_STATEMENT_KEY, providerRetentionStatement } from '@/lib/legal/retention';
 import messages from '../../../messages/en.json';
+import { ONLINE } from '../../helpers/edition';
 
 const KEY = 'sk-ant-test'; // pragma: allowlist secret
 
@@ -23,7 +24,7 @@ describe('providerRetentionStatement', () => {
         ['the kill switch, in the beta', { ANTHROPIC_API_KEY: KEY, AI_RETENTION_MODE: 'standard-beta', AI_DISABLED: '1' }, 'STANDARD_BETA'],
         ['the kill switch, no mode', { ANTHROPIC_API_KEY: KEY, AI_DISABLED: '1', NODE_ENV: 'production' }, 'NOT_DECLARED'],
     ])('%s', (_what, env, expected) => {
-        expect(providerRetentionStatement(env)).toBe(expected);
+        expect(providerRetentionStatement({ ...ONLINE, ...env })).toBe(expected);
     });
 
     it('claims zero retention only for ZERO_RETENTION, and never says "zero" otherwise', () => {

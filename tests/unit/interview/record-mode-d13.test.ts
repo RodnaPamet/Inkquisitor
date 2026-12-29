@@ -13,6 +13,7 @@ import { checkPackMountable, packRecordModeOf, type PackEnvRecord } from '@/lib/
 import { loopbackStubMode } from '@/lib/ai/model-stub';
 import { productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
+import { ONLINE } from '../../helpers/edition';
 
 const NAME = 'craft-character';
 /** The shipped pack: a real model's record since 2026-12-18. */
@@ -49,7 +50,7 @@ for (const NODE_ENV of ENVS)
         for (const [hostName, host] of Object.entries(HOSTS))
             for (const [keyName, ANTHROPIC_API_KEY] of Object.entries(KEYS)) {
                 const loopbackStub = AI_MODEL_STUB === '1' && host.loopback && ANTHROPIC_API_KEY === undefined;
-                cases.push([NODE_ENV, stubName, hostName, keyName, { NODE_ENV, AI_MODEL_STUB, ANTHROPIC_API_KEY, APP_URL: host.APP_URL, NEXTAUTH_URL: host.NEXTAUTH_URL }, NODE_ENV !== 'production' || loopbackStub]);
+                cases.push([NODE_ENV, stubName, hostName, keyName, { ...ONLINE, NODE_ENV, AI_MODEL_STUB, ANTHROPIC_API_KEY, APP_URL: host.APP_URL, NEXTAUTH_URL: host.NEXTAUTH_URL }, NODE_ENV !== 'production' || loopbackStub]);
             }
 
 describe('which records mount a pack (D11, D13)', () => {

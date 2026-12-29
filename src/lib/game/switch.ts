@@ -12,7 +12,7 @@
  *
  * Pure: the setting is passed in (`env.GAME`), the kind of server is `isTestServer`'s answer.
  */
-import { isTestServer, type EditionEnvRecord } from '@/lib/edition';
+import { isTestServer, testServerRule, type EditionEnvRecord } from '@/lib/edition';
 import { GAME_RELEASED } from './release';
 
 /** Why creating a game was refused (403): the switch is off here. */
@@ -28,5 +28,5 @@ export function gameSwitchOn(value: string | undefined, e: EditionEnvRecord = pr
 /** Why this environment's switch is not fit to run; empty when it is. */
 export function gameConfigProblems(e: EditionEnvRecord, released: boolean = GAME_RELEASED): string[] {
     if (e.GAME?.trim() !== 'on' || released || isTestServer(e)) return [];
-    return ['GAME=on turns on game projects, which are not released (GAME_RELEASED in src/lib/game/release.ts is false): only a local test server may (APP_URL and NEXTAUTH_URL both loopback). Unset it.'];
+    return [`GAME=on turns on game projects, which are not released (GAME_RELEASED in src/lib/game/release.ts is false): only a test server may (${testServerRule(e)}). Unset it.`];
 }

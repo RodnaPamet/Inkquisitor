@@ -15,6 +15,7 @@
  */
 import type Redis from 'ioredis';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { closeRedisClient, createRedisClientWithBoundedCommands } from '@/lib/redis';
 import { logger } from '@/lib/observability/logger';
 import { PRESENCE_TTL_MS, PRESENCE_VIEWERS_MAX } from './vocabulary';
@@ -83,9 +84,14 @@ export class RedisPresenceStore implements PresenceStore {
 let store: PresenceStore | null = null;
 let storeRedis: Redis | null = null;
 
+/** Where this process keeps presence: Redis where several processes serve one deployment, else its own memory. */
+export function presenceStoreKind(): PresenceStore['kind'] {
+    return env.NODE_ENV === 'production' && capabilities().sharedStore === 'SHARED' ? 'redis' : 'memory';
+}
+
 function processStore(): PresenceStore {
     if (store) return store;
-    if (env.NODE_ENV === 'production') {
+    if (presenceStoreKind() === 'redis') {
         storeRedis ??= createRedisClientWithBoundedCommands('inkquisitor-presence');
         store = new RedisPresenceStore(storeRedis);
     } else store = new MemoryPresenceStore();

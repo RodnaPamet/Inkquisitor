@@ -51,6 +51,7 @@ npm run build             # next build --webpack
 npm run build:check       # the build, failing on any warning, a Node-only proxy bundle or server env in a client chunk (CI's Build)
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
+npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -91,6 +92,7 @@ npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` import
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
+npm run test:local        # Jest, local project (tests/local): the local edition from its production build (build first), real PostgreSQL and Redis
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
@@ -157,7 +159,9 @@ dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
-compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `local-edition.yml` (**Local**, when the
+edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
+depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
 an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
 `app-images.yml` (**App images**, main only, not a check) builds the
@@ -974,6 +978,16 @@ src/lib/edition.ts           → isTestServer (10.3 teaches it the editions); sr
 src/lib/launch/              → dark-release.ts (one release judgement), pattern-release.ts and game-release.ts over it; GAME_REVIEWED_PATHS
 messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
+```
+
+Subphase 10.3 (the edition seam; D69, D70) added:
+
+```
+src/lib/edition.ts           → THE reading of the edition: edition, isTestServer, EDITION_CAPABILITIES / capabilities, editionVariables, wholeEnvironment
+src/lib/startup-checks.ts    → editionConfigProblems (whatever NODE_ENV says), startupProblems (it, then production's rules)
+src/lib/workspace/edition-scope.tsx → what the edition offers a page (useEditionCapabilities), fed by the workspace layout
+scripts/{local,local-environment}.ts → npm run local; .github/workflows/local-edition.yml, tests/local/, tests/helpers/local-server.ts
+tests/guards/edition-single-reading.test.ts, tests/unit/edition/, tests/helpers/edition.ts (ONLINE, LOCAL, LOCAL_LANE)
 ```
 
 ## Rules every change obeys
@@ -4255,6 +4269,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
   client chunk as the value and every read of the variable as before.
+- **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
+  hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
+  refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate), never the edition's name; a new
+  difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
+  new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
+  DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
+  stubbed model, the test sign-in, structural records, an unreleased switch) asks `isTestServer`, which in the local
+  edition is its test lane (`INKQUISITOR_LOCAL_TEST_LANE=1`, never with `INKQUISITOR_PACKAGED`) and nothing else. A
+  record of the environment built by hand spreads `...editionVariables(env)` (required members, so `tsc` asks); left
+  out, the local edition reads as online. `editionConfigProblems` holds each edition to its rules WHATEVER NODE_ENV SAYS,
+  in the web server, the worker and the exporter: local refuses a sign-in provider, Stripe, SMTP, Upstash, a trusted
+  proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
+  fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
+  variable: one build serves both editions.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

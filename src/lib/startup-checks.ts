@@ -16,6 +16,11 @@
  * runtime container, which is the one variable an image is most likely to
  * carry, because the build sets it on purpose.
  *
+ * THE EDITION'S OWN RULES (`editionConfigProblems`, 10.3) are the part asked
+ * WHATEVER NODE_ENV says: which variables the local edition refuses, and the
+ * ones only it may set. A desktop application is no less one for having been
+ * started in development.
+ *
  * A new required variable is added here, in `.env.example` (with the note
  * that production requires it) and in a case of
  * `tests/unit/platform/startup-checks.test.ts`.
@@ -26,13 +31,14 @@ import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from './auth/auth-constants';
 import { embeddingConfigProblems } from './ai/embeddings/config';
 import { aiConfigProblems, aiConfigWarnings } from './ai/config';
-import { isLoopbackUrl } from './ai/model-stub';
+import { stubModelProblems } from './ai/model-stub';
+import { editionIsReadable, editionVariableProblems, isLocalEdition, isTestServer, testServerRule, wholeEnvironment } from './edition';
 import { packRecordModeOf } from './interview/pack-records-config';
 import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
 import { billingConfigProblems } from './billing/billing-config';
 import { gameConfigProblems } from './game/switch';
-import { socialProviderConfigProblems, socialProviderWarnings } from './auth/social-providers';
+import { SOCIAL_PROVIDER_VARIABLES, socialProviderConfigProblems, socialProviderWarnings, testSignInProblems } from './auth/social-providers';
 import { operationsConfigWarnings } from './operations/config';
 
 export { MIN_AUTH_SECRET_LENGTH };
@@ -42,18 +48,90 @@ export type EnvRecord = Readonly<Record<string, string | undefined>>;
 
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 
+const REDIS_REQUIRED = 'REDIS_URL is required: rate limits and the job queue depend on it.';
+
+/** The two secrets every deployment and every local copy holds: long enough, and not the ones the repository publishes. */
+function secretProblems(e: EnvRecord): string[] {
+    const problems: string[] = [];
+    if (!present(e.AUTH_SECRET) || e.AUTH_SECRET.length < MIN_AUTH_SECRET_LENGTH) {
+        problems.push(
+            `AUTH_SECRET is required, at least ${MIN_AUTH_SECRET_LENGTH} characters: it signs every session. ` +
+                'Generate one with: openssl rand -base64 48',
+        );
+    } else if (e.AUTH_SECRET === DEV_FALLBACK_AUTH_SECRET) {
+        problems.push('AUTH_SECRET is the documented development fallback; set a secret of your own.');
+    }
+    if (!present(e.DATA_ENCRYPTION_KEY) || e.DATA_ENCRYPTION_KEY.length < MIN_DATA_ENCRYPTION_KEY_LENGTH) {
+        problems.push(
+            `DATA_ENCRYPTION_KEY is required, at least ${MIN_DATA_ENCRYPTION_KEY_LENGTH} characters: it wraps every ` +
+                "workspace's data key. Generate one with: openssl rand -base64 48",
+        );
+    } else if (e.DATA_ENCRYPTION_KEY === DEV_FALLBACK_DATA_ENCRYPTION_KEY) {
+        problems.push('DATA_ENCRYPTION_KEY is the documented development fallback; set a key of your own.');
+    }
+    return problems;
+}
+
+/** The local edition's one kind of address: this computer by name, over http, with its port. */
+const LOCAL_ADDRESS = /^http:\/\/localhost:\d{1,5}\/?$/;
+
+/**
+ * Every reason this environment does not fit the edition it names (10.3, D70), WHATEVER NODE_ENV says; empty when it
+ * does. By name and rule, never a value. A value that names no edition is the one refusal: nothing else can be judged.
+ *
+ * online   refuses the two variables only the local edition has. Everything else is `productionConfigProblems`'.
+ * local    refuses what would reach outside this computer or prove nobody: a sign-in provider, Stripe, a mail server,
+ *          Upstash, a trusted proxy, an address other than http://localhost:<port>; and the test sign-in and the stubbed
+ *          model outside its own test lane. It does NOT ask for a sign-in provider, a model key, a retention mode or a
+ *          virus scanner. It still asks for both secrets, and for Redis until 11.2 takes it away.
+ */
+export function editionConfigProblems(e: EnvRecord): string[] {
+    if (isNextProductionBuild(e)) return [];
+    const own = editionVariableProblems(e);
+    const whole = wholeEnvironment(e);
+    if (!editionIsReadable(e) || !isLocalEdition(whole)) return own;
+    const problems = [...own];
+
+    const refused: ReadonlyArray<readonly [name: string, why: string]> = [
+        ...Object.values(SOCIAL_PROVIDER_VARIABLES).flat().map((name) => [name, 'it signs in one person, on this computer, with no provider'] as const),
+        ['STRIPE_SECRET_KEY', 'it has no plans and takes no payment'],
+        ['SMTP_HOST', 'it sends no email'],
+        ...Object.keys(e).filter((name) => name.startsWith('UPSTASH_')).sort().map((name) => [name, 'its counts and locks stay in its own process'] as const),
+    ];
+    for (const [name, why] of refused) if (present(e[name])) problems.push(`${name} is refused in the local edition: ${why}. Unset it.`);
+
+    if (present(e.TRUSTED_PROXY_HOPS) && Number(e.TRUSTED_PROXY_HOPS) !== 0) {
+        problems.push('TRUSTED_PROXY_HOPS must be 0 (or unset) in the local edition: no proxy stands in front of it, so a forwarded address is whatever the caller wrote.');
+    }
+    for (const name of ['APP_URL', 'NEXTAUTH_URL'] as const) {
+        if (!LOCAL_ADDRESS.test(e[name] ?? '')) problems.push(`${name} must be http://localhost:<port> in the local edition: it answers this computer and nothing else.`);
+    }
+    problems.push(...testSignInProblems(whole), ...stubModelProblems(whole), ...secretProblems(e));
+    if (!present(e.REDIS_URL)) problems.push(REDIS_REQUIRED);
+    return problems;
+}
+
+/** Every reason this process must not start: the edition's rules, then production's, each said once. */
+export function startupProblems(e: EnvRecord): string[] {
+    return [...new Set([...editionConfigProblems(e), ...productionConfigProblems(e)])];
+}
+
 /** Every reason this environment is not fit to run production. Empty when it is. */
 export function productionConfigProblems(e: EnvRecord): string[] {
     if (e.NODE_ENV !== 'production') return [];
     // `next build` is not a running production process: it holds none of the
     // runtime configuration, and the server it builds is checked when it starts.
     if (isNextProductionBuild(e)) return [];
+    // Which rules apply depends on the edition: one that cannot be read is the one problem worth naming.
+    if (!editionIsReadable(e)) return editionVariableProblems(e);
+    const whole = wholeEnvironment(e);
+    const local = isLocalEdition(whole);
     const problems: string[] = [];
 
     if (!present(e.DATABASE_URL)) problems.push('DATABASE_URL is required.');
 
     if (!present(e.REDIS_URL)) {
-        problems.push('REDIS_URL is required: rate limits and the job queue depend on it.');
+        problems.push(REDIS_REQUIRED);
     } else {
         try {
             if (!new URL(e.REDIS_URL).password) {
@@ -75,7 +153,8 @@ export function productionConfigProblems(e: EnvRecord): string[] {
         );
     }
 
-    if (e.AV_SCAN_MODE !== 'disabled' && !present(e.CLAMAV_HOST)) {
+    // The local edition ships no scanner (11.x): what a person opens on their own computer is theirs to trust.
+    if (!local && e.AV_SCAN_MODE !== 'disabled' && !present(e.CLAMAV_HOST)) {
         problems.push(
             'CLAMAV_HOST is required unless AV_SCAN_MODE=disabled: without a scanner every upload stays unscanned ' +
                 'and, in strict mode, undownloadable.',
@@ -83,41 +162,26 @@ export function productionConfigProblems(e: EnvRecord): string[] {
     }
 
     // ── Identity and encryption (Phase 0.3) ──
-    if (!present(e.AUTH_SECRET) || e.AUTH_SECRET.length < MIN_AUTH_SECRET_LENGTH) {
-        problems.push(
-            `AUTH_SECRET is required, at least ${MIN_AUTH_SECRET_LENGTH} characters: it signs every session. ` +
-                'Generate one with: openssl rand -base64 48',
-        );
-    } else if (e.AUTH_SECRET === DEV_FALLBACK_AUTH_SECRET) {
-        problems.push('AUTH_SECRET is the documented development fallback; production needs its own secret.');
-    }
+    problems.push(...secretProblems(e));
     if (!present(e.NEXTAUTH_URL)) {
         problems.push('NEXTAUTH_URL is required: sign-in callbacks are built on it (https://your.host).');
-    }
-    if (!present(e.DATA_ENCRYPTION_KEY) || e.DATA_ENCRYPTION_KEY.length < MIN_DATA_ENCRYPTION_KEY_LENGTH) {
-        problems.push(
-            `DATA_ENCRYPTION_KEY is required, at least ${MIN_DATA_ENCRYPTION_KEY_LENGTH} characters: it wraps every ` +
-                "workspace's data key. Generate one with: openssl rand -base64 48",
-        );
-    } else if (e.DATA_ENCRYPTION_KEY === DEV_FALLBACK_DATA_ENCRYPTION_KEY) {
-        problems.push('DATA_ENCRYPTION_KEY is the documented development fallback; production needs its own key.');
     }
     // ── Sign-in (owner decision 2026-12-10): social only. A provider set in
     // part, no provider at all, or the test sign-in on a real host.
     // src/lib/auth/social-providers.ts is the one reading.
-    problems.push(...socialProviderConfigProblems(e));
+    problems.push(...socialProviderConfigProblems(whole));
 
     // ── Embeddings (subphase 2.0): never the stub, and a TEI route that is
     // whole and inside the deployment. src/lib/ai/embeddings/config.ts is the
     // one reading of these variables; the factory asks it too.
-    problems.push(...embeddingConfigProblems(e));
+    problems.push(...embeddingConfigProblems(whole));
 
     // ── The model layer (Phase 2.1, amended in 2.2): the provider key is
     // required (the question engine calls a model) unless AI_DISABLED=1; a key
     // only with a declared retention mode (D5, amended 2026-11-19); no ambient
     // SDK headers; a well-formed ceiling and kill switch.
     // src/lib/ai/config.ts is the one reading.
-    problems.push(...aiConfigProblems(e));
+    problems.push(...aiConfigProblems(whole));
     // The call log's retention (Phase 2.H): a whole number of days, at least the database's floor.
     problems.push(...retentionConfigProblems(e.AI_CALL_LOG_RETENTION_DAYS));
     // Deduplication's per-revision cosine thresholds (Phase 2.H): what the parse
@@ -125,13 +189,13 @@ export function productionConfigProblems(e: EnvRecord): string[] {
     problems.push(...cosineThresholdsConfigProblems(e.DEDUPE_COSINE_THRESHOLDS));
 
     // ── Interview packs (D11, D13): production mounts a pack only on a real
-    // model's evaluation record. The loopback-only model stub is the one
-    // exception (`packRecordModeOf`); this holds it to a loopback test server
-    // whatever that rule says, so no edit to it can open a real host.
-    if (packRecordModeOf(e) === 'structural' && !(isLoopbackUrl(e.APP_URL) && isLoopbackUrl(e.NEXTAUTH_URL))) {
+    // model's evaluation record. The model stub of a test server is the one
+    // exception (`packRecordModeOf`); this holds it to a test server whatever
+    // that rule says, so no edit to it can open a real host or a desktop app.
+    if (packRecordModeOf(whole) === 'structural' && !isTestServer(e)) {
         problems.push(
-            'Interview packs would mount on structural evaluation records, which only a loopback test server with ' +
-                'AI_MODEL_STUB=1 may do (D13): APP_URL and NEXTAUTH_URL must both be loopback addresses.',
+            'Interview packs would mount on structural evaluation records, which only a test server with ' +
+                `AI_MODEL_STUB=1 may do (D13): ${testServerRule(whole)}.`,
         );
     }
 
@@ -164,8 +228,11 @@ export function productionConfigProblems(e: EnvRecord): string[] {
  */
 export function productionConfigWarnings(e: EnvRecord): string[] {
     if (e.NODE_ENV !== 'production' || isNextProductionBuild(e)) return [];
-    const warnings = [...aiConfigWarnings(e), ...socialProviderWarnings(e), ...operationsConfigWarnings(e)];
-    if (packRecordModeOf(e) === 'structural') {
+    // An edition that cannot be read is refused below; until then there is nothing true to warn about.
+    if (!editionIsReadable(e)) return [];
+    const whole = wholeEnvironment(e);
+    const warnings = [...aiConfigWarnings(whole), ...socialProviderWarnings(whole), ...operationsConfigWarnings(e)];
+    if (packRecordModeOf(whole) === 'structural') {
         warnings.push(
             'Interview packs mount on STRUCTURAL evaluation records (D13: the loopback-only model stub). ' +
                 'A local test server only; a real deployment mounts a pack only on a real model\'s record (D11).',
@@ -175,7 +242,8 @@ export function productionConfigWarnings(e: EnvRecord): string[] {
 }
 
 /**
- * Refuse to start: report each problem on stderr and exit 1. Before that,
+ * Refuse to start, on the edition's rules in every environment and on
+ * production's in production: report each problem on stderr and exit 1. Before that,
  * report each warning (`[startup] WARN: …`), which never stops the process.
  * `report` and `exit` are seams for the test; the defaults are the real
  * process.
@@ -186,7 +254,7 @@ export function enforceProductionConfig(
     exit: (code: number) => void = (code) => process.exit(code),
 ): void {
     for (const w of productionConfigWarnings(e)) report(`[startup] WARN: ${w}`);
-    const problems = productionConfigProblems(e);
+    const problems = startupProblems(e);
     if (problems.length === 0) return;
     for (const p of problems) report(`[startup] FATAL: ${p}`);
     exit(1);
@@ -225,7 +293,7 @@ export function exporterSandboxCheck(e: EnvRecord, probe: () => SandboxProbe): {
     return e.NODE_ENV === 'production' ? { problems: [line], warnings: [] } : { problems: [], warnings: [`${line} EPUBCheck and Chromium will not run; set EXPORT_SANDBOX=off on a development machine to run them unsandboxed.`] };
 }
 
-/** The exporter's start: the production checks, then its own. */
+/** The exporter's start: the edition's and production's checks, then its own. */
 export function enforceExporterConfig(
     e: EnvRecord,
     probe: () => SandboxProbe,
@@ -234,7 +302,7 @@ export function enforceExporterConfig(
 ): void {
     const sandbox = exporterSandboxCheck(e, probe);
     for (const w of [...productionConfigWarnings(e), ...sandbox.warnings]) report(`[startup] WARN: ${w}`);
-    const problems = [...productionConfigProblems(e), ...exporterConfigProblems(e), ...sandbox.problems];
+    const problems = [...startupProblems(e), ...exporterConfigProblems(e), ...sandbox.problems];
     if (problems.length === 0) return;
     for (const p of problems) report(`[startup] FATAL: ${p}`);
     exit(1);

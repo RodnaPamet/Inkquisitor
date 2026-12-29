@@ -8,6 +8,9 @@
  *   - otherwise (production with no REDIS_URL) it THROWS. Production also
  *     refuses to start in that state (`src/lib/startup-checks.ts`); the throw
  *     is the backstop for a process that skipped the check.
+ *   - the local edition (10.3) throws too, development included: whatever
+ *     answers on that port of a person's own computer is not ours. It needs
+ *     REDIS_URL for the queue until 11.2 takes Redis away from it.
  *
  * The shared client is cached on `globalThis` so a dev hot reload does not
  * open a new connection each time.
@@ -17,6 +20,7 @@
  */
 import Redis from 'ioredis';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
 
 export const DEV_REDIS_URL = 'redis://localhost:6379';
@@ -25,6 +29,9 @@ export function resolveRedisUrl(): string {
     if (env.REDIS_URL) return env.REDIS_URL;
     if (env.NODE_ENV === 'production') {
         throw new Error('REDIS_URL is required in production (rate limits and the job queue depend on it).');
+    }
+    if (capabilities().sharedStore === 'PROCESS') {
+        throw new Error('REDIS_URL is required in the local edition (the job queue depends on it).');
     }
     return DEV_REDIS_URL;
 }
