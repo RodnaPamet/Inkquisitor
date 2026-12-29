@@ -18,8 +18,21 @@ import { z } from 'zod';
 import type { ProjectMedium } from '@/lib/bible/kinds';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
-export const EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
-export type ExportKindCode = (typeof EXPORT_KINDS)[number];
+/** The kinds this version builds: what a request offers and an export row it can read holds. */
+export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN'] as const;
+export type ExportKindCode = (typeof SHIPPED_EXPORT_KINDS)[number];
+
+/**
+ * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's spec, design
+ * document and ink beside them. Each joins `SHIPPED_EXPORT_KINDS` with its builder (12.4, 12.9); until then a row of one
+ * is an export this version does not know, left out of the page and counted.
+ */
+export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE'] as const;
+export type StoredExportKind = (typeof STORED_EXPORT_KINDS)[number];
+
+export function isShippedExportKind(kind: string): kind is ExportKindCode {
+    return (SHIPPED_EXPORT_KINDS as readonly string[]).includes(kind);
+}
 
 export const EXPORT_STATUSES = ['QUEUED', 'RUNNING', 'READY', 'FAILED', 'EXPIRED'] as const;
 export type ExportStatusCode = (typeof EXPORT_STATUSES)[number];
@@ -30,7 +43,7 @@ export type ExportStatusCode = (typeof EXPORT_STATUSES)[number];
  */
 const NOT_A_GAMES: readonly ExportKindCode[] = ['EPUB', 'PRINT_PDF'];
 export function exportKindsForMedium(medium: ProjectMedium): readonly ExportKindCode[] {
-    return medium === 'GAME' ? EXPORT_KINDS.filter((k) => !NOT_A_GAMES.includes(k)) : EXPORT_KINDS;
+    return medium === 'GAME' ? SHIPPED_EXPORT_KINDS.filter((k) => !NOT_A_GAMES.includes(k)) : SHIPPED_EXPORT_KINDS;
 }
 
 /** The DOCX fonts (D39): named in the document, not embedded — the reader's word processor supplies them. */
@@ -94,6 +107,8 @@ export const EXPORT_FAILURE_REASONS = [
     'VERSION_GONE',
     /** The cover the export named was deleted (a book keeps its newest covers; owner decision 2026-12-22). */
     'COVER_GONE',
+    /** 12.2: the row names a kind this exporter does not build (a later release queued it). */
+    'KIND_NOT_KNOWN',
     /** The virus scan found a threat in the built file. */
     'SCAN_INFECTED',
     /** The virus scan could not run and the scan mode is strict. */

@@ -59,6 +59,7 @@ import {
     EXPORTS_LISTED_MAX,
     exportKindsForMedium,
     ExportRequestSchema,
+    isShippedExportKind,
     optionsOf,
     readsManuscript,
     snapshotKeptUntil,
@@ -148,6 +149,8 @@ export interface CoverView {
 export interface ExportsPageView {
     book: { id: string; title: string; medium: ProjectMedium };
     exports: ExportView[];
+    /** 12.2: exports among those read of a kind this version does not know, left out of `exports`. */
+    unknownKindExports: number;
     /** More exports than are listed. */
     truncated: boolean;
     cover: CoverView | null;
@@ -182,7 +185,15 @@ function validationView(stored: Prisma.JsonValue | null, sentences: string[]): E
     };
 }
 
-export function exportView(row: ExportRow, sentences: string[], now: number = Date.now()): ExportView {
+/** An export of a kind this version builds (12.2: a later release's row may name another). */
+type KnownExportRow = ExportRow & { kind: ExportKindCode };
+function isKnownExport(row: ExportRow): row is KnownExportRow {
+    return isShippedExportKind(row.kind);
+}
+
+const EXPORT_KIND_NOT_KNOWN = { reason: 'EXPORT_KIND_NOT_KNOWN' } as const;
+
+export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now()): ExportView {
     const state = effectiveExportState(row, now);
     return {
         id: row.id,
@@ -223,7 +234,8 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
         return {
             book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
-            exports: listed.map((r) => exportView(r, messages.get(r.id) ?? [])),
+            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
+            unknownKindExports: listed.filter((r) => !isKnownExport(r)).length,
             truncated: rows.length > EXPORTS_LISTED_MAX,
             cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
             coverMinimums: { asOf: COVER_MINIMUMS_AS_OF, recommended: { ...RECOMMENDED_COVER } },
@@ -239,6 +251,7 @@ export async function getExport(ctx: WorkspaceRequestContext, bookId: string, ex
         await requireBook(db, ctx, bookId);
         const row = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!row) throw new NotFoundError('Export not found.');
+        if (!isKnownExport(row)) throw new NotFoundError('Export not found.', EXPORT_KIND_NOT_KNOWN);
         const m = await ExportFileRepository.messagesOf(db, ctx.workspaceId, [row.id]);
         return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null));
     });
@@ -292,7 +305,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
     const parsed = ExportRequestSchema.safeParse(input);
     if (!parsed.success) throw new ValidationError('That export request is not valid.', { reason: 'EXPORT_REQUEST_INVALID' });
     const request = parsed.data;
-    const row = await runInWorkspaceContext(ctx, async (db) => {
+    const row = await runInWorkspaceContext(ctx, async (db): Promise<KnownExportRow> => {
         assertExportKindOfMedium((await requireBook(db, ctx, bookId)).medium, request.kind);
         // Phase 7.1 (D43): every kind but the Markdown manuscript and the bible's Markdown bundle is a paid plan's.
         await assertExportKindAllowed(db, ctx, request.kind);
@@ -312,7 +325,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
             rebuildOfId: null,
         });
         await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: request.kind, options, coverId: cover?.id ?? null } }, { db });
-        return created;
+        return { ...created, kind: request.kind };
     });
     await queueBuild(ctx, row, deps);
     return exportView(row, []);
@@ -321,7 +334,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
 /** Build an export again from its recorded version (`books.export`). */
 export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string, exportId: string, deps: ExportRequestDeps = {}): Promise<ExportView> {
     await assertPermission(ctx, 'books.export');
-    const made = await runInWorkspaceContext(ctx, async (db): Promise<{ row: ExportRow; queue: boolean }> => {
+    const made = await runInWorkspaceContext(ctx, async (db): Promise<{ row: KnownExportRow; queue: boolean }> => {
         const book = await requireBook(db, ctx, bookId);
         // The book's request lock BEFORE the original is read: the retention job deletes a year-old version under the
         // same lock, so the version read here is still there when the new row names it (its key is cleared otherwise,
@@ -329,7 +342,8 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
         await lockExportRequests(db, ctx, bookId);
         const original = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!original) throw new NotFoundError('Export not found.');
-        assertExportKindOfMedium(book.medium, original.kind as ExportKindCode);
+        if (!isKnownExport(original)) throw new ConflictError('This version does not build exports of that kind.', EXPORT_KIND_NOT_KNOWN);
+        assertExportKindOfMedium(book.medium, original.kind);
         // Phase 7.1 (D43): a rebuild is a new build, held to the plan as a request is (a downgraded plan's old files stay downloadable).
         await assertExportKindAllowed(db, ctx, original.kind);
         const state = effectiveExportState(original);
@@ -357,7 +371,7 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             rebuildOfId: original.id,
         });
         await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, rebuildOfId: original.id, snapshotId: original.snapshotId } }, { db });
-        return { row: created, queue: true };
+        return { row: { ...created, kind: original.kind }, queue: true };
     });
     if (made.queue) await queueBuild(ctx, made.row, deps);
     return exportView(made.row, []);
@@ -370,9 +384,9 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
  * `books.export` holder fill the exports page with failures, sixty a minute, pushing the real exports off its list;
  * a later rebuild of the same original answers the row already written and writes nothing.
  */
-async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: ExportRow): Promise<ExportRow> {
+async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: KnownExportRow): Promise<KnownExportRow> {
     const earlier = await ExportFileRepository.findCoverGoneRebuild(db, ctx.workspaceId, bookId, original.id);
-    if (earlier) return earlier;
+    if (earlier) return { ...earlier, kind: original.kind };
     const created = await ExportFileRepository.create(db, ctx.workspaceId, {
         bookId,
         kind: original.kind,
@@ -388,7 +402,7 @@ async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, 
     await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, reason: 'COVER_GONE' } }, { db });
     const failed = await ExportFileRepository.find(db, ctx.workspaceId, bookId, created.id);
     if (!failed) throw new Error('rebuildWithCoverGone: the row it wrote is not readable');
-    return failed;
+    return { ...failed, kind: original.kind };
 }
 
 // ─── Downloads ──────────────────────────────────────────────────────

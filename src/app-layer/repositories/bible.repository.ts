@@ -11,8 +11,21 @@
  * this module reads and writes plaintext and never filters on them.
  */
 import type { BibleElementKind, BibleElementStatus, BibleVersionSource, Prisma } from '@prisma/client';
+import { isShippedKind, kindRank, UNKNOWN_KINDS } from '@/lib/bible/kinds';
 
 type Db = Prisma.TransactionClient;
+
+/**
+ * 12.2 (D73): the element reads below leave out a row of a kind this version has no template for, so nothing past this
+ * module meets one; `countUnknownKinds` says how many a reader left out. Reads by an id the caller already holds of a
+ * known row, the counts of what is stored, the slugs and names taken, and the embedding's own reads see every row.
+ */
+const KNOWN_KIND = { kind: { notIn: [...UNKNOWN_KINDS] } } satisfies Prisma.BibleElementWhereInput;
+
+/** Both ends of a relation are of kinds this version knows (12.2): the relation can be named and shown. */
+export function relationEndsKnown(r: { from: { kind: BibleElementKind }; to: { kind: BibleElementKind } }): boolean {
+    return isShippedKind(r.from.kind) && isShippedKind(r.to.kind);
+}
 
 export const ELEMENT_SELECT = {
     id: true,
@@ -74,6 +87,34 @@ export interface ElementWrite {
     customLabel?: string | null;
     /** A story-order rank (Phase 3.2): written by the bundle import; a move goes through `setOrderRank`. */
     orderRank?: string | null;
+}
+
+/** `listForInterview`'s order, in code: the enum's kind order, then creation, then id (12.2). */
+function byKindThenCreation(a: { id: string; kind: BibleElementKind; createdAt: Date }, b: { id: string; kind: BibleElementKind; createdAt: Date }): number {
+    return kindRank(a.kind) - kindRank(b.kind) || a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** The ids `listFairByKind` keeps: one more than `take` is asked for, so a cut is known, and each kind's total with it. */
+async function fairIds(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], take: number): Promise<{ ids: string[]; truncated: boolean; cut: Array<{ kind: BibleElementKind; left: number }> }> {
+    if (kinds.length === 0) return { ids: [], truncated: false, cut: [] };
+    const read = await db.$queryRaw<Array<{ id: string; kind: BibleElementKind; total: number }>>`
+        SELECT "id", "kind", "total" FROM (
+            SELECT e."id", e."kind",
+                   row_number() OVER (PARTITION BY e."kind" ORDER BY e."createdAt", e."id") AS rn,
+                   (count(*) OVER (PARTITION BY e."kind"))::int AS "total"
+            FROM "BibleElement" e
+            WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId} AND e."kind"::text = ANY(${[...kinds]}::text[])
+        ) ranked
+        ORDER BY rn, "kind", "id"
+        LIMIT ${take + 1}`;
+    const kept = read.slice(0, take);
+    const keptOf = new Map<BibleElementKind, number>();
+    for (const r of kept) keptOf.set(r.kind, (keptOf.get(r.kind) ?? 0) + 1);
+    const cut = [...new Map(read.map((r) => [r.kind, Number(r.total)] as const))]
+        .map(([kind, total]) => ({ kind, left: total - (keptOf.get(kind) ?? 0) }))
+        .filter((c) => c.left > 0)
+        .sort((a, b) => kindRank(a.kind) - kindRank(b.kind));
+    return { ids: kept.map((r) => r.id), truncated: read.length > take, cut };
 }
 
 export const BibleElementRepository = {
@@ -187,7 +228,7 @@ export const BibleElementRepository = {
             where: {
                 workspaceId,
                 bookId,
-                ...(kinds ? { kind: { in: [...kinds] } } : {}),
+                ...(kinds ? { kind: { in: [...kinds] } } : KNOWN_KIND),
                 // `contains` is an ILIKE whose pattern Prisma does not escape: a
                 // `%` or `_` the author types is a character to find, not a wildcard.
                 ...(q ? { name: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } } : {}),
@@ -210,21 +251,25 @@ export const BibleElementRepository = {
             FROM (
                 SELECT e.*, row_number() OVER (PARTITION BY e."kind" ORDER BY e."name", e."id") AS rn
                 FROM "BibleElement" e
-                WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId}
+                WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId} AND e."kind"::text <> ALL(${[...UNKNOWN_KINDS]}::text[])
             ) ranked
             WHERE rn <= ${perKind}
             ORDER BY "kind", "name", "id"`;
     },
 
-    /** Every element of the book with its summary, by name then id (the export's read); `take` bounds it. */
-    listForExport(db: Db, workspaceId: string, bookId: string, take: number) {
-        return db.bibleElement.findMany({ where: { workspaceId, bookId }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take, select: ELEMENT_SELECT });
+    /**
+     * Every element of the book with its summary, by name then id (the export's read); `take` bounds it. `everyKind`: those
+     * of a kind this version does not know too (12.2), for the research egress index alone, which reads their words and
+     * never shows one: a brief must be held to every word the author stored.
+     */
+    listForExport(db: Db, workspaceId: string, bookId: string, take: number, options: { everyKind?: boolean } = {}) {
+        return db.bibleElement.findMany({ where: { workspaceId, bookId, ...(options.everyKind ? {} : KNOWN_KIND) }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take, select: ELEMENT_SELECT });
     },
 
     /** Phase 7.3 (D46): the book's elements a share link shows — every kind but `hiddenKinds` — by name (`take`). */
     listForShare(db: Db, workspaceId: string, bookId: string, hiddenKinds: readonly BibleElementKind[], take: number) {
         return db.bibleElement.findMany({
-            where: { workspaceId, bookId, kind: { notIn: [...hiddenKinds] } },
+            where: { workspaceId, bookId, kind: { notIn: [...hiddenKinds, ...UNKNOWN_KINDS] } },
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
             take,
             select: { id: true, kind: true, name: true, summary: true, customLabel: true },
@@ -238,7 +283,7 @@ export const BibleElementRepository = {
      */
     listForSearch(db: Db, workspaceId: string, bookId: string, take: number) {
         return db.bibleElement.findMany({
-            where: { workspaceId, bookId },
+            where: { workspaceId, bookId, ...KNOWN_KIND },
             orderBy: [{ name: 'asc' }, { id: 'asc' }],
             take,
             // No summary (encrypted): word search reads it by stored bytes, with the fields (Phase 3.H, #48 item 1).
@@ -324,6 +369,7 @@ export const BibleElementRepository = {
      * optionally of one kind, in kind order and then creation order (the
      * order a session asks about them). `take` bounds it; ask one more to
      * know the scope was cut. With the summary (encrypted): the prompt reads it.
+     * A BOOK's read: a game's is `listFairByKind` (`readElementsUnderCap` chooses).
      */
     listForInterview(db: Db, workspaceId: string, bookId: string, options: { kind?: BibleElementKind; take: number }) {
         return db.bibleElement.findMany({
@@ -347,21 +393,77 @@ export const BibleElementRepository = {
         });
     },
 
+    /**
+     * A GAME's elements under a bound, a fair share per kind (12.2). The two reads above take the first `take` in kind
+     * order, and a game's asset list can fill them before one character is reached; here every kind's first element
+     * comes before any kind's second, so a kind is cut only once each of the others has had as many. `kinds` are the
+     * kinds the caller can read. The database answers ids alone (nothing encrypted is read raw); the rows are then read
+     * by id, and put back into the order those two reads give (kind, then creation).
+     *
+     * `cut` says how many of each kind were left out. Every kind the book holds is counted while `take` is at least the
+     * number of kinds, as every caller's is: the first element of each comes first.
+     */
+    async listFairByKind(
+        db: Db,
+        workspaceId: string,
+        bookId: string,
+        kinds: readonly BibleElementKind[],
+        take: number,
+    ): Promise<{ rows: Array<Prisma.BibleElementGetPayload<{ select: typeof ELEMENT_SELECT }>>; truncated: boolean; cut: Array<{ kind: BibleElementKind; left: number }> }> {
+        const ranked = await fairIds(db, workspaceId, bookId, kinds, take);
+        const rows = ranked.ids.length === 0 ? [] : await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: ranked.ids } }, take: ranked.ids.length, select: ELEMENT_SELECT });
+        return { rows: rows.sort(byKindThenCreation), truncated: ranked.truncated, cut: ranked.cut };
+    },
+
+    /** `listFairByKind` as ids and names, nothing encrypted (the draft reading's linking; `listNamesForLinking` for a game). */
+    async listFairNames(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], take: number): Promise<Array<{ id: string; name: string }>> {
+        const ranked = await fairIds(db, workspaceId, bookId, kinds, take);
+        const rows =
+            ranked.ids.length === 0 ? [] : await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: ranked.ids } }, take: ranked.ids.length, select: { id: true, name: true, kind: true, createdAt: true } });
+        return rows.sort(byKindThenCreation).map((r) => ({ id: r.id, name: r.name }));
+    },
+
     /** Some elements of the book with their summaries (an interview's related elements, Phase 2.2). */
     listByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
         if (ids.length === 0) return Promise.resolve([]);
-        return db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, orderBy: [{ kind: 'asc' }, { name: 'asc' }], take: ids.length, select: ELEMENT_SELECT });
+        return db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, ...KNOWN_KIND }, orderBy: [{ kind: 'asc' }, { name: 'asc' }], take: ids.length, select: ELEMENT_SELECT });
     },
 
-    /** An element of a LIVE book: an element of a deleted book (Phase 1.H) is not found. */
+    /** An element of a LIVE book, of a known kind: an element of a deleted book (Phase 1.H) is not found. */
     find(db: Db, workspaceId: string, bookId: string, elementId: string) {
-        return db.bibleElement.findFirst({ where: { id: elementId, workspaceId, bookId, book: { deletedAt: null } }, select: ELEMENT_SELECT });
+        return db.bibleElement.findFirst({ where: { id: elementId, workspaceId, bookId, ...KNOWN_KIND, book: { deletedAt: null } }, select: ELEMENT_SELECT });
+    },
+
+    /** 12.2: the live book holds this element, of a kind this version does not know (`find` answers null for it). */
+    async isOfUnknownKind(db: Db, workspaceId: string, bookId: string, elementId: string): Promise<boolean> {
+        if (UNKNOWN_KINDS.length === 0) return false;
+        return (await db.bibleElement.count({ where: { id: elementId, workspaceId, bookId, kind: { in: [...UNKNOWN_KINDS] }, book: { deletedAt: null } } })) > 0;
+    },
+
+    /** 12.2: the ids of the book's elements of a kind this version does not know (word search leaves their relations out). */
+    async idsOfUnknownKinds(db: Db, workspaceId: string, bookId: string, take: number): Promise<Set<string>> {
+        if (UNKNOWN_KINDS.length === 0) return new Set();
+        const rows = await db.bibleElement.findMany({ where: { workspaceId, bookId, kind: { in: [...UNKNOWN_KINDS] } }, select: { id: true }, take });
+        return new Set(rows.map((r) => r.id));
+    },
+
+    /** 12.2: how many of the book's elements are of a kind this version does not know (what its readers left out). */
+    countUnknownKinds(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        if (UNKNOWN_KINDS.length === 0) return Promise.resolve(0);
+        return db.bibleElement.count({ where: { workspaceId, bookId, kind: { in: [...UNKNOWN_KINDS] } } });
     },
 
     /** The book's elements holding any of `slugs` (an import's lookup, Phase 1.3). */
     findBySlugs(db: Db, workspaceId: string, bookId: string, slugs: readonly string[]) {
         if (slugs.length === 0) return Promise.resolve([]);
         return db.bibleElement.findMany({ where: { workspaceId, bookId, slug: { in: [...slugs] } }, select: ELEMENT_SELECT, take: slugs.length });
+    },
+
+    /** The kind of each of `ids` the book holds, whatever the kind (12.2: what an interview's start asks before it reads one). */
+    async kindsOf(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<Map<string, BibleElementKind>> {
+        if (ids.length === 0) return new Map();
+        const rows = await db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, select: { id: true, kind: true }, take: ids.length });
+        return new Map(rows.map((r) => [r.id, r.kind]));
     },
 
     /** An element of the workspace, whatever its book (to tell "another book" from "no such element"). */
@@ -550,9 +652,9 @@ export const BibleRelationRepository = {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'bible-relation:' + relationId}))`;
     },
 
-    /** One relation with its two ends' kinds and names (the relation fields' reads and writes, Phase 3.3). */
-    findWithEnds(db: Db, workspaceId: string, bookId: string, relationId: string) {
-        return db.bibleRelation.findFirst({
+    /** One relation with its two ends' kinds and names (the relation fields' reads and writes, Phase 3.3); null when an end is of an unknown kind (12.2). */
+    async findWithEnds(db: Db, workspaceId: string, bookId: string, relationId: string) {
+        const row = await db.bibleRelation.findFirst({
             where: { id: relationId, workspaceId, bookId },
             select: {
                 ...RELATION_SELECT,
@@ -561,12 +663,20 @@ export const BibleRelationRepository = {
                 to: { select: { id: true, kind: true, name: true, slug: true } },
             },
         });
+        return row && relationEndsKnown(row) ? row : null;
     },
 
-    /** Several relations of the book with their ends (an interview's scope, Phase 3.3); bounded by the ids asked for. */
-    listByIdsWithEnds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
-        if (ids.length === 0) return Promise.resolve([]);
-        return db.bibleRelation.findMany({
+    /** The kinds at the ends of these relations of the book, whatever they are (12.2: what an interview's start asks before it reads one). */
+    async endKindsOf(db: Db, workspaceId: string, bookId: string, ids: readonly string[]): Promise<BibleElementKind[]> {
+        if (ids.length === 0) return [];
+        const rows = await db.bibleRelation.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, select: { from: { select: { kind: true } }, to: { select: { kind: true } } }, take: ids.length });
+        return rows.flatMap((r) => [r.from.kind, r.to.kind]);
+    },
+
+    /** Several relations of the book with their ends (an interview's scope, Phase 3.3); bounded by the ids asked for. One with an end of an unknown kind is left out (12.2). */
+    async listByIdsWithEnds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
+        if (ids.length === 0) return [];
+        const rows = await db.bibleRelation.findMany({
             where: { workspaceId, bookId, id: { in: [...ids] } },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take: ids.length,
@@ -577,6 +687,7 @@ export const BibleRelationRepository = {
                 to: { select: { id: true, kind: true, name: true, slug: true } },
             },
         });
+        return rows.filter(relationEndsKnown);
     },
 
     /** The book's relations whose two ends are both among `elementIds` (a selection's relations, Phase 3.3), oldest first; `take` bounds it. */
@@ -590,7 +701,10 @@ export const BibleRelationRepository = {
         });
     },
 
-    /** Relations touching the element, from either end, oldest first; `take` bounds it. */
+    /**
+     * Relations touching the element, from either end, oldest first; `take` bounds it. One whose other end is of an
+     * unknown kind is among them (12.2): the element page counts it (`relationEndsKnown`), every other caller drops it.
+     */
     listForElement(db: Db, workspaceId: string, bookId: string, elementId: string, take: number) {
         return db.bibleRelation.findMany({
             where: { workspaceId, bookId, OR: [{ fromElementId: elementId }, { toElementId: elementId }] },

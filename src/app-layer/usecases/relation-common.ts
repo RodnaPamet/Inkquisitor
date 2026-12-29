@@ -34,7 +34,7 @@ import { decodeFieldValue, encodeFieldValue, normaliseFieldValue, sameFieldValue
 import { buildRelationSnapshot, serialiseRelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { getRelationFieldDef } from '@/lib/bible/templates';
 import type { FieldEntry, FieldRefusal } from './bible-common';
-import { optionalBlock } from './bible-common';
+import { KIND_NOT_KNOWN, optionalBlock } from './bible-common';
 
 /** A relation as its save reads it: the type and the declaring end's kind decide its fields. */
 export interface RelationForSave {
@@ -49,7 +49,11 @@ export interface RelationForSave {
 
 export async function requireRelationWithEnds(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, relationId: string) {
     const relation = await BibleRelationRepository.findWithEnds(db, ctx.workspaceId, bookId, relationId);
-    if (!relation) throw new NotFoundError('Relation not found.');
+    if (!relation) {
+        // 12.2: one of its ends is of a kind this version does not know, so the link can be neither named nor shown.
+        const stored = await BibleRelationRepository.find(db, ctx.workspaceId, bookId, relationId);
+        throw stored ? new NotFoundError('Relation not found.', KIND_NOT_KNOWN) : new NotFoundError('Relation not found.');
+    }
     return relation;
 }
 

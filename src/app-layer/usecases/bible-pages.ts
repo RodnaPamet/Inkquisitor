@@ -16,7 +16,8 @@
  *                     book.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { mapKindSlug, mapsDrawingKind, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { mapKindSlug, mapsDrawingKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { isKindNotKnown } from './bible-common';
 import { getBookBoard, getElement } from './bible-elements';
 import { getStoryMap, type StoryMapView } from './story-maps';
 import { listVersions } from './bible-versions';
@@ -30,8 +31,21 @@ export function loadBooksPage(ctx: WorkspaceRequestContext) {
 }
 
 export async function loadBookPage(ctx: WorkspaceRequestContext, bookId: string) {
-    const [book, board] = await Promise.all([getBook(ctx, bookId), getBookBoard(ctx, bookId)]);
-    return { book, board };
+    const [book, { kinds, unknownKindEntries }] = await Promise.all([getBook(ctx, bookId), getBookBoard(ctx, bookId)]);
+    return { book, board: kinds, unknownKindEntries };
+}
+
+/**
+ * 12.2: the page of an entry of a kind this version does not know — its book, and nothing of the entry but that it is
+ * there. The entry's fields, relations and history are read against a template this version does not hold.
+ */
+export async function loadElementOrUnknown(ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
+    try {
+        return { unknownKind: false as const, ...(await loadElementPage(ctx, bookId, elementId)) };
+    } catch (err) {
+        if (!isKindNotKnown(err)) throw err;
+        return { unknownKind: true as const, book: await getBook(ctx, bookId) };
+    }
 }
 
 export async function loadElementPage(ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
@@ -41,7 +55,7 @@ export async function loadElementPage(ctx: WorkspaceRequestContext, bookId: stri
         listVersions(ctx, bookId, elementId, { take: VERSION_PAGE_SIZE }),
     ]);
     // The maps that draw this kind (a character: the relationship map; a beat: the plot board; an event: the timeline).
-    const maps: Array<{ kind: StoryMapKindValue; map: StoryMapView }> = await Promise.all(
+    const maps: Array<{ kind: ShippedMapKind; map: StoryMapView }> = await Promise.all(
         mapsDrawingKind(element.kind).map(async (kind) => ({ kind, map: await getStoryMap(ctx, bookId, mapKindSlug(kind)) })),
     );
     return { book, element, versions, maps };

@@ -14,9 +14,27 @@ enum WorkspaceRole {
 
 /// The kinds of bible element (Phase 1.1). Closed: the field template of each
 /// lives in `src/lib/bible/templates/<kind>.json`, and the order here is the
-/// order of `BIBLE_KINDS` (`src/lib/bible/kinds.ts`), which decides which
+/// order of `STORED_KINDS` (`src/lib/bible/kinds.ts`), which decides which
 /// template declares a relation between two kinds.
 enum BibleElementKind {
+  /// 12.2 (D74): a GAME's own kinds, before the story's, in a final order (`GAME_KINDS`, src/lib/bible/kinds.ts).
+  ENGINE_TARGET
+  TECH_BUDGET
+  UI_SCREEN
+  AUDIO_CUE
+  ART_STYLE
+  CORE_LOOP
+  SYSTEM
+  MECHANIC
+  RESOURCE
+  ABILITY
+  ITEM
+  ENEMY
+  LEVEL
+  ENCOUNTER
+  QUEST
+  ASSET
+  /// The story's kinds, which a book holds and a game shares.
   PREMISE
   PLOT
   /// Phase 3.2 (decision D22): one beat of a plotline, a card on the plot board.
@@ -330,6 +348,12 @@ enum StoryMapKind {
   RELATIONSHIP
   PLOT
   TIMELINE
+  /// 12.2 (D84): a GAME's own maps (`STORED_MAP_KINDS`, src/lib/canvas/map-kinds.ts). Nothing writes one before 12.6.
+  LOOP
+  PROGRESSION
+  LEVEL_FLOW
+  QUEST_FLOW
+  ASSET_USE
 }
 
 /// Whose library a source is in (Phase 4.0, D26): a book's, or the workspace's series library.
@@ -396,6 +420,16 @@ enum ExportKind {
   BIBLE_MARKDOWN
   /// Phase 6.H-a (#86): the manuscript as plain Markdown (one file, no scene titles), from the same recorded version.
   MANUSCRIPT_MARKDOWN
+  /// 12.2 (D74, D77): a GAME's design as a checked JSON file engines read. Nothing writes one of these six before 12.4.
+  GAME_SPEC_JSON
+  /// The same design as Markdown.
+  GAME_SPEC_MARKDOWN
+  /// The design document, as Markdown, DOCX and PDF.
+  GDD_MARKDOWN
+  GDD_DOCX
+  GDD_PDF
+  /// The dialogue, as ink source.
+  INK_SOURCE
 }
 
 /// An export's life (Phase 6.2): queued, built by the exporter, ready to download until it expires.
@@ -412,4 +446,8 @@ enum ExportStatus {
 enum ExportSnapshotKind {
   MANUSCRIPT
   BIBLE
+  /// 12.2: a game's design, with ids and versions (a BIBLE snapshot holds slugs alone).
+  GAME
+  /// 12.2: the design and the scenes its dialogue uses.
+  GAME_SCRIPT
 }

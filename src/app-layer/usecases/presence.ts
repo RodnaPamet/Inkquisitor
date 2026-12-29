@@ -11,7 +11,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { CommentRepository } from '@/app-layer/repositories/collaboration.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
-import { STORY_MAP_KINDS } from '@/lib/canvas/map-kinds';
+import { isShippedMapKind } from '@/lib/canvas/map-kinds';
 import { heartbeat, presenceKey } from '@/lib/collaboration/presence-store';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -33,7 +33,7 @@ export async function recordPresence(ctx: WorkspaceRequestContext, bookId: strin
         await requireBook(db, ctx, bookId);
         const known =
             type === 'map'
-                ? (STORY_MAP_KINDS as readonly string[]).includes(id)
+                ? isShippedMapKind(id)
                 : await CommentRepository.subjectInBook(db, ctx.workspaceId, bookId, type === 'element' ? 'elementId' : 'sceneId', id);
         if (!known) throw new NotFoundError('Not found.');
     });

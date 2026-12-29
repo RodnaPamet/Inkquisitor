@@ -32,7 +32,7 @@ type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Arr
 
 /** The bundle with its maps as entry lists (JSON has no map). */
 /** `medium` only for a game (12.1), so a book's payload, its content key and its reuse are what they were. */
-type StoredBundle = { medium?: 'GAME'; book: BibleBundle['book']; elements: StoredElement[]; materials?: BibleBundle['materials'] };
+type StoredBundle = { medium?: 'GAME'; book: BibleBundle['book']; elements: StoredElement[]; unknownKindEntries?: number; materials?: BibleBundle['materials'] };
 
 function storedBundle(b: BibleBundle): StoredBundle {
     return {
@@ -43,6 +43,8 @@ function storedBundle(b: BibleBundle): StoredBundle {
             fields: [...e.fields.entries()],
             relations: e.relations.map((r) => ({ ...r, fields: [...(r.fields ?? new Map()).entries()] })),
         })),
+        // Only when some were left out (12.2): every other version is keyed as before.
+        ...(b.unknownKindEntries ? { unknownKindEntries: b.unknownKindEntries } : {}),
         // Export-only materials (6.H-a, #91): written only when present, so a version recorded without them is keyed as before.
         ...(b.materials && b.materials.length > 0 ? { materials: b.materials } : {}),
     };
@@ -52,6 +54,7 @@ function bundleOf(stored: StoredBundle): BibleBundle {
     return {
         ...(stored.medium === 'GAME' ? { medium: stored.medium } : {}),
         book: stored.book,
+        ...(typeof stored.unknownKindEntries === 'number' && stored.unknownKindEntries > 0 ? { unknownKindEntries: stored.unknownKindEntries } : {}),
         ...(Array.isArray(stored.materials) && stored.materials.length > 0 ? { materials: stored.materials } : {}),
         elements: stored.elements.map((e) => ({
             ...e,

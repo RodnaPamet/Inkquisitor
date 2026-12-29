@@ -49,21 +49,20 @@ import type { StoryFactStatus } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import { SourceChunkRepository, SourceLibraryRepository, SourceRepository, StoryFactOverrideRepository, StoryFactRepository, type StoryFactRow } from '@/app-layer/repositories/source.repository';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { nameKey } from '@/lib/enrichment/validate';
 import { getFieldDef } from '@/lib/bible/templates';
 import { getPermissionsForRole } from '@/lib/permissions';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { kindsForMedium, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeHeadingPath, sanitiseOverrideForStorage, SourceTextNotStorableError } from '@/lib/sources/storage';
 import { signViewToken, verifyViewToken, type FactsViewScope } from '@/lib/sources/view-token';
 import { FACT_STATUSES, FACTS_PER_VIEW_MAX, fieldAnsweredBy, type FactStatus } from '@/lib/sources/vocabulary';
 import { OverrideInput } from '@/app-layer/schemas/sources';
 import { SOURCE_NO, SOURCE_YES } from '@/lib/interview/generators/wording';
-import { requireBook } from './bible-common';
+import { readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
 import { assertSeriesWritable, assertSourceWritable, bookSourceSet, decidableSourceIds, LIBRARY_READ_MAX, mayChangeSeries, requireSource } from './source-common';
 import { factCounts } from './source-library';
 import { assertBookWritable, requireWritableBook } from './book-writability';
@@ -103,6 +102,8 @@ export interface FactsPage {
     offered: { ids: string[]; issuedAt: number; token: string };
     nextCursor: string | null;
     sources: Array<{ id: string; filename: string; scope: 'BOOK' | 'SERIES' }>;
+    /** 12.2: the book's entries of a kind this version does not know: a fact about one is shown as answering nothing. 0 for the series. */
+    unknownKindEntries: number;
 }
 
 export interface FactsQuery {
@@ -143,6 +144,7 @@ async function readView(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     view: FactsViewScope,
+    book: { id: string; medium: string } | null,
     sourceIds: { book: string[]; series: string[] },
     query: FactsQuery,
 ): Promise<FactsPage> {
@@ -157,7 +159,7 @@ async function readView(
     const chunkById = new Map(chunks.map((c) => [c.id, c] as const));
     const overrides = view.kind === 'book' ? await StoryFactOverrideRepository.listForBook(db, ctx.workspaceId, view.bookId, page.filter((f) => sourceIds.series.includes(f.sourceId)).map((f) => f.id)) : [];
     const overrideBy = new Map(overrides.map((o) => [o.factId, o] as const));
-    const answersOf = view.kind === 'book' ? await answerResolver(db, ctx, view.bookId) : () => null;
+    const answersOf = book ? await answerResolver(db, ctx, book) : () => null;
     const decidable = (sourceId: string) => sourceById.get(sourceId)?.library.scope !== 'SERIES' || mayChangeSeries(ctx);
     const facts: FactView[] = page.map((f) => {
         const source = sourceById.get(f.sourceId);
@@ -192,6 +194,7 @@ async function readView(
         offered: { ids: offeredIds, issuedAt, token: signViewToken({ workspaceId: ctx.workspaceId, userId: ctx.userId, view, offeredIds, issuedAt }) },
         nextCursor: rows.length > FACTS_PER_VIEW_MAX && last ? `${last.chunkId}:${last.position}` : null,
         sources: sources.map((s) => ({ id: s.id, filename: s.filename, scope: s.library.scope })),
+        unknownKindEntries: book ? await unknownKindEntries(db, ctx.workspaceId, book) : 0,
     };
 }
 
@@ -200,8 +203,8 @@ async function readView(
  * subject, else the one element the book names so (`nameKey`); then the
  * predicate table, and the element's template must hold the field.
  */
-export async function answerResolver(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<(f: Pick<StoryFactRow, 'subjectElementId' | 'subjectName' | 'predicate'>) => FactView['answers']> {
-    const elements = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: 200 });
+export async function answerResolver(db: PrismaTx, ctx: WorkspaceRequestContext, book: { id: string; medium: string }): Promise<(f: Pick<StoryFactRow, 'subjectElementId' | 'subjectName' | 'predicate'>) => FactView['answers']> {
+    const { rows: elements } = await readElementsUnderCap(db, ctx.workspaceId, book, { kinds: kindsForMedium(mediumOf(book.medium)), cap: 200, askOneMore: false });
     const byId = new Map(elements.map((e) => [e.id, e] as const));
     const byKey = new Map<string, (typeof elements)[number] | null>();
     for (const e of elements) {
@@ -221,9 +224,9 @@ export async function answerResolver(db: PrismaTx, ctx: WorkspaceRequestContext,
 export async function listBookFacts(ctx: WorkspaceRequestContext, bookId: string, query: FactsQuery = {}): Promise<FactsPage> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         const set = await bookSourceSet(db, ctx, bookId);
-        return readView(db, ctx, { kind: 'book', bookId }, { book: set.bookSourceIds, series: set.seriesSourceIds }, query);
+        return readView(db, ctx, { kind: 'book', bookId }, book, { book: set.bookSourceIds, series: set.seriesSourceIds }, query);
     });
 }
 
@@ -234,7 +237,7 @@ export async function listSeriesFacts(ctx: WorkspaceRequestContext, query: Facts
     return runInWorkspaceContext(ctx, async (db) => {
         const series = await SourceLibraryRepository.findSeries(db, ctx.workspaceId);
         const ids = series ? (await SourceRepository.listForLibrary(db, ctx.workspaceId, series.id, LIBRARY_READ_MAX)).map((s) => s.id) : [];
-        return readView(db, ctx, { kind: 'series' }, { book: [], series: ids }, query);
+        return readView(db, ctx, { kind: 'series' }, null, { book: [], series: ids }, query);
     });
 }
 

@@ -48,7 +48,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, type BoardKindView, type BookView, type ElementListItemView, type ElementPageView } from '@/lib/bible/api-client';
 import { completeness, type Completeness } from '@/lib/bible/completeness';
-import { STORY_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
+import { SHIPPED_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
 import type { BibleKind } from '@/lib/bible/kinds';
 import type { KindSummary } from '@/lib/bible/ui-model';
 import { GameBadge } from '@/components/game/GameBadge';
@@ -60,6 +60,7 @@ import { useExportDownload } from './use-export-download';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { OnboardingTour } from '@/components/onboarding/OnboardingTour';
+import { UnknownKindsNotice } from './UnknownKindsNotice';
 import type { BookTourView } from '@/app-layer/usecases/onboarding';
 import type { PlanAccess } from '@/lib/billing/view';
 import type { BookAreaLabels } from '@/lib/bible/book-areas';
@@ -72,6 +73,8 @@ export interface BookBoardProps {
     kinds: KindSummary[];
     /** Per kind: the aggregate counts and the first page of entries (`getBookBoard`). */
     board: BoardKindView[];
+    /** 12.2: entries of a kind this version does not know, on no card (`getBookBoard`). */
+    unknownKindEntries?: number;
     canEdit: boolean;
     /** The viewer may delete the book (`books.delete`: the workspace's OWNER). */
     canDeleteBook?: boolean;
@@ -88,7 +91,7 @@ export interface BookBoardProps {
     canShare?: boolean;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -187,7 +190,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
                             <Crosshair className="size-4" aria-hidden="true" />
                             {areaLabels.interrogate}
                         </Link>
-                        {STORY_MAP_KINDS.map((kind) => (
+                        {SHIPPED_MAP_KINDS.map((kind) => (
                             <Link
                                 key={kind}
                                 href={APP_ROUTES.storyMap(workspaceSlug, book.id, mapKindSlug(kind))}
@@ -257,6 +260,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
             <Card className="p-5">
                 <BookSearch workspaceSlug={workspaceSlug} bookId={book.id} kindLabels={Object.fromEntries(kinds.map((k) => [k.kind, k.label]))} />
             </Card>
+            <UnknownKindsNotice count={unknownKindEntries} />
             <div className="grid grid-cols-1 gap-default md:grid-cols-2 xl:grid-cols-3" role="list" aria-label={t('kindsAria')}>
                 {kinds.map((k) => {
                     const entry = byKind.get(k.kind) ?? { kind: k.kind, entryCount: 0, filledFieldCount: 0, entries: [], nextCursor: null };

@@ -26,7 +26,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { sceneCarrierOf } from '@/lib/manuscript/scene-card';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 
 /**
  * SCENE (Phase 5.3, "Grill me on this scene"): one manuscript scene of the book (404 otherwise: another book's or
@@ -53,6 +53,22 @@ export interface SelectionScope {
     kinds: BibleKind[];
 }
 
+/** 409: a kind this version has no craft pack for is never asked about (12.2). */
+export function kindNotInterviewable(kind: string): ConflictError {
+    return new ConflictError('This kind of entry cannot be asked about yet.', { reason: 'KIND_NOT_INTERVIEWABLE', kind });
+}
+
+/**
+ * Refuse a session about an entry, or a link with an end, of a kind that has no craft pack (12.2), before anything is
+ * written. Asked by id, so an entry of a kind this version does not know at all is refused by the same name rather than
+ * as an entry the book does not hold; an id the book does not hold is left to the caller's own 404.
+ */
+export async function assertInterviewable(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementIds: readonly string[], relationIds: readonly string[] = []): Promise<void> {
+    const kinds = [...(await BibleElementRepository.kindsOf(db, ctx.workspaceId, bookId, elementIds)).values(), ...(await BibleRelationRepository.endKindsOf(db, ctx.workspaceId, bookId, relationIds))];
+    const refused = kinds.find((k) => !isInterviewableKind(k));
+    if (refused !== undefined) throw kindNotInterviewable(refused);
+}
+
 /** Resolve a selection: every id the book's, the relations between the elements added, nothing empty or too large. */
 export async function resolveSelection(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, input: { elementIds?: readonly string[]; relationIds?: readonly string[] }): Promise<SelectionScope> {
     const elementIds = [...new Set(input.elementIds ?? [])];
@@ -60,6 +76,7 @@ export async function resolveSelection(db: PrismaTx, ctx: WorkspaceRequestContex
     if (elementIds.length === 0 && chosenRelations.length === 0) {
         throw new ValidationError('Select at least one element or relation to ask about.', { reason: 'SCOPE_EMPTY' });
     }
+    await assertInterviewable(db, ctx, bookId, elementIds, chosenRelations);
     const elements = await BibleElementRepository.listByIds(db, ctx.workspaceId, bookId, elementIds);
     if (elements.length !== elementIds.length) throw new NotFoundError('Element not found.');
     const relations = await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, bookId, chosenRelations);

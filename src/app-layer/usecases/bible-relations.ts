@@ -50,8 +50,8 @@ import { bookInScope } from '@/app-layer/policies/book-scope.policy';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { RelationFieldDef } from '@/lib/bible/template-schema';
 import { getRelationType, isSymmetric, relationAllowed, relationFieldDefs } from '@/lib/bible/templates';
-import type { BibleVersionSource } from '@/lib/bible/kinds';
-import { isForeignKeyViolation, isUniqueViolation, optionalBlock, requireBook, type FieldEntry } from './bible-common';
+import { isShippedKind, type BibleVersionSource } from '@/lib/bible/kinds';
+import { isForeignKeyViolation, isUniqueViolation, KIND_NOT_KNOWN, optionalBlock, requireBook, type FieldEntry } from './bible-common';
 import {
     assertRelationBaseVersion,
     readRelationFieldValues,
@@ -117,6 +117,7 @@ export async function createRelationInTx(
         // An element of a book outside a collaborator's grant is answered as one that does not exist (D46): the 404 an
         // unknown id gets, never CROSS_BOOK, which would say the id names an element of some other book.
         if (!el || !bookInScope(ctx, el.bookId)) throw new NotFoundError('Element not found.');
+        if (!isShippedKind(el.kind)) throw new NotFoundError('Element not found.', KIND_NOT_KNOWN);
         if (el.bookId !== bookId) throw new ValidationError('Both elements must belong to this book.', { reason: 'CROSS_BOOK' });
         ends.push(el);
     }

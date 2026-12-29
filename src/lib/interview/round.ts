@@ -92,7 +92,7 @@ export interface RoundElement {
 export type QuestionPack = CraftPack | RelationsPack;
 
 /** The pack a subject is questioned with: the scene pack for a scene's card, the relations pack for a relation, its kind's craft pack otherwise. */
-export function packForSubject(e: Pick<RoundElement, 'kind' | 'relation' | 'scene'>, craft: Readonly<Record<BibleKind, CraftPack>>, relations: RelationsPack | undefined, scene?: RelationsPack): QuestionPack | undefined {
+export function packForSubject(e: Pick<RoundElement, 'kind' | 'relation' | 'scene'>, craft: PackRegistry['craft'], relations: RelationsPack | undefined, scene?: RelationsPack): QuestionPack | undefined {
     if (e.scene) return scene;
     return e.relation ? relations : craft[e.kind];
 }
@@ -301,7 +301,7 @@ export function everyFailureDeclined(m: Pick<RoundMetrics, 'generationCalls' | '
 export function fillGapsFromPack(
     gaps: readonly FieldRef[],
     elements: ReadonlyMap<string, RoundElement>,
-    craft: Readonly<Record<BibleKind, CraftPack>>,
+    craft: PackRegistry['craft'],
     detail: number,
     isDuplicate: (q: Candidate, filledSoFar: readonly Candidate[]) => boolean,
     relations?: RelationsPack,

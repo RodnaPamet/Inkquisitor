@@ -42,7 +42,6 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import {
     BookSeriesSourceRepository,
@@ -78,7 +77,8 @@ import {
 } from '@/lib/sources/vocabulary';
 import { assertUploadClean } from './bible-import';
 import { assertLongJobRoom } from './long-jobs';
-import { requireBook } from './bible-common';
+import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
+import { readElementsUnderCap, requireBook } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { modelUnavailableReason } from './model-calls';
 import { assertSeriesWritable, assertSourceWritable, LIBRARY_READ_MAX, requireSource } from './source-common';
@@ -170,7 +170,9 @@ export function sourceView(row: SourceRow, now: Date = new Date()): SourceView {
 
 /** The book's element names, bounded (the extraction's `book-names` block and its subject links). */
 export async function bookNamesOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<Array<{ id: string; name: string; kind: string }>> {
-    const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: BOOK_NAMES_MAX });
+    const book = await BookRepository.withMedium(db, ctx.workspaceId, bookId);
+    if (!book) return [];
+    const { rows } = await readElementsUnderCap(db, ctx.workspaceId, book, { kinds: kindsForMedium(mediumOf(book.medium)), cap: BOOK_NAMES_MAX, askOneMore: false });
     return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind }));
 }
 
