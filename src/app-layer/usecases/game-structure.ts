@@ -29,8 +29,12 @@ const FIELDS_MAX = 2 * (STRUCTURE_PLACES_MAX + STRUCTURE_THINGS_MAX);
 const FLOW_ROLES: ReadonlySet<unknown> = new Set(['start', 'between', 'ending']);
 const amount = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
-/** The game as the checks read it. The caller has asked for the game. */
-async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<StructureGame> {
+/**
+ * The game as the checks read it. The caller has asked for the game. `unknownKinds` is how many of its entries are of a
+ * kind this version does not know (12.2): a link the checks read that ends at one of those is a link they cannot follow,
+ * so it counts as a link that was not read, and the checks say less.
+ */
+async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, unknownKinds: number): Promise<StructureGame> {
     const ws = ctx.workspaceId;
     const places = await BibleElementRepository.refsOfKinds(db, ws, bookId, ['LEVEL'], STRUCTURE_PLACES_MAX + 1);
     const things = await BibleElementRepository.refsOfKinds(db, ws, bookId, THING_KINDS, STRUCTURE_THINGS_MAX + 1);
@@ -60,19 +64,18 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     });
     const read = links.slice(0, STRUCTURE_LINKS_MAX).map((l) => ({ id: l.id, type: l.type as StructureLinkType, fromId: l.fromElementId, toId: l.toElementId, needs: l.type === 'leads_to' ? needs(needsOf.get(l.id)) : null }));
     const standing = await conditionEntries(db, ctx, bookId, [...entries.map((e) => e.needs), ...read.map((l) => l.needs)].filter((c) => c !== null));
-    return {
-        entries,
-        links: read,
-        standing: new Set(standing.map((e) => e.id)),
-        cut: places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX || fields.length > FIELDS_MAX || asked.length > STRUCTURE_LINKS_MAX,
-    };
+    const held = new Set(entries.map((e) => e.id));
+    const pastABound = places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX || fields.length > FIELDS_MAX || asked.length > STRUCTURE_LINKS_MAX;
+    const toUnknownKind = unknownKinds > 0 && read.some((l) => !held.has(l.fromId) || !held.has(l.toId));
+    return { entries, links: read, standing: new Set(standing.map((e) => e.id)), cut: pastABound || toUnknownKind };
 }
 
 export async function getGameStructure(ctx: WorkspaceRequestContext, bookId: string): Promise<StructureView> {
     await assertPermission(ctx, 'bible.view');
     const { game, unknown } = await runInWorkspaceContext(ctx, async (db) => {
         const book = await requireGame(db, ctx, bookId);
-        return { game: await readStructureGame(db, ctx, book.id), unknown: await unknownKindEntries(db, ctx.workspaceId, book) };
+        const unknown = await unknownKindEntries(db, ctx.workspaceId, book);
+        return { game: await readStructureGame(db, ctx, book.id, unknown), unknown };
     });
     // Worked out once the transaction is over: no connection is held while it is.
     return structureView(checkStructure(game), unknown);

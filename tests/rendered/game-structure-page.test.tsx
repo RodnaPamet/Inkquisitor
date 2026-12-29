@@ -46,6 +46,8 @@ it('says “These checks found nothing” and over how many, never that the game
     // The mock of next-intl does not count ("2 levels"); tests/e2e/game-project.spec.ts reads the page as it is shown.
     expect(lines.UNREACHABLE).toMatch(/^Nothing leads hereChecked: .*level.*\. Found: 0\.$/);
     expect(lines.USED_NOWHERE).toBe('Nothing uses thisNot assessed. The game holds nothing this check is about.');
+    // "Found nothing" never stands alone where a check was not made: it says so beside it.
+    expect(screen.getByTestId('structure-not-made')).toHaveTextContent(/not made at all/);
     expect(container.textContent).not.toMatch(/balanced|no problems|all good|passed/i);
     expect(await axe(container)).toHaveNoViolations();
 });
@@ -61,6 +63,31 @@ it('a cut read says “Not fully checked” where the findings are, and beside e
     expect(screen.getByTestId('structure-cut')).toHaveTextContent('Not fully checked.');
     expect(screen.queryByText('Nothing leads here', { selector: 'h3' })).toBeNull();
     expect(screen.getByTestId('unknown-kinds')).toHaveTextContent('3');
+    // No check could be made at all here, and that is what it says.
+    expect(screen.getByTestId('structure-nothing')).toHaveTextContent('Nothing could be checked yet');
+});
+
+it('a cut read in which the checks that could be made found nothing does not say what a whole read says', () => {
+    draw(gameOf([...sound, ['attic', 'LEVEL'], ['oath', 'QUEST']], [['hall', 'leads_to', 'yard']], { cut: true }));
+    expect(screen.getByTestId('structure-cut')).toHaveTextContent('Not fully checked.');
+    expect(screen.getByTestId('structure-nothing')).toHaveTextContent('Nothing was found, and not everything was checked');
+    expect(screen.queryByText('These checks found nothing')).toBeNull();
+    expect(screen.getByTestId('structure-not-made')).toHaveTextContent(/not made at all/);
+});
+
+it('checks of locks that stopped at their steps: nothing found is said as not everything checked, and each says it stopped', () => {
+    const game = gameOf([...sound, ['vault', 'LEVEL', ENDING], ['key', 'ITEM']], [['hall', 'leads_to', 'yard'], ['hall', 'leads_to', 'vault', has('key')], ['key', 'opens', 'vault'], ['key', 'found_in', 'vault']]);
+    render(<StructurePage workspaceSlug="ada" book={{ id: 'game_1', title: 'The Drowned Bell' }} view={structureView(checkStructure(game, 1), 0)} kindLabels={kindLabels} />);
+    expect(screen.getByTestId('structure-nothing')).toHaveTextContent('Nothing was found, and not everything was checked');
+    expect(screen.queryByText('These checks found nothing')).toBeNull();
+    const stopped = screen.getAllByTestId('structure-check').filter((li) => li.dataset.state === 'PARTLY');
+    expect(stopped.map((li) => li.dataset.check)).toEqual(['LOCKED_BEHIND_ITSELF']);
+    for (const li of stopped) expect(text(li)).toMatch(/Not fully checked: .*too tangled/);
+});
+
+it('a finding about a ring draws no empty line above the ring', () => {
+    const { container } = draw(gameOf([...sound, ['vault', 'LEVEL', ENDING], ['key', 'ITEM']], [['hall', 'leads_to', 'yard'], ['hall', 'leads_to', 'vault', has('key')], ['key', 'opens', 'vault'], ['key', 'found_in', 'vault']]));
+    expect([...container.querySelectorAll('[data-testid="structure-finding"] p')].filter((p) => p.textContent === '')).toEqual([]);
 });
 
 it('shows a long list’s two ends and counts the rest', () => {
