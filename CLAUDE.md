@@ -1094,8 +1094,8 @@ tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts �
 Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
 
 ```
-bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-1.schema.json,
-                               glb (the pre-read), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-2.schema.json,
+                               glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
@@ -1190,6 +1190,17 @@ src/lib/tools/checkpoint/    → version-control-slot (what the store asks), ver
 prisma/migrations/20261230180000_trust_covers_the_mark → every old yes to `filesTrusted` taken back, to be asked in the new words
 <app data>/git-marks/<checkpointId>.json → each mark of ours in an author's `.git`, written down before it is made
 tests/unit/tools/checkpoint/version-control.test.ts → real repositories: gc, amend, prune, a `.git` that went, a death at every step
+```
+
+Phase 14.3, second part (the grey level in Blender; D77, D78, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/blockout_build (`blockout.build` v2), blend (what a `.blend` opens, read from its bytes), scene, shapes, sheet
+src/lib/tools/adapters/blender/ → levels (THE plan and the comparison, pure; `LevelDesk`), side's grey level, check-level (the recorder's level)
+prisma/migrations/20261230190000_agent_run_asked → AgentRun.asked (`src/lib/tools/run-asked.ts`): what a button asked a run for
+src/app-layer/usecases/      → level-builds (the author's side), level-build-steps (the host's: the desk, the receipt, the proposed pins)
+src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds; src/components/game/layout/BuildPanel.tsx
+tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
 ```
 
 ## Rules every change obeys
@@ -4650,6 +4661,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `buildRefusal`. A place a tool read back is a `proposedPin`: it moves nothing until the author accepts it on the tab, one at
   a time. No size is ever chosen for the author. The tab says every state in words, never that a rule holds while something is
   unsaved, and its picture shows and does not edit. Tab and routes are there only where the tools are offered.
+- **A grey level (Phase 14.3; D77, D78).** WHAT TO BUILD is a stored layout named by its document, never the newest one read
+  at the time; where a thing goes comes through `TRANSFORMS.BLENDER` alone. A `.blend` is opened only when it is the file of
+  a level's last receipt that was not taken back (`isBuilt`), after `blend.py` has read it: opening one with its scripts off
+  still opens the libraries, fonts, caches and mesh-shaping pictures it names, so one that names any is refused
+  `OPENS_OTHER_FILES`. MOVED BY HAND is
+  what stands elsewhere than the receipt says and than the layout wants: the plan is refused `EDITED_BY_HAND` before the
+  author is asked, and each such thing needs their PUT_BACK or LEAVE. LEAVE saves a `proposedPin` on the newest layout, in the
+  transaction that settles the call; no version of the bible, no solving. What has no id of ours is the author's own and is
+  kept as it is. THE PROOF is two readings: a second Blender over the `.blend`, and our own over the GLB's JSON, whose axes
+  are the other ones. A layout with an unmet must is built only with `buildPartly`, said for that one document. A plan that is
+  refused is kept with its reason, so the page can say why (`proposeToolCall`'s `failed`). What a settled change leaves beside
+  its call is a `Landing`, under the locks of the project and the run.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

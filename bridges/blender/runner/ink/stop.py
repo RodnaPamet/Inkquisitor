@@ -19,6 +19,7 @@ CODES: Final = frozenset(
         "OBJECT_NOT_FOUND",
         "NOTHING_IMPORTED",
         "OUTPUT_MISSING",
+        "OPENS_OTHER_FILES",
         "INTERNAL",
     }
 )

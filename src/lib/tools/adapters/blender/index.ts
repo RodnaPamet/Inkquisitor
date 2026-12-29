@@ -9,13 +9,14 @@ import { ChannelAdapter } from '../../channel';
 import type { Capability, EditorAdapter, Installation } from '../../contract';
 import type { MachineLock } from '../../host/machine-lock';
 import { bridgeHashOf } from '../../records';
+import type { LevelDesk } from './levels';
 import { startBlender, type StartRunner } from './launch';
 import { BlenderSide } from './side';
 import { blenderSupport } from './version';
 
-export const BLENDER_ADAPTER_VERSION = '1';
+export const BLENDER_ADAPTER_VERSION = '2';
 /** What this adapter drives. The rest of the catalogue is refused before anything starts. */
-const DRIVEN: readonly CommandId[] = ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export'];
+const DRIVEN: readonly CommandId[] = ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export', 'level.greybox'];
 const CATALOGUE = Object.fromEntries(DRIVEN.map((id) => [id, COMMANDS[id]]));
 
 /** Our own program, as it is shipped with the application. The one place that names it: nothing of it is ever imported. */
@@ -29,6 +30,8 @@ export interface BlenderAsked {
     readonly lock: MachineLock;
     readonly find: (signal: AbortSignal) => Promise<Installation[]>;
     readonly mayStart: (executable: string, signal: AbortSignal) => Promise<boolean>;
+    /** The layouts, and what was built from them (14.3). */
+    readonly levels?: LevelDesk;
     /** A test's: another place for our runner, or another program in place of Blender. */
     readonly runner?: string;
     readonly start?: StartRunner;
@@ -41,6 +44,7 @@ export function offerBlender(o: BlenderAsked): EditorAdapter {
         jobsRoot: o.jobsRoot,
         dataFolder: o.dataFolder,
         runner,
+        levels: o.levels,
         start: o.start ?? startBlender({ runner, projectRoot: o.projectRoot, lock: o.lock, mayStart: o.mayStart }),
         canStart: () => o.start !== undefined || process.platform !== 'linux' || sandboxAvailable('bwrap').ok,
     });

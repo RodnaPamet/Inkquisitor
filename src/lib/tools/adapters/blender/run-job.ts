@@ -81,13 +81,13 @@ const writeNew = async (file: string, bytes: Uint8Array): Promise<void> => {
 };
 
 /** The runner's own word for what went wrong, as the contract says it. */
-const CODE_OF: Readonly<Partial<Record<NonNullable<BlenderResult['error']>['code'], AdapterErrorCode>>> = { BUDGET_EXCEEDED: 'TOO_LARGE', NOTHING_IMPORTED: 'INVALID_ARGS' };
+const CODE_OF: Readonly<Partial<Record<NonNullable<BlenderResult['error']>['code'], AdapterErrorCode>>> = { BUDGET_EXCEEDED: 'TOO_LARGE', NOTHING_IMPORTED: 'INVALID_ARGS', OPENS_OTHER_FILES: 'INVALID_ARGS' };
 
 /** Runs one job. Throws `ToolRefusal` when it did not come to a whole result, and `ToolGone` when nobody waits for it any more. */
 export async function runBlenderJob(start: StartRunner, asked: JobAsked): Promise<JobDone> {
     const { folder, signal } = asked;
     const job: BlenderJob = {
-        schema: 'blender-job/1',
+        schema: 'blender-job/2',
         jobId: path.basename(folder),
         budget: { seconds: Math.min(Math.max(1, Math.ceil(asked.seconds)), JOB_LIMITS.seconds), inputBytes: JOB_LIMITS.inputBytes, triangles: JOB_TRIANGLES_MAX },
         inputs: asked.inputs.map((i) => ({ file: i.file, sha256: sha256Of(i.bytes), bytes: i.bytes.byteLength })),

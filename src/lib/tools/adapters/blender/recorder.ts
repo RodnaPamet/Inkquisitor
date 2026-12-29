@@ -1,12 +1,13 @@
 /**
  * BLENDER'S ENGINE RECORD (Phase 14.2): what `npm run engine:record -- --tool blender` drives, in a throwaway project with
- * two boxes. The nightly `Blender` workflow runs it on Linux; Windows and macOS are a person's to run.
+ * two boxes and one small level. The nightly `Blender` workflow runs it on Linux; Windows and macOS are a person's to run.
  *
  * The Blender is the one an ordinary look finds, a folder on the search path included. What one start needs beside its job
  * folder lies in the jobs folder too, under a name no call has.
  */
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { COMMANDS, type CommandId } from '../../catalogue';
 import type { Command, ProjectPath } from '../../contract';
 import { lookForTools } from '../../discovery';
 import { thisComputer } from '../../discovery/host';
@@ -15,12 +16,21 @@ import { takeMachineLock } from '../../host/machine-lock';
 import type { Recorder, RecordCase } from '../../record-run';
 import { offerBlender } from './index';
 import { boxGlb } from './check-box';
+import { checkLayout, checkPart, CRATE, memoryDesk } from './check-level';
 import { blenderSupport } from './version';
 
 const CELL = 128;
 const file = 'box.glb' as ProjectPath;
-const look = (id: Command['id'], args: object, outputsHold?: RecordCase['outputsHold']): RecordCase => ({ command: { id, version: 1, args, plan: null } as unknown as Command, effects: ['READ'], outputsHold });
+const look = (id: Command['id'], args: object, outputsHold?: RecordCase['outputsHold']): RecordCase => ({ command: { id, version: COMMANDS[id as CommandId].version, args, plan: null } as unknown as Command, effects: ['READ'], outputsHold });
 const write = (from: string): RecordCase => ({ command: { id: 'asset.export', version: 1, args: { file: from, format: 'GLB', to: 'Export/box.glb' }, plan: null } as unknown as Command, effects: ['WRITE_FILE'] });
+
+const [FIRST, SECOND] = ['checkdocument001', 'checkdocument002'];
+/** The same level with another crate: over the one it has just built. */
+const wider = () => {
+    const part = checkPart();
+    return { ...part, pieces: part.pieces.map((p) => (p.id === CRATE ? { ...p, size: [2, 0.8, 1.2] } : p)) };
+};
+const build = (documentId: string): RecordCase => ({ command: { id: 'level.greybox', version: COMMANDS['level.greybox'].version, args: { documentId, buildPartly: false, handEdits: [] }, plan: null } as unknown as Command, effects: ['WRITE_FILE'] });
 
 export const blenderRecorder: Recorder = {
     tool: 'BLENDER',
@@ -38,6 +48,7 @@ export const blenderRecorder: Recorder = {
             dataFolder: own,
             verifyMac,
             lock,
+            levels: memoryDesk({ [FIRST]: checkLayout(), [SECOND]: checkLayout(wider(), 2) }),
             find: async (signal) => {
                 const { found } = await lookForTools(computer(signal), { tools: ['BLENDER'], known: [], apart: [projectRoot] });
                 return found.map((f) => ({ tool: 'BLENDER', toolVersion: f.toolVersion, executable: f.executable, supported: blenderSupport(f.toolVersion) }));
@@ -54,5 +65,8 @@ export const blenderRecorder: Recorder = {
         write(file),
         // over the one it has just written
         write('other.glb'),
+        build(FIRST),
+        build(SECOND),
+        look('scene.describe', { file: 'Inkquisitor/levels/check/level.blend', inkIds: [CRATE], limit: 10 }),
     ],
 };

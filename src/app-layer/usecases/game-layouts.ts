@@ -75,6 +75,8 @@ export interface LevelLayoutView {
     readonly levelId: string;
     /** 0: none yet. */
     readonly number: number;
+    /** The stored one, which a build names; null with none. */
+    readonly documentId: string | null;
     /** Null with a `number`: this version of the application cannot read the stored one. */
     readonly layout: LevelLayout | null;
     /** The level's size as its entry gives it, and whether a room can be made of it. */
@@ -99,6 +101,7 @@ interface Inputs {
     readonly assets: readonly GameAssetRow[];
     readonly heights: readonly AssetFact[];
     readonly number: number;
+    readonly documentId: string | null;
     readonly layout: LevelLayout | null;
 }
 
@@ -115,13 +118,13 @@ async function readInputs(ctx: WorkspaceRequestContext, bookId: string, levelId:
             const spec = buildGameSpec(snapshot, { language: 'en', detail: 'DATA_ONLY' });
             const height = new Map(spec.rows.filter((r) => r.kind === 'ASSET').map((r) => [r.id, r.fields.height_metres as { n: number } | null] as const));
             const heights = assets.map((a): AssetFact => ({ assetId: a.id, heightMetres: (a.elementId && height.get(a.elementId)?.n) || null }));
-            return { snapshot, spec, facts: levelFacts(spec, levelId)!, assets, heights, number: stored?.number ?? 0, layout: stored && readLayout(stored.body) };
+            return { snapshot, spec, facts: levelFacts(spec, levelId)!, assets, heights, number: stored?.number ?? 0, documentId: stored?.id ?? null, layout: stored && readLayout(stored.body) };
         },
         { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' },
     );
 }
 
-function viewOf({ snapshot, spec, facts, assets, heights, number, layout }: Inputs): LevelLayoutView {
+function viewOf({ snapshot, spec, facts, assets, heights, number, documentId, layout }: Inputs): LevelLayoutView {
     const entries = new Map(snapshot.entries.map((e) => [e.id, e] as const));
     const names = new Map(snapshot.entries.map((e) => [e.id, e.name] as const));
     const subject = (m: LevelFacts['markers'][number]): LayoutSubject => {
@@ -146,6 +149,7 @@ function viewOf({ snapshot, spec, facts, assets, heights, number, layout }: Inpu
     return {
         levelId: facts.levelId,
         number,
+        documentId,
         layout,
         size: facts.size,
         sizeUsable: sizeOf(facts) !== null,
@@ -199,14 +203,15 @@ async function solveAndStore(ctx: WorkspaceRequestContext, bookId: string, level
     const before = inputs.layout;
     if (before && sameLayout(partOf(before), partOf(layout)) && before.solver.inputSha256 === layout.solver.inputSha256 && before.solver.version === LAYOUT_SOLVER_VERSION) return viewOf(inputs);
 
-    await runInWorkspaceContext(ctx, async (db) => {
+    const documentId = await runInWorkspaceContext(ctx, async (db) => {
         await requireWritableGame(db, ctx, bookId);
         await requireElement(db, ctx, bookId, levelId);
         const { document } = await storeGameDocumentInTx(db, ctx.workspaceId, bookId, { kind: 'LAYOUT', levelElementId: levelId, formatVersion: LAYOUT_FORMAT_VERSION, body: layoutText(layout), baseNumber: inputs.number });
         const details = { bookId, levelId, number: document.number, state, pieces: pieces.length, markers: markers.length, rules: part.rules.length, unmet: unmet.length };
         await writeTrail(db, ctx, [{ action: 'GAME_LAYOUT_SAVED', entityType: 'GameDocument', entityId: document.id, details }]);
+        return document.id;
     });
-    return viewOf({ ...inputs, number: layout.layoutNumber, layout });
+    return viewOf({ ...inputs, number: layout.layoutNumber, documentId, layout });
 }
 
 /** The gates and the read every save begins with. A page that read an older number is refused before anything is worked out. */

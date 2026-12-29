@@ -102,7 +102,7 @@ HOSTILE_JOBS: list[tuple[str, Callable[[], bytes | Mapping[str, object]], str]] 
     ("NaN", lambda: edited('"seconds": 120', '"seconds": NaN'), "JOB_UNREADABLE"),
     ("a number past every float", lambda: edited('"seconds": 120', '"seconds": 1e999'), "JOB_UNREADABLE"),
     ("nested too deep", lambda: b"[" * 200_000 + b"]" * 200_000, "JOB_UNREADABLE"),
-    ("two megabytes", lambda: b" " * 2_000_000 + json.dumps(document(CUBE, load())).encode(), "JOB_TOO_LARGE"),
+    ("five megabytes", lambda: b" " * 5_000_000 + json.dumps(document(CUBE, load())).encode(), "JOB_TOO_LARGE"),
     ("a key twice", lambda: edited('"jobId": "job-1"', '"jobId": "job-1", "jobId": "job-2"'), "JOB_INVALID"),
     ("a command nobody wrote", lambda: document(CUBE, command("python.run", code="import os")), "JOB_INVALID"),
     ("a parameter with code", lambda: document(CUBE, command("asset.import", file="in/a.glb", code="import os")), "JOB_INVALID"),
