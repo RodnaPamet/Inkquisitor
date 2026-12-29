@@ -8,7 +8,7 @@
  * `refuseGameSpec`: a fault of OURS, or of whoever wrote the file by hand. The schema first, then what a JSON Schema cannot
  * say. A fault is a code and a place (ids and field keys), never a word of the author's.
  */
-import { brokenAtoms, CONDITION_ATOMS_MAX, CONDITION_DEPTH_MAX, conditionAtoms, conditionList, isAtom, type Condition } from '@/lib/bible/condition';
+import { brokenAtoms, CONDITION_ATOMS_MAX, CONDITION_DEPTH_MAX, conditionAtoms, conditionList, conditionReferenceRefusal, isAtom, type Condition } from '@/lib/bible/condition';
 import type { FieldValue } from '@/lib/bible/field-values';
 import { isGameKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
@@ -72,6 +72,8 @@ export const SPEC_FAULTS = [
     'LINK_NOT_DECLARED',
     'CONDITION_TOO_DEEP',
     'CONDITION_TOO_MANY',
+    /** An atom names an entry of a kind it may not (`DONE` a level, `HAS` a story entry), or asks for two of what is had once. */
+    'CONDITION_KIND',
     /** Design prose in a file that says it holds none. */
     'DESIGN_TEXT_PRESENT',
     /** `WITH_DESIGN_TEXT`, and a design field is not there, empty or not. */
@@ -138,7 +140,9 @@ export function refuseGameSpec(value: unknown): SpecFault[] {
                 const c = value as Condition;
                 if (depthOf(c) > CONDITION_DEPTH_MAX) fault('CONDITION_TOO_DEEP', place);
                 if (conditionAtoms(c).length > CONDITION_ATOMS_MAX) fault('CONDITION_TOO_MANY', place);
-                for (const atom of brokenAtoms(c, known)) fault('UNKNOWN_ID', `${place}.${atom.id}`);
+                const gone = brokenAtoms(c, known);
+                for (const atom of gone) fault('UNKNOWN_ID', `${place}.${atom.id}`);
+                if (gone.length === 0 && conditionReferenceRefusal(c, (id) => known.get(id), []) !== null) fault('CONDITION_KIND', place);
             }
         }
     };

@@ -2,7 +2,9 @@
  * A GAME READ WHOLE (12.4, D74, D77): the one reader of what a recorded GAME version holds (`src/lib/game/snapshot.ts`),
  * and the cheaper read a spec's request makes to say what is not ready. Its own module, never part of `export-build.ts`:
  * the exporter records one when it builds a spec, 12.9 records one in a request, and nothing on the request path may
- * import the exporter's builder. Every function runs in a transaction its caller opened, after asking its permission.
+ * import the exporter's builder. Every function runs in a transaction its caller opened, after asking its permission. A
+ * caller that RECORDS what it read opens it `isolationLevel: 'RepeatableRead'`: fields and version numbers are separate
+ * statements, and a save between two of them would file new words under an old version.
  *
  * THE READ IS BOUNDED as the bible's bundle is (`readBibleBundle`): the stored bytes are summed before a value is
  * decrypted, and a game past the bundle's entries, links or bytes is refused `EXPORT_TOO_LARGE` (the exporter's

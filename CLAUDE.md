@@ -4345,9 +4345,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
   names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
 - **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
-  a game. THE TEMPLATES ARE THE FORMAT: a field, unit, option or `tagKey` changed in `templates/game/` changes the
-  schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file. SAME GAME,
-  SAME BYTES: `buildGameSpec` reads no clock, database or random source, every list is sorted by id, and a file is
+  a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
+  schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`
+  moves tags the schema does not show: `spec.test.ts` lists each). ONE MOMENT: a game is recorded from a `RepeatableRead`
+  transaction, so a row's version is the one its fields came from. SAME GAME, SAME BYTES: `buildGameSpec` reads no clock, database or random source, every list is sorted by id, and a file is
   written by `serialiseGameSpec` alone. A row is known by its ID, never its `key` (the slug) or name; every row and link
   names the version it came from. EVERY FIELD THE FILE COULD HOLD IS THERE, an empty one `null`, never guessed, zero or
   open; what is left out is counted in `leftOut`, zeros included. Design text is left out unless asked for; a summary, a

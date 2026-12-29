@@ -257,6 +257,16 @@ describe('the check a JSON Schema cannot make', () => {
         expect(faults((s) => (linkIn(s).fields.needs = { all: [eight, eight, atom(HOOK)] }))).toEqual([{ code: 'CONDITION_TOO_MANY', at: `links.${DOOR}.needs` }]);
     });
 
+    it('an atom of a kind it may not name, and two of what is had once', () => {
+        const at = `links.${DOOR}.needs`;
+        expect(faults((s) => (linkIn(s).fields.needs = { is: 'REACHED', id: HALL, atLeast: 1 }))).toEqual([]);
+        expect(faults((s) => (linkIn(s).fields.needs = { is: 'DONE', id: HALL, atLeast: 1 }))).toEqual([{ code: 'CONDITION_KIND', at }]);
+        // A story entry is in the file, in `refs`, and is still nothing a player can have.
+        expect(faults((s) => (linkIn(s).fields.needs = atom(OLD_ARCHIVE)))).toEqual([{ code: 'CONDITION_KIND', at }]);
+        expect(faults((s) => (linkIn(s).fields.needs = { ...atom(HOOK), atLeast: 2 }))).toEqual([]);
+        expect(faults((s) => (linkIn(s).fields.needs = { ...atom(SWIM), atLeast: 2 }))).toEqual([{ code: 'CONDITION_KIND', at }]);
+    });
+
     it('design prose where the file says there is none, and a design field missing where it says there is', () => {
         expect(faults((s) => (rowOf(s, HOOK).fields.use = 'Pulls.'))).toEqual([{ code: 'DESIGN_TEXT_PRESENT', at: `rows.${HOOK}.use` }]);
         expect(faults((s) => (linkIn(s).fields.why_it_matters = null))).toEqual([{ code: 'DESIGN_TEXT_PRESENT', at: `links.${DOOR}.why_it_matters` }]);

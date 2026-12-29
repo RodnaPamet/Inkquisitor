@@ -31,6 +31,8 @@ export const SPEC_WORDS = {
     fingerprint: 'SHA-256 of the JSON file',
     /** Under the tables: what the empty mark means. */
     empty: 'means not decided, or nothing written yet. It never means zero, and never means open.',
+    /** A scale's figure, and what its two ends mean. */
+    scale: (value: string, low: string, high: string) => `${value} of 5 (${low} to ${high})`,
     columns: { name: 'Name', key: 'Key', id: 'Id', status: 'Status', version: 'Version', tags: 'Engine tags', from: 'From', type: 'Link', to: 'To', holds: 'What it holds', kind: 'Kind' },
     statuses: { DRAFT: 'Draft', IN_PROGRESS: 'In progress', SETTLED: 'Settled' },
     links: 'Links',

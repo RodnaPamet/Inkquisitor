@@ -12,6 +12,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createElement, deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
 import { addRelation } from '@/app-layer/usecases/bible-relations';
 import { createBook } from '@/app-layer/usecases/books';
 import { createThread } from '@/app-layer/usecases/comments';
@@ -119,6 +120,31 @@ describe('both forms of one spec', () => {
         const newer = await made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON' });
         expect(newer.text).not.toBe(json.text);
         expect((await counts(game.gameId)).versions).toBe(2);
+    });
+
+    it('name the version their words came from, though the author saves while the game is read', async () => {
+        const { ctx, game } = await author();
+        const version = await versionOf(game.itemId);
+        const { id } = await ask(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', ...SEEN });
+        // The author's save commits between the read of the fields and the read of the version numbers.
+        const latestNumbers = BibleVersionRepository.latestNumbers.bind(BibleVersionRepository);
+        const saves: string[] = [];
+        const spy = jest.spyOn(BibleVersionRepository, 'latestNumbers').mockImplementation(async (...args) => {
+            if (saves.length === 0) {
+                saves.push(game.itemId);
+                await updateElementFields(ctx, game.gameId, game.itemId, { baseVersion: version, fields: [{ key: 'weight_kg', value: 7.25 }] });
+            }
+            return latestNumbers(...args);
+        });
+        try {
+            expect(await build(ctx, id)).toMatchObject({ status: 'READY' });
+        } finally {
+            spy.mockRestore();
+        }
+        expect([saves, await versionOf(game.itemId)]).toEqual([[game.itemId], version + 1]);
+        const row = (JSON.parse((await served(ctx, game.gameId, id)).text) as GameSpec).rows.find((r) => r.id === game.itemId)!;
+        expect(row.fields.weight_kg).not.toEqual({ n: 7.25, unit: 'kilogram' });
+        expect(row.source.version).toBe(version);
     });
 
     it('carry the language and the design notes they were asked for', async () => {

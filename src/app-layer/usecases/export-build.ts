@@ -206,9 +206,10 @@ async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, bo
     );
 }
 
+/** One moment of the game: a save made while it is read is wholly in it or wholly out, so a row's version is the one its fields came from. */
 async function readGamePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<GameSnapshot> {
     try {
-        return await runInWorkspaceContext(ctx, (db) => readGameSnapshot(db, ctx, { id: bookId, title: book.title }), { timeout: READ_TX_TIMEOUT_MS });
+        return await runInWorkspaceContext(ctx, (db) => readGameSnapshot(db, ctx, { id: bookId, title: book.title }), { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' });
     } catch (err) {
         if (isExportTooLarge(err)) throw new BuildFailure('BIBLE_TOO_LARGE');
         throw err;

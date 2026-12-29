@@ -28,7 +28,7 @@ function cellText(text: string): string {
 function cellOf(def: SpecFieldDef, value: SpecValue, names: ReadonlyMap<string, string>): string {
     if (value === null) return NULL_CELL;
     if (def.type === 'choice') return cellText(def.options.find((o) => o.value === value)?.label ?? String(value));
-    if (def.type === 'scale') return cellText(`${String(value)} of 5 (${def.scaleLabels.low} to ${def.scaleLabels.high})`);
+    if (def.type === 'scale') return cellText(W.scale(String(value), def.scaleLabels.low, def.scaleLabels.high));
     if (Array.isArray(value)) return value.map(cellText).join('<br>');
     if (typeof value === 'object') {
         if ('n' in value) return cellText(numberText(value.n, value.unit as NumberUnit));

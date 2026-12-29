@@ -335,7 +335,7 @@ export const ExportReadRepository = {
         return db.bibleElement.count({ where: { workspaceId, bookId, kind: { in: [...SHIPPED_GAME_KINDS] } } });
     },
 
-    /** Whether some spec export of this game was asked for by someone who had seen what the file holds (12.4). Codes only: `options` holds nothing an author typed. */
+    /** Whether some spec export of this game was asked for by someone who had seen what the file holds (12.4). `options` holds codes and the language's code alone. */
     async specNoticeSeen(db: Db, workspaceId: string, bookId: string): Promise<boolean> {
         return (await db.export.findFirst({ where: { workspaceId, bookId, kind: { in: [...SPEC_KINDS] }, options: { path: ['noticeSeen'], equals: true } }, select: { id: true } })) !== null;
     },
