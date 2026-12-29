@@ -33,7 +33,7 @@ become short concept cards in our own neutral words, and a card becomes a questi
 content in it. A tool that reads program files (REA) may be used on the author's own game only (D81, D83).
 
 Every label and question is written by us in neutral words. None is taken from a published design method.
-`tests/unit/framework-names.test.ts` scans the wording for such names; 12.1 widens it to the files below.
+`tests/unit/framework-names.test.ts` scans the wording for such names in the files below as well.
 
 ## What counsel reviews
 
@@ -278,7 +278,7 @@ with our product and asks for "a verbatim copy of this License in any distributi
 
 ## Sign-off
 
-The game release test (12.1) will read the last row of this table AS COMMITTED (at HEAD, never an uncommitted edit),
+The game release test reads the last row of this table AS COMMITTED (at HEAD, never an uncommitted edit),
 with the launch checklist's rules for the trademark brief: counsel's name (never an email address), the date
 (`YYYY-MM-DD`), the commit reviewed (a git hash), the changes asked for (`none` when none) and, when changes were asked,
 the pull request that made them (an https URL). The commit must be in the history of what ships, and nothing counsel
