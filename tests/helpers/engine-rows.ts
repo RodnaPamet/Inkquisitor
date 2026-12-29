@@ -11,6 +11,7 @@ import {
     ProjectCheckpointRepository,
     ToolApprovalRepository,
     ToolConnectionRepository,
+    ToolLookRepository,
 } from '@/app-layer/repositories/tools.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { storeGameDocumentInTx } from '@/app-layer/usecases/game-documents';
@@ -34,6 +35,8 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
     return runInWorkspaceContext(ctx, async (db) => {
         const rootPath = `/projects/${tag}/${bookId}`;
         const connection = await ToolConnectionRepository.create(db, workspaceId, { tool: 'BLENDER', toolVersion: '4.5.1', executable: `/opt/${tag}/blender`, adapterVersion: '1', toolListSha256: hash, state: 'READY', lastSeenAt: now });
+        await ToolLookRepository.ask(db, workspaceId, now);
+        await ToolLookRepository.done(db, workspaceId, now, now, []);
         const link = await GameProjectLinkRepository.create(db, workspaceId, { bookId, tool: 'BLENDER', rootPath, rootKey: projectRootKey(workspaceId, rootPath), connectionId: connection.id });
         const { document } = await storeGameDocumentInTx(db, workspaceId, bookId, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: JSON.stringify({ title: tag }) });
         const run = await AgentRunRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, specDocumentId: document.id, goal: `Raise the gate of ${tag}.`, catalogueVersion: 1, maxCalls: 10, maxMinutes: 30, requestedById: ctx.userId });

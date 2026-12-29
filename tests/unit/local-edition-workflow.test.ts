@@ -62,7 +62,7 @@ it('runs by hand and when what it judges changes: each path it names is a file o
     expect(Object.keys(wf.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
     expect(wf.on.push.branches).toEqual(['main']);
     expect(wf.on.push.paths).toEqual(wf.on.pull_request.paths);
-    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'src/lib/ai/model-stub.ts', 'src/lib/auth/social-providers.ts', 'src/lib/interview/pack-records-config.ts', 'tests/local/**', 'scripts/tool-host.ts', 'src/app-layer/tool-host/**', 'src/components/engine/**', 'src/lib/tools/**']));
+    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'src/lib/ai/model-stub.ts', 'src/lib/auth/social-providers.ts', 'src/lib/interview/pack-records-config.ts', 'tests/local/**', 'scripts/tool-host.ts', 'src/app-layer/tool-host/**', 'src/components/engine/**', 'src/components/tools/**', 'src/lib/tools/**']));
     const files = repoRelativeFiles();
     expect(wf.on.push.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
 });
@@ -94,7 +94,7 @@ it('`test:local` is the Jest project over tests/local, which `npm test` does not
 it('`test:local:browser` is Playwright over tests/local/browser, which Jest does not take', () => {
     expect(packageJson.scripts['test:local:browser']).toBe('playwright test --config tests/local/browser/playwright.config.ts');
     expect(repoRelativeFiles().filter((f) => f.startsWith('tests/local/browser/')).filter((f) => /\.test\.tsx?$/.test(f))).toEqual([]);
-    expect(repoRelativeFiles()).toContain('tests/local/browser/engine.spec.ts');
+    expect(repoRelativeFiles()).toEqual(expect.arrayContaining(['tests/local/browser/engine.spec.ts', 'tests/local/browser/tools.spec.ts']));
 });
 
 it('runs every action by full commit SHA with its release in a comment, and Postgres from the repository’s Dockerfile', () => {

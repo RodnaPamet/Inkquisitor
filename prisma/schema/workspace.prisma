@@ -80,6 +80,7 @@ model Workspace {
   slugAlias         WorkspaceSlugAlias?
   /// Phase 13.2 (D77): the tools found on this computer.
   toolConnections   ToolConnection[]
+  toolLook          ToolLook?
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])

@@ -54,6 +54,7 @@ import { writePlan } from '@/lib/tools/plan-file';
 import { findProjectFolder } from '@/lib/tools/project-folder';
 import { checkpointAtMost, RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
 import type { ToolHostDeps } from './deps';
+import { findInstalled } from './discover';
 import { openFolder } from './folder';
 
 export interface RunOutcome {
@@ -95,10 +96,10 @@ export interface Desk {
 const engineOf = (d: Desk): EngineFacts => (d.fake ? { fake: true } : { fake: false, tool: d.session.tool, toolVersion: d.session.toolVersion });
 
 /** The first installation that may be used, connected; or the adapter's code. */
-export async function sitDown(deps: ToolHostDeps, at: { tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
+export async function sitDown(deps: ToolHostDeps, at: { workspaceId: string; tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
     const jobsRoot = path.join(projectDataFolder(deps.appData, at.bookId), 'jobs');
     await mkdir(jobsRoot, { recursive: true });
-    const offered = deps.offer({ tool: at.tool, projectRoot: at.root, jobsRoot, verifyMac: deps.capabilities.verify, lock: deps.lock });
+    const offered = deps.offer({ tool: at.tool, projectRoot: at.root, jobsRoot, verifyMac: deps.capabilities.verify, lock: deps.lock, find: (s) => findInstalled(deps, at.workspaceId, at.tool, s) });
     if (!offered) return { error: 'NOT_INSTALLED' };
     const { adapter, fake } = offered;
     const installation = (await adapter.discover(signal)).find((i) => i.supported === 'YES');
@@ -211,7 +212,7 @@ async function work(deps: ToolHostDeps, held: HeldRun, approved: AgentToolCallRo
         throw new RunStops(approved ? 'STATE_CHANGED' : 'CALL_FAILED', found.state);
     }
     if (error) throw new RunStops('CALL_FAILED', error);
-    const sat = await sitDown(deps, { tool: held.tool, root: found.root, bookId: held.bookId }, signal);
+    const sat = await sitDown(deps, { workspaceId: held.workspaceId, tool: held.tool, root: found.root, bookId: held.bookId }, signal);
     if ('error' in sat) throw new RunStops('CALL_FAILED', sat.error);
     const { desk } = sat;
     try {
@@ -285,7 +286,7 @@ export async function executeToolCallCheck(payload: ToolCallCheckPayload, deps: 
     // Nothing of ours is written into the folder here: the state is compared with the one from before the change.
     const found = await findProjectFolder({ rootPath: open.link.rootPath, projectFileId: open.link.projectFileId, bookId: open.link.bookId, keepApart: [...open.others, deps.appData] });
     if (found.state !== 'LINKED') return over({ ran: false, outcome: found.state });
-    const sat = await sitDown(deps, { tool: open.tool, root: found.root, bookId: open.bookId }, deps.signal);
+    const sat = await sitDown(deps, { workspaceId: payload.workspaceId, tool: open.tool, root: found.root, bookId: open.bookId }, deps.signal);
     if ('error' in sat) return over({ ran: false, outcome: sat.error });
     try {
         const back = await sat.desk.adapter.readBack(sat.desk.session, open.command, sat.desk.options());
