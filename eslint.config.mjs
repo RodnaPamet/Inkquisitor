@@ -11,6 +11,9 @@ import nextCoreWebVitals from 'eslint-config-next/core-web-vitals';
 import nextTypescript from 'eslint-config-next/typescript';
 import localRules from './eslint-rules/index.js';
 
+/** Every module of the desktop application, whatever its extension: each of its processes is server code here (D68). */
+const DESKTOP_MODULES = 'desktop/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+
 const config = [
     ...nextCoreWebVitals,
     ...nextTypescript,
@@ -55,8 +58,10 @@ const config = [
         // Server and shared code logs through the structured logger, never the
         // console (author text must never reach a log line by accident —
         // roadmap rule 4). The worker and its health check are server code
-        // too (Phase 0.H): they log through the process logger.
-        files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        // too (Phase 0.H): they log through the process logger. So is the
+        // desktop application, whose log file sits on the author's own disk
+        // (Phase 10.1).
+        files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', DESKTOP_MODULES],
         rules: {
             'no-console': 'error',
             // Roadmap rule 3: one file loads the model SDK.
@@ -67,14 +72,16 @@ const config = [
         // The rule plugin, the docs stager and the CodeQL gate are CommonJS
         // (see eslint-rules/README.md), and their tests require them the
         // same way.
-        files: ['eslint-rules/**/*.{js,ts}', 'site/scripts/**/*.js', 'scripts/**/*.js', 'tests/unit/sarif-gate.test.ts', 'tests/unit/ci-workflow.test.ts'],
+        files: ['eslint-rules/**/*.{js,ts}', 'site/scripts/**/*.js', 'scripts/**/*.js', 'tests/unit/sarif-gate.test.ts', 'tests/unit/ci-workflow.test.ts', 'tests/unit/checked-locks.test.ts', 'tests/unit/line-endings.test.ts'],
         rules: { '@typescript-eslint/no-require-imports': 'off' },
     },
     {
         // Roadmap rule 3 holds for every module under `src/` and `scripts/`,
         // not only TypeScript: `allowJs` lets a `.js` / `.mjs` / `.cjs` file
-        // under `src/` be imported, bundled and so load the SDK.
-        files: ['src/**/*.{js,jsx,mjs,cjs,mts,cts}', 'scripts/**/*.{js,mjs,cjs,mts,cts}'],
+        // under `src/` be imported, bundled and so load the SDK. `desktop/` is
+        // in the block above; a bridge's JavaScript, should one hold any, is
+        // here (Phase 10.1).
+        files: ['src/**/*.{js,jsx,mjs,cjs,mts,cts}', 'scripts/**/*.{js,jsx,tsx,mjs,cjs,mts,cts}', 'bridges/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
         rules: { 'local/anthropic-client-single-seam': 'error' },
     },
     {
@@ -112,7 +119,7 @@ const config = [
         // ids, digests and counts, never author text. Server code only — a
         // component renders the author's text to the author, which is the
         // product working.
-        files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts'],
+        files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', DESKTOP_MODULES],
         ignores: ['src/components/**'],
         rules: { 'local/no-raw-prompt-logging': 'error' },
     },

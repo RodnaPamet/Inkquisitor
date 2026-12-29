@@ -11,7 +11,7 @@
  *   1. every manifest field is classified, and nothing classified is stale;
  *   2. the model is written through Prisma in ONE file, its repository (no
  *      second write path around it), and by no raw INSERT or UPDATE anywhere
- *      in src;
+ *      in first-party code (`FIRST_PARTY_ROOTS`);
  *   3. every file that CALLS one of the repository's write methods also calls
  *      the field's sanitiser — so a new usecase that writes the model without
  *      it fails here;
@@ -28,11 +28,10 @@
  * stored stripped — is tests/integration/bible-validation.test.ts. The
  * checker is proved against synthetic sources at the bottom.
  */
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as ts from 'typescript';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoRelative } from '../helpers/repo-files';
 
 interface Classification {
     /** The repository object whose write methods store the field. */
@@ -463,16 +462,34 @@ export function coverageProblems(
 
 // ─── Against the tree ───────────────────────────────────────────────
 
-const srcFiles = repoRelativeFiles().filter((f) => /^src\/.*\.tsx?$/.test(f));
-const sources = Object.fromEntries(srcFiles.map((f) => [f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')]));
+const sourcesOf = (p: Population): Record<string, string> => Object.fromEntries(firstPartyModules(p.files).map(repoRelative).map((f) => [f, p.textOf(f)]));
+const sources = sourcesOf(GIT_POPULATION);
 
 it('reads the source tree and a non-empty manifest (zero fields is never full coverage)', () => {
-    expect(srcFiles.length).toBeGreaterThan(50);
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
     expect(Object.keys(ENCRYPTED_FIELDS).length).toBeGreaterThan(0);
 });
 
 it('every encrypted author-text field is sanitised on every write path', () => {
     expect(coverageProblems(sources, ENCRYPTED_FIELDS, COVERAGE)).toEqual([]);
+});
+
+it('a desktop module that writes an encrypted model itself, or calls its repository unsanitised, fails by its file name (Phase 10.1)', () => {
+    const field = 'BibleRelation.note';
+    const planted = coverageProblems(
+        sourcesOf(
+            withPlants({
+                'desktop/x.ts': "export const w = (db: Db) => db.bibleRelation.create({ data: { note: 'raw' } });",
+                'desktop/y.ts': 'export const w = (db: Db) => db.$executeRaw`UPDATE "BibleRelation" SET "note" = ${raw}`;',
+                'desktop/z.mts': `export const w = (db: Db) => ${COVERAGE[field].repository}.${COVERAGE[field].writeMethods[0]}(db, id, { note });`,
+            }),
+        ),
+        ENCRYPTED_FIELDS,
+        COVERAGE,
+    );
+    const named = (file: string) => planted.filter((p) => p.startsWith(`${field}: ${file} `)).length;
+    expect([named('desktop/x.ts'), named('desktop/y.ts'), named('desktop/z.mts')]).toEqual([1, 1, 1]);
+    expect(planted.filter((p) => !p.includes('desktop/'))).toEqual([]);
 });
 
 it('reads the repositories’ other write methods (rule 5 over none would prove nothing)', () => {

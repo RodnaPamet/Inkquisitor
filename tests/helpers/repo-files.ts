@@ -198,3 +198,70 @@ export function codeModuleFiles(opts: { tests?: boolean } = {}, files: readonly 
         .filter((rel) => tests || !/^(?:tests|__mocks__)\//.test(rel))
         .map((rel) => path.join(REPO_ROOT, rel));
 }
+
+/**
+ * THE FOLDERS WHOSE CODE IS THE PRODUCT'S (Phase 10.1, D68): every tree that ships or runs beside the product, each with
+ * what runs there. A guard that asks "does any code of ours do X?" reads all of them through `firstPartyFiles`, so a new
+ * tree is read by every such guard the day its first file lands, never once each guard has been told. A root git lists no
+ * file under yet (`desktop/`, `bridges/`) is simply empty.
+ */
+export const FIRST_PARTY_ROOTS: Readonly<Record<string, string>> = {
+    src: 'the web application and the worker\'s code: routes, usecases, components and the shared libraries',
+    'packages/ui/src': 'the product-neutral primitives the web application bundles into the browser',
+    scripts: 'the worker\'s and exporter\'s entry points, the operator\'s scripts and the build tools',
+    desktop: 'the desktop application\'s Electron processes, on the author\'s own computer (Phase 10 on)',
+    bridges: 'the add-ons that run inside Blender, Unreal, Unity and Maya, each under its own licence (Phase 14 on)',
+};
+
+/** What a top-level folder outside the first-party roots holds: test code, tooling with checks of its own, or no code. */
+export type ExcusedFolderKind = 'TESTS' | 'TOOLING' | 'NO_CODE';
+
+/**
+ * Every other top-level folder git lists, with why the first-party guards do not read it. `NO_CODE` is held: a code file
+ * landing in such a folder, outside a first-party root, fails `tests/guards/code-roots.test.ts`, and so does a top-level
+ * folder in neither list. A folder that gains code is moved to `FIRST_PARTY_ROOTS`, or to a kind whose reason is true.
+ */
+export const CODE_FREE_OR_EXCUSED: Readonly<Record<string, { kind: ExcusedFolderKind; reason: string }>> = {
+    tests: { kind: 'TESTS', reason: 'test code: suites, helpers and fixtures, which never ship' },
+    __mocks__: { kind: 'TESTS', reason: 'Jest\'s manual mocks: test code' },
+    'eslint-rules': { kind: 'TOOLING', reason: 'the lint plugin: it runs in the Lint check, with a RuleTester suite for each rule' },
+    site: { kind: 'TOOLING', reason: 'the help site: an install and a workflow of its own, publishing docs/user/ alone' },
+    release: { kind: 'TOOLING', reason: 'the release tooling: an install of its own, run by release.yml alone' },
+    deploy: { kind: 'TOOLING', reason: 'shell scripts and service files run on the host, held by shellcheck and tests/unit/deploy/' },
+    '.zap': { kind: 'TOOLING', reason: 'the nightly scan\'s own hooks and gate, run by dast.yml on a runner\'s loopback and held by tests/unit/dast-workflow.test.ts' },
+    packages: { kind: 'NO_CODE', reason: 'packages/ui/src is a first-party root; what lies beside it is a manifest and its settings' },
+    '.claude': { kind: 'NO_CODE', reason: 'the working agreements as skills, in Markdown' },
+    '.github': { kind: 'NO_CODE', reason: 'workflow files, each held by its own test' },
+    '.husky': { kind: 'NO_CODE', reason: 'the pre-commit hook, which calls scripts/' },
+    assets: { kind: 'NO_CODE', reason: 'the book fonts the exports embed' },
+    docs: { kind: 'NO_CODE', reason: 'documentation' },
+    fonts: { kind: 'NO_CODE', reason: 'the bible PDF\'s embedded font' },
+    messages: { kind: 'NO_CODE', reason: 'the message catalogue' },
+    prisma: { kind: 'NO_CODE', reason: 'the schema and its migrations: Prisma\'s language and SQL, and one shell script the compose stack runs' },
+    public: { kind: 'NO_CODE', reason: 'static files served as they are' },
+};
+
+/** The bridges' languages (Python, C#, C and C++), beside the code modules: what "holds no code" also refuses. */
+export const BRIDGE_CODE_EXTENSIONS: readonly string[] = ['.py', '.pyi', '.pyw', '.cs', '.c', '.cc', '.cpp', '.cxx', '.h', '.hh', '.hpp', '.inl'];
+
+/** Whether a path names code in any language the repository holds or will hold. */
+export const isCodeFile = (file: string): boolean => isCodeModule(file) || BRIDGE_CODE_EXTENSIONS.some((ext) => file.toLowerCase().endsWith(ext));
+
+/**
+ * Absolute paths of the files git lists under every `FIRST_PARTY_ROOTS` folder, optionally of these extensions (any case).
+ * THE population of a guard about the product's own code; never write `under: 'src'` for one. `files` (repository paths) is
+ * git's population unless a test hands it another, which is how a planted file is proved to be read.
+ */
+export function firstPartyFiles(opts: { extensions?: readonly string[] } = {}, files: readonly string[] = repoRelativeFiles()): string[] {
+    const roots = Object.keys(FIRST_PARTY_ROOTS).map((root) => `${root}/`);
+    const { extensions } = opts;
+    return files
+        .filter((rel) => roots.some((root) => rel.startsWith(root)))
+        .filter((rel) => extensions === undefined || extensions.some((ext) => rel.toLowerCase().endsWith(ext)))
+        .map((rel) => path.join(REPO_ROOT, rel));
+}
+
+/** The first-party code modules (TypeScript and JavaScript, declaration files left out): most guards' population. */
+export function firstPartyModules(files: readonly string[] = repoRelativeFiles()): string[] {
+    return firstPartyFiles({ extensions: CODE_MODULE_EXTENSIONS }, files).filter((abs) => isCodeModule(abs));
+}

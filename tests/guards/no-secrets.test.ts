@@ -424,6 +424,25 @@ describe('no committed .env files (filename guard)', () => {
     });
 });
 
+// ─── Signing keys, by name (Phase 10.1) ─────────────────────────────
+
+/** A certificate with its key, a private key or a Unity licence: `is_forbidden_key_file` in scripts/detect-secrets.sh. */
+const isKeyFileName = (file: string): boolean => /\.(?:p12|pfx|p8|ulf)$/i.test(file);
+
+describe('no committed signing key or licence file (filename guard, Phase 10.1)', () => {
+    const cases = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'tests/fixtures/secrets/deployment-credentials.json'), 'utf8')) as { refusedFileNames: string[]; allowedFileNames: string[] };
+
+    it('git lists no *.p12, *.pfx, *.p8 or *.ulf file, in any case', () => {
+        // bytes, which the content scan above skips: the name is all that can be read
+        expect(listTrackedFiles().filter(isKeyFileName)).toEqual([]);
+    });
+
+    it('reads the names the pre-commit hook refuses, and passes the ones it passes', () => {
+        expect(cases.refusedFileNames.filter((f) => !isKeyFileName(f))).toEqual([]);
+        expect(cases.allowedFileNames.filter(isKeyFileName)).toEqual([]);
+    });
+});
+
 // ─── #5631: the skip lists, and keeping the two scanners in step ────────
 //
 // In inflect-compliance both scanners matched their whole skip list mid-path,

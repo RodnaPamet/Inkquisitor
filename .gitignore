@@ -15,6 +15,13 @@ next_error*.html
 !.env.example
 *.env
 
+# Signing certificates and keys, and Unity's licence file (Phase 10.1):
+# scripts/detect-secrets.sh refuses the same names if one is force-added.
+*.p12
+*.pfx
+*.p8
+*.ulf
+
 # Build
 dist/
 build/

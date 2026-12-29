@@ -7,6 +7,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as ts from 'typescript';
 import { repoRelativeFiles, REPO_ROOT } from '../helpers/repo-files';
 
 function dockerignoreLines(): string[] {
@@ -91,6 +92,23 @@ it('the file-pattern matcher reads a name, a glob and an any-directory glob', ()
     expect(names.some((p) => p.test('scripts/export-goldens.ts'))).toBe(true);
     expect(names.some((p) => p.test('playwright.config.ts'))).toBe(true);
     expect(names.some((p) => p.test('scripts/evaluate-packs.ts'))).toBe(false);
+});
+
+it('leaves the desktop application and the bridges out of the context, and the server’s type check (Phase 10.1, D68)', () => {
+    const dirs = excludedDirs();
+    for (const file of ['desktop/x.ts', 'desktop/src/main.ts', 'bridges/blender/inkquisitor/__init__.py']) expect([file, excluded(file, dirs)]).toEqual([file, true]);
+    expect(excluded('src/lib/desktop/x.ts', dirs)).toBe(false);
+    const { config, error } = ts.readConfigFile(path.join(REPO_ROOT, 'tsconfig.json'), (f) => fs.readFileSync(f, 'utf8'));
+    expect(error).toBeUndefined();
+    expect((config as { exclude: string[] }).exclude).toContain('desktop');
+});
+
+it('leaves the CI scanner’s databases out: the exporter’s image is built after the first scan, in the same workspace (Phase 10.1)', () => {
+    // trivy-action keeps its cache at `<workspace>/.cache/trivy` unless a step says otherwise
+    const ci = fs.readFileSync(path.join(REPO_ROOT, '.github/workflows/ci.yml'), 'utf8');
+    expect(ci).toContain('uses: aquasecurity/trivy-action@');
+    expect(ci).not.toMatch(/^\s*cache-dir:/m);
+    expect(excluded('.cache/trivy/db/trivy.db', excludedDirs())).toBe(true);
 });
 
 it('the matcher reads both pattern kinds', () => {

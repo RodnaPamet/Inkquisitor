@@ -1,0 +1,68 @@
+# Windows checkout — does a Windows machine check this repository out byte for
+# byte? (Phase 10.1, D68.) The desktop application migrates its own database
+# from the files it ships, and Prisma knows a migration by its SHA-256.
+#
+#   - NOT a required check, and no job of ci.yml depends on it: it proves
+#     .gitattributes on the one system CI does not run. The desktop workflow
+#     (Phase 11.5) takes these steps over, and this file goes then.
+#   - It runs when what it judges changes (.gitattributes, a migration, the
+#     licence and its test, this file), and by hand.
+#   - `core.autocrlf` is set to `true` BEFORE the checkout, as Git for Windows
+#     installs it, so the answer never rests on the runner image's own setting.
+#   - READ ONLY. `contents: read`, no secret, nothing uploaded: no npm cache
+#     either, whose room the required checks' own caches use.
+#
+# Pinned by tests/unit/windows-checkout-workflow.test.ts.
+name: Windows checkout
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .gitattributes
+      - prisma/migrations/**
+      - LICENSE
+      - tests/unit/licence.test.ts
+      - scripts/compare-checkout.js
+      - .github/workflows/windows-checkout.yml
+  pull_request:
+    paths:
+      - .gitattributes
+      - prisma/migrations/**
+      - LICENSE
+      - tests/unit/licence.test.ts
+      - scripts/compare-checkout.js
+      - .github/workflows/windows-checkout.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-checkout-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  # Husky installs git hooks on `npm ci` (the `prepare` script); this run commits nothing.
+  HUSKY: '0'
+
+jobs:
+  windows-checkout:
+    name: Windows checkout (line endings)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - run: git config --global core.autocrlf true
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Before anything is installed: every migration, and LICENSE, against git's own blob.
+      - run: node scripts/compare-checkout.js
+      - run: node scripts/check-lock.js
+      - run: npm ci
+      # LICENSE is pinned there by the SHA-256 of its text.
+      - run: npx jest tests/unit/licence.test.ts --selectProjects unit
