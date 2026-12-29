@@ -23,7 +23,12 @@
  *              allocation, and the parent's own garbage collection cannot hide
  *              it: A-96; the worker's thread
  *              itself stops only once its native call returns: the slot and
- *              the answer are freed at once). The residual window is one
+ *              the answer are freed at once). What it reads is how far the
+ *              process GREW: memory an earlier read freed stays with the
+ *              process, and a stalled worker that fills it again is not seen
+ *              until it needs more, so it may run to its deadline. It holds
+ *              no more than the process already held, so the container's
+ *              bound stands. The residual window is one
  *              poll (or one stall) of allocation: the readers are pure
  *              JavaScript decoders (pdf.js's inflate, JSZip over a ZIP
  *              `readZip` already bounded), which allocate a piece at a time at
