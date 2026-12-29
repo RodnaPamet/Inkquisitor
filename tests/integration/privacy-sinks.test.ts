@@ -781,7 +781,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             const longMaker = await wrapped(() => registerAssetVersion(ctx, gameId, assetId, imported({ ...said, author: `${MARKER} ${'a'.repeat(9_000)}` })));
             expect(longMaker.status).toBe(400);
             expect((await longMaker.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
-            const assetVersion = await readyVersion(ctx, gameId, assetId, said);
+            const assetVersion = await readyVersion(ctx, gameId, assetId, said, plain);
             const wrongHash = await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: 'f'.repeat(64) }));
             expect(wrongHash.status).toBe(409);
             expect((await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: assetVersion.sha256 }))).status).toBe(200);

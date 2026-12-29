@@ -26,11 +26,11 @@ const full = (): AssetManifest =>
         version: 3,
         parentVersion: 2,
         representations: [file('source'), file('master'), file('engine-unity'), file('engine-unreal'), { ...file('preview'), format: 'png', path: 'mill/preview.png' }],
-        meshes: [{ name: 'Мелница', triangles: 12_000, vertices: 9_000, placed: 1, size: { x: 6, y: 9, z: 5.5 } }],
-        lods: [{ level: 0, triangles: 12_000, meshes: ['Мелница'] }],
-        collision: [{ name: 'UCX_mill', vertices: 32, closed: true, convex: true }],
-        materials: [{ name: 'wood', textures: ['wood_colour'] }],
-        textures: [{ name: 'wood_colour', use: 'BASE_COLOUR', colourSpace: 'SRGB', width: 1024, height: 1024, sha256: 'a'.repeat(64) }],
+        meshes: [{ file: 'mill/engine-unity.glb', name: 'Мелница', triangles: 12_000, vertices: 9_000, placed: 1, size: { x: 6, y: 9, z: 5.5 } }],
+        lods: [{ file: 'mill/engine-unity.glb', level: 0, triangles: 12_000, meshes: ['Мелница'] }],
+        collision: [{ file: 'mill/engine-unreal.glb', name: 'UCX_mill', vertices: 32, closed: true, convex: true }],
+        materials: [{ file: 'mill/master.glb', name: 'wood', textures: ['wood_colour'] }],
+        textures: [{ file: 'mill/master.glb', name: 'wood_colour', use: 'BASE_COLOUR', colourSpace: 'SRGB', width: 1024, height: 1024, sha256: 'a'.repeat(64) }],
         dependsOn: [{ assetId: 'casset0000000000000000002', version: 1, sha256: 'b'.repeat(64) }],
         recipe: { tool: 'BLENDER', toolVersion: '5.2.6', commands: [{ id: 'scene.create', version: 1, argsSha256: 'c'.repeat(64) }], inputs: ['d'.repeat(64)], sha256: 'e'.repeat(64) },
         checkSetVersion: 1,
@@ -95,6 +95,9 @@ describe('what only ours can say', () => {
         ['a check nobody made and nobody says why', { checkSetVersion: 1, results: [sourceCheck({ verdict: 'NOT_ASSESSED' })] }],
         ['a check for an engine that names none', { checkSetVersion: 1, results: [sourceCheck({ stage: 'READY' })] }],
         ['a device for a key', { key: 'nul' }],
+        ['a measurement of a file it does not hold', { checkSetVersion: 1, meshes: [{ ...full().meshes[0], file: 'mill/other.glb' }] }],
+        ['a check of a file it does not hold', { checkSetVersion: 1, results: [sourceCheck({ file: 'mill/other.glb' })] }],
+        ['a check for one engine that looked at the other’s file', { checkSetVersion: 1, representations: [file('engine-unity'), file('engine-unreal')], results: [readyCheck('unity-desktop-urp', { file: 'mill/engine-unreal.glb' })] }],
     ])('%s is refused', (_what, over) => {
         expect(assetManifestSchema.safeParse({ ...manifestOf(), ...over }).success).toBe(false);
     });

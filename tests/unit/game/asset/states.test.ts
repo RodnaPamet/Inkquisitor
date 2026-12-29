@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { recipeSha256, versionSha256, briefSha256 } from '@/lib/game/asset/hash';
 import type { LicenceStanding } from '@/lib/game/asset/licences';
-import { ASSET_DECISIONS, ASSET_REFUSALS, ASSET_STATES, checkOutcome, DECIDED_STATES, decisionRefusal, engineVerdicts, isOutOfDate, REPAIRS_IN_A_ROW_MAX, repairsSpent, VERSION_MOVES, VERSION_STATES, type DecisionFacts } from '@/lib/game/asset/states';
+import { ASSET_DECISIONS, ASSET_REFUSALS, ASSET_STATES, checkOutcome, DECIDED_STATES, decisionRefusal, engineVerdicts, isOutOfDate, REPAIRS_IN_A_ROW_MAX, repairsSpent, VERSION_MOVES, VERSION_STATES, type DecisionFacts, type Made } from '@/lib/game/asset/states';
 import { ASSET_ORIGINS, ASSET_TYPES, TARGET_PROFILE_IDS } from '@/lib/game/asset/vocabulary';
 import { file, manifestOf, readyCheck, sourceCheck } from '../../../helpers/game-assets';
 import { REPO_ROOT } from '../../../helpers/repo-files';
@@ -71,8 +71,8 @@ const asked = (over: Partial<DecisionFacts> = {}): DecisionFacts => ({
     shownSha256: HASH,
     versionSha256: HASH,
     state: 'CHECKED',
-    profiles: ['unity-desktop-urp'],
-    manifest: { representations: [file('master'), file('engine-unity')], results: [sourceCheck(), readyCheck('unity-desktop-urp')] },
+    plan: { targetProfiles: ['unity-desktop-urp'], budgetClass: 'prop.medium' },
+    manifest: { budgetClass: 'prop.medium', representations: [file('master'), file('engine-unity')], results: [sourceCheck(), readyCheck('unity-desktop-urp')] },
     licence: ALLOWED,
     ...over,
 });
@@ -83,7 +83,7 @@ describe('an approval', () => {
     it('a sound file with no collision shape is CHECKED, and no engine takes it', () => {
         const results = [sourceCheck(), readyCheck('unity-desktop-urp', { verdict: 'FAIL', reason: 'NONE_FOUND' })];
         expect(checkOutcome(results)).toBe('CHECKED');
-        expect(decisionRefusal(asked({ manifest: { representations: [file('master'), file('engine-unity')], results } }))).toEqual({
+        expect(decisionRefusal(asked({ manifest: { budgetClass: 'prop.medium', representations: [file('master'), file('engine-unity')], results } }))).toEqual({
             reason: 'NOT_ENGINE_READY',
             details: { engines: [{ engine: 'unity', profile: 'unity-desktop-urp', reason: 'CHECK_FAILED' }] },
         });
@@ -91,31 +91,47 @@ describe('an approval', () => {
 
     it('a check only an engine can make never holds a version back', () => {
         const results = [sourceCheck(), readyCheck('unity-desktop-urp'), sourceCheck({ check: 'round_trip', stage: 'TOOL', profile: 'unity-desktop-urp', verdict: 'NOT_ASSESSED', reason: 'NOT_CHECKED_HERE' })];
-        expect(decisionRefusal(asked({ manifest: { representations: [file('engine-unity')], results } }))).toBeNull();
+        expect(decisionRefusal(asked({ manifest: { budgetClass: 'prop.medium', representations: [file('engine-unity')], results } }))).toBeNull();
     });
 
     it('for both engines needs both: with only Unity ready it is refused and names Unreal; with both, one approval covers both', () => {
-        const profiles = ['unity-desktop-urp', 'unreal-desktop'] as const;
-        const unity = { representations: [file('engine-unity')], results: [sourceCheck(), readyCheck('unity-desktop-urp')] };
-        expect(decisionRefusal(asked({ profiles, manifest: unity }))).toEqual({ reason: 'NOT_ENGINE_READY', details: { engines: [{ engine: 'unreal', profile: 'unreal-desktop', reason: 'NO_FILE' }] } });
+        const plan = { targetProfiles: ['unity-desktop-urp', 'unreal-desktop'] as const, budgetClass: 'prop.medium' };
+        const unity = { budgetClass: 'prop.medium', representations: [file('engine-unity')], results: [sourceCheck(), readyCheck('unity-desktop-urp')] };
+        expect(decisionRefusal(asked({ plan, manifest: unity }))).toEqual({ reason: 'NOT_ENGINE_READY', details: { engines: [{ engine: 'unreal', profile: 'unreal-desktop', reason: 'NO_FILE' }] } });
         // A file that nobody checked for that engine is not ready either, and neither is one judged by another profile of it.
         const unchecked = { ...unity, representations: [file('engine-unity'), file('engine-unreal')] };
-        expect(engineVerdicts(profiles, unchecked)).toEqual([
+        expect(engineVerdicts(plan, unchecked)).toEqual([
             { engine: 'unity', profile: 'unity-desktop-urp', ready: true, reason: null },
             { engine: 'unreal', profile: 'unreal-desktop', ready: false, reason: 'NOT_CHECKED' },
         ]);
-        expect(engineVerdicts(['unreal-desktop'], { ...unchecked, results: [readyCheck('unreal-desktop-nanite')] })[0].reason).toBe('NOT_CHECKED');
-        expect(decisionRefusal(asked({ profiles, manifest: { ...unchecked, results: [...unity.results, readyCheck('unreal-desktop')] } }))).toBeNull();
+        expect(engineVerdicts({ ...plan, targetProfiles: ['unreal-desktop'] }, { ...unchecked, results: [readyCheck('unreal-desktop-nanite')] })[0].reason).toBe('NOT_CHECKED');
+        expect(decisionRefusal(asked({ plan, manifest: { ...unchecked, results: [...unity.results, readyCheck('unreal-desktop')] } }))).toBeNull();
     });
 
     it('with no engine picked is refused: nothing was judged, and nothing judged is not ready', () => {
-        expect(decisionRefusal(asked({ profiles: [] }))).toEqual({ reason: 'NOT_ENGINE_READY', details: { engines: [] } });
+        expect(decisionRefusal(asked({ plan: { targetProfiles: [], budgetClass: null } }))).toEqual({ reason: 'NOT_ENGINE_READY', details: { engines: [] } });
     });
 
     it('a blocking check nobody could make holds an engine back; one that only warns does not', () => {
-        const with_ = (over: Parameters<typeof readyCheck>[1]) => decisionRefusal(asked({ manifest: { representations: [file('engine-unity')], results: [readyCheck('unity-desktop-urp'), readyCheck('unity-desktop-urp', { check: 'triangles', ...over })] } }));
+        const with_ = (over: Parameters<typeof readyCheck>[1]) => decisionRefusal(asked({ manifest: { budgetClass: 'prop.medium', representations: [file('engine-unity')], results: [readyCheck('unity-desktop-urp'), readyCheck('unity-desktop-urp', { check: 'triangles', ...over })] } }));
         expect(with_({ verdict: 'NOT_ASSESSED', reason: 'NO_LIMIT_SET' })?.reason).toBe('NOT_ENGINE_READY');
         expect(with_({ verdict: 'NOT_ASSESSED', reason: 'NO_LIMIT_SET', blocks: false })).toBeNull();
+    });
+
+    it('every file of an engine has to have been looked at: a second level of detail nobody read is not ready', () => {
+        const second = { ...file('engine-unity'), path: 'mill/engine-unity_lod1.glb' };
+        const of = (...results: Parameters<typeof checkOutcome>[0]) => decisionRefusal(asked({ manifest: { budgetClass: 'prop.medium', representations: [file('engine-unity'), second], results: [...results] } }));
+        const notChecked = { reason: 'NOT_ENGINE_READY', details: { engines: [{ engine: 'unity', profile: 'unity-desktop-urp', reason: 'NOT_CHECKED' }] } };
+        expect(of(readyCheck('unity-desktop-urp'))).toEqual(notChecked);
+        expect(of(readyCheck('unity-desktop-urp'), readyCheck('unity-desktop-urp', { file: null }))).toEqual(notChecked);
+        expect(of(readyCheck('unity-desktop-urp'), readyCheck('unity-desktop-urp', { file: second.path }))).toBeNull();
+    });
+
+    it('limits that were changed after the checks have judged nothing yet', () => {
+        const { manifest } = asked();
+        for (const budgetClass of ['prop.small', null]) {
+            expect(engineVerdicts({ targetProfiles: ['unity-desktop-urp'], budgetClass }, manifest)).toEqual([{ engine: 'unity', profile: 'unity-desktop-urp', ready: false, reason: 'NOT_CHECKED' }]);
+        }
     });
 
     it('is refused before it is checked, for another hash, and for its licence, which it names', () => {
@@ -127,7 +143,7 @@ describe('an approval', () => {
 
     it('a retake and a rejection ask for the version that was shown, and nothing of its licence or its engines', () => {
         for (const decision of ['RETAKE', 'REJECTED'] as const) {
-            const poor = asked({ decision, licence: { standing: 'UNKNOWN', code: null }, profiles: [], manifest: { representations: [], results: [] } });
+            const poor = asked({ decision, licence: { standing: 'UNKNOWN', code: null }, plan: { targetProfiles: [], budgetClass: null }, manifest: { budgetClass: null, representations: [], results: [] } });
             expect(decisionRefusal(poor)).toBeNull();
             expect(decisionRefusal({ ...poor, shownSha256: 'b'.repeat(64) })?.reason).toBe('ASSET_CHANGED');
         }
@@ -135,10 +151,13 @@ describe('an approval', () => {
 });
 
 it('five repairs in a row, and then a person looks; one that passed in between starts the count again', () => {
-    const failed = (n: number) => Array.from({ length: n }, () => 'CHECK_FAILED' as const);
-    // The first failure and four repairs of it: this is the fifth.
-    expect([repairsSpent([]), repairsSpent(failed(REPAIRS_IN_A_ROW_MAX)), repairsSpent(failed(REPAIRS_IN_A_ROW_MAX + 1))]).toEqual([false, false, true]);
-    expect(repairsSpent(['CHECK_FAILED', 'RETAKE', ...failed(9)])).toBe(false);
+    const repairs = (n: number, state: Made['state'] = 'CHECK_FAILED'): Made[] => Array.from({ length: n }, () => ({ state, parent: 'CHECK_FAILED' }));
+    const first: Made = { state: 'CHECK_FAILED', parent: null };
+    expect([repairsSpent([]), repairsSpent([first]), repairsSpent([...repairs(REPAIRS_IN_A_ROW_MAX - 1), first]), repairsSpent([...repairs(REPAIRS_IN_A_ROW_MAX), first])]).toEqual([false, false, false, true]);
+    // One nobody checked yet is a repair like the others, or a hundred could wait in line.
+    expect(repairsSpent([...repairs(3, 'REGISTERED'), ...repairs(2)])).toBe(true);
+    for (const passed of ['CHECKED', 'RETAKE', 'APPROVED'] as const) expect(repairsSpent([...repairs(4), { state: passed, parent: 'CHECK_FAILED' }, ...repairs(9)])).toBe(false);
+    expect(repairsSpent([...repairs(4), first, ...repairs(9)])).toBe(false);
 });
 
 it('out of date is the entry saved since, and an entry that is gone is no answer', () => {
@@ -151,7 +170,7 @@ describe('what an approval is for', () => {
     const hash = versionSha256(base);
 
     it('is the same before the checks and after them, and once it is approved', () => {
-        const later = { ...base, targetProfiles: ['unreal-desktop' as const], budgetClass: null, checkSetVersion: 2, results: [sourceCheck()], meshes: [{ name: 'a', triangles: 1, vertices: 3, placed: 1, size: { x: 1, y: 1, z: 1 } }], approval: { role: 'OWNER' as const, at: '2026-12-29T10:00:00.000Z' } };
+        const later = { ...base, targetProfiles: ['unreal-desktop' as const], budgetClass: null, checkSetVersion: 2, results: [sourceCheck()], meshes: [{ file: 'mill/master.glb', name: 'a', triangles: 1, vertices: 3, placed: 1, size: { x: 1, y: 1, z: 1 } }], approval: { role: 'OWNER' as const, at: '2026-12-29T10:00:00.000Z' } };
         expect(versionSha256(later)).toBe(hash);
     });
 

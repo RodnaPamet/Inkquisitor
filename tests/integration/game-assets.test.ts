@@ -76,6 +76,7 @@ describe('an asset', () => {
         expect(await updateGameAsset(ctx, game, asset.id, { baseVersion: 2, state: 'DRAFT' })).toMatchObject({ version: 2 });
         await updateGameAsset(ctx, game, asset.id, { baseVersion: 2, state: 'LOCKED' });
         expect(await refusal(updateGameAsset(ctx, game, asset.id, { baseVersion: 3, budgetClass: null }))).toEqual({ status: 409, reason: 'ASSET_LOCKED' });
+        expect(await refusal(updateGameAsset(ctx, game, asset.id, { baseVersion: 3, state: 'RETIRED', budgetClass: null }))).toEqual({ status: 409, reason: 'ASSET_LOCKED' });
         expect(await updateGameAsset(ctx, game, asset.id, { baseVersion: 3, state: 'DRAFT', budgetClass: null })).toMatchObject({ version: 4, state: 'DRAFT', budgetClass: null });
         await expect(updateGameAsset(ctx, game, asset.id, { baseVersion: 4, targetProfiles: ['unreal-desktop', 'unreal-desktop-nanite'] })).rejects.toThrow();
         // Put away, and taken out again, while its entry is there.
@@ -136,6 +137,8 @@ describe('a version', () => {
         expect(await fail(await registerAssetVersion(ctx, game, asset.id, imported()))).toBe('CHECK_FAILED');
         for (let n = 1; n <= 5; n++) await fail(await edited(n));
         expect(await refusal(edited(6))).toEqual({ status: 409, reason: 'REPAIRS_SPENT', max: 5 });
+        // Nor by going back to the first broken one: it is the asset's row, not a line of descent.
+        expect(await refusal(edited(1))).toEqual({ status: 409, reason: 'REPAIRS_SPENT', max: 5 });
         // A person's own file is no repair.
         const fresh = await registerAssetVersion(ctx, game, asset.id, imported());
         await check(ctx, game, fresh.id, [sourceCheck()]);
@@ -181,7 +184,7 @@ describe('the author’s decision', () => {
         const asset = await makeAsset(ctx, game);
         const v = await registerAssetVersion(ctx, game, asset.id, imported());
         expect(await refusal(approve(asset.id, v))).toEqual({ status: 409, reason: 'ASSET_NOT_CHECKED', state: 'REGISTERED' });
-        expect(await check(ctx, game, v.id, [sourceCheck(), readyCheck('unity-desktop-urp', { verdict: 'FAIL', reason: 'NONE_FOUND' })])).toBe('CHECKED');
+        expect(await check(ctx, game, v.id, [sourceCheck(), readyCheck('unity-desktop-urp', { verdict: 'FAIL', reason: 'NONE_FOUND', file: null })])).toBe('CHECKED');
         expect(await refusal(approve(asset.id, v))).toEqual({ status: 409, reason: 'NOT_ENGINE_READY', engines: [{ engine: 'unity', profile: 'unity-desktop-urp', reason: 'NO_FILE' }] });
         expect(await decideAssetVersion(ctx, game, asset.id, v.id, { decision: 'RETAKE', sha256: v.sha256 })).toMatchObject({ state: 'RETAKE', manifest: { approval: null } });
     });
@@ -193,6 +196,22 @@ describe('the author’s decision', () => {
         const two = await registerAssetVersion(ctx, game, asset.id, imported({ representations: [file('master'), file('engine-unity'), file('engine-unreal')] }));
         await check(ctx, game, two.id, [sourceCheck(), readyCheck('unity-desktop-urp'), readyCheck('unreal-desktop')]);
         expect(await approve(asset.id, two)).toMatchObject({ state: 'APPROVED', engines: [{ engine: 'unity', ready: true }, { engine: 'unreal', ready: true }] });
+    });
+
+    it('is for the limits and the engines the asset has now: others than it was checked by have judged nothing, and one that was taken away is not in the file', async () => {
+        const asset = await makeAsset(ctx, game, { targetProfiles: ['unity-desktop-urp', 'unreal-desktop'] });
+        const v = await readyVersion(ctx, game, asset.id);
+        await updateGameAsset(ctx, game, asset.id, { baseVersion: 1, targetProfiles: ['unity-desktop-urp'], budgetClass: 'prop.small' });
+        expect(await refusal(approve(asset.id, v))).toEqual({ status: 409, reason: 'NOT_ENGINE_READY', engines: [{ engine: 'unity', profile: 'unity-desktop-urp', reason: 'NOT_CHECKED' }] });
+        await updateGameAsset(ctx, game, asset.id, { baseVersion: 2, budgetClass: 'prop.medium' });
+        // Whoever reads the file reads an approval for Unity, and none for Unreal, which nobody could take.
+        expect(await approve(asset.id, v)).toMatchObject({ state: 'APPROVED', sha256: v.sha256, manifest: { targetProfiles: ['unity-desktop-urp'], approval: { role: 'OWNER' } } });
+        // Picked again afterwards, Unreal is not ready, approved or not.
+        await updateGameAsset(ctx, game, asset.id, { baseVersion: 3, targetProfiles: ['unity-desktop-urp', 'unreal-desktop'] });
+        expect((await getGameAsset(ctx, game, asset.id)).approved!.engines).toEqual([
+            { engine: 'unity', profile: 'unity-desktop-urp', ready: true, reason: null },
+            { engine: 'unreal', profile: 'unreal-desktop', ready: false, reason: 'NO_FILE' },
+        ]);
     });
 
     it('is stopped by a licence that leaves the EU out, by one for no money, and by none, naming it', async () => {
@@ -215,7 +234,7 @@ describe('the author’s decision', () => {
         const edited = await registerAssetVersion(ctx, game, asset.id, { kind: 'STATIC_MESH', representations: [file('master', 'mill2'), file('engine-unity', 'mill2')], recipe: null, origin: 'EDITED', parentVersion: 1 });
         expect(edited).toMatchObject({ state: 'REGISTERED', origin: 'EDITED', licence: { code: 'cc-by-4.0' }, manifest: { parentVersion: 1, approval: null, author: 'Ana Petrova', sourceUrl: 'https://models.example/old-mill', results: [] } });
         expect(await refusal(approve(asset.id, { id: edited.id, sha256: first.sha256 }))).toMatchObject({ reason: 'ASSET_NOT_CHECKED' });
-        await check(ctx, game, edited.id, [sourceCheck(), readyCheck('unity-desktop-urp')]);
+        await check(ctx, game, edited.id, [sourceCheck(), readyCheck('unity-desktop-urp', { file: 'mill2/engine-unity.glb' })]);
         expect(await refusal(approve(asset.id, { id: edited.id, sha256: first.sha256 }))).toEqual({ status: 409, reason: 'ASSET_CHANGED' });
         // The first stays the approved one until the second is.
         expect((await getGameAsset(ctx, game, asset.id)).approved!.id).toBe(first.id);

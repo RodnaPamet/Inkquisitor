@@ -9,15 +9,15 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { NO_CONTENT, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
 import { assetManifestForStorage } from '@/lib/game/asset/storage';
-import type { TargetProfile } from '@/lib/game/asset/vocabulary';
+import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import { OUR_FRAME } from '@/lib/game/transform';
 import { sha256Of } from '@/lib/tools/command';
 
-const passed = { verdict: 'PASS', reason: null, found: null, allowed: null, unit: null, about: null } as const;
+const passed = { verdict: 'PASS', reason: null, found: null, allowed: null, unit: null, about: null, file: null } as const;
 /** What must hold of any file. */
 export const sourceCheck = (over: Partial<CheckResult> = {}): CheckResult => ({ check: 'opens', stage: 'SOURCE', blocks: true, profile: null, ...passed, ...over });
-/** What must hold before one engine takes it. */
-export const readyCheck = (profile: TargetProfile, over: Partial<CheckResult> = {}): CheckResult => ({ check: 'collision', stage: 'READY', blocks: true, profile, ...passed, ...over });
+/** What must hold before one engine takes it, of that engine's file as `file` names it. */
+export const readyCheck = (profile: TargetProfile, over: Partial<CheckResult> = {}): CheckResult => ({ check: 'collision', stage: 'READY', blocks: true, profile, ...passed, file: `mill/${ENGINE_ROLES[TARGET_PROFILES[profile]]}.glb`, ...over });
 
 export const file = (role: AssetManifest['representations'][number]['role'], tag = 'mill'): AssetManifest['representations'][number] => ({ role, format: 'glb', sha256: sha256Of(`${tag}:${role}`), bytes: 5_796, path: `${tag}/${role}.glb` });
 
@@ -86,9 +86,9 @@ export async function check(ctx: WorkspaceRequestContext, bookId: string, versio
 }
 
 /** A version an author could approve for Unity. */
-export async function readyVersion(ctx: WorkspaceRequestContext, bookId: string, assetId: string, over: Record<string, unknown> = {}): Promise<VersionView> {
-    const version = await registerAssetVersion(ctx, bookId, assetId, imported({ representations: [file('master'), file('engine-unity')], ...over }));
-    await check(ctx, bookId, version.id, [sourceCheck(), readyCheck('unity-desktop-urp')]);
+export async function readyVersion(ctx: WorkspaceRequestContext, bookId: string, assetId: string, over: Record<string, unknown> = {}, tag = 'mill'): Promise<VersionView> {
+    const version = await registerAssetVersion(ctx, bookId, assetId, imported({ representations: [file('master', tag), file('engine-unity', tag)], ...over }));
+    await check(ctx, bookId, version.id, [sourceCheck(), readyCheck('unity-desktop-urp', { file: `${tag}/engine-unity.glb` })]);
     return version;
 }
 

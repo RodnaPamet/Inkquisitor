@@ -8,7 +8,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
-import type { AssetDecision, AssetState, VersionState } from '@/lib/game/asset/states';
+import type { AssetDecision, AssetState, Made, VersionState } from '@/lib/game/asset/states';
 import type { AssetOrigin, AssetType, TargetProfile } from '@/lib/game/asset/vocabulary';
 
 type Db = PrismaTx;
@@ -77,16 +77,10 @@ export const GameAssetVersionRepository = {
     async findApproved(db: Db, workspaceId: string, assetId: string): Promise<GameAssetVersionRow | null> {
         return db.gameAssetVersion.findFirst({ where: { workspaceId, assetId, state: 'APPROVED' }, select: VERSION_WITH_MANIFEST });
     },
-    /** The states of a version, its parent, that one's parent…, at most `take` of them. */
-    async lineage(db: Db, workspaceId: string, assetId: string, from: string, take: number): Promise<VersionState[]> {
-        const states: VersionState[] = [];
-        for (let id: string | null = from; id !== null && states.length < take; ) {
-            const row: { state: string; parentId: string | null } | null = await db.gameAssetVersion.findFirst({ where: { workspaceId, assetId, id }, select: { state: true, parentId: true } });
-            if (!row) break;
-            states.push(row.state as VersionState);
-            id = row.parentId;
-        }
-        return states;
+    /** The asset's newest versions by their states and their parents', newest first; `take` of them. */
+    async newestMade(db: Db, workspaceId: string, assetId: string, take: number): Promise<Made[]> {
+        const rows = await db.gameAssetVersion.findMany({ where: { workspaceId, assetId }, orderBy: { number: 'desc' }, take, select: { state: true, parent: { select: { state: true } } } });
+        return rows.map((r) => ({ state: r.state as VersionState, parent: (r.parent?.state ?? null) as VersionState | null }));
     },
     async create(
         db: Db,

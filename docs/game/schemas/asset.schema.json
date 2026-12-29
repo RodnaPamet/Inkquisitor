@@ -94,6 +94,11 @@
           "convex": {
             "type": "boolean"
           },
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -106,6 +111,7 @@
           }
         },
         "required": [
+          "file",
           "name",
           "vertices",
           "closed",
@@ -188,6 +194,11 @@
       "items": {
         "additionalProperties": false,
         "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
           "level": {
             "maximum": 15,
             "minimum": 0,
@@ -209,6 +220,7 @@
           }
         },
         "required": [
+          "file",
           "level",
           "triangles",
           "meshes"
@@ -222,6 +234,11 @@
       "items": {
         "additionalProperties": false,
         "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -238,6 +255,7 @@
           }
         },
         "required": [
+          "file",
           "name",
           "textures"
         ],
@@ -250,6 +268,11 @@
       "items": {
         "additionalProperties": false,
         "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
           "name": {
             "maxLength": 200,
             "minLength": 1,
@@ -295,6 +318,7 @@
           }
         },
         "required": [
+          "file",
           "name",
           "triangles",
           "vertices",
@@ -508,6 +532,18 @@
             "pattern": "^[a-z][a-z0-9_]*$",
             "type": "string"
           },
+          "file": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "found": {
             "anyOf": [
               {
@@ -585,6 +621,7 @@
           "stage",
           "blocks",
           "profile",
+          "file",
           "verdict",
           "reason",
           "found",
@@ -643,6 +680,11 @@
             ],
             "type": "string"
           },
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
           "height": {
             "maximum": 9007199254740991,
             "minimum": 0,
@@ -675,6 +717,7 @@
           }
         },
         "required": [
+          "file",
           "name",
           "use",
           "colourSpace",

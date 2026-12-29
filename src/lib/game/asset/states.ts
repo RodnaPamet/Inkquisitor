@@ -50,6 +50,12 @@ export function checkOutcome(results: readonly CheckResult[]): Extract<VersionSt
     return must.length > 0 && must.every((r) => r.verdict === 'PASS') ? 'CHECKED' : 'CHECK_FAILED';
 }
 
+/** What the author plans for an asset, as it is now: the engines, and the row of limits. */
+export interface AssetPlan {
+    readonly targetProfiles: readonly TargetProfile[];
+    readonly budgetClass: string | null;
+}
+
 /** Why an engine cannot take a version yet: it has no file for it, a check of that file failed, or one was never made. */
 export type NotReadyReason = 'NO_FILE' | 'CHECK_FAILED' | 'NOT_CHECKED';
 export interface EngineVerdict {
@@ -59,18 +65,23 @@ export interface EngineVerdict {
     readonly reason: NotReadyReason | null;
 }
 
-/** One verdict for each engine the asset is for, each by its own profile. None picked is no verdict, and not a pass. */
-export function engineVerdicts(profiles: readonly TargetProfile[], manifest: Pick<AssetManifest, 'representations' | 'results'>): EngineVerdict[] {
-    return profiles.map((profile) => {
+/**
+ * One verdict for each engine the asset is for, each by its own profile, over EVERY file of that engine. None picked is no
+ * verdict, and not a pass. Checks made by other limits than the asset has now say nothing of these: that is "not checked".
+ */
+export function engineVerdicts(plan: AssetPlan, manifest: Pick<AssetManifest, 'representations' | 'results' | 'budgetClass'>): EngineVerdict[] {
+    return plan.targetProfiles.map((profile) => {
         const engine = TARGET_PROFILES[profile];
         const must = manifest.results.filter((r) => r.stage === 'READY' && r.blocks && r.profile === profile);
-        const reason = !manifest.representations.some((r) => r.role === ENGINE_ROLES[engine])
-            ? 'NO_FILE'
-            : must.some((r) => r.verdict === 'FAIL')
-              ? 'CHECK_FAILED'
-              : must.length === 0 || must.some((r) => r.verdict !== 'PASS')
-                ? 'NOT_CHECKED'
-                : null;
+        const files = manifest.representations.filter((r) => r.role === ENGINE_ROLES[engine]);
+        const why = (): NotReadyReason | null => {
+            if (files.length === 0) return 'NO_FILE';
+            if (manifest.budgetClass !== plan.budgetClass) return 'NOT_CHECKED';
+            if (must.some((r) => r.verdict === 'FAIL')) return 'CHECK_FAILED';
+            const looked = files.every((f) => must.some((r) => r.file === f.path));
+            return looked && must.every((r) => r.verdict === 'PASS') ? null : 'NOT_CHECKED';
+        };
+        const reason = why();
         return { engine, profile, ready: reason === null, reason };
     });
 }
@@ -93,8 +104,8 @@ export interface DecisionFacts {
     readonly shownSha256: string;
     readonly versionSha256: string;
     readonly state: VersionState;
-    readonly profiles: readonly TargetProfile[];
-    readonly manifest: Pick<AssetManifest, 'representations' | 'results'>;
+    readonly plan: AssetPlan;
+    readonly manifest: Pick<AssetManifest, 'representations' | 'results' | 'budgetClass'>;
     readonly licence: LicenceStanding;
 }
 
@@ -108,7 +119,7 @@ export function decisionRefusal(f: DecisionFacts): { reason: AssetRefusal; detai
     if (f.decision !== 'APPROVED') return null;
     if (f.licence.standing === 'UNKNOWN') return { reason: 'LICENCE_UNKNOWN', details: { licence: f.licence.code } };
     if (f.licence.standing === 'REFUSED') return { reason: 'LICENCE_NOT_ALLOWED', details: { licence: f.licence.code, name: f.licence.name, because: f.licence.because } };
-    const verdicts = engineVerdicts(f.profiles, f.manifest);
+    const verdicts = engineVerdicts(f.plan, f.manifest);
     const lacking = verdicts.filter((v) => !v.ready);
     if (verdicts.length === 0 || lacking.length > 0) return { reason: 'NOT_ENGINE_READY', details: { engines: lacking.map(({ engine, profile, reason }) => ({ engine, profile, reason })) } };
     return null;
@@ -116,10 +127,19 @@ export function decisionRefusal(f: DecisionFacts): { reason: AssetRefusal; detai
 
 /** A repair is a new version made from one that failed its checks. This many in a row, and then a person has to look. */
 export const REPAIRS_IN_A_ROW_MAX = 5;
-/** `parents`: the states of the new version's parent, its parent, and so on. */
-export function repairsSpent(parents: readonly VersionState[]): boolean {
-    const standing = parents.findIndex((s) => s !== 'CHECK_FAILED');
-    return (standing === -1 ? parents.length : standing) > REPAIRS_IN_A_ROW_MAX;
+/** A version by its state and its parent's; null for one made from none. */
+export interface Made {
+    readonly state: VersionState;
+    readonly parent: VersionState | null;
+}
+/**
+ * `newest`: the asset's versions, newest first, at least `REPAIRS_IN_A_ROW_MAX` of them. The row is the ASSET's, not a line
+ * of descent, or six repairs of one broken file would be six first ones. A repair nobody checked yet is in it; one that
+ * passed ends it, and so does any version that repairs nothing.
+ */
+export function repairsSpent(newest: readonly Made[]): boolean {
+    const inARow = newest.findIndex((v) => v.parent !== 'CHECK_FAILED' || !['REGISTERED', 'CHECKING', 'CHECK_FAILED'].includes(v.state));
+    return (inARow === -1 ? newest.length : inARow) >= REPAIRS_IN_A_ROW_MAX;
 }
 
 /** The bible entry has been saved since the version was made for it. Null: the entry is gone, and there is nothing to compare. */

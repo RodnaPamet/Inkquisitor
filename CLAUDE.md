@@ -57,7 +57,7 @@ npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
-npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/ (the draft game spec, 12.4) from the templates
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/: the draft game spec (12.4) from the templates, and an asset's file (14.1)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
@@ -4510,7 +4510,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   its files, origin and parent never change (trigger), other bytes are another version, and an approval names
   `versionSha256`, which leaves out only what the checks found and what the author decided (`JUDGED`). Only a person
   decides, only on CHECKED, once; nothing NOT_ASSESSED counts as passed, and a version is approved for ALL the asset's
-  engines or not at all. A licence is a dated row of `licences.json`: none, one that leaves the EU out or one for no money
+  engines or not at all: every file of an engine looked at, by the budget the asset has NOW (`engineVerdicts`; an APPROVED
+  row alone is not an answer, since the author may pick another engine or budget later). A measurement and a check name the
+  FILE they are about. Five repairs in a row are the ASSET's, whichever broken version each began from. A licence is a dated row of `licences.json`: none, one that leaves the EU out or one for no money
   stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
   "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
   (`states.test.ts` holds them equal).

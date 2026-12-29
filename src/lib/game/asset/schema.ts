@@ -12,8 +12,9 @@
  * ours (`transform.ts`), because a reader that has to guess will one day guess wrong. The figures in it are in that frame.
  *
  * WHAT THE PUBLISHED FILE CANNOT SAY, and `assetManifestSchema` does: target profiles are at most one an engine; a file's
- * path stays inside its folder on every system (`projectPathProblem`); no two files share a path; a check that was not
- * assessed says why, and one that must hold before an approval names the profile it judges for; an edited version has a parent.
+ * path stays inside its folder on every system (`projectPathProblem`); no two files share a path; whatever was measured or
+ * checked names a file that is there; a check that was not assessed says why, and one that must hold before an approval names
+ * the profile it judges for and no file of another engine; an edited version has a parent.
  *
  * UNTIL A FILE IS WRITTEN INTO A PROJECT (15.4) nothing outside this application has read one, so a later subphase may add a
  * member here, with the published file and its tests in the same change. After that, a change of shape is version 2.
@@ -25,7 +26,7 @@ import { OUR_FRAME, OUR_METRES_PER_UNIT } from '@/lib/game/transform';
 import { TOOLS } from '@/lib/tools/contract';
 import { PROJECT_PATH_MAX_CHARS, projectPathProblem } from '@/lib/tools/path-text';
 import { ASSET_KEY_MAX, ASSET_KEY_PATTERN, isAssetKey } from './names';
-import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, FILE_FORMATS, oneProfileAnEngine, REPRESENTATION_ROLES, TARGET_PROFILE_IDS } from './vocabulary';
+import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, ENGINE_ROLES, FILE_FORMATS, oneProfileAnEngine, REPRESENTATION_ROLES, TARGET_PROFILE_IDS, TARGET_PROFILES } from './vocabulary';
 
 export const ASSET_FORMAT = 'inkquisitor-asset';
 export const ASSET_FORMAT_VERSION = 1;
@@ -54,24 +55,30 @@ export const licenceCodeSchema = z.string().max(64).regex(/^[a-z0-9]+([.-][a-z0-
 export const assetKeySchema = z.string().max(ASSET_KEY_MAX).regex(ASSET_KEY_PATTERN).refine(isAssetKey);
 export const targetProfilesSchema = z.array(z.enum(TARGET_PROFILE_IDS)).max(2).refine(oneProfileAnEngine);
 
+/** Relative, with `/` between its parts. */
+const filePath = z.string().min(1).max(PROJECT_PATH_MAX_CHARS).refine((p) => projectPathProblem(p) === null);
+
 export const representationSchema = z.strictObject({
     role: z.enum(REPRESENTATION_ROLES),
     format: z.enum(FILE_FORMATS),
     sha256,
     bytes: z.int().min(1).max(FILE_BYTES_MAX),
-    /** Relative, with `/` between its parts. */
-    path: z.string().min(1).max(PROJECT_PATH_MAX_CHARS).refine((p) => projectPathProblem(p) === null),
+    path: filePath,
 });
 export type AssetRepresentation = z.infer<typeof representationSchema>;
 
-/** What a file holds, as measured, never as claimed. Empty lists until the checks have read it. */
+/**
+ * What the files hold, as measured, never as claimed. Empty lists until the checks have read them. One version may hold a file
+ * for each engine, and one for each level of detail, so every row names the FILE it was measured in, by its path.
+ */
 export const assetContentSchema = z.strictObject({
-    meshes: list(z.strictObject({ name: partName, triangles: count, vertices: count, placed: count, size: z.strictObject({ x: metres, y: metres, z: metres }) })),
-    lods: list(z.strictObject({ level: z.int().min(0).max(15), triangles: count, meshes: list(partName) }), 16),
-    collision: list(z.strictObject({ name: partName, vertices: count, closed: z.boolean(), convex: z.boolean() })),
-    materials: list(z.strictObject({ name: partName, textures: list(partName, 16) })),
+    meshes: list(z.strictObject({ file: filePath, name: partName, triangles: count, vertices: count, placed: count, size: z.strictObject({ x: metres, y: metres, z: metres }) })),
+    lods: list(z.strictObject({ file: filePath, level: z.int().min(0).max(15), triangles: count, meshes: list(partName) }), 16),
+    collision: list(z.strictObject({ file: filePath, name: partName, vertices: count, closed: z.boolean(), convex: z.boolean() })),
+    materials: list(z.strictObject({ file: filePath, name: partName, textures: list(partName, 16) })),
     textures: list(
         z.strictObject({
+            file: filePath,
             name: partName,
             use: z.enum(['BASE_COLOUR', 'NORMAL', 'METAL_ROUGH', 'OCCLUSION', 'EMISSIVE', 'OTHER']),
             colourSpace: z.enum(['SRGB', 'LINEAR']),
@@ -106,6 +113,8 @@ export const checkResultSchema = z
         blocks: z.boolean(),
         /** Whose limits: null for what must hold of any file. */
         profile: z.enum(TARGET_PROFILE_IDS).nullable(),
+        /** The file it looked at, by its path; null for what is asked of the version as a whole. */
+        file: filePath.nullable(),
         verdict: z.enum(CHECK_VERDICTS),
         reason: code.nullable(),
         found: figure,
@@ -167,7 +176,18 @@ const shape = z
     });
 export type AssetManifest = z.infer<typeof shape>;
 
+/** Every file a measurement or a check names is one of the version's, and a check for an engine looks at no other engine's. */
+function namesItsFiles(m: AssetManifest): boolean {
+    const roles = new Map(m.representations.map((r) => [r.path, r.role]));
+    const measured = [...m.meshes, ...m.lods, ...m.collision, ...m.materials, ...m.textures];
+    return (
+        measured.every((row) => roles.has(row.file)) &&
+        m.results.every((r) => r.file === null || (roles.has(r.file) && (r.stage !== 'READY' || r.profile === null || roles.get(r.file) === ENGINE_ROLES[TARGET_PROFILES[r.profile]])))
+    );
+}
+
 export const assetManifestSchema = shape
+    .refine(namesItsFiles, { path: ['representations'] })
     .refine((m) => new Set(m.representations.map((r) => r.path.toLowerCase())).size === m.representations.length, { path: ['representations'] })
     .refine((m) => m.parentVersion === null || m.parentVersion < m.version, { path: ['parentVersion'] })
     .refine((m) => m.origin !== 'EDITED' || m.parentVersion !== null, { path: ['parentVersion'] })

@@ -29,7 +29,7 @@ import { BRIEF_FIELDS, briefSha256, recipeSha256, versionSha256, type AssetBrief
 import { LICENCES, type LicenceStanding, type LicenceTable } from '@/lib/game/asset/licences';
 import { assetKeyCandidates } from '@/lib/game/asset/names';
 import { ASSET_FORMAT, ASSET_FORMAT_VERSION, NO_CONTENT, type AssetContent, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
-import { checkOutcome, decisionRefusal, engineVerdicts, isOutOfDate, REPAIRS_IN_A_ROW_MAX, repairsSpent, VERSION_STATES, type AssetRefusal, type AssetState, type EngineVerdict, type VersionState } from '@/lib/game/asset/states';
+import { checkOutcome, decisionRefusal, engineVerdicts, isOutOfDate, REPAIRS_IN_A_ROW_MAX, repairsSpent, VERSION_STATES, type AssetPlan, type AssetRefusal, type AssetState, type EngineVerdict, type VersionState } from '@/lib/game/asset/states';
 import { assetManifestForStorage, cleanAuthor, storedManifest } from '@/lib/game/asset/storage';
 import { ASSET_TYPES, ASSETS_PER_GAME_LISTED_MAX, VERSIONS_PER_ASSET_LISTED_MAX, type AssetOrigin, type AssetType, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import { OUR_FRAME, OUR_METRES_PER_UNIT } from '@/lib/game/transform';
@@ -105,6 +105,7 @@ const assetView = (a: GameAssetRow): AssetView => ({
     state: a.state as AssetState,
     version: a.version,
 });
+const planOf = (a: GameAssetRow): AssetPlan => ({ targetProfiles: a.targetProfiles as TargetProfile[], budgetClass: a.budgetClass });
 const metaView = (v: GameAssetVersionMeta, licences: LicenceTable): VersionMetaView => ({
     id: v.id,
     number: v.number,
@@ -121,7 +122,7 @@ function versionView(v: GameAssetVersionRow, asset: GameAssetRow, newestEntryVer
         ...metaView(v, licences),
         sha256: manifest && versionSha256(manifest),
         manifest,
-        engines: manifest ? engineVerdicts(asset.targetProfiles as TargetProfile[], manifest) : [],
+        engines: manifest ? engineVerdicts(planOf(asset), manifest) : [],
         outOfDate: manifest && isOutOfDate(manifest, newestEntryVersion),
     };
 }
@@ -231,8 +232,9 @@ export async function createGameAsset(ctx: WorkspaceRequestContext, bookId: stri
 
 /**
  * Its budget, its engines, its state. A LOCKED asset changes only once it was opened again, which one request may do with
- * the change. One whose entry was deleted stays put away. The engines may change under an approved version: what it is ready
- * for is worked out on every read, never carried over.
+ * the change. One whose entry was deleted stays put away. The engines and the budget may change under a checked or approved
+ * version: what it is ready for is worked out on every read, never carried over, and a file the new limits have not judged is
+ * "not checked" until it is registered again.
  */
 export async function updateGameAsset(ctx: WorkspaceRequestContext, bookId: string, assetId: string, input: unknown): Promise<AssetView> {
     assertToolsOffered();
@@ -247,7 +249,7 @@ export async function updateGameAsset(ctx: WorkspaceRequestContext, bookId: stri
         const planChanged = next.budgetClass !== asset.budgetClass || next.targetProfiles.join() !== asset.targetProfiles.join();
         if (!planChanged && next.state === asset.state) return assetView(asset);
         if (asset.state === 'RETIRED' && (asset.elementId === null || next.state === 'RETIRED')) throw refusal('ASSET_RETIRED');
-        if (asset.state === 'LOCKED' && next.state === 'LOCKED') throw refusal('ASSET_LOCKED');
+        if (asset.state === 'LOCKED' && planChanged && next.state !== 'DRAFT') throw refusal('ASSET_LOCKED');
         // The entry's deletion does not wait for the asset's lock, and it moves the version: then there is nothing left to change.
         if (!(await GameAssetRepository.update(db, ctx.workspaceId, assetId, asset.version, next))) throw refusal('ASSET_RETIRED');
         await writeTrail(db, ctx, [{ action: 'GAME_ASSET_CHANGED', entityType: 'GameAsset', entityId: assetId, details: { bookId, state: next.state, targetProfiles: [...next.targetProfiles], budgetChanged: next.budgetClass !== asset.budgetClass } }]);
@@ -271,7 +273,7 @@ export async function registerAssetVersionInTx(db: PrismaTx, ctx: WorkspaceReque
 
     const parent = said.parentVersion ? await GameAssetVersionRepository.findByNumber(db, ctx.workspaceId, bookId, assetId, said.parentVersion) : null;
     if (said.parentVersion && !parent) throw new ValidationError('There is no such version to have made it from.', { reason: 'PARENT_UNKNOWN' });
-    if (parent && repairsSpent(await GameAssetVersionRepository.lineage(db, ctx.workspaceId, assetId, parent.id, REPAIRS_IN_A_ROW_MAX + 1))) throw refusal('REPAIRS_SPENT', { max: REPAIRS_IN_A_ROW_MAX });
+    if (parent?.state === 'CHECK_FAILED' && repairsSpent(await GameAssetVersionRepository.newestMade(db, ctx.workspaceId, assetId, REPAIRS_IN_A_ROW_MAX))) throw refusal('REPAIRS_SPENT', { max: REPAIRS_IN_A_ROW_MAX });
 
     const cameFrom = said.origin === 'EDITED' ? storedManifest(parent!.manifest) : said;
     if (!cameFrom) throw new ValidationError('The version it was made from cannot be read.', { reason: 'PARENT_UNKNOWN' });
@@ -392,13 +394,15 @@ export async function decideAssetVersion(ctx: WorkspaceRequestContext, bookId: s
         const manifest = storedManifest(version.manifest);
         if (!manifest) throw refusal('ASSET_CHANGED');
         const sha256 = versionSha256(manifest);
-        const no = decisionRefusal({ decision: said.decision, shownSha256: said.sha256, versionSha256: sha256, state: version.state as VersionState, profiles: asset.targetProfiles as TargetProfile[], manifest, licence: licences.standing(version.licenceCode) });
+        const no = decisionRefusal({ decision: said.decision, shownSha256: said.sha256, versionSha256: sha256, state: version.state as VersionState, plan: planOf(asset), manifest, licence: licences.standing(version.licenceCode) });
         if (no) throw refusal(no.reason, no.details);
 
         const at = await GameAssetRepository.now(db);
         const approval = said.decision === 'APPROVED' ? { role: ctx.role === 'OWNER' ? ('OWNER' as const) : ('EDITOR' as const), at: at.toISOString() } : null;
+        // The file names the engines it was approved for: those of the asset now, not of the day it was checked.
+        const decided: AssetManifest = approval ? { ...manifest, targetProfiles: asset.targetProfiles as TargetProfile[], approval } : manifest;
         const superseded = said.decision === 'APPROVED' ? await GameAssetVersionRepository.supersedeApproved(db, ctx.workspaceId, assetId) : null;
-        if (!(await GameAssetVersionRepository.decide(db, ctx.workspaceId, versionId, { state: said.decision, manifest: assetManifestForStorage({ ...manifest, approval }), decidedById: ctx.userId, decidedAt: at, decidedSha256: sha256 }))) throw refusal('ASSET_NOT_CHECKED');
+        if (!(await GameAssetVersionRepository.decide(db, ctx.workspaceId, versionId, { state: said.decision, manifest: assetManifestForStorage(decided), decidedById: ctx.userId, decidedAt: at, decidedSha256: sha256 }))) throw refusal('ASSET_NOT_CHECKED');
         await writeTrail(db, ctx, [{ action: 'GAME_ASSET_VERSION_DECIDED', entityType: 'GameAssetVersion', entityId: versionId, details: { bookId, assetId, number: version.number, decision: said.decision, sha256, ...(superseded ? { superseded } : {}) } }]);
         const now = await requireVersion(db, ctx, asset, versionId);
         return versionView(now, asset, await entryVersionNow(db, ctx.workspaceId, asset), licences);
