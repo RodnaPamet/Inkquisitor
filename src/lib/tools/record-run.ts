@@ -35,13 +35,15 @@ export interface Recorder {
     /** Fills the empty folder with a new project of the tool's. */
     makeProject(folder: string): Promise<void>;
     /** The adapter, for this project alone. */
-    makeAdapter(at: { projectRoot: string; jobsRoot: string; verifyMac: (cap: Capability) => boolean }): EditorAdapter;
+    makeAdapter(at: { projectRoot: string; jobsRoot: string; verifyMac: (cap: Capability) => boolean }): EditorAdapter | Promise<EditorAdapter>;
     /** In order: a later case may build on an earlier one. */
     readonly cases: readonly RecordCase[];
 }
 
 /** The recorders there are. Filled as each tool's adapter lands. */
-export const RECORDERS: Partial<Record<Tool, () => Promise<Recorder>>> = {};
+export const RECORDERS: Partial<Record<Tool, () => Promise<Recorder>>> = {
+    BLENDER: async () => (await import('./adapters/blender/recorder')).blenderRecorder,
+};
 
 /** Who brings the recorder of a tool that has none. */
 export const RECORDER_COMES_WITH: Readonly<Record<Tool | 'desktop', string>> = { BLENDER: '14.2', UNREAL: '15.1', UNITY: '16.2', MAYA: '18.1', desktop: '11.8' };
@@ -66,7 +68,7 @@ export async function runRecorder(recorder: Recorder, installationOf: (found: re
     const macOf = (cap: Omit<Capability, 'mac'>) => createHmac('sha256', key).update(capabilityText(cap)).digest();
     try {
         await recorder.makeProject(throwaway);
-        const adapter = recorder.makeAdapter({
+        const adapter = await recorder.makeAdapter({
             projectRoot: throwaway,
             jobsRoot,
             verifyMac: (cap) => {

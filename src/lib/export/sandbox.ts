@@ -14,7 +14,7 @@
  *   - a root of its own that is READ-ONLY (`--remount-ro /`), holding only what a tool needs to run: /usr, the
  *     /bin, /lib, /lib64 and /sbin of the host (or their symlinks), the dynamic loader's cache, and the tool's own
  *     install directory (and the targets of the symlinks in it, such as a JDK's conf), each read-only;
- *   - ONE writable directory, the run's private directory, at its own path: a TMPFS of its own (`--perms 0700 --size
+ *   - ONE writable directory (a second one only for a caller that asks, `writable`), the run's private directory, at its own path: a TMPFS of its own (`--perms 0700 --size
  *     N --tmpfs`, owner decision of 2026-12-05, issue #96), `diskBytes` in size, so a tool that fills it gets ENOSPC
  *     and never the exporter's /tmp. It is not the host's directory: what the caller wrote there for the tool (the
  *     EPUB, the fontconfig file) is bound into it READ-ONLY, file by file (`inputs`), and nothing a tool writes is
@@ -126,6 +126,13 @@ export interface SandboxSpec {
     inputs?: readonly string[];
     /** Further absolute paths the tool must read (its install directory); each bound read-only, symlink targets too. */
     readOnly: readonly string[];
+    /**
+     * One folder of the host's, bound for WRITING at its own path (14.2: a Blender job's folder, whose results have to be
+     * there afterwards). Without it, as for the exporter's tools, nothing a tool writes ever reaches the host. A real
+     * folder, never a link, and apart from `dir`. What a tool puts in it is not counted in `diskBytes`: a file in it is
+     * bounded by `fileBytes` alone, and the caller looks at everything in it as at a stranger's.
+     */
+    writable?: string;
     /** Environment beside PATH, HOME, TMPDIR, LANG and TZ. */
     env?: Readonly<Record<string, string>>;
     limits: SandboxLimits;
@@ -226,6 +233,15 @@ export function assertDiskWithinMemory(limits: SandboxLimits): void {
     if (!ok) throw new SandboxUnavailableError('DISK_LIMIT_REFUSED');
 }
 
+/**
+ * Refuse a folder that is not the one it says: a link, or a way through one, would open another place for writing; and one
+ * that holds the private directory, or lies in it, would be hidden by it or hide it.
+ */
+export function assertWritable(folder: string, dir: string): void {
+    if (!path.isAbsolute(folder) || !exists(folder)?.isDirectory() || real(folder) !== folder || under(folder, dir) || under(dir, folder)) throw new SandboxUnavailableError('WRITABLE_PATH_REFUSED');
+    assertBindable(folder);
+}
+
 /** bubblewrap's arguments for a run (everything before `--`). */
 export function bwrapArgs(spec: SandboxSpec): string[] {
     assertDiskWithinMemory(spec.limits);
@@ -248,6 +264,10 @@ export function bwrapArgs(spec: SandboxSpec): string[] {
     for (const input of spec.inputs ?? []) {
         assertInput(input, spec.dir);
         args.push('--ro-bind', input, input);
+    }
+    if (spec.writable !== undefined) {
+        assertWritable(spec.writable, spec.dir);
+        args.push('--bind', spec.writable, spec.writable);
     }
     args.push('--remount-ro', '/');
     args.push('--clearenv');

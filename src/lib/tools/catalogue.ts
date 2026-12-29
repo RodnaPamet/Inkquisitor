@@ -136,11 +136,14 @@ export const COMMANDS = {
     'asset.export': {
         version: 1,
         does: 'Writes an asset as a model file.',
-        args: 'LATER',
+        // which objects, and FBX for the engines, come with 14.4
+        args: z
+            .strictObject({ file: projectFileSchema(['.glb']), format: z.enum(['GLB']), to: projectFileSchema(['.glb']) })
+            .refine((a) => a.file.toLowerCase() !== a.to.toLowerCase(), { message: 'an export over the file it is made from' }),
         effectsOf: () => ['WRITE_FILE'],
         timeLimitMs: 10 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
-        writes: [],
+        writes: ['.glb'],
         readBack: 'The file is opened in a second process and measured, and a validator reads it.',
     },
     'rig.build': {

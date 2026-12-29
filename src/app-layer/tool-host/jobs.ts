@@ -16,6 +16,7 @@ import { runJob } from '@/lib/observability/job-runner';
 import { STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
 import { executeAssetCheck, executeAssetFile } from './assets';
 import type { ToolHostDeps } from './deps';
+import { executeToolsDiscover } from './discover';
 import { executeProjectBible, executeProjectFolder } from './folder';
 import { executeRunRollback } from './rollback';
 import { executeGameRun, executeToolCallCheck } from './run';
@@ -37,6 +38,7 @@ export function registerToolHostJobs(deps: ToolHostDeps): void {
     executorRegistry.register('project-bible', (p) => timed('project-bible', () => executeProjectBible(p, deps), { projectLinkId: p.projectLinkId }));
     executorRegistry.register('asset-file', (p) => timed('asset-file', () => executeAssetFile(p, deps), { assetId: p.assetId }));
     executorRegistry.register('asset-check', (p) => timed('asset-check', () => executeAssetCheck(p, deps), { versionId: p.versionId }));
+    executorRegistry.register('tools-discover', (p) => timed('tools-discover', () => executeToolsDiscover(p, deps), {}));
 }
 
 const WORKSPACES_A_SWEEP = 100;

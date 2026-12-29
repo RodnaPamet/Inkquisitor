@@ -19,10 +19,13 @@ from .stop import Stop
 
 OBJECTS_MAX: Final = 4096
 JSON_BYTES_MAX: Final = 64 * 1024 * 1024
-HELD_BYTES_MAX: Final = 2 * 1024 * 1024 * 1024
-"""How much Blender may make of a model's lists: half of the four gigabytes a host gives it."""
+HELD_BYTES_MAX: Final = 3584 * 1024 * 1024
+"""How much Blender may make of all a job brings, by the figures below. With the 350 MB of an empty Blender it stays under
+the four gigabytes a host gives it."""
 _TRIANGLES, _STRIPS_AND_FANS = 4, (5, 6)
-_ENTRY_BYTES, _KEY_BYTES = 16, 256
+# What Blender 5.2 was seen to use at its highest, over an import, a check, a sheet and an export in one job: for a
+# triangle, for each point of each attribute, for each point of each shape, and for each moment of each movement.
+_TRIANGLE_BYTES, _ENTRY_BYTES, _SHAPE_BYTES, _KEY_BYTES = 800, 70, 110, 600
 _NUMBERS: Final[Mapping[str, int]] = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 _MESHOPT, _DRACO = ("EXT_meshopt_compression", "KHR_meshopt_compression"), "KHR_draco_mesh_compression"
 
@@ -104,8 +107,8 @@ def _largest(document: Mapping[str, Any]) -> int:
 
 
 def _held(document: Mapping[str, Any]) -> int:
-    """About how many bytes Blender's importer makes of the file's lists, each counted as often as something uses it."""
-    total = 0
+    """About how many bytes Blender makes of the file's lists, each counted as often as something uses it."""
+    total = triangles(document) * _TRIANGLE_BYTES
     for accessor in document.get("accessors", []):
         if accessor.get("bufferView") is None:  # no data in the file: the importer makes that many zeros
             total += _whole(accessor["count"]) * 4 * _NUMBERS.get(accessor["type"], 16)
@@ -118,13 +121,13 @@ def _held(document: Mapping[str, Any]) -> int:
         if "mesh" in node:
             skins.setdefault(node["mesh"], set()).add(node.get("skin"))
     for index, mesh in enumerate(document.get("meshes", [])):
-        entries = 0
+        each = 0
         for primitive in mesh["primitives"]:
             attributes, targets = primitive["attributes"], primitive.get("targets", [])
             points = _count(document, attributes["POSITION"]) if "POSITION" in attributes else 0
             corners = _count(document, primitive["indices"]) if "indices" in primitive else points
-            entries += corners * len(attributes) + min(points, corners) * len(targets)
-        total += entries * _ENTRY_BYTES * len(skins.get(index, {None}))
+            each += max(points, corners) * len(attributes) * _ENTRY_BYTES + points * len(targets) * _SHAPE_BYTES
+        total += each * len(skins.get(index, {None}))
 
     for animation in document.get("animations", []):
         for channel in animation["channels"]:
@@ -149,8 +152,9 @@ def _outside(document: Mapping[str, Any]) -> bool:
     return any("uri" in s and not _is_within(s["uri"]) for s in sources)
 
 
-def admit(path: str, triangles_max: int) -> None:
-    """Refuses a file that is no GLB, that names another file, or that says it holds more than the job may."""
+def admit(path: str, triangles_max: int) -> int:
+    """Refuses a file that is no GLB, that names another file, or that says it holds more than the job may. Answers about
+    how many bytes Blender will make of it, its pictures left out: how large those are is not in the JSON."""
     try:
         document = read_json(path)
         if _outside(document):
@@ -162,8 +166,10 @@ def admit(path: str, triangles_max: int) -> None:
             raise Stop("BUDGET_EXCEEDED", f"the model says it holds more than {OBJECTS_MAX} objects")
         if _uncountable(document):
             raise Stop("BUDGET_EXCEEDED", "the model is packed with Draco, so what it holds cannot be counted")
-        if _held(document) > HELD_BYTES_MAX:
+        held = os.path.getsize(path) + _held(document)
+        if held > HELD_BYTES_MAX:
             raise Stop("BUDGET_EXCEEDED", "the model says it holds more points and keys than Blender has room for")
+        return held
     except (KeyError, IndexError, TypeError, AttributeError):
         raise Stop("INPUT_MISMATCH", "an input is not a GLB we can read: its shape") from None
     except NotGlb as fault:

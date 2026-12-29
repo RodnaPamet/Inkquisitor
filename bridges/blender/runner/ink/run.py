@@ -51,7 +51,7 @@ def run_job(folder: str) -> int:
         document = jobs.read_document(folder)
         job_id = jobs.job_id_of(document, rules)
         job = jobs.parse(document, rules)
-        jobs.check_inputs(folder, job)
+        held = jobs.check_inputs(folder, job)
 
         status = "FAILED"
         os.mkdir(os.path.join(folder, "out"))
@@ -59,7 +59,7 @@ def run_job(folder: str) -> int:
         try:
             from . import commands as known  # only now: it is what needs Blender
 
-            place = known.start(folder, scratch, job.triangles)
+            place = known.start(folder, scratch, job.triangles, held)
             for command in job.commands:
                 current = command.id
                 report = result.Report()

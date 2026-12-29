@@ -125,7 +125,7 @@ export async function executeRunRollback(of: RunRollbackPayload, deps: ToolHostD
             return said('SHOWN', true, { files: preview.value.items.length, conflicts: preview.value.conflicts.length });
         }
 
-        const sat = await sitDown(deps, { tool: link.tool as Tool, root, bookId: link.bookId }, deps.signal);
+        const sat = await sitDown(deps, { workspaceId: workspaceId, tool: link.tool as Tool, root, bookId: link.bookId }, deps.signal);
         if ('desk' in sat) desk = sat.desk;
         else if (!NO_EDITOR.includes(sat.error)) return await refuse(refusedBy(sat.error as AdapterErrorCode, 'EDITOR'));
         const editor = desk ? openEditorOf(desk.adapter, desk.session, () => ({ callId: randomBytes(16).toString('hex'), deadlineMs: EDITOR_CALL_MS, signal: deps.signal })) : null;

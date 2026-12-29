@@ -139,11 +139,14 @@ import { rollBackRun } from '@/app-layer/usecases/run-rollback';
 import { linkGameProject, listGameProjects, setCheckpointFolder, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import { settleReadCall } from '@/app-layer/usecases/tool-call-steps';
 import { fakeCommand } from '@/lib/tools/fake';
+import { executeToolsDiscover } from '@/app-layer/tool-host/discover';
 import { executeProjectBible, executeProjectFolder } from '@/app-layer/tool-host/folder';
 import { projectCheckpoints } from '@/app-layer/tool-host/checkpoints';
 import { executeRunRollback } from '@/app-layer/tool-host/rollback';
+import { askForLook, chooseTool, getTools } from '@/app-layer/usecases/tools';
 import { executeGameRun } from '@/app-layer/tool-host/run';
 import { inLocalLane } from '../helpers/edition';
+import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
 import { assetEntry, file, imported, makeAsset, readyVersion } from '../helpers/game-assets';
@@ -850,7 +853,23 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
                 await rm(path.join(root, '.inkquisitor'), { recursive: true });
                 await writeFile(path.join(root, '.inkquisitor'), MARKER);
                 await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps).catch(() => undefined);
-                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run', 'game-run', 'game-run', 'run-rollback', 'run-rollback']);
+                // The programs of this computer (13.4): one the author names, what it answers, and a look that breaks.
+                const looks = async (payload: unknown) => void sent.push(['tools-discover', payload]);
+                const program = `/opt/${MARKER}/blender`;
+                await chooseTool(ctx, { tool: 'BLENDER', path: program }, { send: looks });
+                for (const bad of [`${MARKER}/blender`, `${folder}/blender`]) {
+                    const refused = await wrapped(() => chooseTool(ctx, { tool: 'BLENDER', path: bad }, { send: looks }));
+                    expect(refused.status).toBe(400);
+                    expect((await refused.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+                }
+                const look = { workspaceId: ctx.workspaceId, userId: ctx.userId };
+                const machine = madeUpMachine({ platform: 'linux', files: { [program]: '' }, answers: { [program]: { exitCode: 0, text: `Blender ${MARKER}\n` } } });
+                expect(await executeToolsDiscover(look, { ...deps, computer: () => machine })).toEqual({ ran: true, outcome: 'LOOKED' });
+                expect(await (await wrapped(() => getTools(ctx))).text()).toContain(MARKER);
+                const broken = { ...deps, computer: () => { throw new Error(`no ${program}`); } };
+                await executeToolsDiscover(look, broken).catch(() => undefined);
+                await askForLook(ctx, { send: looks });
+                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run', 'game-run', 'game-run', 'run-rollback', 'run-rollback', 'tools-discover', 'tools-discover']);
                 expect(JSON.stringify(sent).toLowerCase()).not.toContain(MARKER.toLowerCase());
             } finally {
                 await folders.dispose();

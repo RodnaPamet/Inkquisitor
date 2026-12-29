@@ -3,8 +3,12 @@
  * its own. Nothing here is read from the environment further in.
  */
 import type { Measured } from '@/lib/game/asset/checks/facts';
+import { offerBlender } from '@/lib/tools/adapters/blender';
+import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
-import type { Capability, Command, EditorAdapter, Tool } from '@/lib/tools/contract';
+import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
+import type { ComputerDeps } from '@/lib/tools/discovery/host';
+import type { DiscoveryHost } from '@/lib/tools/discovery/machine';
 import { offerFakeTool } from '@/lib/tools/fake';
 import type { CapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
@@ -15,21 +19,33 @@ export interface ToolAsked {
     projectRoot: string;
     /** Where each call gets a folder of its own, in the app data. */
     jobsRoot: string;
+    /** Our own notes on this project, in the app data: they go with it (`removeProjectData`). */
+    dataFolder: string;
     /** Whether a capability is one of ours. An adapter gets this, and never the key. */
     verifyMac: (cap: Capability) => boolean;
     /** The one place for a program of ours on this computer: an adapter that starts one takes it (`launchTool`). */
     lock: MachineLock;
+    /**
+     * The programs of this tool that are on this computer NOW and may be started, the author's own choice first (13.4,
+     * `discover.ts`). A real adapter's `discover` asks this; which versions it takes is its own to say. It asks
+     * `mayStartNow` once more right before it starts one.
+     */
+    find: (signal: AbortSignal) => Promise<Installation[]>;
+    /** Whether that program may be started at this very moment: who signed the file is asked again (`mayStartNow`). */
+    mayStart: (executable: string, signal: AbortSignal) => Promise<boolean>;
 }
 export interface OfferedTool {
     adapter: EditorAdapter;
-    /** The fake: ours, so its list needs no look by the author and its version no record. */
+    /** The fake: its version needs no record. */
     fake: boolean;
+    /** What stands at the tool's side is shipped with this application, and is no add-on the author put in the tool: its list needs no look by them. */
+    ours: boolean;
 }
 
 /** What was done so far in this run, in order, and nothing of what a tool said. */
 export type CallSoFar = { commandId: string; status: string; verdict: string | null };
 /** What to do next, or null: everything is done. Code writes it here; a model's turn comes with 13.5. */
-export type Planner = (run: { runId: string; tool: Tool }, soFar: readonly CallSoFar[]) => Promise<Command | null>;
+export type Planner = (run: { runId: string; tool: Tool; /** The fake tool has commands of its own. */ fake: boolean }, soFar: readonly CallSoFar[]) => Promise<Command | null>;
 
 export interface ToolHostDeps {
     /** `<app data>` (`appDataRoot`). */
@@ -45,14 +61,20 @@ export interface ToolHostDeps {
     measure: (file: { path: string; sha256: string }) => Promise<Measured>;
     /** The host is going down. */
     signal: AbortSignal;
+    /** A test's made-up computer; in service this one (`thisComputer`). */
+    computer?: (of: ComputerDeps) => DiscoveryHost;
     /** A test's; in service `RUN_HEARTBEAT_MS`. */
     beatMs?: number;
 }
 
-/** The fake tool on a test server; no tool anywhere else, until an adapter lands (13.4 and later). */
+/**
+ * The fake tool for every tool on a test server, unless the real ones are asked for (`npm run tool-host -- --real-tools`);
+ * else the adapters there are. `start` is a test's: a runner that starts no Blender.
+ */
 export const offerTools =
-    (allowFake: boolean): ToolHostDeps['offer'] =>
-    ({ tool, projectRoot, jobsRoot, verifyMac }) => {
-        const fake = offerFakeTool({ allowFake, tool, projectRoot, jobsRoot, verifyMac });
-        return fake ? { adapter: fake.adapter, fake: true } : null;
+    (allowFake: boolean, start?: StartRunner): ToolHostDeps['offer'] =>
+    (asked) => {
+        const fake = offerFakeTool({ allowFake, ...asked });
+        if (fake) return { adapter: fake.adapter, fake: true, ours: true };
+        return asked.tool === 'BLENDER' ? { adapter: offerBlender({ ...asked, start }), fake: false, ours: true } : null;
     };

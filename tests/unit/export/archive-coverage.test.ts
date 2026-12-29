@@ -205,6 +205,7 @@ const CLASSIFIED: Record<string, Classification> = {
 
     // A game's engine work (13.2).
     ToolConnection: { left: 'engineConnections' },
+    ToolLook: { internal: 'When this computer was last looked through for tools (13.4), in codes: it says nothing of the author’s work.' },
     GameProjectLink: { left: 'engineConnections' },
     GameDocument: { read: ['book.gameDocuments'] },
     AgentRun: { read: ['book.agentRuns'] },

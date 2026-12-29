@@ -3,6 +3,7 @@
  * local edition alone, on the author's own computer, and drains `GAME_QUEUE_NAME`, whose jobs nothing else takes.
  *
  *   npm run tool-host                                development, from source, with the local edition's environment
+ *   npm run tool-host -- --real-tools                the same in the test lane, with the real tools and not the stand-in
  *   BUILD_TOOL_HOST=1 npm run build:worker           also bundles dist/tool-host.mjs. The images never set it, so no
  *                                                    image holds this file
  *
@@ -49,6 +50,7 @@ try {
     process.exit(1);
 }
 
+const REAL_TOOLS = '--real-tools';
 const log = createProcessLogger('tool-host');
 let connection: Redis | undefined;
 let worker: Worker | undefined;
@@ -81,7 +83,7 @@ async function bootstrap(): Promise<void> {
     if (left) log.warn({ left }, 'asset files an earlier tool host was working on were given back');
     sweep = setInterval(() => void settle(), STALE_RUN_MS);
 
-    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer()), planner: trialPlan, checkpoints, measure: (file) => measureInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), signal: jobShutdownSignal() });
+    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer() && !process.argv.includes(REAL_TOOLS)), planner: trialPlan, checkpoints, measure: (file) => measureInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), signal: jobShutdownSignal() });
     const url = resolveRedisUrl();
     log.info({ queueName: GAME_QUEUE_NAME, redisUrl: redactRedisUrl(url), jobs: TOOL_HOST_JOBS }, 'starting tool host');
     connection = createRedisClient(url, 'inkquisitor-tool-host');

@@ -273,6 +273,12 @@ export interface AssetCheckPayload {
     userId: string;
 }
 
+/** Phase 13.4: look for the tools of this computer. `userId`: who opened the page, or asked. */
+export interface ToolsDiscoverPayload {
+    workspaceId: string;
+    userId: string;
+}
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -305,6 +311,7 @@ export interface JobPayloadMap {
     'project-bible': ProjectBiblePayload;
     'asset-file': AssetFilePayload;
     'asset-check': AssetCheckPayload;
+    'tools-discover': ToolsDiscoverPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -554,6 +561,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'tools-discover': {
+        // One attempt: the page asks when it is opened, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
 };
 
 /** The queue every job travels on but the exporter's, the tool host's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
@@ -620,12 +634,12 @@ export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build'])
 /**
  * The tool host's queue (Phase 13.2, D77). Only `scripts/tool-host.ts` consumes it, and only in the local edition: the
  * hosted service runs no tool, and its worker never takes one of these. The list is closed; a later subphase adds its
- * own name to it (`tools-discover`, `evidence-tool-run`, `asset-generate`).
+ * own name to it (`evidence-tool-run`, `asset-generate`).
  */
 export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
 
 /** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
-export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'asset-file', 'asset-check']);
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'asset-file', 'asset-check', 'tools-discover']);
 
 /**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:

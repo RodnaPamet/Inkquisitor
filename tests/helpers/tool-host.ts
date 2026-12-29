@@ -75,7 +75,7 @@ export function hostDeps(appData: string, over: Partial<ToolHostDeps> & { apply?
         capabilities: newCapabilityKey(),
         offer: (asked) => {
             const { adapter } = offerFakeTool({ allowFake: true, ...asked })!;
-            return { adapter: apply ? withApply(adapter, apply) : adapter, fake: true };
+            return { adapter: apply ? withApply(adapter, apply) : adapter, fake: true, ours: true };
         },
         planner: trialPlan,
         checkpoints: null,

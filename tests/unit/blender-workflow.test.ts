@@ -1,7 +1,8 @@
 /**
  * The `Blender` workflow keeps its shape (Phase 14.2): the runner in a real Blender, as the `bpy` wheel when the bridge
  * changes and as the program in bubblewrap every night. Each download is pinned by hash and checked before it is used,
- * the job reads the repository and nothing more, no test is skipped, and neither job is a required check.
+ * the job reads the repository and leaves nothing but the night's engine record, no test is skipped, and neither job is a
+ * required check.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -28,6 +29,7 @@ interface Workflow {
 }
 const wf = parse(text) as Workflow;
 const jobs = Object.values(wf.jobs);
+const stepOf = (run: string) => wf.jobs.program.steps.find((s) => s.run?.startsWith(run));
 const runsOf = (job: { steps: Step[] }) => job.steps.map((s) => s.run ?? '').filter(Boolean);
 
 it('is named Blender: the wheel for a change, the program every night, and both by hand', () => {
@@ -39,7 +41,7 @@ it('is named Blender: the wheel for a change, the program every night, and both 
     expect(wf.jobs.program.if).toBe("github.event_name != 'pull_request'");
     for (const job of jobs) {
         expect(job['runs-on']).toBe('ubuntu-latest');
-        expect(job['timeout-minutes']).toBeLessThanOrEqual(40);
+        expect(job['timeout-minutes']).toBeLessThanOrEqual(60);
         expect(Object.values(ci.jobs).map((j) => j.name)).not.toContain(job.name);
     }
 });
@@ -50,13 +52,15 @@ it('runs when the bridge, a script it fetches with or this file changes: each a 
     expect(wf.on.pull_request.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
 });
 
-it('reads the repository and nothing more: no secret, nothing uploaded, no token kept', () => {
+it('reads the repository and nothing more: no secret, nothing uploaded but the record of the night, no token kept', () => {
     expect(wf.permissions).toEqual({ contents: 'read' });
     for (const job of jobs) {
         expect(job.permissions).toBeUndefined();
         expect(job.steps.find((s) => s.uses?.startsWith('actions/checkout@'))?.with).toEqual({ 'persist-credentials': false });
     }
-    expect(text).not.toMatch(/\bsecrets\.|\bvars\.|GITHUB_TOKEN|github\.token|upload-artifact|pull_request_target/);
+    expect(text).not.toMatch(/\bsecrets\.|\bvars\.|GITHUB_TOKEN|github\.token|pull_request_target/);
+    const uploads = jobs.flatMap((j) => j.steps).filter((s) => s.uses?.startsWith('actions/upload-artifact@'));
+    expect(uploads.map((s) => s.with)).toEqual([{ name: 'blender-engine-record', path: 'engine-record', 'if-no-files-found': 'error', 'retention-days': 30 }]);
 });
 
 it('lets nothing pass by not running: no step has a condition, no failure is swallowed, no test is ever skipped', () => {
@@ -71,14 +75,35 @@ it('runs every test there is, over the two jobs', () => {
     const folders = [...new Set(repoRelativeFiles().map((f) => /^bridges\/blender\/(tests\/[^/]+)\/test_[^/]+\.py$/.exec(f)?.[1]).filter((f) => f !== undefined))].sort();
     expect(folders).toEqual(['tests/blender', 'tests/program', 'tests/unit']);
     expect(runsOf(wf.jobs.wheel).at(-1)).toBe('cd bridges/blender && pytest tests/unit tests/blender');
-    expect(runsOf(wf.jobs.program).at(-1)).toBe('cd bridges/blender && pytest tests/blender tests/program');
+    expect(runsOf(wf.jobs.program)).toContain('cd bridges/blender && pytest tests/blender tests/program');
     // the program's tests take the program and the sandbox by these two names, and the wheel's must not have them
-    expect(wf.jobs.program.steps.at(-1)?.env).toEqual({ INK_BLENDER: '${{ github.workspace }}/.tools/blender/blender', INK_BWRAP: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap' });
+    expect(stepOf('cd bridges/blender && pytest')?.env).toEqual({ INK_BLENDER: '${{ github.workspace }}/.tools/blender/blender', INK_BWRAP: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap' });
     expect(JSON.stringify(wf.jobs.wheel)).not.toContain('INK_BLENDER');
 });
 
+it('drives our own adapter on that Blender, and makes the record of the night as the nightly job', () => {
+    const runs = runsOf(wf.jobs.program);
+    expect(runs.slice(runs.indexOf('node scripts/check-lock.js'))).toEqual([
+        'node scripts/check-lock.js',
+        'npm ci',
+        'npm run test:blender -- --ci',
+        'PATH="$GITHUB_WORKSPACE/.tools/blender:$PATH" npm run engine:record -- --tool blender --role NIGHTLY_JOB',
+        "mkdir engine-record && git ls-files -z --others --exclude-standard -- docs/engine-records | xargs -0 -I '{}' cp '{}' engine-record/",
+    ]);
+    const bwrap = '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap';
+    expect(stepOf('npm run test:blender')?.env).toEqual({ INK_BLENDER: '${{ github.workspace }}/.tools/blender/blender', EXPORT_BWRAP_PATH: bwrap });
+    expect(stepOf('PATH=')?.env).toEqual({ EXPORT_BWRAP_PATH: bwrap });
+    const tests = repoRelativeFiles().filter((f) => /^tests\/blender\/.*\.ts$/.test(f));
+    expect(tests.length).toBeGreaterThan(0);
+    expect(tests.filter((f) => /\.skip\b|\bxit\b|\btodo\b/.test(read(f)))).toEqual([]);
+});
+
 it('asks for the libraries by name before it starts Blender', () => {
-    for (const job of jobs) expect(runsOf(job).at(-2)).toMatch(/^bash bridges\/blender\/check-libs\.sh /);
+    for (const job of jobs) {
+        const at = runsOf(job).findIndex((r) => r.startsWith('bash bridges/blender/check-libs.sh '));
+        expect(at).toBeGreaterThan(0);
+        expect(runsOf(job)[at + 1]).toMatch(/^cd bridges\/blender && pytest /);
+    }
 });
 
 it('fetches both forms of one version, pinned by the hashes the proof recorded, and unpacks nothing it has not checked', () => {
@@ -113,6 +138,6 @@ it('installs by hash alone, names its Python, and keeps only the two downloads i
 
 it('runs every action by full commit SHA with its release in a comment', () => {
     const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l));
-    expect(uses).toHaveLength(6);
+    expect(uses).toHaveLength(8);
     for (const l of uses) expect(l.replace(/^\s*-?\s*/, '')).toMatch(/^uses: actions\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });

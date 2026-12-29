@@ -194,6 +194,10 @@
       "recorded": 348940,
       "budget": 384000
     },
+    "/w/[workspaceSlug]/settings/tools/page": {
+      "recorded": 352745,
+      "budget": 388096
+    },
     "/w/[workspaceSlug]/welcome/page": {
       "recorded": 346496,
       "budget": 381952

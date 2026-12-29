@@ -184,7 +184,7 @@ describe('a change, and the way back', () => {
         expect([offered, seen!.undeclared, seen!.changes.slice(0, 2)]).toEqual([true, 2, [{ path: 'Assets/moss.png', did: 'CHANGED', declared: false }, { path: 'Assets/new.meta', did: 'ADDED', declared: false }]]);
 
         const receipt = await runInWorkspaceContext(ctx, async (db) => {
-            const { document } = await storeGameDocumentInTx(db, ctx.workspaceId, at.bookId, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{}' });
+            const { document } = await storeGameDocumentInTx(db, ctx.workspaceId, at.bookId, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{}', baseNumber: null });
             return noteReceiptInTx(db, ctx.workspaceId, { bookId: at.bookId, projectLinkId: at.linkId, toolCallId: stopped.calls[0].id, subject: 'SPEC', documentId: document.id, enginePath: 'Notes/gate.txt', settingsSha256: null, measured: null, verdict: 'MATCHED', stateSha256: 'a'.repeat(64) });
         });
         await goBack(at, runId, await look(at, runId));
@@ -323,7 +323,7 @@ describe('no copy, no change', () => {
                 if (q.limit === 1) script(tool);
                 return read.call(tool.adapter, s, q, c);
             };
-            return { adapter: tool.adapter, fake: true };
+            return { adapter: tool.adapter, fake: true, ours: true };
         };
         const d = deps({ offer });
         const { runId } = await carriedOut(at, d);

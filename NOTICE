@@ -160,6 +160,18 @@ MIT License
   them is copied into this repository. Each is distributed under the MIT
   License, whose text is reproduced above.
 
+  desktop/desktop (GitHub Desktop)
+  https://github.com/desktop/desktop
+  Copyright (c) GitHub, Inc.
+
+  The shape of the finder of installed programs (Phase 13.4,
+  src/lib/tools/discovery/), after app/src/lib/editors/win32.ts at commit
+  60785249f808f7eef34e7607ed5635661b681e67: a table of places for each
+  program, a registry entry believed only when its name and its publisher
+  fit, and a result that counts only once its file is there. Written anew for
+  Inkquisitor; no code or text of the project is copied. The project is
+  distributed under the MIT License, whose text is reproduced above.
+
 Apache License, Version 2.0
 
   KhronosGroup/gltf-asset-auditor (@khronosgroup/gltf-asset-auditor 1.0.6)
@@ -199,6 +211,18 @@ Apache License, Version 2.0
   libraries it uses, unmodified, as shared libraries under the GNU Lesser
   General Public License, version 3 or later, and the licences each package
   names in its own files.
+
+  aaif-goose/goose (Goose)
+  https://github.com/aaif-goose/goose
+
+  Asking the author's login shell for its search path (Phase 13.4,
+  src/lib/tools/discovery/login-path.ts), ported from
+  ui/desktop/src/loginShellPath.ts at commit
+  250d77def390b48065d22aa8841e1404361b69d8 and changed: the shell is given a
+  tool's environment instead of the application's, it is started and ended by
+  this project's own launch code, and every failure is no answer. The project
+  is distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)
   https://github.com/tianon/gosu

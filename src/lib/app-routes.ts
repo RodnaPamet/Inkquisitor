@@ -76,6 +76,8 @@ export const APP_ROUTES = {
     collaborators: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/collaborators`,
     /** The operator's switch for the nightly injection red-team (2026-12-17; a 404 for every other workspace). */
     operations: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/operations`,
+    /** The programs found on this computer (Phase 13.4, D77). The desktop application's alone. */
+    tools: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/tools`,
     /** A book's read-only share links (Phase 7.3, D46; the OWNER's). */
     bookSharing: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/sharing`,
     /** A book's comment threads (Phase 7.3, D46). */
