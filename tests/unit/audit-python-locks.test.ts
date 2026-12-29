@@ -18,7 +18,12 @@ const { audit, locksOf } = require('../../scripts/audit-python-locks.js') as Too
 
 const HASH = `--hash=sha256:${'a'.repeat(64)}`;
 const LOCK = `# made by uv\nurllib3==1.26.4 \\\n    ${HASH} \\\n    ${HASH}\n    # via requests\ncolorama==0.4.6 ; sys_platform == 'win32' \\\n    ${HASH}\n`;
-const BAD = { id: 'PYSEC-2021-108', fix_versions: ['1.26.5'] };
+interface Finding {
+    id: string;
+    fix_versions: string[];
+    aliases?: string[];
+}
+const BAD: Finding = { id: 'PYSEC-2021-108', fix_versions: ['1.26.5'], aliases: ['GHSA-q2q7-5pp4-w6pg', 'CVE-2021-33503'] };
 
 let root: string;
 let asked: string[][];
@@ -36,14 +41,13 @@ const checkout = (files: Record<string, string>) => {
     execFileSync('git', ['init', '-q'], { cwd: root });
     execFileSync('git', ['add', '-A'], { cwd: root });
 };
-/** pip-audit, which knows one bad version and leaves out what it was told to ignore. */
-const knows = (vulns: Record<string, Array<typeof BAD>> = {}) => (args: string[]) => {
+/** pip-audit, which knows the bad versions it is given. */
+const knows = (vulns: Record<string, Finding[]> = {}) => (args: string[]) => {
     const text = fs.readFileSync(args[args.indexOf('--requirement') + 1]!, 'utf8');
     asked.push([...args.slice(0, -1).map((a) => (a.startsWith(os.tmpdir()) ? '<cache>' : a)), text]);
-    const ignored = args.filter((_, i) => args[i - 1] === '--ignore-vuln');
     const dependencies = text.trim().split('\n').map((l) => {
         const [name, version] = l.split(' ')[0]!.split('==');
-        return { name, version, vulns: (vulns[`${name}==${version}`] ?? []).filter((v) => !ignored.includes(v.id)) };
+        return { name, version, vulns: vulns[`${name}==${version}`] ?? [] };
     });
     return { status: dependencies.some((d) => d.vulns.length > 0) ? 1 : 0, stdout: JSON.stringify({ dependencies, fixes: [] }) };
 };
@@ -105,6 +109,9 @@ it('a finding is ignored with a reason until a day, and not a day longer', () =>
         return audit(root, { run: knows({ 'urllib3==1.26.4': [BAD] }), today });
     };
     expect(at([entry], '2027-01-31')).toEqual([]);
+    expect(at([{ ...entry, id: 'CVE-2021-33503' }], '2027-01-31')).toEqual([]);
+    // the package it names, and no other: the same finding elsewhere was never looked at
+    expect(at([{ ...entry, package: 'colorama' }], '2027-01-31')).toEqual([expect.stringContaining(`urllib3 1.26.4: ${BAD.id}`)]);
     expect(at([entry], '2027-02-01')).toEqual([expect.stringContaining('was ignored until 2027-01-31, which is past'), expect.stringContaining(BAD.id)]);
     for (const bad of [{ ...entry, reason: ' ' }, { ...entry, until: 'later' }, { id: entry.id, package: 'urllib3', reason: 'x' }, { ...entry, id: '--help' }, null])
         expect(at([bad], '2026-12-29')).toEqual([expect.stringContaining('must say exactly id, package, reason and until'), expect.stringContaining(BAD.id)]);

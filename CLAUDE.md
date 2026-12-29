@@ -117,7 +117,7 @@ and the worker bundle), plus
 **Security** (`npm audit --omit=dev --audit-level=moderate`, the secret
 scan and, 14.2, the audit of the bridges' Python locks: `scripts/audit-python-locks.js` finds every lock under `bridges/`,
 asks `pip-audit` about every package of it, those for another system too, and fails on a finding, on a package left out and
-on an outage; an exception is a line of `bridges/audit-ignored.json` with a reason and an end date), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
+on an outage; an exception is a line of `bridges/audit-ignored.json`, for one package, with a reason and an end date), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
 `scripts/sarif-gate.js` fails the check on a high-severity security result)
 **Docker** (the app image, the Postgres image and the exporter image: build, Trivy
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production

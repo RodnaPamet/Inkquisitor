@@ -54,6 +54,10 @@ describe('which Blender', () => {
         expect(await newer.adapter.observe(open, newer.reading, aCall())).toMatchObject({ ok: true });
         const c = await planned(newer, exportOf(1));
         expect(await newer.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { code: 'VERSION_UNSUPPORTED', detail: 'UNTESTED' } });
+        // nor by a yes that another version was given
+        const call = aCall();
+        const cap = allowed(newer, open, c, await dryRunOf(s, session, await planned(s, exportOf(1))), call);
+        expect(await newer.adapter.apply(open, c, cap, call)).toMatchObject({ outcome: 'FAILED', error: { code: 'VERSION_UNSUPPORTED', detail: 'UNTESTED' } });
         expect(await readdir(newer.projectRoot)).not.toContain('Models');
         await newer.dispose();
     });
@@ -140,7 +144,11 @@ describe('what a job has to leave behind', () => {
     });
 
     it('a tool’s own text is cut to a line that holds no path', () => {
-        expect(firstLine('\n  Error in C:\\Users\\ada\\x.blend: no\u202e\nmore')).toBe('Error in … no');
+        expect(firstLine('\n  Error in C:\\Users\\ada\\x.blend: no\u202e\nmore')).toBe('Error in …');
+        // a person's name in a folder's
+        expect(firstLine('Error in C:\\Users\\Ada Lovelace\\x.blend: no')).toBe('Error in …');
+        expect(firstLine('could not read "/Users/Ada Lovelace/x.glb": no such file')).toBe('could not read …: no such file');
+        expect(firstLine('12 m/s and/or no colour')).toBe('12 m/s and/or no colour');
         expect(firstLine('x'.repeat(999))).toHaveLength(200);
         expect(firstLine('')).toBe('');
     });
@@ -156,6 +164,13 @@ describe('what is ours in the project', () => {
         expect(dry).toMatchObject({ effects: ['WRITE_FILE', 'DESTROY'], changes: [{ op: 'UPDATE', editedByHand: true }] });
         expect(outcome).toMatchObject({ outcome: 'FAILED', error: { code: 'EDITED_BY_HAND' } });
         expect(await readFile(inProject(EXPORTED), 'utf8')).toBe('theirs');
+    });
+
+    it('a plan whose file was changed after the approval is not carried out', async () => {
+        const c = await planned(s, exportOf(1));
+        await appendFile(inProject(c.plan!.path), ' ');
+        expect((await carriedOut(s, session, c)).outcome).toMatchObject({ outcome: 'FAILED', error: { code: 'STATE_CHANGED', detail: 'PLAN' } });
+        expect(await readdir(s.projectRoot)).not.toContain('Models');
     });
 
     it('a new file is a write, and one of ours that is replaced is asked as DESTROY', async () => {

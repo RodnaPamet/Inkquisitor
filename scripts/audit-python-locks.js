@@ -14,7 +14,8 @@
  * - NOTHING THAT IS AUDITED IS INSTALLED OR RUN (`--require-hashes --disable-pip`).
  * - It fails on any finding, and when the advisories cannot be read: no answer is not a good answer.
  * - A finding with no fix is IGNORED ONLY in `bridges/audit-ignored.json`: `[{ "id", "package", "reason", "until" }]`. After
- *   the day `until` the entry itself fails, whatever is found.
+ *   the day `until` the entry itself fails, whatever is found. It lets that finding pass for that package alone: the same
+ *   finding in another package is a new one.
  *
  * What Blender brings along in its own Python is not in a lock of ours, and is not read.
  *
@@ -76,7 +77,7 @@ function lotsOf(packages) {
 /** A lot as the file pip-audit reads: no markers. */
 const fileOf = (lot) => lot.map((p) => `${p.name}==${p.version} ${p.hashes.map((h) => `--hash=${h}`).join(' ')}\n`).join('');
 
-/** The ids that are ignored today, and what is wrong with the file. */
+/** What is ignored today, and what is wrong with the file. */
 function ignoredOf(text, today) {
     const day = /^\d{4}-\d{2}-\d{2}$/;
     const problems = [];
@@ -86,20 +87,20 @@ function ignoredOf(text, today) {
     } catch {
         list = null;
     }
-    if (!Array.isArray(list)) return { ids: [], problems: [`${IGNORED}: not a list`] };
-    const ids = [];
+    if (!Array.isArray(list)) return { entries: [], problems: [`${IGNORED}: not a list`] };
+    const entries = [];
     list.forEach((e, i) => {
         const said = (key) => e !== null && typeof e === 'object' && typeof e[key] === 'string' && e[key].trim() !== '';
         const whole = ['id', 'package', 'reason', 'until'].every(said) && Object.keys(e).length === 4;
         if (!whole || !/^[A-Za-z0-9][A-Za-z0-9-]*$/.test(e.id) || !day.test(e.until) || Number.isNaN(Date.parse(e.until))) problems.push(`${IGNORED}: entry ${i + 1} must say exactly id, package, reason and until (a day, 2027-01-31)`);
         else if (e.until < today) problems.push(`${IGNORED}: ${e.id} (${e.package}) was ignored until ${e.until}, which is past`);
-        else ids.push(e.id);
+        else entries.push({ id: e.id, package: canonical(e.package) });
     });
-    return { ids, problems };
+    return { entries, problems };
 }
 
-/** What pip-audit's answer says about the packages it was asked about: every finding, and every package it left out. */
-function judge(packages, status, stdout) {
+/** What pip-audit's answer says about the packages it was asked about: every finding nobody ignored, and every package it left out. */
+function judge(packages, status, stdout, ignored) {
     let said;
     try {
         said = JSON.parse(stdout).dependencies;
@@ -109,12 +110,18 @@ function judge(packages, status, stdout) {
     if (!Array.isArray(said)) return ['pip-audit gave no answer: the advisories could not be read, or the lock could not'];
     const answered = new Map(said.map((d) => [`${canonical(String(d.name))}==${d.version}`, d]));
     const problems = [];
+    let passed = false;
     for (const p of packages) {
         const d = answered.get(`${p.name}==${p.version}`);
         if (!d || !Array.isArray(d.vulns)) problems.push(`${p.name} ${p.version}: not audited`);
-        else for (const v of d.vulns) problems.push(`${p.name} ${p.version}: ${v.id}${v.fix_versions?.length > 0 ? `, fixed in ${v.fix_versions.join(', ')}` : ', no fix yet'}`);
+        else for (const v of d.vulns) {
+            // The same finding has a name in each list of advisories.
+            if (ignored.some((e) => e.package === p.name && [v.id, ...(v.aliases ?? [])].includes(e.id))) passed = true;
+            else problems.push(`${p.name} ${p.version}: ${v.id}${v.fix_versions?.length > 0 ? `, fixed in ${v.fix_versions.join(', ')}` : ', no fix yet'}`);
+        }
     }
-    if (problems.length === 0 && status !== 0) problems.push(`pip-audit ended with ${status}`);
+    // It ends with 1 for a finding, the ignored ones too.
+    if (problems.length === 0 && status !== (passed ? 1 : 0)) problems.push(`pip-audit ended with ${status}`);
     // PyPI may name one finding twice.
     return [...new Set(problems)];
 }
@@ -144,8 +151,8 @@ function audit(root, { run = runPipAudit, today = new Date().toISOString().slice
             for (const [nth, lot] of lotsOf(packages).entries()) {
                 const file = path.join(fs.mkdtempSync(path.join(dir, 'lot-')), `${nth}-${path.basename(lock)}`);
                 fs.writeFileSync(file, fileOf(lot));
-                const { status, stdout } = run([...PIP_AUDIT, '--cache-dir', path.join(dir, 'cache'), ...ignored.ids.flatMap((id) => ['--ignore-vuln', id]), '--requirement', file]);
-                found.push(...judge(lot, status, stdout));
+                const { status, stdout } = run([...PIP_AUDIT, '--cache-dir', path.join(dir, 'cache'), '--requirement', file]);
+                found.push(...judge(lot, status, stdout, ignored.entries));
             }
             log(`${lock}: ${packages.length} packages, ${found.length === 0 ? 'no known vulnerability' : `${found.length} to look at`}`);
             problems.push(...found.map((f) => `${lock}: ${f}`));

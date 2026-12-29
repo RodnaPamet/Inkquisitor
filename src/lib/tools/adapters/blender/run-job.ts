@@ -45,11 +45,15 @@ export const JOB_TRIANGLES_MAX = 1_000_000;
 const OUTPUT_MAX_BYTES = 512 * 1_024 * 1_024;
 const LINE_MAX = 200;
 
-/** The first line of what a program said, without anything that looks like a path. Still untrusted. */
+/**
+ * The first line of what a program said, without anything that looks like a path. Still untrusted. A folder's name may hold
+ * spaces, a person's among them, so only a closing quote ends a path that was found, and without one the line ends there.
+ */
 export const firstLine = (text: string): string =>
     (text.split(/[\r\n]/).find((l) => l.trim() !== '') ?? '')
         .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
-        .replace(/(?:[A-Za-z]:)?[\\/][^\s'"]*/g, '…')
+        .replace(/(["'])(?:[A-Za-z]:)?[\\/][^"']*\1/g, '…')
+        .replace(/(?:(?<![\p{L}\p{N}])[A-Za-z]:[\\/]|(?<![\p{L}\p{N}])[\\/]).*$/u, '…')
         .trim()
         .slice(0, LINE_MAX);
 
