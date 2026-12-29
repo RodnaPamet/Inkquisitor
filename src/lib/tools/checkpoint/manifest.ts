@@ -11,7 +11,7 @@
  * out silently, because the batch would then change a file nobody holds.
  *
  * WHAT IS NOT WRITTEN DOWN: the owner, access lists, extended attributes and times. A socket, a pipe or a device is
- * noted as OTHER and never opened.
+ * noted as OTHER and never opened, and so is a version-control system's own folder: that it is there, and nothing more.
  *
  * The text is one JSON value a line, so a large project never makes one huge string. Node only.
  */
@@ -21,7 +21,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import { sha256Schema, type Tool } from '../contract';
 import type { CaseRule } from '../paths';
-import { treatmentOf } from './caches';
+import { isVersionControl, treatmentOf } from './caches';
 import { eachOf, errorCode, hashFile, isMissing, isStoredPath, LINK_TYPES, linkText, look, modeOf, unmoved, type Disk } from './files';
 import { COPY_TRIES, FILES_AT_ONCE, JUST_CHANGED_MS, PROJECT_ENTRIES_MAX } from './limits';
 
@@ -92,7 +92,8 @@ interface Ground {
 /** The folder of our own in a project. Its files are recorded like any other; that it is there is no change of a batch's. */
 const OURS = '.inkquisitor';
 
-type Seen = { path: string; absolute: string; stat: BigIntStats };
+/** `closed`: noted, and nothing in it is asked for. */
+type Seen = { path: string; absolute: string; stat: BigIntStats; closed?: true };
 
 /** Walks the project and says what is there, without opening a file. */
 async function walk(g: Ground): Promise<ManifestResult<Seen[]>> {
@@ -124,6 +125,7 @@ async function walk(g: Ground): Promise<ManifestResult<Seen[]>> {
             if (there === 'UNREADABLE' || !there) continue;
             const isFolder = there.isDirectory();
             const as = treatmentOf(g.tool, at, isFolder, g.caseRule);
+            if (as === 'SKIP' && isVersionControl(at, g.caseRule)) seen.push({ path: at, absolute, stat: there, closed: true });
             if (as === 'SKIP' || (folder.pass && !isFolder)) continue;
             if (isFolder) {
                 // files are not asked: a layered disk may name another number for them
@@ -146,7 +148,7 @@ async function walk(g: Ground): Promise<ManifestResult<Seen[]>> {
 export async function measureProject(g: Ground): Promise<ManifestResult<{ files: number; bytes: number }>> {
     const walked = await walk(g);
     if (!walked.ok) return walked;
-    const files = walked.value.filter((s) => s.stat.isFile());
+    const files = walked.value.filter((s) => s.stat.isFile() && !s.closed);
     return { ok: true, value: { files: files.length, bytes: files.reduce((n, s) => n + Number(s.stat.size), 0) } };
 }
 
@@ -207,8 +209,12 @@ export async function takeManifest(g: Ground & { previous?: Manifest | null }): 
     const bad: Record<'UNREADABLE' | 'NAME_NOT_TEXT' | 'MOVING', string[]> = { UNREADABLE: [], NAME_NOT_TEXT: [], MOVING: [] };
     let hashed = 0;
     try {
-        await eachOf(walked.value, FILES_AT_ONCE, async ({ path: at, absolute, stat: s }) => {
+        await eachOf(walked.value, FILES_AT_ONCE, async ({ path: at, absolute, stat: s, closed }) => {
             g.signal?.throwIfAborted();
+            if (closed) {
+                entries.push({ kind: 'OTHER', path: at });
+                return;
+            }
             const old = g.previous?.get(at);
             if (isUntouched(old, s)) {
                 entries.push({ ...old, mode: modeOf(s), names: Number(s.nlink) });

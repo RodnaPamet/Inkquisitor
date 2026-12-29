@@ -18,15 +18,16 @@
  *
  * NOTHING IS LOST AT THE END EITHER. A file in `aside` is deleted only when its very bytes, hashed again there, are
  * held by the checkpoint taken just before the rollback. Any other goes to `quarantine/<undo id>/<n>`, with its old path in
- * `names.json`: what the batch had created, and what somebody wrote into it at the last moment. In the project we
- * delete by name what we put there, never a whole folder.
+ * `names.json` (a link is written down there alone, with its text): what the batch had created, and what somebody wrote
+ * into it at the last moment. The same is asked of a file in `staged` that had been in the project for a while. In the
+ * project we delete by name what we put there, never a whole folder.
  */
 import { appendFile, mkdir, open, readFile, rm, rmdir, stat, symlink, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { LOCAL_FOLDER } from '../plan-file';
-import { errorCode, hashFile, isMissing, isStoredPath, look, modeOf, placeFree, placeOf, placeWithFolders, setMode, settleFile, settleFolder, writeWhole } from './files';
-import { isUntouched, movableSchema, readEntry, sameEntry, type FileEntry, type LinkEntry, type Movable } from './manifest';
+import { errorCode, hashFile, isMissing, isOneFile, isStoredPath, linkText, look, modeOf, placeFree, placeOf, placeWithFolders, setMode, settleFile, settleFolder, writeWhole } from './files';
+import { isUntouched, movableSchema, readEntry, sameEntry, type Movable } from './manifest';
 import { copyPlace, folderOf, heldBy, type Ground } from './store';
 
 const at = z.custom<string>(isStoredPath);
@@ -196,6 +197,7 @@ export class Swap {
         await settleFolder(path.join(this.staging, 'staged'));
         await settleFolder(path.dirname(this.staging));
         await this.note({ t: 'STAGED' });
+        await settleFolder(this.folder); // the journal's own name: a swap whose journal went with the power would read as never begun
         return { damaged };
     }
 
@@ -207,20 +209,22 @@ export class Swap {
     /**
      * Before a swap is taken up again: our folder in the project is one version control ignores, so a clean-up may have
      * emptied it since. Both sides of every file are in the store, and what is missing is laid out again. Where it is
-     * not certain, a file comes back that somebody removed; none is lost.
+     * not certain, a file comes back that somebody removed; none is lost. When what has to come back cannot be laid out
+     * again, because its copy rotted meanwhile, the only whole end left is the way back, and that needs none of them.
      */
     async mend(): Promise<void> {
         if (!this.said.has('STAGED') || this.said.has('SWAPPED') || this.said.has('BACKED')) return;
         await this.makeStaging();
-        const lay = async (e: Movable, id: string, to: string) => {
-            if (!(await this.layOut(e, id, to))) throw Object.assign(new Error('a copy is damaged'), { code: 'EIO' });
-        };
         for (const [n, s] of this.plan.steps.entries()) {
             if (s.do !== 'PUT' && s.do !== 'TAKE') continue;
             if (await look(s.do === 'PUT' ? this.staged(n) : this.aside(n))) continue;
             const place = await placeOf(this.g.root, s.path);
-            if (s.do === 'PUT' && (n > this.last || !place.ok || !(await look(place.absolute)))) await lay(s.to, this.plan.checkpointId, this.staged(n));
-            if (s.do === 'TAKE' && n <= this.last && !(place.ok && (await this.holds(place.absolute, s.from)))) await lay(s.from, this.plan.undoId, this.aside(n));
+            if (s.do === 'PUT' && !this.said.has('BACK') && (n > this.last || !place.ok || !(await look(place.absolute)))) {
+                if (!(await this.layOut(s.to, this.plan.checkpointId, this.staged(n)))) this.said.add('BACK');
+            }
+            if (s.do === 'TAKE' && n <= this.last && !(place.ok && (await this.holds(place.absolute, s.from)))) {
+                if (!(await this.layOut(s.from, this.plan.undoId, this.aside(n)))) throw Object.assign(new Error('a copy is damaged'), { code: 'EIO' });
+            }
         }
     }
 
@@ -290,8 +294,12 @@ export class Swap {
         this.touch(s.path);
         switch (s.do) {
             case 'TAKE': {
-                if (!(await look(this.aside(n)))) {
-                    const place = await placeOf(this.g.root, s.path);
+                const [aside, place] = [await look(this.aside(n)), await placeOf(this.g.root, s.path)];
+                if (aside) {
+                    // a way back that was cut off between the two names, and could not be written down
+                    const there = place.ok ? await look(place.absolute) : null;
+                    if (place.ok && there && isOneFile(there, aside)) await unlink(place.absolute);
+                } else {
                     if (!place.ok || !(await this.holds(place.absolute, s.from))) return 'CHANGED_SINCE';
                     await this.g.disk.step('before take');
                     try {
@@ -308,7 +316,7 @@ export class Swap {
                 if (!(await look(this.staged(n)))) return null; // it was put; what the author did with it since is theirs
                 const place = await placeWithFolders(this.g.root, s.path);
                 if (!place.ok) return 'IN_THE_WAY';
-                return (await placeFree(this.g.disk, this.staged(n), place.absolute, asLink(s.to))) === 'PLACED' ? null : 'IN_THE_WAY';
+                return (await placeFree(this.g.disk, this.staged(n), place.absolute, linkTypeOf(s.to))) === 'PLACED' ? null : 'IN_THE_WAY';
             }
             case 'DROP': {
                 const place = await placeOf(this.g.root, s.path);
@@ -349,12 +357,12 @@ export class Swap {
             case 'TAKE': {
                 if (!(await look(this.aside(n)))) return true;
                 const place = await placeWithFolders(this.g.root, s.path);
-                return place.ok && (await placeFree(this.g.disk, this.aside(n), place.absolute, asLink(s.from))) === 'PLACED';
+                return place.ok && (await placeFree(this.g.disk, this.aside(n), place.absolute, linkTypeOf(s.from))) === 'PLACED';
             }
             case 'PUT': {
                 const place = await placeOf(this.g.root, s.path);
                 const [waiting, there] = [await look(this.staged(n)), place.ok ? await look(place.absolute) : null];
-                if (waiting && there && s.to.kind === 'FILE' && waiting.ino === there.ino && waiting.dev === there.dev) await unlink(this.staged(n)); // cut off between its two names
+                if (waiting && there && isOneFile(waiting, there)) await unlink(this.staged(n)); // cut off between its two names
                 else if (waiting) {
                     if (s.to.kind === 'LINK' && place.ok && there?.isSymbolicLink() && (await this.holds(place.absolute, s.to))) await unlink(place.absolute); // the same, for a link
                     return true;
@@ -363,7 +371,7 @@ export class Swap {
                 if (!(await this.holds(place.absolute, s.to))) return false;
                 await this.g.disk.rename(place.absolute, this.staged(n));
                 if (await this.holds(this.staged(n), s.to)) return true;
-                await placeFree(this.g.disk, this.staged(n), place.absolute, asLink(s.to)); // a save at the very last moment
+                await placeFree(this.g.disk, this.staged(n), place.absolute, linkTypeOf(s.to)); // a save at the very last moment
                 return false;
             }
             case 'DROP': {
@@ -396,18 +404,24 @@ export class Swap {
         const inside = await placeOf(this.g.root, `${stagingOf(this.plan)}/x`);
         if (inside.ok) {
             for (const [n, s] of this.plan.steps.entries()) {
-                if (s.do !== 'TAKE') continue;
-                const there = await look(this.aside(n));
-                if (there && !(s.from.kind === 'LINK' && there.isSymbolicLink()) && !(await this.mayGo(n, s.keep, held))) {
-                    await mkdir(kept, { recursive: true, mode: 0o700 });
-                    await this.toQuarantine(this.aside(n), path.join(kept, String(n)));
+                if (s.do !== 'TAKE' && s.do !== 'PUT') continue;
+                const lies = s.do === 'TAKE' ? this.aside(n) : this.staged(n);
+                const there = await look(lies);
+                const link = there?.isSymbolicLink() ? await linkText(lies) : null;
+                if (link !== null) {
+                    const known = s.do === 'TAKE' ? end === 'SWAPPED' && !s.keep && s.from.kind === 'LINK' && s.from.target === link : s.to.kind === 'LINK' && s.to.target === link;
+                    if (!known) names[n] = { path: s.path, link };
+                    continue;
+                }
+                if (there && !(s.do === 'TAKE' ? await this.mayGo(n, s.keep, held) : n > this.last || (await this.isAsLaidOut(n, s.to)))) {
+                    await makeSettled(kept);
+                    await this.toQuarantine(lies, path.join(kept, String(n)));
                     await this.g.disk.step('in quarantine');
                 }
-                if (s.from.kind === 'LINK' && s.keep && there) names[n] = { path: s.path, link: s.from.target };
-                else if (await look(path.join(kept, String(n)))) names[n] = { path: s.path };
+                if (await look(path.join(kept, String(n)))) names[n] = { path: s.path };
             }
             if (Object.keys(names).length > 0) {
-                await mkdir(kept, { recursive: true, mode: 0o700 });
+                await makeSettled(kept);
                 await writeWhole(list, JSON.stringify(names));
             }
             await this.g.disk.step('quarantine full');
@@ -429,6 +443,12 @@ export class Swap {
         if (keep) return false;
         const there = await look(this.aside(n));
         return there?.isFile() === true && held.has((await hashFile(this.aside(n))).sha256);
+    }
+
+    /** Whether a file that waits in `staged` is still what we laid there. One that had its place in the project for a while may hold a save. */
+    private async isAsLaidOut(n: number, to: Movable): Promise<boolean> {
+        const there = await look(this.staged(n));
+        return there?.isFile() === true && to.kind === 'FILE' && (await hashFile(this.staged(n))).sha256 === to.sha256;
     }
 
     private async toQuarantine(from: string, to: string): Promise<void> {
@@ -478,11 +498,18 @@ function readLine(text: string): Line | null {
     }
 }
 
-const asLink = (e: FileEntry | LinkEntry) => (e.kind === 'LINK' ? { target: e.target, type: e.type } : null);
+const linkTypeOf = (e: Movable) => (e.kind === 'LINK' ? e.type : undefined);
 
 const ignoreMissing = (err: unknown): void => {
     if (!isMissing(err)) throw err;
 };
+
+/** Makes the quarantine of one rollback, `<checkpoint>/quarantine/<undo id>`, with its names on the disk itself before anything is moved in. */
+async function makeSettled(kept: string): Promise<void> {
+    if (!(await mkdir(kept, { recursive: true, mode: 0o700 }))) return;
+    await settleFolder(path.dirname(kept));
+    await settleFolder(path.dirname(path.dirname(kept)));
+}
 
 /** Removes a folder only while it is empty. */
 async function removeEmpty(folder: string): Promise<void> {

@@ -11,7 +11,9 @@
  * VERSION CONTROL. `.git` and its like are left out at every depth, as a folder and as the file a worktree or a
  * submodule has. A rollback that put `.git` back would undo the author's commits, and a commit made while a batch runs
  * would look like a write of the batch. So what a batch does in there is NOT seen and NOT put back; a plan that names a
- * file in there is refused (`store.ts`). The files of a nested repository are project files like the others.
+ * file in there is refused (`store.ts`). THAT such a folder is there is noted (`manifest.ts`), so a batch that removes a
+ * whole nested repository is named, and a rollback says that it cannot bring the history back. The other files of a
+ * nested repository are project files like any.
  */
 import type { Tool } from '../contract';
 import type { CaseRule } from '../paths';
@@ -28,6 +30,11 @@ const CACHES: Readonly<Record<Tool, readonly string[]>> = {
 /** Kept, though it lies in a cache. */
 const KEPT: Readonly<Partial<Record<Tool, readonly string[]>>> = { UNREAL: ['Saved/Config'] };
 
+const foldedFor = (rule: CaseRule) => (p: string) => (rule === 'BLIND' ? p.normalize('NFC').toLowerCase() : p);
+
+/** Whether the last part of a path is what a version-control system keeps for itself. */
+export const isVersionControl = (relative: string, rule: CaseRule): boolean => VERSION_CONTROL.includes(foldedFor(rule)(relative.slice(relative.lastIndexOf('/') + 1)));
+
 const under = (outer: string, inner: string): boolean => inner === outer || inner.startsWith(`${outer}/`);
 
 /**
@@ -35,9 +42,9 @@ const under = (outer: string, inner: string): boolean => inner === outer || inne
  * that is kept without recording the folder itself.
  */
 export function treatmentOf(tool: Tool, relative: string, isFolder: boolean, rule: CaseRule): 'READ' | 'SKIP' | 'PASS' {
-    const as = (p: string) => (rule === 'BLIND' ? p.normalize('NFC').toLowerCase() : p);
+    const as = foldedFor(rule);
     const here = as(relative);
-    if (VERSION_CONTROL.includes(as(here.slice(here.lastIndexOf('/') + 1)))) return 'SKIP';
+    if (isVersionControl(relative, rule)) return 'SKIP';
     if (!isFolder) return 'READ';
     if (here === as(LOCAL_FOLDER)) return 'SKIP';
     if (!CACHES[tool].some((c) => under(as(c), here))) return 'READ';

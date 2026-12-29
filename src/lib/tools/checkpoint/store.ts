@@ -104,6 +104,8 @@ export interface Refusal {
 export type Outcome<T> = { ok: true; value: T } | { ok: false; error: Refusal };
 
 export const refuse = (code: StoreCode, why: Why, files: readonly string[] = [], more: Partial<Refusal> = {}): { ok: false; error: Refusal } => ({ ok: false, error: { code, why, files, ...more } });
+/** For what only reads: a disk that fails is an answer too, never a throw a caller may forget to catch. */
+const orRefuse = <T>(work: () => Promise<Outcome<T>>): Promise<Outcome<T>> => work().catch(() => blocked('DISK_ERROR'));
 const blocked = (why: Why, files: readonly string[] = [], more: Partial<Refusal> = {}) => refuse('CHECKPOINT_REQUIRED', why, files, more);
 
 const idSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
@@ -195,7 +197,7 @@ export async function listInfos(g: Ground): Promise<CheckpointInfo[]> {
 
 export const listCheckpoints = async (p: Project): Promise<Outcome<CheckpointInfo[]>> => {
     const g = await openProject(p);
-    return g.ok ? { ok: true, value: await listInfos(g.value) } : g;
+    return g.ok ? orRefuse(async () => ({ ok: true, value: await listInfos(g.value) })) : g;
 };
 
 // --- Copies ---
@@ -210,10 +212,25 @@ export async function heldBy(g: Ground, id: string): Promise<Set<string>> {
     return held;
 }
 
+/** Notes what a checkpoint weighs now that something may lie in its quarantine: that room is the author's too. */
+export async function noteWeight(g: Ground, info: CheckpointInfo): Promise<CheckpointInfo> {
+    let bytes = 0;
+    for (const part of ['copies', 'quarantine']) {
+        const folder = path.join(folderOf(g, info.id), part);
+        for (const inner of await readdir(folder).catch(() => [])) {
+            await eachOf(await readdir(path.join(folder, inner)).catch(() => []), FILES_AT_ONCE, async (name) => {
+                const there = await look(path.join(folder, inner, name));
+                bytes += Number(there?.size ?? 0);
+            });
+        }
+    }
+    return { ...info, bytes };
+}
+
 export async function saveManifest(g: Ground, id: string, which: 'before' | 'after', m: Manifest): Promise<Sha256> {
-    const text = [...manifestLines(m)].join('');
-    await writeWhole(path.join(folderOf(g, id), `${which}.jsonl`), text);
-    return sha256Of(text);
+    const bytes = Buffer.concat(Array.from(manifestLines(m), (line) => Buffer.from(line)));
+    await writeWhole(path.join(folderOf(g, id), `${which}.jsonl`), bytes);
+    return sha256Of(bytes);
 }
 
 /** A stored manifest, held against the hash the checkpoint has for it. Null: damaged, or not there. */
@@ -301,7 +318,7 @@ export async function sizeOf(g: Ground, signal?: AbortSignal): Promise<Outcome<C
 
 export async function measureCheckpoint(p: Project, signal?: AbortSignal): Promise<Outcome<CheckpointSize>> {
     const g = await openProject(p);
-    return g.ok ? sizeOf(g.value, signal) : g;
+    return g.ok ? orRefuse(() => sizeOf(g.value, signal)) : g;
 }
 
 export interface TakeOptions {
@@ -470,7 +487,10 @@ async function copyProject(g: Ground, id: string, previous: Manifest | null, sig
 export async function declaredStillHeld(p: Project, id: string): Promise<Outcome<{ moved: string[] }>> {
     const opened = await openProject(p);
     if (!opened.ok) return opened;
-    const g = opened.value;
+    return orRefuse(() => stillHeld(opened.value, id));
+}
+
+async function stillHeld(g: Ground, id: string): Promise<Outcome<{ moved: string[] }>> {
     const info = await readInfo(g, id);
     if (info?.state !== 'READY') return blocked(info ? 'NOT_READY' : 'NO_SUCH_CHECKPOINT');
     const before = await loadManifest(g, info, 'before');

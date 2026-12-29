@@ -1,5 +1,6 @@
 /** Project folders for the checkpoint store's tests (Phase 13.3), read by a walk of their own: never by the store's. */
-import { chmod, lstat, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { chmod, lstat, mkdir, mkdtemp, open, readdir, readlink, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ProjectPath } from '@/lib/tools/contract';
@@ -59,13 +60,21 @@ async function openUp(folder: string): Promise<void> {
 
 export async function pictureOf(folder: string, prefix = ''): Promise<Record<string, string>> {
     const out: Record<string, string> = {};
-    for (const name of (await readdir(folder)).sort()) {
-        const [at, place] = [prefix + name, path.join(folder, name)];
-        const s = await lstat(place);
-        const bits = (s.mode & 0o7777).toString(8);
-        if (s.isSymbolicLink()) out[at] = `link ${await readlink(place)}`;
-        else if (s.isDirectory()) Object.assign(out, { [at]: `folder ${bits}` }, await pictureOf(place, `${at}/`));
-        else out[at] = s.isFile() ? `file ${bits} ${(await readFile(place)).toString('latin1')}` : 'other';
+    const inside = (await readdir(folder, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : 1));
+    const bits = (mode: number) => (mode & 0o7777).toString(8);
+    for (const d of inside) {
+        const [at, place] = [prefix + d.name, path.join(folder, d.name)];
+        if (d.isSymbolicLink()) out[at] = `link ${await readlink(place)}`;
+        else if (d.isDirectory()) Object.assign(out, { [at]: `folder ${bits((await lstat(place)).mode)}` }, await pictureOf(place, `${at}/`));
+        else if (!d.isFile()) out[at] = 'other';
+        else {
+            const file = await open(place, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)); // opened once: its bits and its bytes are of one file
+            try {
+                out[at] = `file ${bits((await file.stat()).mode)} ${(await file.readFile()).toString('latin1')}`;
+            } finally {
+                await file.close();
+            }
+        }
     }
     return out;
 }

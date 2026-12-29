@@ -99,6 +99,9 @@ export async function hashFile(file: string, signal?: AbortSignal): Promise<{ sh
 /** Whether two looks saw one file in one state. The change time counts: it moves with every write, and a program cannot set it back. */
 export const unmoved = (a: BigIntStats, b: BigIntStats): boolean => a.dev === b.dev && a.ino === b.ino && a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs;
 
+/** Whether two looks saw one file under two names. */
+export const isOneFile = (a: BigIntStats, b: BigIntStats): boolean => a.isFile() && b.isFile() && a.dev === b.dev && a.ino === b.ino && Number(a.ino) !== 0;
+
 /** Puts what was written to a file on the disk itself, so that it is there after the power went. */
 export async function settleFile(file: string): Promise<void> {
     const handle = await open(file, 'r+');
@@ -126,7 +129,7 @@ export async function settleFolder(folder: string): Promise<void> {
 }
 
 /** Writes a file of our own whole: beside its place first, then onto the name. For the store's own files alone. */
-export async function writeWhole(file: string, text: string): Promise<void> {
+export async function writeWhole(file: string, text: string | Uint8Array): Promise<void> {
     const beside = `${file}.new`;
     const handle = await open(beside, 'w', 0o600);
     try {
@@ -189,20 +192,24 @@ const NO_HARD_LINKS = ['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EMLINK', 'EA
 
 /**
  * Gives the file or the link at `from` the free name `to`. TAKEN when something has it, which is then left alone. Cut
- * off half way both names lead to one file, and the same call again finishes it. `asLink`: a link is made anew with the
- * same text, because some systems follow one when they are asked for a second name.
+ * off half way both names lead to one file, and the same call again finishes it. A link is made anew with the same text,
+ * because some systems follow one when they are asked for a second name. What lies at `from` is asked of the disk, never
+ * of a manifest: at the last moment a program may have put something else there, and that is what has to arrive.
  */
-export async function placeFree(disk: Disk, from: string, to: string, asLink: { target: string; type: LinkType } | null): Promise<'PLACED' | 'TAKEN'> {
+export async function placeFree(disk: Disk, from: string, to: string, linkType: LinkType = 'file'): Promise<'PLACED' | 'TAKEN'> {
     const there = await look(to);
     const mine = await look(from);
     if (!mine) throw Object.assign(new Error('gone'), { code: 'ENOENT' });
+    const target = mine.isSymbolicLink() ? await linkText(from) : null;
     if (there) {
-        const same = asLink ? there.isSymbolicLink() && (await linkText(to)) === asLink.target : there.dev === mine.dev && there.ino === mine.ino && there.isFile() && Number(there.ino) !== 0;
+        const same = target !== null ? there.isSymbolicLink() && (await linkText(to)) === target : isOneFile(there, mine);
         if (!same) return 'TAKEN';
     } else {
         await disk.step('before place');
         try {
-            await (asLink ? symlink(asLink.target, to, asLink.type) : link(from, to));
+            if (target !== null) await symlink(target, to, linkType);
+            else if (mine.isFile()) await link(from, to);
+            else throw Object.assign(new Error('no second name for this'), { code: 'ENOTSUP' });
         } catch (err) {
             if (errorCode(err) === 'EEXIST') return 'TAKEN';
             if (!NO_HARD_LINKS.includes(errorCode(err))) throw err;

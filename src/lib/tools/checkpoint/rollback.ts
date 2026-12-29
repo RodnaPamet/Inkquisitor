@@ -30,6 +30,7 @@ import {
     giveUp,
     listInfos,
     loadManifest,
+    noteWeight,
     oneAtATime,
     openProject,
     pendingRollbacks,
@@ -131,20 +132,28 @@ export function planRollback(before: Manifest, left: Manifest | null, now: Manif
         else if (was) blocked.push(p); // a file has to come back where the author keeps something
     }
 
-    const steps: Step[] = [];
+    // a folder nobody may write in lets no name in it change, so it is opened first, and at the end it is as it should be
+    const opened = new Map<string, number>();
+    for (const p of going) {
+        const up = now.get(parentOf(p));
+        if (up?.kind === 'FOLDER' && (up.mode & 0o200) === 0) opened.set(up.path, up.mode | 0o700);
+    }
+
+    const steps: Step[] = [...opened].sort(([a], [b]) => byName(a, b)).map(([p, to]) => ({ do: 'MODE', path: p, from: (now.get(p) as { mode: number }).mode, to }));
     const take = (p: string) => {
         const is = now.get(p);
         if (is?.kind === 'FILE' || is?.kind === 'LINK') steps.push({ do: 'TAKE', path: p, from: is, keep: !before.has(p) });
     };
     const inOrder = [...going].sort(byName);
     for (const p of inOrder) if (!isMovable(before.get(p))) take(p);
-    for (const p of deepestFirst) if (dropped.has(p)) steps.push({ do: 'DROP', path: p, mode: (now.get(p) as { mode: number }).mode });
+    for (const p of deepestFirst) if (dropped.has(p)) steps.push({ do: 'DROP', path: p, mode: opened.get(p) ?? (now.get(p) as { mode: number }).mode });
     const modes: Step[] = [];
+    for (const [p, from] of opened) if (!dropped.has(p) && !(going.has(p) && before.get(p)?.kind === 'FOLDER')) modes.push({ do: 'MODE', path: p, from, to: (now.get(p) as { mode: number }).mode });
     for (const p of inOrder) {
         const [was, is] = [before.get(p), now.get(p)];
         if (was?.kind !== 'FOLDER') continue;
         if (is?.kind === 'FOLDER') {
-            modes.push({ do: 'MODE', path: p, from: is.mode, to: was.mode });
+            modes.push({ do: 'MODE', path: p, from: opened.get(p) ?? is.mode, to: was.mode });
             continue;
         }
         const open = was.mode | 0o700; // it has to take its files first
@@ -346,14 +355,22 @@ async function callOff(g: Ground, swap: Swap | null, undo: CheckpointInfo | null
     try {
         if (swap) {
             await swap.abandon().catch(() => undefined); // a full disk takes no line; the plan can still be taken away
-            await swap.tidy('BACK');
-            await swap.close();
+            await clearAfterBack(g, swap);
         }
         if (undo) await giveUp(g, undo, 'CALLED_OFF');
     } catch {
         // left as it is: `resumeRollbacks` clears it
     }
     return why;
+}
+
+/** After a swap that was undone, or never began: our folder in the project goes, and what nobody else holds is in the quarantine. */
+async function clearAfterBack(g: Ground, swap: Swap): Promise<void> {
+    if ((await swap.tidy('BACK')).length > 0) {
+        const info = await readInfo(g, swap.plan.checkpointId);
+        if (info) await saveInfo(g, await noteWeight(g, info));
+    }
+    await swap.close();
 }
 
 /** Files that are no longer as the checkpoint of now has them. A quick look, so that nothing moves for a rollback that cannot be. */
@@ -396,7 +413,7 @@ async function finishUp(g: Ground, swap: Swap): Promise<string[]> {
     if (undo && now) await saveInfo(g, { ...undo, declared: [...new Set(steps.map((s) => s.path))], afterSha256: await saveManifest(g, undoId, 'after', afterSteps(now, steps)), afterLate: false });
     await g.disk.step('undo noted');
     const info = await readInfo(g, checkpointId);
-    if (info) await saveInfo(g, { ...info, state: 'ROLLED_BACK', rolledBackAt: info.rolledBackAt ?? g.disk.now().toISOString() });
+    if (info) await saveInfo(g, { ...(quarantined.length > 0 ? await noteWeight(g, info) : info), state: 'ROLLED_BACK', rolledBackAt: info.rolledBackAt ?? g.disk.now().toISOString() });
     await swap.close();
     return quarantined;
 }
@@ -448,8 +465,7 @@ async function resumeOne(g: Ground, id: string): Promise<Omit<Resumed, 'checkpoi
         await finishUp(g, swap);
         return { end: 'ROLLED_BACK', files: [] };
     }
-    await swap.tidy('BACK');
-    await swap.close();
+    await clearAfterBack(g, swap);
     const undo = await readInfo(g, swap.plan.undoId);
     if (undo?.kind === 'UNDO' && undo.state === 'READY') await giveUp(g, undo, 'CALLED_OFF');
     return { end: 'AS_BEFORE', files: [...new Set([...(end.trouble?.files ?? []), ...end.theirs])].sort(byName) };
