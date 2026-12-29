@@ -25,8 +25,8 @@ export default async function DeletedScenesPage({ params }: { params: Promise<{ 
     const { canEdit } = await bookEditAccess(ctx, bookId);
     const data = await orNotFound(loadRecentlyDeletedPage(ctx, bookId));
     return (
-        <ClientMessages namespaces={['manuscript.deletedScenes', 'manuscript.reasons']}>
-            <DeletedScenesList workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} items={data.items} truncated={data.truncated} canEdit={canEdit} />
+        <ClientMessages namespaces={['game.project', 'manuscript.deletedScenes', 'manuscript.reasons']}>
+            <DeletedScenesList workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title, medium: data.book.medium }} items={data.items} truncated={data.truncated} canEdit={canEdit} />
         </ClientMessages>
     );
 }

@@ -7,7 +7,7 @@
  * Recomputed here, from the source as it stands:
  *
  *   • every product prompt declared with `definePrompt` (an exported
- *     `…_PROMPT`) is named below with the record that evaluates it, so a new
+ *     `…_PROMPT`) anywhere in first-party code (`FIRST_PARTY_ROOTS`) is named below with the record that evaluates it, so a new
  *     prompt with no evaluation fails until it has one;
  *   • each record's prompt CONTENT hash (`promptContentHash`: system, task,
  *     version, output schema, …) equals the prompt's now — a text change that
@@ -21,7 +21,8 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoRelative } from '../helpers/repo-files';
 import { getPacks, PACKS_DIR, PACK_RECORD_FILE } from '@/lib/interview/packs';
 import { checkPackRecord, questionPromptHash } from '@/lib/interview/pack-evaluation';
 import { checkReconcileRecord, reconcilePromptHash } from '@/lib/enrichment/evals/evaluation';
@@ -93,38 +94,54 @@ const NOT_PRODUCT_PROMPTS: Readonly<Record<string, string>> = {
 
 const recordOf = (rel: string) => (rel ? (JSON.parse(fs.readFileSync(path.join(PACKS_DIR, rel, PACK_RECORD_FILE), 'utf8')) as Record<string, unknown>) : null);
 
+/**
+ * EVERY call of definePrompt in first-party code, not only an exported `…_PROMPT`: a template that is unexported or
+ * named otherwise is a prompt all the same. Each call is a named declaration (whatever its name, which must then be
+ * listed above) or a per-call derivation of a declared one (`definePrompt({ ...QUESTION_PROMPT, … })`, whose base the
+ * record pins). `problems` names the file of each call no evaluation accounts for.
+ */
+function promptsIn(p: Population): { declared: Set<string>; problems: string[] } {
+    const declared = new Set<string>();
+    const problems: string[] = [];
+    for (const rel of firstPartyModules(p.files).map(repoRelative)) {
+        const text = p.textOf(rel);
+        for (const m of text.matchAll(/\bdefinePrompt\(/g)) {
+            const at = m.index;
+            if (text.slice(Math.max(0, at - 16), at).endsWith('function ')) continue; // its own definition
+            const line = text.slice(text.lastIndexOf('\n', at) + 1, at);
+            const named = /^\s*(?:export\s+)?const\s+(\w+)\s*(?::\s*[\w<>.,\s]+)?=\s*$/.exec(line);
+            const derived = /^definePrompt\(\{\s*\.\.\.(\w+)\b/.exec(text.slice(at, at + 200));
+            if (derived) {
+                // A derivation builds on a declared, evaluated template.
+                if (!(derived[1] in EVALUATED_PROMPTS)) problems.push(`${rel}: derives from ${derived[1]}, which no record evaluates`);
+            } else if (named) {
+                declared.add(named[1]);
+                if (!(named[1] in EVALUATED_PROMPTS) && !(named[1] in NOT_PRODUCT_PROMPTS)) problems.push(`${rel}: ${named[1]} is named with no evaluation`);
+            } else problems.push(`${rel}: a definePrompt call that is neither a named template nor a derivation of one`);
+        }
+    }
+    return { declared, problems };
+}
+
 describe('every product prompt is evaluated', () => {
     it('each definePrompt template is named with its evaluation (a new prompt needs a record)', () => {
-        // EVERY call of definePrompt, not only an exported `…_PROMPT`: a
-        // template that is unexported or named otherwise is a prompt all the
-        // same. Each call is a named declaration (whatever its name, which must
-        // then be listed below) or a per-call derivation of a declared one
-        // (`definePrompt({ ...QUESTION_PROMPT, … })`, whose base the record pins).
-        const declared = new Set<string>();
-        const derivedFrom: string[] = [];
-        const unrecognised: string[] = [];
-        for (const rel of repoRelativeFiles()) {
-            if (!rel.startsWith('src/') || !/\.tsx?$/.test(rel)) continue;
-            const text = fs.readFileSync(rel, 'utf8');
-            for (const m of text.matchAll(/\bdefinePrompt\(/g)) {
-                const at = m.index;
-                if (text.slice(Math.max(0, at - 16), at).endsWith('function ')) continue; // its own definition
-                const line = text.slice(text.lastIndexOf('\n', at) + 1, at);
-                const named = /^\s*(?:export\s+)?const\s+(\w+)\s*(?::\s*[\w<>.,\s]+)?=\s*$/.exec(line);
-                const derived = /^definePrompt\(\{\s*\.\.\.(\w+)\b/.exec(text.slice(at, at + 200));
-                if (derived) derivedFrom.push(derived[1]);
-                else if (named) declared.add(named[1]);
-                else unrecognised.push(`${rel}: a definePrompt call that is neither a named template nor a derivation of one`);
-            }
-        }
-        expect(unrecognised).toEqual([]);
+        const { declared, problems } = promptsIn(GIT_POPULATION);
+        expect(problems).toEqual([]);
         expect(declared.size).toBeGreaterThanOrEqual(6);
-        const unaccounted = [...declared].filter((name) => !(name in EVALUATED_PROMPTS) && !(name in NOT_PRODUCT_PROMPTS));
-        expect(unaccounted).toEqual([]);
-        // A derivation builds on a declared, evaluated template.
-        expect(derivedFrom.filter((name) => !(name in EVALUATED_PROMPTS))).toEqual([]);
         // And no name is listed for a prompt that no longer exists.
         expect(Object.keys(EVALUATED_PROMPTS).filter((n) => !declared.has(n))).toEqual([]);
+    });
+
+    it('a prompt declared in a desktop module with no evaluation fails by its file name (Phase 10.1)', () => {
+        const planted = withPlants({
+            'desktop/x.ts': "export const CAPTION_PROMPT = definePrompt({ purpose: 'caption' });",
+            'desktop/y.mts': 'const t = [definePrompt({})];',
+            'desktop/z.ts': 'const derived = definePrompt({ ...QUESTION_PROMPT, version: 2 });',
+        });
+        expect(promptsIn(planted).problems).toEqual([
+            'desktop/x.ts: CAPTION_PROMPT is named with no evaluation',
+            'desktop/y.mts: a definePrompt call that is neither a named template nor a derivation of one',
+        ]);
     });
 });
 

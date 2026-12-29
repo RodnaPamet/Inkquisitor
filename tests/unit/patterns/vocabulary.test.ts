@@ -20,7 +20,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import {
     BUTLER_PARAGRAPHS,
     CANTO_LINES,
@@ -130,7 +130,7 @@ describe('the works’ structure the provenance is checked against', () => {
 describe('the closed lists are the specification’s', () => {
     it('role kinds bind exactly the six bible kinds the specification names', () => {
         expect([...ROLE_KINDS]).toEqual(['CHARACTER', 'FACTION', 'SETTING', 'OBJECT', 'WORLD_RULE', 'TIMELINE_EVENT']);
-        for (const k of ROLE_KINDS) expect(BIBLE_KINDS).toContain(k);
+        for (const k of ROLE_KINDS) expect(BOOK_KINDS).toContain(k);
     });
 
     it('the ties are exactly kin, guest bond, oath, debt, rivalry, authority, allegiance, love and guidance', () => {

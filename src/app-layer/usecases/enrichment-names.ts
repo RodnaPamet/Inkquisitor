@@ -35,7 +35,7 @@ export async function bookHoldsElementName(db: PrismaTx, ctx: WorkspaceRequestCo
     await BibleElementRepository.lockNames(db, bookId);
     let after: { name: string; id: string } | undefined;
     for (;;) {
-        const page = await BibleElementRepository.page(db, ctx.workspaceId, bookId, { after, take: NAMES_PAGE });
+        const page = await BibleElementRepository.page(db, ctx.workspaceId, bookId, { after, take: NAMES_PAGE, everyKind: true });
         if (page.some((e) => e.id !== exceptElementId && nameKey(e.name) === key)) return true;
         if (page.length < NAMES_PAGE) return false;
         const last = page[page.length - 1];

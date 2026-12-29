@@ -1,6 +1,6 @@
 # Inkquisitor — product roadmap
 
-*Written 2026-11-18. Status: Phases 0–7 built, their launch gates open (the launch checklist, `npm run launch:check`); Phase 8, story patterns, planned on 2026-12-27 with its build specification in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md): 8.0 built; 8.1 built, its real-model evaluation records landed (the second paid run's, re-graded under D104); 8.2 onward planned.*
+*Written 2026-11-18. Status: Phases 0–7 built, their launch gates open (the launch checklist, `npm run launch:check`); Phase 8, story patterns, planned on 2026-12-27 with its build specification in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md): 8.0 built; 8.1 built, its real-model evaluation records landed (the second paid run's, re-graded under D104); 8.2 onward planned; Phases 10–19, the desktop application and game development, planned on 2026-12-28 with their build specification in [`docs/game/ROADMAP.md`](game/ROADMAP.md), nothing built.*
 
 Inkquisitor takes an author from a book concept to publishing readiness by **reverse prompting**: the product asks, the author answers. Every book element (plot, characters, setting, theme, mood, texture, prose style, and so on) has a **bible entry**. Clicking **Enrich** on an entry starts an interview about it, and the answers are folded back into the bible as changes the author accepts or rejects. The author sets how deep, how detailed and in what manner the questions come.
 
@@ -89,6 +89,8 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 | MINSTREL (Turner); SME and MAC/FAC (Gentner, Forbus); Lehnert's plot units; Homeric type-scenes (Arend, Reece); Toulmin; Walton's schemes; Rhetorical Structure Theory (Mann and Thompson; its treebank is under the LDC user agreement) | Papers and books; the RST treebank under the LDC licence | Recombination by transform, recall and adapt; a cheap filter before a structural match; scenes as templates whose steps can be omitted, expanded or inverted; the ideas behind 8.7's expository vocabulary. All restated in our own words |
 | Polti, *The Thirty-Six Dramatic Situations* (1895; English 1916); Cook, *Plotto* (1928) | Polti's French original is public domain in the US and the EU (Polti died in 1946); the English translation is public domain in the US, its EU status unknown. *Plotto* is public domain in the US and the EU (Cook died in 1933) | Combinatorial plot catalogues, studied as prior art and not shipped as vocabulary |
 
+**Desktop and game development (Phases 10–19).** About three hundred projects were read for the four tools, the shell, the database, assets, play testing and studying games. What is ported, used, run as a separate program or left alone, with each licence and the reason, is in [`docs/game/ROADMAP.md`](game/ROADMAP.md) ("Open source"); the reports are in [`docs/game/research/`](game/research/README.md). A pull request that takes code credits it in NOTICE and in the carve manifest, as ever.
+
 ### 1.3 Hazards found
 
 1. **tldraw is not open source.** Its 3.x licence allows commercial use with the tldraw watermark shown; removing the watermark needs a licence key, and inflect-compliance sets no key in source. Decided (D1): Inkquisitor stays pinned to tldraw 3.x with the watermark on and sets no key; a guard test added in Phase 3.1 fails if tldraw's major version moves.
@@ -159,6 +161,21 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
     - A model's recall is below 100 %. Units can be refused by the guard, declined by the model or cut by a budget, and in the catalogue only reviewed occurrences mount.
     - So an absence over a dissection is never "false". It is NOT_FOUND ("not found in the reviewed dissection") where the work's coverage is complete, and UNKNOWN otherwise.
     - Catalogue patterns are written with positive atoms only. The findings over a work (8.7) are worded as not found, never as absent.
+
+Hazards 13 to 24 belong to Phases 10–19. Their evidence is in [`docs/game/research/`](game/research/README.md).
+
+13. **A tool that runs code gives the model the author's whole computer.** The well-known bridges to Blender, Maya, Unity and Unreal accept raw Python, MEL or C#. An operating-system sandbox cannot realistically hold an editor with a window. So commands are typed, raw code is off, and every write has a plan, an approval and a checkpoint (D77, D78).
+14. **What a tool reads back is hostile.** An object's name, a log line, a compile error or a string inside a game file can carry an instruction to the model. It is bounded, scanned and fenced like author text, and joins the injection corpus.
+15. **"Local" is not "safe".** A web page can reach a server on the author's own machine, and any program of the same user can too. The local edition therefore checks the exact Host and a secret made at each launch before the application sees a request. Epic's own editor server has no login, so it is never the route that writes.
+16. **The makers' terms decide what may be built.** Unity's (17.2(ff) and (gg), November 2026) name its own command line as the route for agents and ask for written authorisation to *develop* an integration. Autodesk's General Terms (8.3) and Epic's "Engine Product" need an answer before a release. Each gates its own phase only.
+17. **A new kind can silently break every book.** The kind list feeds two model output schemas, the pack loader and every export. One value added carelessly stales two real-model records and turns two book features off in production. 12.1 and 12.2 change nothing for a book and prove it.
+18. **A number on a relation would vanish from its history with no error** if the templates allowed one before the snapshot format does. 12.3 changes the format first.
+19. **A success message is not proof.** Blender can answer FINISHED, exit 0 and write a valid empty file. Two model files of under 500 bytes used up a machine's memory. So results are read back by a second process, under a memory limit, from the first subphase.
+20. **Learning how a game works is free; how one learns it is not always.** Rules and mechanics are ideas. Decompiling someone else's game to learn its design is not what EU law's decompilation right is for, and breaking protection is a wrong of its own. The product studies other people's games by playing them, opens files only of the author's own, and has no field for a key (D81, D83).
+21. **REA does not find a game's concept.** It reads code and containers. A fluent, wrong design document is the likely failure, so empty parts stay visibly empty and every claim names its evidence.
+22. **Some model licences exclude the EU or commercial use, down to the files they make** (Hunyuan3D, MoGe weights, nvdiffrast). A dated, reviewed licence table refuses them by name before anything is generated (D87).
+23. **Copyleft arrives by import.** A script that uses Blender's Python interface is shared under the GPL. Such code lives in a folder of its own and runs as a separate process (D80).
+24. **The checks would not look.** Most guards read `src/` and `scripts/` only. A `desktop/` or `bridges/` folder would sit outside the model seam, the ledger and the logging rule with every check green. 10.1 widens them before the first such file.
 
 ## 2. Decisions the owner must make before Phase 0
 
@@ -231,6 +248,26 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 | D65 | How the feature is switched | `PATTERNS` (on or off) in the env schema, on by default outside production. In production it is allowed only when `PATTERNS_RELEASED` (a plain source constant, false) is true, or when APP_URL and NEXTAUTH_URL are both loopback (D13's rule, so that E2E and DAST reach the pages); otherwise production refuses to start. A launch-day gate `patterns-off`. While off, every pattern page and route answers 404, nothing is mounted and no WARN is written. 8.H flips `PATTERNS_RELEASED` in a commit of its own, which a test refuses unless counsel's pattern sign-off stands at that commit and 7.H items 1 and 12 are recorded. The owner then sets PATTERNS on | Decided (2026-12-27) by the owner: the recommended default (the owner chose to build dark in D51; this is the mechanism) |
 | D66 | Whether an author's own dissected work counts for research egress (D9, D15) | A keyed shingle filter for each OWN_WORK work: the whole text's shingles, hashed under a workspace subkey, built at upload. The brief gate reads it beside each book's index, so a brief quoting the author's other novel is refused just as one quoting their bible is. PUBLIC_DOMAIN works stay out, with the reason given. Alternatives: index the works' text inline under a budget of its own (a workspace past the budget has every brief refused INDEX_INCOMPLETE); or leave the works out and say so at upload | Decided (2026-12-27) by the owner: the recommended default |
 | D67 | The real-model evaluation runs Phase 8 needs, and freezing the vocabulary | Each prompt's pull request carries its real-model record from a paid Evals dispatch: 8.1 (DISSECT and ABSTRACT), 8.2 (the catalogue run, under the pinned record) and 8.7 (the expository prompt). Each run prints its "at most" first, and the owner approves the total before 8.1. The vocabulary is frozen once 8.1's records are made, and any later change to a code re-runs every pattern record | Decided (2026-12-27) by the owner: the recommended default |
+| D68 | Where the desktop and game work goes, and rule 8 | Phases 10 to 19, after Phase 9's number and before it in time; the full prompts in `docs/game/ROADMAP.md` and `docs/game/phases/`. Built while 7.H items 1 and 12 and Phase 8 are open, as D51 allowed, and never released before they close. Built dark behind `GAME_RELEASED` (a source constant, false), its wording in files of its own (`GAME_REVIEWED_PATHS`). A phase waits for the hardening of the phases it depends on, not for every lower number | Decided (2026-12-28) by the owner: the recommended default. The owner's go-ahead covers, without asking again, the unpaid subphases up to the first slice in Blender (10, 12.1 to 12.4, 13.1 to 13.4, 13.6, 14.1 to 14.3); anything past it is asked first |
+| D69 | One product or two | One code base, two editions: `INKQUISITOR_EDITION` is `online` unless set to `local`, read in one module. The hosted product goes on unchanged | Decided (2026-12-28) by the owner: the recommended default |
+| D70 | Who signs in on the desktop, and what loopback means there | One local owner, made at first run, with no password: the computer's own login is the boundary (amends D44 for the local edition only). None of the loopback exemptions (the stubbed model, unevaluated packs, the test sign-in, unreleased switches: D13, D44, D65) holds in the local edition, except in its own test lane, which a packaged build cannot enter | Open: the recommended default stands until the owner decides, confirmed when 11.3 starts |
+| D71 | Retention when the author brings a model key | A third mode beside `zdr` and `standard-beta` (D5): `user-key`, refused online. The app says on screen that what is sent follows the author's own terms with the provider. The words are counsel's | Open: the recommended default stands until the owner decides, confirmed when 11.4 starts |
+| D72 | The desktop shell | Electron, with stock Node 24 beside it, in a package of its own (`desktop/`) that `src/` never imports. Windows and macOS on Apple silicon first; Linux as a beta; no Intel Mac. The alternative studied: Tauri | Decided (2026-12-28) by the owner: the recommended default |
+| D73 | The desktop's database and queue | PostgreSQL 18 with pgvector, built by us, bundled, started and stopped by the app; the job queue inside it through BullMQ's own PostgreSQL backend; no Redis. The hosted database moves to 18 on a day of its own. The alternatives studied: SQLite, PGlite | Decided (2026-12-28) by the owner: the recommended default |
+| D74 | Book or game | `Book.medium`, BOOK or GAME, TEXT under a CHECK, fixed at creation. A novel and its game are two projects; copying one into the other comes later. A game keeps every story kind and gains sixteen game kinds | Decided (2026-12-28) by the owner: the recommended default |
+| D75 | What D3 covers in a game | Dialogue, barks, quest text, item text and interface text are the author's: the AI writes none of them, and an empty line stays empty. Code, placement and data are not prose | Decided (2026-12-29) by the owner: the recommended default |
+| D76 | Models and records | One file a provider behind one interface (amends rule 3). An evaluation record names its provider and model, and vouches for no other. One second provider at a time, each by a decision of its own. An author may not switch on a model with no record | Open: the recommended default stands until the owner decides, confirmed when 10.4 starts |
+| D77 | How tools are driven | A broker of our own: fourteen typed commands, eight effect classes, a plan and an approval for each write, a read-back for each result, raw code off. The makers' own routes come first where their terms and security allow it. Tool runs are for full members only | Decided (2026-12-29) by the owner: the recommended default |
+| D78 | Undoing what a tool did | A checkpoint store of our own, outside the author's project, taken before the first write: 14 days or 20 GB, the newest five always kept. The author's branch, index, stash and changelists are never touched | Decided (2026-12-29) by the owner: the recommended default |
+| D79 | The order of the tools | Blender, Unreal, Unity, Maya. Unity waits for its maker's written answer; Maya is for authors who hold a licence | Open: the recommended default stands until the owner decides, confirmed when 14.1 starts |
+| D80 | Licences of what lands in other people's tools | The Blender runner is GPL-3.0-or-later in a folder of its own and runs as a separate process. The Unreal plugin, the Unity package and the Maya module are MIT. The list of folders under another licence is closed | Decided (2026-12-29) by the owner: the recommended default |
+| D81 | Whose games may be studied, and how | Any game the author may play: by playing it, by notes and by published writing about it. Files only of the author's own games. Encrypted and protected files never, with no field for a key. Open-source games and games studied with written permission wait for a later decision. D57 stands for texts | Open: the recommended default stands until the owner decides, confirmed when 17.1 starts; counsel before 17's release |
+| D82 | Where studying games is built | A module of its own (`src/lib/game/dissection/`) on 8.0's engine. It adds nothing to the story vocabulary, which D67 freezes. Settle this before 8.1's paid runs | Open: the recommended default stands until the owner decides, confirmed before 8.1's paid runs |
+| D83 | How `morluto/rea` is included | As an optional download, one pinned version checked by its hash, run as a child process in a sandbox, for the author's own games. An allowlist of its tools in our code; none is ever shown to a model; its own set-up command is never run | Open: the recommended default stands until the owner decides, confirmed when 17.5 starts |
+| D84 | Maps for a game | Named game maps on the present canvas (amends D18 for a game). D1 and dagre stand; no second graph library | Open: the recommended default stands until the owner decides, confirmed when 12.6 starts |
+| D85 | The desktop product's licence, price and seller | Counsel drafts, the owner picks | Open. Before the first public build |
+| D86 | The desktop's release gates | The launch checklist gains an edition column: which gates hold as they are, hold with a desktop meaning, are replaced, or do not apply, and the new ones (a signed installer, an update from the last version, a restore on a second machine, a parts list with notices, a security contact and drill, the three vendors' answers, current engine records) | Open: the recommended default stands until the owner decides, confirmed when 11.8 starts |
+| D87 | Generated assets | Not before the first engine works. Then one local route and one paid service, each output a proposal with its origin, licence and cost recorded, and a model whose licence is not in the reviewed table refused | Open: the recommended default stands until the owner decides, confirmed when 19.2 starts |
 | D88 | How much Phase 8's paid Evals runs (D67) may spend in all, and how a run is kept inside it | Up to $100 for Phase 8's paid runs. 8.1 is one dispatch of at most about $23 (its need held at or below $21 by a test), plus one re-run if a record misses its bar, the miss fixed by reasoning and never by tuning on the failed held-out cases. 8.2 is two dispatches (the Commedia, the Odyssey) of at most about $20 each. 8.7 is paid from what is left. Every run prints its "at most" first, and no run is started that would cross the total | Decided (2026-12-28) by the owner: the recommended default |
 | D89 | Which kinds a move's slot takes when a dissection or a pattern is checked | Exactly the kinds its move accepts, everywhere: the dissection's validator, the input shape and `patternRule`. The reviewed role-kinds table stays 8.3's rule for binding a book's elements to roles. One switch point, `SLOT_KIND_RULE = 'ACCEPTS'` in `src/lib/patterns/slot-kinds.ts`; a tie's two ends stay the tie's own lists. Alternative: a slot also takes any kind the role-kinds table lets stand for one it accepts | Decided (2026-12-28) by the owner: the recommended default |
 | D90 | Whether every entity an occurrence binds must be named in the unit | Strict, with a narrator mark code supplies. Every entity an occurrence binds is named in the unit, by its name or a reviewed alias, except the work's first-person narrator. Code marks the narrator: from the case in 8.1, from a column of 8.2's reviewed figures table, or from the author in 8.5b, never from the model. The mark counts as naming the narrator in a unit that holds a first-person singular pronoun | Decided (2026-12-28) by the owner: the recommended default |
@@ -253,19 +290,21 @@ Versions to keep in step with: Node 24, Next 16, React 19, Prisma 7, Tailwind 4,
 
 ## 3. Rules every phase obeys
 
-1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8).
-2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8).
+1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
+2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
 3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
-4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics).
+4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
-6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%.
-7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit.
-8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open).
+6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
+7. **Licence hygiene.** No code or question text from the inspiration-only list. Each lifted file is recorded in `docs/carve-manifest.md` with its source path and commit. A folder under another licence carries its own LICENSE; the list is closed (D80).
+8. **One pull request per subphase**, with tests that fail when the behaviour regresses. Each phase ends with a hardening subphase that must close before the next phase starts (D51: Phase 8 may be built, never released, while 7.H items 1 and 12 are open; D68: the same holds for Phases 10–19, where a phase waits for the hardening of the phases it depends on, not for every lower number).
 9. **Every model feature has an evaluation set** and a cost budget per call, recorded with the prompt version.
+
+Phases 10–19 add to rules 1, 2, 4, 6 and 7 above, and to D3 (D75: in a game it covers all text a player reads). They still propose additions to rules 3 and 9, and to D5, D13, D18, D44, D57 and D65. Each of those takes effect with the decision that carries it (D68–D84), not before; the table is in [`docs/game/ROADMAP.md`](game/ROADMAP.md), "How the house rules hold".
 
 ## 4. Phases
 
-Each subphase has a prompt to give a Claude Code session opened on the Inkquisitor repository with inflect-compliance attached read-only. Paths in prompts that start with `src/` and name inflect files refer to inflect-compliance.
+Each subphase has a prompt to give a Claude Code session opened on the Inkquisitor repository with inflect-compliance attached read-only. Paths in prompts that start with `src/` and name inflect files refer to inflect-compliance. The prompts of Phases 10–19 need this repository alone.
 
 ### Phase 0 — Carve-out and foundations
 
@@ -750,10 +789,142 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 - Series: a shared series bible with per-book overlays and cross-book continuity.
 - Realtime co-authoring (Yjs, Hocuspocus).
 - Voice interviews: answer aloud, transcript becomes the answer.
-- Community packs: author-written personas and craft packs, reviewed before they mount.
+- Community packs: author-written personas and craft packs, reviewed before they mount. (Studio rule packs for game tools are 19.6.)
 - Non-fiction mode: argument, evidence, reader promise, chapter outcomes. It adds the bible kinds a non-fiction book needs, and with them plans, proposals and a built-in catalogue of expository patterns. Dissecting expository works into a workspace library is Phase 8.7 (D60).
 - Integrations: Scrivener and Obsidian import, Google Docs sync.
 - Mobile capture: answer today's three questions on a phone.
+
+<!-- game-phases:start -->
+### Phases 10–19 — The local application and game development
+
+Decisions D68 to D87, the design and the shared rules are in [`docs/game/ROADMAP.md`](game/ROADMAP.md); each subphase's full prompt is in its phase file. Built dark behind the `GAME` switch, released apart from the launch.
+
+### Phase 10 — Ground
+
+Goal: Nothing new for an author yet. The owner's answers are on record, the slow letters are sent, the checks read every folder that will hold code, one code base can run as two editions, and the riskiest guess (a desktop window on our own server) has been tried on Windows and macOS. Prompts: [`docs/game/phases/10-ground.md`](game/phases/10-ground.md).
+
+- 10.0 Decisions, counsel's brief, three letters, the accounts.
+- 10.1 The checks read every folder with code.
+- 10.2 The window and the server: a spike, thrown away.
+- 10.3 The edition seam.
+- 10.4 One interface for model providers, and records that say what they vouch for.
+- 10.H Harden Phase 10.
+
+### Phase 11 — The local app
+
+Goal: A person installs Inkquisitor on a Windows computer or a Mac, opens it with no account and no service of ours, writes, closes the lid, comes back, and can restore everything on another machine. Their model key is their own. Prompts: [`docs/game/phases/11-local-app.md`](game/phases/11-local-app.md).
+
+- 11.1 The database in the box: build, supervisor, migrations at start.
+- 11.2 The queue in PostgreSQL, no Redis, and catching up.
+- 11.3 The local owner, and a door only our window can open.
+- 11.4 Keys: the keychain, a recovery code, the author's model key.
+- 11.5 The shell: window, rules, packages.
+- 11.6 Backups that restore, and a product that fits one person.
+- 11.7 Embeddings on the machine, and exports without bubblewrap.
+- 11.8 Something a stranger may install: signing, updates, papers.
+- 11.H Harden Phase 11.
+
+### Phase 12 — The game bible
+
+Goal: A person can start a game project, fill its bible with levels, items, enemies, quests and rules beside its characters and places, and be interviewed about all of it. They can see whether the design hangs together. They can export it as one checked file that engines read, as a design document, and as dialogue source. Prompts: [`docs/game/phases/12-game-bible.md`](game/phases/12-game-bible.md).
+
+- 12.1 A project is a book or a game.
+- 12.2 Readers for every new kind, map and export.
+- 12.3 Numbers, conditions, and a relation history that keeps them.
+- 12.4 The first eleven kinds, and a draft of the game spec.
+- 12.5 Interview packs for the first wave, and the game's own reconcile.
+- 12.6 Four game maps on the present canvas.
+- 12.7 Does it hang together? Structure checks and a small economy simulator.
+- 12.8 The second wave: engine, budgets, screens, sound and art style.
+- 12.9 Readiness, the design document, dialogue source, and the spec frozen.
+- 12.10 Facts, the stress test, the gap hunt and research, for a game.
+- 12.H Harden Phase 12.
+
+### Phase 13 — The tool broker
+
+Goal: The author can see which tools are on the machine, read a plan of what will change, approve it, watch it run, and take it back. All of it is proven on a fake tool. No real engine is started in this phase. Prompts: [`docs/game/phases/13-tool-broker.md`](game/phases/13-tool-broker.md).
+
+- 13.1 The adapter contract, the effect classes and the fake tool.
+- 13.2 The tool host, approvals and the audit trail.
+- 13.3 Checkpoints and rollback.
+- 13.4 Find the tools and say so in words.
+- 13.5 The tool loop and its harness.
+- 13.6 The protocol client and the version-control reader.
+- 13.H Harden Phase 13.
+
+### Phase 14 — Blender and assets
+
+Goal: The author can turn a level in the bible into a grey level in Blender, bring in a model, have it checked and prepared, look at it in the app, and approve one exact version for an engine. Prompts: [`docs/game/phases/14-blender-and-assets.md`](game/phases/14-blender-and-assets.md).
+
+- 14.1 One asset, one identity: contract, ledger, licences, checks.
+- 14.2 The Blender runner: find, open, check, render.
+- 14.3 A grey level from the spec.
+- 14.4 Prepare a mesh for an engine.
+- 14.5 Look at it: the viewer.
+- 14.6 Bring files in, and free libraries.
+- 14.H Harden Phase 14.
+
+### Phase 15 — Unreal
+
+Goal: A person opens their own Unreal project and walks through the grey level their bible describes, with the bible's items and enemies there as data tables. They can place approved models in it, have one small mechanic written and tested, and make a build. With a small fixed kit they can also play it: pick up, open a way, talk, finish a quest, reach an ending, save and come back. Every change was listed first, read back after, and can be undone. Prompts: [`docs/game/phases/15-unreal.md`](game/phases/15-unreal.md).
+
+- 15.1 Find the project, connect, read.
+- 15.2 The bible's items and enemies as data tables.
+- 15.3 A grey level you can walk through, read back, and undone.
+- 15.4 Approved assets in the project and in the level.
+- 15.5 One small mechanic in C++, with a bounded repair.
+- 15.6 Tests, pictures and a build that starts.
+- 15.7 A small loop you can play: pick up, open, talk, finish, end, save.
+- 15.H Harden Phase 15.
+
+### Phase 16 — Unity
+
+Goal: An author with their own Unity licence sends the bible's items, enemies and quests into their Unity project as data, walks through the grey level, brings approved models in, and gets a build. With the same small kit as in Unreal they can play it from its start to an ending, save, quit and come back. Each step is a plan they approve and can undo. Prompts: [`docs/game/phases/16-unity.md`](game/phases/16-unity.md).
+
+- 16.1 The spike: connect, compile, reload, test, capture.
+- 16.2 The connection: our package, the author's CLI, and nothing else.
+- 16.3 The bible as data in the project.
+- 16.4 Grey levels and approved models.
+- 16.5 A small piece of C#, compiled, played and mended.
+- 16.6 Play checks, pictures and a build.
+- 16.7 The same small loop in Unity.
+- 16.H Harden Phase 16.
+
+### Phase 17 — Study a game
+
+Goal: An author plays a game, or opens a build of their own, and ends with short concept cards in their own words: what the player wants, what the rule is, why it works. The cards become questions about the author's own game. Nothing of the studied game crosses into the project. Prompts: [`docs/game/phases/17-study-a-game.md`](game/phases/17-study-a-game.md).
+
+- 17.1 Vocabulary, evidence, rights, and the two rooms.
+- 17.2 The play interview.
+- 17.3 Manuals and notes read by the model.
+- 17.4 Concept cards, the gate, and cards that become questions.
+- 17.5 Opening your own build: the scan, our readers, and REA.
+- 17.6 Local capture of one's own game.
+- 17.7 From cards and patterns to the author's own game.
+- 17.H Harden Phase 17.
+
+### Phase 18 — Maya
+
+Goal: An author who already has Maya can build a character's rig from a template, have its skin and clips checked by code, and hand it to Unreal or Unity as one asset with one identity. Everybody else loses nothing: Maya is optional. Prompts: [`docs/game/phases/18-maya.md`](game/phases/18-maya.md).
+
+- 18.1 Find Maya, install our module, look at Autodesk's own server.
+- 18.2 The channel: Maya calls us.
+- 18.3 The batch worker: export and check with no window.
+- 18.4 A rig from a template, its skin and its clips.
+- 18.H Harden Phase 18.
+
+### Phase 19 — Play, make, go offline
+
+Goal: Six separate additions to a path that already works: a bot that walks the level and an evidence pack for each build; generated assets, marked and disclosed; one local text model with an offline switch; Perforce and a batch saved as a branch; rule packs a studio writes for itself. Prompts: [`docs/game/phases/19-play-make-offline.md`](game/phases/19-play-make-offline.md).
+
+- 19.1 The explorer bot, the evidence pack, and "play it and tell me".
+- 19.2 Making assets with a model: local, and one paid service.
+- 19.3 Marks for made media, and the words a store asks for.
+- 19.4 One local text model, and the offline switch.
+- 19.5 Perforce, and a batch saved as a branch.
+- 19.6 Studio rule packs.
+- 19.H Harden Phase 19.
+<!-- game-phases:end -->
 
 ## 5. Sequencing and size
 
@@ -768,7 +939,19 @@ Harden Phase 8 before PATTERNS_RELEASED turns true (D51, D65).
 | 6 Readiness | 5 | 3 weeks |
 | 7 Launch | 2 onward; 7.1 and 7.2 can start after Phase 2 | 4 weeks |
 | 8 Patterns | 3 (plot board, ghosts), 4 (4.0's readers and chunker, 4.4's generators), 6.H-a (the framework-name scan), 7.1 (plan features); released only after 7.H items 1 and 12 and 8.H; D51–D67 and D88–D106 | 10 weeks, plus the owner's review of the catalogue (about 200 occurrences, roughly a working day), the paid Evals runs (D67) and counsel's sign-off of the pattern wording |
+| 10 Ground | D68, D69; 10.2 needs a Windows computer and a Mac | not measured; waits outside the code: the owner's machines and letters |
+| 11 The local app | 10; D70 to D73; the owner's go-ahead | not measured; waits outside the code: certificates, counsel's licence words |
+| 12 The game bible | 10.0; D74, D75, D84 | not measured; waits outside the code: 12.5, 12.8 and 12.10 need paid Evals runs |
+| 13 The tool broker | 10.1, 10.3; D77 to D79 | not measured; waits outside the code: 13.5 needs a paid run |
+| 14 Blender and assets | 12.4, 13 | not measured |
+| 15 Unreal | 14, 13.6 | not measured; waits outside the code: a licensed machine; Epic's answer for the release |
+| 16 Unity | 14, 15.H | not measured; waits outside the code: Unity's written answer; a licensed machine |
+| 17 Study a game | 12.4; 11.5, 11.7 and 13.6 for 17.5; 8.3 and 8.4 for 17.7 | not measured; waits outside the code: counsel on studying games |
+| 18 Maya | 14.H, 15.1 | not measured; waits outside the code: a Maya licence; Autodesk's answer for the release |
+| 19 Play, make, go offline | 11.H, 13.H, 14.6, 15.6 | not measured; waits outside the code: the owner's choice of one paid service (Q27) |
 
 Sizes assume one engineer driving Claude Code sessions and are estimates, not measurements. Phases 3 and 4 can run in parallel. A paid private beta is possible after Phase 2 with 7.1 and 7.2 pulled forward: the interview and the bible are the product; everything after deepens it.
 
 Phase 8 can start now, beside the open launch gates (D51). It is built dark behind the `PATTERNS` switch, its wording is reviewed apart from the launch's, and `PATTERNS_RELEASED` turns true only after 8.H, after 7.H items 1 and 12, and once counsel has signed off the pattern wording. 8.0 and 8.1 need no schema change, and 8.2 adds one table, for the operator alone. 8.3 and 8.4 are the two deploys of its enum values, and 8.5a and 8.5b the two deploys of its long job. 8.5a can start once 8.1 lands, beside 8.2 to 8.4. 8.6 and 8.7 can run in parallel after 8.5b. 8.1, 8.2 and 8.7 each need paid Evals runs (8.2's in two dispatches, D88), and 8.2 needs the owner's review. Phase 9 (after launch) stays unscheduled.
+
+Phases 10 to 19 run beside Phase 8 under the same terms (D68): built dark, released apart. No effort figure is given for 12 to 19, because no report could measure one. At most three lanes run at once: the app (11), the bible (12, 17) and the tools (13 to 16, 18). The first slice is one place taken from the bible to a grey level: 10.0, 10.1, 10.3, 12.1 to 12.4, 13.1 to 13.4, 13.6 and 14.1 to 14.3 with no paid run and no licensed machine, then 15.1 to 15.3 in Unreal. The owner's go-ahead of 2026-12-28 covers it up to Blender. Nothing wider starts before the slice has run on a real machine and the owner has played it. 12.1 and 12.2 land before 8.3 if 8.3 has not started. Three letters are slower than the code: Unity's answer gates 16.2 onward, Epic's the release of 15, Autodesk's the release of 18.

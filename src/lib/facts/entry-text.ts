@@ -15,11 +15,18 @@
  *
  * Values are already sanitised (1.1's write path): rich text is read as plain
  * text through `plainBlock`, a list joined with "; ", a choice by its label; a
- * scale states no fact and is left out.
+ * scale states no fact and is left out. A figure is its number and unit and a
+ * condition its sentence (12.3). A sentence reads with the names its entries
+ * have NOW (`names`), so a rename changes it: conditions come LAST in the
+ * entry, and every other section keeps the offset its facts were stored at.
  */
 import { plainBlock } from '@/lib/bible/text';
 import { htmlToPlainText } from '@/lib/search/plain-text';
+import type { EntryNames } from '@/lib/bible/condition';
+import type { FieldValue } from '@/lib/bible/field-values';
+import { isConditionValue } from '@/lib/bible/value-shape';
 import type { BibleKind } from '@/lib/bible/kinds';
+import { typedValueText } from '@/lib/bible/value-text';
 import type { BibleSnapshot } from '@/lib/bible/snapshot';
 import type { RelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { getFieldDef, getRelationFieldDef, getRelationType } from '@/lib/bible/templates';
@@ -85,8 +92,12 @@ function richBlocksOf(html: string): { text: string; breaks: number[] } {
     return joined(htmlToPlainText(html).split('\n').map((l) => l.trim()).filter((l) => l !== ''), ' ');
 }
 
-/** An element version's sections. */
-export function renderElementEntry(snapshot: BibleSnapshot): RenderedEntry {
+function conditionsLast<T extends { value: FieldValue }>(fields: readonly T[]): T[] {
+    return [...fields.filter((f) => !isConditionValue(f.value)), ...fields.filter((f) => isConditionValue(f.value))];
+}
+
+/** An element version's sections. `names` word its conditions (`usecases/condition-names.ts`). */
+export function renderElementEntry(snapshot: BibleSnapshot, names: EntryNames): RenderedEntry {
     const kind = snapshot.element.kind as BibleKind;
     const header: EntrySection[] = [
         { key: 'name', label: 'Name', text: oneLine(snapshot.element.name) },
@@ -97,11 +108,14 @@ export function renderElementEntry(snapshot: BibleSnapshot): RenderedEntry {
         const v = blocksOf(snapshot.element.summary);
         if (v.text !== '') body.push({ key: 'summary', label: 'Summary', ...v });
     }
-    for (const f of snapshot.fields) {
+    for (const f of conditionsLast(snapshot.fields)) {
         const def = getFieldDef(kind, f.key);
         if (!def || def.type === 'scale') continue;
         let v: { text: string; breaks: number[] };
-        if (Array.isArray(f.value)) v = joined(f.value.map(oneLine).filter((x) => x !== ''), '; ');
+        const typed = typedValueText(def, f.value, names);
+        if (typed !== null) v = blocksOf(typed);
+        else if (isConditionValue(f.value)) continue;
+        else if (Array.isArray(f.value)) v = joined(f.value.map(oneLine).filter((x) => x !== ''), '; ');
         else if (typeof f.value === 'number') continue;
         else if (def.type === 'choice') v = { text: def.options?.find((o) => o.value === f.value)?.label ?? oneLine(f.value), breaks: [] };
         else v = def.type === 'richtext' ? richBlocksOf(f.value) : blocksOf(f.value);
@@ -111,7 +125,7 @@ export function renderElementEntry(snapshot: BibleSnapshot): RenderedEntry {
 }
 
 /** A relation version's sections, its ends named as the book names them now. */
-export function renderRelationEntry(snapshot: RelationSnapshot, ends: { fromKind: BibleKind; fromName: string; toName: string }): RenderedEntry {
+export function renderRelationEntry(snapshot: RelationSnapshot, ends: { fromKind: BibleKind; fromName: string; toName: string }, names: EntryNames): RenderedEntry {
     const type = getRelationType(ends.fromKind, snapshot.relation.type);
     const label = type?.label ?? snapshot.relation.type.replace(/_/g, ' ');
     const header: EntrySection[] = [{ key: 'relation', label: 'Relation', text: `${oneLine(ends.fromName)} — ${label} — ${oneLine(ends.toName)}` }];
@@ -120,9 +134,12 @@ export function renderRelationEntry(snapshot: RelationSnapshot, ends: { fromKind
         const v = blocksOf(snapshot.relation.note);
         if (v.text !== '') body.push({ key: 'note', label: 'Note', ...v });
     }
-    for (const f of snapshot.fields) {
+    for (const f of conditionsLast(snapshot.fields)) {
         const def = getRelationFieldDef(ends.fromKind, snapshot.relation.type, f.key);
-        const v = def?.type === 'richtext' ? richBlocksOf(f.value) : blocksOf(f.value);
+        const typed = typedValueText(def, f.value, names);
+        // A relation's fields are text, a figure or a condition; anything else a later template might hold states nothing here.
+        if (typed === null && typeof f.value !== 'string') continue;
+        const v = typed !== null ? blocksOf(typed) : def?.type === 'richtext' ? richBlocksOf(f.value as string) : blocksOf(f.value as string);
         if (v.text !== '') body.push({ key: f.key, label: def?.label ?? f.key, ...v });
     }
     return { header, body };

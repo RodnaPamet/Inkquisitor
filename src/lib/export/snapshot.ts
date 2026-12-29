@@ -3,7 +3,8 @@
  * manuscript version"), serialised for its encrypted column and keyed by its content.
  *
  * A MANUSCRIPT snapshot is the `ManuscriptPayload` (`book-model.ts`); a BIBLE snapshot is the bible bundle the 1.3
- * writers read (`BibleBundle`, its maps written as entry lists) and the workspace's name the PDF prints. The content
+ * writers read (`BibleBundle`, its maps written as entry lists) and the workspace's name the PDF prints. A GAME snapshot
+ * (12.4) is the whole game with its ids and version numbers (`GameSnapshot`), which holds no scene. The content
  * hash is HMAC-SHA256 under the workspace's own subkey over the serialised payload, so two exports of one unchanged
  * version share one row, and the hash says nothing outside the workspace (never a plain digest of author text).
  *
@@ -13,7 +14,8 @@
 import { createHmac } from 'node:crypto';
 import { workspaceSubkey } from '@/lib/security/encryption';
 import type { BibleBundle, BundleElement, BundleRelation } from '@/lib/bible/bundle-format';
-import type { FieldValue } from '@/lib/bible/field-values';
+import type { BundleFieldValue } from '@/lib/bible/bundle-condition';
+import type { GameSnapshot } from '@/lib/game/snapshot';
 import type { ManuscriptPayload } from './book-model';
 
 export interface BiblePayload {
@@ -27,20 +29,24 @@ export interface BiblePayload {
     bundle: BibleBundle;
 }
 
-type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, FieldValue]> };
-type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, FieldValue]>; relations: StoredRelation[] };
+type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, BundleFieldValue]> };
+type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, BundleFieldValue]>; relations: StoredRelation[] };
 
 /** The bundle with its maps as entry lists (JSON has no map). */
-type StoredBundle = { book: BibleBundle['book']; elements: StoredElement[]; materials?: BibleBundle['materials'] };
+/** `medium` only for a game (12.1), so a book's payload, its content key and its reuse are what they were. */
+type StoredBundle = { medium?: 'GAME'; book: BibleBundle['book']; elements: StoredElement[]; unknownKindEntries?: number; materials?: BibleBundle['materials'] };
 
 function storedBundle(b: BibleBundle): StoredBundle {
     return {
+        ...(b.medium ? { medium: b.medium } : {}),
         book: b.book,
         elements: b.elements.map((e) => ({
             ...e,
             fields: [...e.fields.entries()],
             relations: e.relations.map((r) => ({ ...r, fields: [...(r.fields ?? new Map()).entries()] })),
         })),
+        // Only when some were left out (12.2): every other version is keyed as before.
+        ...(b.unknownKindEntries ? { unknownKindEntries: b.unknownKindEntries } : {}),
         // Export-only materials (6.H-a, #91): written only when present, so a version recorded without them is keyed as before.
         ...(b.materials && b.materials.length > 0 ? { materials: b.materials } : {}),
     };
@@ -48,7 +54,9 @@ function storedBundle(b: BibleBundle): StoredBundle {
 
 function bundleOf(stored: StoredBundle): BibleBundle {
     return {
+        ...(stored.medium === 'GAME' ? { medium: stored.medium } : {}),
         book: stored.book,
+        ...(typeof stored.unknownKindEntries === 'number' && stored.unknownKindEntries > 0 ? { unknownKindEntries: stored.unknownKindEntries } : {}),
         ...(Array.isArray(stored.materials) && stored.materials.length > 0 ? { materials: stored.materials } : {}),
         elements: stored.elements.map((e) => ({
             ...e,
@@ -86,7 +94,17 @@ export function parseBiblePayload(stored: string): BiblePayload {
     return { v: 1, workspaceName: p.workspaceName, byline: typeof p.byline === 'string' ? p.byline : null, bundle: bundleOf(p.bundle) };
 }
 
+export function serialiseGamePayload(p: GameSnapshot): string {
+    return JSON.stringify({ v: p.v, bookId: p.bookId, title: p.title, entries: p.entries, links: p.links, unknown: p.unknown });
+}
+
+export function parseGamePayload(stored: string): GameSnapshot {
+    const p = JSON.parse(stored) as GameSnapshot;
+    if (!p || p.v !== 1 || !Array.isArray(p.entries) || !Array.isArray(p.links)) throw new SnapshotUnreadableError();
+    return p;
+}
+
 /** The content key of a serialised payload in one workspace (hex). */
-export function snapshotContentHash(workspaceId: string, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string): string {
+export function snapshotContentHash(workspaceId: string, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME', serialised: string): string {
     return createHmac('sha256', workspaceSubkey('inkquisitor-export-snapshot/1', workspaceId)).update(`${kind}\u0000${serialised}`, 'utf8').digest('hex');
 }

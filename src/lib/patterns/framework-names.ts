@@ -22,6 +22,11 @@
 const SEP = '[\\s\\-_.‐-―]{0,3}';
 /** A straight or curly apostrophe, a modifier letter apostrophe, a backtick, or none: the launch helper's own. */
 const APOS = "['’ʼ`]?";
+/** What stands between two items of one list, in prose or in code (commas, quotes, slashes, a line wrap, an "and"): the launch helper's own. */
+const LIST = '[\\s,;:/|&"\'\\-]{1,12}(?:and\\s{1,3}["\']?)?';
+/** The eight kinds of fun the MDA paper names, and Bartle's four labels: the launch helper's own. */
+const MDA_LABEL = '(?:sensation|fantasy|narrative|challenge|fellowship|discovery|expression|submission)';
+const BARTLE_LABEL = '(?:achievers?|explorers?|sociali[sz]ers?|killers?)';
 
 export interface PatternFrameworkName {
     /** The name as its owner spells it: the entry a refusal reports. */
@@ -52,4 +57,13 @@ export const PATTERN_FRAMEWORK_NAMES: readonly PatternFrameworkName[] = [
     { name: 'Story Genius', pattern: new RegExp(`\\bstory${SEP}genius`, 'u') },
     { name: 'Story Engineering', pattern: new RegExp(`\\bstory${SEP}engineering`, 'u') },
     { name: "The Heroine's Journey", pattern: new RegExp(`\\bheroine(?:${APOS}s|s${APOS})?${SEP}journey(?!\\p{L})`, 'u') },
+    // Phase 12's names (D74), the published methods of game design: the launch's list holds why each is there.
+    { name: 'MDA framework', pattern: new RegExp(`\\b(?:mda\\b|mechanics${LIST}dynamics${LIST}aesthetics\\b)`, 'u') },
+    { name: 'Sensation, fantasy, narrative, challenge, fellowship, discovery, expression, submission', pattern: new RegExp(`\\b${MDA_LABEL}(?:${LIST}${MDA_LABEL}){3}\\b`, 'u') },
+    { name: 'Machinations', pattern: /\bmachinations\b/u },
+    { name: 'Octalysis', pattern: /\boctalysis/u },
+    { name: 'A Book of Lenses', pattern: new RegExp(`\\b(?:book|deck)${SEP}of${SEP}lenses\\b`, 'u') },
+    { name: 'Bartle’s player types', pattern: new RegExp(`\\b(?:bartle|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },
+    { name: 'Quantic Foundry', pattern: new RegExp(`\\b(?:quantic${SEP}foundry|gamer${SEP}motivation${SEP}(?:profile|model)\\b)`, 'u') },
+    { name: 'Ludii', pattern: /\bludii\b/u },
 ];

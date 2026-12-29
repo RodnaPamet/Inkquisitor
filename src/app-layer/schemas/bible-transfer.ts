@@ -11,9 +11,10 @@
  * stored bounds on what is left.
  */
 import { z } from 'zod';
+import { looksLikeBundleCondition } from '@/lib/bible/bundle-condition';
 import { ORDER_RANK_MAX } from '@/lib/bible/story-order';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
-import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
+import { BIBLE_ELEMENT_STATUSES, SHIPPED_KINDS, BOOK_STAGES, IDENTIFIER_MAX, IDENTIFIER_PATTERN, PROJECT_MEDIUMS } from '@/lib/bible/kinds';
 import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
 import { BUNDLE_FORMAT, EXPORT_ONLY_DIRECTORIES } from '@/lib/bible/bundle-format';
 import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BUNDLE_UPLOAD_MAX_BYTES, CONCEPT_NOTE_MAX } from '@/lib/bible/transfer-limits';
@@ -52,7 +53,7 @@ export const BUNDLE_MAX_RELATIONS = 20_000;
 /** The zip reader's bounds for a bundle (src/lib/archive/zip.ts). */
 export const BUNDLE_ZIP_LIMITS = {
     /** Every element, an index per kind, book.md, manifest.json, and room for directory entries. */
-    maxEntries: BUNDLE_MAX_ELEMENTS + 2 * BIBLE_KINDS.length + 2,
+    maxEntries: BUNDLE_MAX_ELEMENTS + 2 * SHIPPED_KINDS.length + 2,
     /**
      * One file, inflated: 2 MiB. Also the longest the import holds the event
      * loop: it yields between files, and the densest YAML parses at about
@@ -141,13 +142,15 @@ export const BundleManifest = z
     .object({
         format: z.literal(BUNDLE_FORMAT),
         version: z.number().int(),
+        /** 12.1 (D74): the medium of the project it was written from; absent is a book's, as every bundle before it was. */
+        medium: z.enum(PROJECT_MEDIUMS).optional(),
         /**
          * Per kind directory, the template field keys the bundle's writer
          * knew: an element file clears only these when it leaves one out.
          * Absent (a hand-written manifest): every current template key.
          */
         templateFields: z
-            .partialRecord(z.enum(BIBLE_KINDS.map((k) => k.toLowerCase()) as [string, ...string[]]), z.array(identifier).max(TEMPLATE_FIELDS_PER_KIND_MAX))
+            .partialRecord(z.enum(SHIPPED_KINDS.map((k) => k.toLowerCase()) as [string, ...string[]]), z.array(identifier).max(TEMPLATE_FIELDS_PER_KIND_MAX))
             .optional(),
         /** 6.H-a (#91): the directories written for reading only (`materials/`); an import never reads them. */
         exportOnly: z.array(z.enum(EXPORT_ONLY_DIRECTORIES)).max(EXPORT_ONLY_DIRECTORIES.length).optional(),
@@ -168,7 +171,13 @@ export const BundleBookFrontmatter = z
     .strict();
 export type BundleBookFrontmatter = z.infer<typeof BundleBookFrontmatter>;
 
-const BundleFieldValue = z.union([z.string().max(rawStringMax()), z.number(), z.array(z.string().max(rawListItemMax())).max(LIST_ITEMS_MAX)]);
+/** A value as a file gives it. A map that looks like a condition (12.3) goes to the importer, which refuses a bad one by name. */
+const BundleFieldValue = z.union([
+    z.string().max(rawStringMax()),
+    z.number(),
+    z.array(z.string().max(rawListItemMax())).max(LIST_ITEMS_MAX),
+    z.custom<Record<string, unknown>>(looksLikeBundleCondition),
+]);
 
 export const BundleRelationEntry = z
     .object({
@@ -185,7 +194,7 @@ export const BundleRelationEntry = z
 
 export const BundleElementFrontmatter = z
     .object({
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(SHIPPED_KINDS),
         name: raw(ELEMENT_NAME_MAX).min(1),
         slug,
         status: z.enum(BIBLE_ELEMENT_STATUSES),

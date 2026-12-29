@@ -109,12 +109,12 @@ describe('BillingPanel', () => {
             chosen: false,
             truncated: false,
             books: [
-                { id: 'b_new', title: 'The Salt Roads', writable: true },
-                { id: 'b_old', title: 'The Weir', writable: false },
+                { id: 'b_new', title: 'The Salt Roads', medium: 'BOOK' as const, writable: true },
+                { id: 'b_old', title: 'The Weir', medium: 'BOOK' as const, writable: false },
             ],
         };
         const { requests } = mockFetch({
-            'PUT /api/w/ada/billing/writable-books': { json: { writableBooks: { ...writableBooks, chosen: true, books: [{ id: 'b_old', title: 'The Weir', writable: true }, { id: 'b_new', title: 'The Salt Roads', writable: false }] } } },
+            'PUT /api/w/ada/billing/writable-books': { json: { writableBooks: { ...writableBooks, chosen: true, books: [{ id: 'b_old', title: 'The Weir', medium: 'BOOK' as const, writable: true }, { id: 'b_new', title: 'The Salt Roads', medium: 'BOOK' as const, writable: false }] } } },
         });
         const { container } = mountBilling(billingView({ books: 2, writableBooks }));
         const section = screen.getByTestId('billing-writable-books');
@@ -173,7 +173,7 @@ describe('BillingPanel', () => {
     });
 });
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 const EXPORTS_API = '/api/w/ada/books/book_1/exports';
 const EXPORTS: ExportsPageView = {
     book: BOOK,
@@ -181,7 +181,9 @@ const EXPORTS: ExportsPageView = {
     truncated: false,
     cover: null,
     coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+    unknownKindExports: 0,
     holds: { words: 82_000, scenes: 40, elements: 12 },
+    game: null,
 };
 
 function mountExports(planAccess: { plan: 'FREE' | 'AUTHOR' | 'PRO'; canManageBilling: boolean } | null) {

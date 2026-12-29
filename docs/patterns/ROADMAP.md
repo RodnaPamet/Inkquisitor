@@ -738,6 +738,7 @@ Otherwise the answer is 503 CATALOGUE_NOT_MOUNTABLE naming each failure, with a 
 THE PATTERNS SWITCH (D65).
 - `PATTERNS` is added to the env schema and `.env.example`.
 - Production refuses to start with PATTERNS on unless `PATTERNS_RELEASED` is true, or APP_URL and NEXTAUTH_URL are both loopback.
+- Ask the loopback question through ONE shared function, the one the stub model and the test sign-in will use too, never with a copy of the comparison: a desktop edition is always on loopback and must not get this exemption (D70, 10.3 in `docs/game/phases/10-ground.md`). If 10.3 has landed, that function is `isTestServer()` in `src/lib/edition.ts`; if not, write it here and 10.3 teaches it the edition.
 - `playwright.config.ts` and `dast.yml` set it on for their loopback servers.
 - A launch-day gate `patterns-off` is added.
 - Off: every pattern page, link and route is a 404, the catalogue is not mounted, and no WARN is written.

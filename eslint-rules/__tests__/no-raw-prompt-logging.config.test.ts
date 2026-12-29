@@ -4,7 +4,7 @@
  *
  * `no-raw-prompt-logging.test.ts` proves the rule's logic. This proves the
  * config wires it: a planted `logger.info(…, { answer })` is linted with
- * `eslint.config.mjs` under `src/` and `scripts/` (refused) and under
+ * `eslint.config.mjs` under `src/`, `scripts/` and `desktop/` (refused) and under
  * `src/components/` (allowed: a component renders the author's text to the
  * author, which is the product working).
  */
@@ -25,6 +25,9 @@ const REFUSED_AT = [
     'src/app-layer/usecases/planted-logging.ts',
     'src/app/api/planted/route.ts',
     'scripts/planted-logging.ts',
+    // the desktop application's log is a file on the author's disk (Phase 10.1)
+    'desktop/x.ts',
+    'desktop/src/main.mts',
 ];
 const ALLOWED_AT = ['src/components/PlantedLogging.tsx'];
 

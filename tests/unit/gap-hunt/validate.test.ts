@@ -9,7 +9,7 @@ import { namesCandidate, unrankedPicks, validateGapPicks } from '@/lib/gap-hunt/
 import { GAP_SESSIONS_PROPOSED } from '@/lib/gap-hunt/vocabulary';
 
 const candidates = computeGapCandidates({
-    elements: [
+    medium: 'BOOK', elements: [
         { id: 'p1', kind: 'PREMISE', filledKeys: new Set(['central_character', 'starting_situation']) },
         { id: 'c1', kind: 'CHARACTER', filledKeys: new Set(['role']) },
         { id: 'c2', kind: 'CHARACTER', filledKeys: new Set(['role']) },

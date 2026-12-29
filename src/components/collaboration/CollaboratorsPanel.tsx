@@ -20,6 +20,7 @@ import { useToastWithUndo } from '@/components/ui/hooks';
 import { PlanGate } from '@/components/billing/PlanGate';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { COLLAB_API, type CollaboratorView, type CreatedInvite, type InviteView } from '@/lib/collaboration/api-client';
 import { COLLABORATOR_KINDS, INVITE_TTL_DAYS_DEFAULT, INVITE_TTL_DAYS_MAX, type CollaboratorKind } from '@/lib/collaboration/vocabulary';
@@ -27,7 +28,7 @@ import type { Plan } from '@/lib/billing/plans';
 
 export interface CollaboratorsPanelProps {
     workspaceSlug: string;
-    books: Array<{ id: string; title: string }>;
+    books: Array<{ id: string; title: string; medium: ProjectMedium }>;
     invites: InviteView[];
     collaborators: CollaboratorView[];
     /** The plan's verdict: collaborators included, else the plan that unlocks them. */
@@ -54,7 +55,8 @@ export function CollaboratorsPanel({ workspaceSlug, books, invites: initialInvit
     const [editBooks, setEditBooks] = useState<ComboboxOption[]>([]);
     const [hidden, setHidden] = useState<Set<string>>(new Set());
 
-    const bookOptions: ComboboxOption[] = books.map((b) => ({ value: b.id, label: b.title }));
+    const tGame = useTranslations('game.project');
+    const bookOptions: ComboboxOption[] = books.map((b) => ({ value: b.id, label: b.title, ...(b.medium === 'GAME' ? { description: tGame('badge') } : {}) }));
     const dayOptions: ComboboxOption[] = [1, 3, INVITE_TTL_DAYS_DEFAULT, INVITE_TTL_DAYS_MAX]
         .filter((d, i, all) => all.indexOf(d) === i && d <= INVITE_TTL_DAYS_MAX)
         .map((d) => ({ value: String(d), label: String(d) }));

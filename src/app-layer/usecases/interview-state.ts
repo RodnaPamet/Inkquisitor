@@ -39,8 +39,10 @@ import {
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import type { BibleKind } from '@/lib/bible/kinds';
-import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
+import { INTERVIEWABLE_KINDS, interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { readElementsUnderCap } from './bible-common';
+import { getFieldDef, getRelationFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { plainBlock } from '@/lib/bible/text';
 import type { AskedQuestion } from '@/lib/interview/dedupe';
 import { bibleFactsCheck, sourceFactsCheck } from './source-retrieval';
@@ -72,6 +74,10 @@ import { SceneCardRepository } from '@/app-layer/repositories/scene-card.reposit
 import { SCENE_CARD_FIELD_KEYS, SCENE_CARD_FIELDS, sceneCarrierOf } from '@/lib/manuscript/scene-card';
 import { scenePlainText } from '@/lib/manuscript/scene-html';
 import { truncateGraphemes } from '@/lib/text/truncate';
+import { conditionNames } from './condition-names';
+import type { EntryNames } from '@/lib/bible/condition';
+import { NO_ENTRY_NAMES, typedValueText } from '@/lib/bible/value-text';
+import type { FieldDef } from '@/lib/bible/template-schema';
 
 /** At most this many elements a kind or book session questions (a larger scope is cut, and says so). */
 export const SCOPE_ELEMENTS_MAX = 60;
@@ -97,18 +103,29 @@ export const RELATED_MAX = 20;
 const FIELDS_PER_ELEMENT = 50;
 
 /** A stored field value as the interviewer reads it: plain text. */
-export function fieldText(value: FieldValue): string {
+export function fieldText(value: FieldValue, def?: FieldDef, names: EntryNames = NO_ENTRY_NAMES): string {
     if (Array.isArray(value)) return value.join('; ');
-    if (typeof value === 'number') return String(value);
-    return plainBlock(value);
+    // 12.3: a figure with its unit, a condition as its sentence.
+    const typed = typedValueText(def, value, names);
+    if (typed !== null) return typed;
+    return typeof value === 'string' ? plainBlock(value) : String(value);
 }
 
-/** The stored values of these elements as text, filled fields only, by element then key. */
-export async function storedTextOf(db: PrismaTx, ctx: WorkspaceRequestContext, elementIds: readonly string[]): Promise<Map<string, Map<string, string>>> {
-    const fields = await BibleFieldRepository.listForElements(db, ctx.workspaceId, elementIds, FIELDS_PER_ELEMENT);
-    const stored = new Map<string, Map<string, string>>(elementIds.map((id) => [id, new Map()]));
+/** The stored values of these elements of one book as text, filled fields only, by element then key. */
+export async function storedTextOf(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    elements: ReadonlyArray<{ id: string; kind?: BibleKind }>,
+): Promise<Map<string, Map<string, string>>> {
+    const ids = elements.map((e) => e.id);
+    const kindOf = new Map(elements.map((e) => [e.id, e.kind] as const));
+    const fields = (await BibleFieldRepository.listForElements(db, ctx.workspaceId, ids, FIELDS_PER_ELEMENT)).map((f) => ({ ...f, value: decodeFieldValue(f.value) }));
+    const names = await conditionNames(db, ctx, bookId, fields.map((f) => f.value));
+    const stored = new Map<string, Map<string, string>>(ids.map((id) => [id, new Map()]));
     for (const f of fields) {
-        const text = fieldText(decodeFieldValue(f.value));
+        const kind = kindOf.get(f.elementId);
+        const text = fieldText(f.value, kind ? getFieldDef(kind, f.key) : undefined, names);
         if (text.length > 0) stored.get(f.elementId)?.set(f.key, text);
     }
     return stored;
@@ -206,19 +223,30 @@ async function scopeElements(db: PrismaTx, ctx: WorkspaceRequestContext, session
         return { rows: await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, session.scopeElementIds.slice(0, SCOPE_ELEMENTS_MAX)), truncated: false };
     }
     if (session.scope === 'BETWEEN' || session.scope === 'SCENE') return { rows: [], truncated: false };
-    const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, session.bookId, {
+    const book = await BookRepository.withMedium(db, ctx.workspaceId, session.bookId);
+    if (!book) throw new NotFoundError('Book not found.');
+    return readElementsUnderCap(db, ctx.workspaceId, book, {
         kind: session.scope === 'KIND' ? session.targetKind! : undefined,
-        take: SCOPE_ELEMENTS_MAX + 1,
+        // 12.2: a game's kinds that can be asked about, and a fair share of each.
+        kinds: interviewableKindsFor(mediumOf(book.medium)),
+        cap: SCOPE_ELEMENTS_MAX,
     });
-    return { rows: rows.slice(0, SCOPE_ELEMENTS_MAX), truncated: rows.length > SCOPE_ELEMENTS_MAX };
 }
 
-/** A relation's stored fields as text, by relation then key (filled fields only). */
-async function relationStoredText(db: PrismaTx, ctx: WorkspaceRequestContext, relationIds: readonly string[]): Promise<Map<string, Map<string, string>>> {
-    const fields = await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, relationIds, FIELDS_PER_RELATION);
-    const stored = new Map<string, Map<string, string>>(relationIds.map((id) => [id, new Map()]));
+/** These relations' stored fields as text, by relation then key (filled fields only). */
+async function relationStoredText(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    bookId: string,
+    relations: ReadonlyArray<{ id: string; type: string; from: { kind: BibleKind } }>,
+): Promise<Map<string, Map<string, string>>> {
+    const byId = new Map(relations.map((r) => [r.id, r] as const));
+    const fields = (await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, [...byId.keys()], FIELDS_PER_RELATION)).map((f) => ({ ...f, value: decodeFieldValue(f.value) }));
+    const names = await conditionNames(db, ctx, bookId, fields.map((f) => f.value));
+    const stored = new Map<string, Map<string, string>>(relations.map((r) => [r.id, new Map()]));
     for (const f of fields) {
-        const text = fieldText(decodeFieldValue(f.value));
+        const r = byId.get(f.relationId);
+        const text = fieldText(f.value, r ? getRelationFieldDef(r.from.kind, r.type, f.key) : undefined, names);
         if (text.length > 0) stored.get(f.relationId)?.set(f.key, text);
     }
     return stored;
@@ -252,7 +280,7 @@ async function addedRelationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext,
     const between = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, elementIds, ADDED_RELATIONS_MAX);
     if (between.length === 0) return [];
     const rows = await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, session.bookId, between.map((r) => r.id));
-    const stored = await relationStoredText(db, ctx, rows.map((r) => r.id));
+    const stored = await relationStoredText(db, ctx, session.bookId, rows);
     return rows.map((r) => ({ ...relationSubjectOf(r, stored.get(r.id) ?? new Map()), addedByRelations: true }));
 }
 
@@ -278,7 +306,7 @@ function relationSubjectOf(
 async function relationSubjects(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow): Promise<RoundElement[]> {
     if (session.scope !== 'SELECTION' || session.scopeRelationIds.length === 0) return [];
     const rows = await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, session.bookId, session.scopeRelationIds.slice(0, SCOPE_RELATIONS_MAX));
-    const stored = await relationStoredText(db, ctx, rows.map((r) => r.id));
+    const stored = await relationStoredText(db, ctx, session.bookId, rows);
     return rows.map((r) => {
         const relation: RelationSubject = {
             relationId: r.id,
@@ -325,12 +353,13 @@ async function pendingSubject(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
     if (!after || !before) return null;
     const kind = session.slotKind as BibleKind;
     const beat = await slotBeat(db, ctx, session);
-    const stored = await storedTextOf(db, ctx, [after.id, before.id]);
+    const stored = await storedTextOf(db, ctx, session.bookId, [after, before]);
     // The neighbours' context: their summary, or failing that what happens in them.
     const contextOf = (e: typeof after) => e.summary ?? stored.get(e.id)?.get('what_happens') ?? null;
     const beatText = new Map<string, string>();
+    const beatNames = await conditionNames(db, ctx, session.bookId, beat?.fields.values() ?? []);
     for (const [key, value] of beat?.fields ?? []) {
-        const text = fieldText(value);
+        const text = fieldText(value, getFieldDef(kind, key), beatNames);
         if (text.length > 0) beatText.set(key, text);
     }
     const element: RoundElement = {
@@ -389,7 +418,7 @@ async function sceneSubject(db: PrismaTx, ctx: WorkspaceRequestContext, session:
 export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow): Promise<InterviewState> {
     const scope = await scopeElements(db, ctx, session);
     const ids = scope.rows.map((e) => e.id);
-    const stored = await storedTextOf(db, ctx, ids);
+    const stored = await storedTextOf(db, ctx, session.bookId, scope.rows);
     const elements: RoundElement[] = scope.rows.map((e) => ({
         elementId: e.id,
         kind: e.kind,
@@ -440,7 +469,13 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
 
     let related: InterviewState['related'] = [];
     if (session.scope === 'ELEMENT') {
-        const relations = await BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX);
+        // 12.4: an entry of a kind with no craft pack is not shown to the question call either: its prompt was judged over none.
+        // They are left out in the read when the element has such a link, so a setting's levels never fill the bound before
+        // a character is reached (12.2's fair share); a novel has none and sends the one read it always sent.
+        const askable = (r: { from: { kind: BibleKind }; to: { kind: BibleKind } }) => isInterviewableKind(r.from.kind) && isInterviewableKind(r.to.kind);
+        const relationsOf = (endKinds?: readonly BibleKind[]) => BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX, { endKinds });
+        let relations = await relationsOf();
+        if (!relations.every(askable)) relations = await relationsOf(INTERVIEWABLE_KINDS);
         const otherIds = [...new Set(relations.map((r) => (r.fromElementId === session.targetElementId ? r.toElementId : r.fromElementId)))];
         const others = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, otherIds);
         related = others.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
@@ -449,7 +484,7 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
         const inScope = new Set(ids);
         const endIds = [...new Set(relationRows.flatMap((r) => [r.relation!.fromElementId, r.relation!.toElementId]))].filter((id) => !inScope.has(id)).slice(0, RELATED_MAX);
         const ends = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, endIds);
-        related = ends.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
+        related = ends.filter((o) => isInterviewableKind(o.kind)).map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
     } else if (pending) {
         related = pending.related;
     } else if (scene) {
@@ -514,7 +549,10 @@ async function staleContext(db: PrismaTx, ctx: WorkspaceRequestContext, session:
     const after = await BibleVersionReadRepository.elementVersion(db, ctx.workspaceId, (await BibleVersionReadRepository.newestElementVersionId(db, ctx.workspaceId, flag.upstreamElementId)) ?? flag.upstreamVersionId);
     if (!after) return undefined;
     const before = flag.baseVersionId ? await BibleVersionReadRepository.elementVersion(db, ctx.workspaceId, flag.baseVersionId) : null;
-    const changeText = upstreamChangeText(before ? renderElementEntry(parseSnapshot(before.snapshot)) : null, renderElementEntry(parseSnapshot(after.snapshot)));
+    const was = before ? parseSnapshot(before.snapshot) : null;
+    const now = parseSnapshot(after.snapshot);
+    const names = await conditionNames(db, ctx, session.bookId, [...(was?.fields ?? []), ...now.fields].map((f) => f.value));
+    const changeText = upstreamChangeText(was ? renderElementEntry(was, names) : null, renderElementEntry(now, names));
     const cited = await citedAnswersOf(db, ctx.workspaceId, session.bookId, flag.elementId, CITED_VERSIONS_READ_MAX);
     const relationIds = [...new Set(cited.map((c) => c.questionRelationId).filter((x): x is string => !!x))];
     const ends = new Map((await BibleRelationRepository.listByIdsWithEnds(db, ctx.workspaceId, session.bookId, relationIds)).map((r) => [r.id, { fromElementId: r.fromElementId, toElementId: r.toElementId }] as const));

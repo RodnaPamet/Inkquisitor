@@ -15,6 +15,7 @@
  * ids, kinds and codes.
  */
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { enqueue } from '@/app-layer/jobs/queue';
 import type { UserRequestContext } from '@/app-layer/context';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
@@ -29,7 +30,7 @@ import { UserRepository } from '@/app-layer/repositories/user.repository';
 
 /** Whether this deployment sends email at all. */
 export function emailsOn(): boolean {
-    return env.EMAILS !== 'off';
+    return capabilities().email && env.EMAILS !== 'off';
 }
 
 export interface AccountEmailDeps {

@@ -29,10 +29,10 @@
  */
 import { definePrompt, type PromptTemplate } from '@/lib/ai/prompt';
 import { refKey } from './frontier';
-import { candidateFrom, GeneratedQuestionsSchema, parseGeneratedQuestions, validateCandidate, type Candidate, type ValidationContext, type ValidationElement } from './candidates';
+import { candidateFrom, GeneratedQuestionsSchema, openOnlyKeysOf, parseGeneratedQuestions, validateCandidate, type Candidate, type ValidationContext, type ValidationElement } from './candidates';
 import { dedupe, type AskedQuestion, type DedupeTextContext } from './dedupe';
 import { GenerationStop, type GenerationFailureKind, type GenerationRequest, type GenerationResult, type QuestionGenerator } from './generator';
-import type { CraftPack, PersonaPack, RelationsPack } from './packs';
+import type { PackRegistry, PersonaPack, RelationsPack } from './packs';
 import { ENGINE_INSTRUCTIONS, packsVersionOf, questionDataBlocks, roundGuidance, type PromptAnswer, type PromptElement } from './prompt';
 import { disclosesCandidate, fillGapsFromPack, packForSubject, TOKENS_PER_CALL_REPORT_MAX, type RoundElement } from './round';
 import { promptRuns } from '@/lib/text/prompt-disclosure';
@@ -100,7 +100,7 @@ export interface RephraseInput {
     offerRecommended: boolean;
     preferChoice: boolean;
     persona: PersonaPack | null;
-    craft: Readonly<Record<BibleKind, CraftPack>>;
+    craft: PackRegistry['craft'];
     /** Phase 3.3: the pack a relation's question is asked with. */
     relations?: RelationsPack;
     /** Phase 5.3: the scene pack, for a question about a scene's card. */
@@ -193,7 +193,7 @@ const sameTargets = (c: Candidate, o: RephraseOriginal) =>
 export async function produceRephrase(input: RephraseInput, deps: { generator: QuestionGenerator; signal?: AbortSignal }): Promise<RephraseOutput> {
     const o = input.original;
     const e = input.element;
-    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), storedText: e.storedText, summary: e.summary ?? null };
+    const validationElement: ValidationElement = { elementId: e.elementId, fieldKeys: new Set(e.fields.map((f) => f.key)), openOnlyKeys: openOnlyKeysOf(e.fields), storedText: e.storedText, summary: e.summary ?? null };
     const vctx: ValidationContext = {
         detail: input.dials.detail,
         offerRecommended: input.offerRecommended,

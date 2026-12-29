@@ -17,7 +17,7 @@
  * `GAP_CANDIDATES_MAX` are numbered 1, 2, … for the model to cite.
  */
 import type { FieldDef } from '@/lib/bible/template-schema';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { kindsForMedium, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { fieldLevels } from '@/lib/interview/frontier';
 import { GAP_CANDIDATES_MAX, GAP_EMPTY_IDS_KEPT, type GapCandidate } from './vocabulary';
 
@@ -35,6 +35,8 @@ export interface GapKindSignals {
 }
 
 export interface GapCandidateInput {
+    /** The project's medium (12.1): the kinds walked, in their order, which breaks ties. */
+    readonly medium: ProjectMedium;
     readonly elements: readonly GapElementInput[];
     readonly signals: ReadonlyMap<BibleKind, GapKindSignals>;
     readonly template: (kind: BibleKind) => { readonly label: string; readonly fields: readonly FieldDef[] };
@@ -73,7 +75,8 @@ export function computeGapCandidates(input: GapCandidateInput, max: number = GAP
         else byKind.set(e.kind, [e]);
     }
     const all: Array<Omit<GapCandidate, 'n'> & { kindRank: number; order: number }> = [];
-    for (const kind of BIBLE_KINDS) {
+    const kinds = kindsForMedium(input.medium);
+    for (const kind of kinds) {
         const elements = byKind.get(kind);
         if (!elements || elements.length === 0) continue;
         const template = input.template(kind);
@@ -98,7 +101,7 @@ export function computeGapCandidates(input: GapCandidateInput, max: number = GAP
                 emptyElementIds: emptyOnes.slice(0, GAP_EMPTY_IDS_KEPT).map((e) => e.id),
             };
             const score = Math.round((gapWeight(base) * emptyOnes.length * 1000) / elements.length) / 1000;
-            all.push({ ...base, score, kindRank: BIBLE_KINDS.indexOf(kind), order: field.order });
+            all.push({ ...base, score, kindRank: kinds.indexOf(kind), order: field.order });
         }
     }
     all.sort((a, b) => b.score - a.score || a.kindRank - b.kindRank || a.order - b.order);

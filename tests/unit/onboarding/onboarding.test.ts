@@ -2,7 +2,7 @@
  * Phase 7.2 (D44): the onboarding vocabulary, the premise session's setup, the reminder's "next topic" and the
  * sample book's content, all pure.
  */
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { bundleFiles } from '@/lib/bible/bundle-format';
 import { normaliseFieldValue } from '@/lib/bible/field-values';
 import { getFieldDef, getTemplate, relationAllowed } from '@/lib/bible/templates';
@@ -26,7 +26,7 @@ import { frameworkNamesIn, stringsIn } from '../../helpers/banned-framework-term
 
 describe('the premise session', () => {
     it('is an ELEMENT interview of five questions with recommended answers offered, read back by the ordinary setup parser', () => {
-        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery('el_1'))));
+        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery('el_1'))), 'BOOK');
         expect(parsed).not.toBeNull();
         expect(parsed?.target).toEqual({ scope: 'ELEMENT', elementId: 'el_1' });
         expect(parsed?.setup.length).toEqual({ mode: 'QUESTIONS', questions: PREMISE_SESSION_QUESTIONS });
@@ -66,14 +66,14 @@ describe('the next suggested topic', () => {
     const counts = (entries: Array<[BibleKind, number]>) => new Map(entries);
 
     it('is null for an empty book and for a book with nothing open (rule 6: nothing is not a suggestion)', () => {
-        expect(nextTopic({ counts: counts([]), filled: [], template: getTemplate })).toBeNull();
+        expect(nextTopic({ medium: 'BOOK', counts: counts([]), filled: [], template: getTemplate })).toBeNull();
         const premise = getTemplate('PREMISE');
         const allFilled = premise.fields.map((f) => ({ kind: 'PREMISE' as const, key: f.key, n: 1 }));
-        expect(nextTopic({ counts: counts([['PREMISE', 1]]), filled: allFilled, template: getTemplate })).toBeNull();
+        expect(nextTopic({ medium: 'BOOK', counts: counts([['PREMISE', 1]]), filled: allFilled, template: getTemplate })).toBeNull();
     });
 
     it('names a kind the book holds and a field of its template, by their labels', () => {
-        const topic = nextTopic({ counts: counts([['CHARACTER', 3]]), filled: [], template: getTemplate });
+        const topic = nextTopic({ medium: 'BOOK', counts: counts([['CHARACTER', 3]]), filled: [], template: getTemplate });
         expect(topic?.kind).toBe('CHARACTER');
         const def = getFieldDef('CHARACTER', topic?.fieldKey ?? '');
         expect(def).toBeDefined();
@@ -82,14 +82,20 @@ describe('the next suggested topic', () => {
     });
 
     it('never names a field every element of the kind already fills', () => {
-        const first = nextTopic({ counts: counts([['CHARACTER', 2]]), filled: [], template: getTemplate });
-        const second = nextTopic({ counts: counts([['CHARACTER', 2]]), filled: [{ kind: 'CHARACTER', key: first?.fieldKey ?? '', n: 2 }], template: getTemplate });
+        const first = nextTopic({ medium: 'BOOK', counts: counts([['CHARACTER', 2]]), filled: [], template: getTemplate });
+        const second = nextTopic({ medium: 'BOOK', counts: counts([['CHARACTER', 2]]), filled: [{ kind: 'CHARACTER', key: first?.fieldKey ?? '', n: 2 }], template: getTemplate });
         expect(second?.fieldKey).not.toBe(first?.fieldKey);
+    });
+
+    it('never suggests a kind no session could be started on: a game with ten empty levels is asked about its one setting', () => {
+        const topic = nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10], ['ITEM', 10], ['SETTING', 1]]), filled: [], template: getTemplate });
+        expect(topic?.kind).toBe('SETTING');
+        expect(nextTopic({ medium: 'GAME', counts: counts([['LEVEL', 10]]), filled: [], template: getTemplate })).toBeNull();
     });
 
     it('weighs a wider gap above a narrower one in the same field', () => {
         const template = () => ({ label: 'Kind', fields: [{ ...getTemplate('CHARACTER').fields[0], dependsOn: [] }] });
-        const wide = nextTopic({ counts: counts([['CHARACTER', 4], ['SETTING', 4]]), filled: [{ kind: 'CHARACTER', key: template().fields[0].key, n: 3 }], template });
+        const wide = nextTopic({ medium: 'BOOK', counts: counts([['CHARACTER', 4], ['SETTING', 4]]), filled: [{ kind: 'CHARACTER', key: template().fields[0].key, n: 3 }], template });
         expect(wide?.kind).toBe('SETTING');
     });
 });
@@ -108,7 +114,7 @@ describe('the sample book', () => {
         expect(new Set(slugs).size).toBe(slugs.length);
         expect(bundle.elements.length).toBeGreaterThanOrEqual(5);
         for (const e of bundle.elements) {
-            expect(BIBLE_KINDS).toContain(e.kind);
+            expect(BOOK_KINDS).toContain(e.kind);
             for (const [key, value] of e.fields) {
                 const def = getFieldDef(e.kind, key);
                 expect([e.slug, key, Boolean(def)]).toEqual([e.slug, key, true]);
@@ -137,7 +143,7 @@ describe('the sample book', () => {
             for (const key of e.fields.keys()) filled.set(`${e.kind}|${key}`, (filled.get(`${e.kind}|${key}`) ?? 0) + 1);
         }
         const topic = nextTopic({
-            counts,
+            medium: 'BOOK', counts,
             filled: [...filled].map(([k, n]) => ({ kind: k.split('|')[0] as BibleKind, key: k.split('|')[1], n })),
             template: getTemplate,
         });

@@ -25,7 +25,8 @@
  *                                    `./model-stub.ts`): canned questions, for
  *                                    a local test server only; production
  *                                    refuses it unless APP_URL and NEXTAUTH_URL
- *                                    are both loopback, and beside a key
+ *                                    are both loopback, and beside a key; the
+ *                                    local edition, outside its test lane
  *
  * ── RETENTION IS AN ARRANGEMENT, NOT A REQUEST PARAMETER ───────────────────
  *
@@ -55,6 +56,7 @@
  * (the API caches a compiled schema outside zero retention).
  */
 
+import { capabilities, type EditionVariables } from '@/lib/edition';
 import { isAnthropicWorkspaceId } from './anthropic-workspace';
 import { zdrEligible } from './model-capabilities';
 import { loopbackStubMode, stubModelEnabled, stubModelProblems } from './model-stub';
@@ -62,18 +64,17 @@ import { loopbackStubMode, stubModelEnabled, stubModelProblems } from './model-s
 /**
  * The stubbed model is answering (Phase 2.4): switched on, and no provider key
  * configured beside it (a key wins; production refuses the pair at start-up,
- * `stubModelProblems`). In production, only in D13's loopback-only mode, asked
- * here too and not only at start-up: a process whose start-up check did not
- * run (it is skipped for `next build`) still never answers a real host's
- * authors with canned questions.
+ * `stubModelProblems`). Only on a test server (`isTestServer`), asked here too
+ * and not only at start-up: a process whose start-up check did not run (it is
+ * skipped for `next build`) still never answers a real host's authors, or the
+ * owner of a desktop app, with canned questions.
  */
 export function stubModelActive(e: AiEnvRecord): boolean {
-    if (e.NODE_ENV === 'production') return loopbackStubMode(e);
-    return stubModelEnabled(e) && !present(e.ANTHROPIC_API_KEY);
+    return loopbackStubMode(e);
 }
 
-/** The variables this file reads, from `process.env`, `env` or a test's object. */
-export type AiEnvRecord = {
+/** The model layer's own variables, for the readings the edition does not change (the kill switch, the ceiling, the retention mode). */
+export type AiSettingsRecord = {
     readonly [K in
         | 'AI_DISABLED'
         | 'AI_MONTHLY_CEILING_USD_DEFAULT'
@@ -92,6 +93,12 @@ export type AiEnvRecord = {
         | 'NODE_ENV']?: string | undefined;
 };
 
+/**
+ * The variables this file reads, from `process.env`, `env` or a test's object. The edition's three are REQUIRED
+ * members (10.3): a record that forgot them would read as the online edition and open the stub on any loopback address.
+ */
+export type AiEnvRecord = AiSettingsRecord & EditionVariables;
+
 /** The default monthly ceiling per workspace when `AI_MONTHLY_CEILING_USD_DEFAULT` is unset: $50 (decision D10). */
 export const DEFAULT_MONTHLY_CEILING_USD = 50;
 
@@ -105,7 +112,7 @@ export const MAX_MONTHLY_CEILING_USD = 100_000;
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 
 /** The kill switch. Only the exact value `1` turns AI off; `0` and unset leave it on. */
-export function aiDisabled(e: AiEnvRecord): boolean {
+export function aiDisabled(e: AiSettingsRecord): boolean {
     return e.AI_DISABLED?.trim() === '1';
 }
 
@@ -123,7 +130,7 @@ export function parseCeilingUsd(raw: string): number | null {
  * widens the ceiling: it reads as the default (and the start-up check refuses
  * it in production).
  */
-export function monthlyCeilingMicroUsd(e: AiEnvRecord): number {
+export function monthlyCeilingMicroUsd(e: AiSettingsRecord): number {
     const raw = e.AI_MONTHLY_CEILING_USD_DEFAULT;
     const parsed = present(raw) ? parseCeilingUsd(raw) : null;
     return parsed ?? DEFAULT_MONTHLY_CEILING_USD * 1_000_000;
@@ -135,14 +142,14 @@ export function monthlyCeilingMicroUsd(e: AiEnvRecord): number {
  * `null` (undeclared). A malformed `AI_RETENTION_MODE` declares nothing (and
  * production refuses it).
  */
-export function retentionMode(e: AiEnvRecord): RetentionMode | null {
+export function retentionMode(e: AiSettingsRecord): RetentionMode | null {
     const raw = e.AI_RETENTION_MODE?.trim();
     if (present(raw)) return (RETENTION_MODES as readonly string[]).includes(raw) ? (raw as RetentionMode) : null;
     return e.ANTHROPIC_ZDR_CONFIRMED?.trim() === '1' ? 'zdr' : null;
 }
 
 /** Whether the declared mode is zero retention (the 2.1 name, kept for its callers). */
-export function zdrConfirmed(e: AiEnvRecord): boolean {
+export function zdrConfirmed(e: AiSettingsRecord): boolean {
     return retentionMode(e) === 'zdr';
 }
 
@@ -163,7 +170,11 @@ export function aiUnavailableReason(e: AiEnvRecord): AiConfigUnavailableReason |
 /** What a production process refuses to start with, for the model layer. Empty when fit. */
 export function aiConfigProblems(e: AiEnvRecord): string[] {
     const problems: string[] = [...stubModelProblems(e)];
-    if (!present(e.ANTHROPIC_API_KEY) && !aiDisabled(e) && !stubModelEnabled(e)) {
+    // Where the key comes from the keychain (the local edition) the author adds it in the app, after the first start:
+    // neither a key nor how its organization retains what it is sent is a reason not to start. A CALL still needs both
+    // (`aiUnavailableReason`), so nothing is sent under terms nobody declared.
+    const keyFromEnvironment = capabilities(e).modelKeySource === 'ENVIRONMENT';
+    if (keyFromEnvironment && !present(e.ANTHROPIC_API_KEY) && !aiDisabled(e) && !stubModelEnabled(e)) {
         problems.push(
             'ANTHROPIC_API_KEY is required: the question engine calls a model. Set the key (and AI_RETENTION_MODE), ' +
                 'or run with AI switched off (AI_DISABLED=1).',
@@ -172,7 +183,7 @@ export function aiConfigProblems(e: AiEnvRecord): string[] {
     const rawMode = e.AI_RETENTION_MODE;
     if (present(rawMode) && !(RETENTION_MODES as readonly string[]).includes(rawMode.trim())) {
         problems.push(`AI_RETENTION_MODE must be one of: ${RETENTION_MODES.join(', ')}.`);
-    } else if (present(e.ANTHROPIC_API_KEY) && retentionMode(e) === null) {
+    } else if (keyFromEnvironment && present(e.ANTHROPIC_API_KEY) && retentionMode(e) === null) {
         problems.push(
             'ANTHROPIC_API_KEY is set without a declared retention mode (decision D5): set AI_RETENTION_MODE=zdr once ' +
                 "the key's organization has a zero-data-retention arrangement with Anthropic, or AI_RETENTION_MODE=" +

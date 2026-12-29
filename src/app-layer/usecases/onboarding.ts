@@ -27,6 +27,7 @@ import { BookRepository, type BookWrite } from '@/app-layer/repositories/book.re
 import { InterviewSessionRepository } from '@/app-layer/repositories/interview.repository';
 import { OnboardingRepository } from '@/app-layer/repositories/onboarding.repository';
 import { BOOK_TITLE_MAX } from '@/app-layer/schemas/bible';
+import { mediumOf } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { plainBlock } from '@/lib/bible/text';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -237,7 +238,10 @@ export async function getBookTour(ctx: WorkspaceRequestContext, bookId: string):
         if (!row) return null;
         const tour = tourOf(row);
         if (tour.dismissed || tour.seen.length === TOUR_STEPS.length) return null;
+        const book = await BookRepository.find(db, ctx.workspaceId, bookId);
+        if (!book) return null;
         const topic = nextTopic({
+            medium: mediumOf(book.medium),
             counts: await BibleElementRepository.countByKind(db, ctx.workspaceId, bookId),
             filled: await BibleFieldRepository.filledKeysByKind(db, ctx.workspaceId, bookId),
             template: getTemplate,

@@ -7,6 +7,7 @@ import { loadBookPage } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { getBookTour } from '@/app-layer/usecases/onboarding';
 import { bookAreaLabels } from '@/lib/bible/book-area-labels';
 import { ClientMessages } from '@/lib/i18n/client-messages';
@@ -29,7 +30,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
-    const { book, board } = await orNotFound(loadBookPage(ctx, bookId));
+    const { book, board, unknownKindEntries } = await orNotFound(loadBookPage(ctx, bookId));
     const planAccess = ctx.permissions.books.export ? await getPlanAccess(ctx) : null;
     // Phase 7.2 (D44): the guided tour, for a member who has one left to see.
     const tour = await getBookTour(ctx, book.id);
@@ -46,6 +47,8 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 'billing',
                 'canvas.kinds',
                 'collaboration.nav',
+                'game.board',
+                'game.project',
                 'interview.launch',
                 'interview.personas',
                 'interview.setup',
@@ -60,8 +63,9 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 areaLabels={await bookAreaLabels()}
                 workspaceSlug={ctx.workspaceSlug}
                 book={book}
-                kinds={kindSummaries()}
+                kinds={kindSummaries(book.medium)}
                 board={board}
+                unknownKindEntries={unknownKindEntries}
                 canEdit={canEdit}
                 canDeleteBook={ctx.permissions.books.delete}
                 canExport={ctx.permissions.books.export}
@@ -70,6 +74,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 tour={tour}
                 canSeeComments={ctx.permissions.comments.view}
                 canShare={ctx.permissions.books.share && !book.sample}
+                engineLabel={book.medium === 'GAME' && ctx.permissions.game.run && toolsAreOffered() ? (await getTranslations('game.engine'))('title') : null}
             />
         </ClientMessages>
     );

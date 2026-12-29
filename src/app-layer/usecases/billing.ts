@@ -30,6 +30,7 @@ import { env } from '@/env';
 import { periodStartOf, spendPeriod } from '@/lib/ai/call-record';
 import { priceFor } from '@/lib/ai/pricing';
 import { modelForTier } from '@/lib/ai/tiers';
+import { mediumOf } from '@/lib/bible/kinds';
 import { billingMode, priceIdFor, type BillingEnvRecord } from '@/lib/billing/billing-config';
 import { PAID_PLANS, PLAN_FEATURES, PLAN_TABLE, PLANS, planCeilingMicroUsd, planLimit, type PaidPlan } from '@/lib/billing/plans';
 import { WRITABLE_BOOKS_LISTED_MAX, type BillingPageView, type PaymentNotice, type PlanAccess, type PlanOffer, type UsageMeter, type WritableBooksView } from '@/lib/billing/view';
@@ -177,7 +178,7 @@ async function writableBooksIn(db: PrismaTx, workspaceId: string, e: BillingEnvR
     const missing = [...w.writable].filter((id) => !listed.has(id) && id !== sample?.id);
     const extra = missing.length > 0 ? await BookRepository.titlesOf(db, workspaceId, missing) : [];
     const books = [...shown, ...extra]
-        .map((b) => ({ id: b.id, title: b.title, writable: w.writable.has(b.id) }))
+        .map((b) => ({ id: b.id, title: b.title, medium: mediumOf(b.medium), writable: w.writable.has(b.id) }))
         .sort((a, b) => Number(b.writable) - Number(a.writable) || a.title.localeCompare(b.title) || (a.id < b.id ? -1 : 1));
     return { allows: w.allows, current: w.current, chosen: w.chosen, books, truncated: rows.length > WRITABLE_BOOKS_LISTED_MAX };
 }

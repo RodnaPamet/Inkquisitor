@@ -9,8 +9,8 @@ const DEFAULTS: Record<string, string> = {
     // src/env.ts defaults NODE_ENV to 'development'. Jest exports
     // NODE_ENV=test, so process.env answers first in practice.
     NODE_ENV: 'development',
-    // src/env.ts: one trusted proxy (Caddy) unless configured.
-    TRUSTED_PROXY_HOPS: '1',
+    // TRUSTED_PROXY_HOPS has no line: its default is the edition's (10.3), which
+    // `trustedProxyHops` asks for itself when the variable is unset.
 };
 
 const handler: ProxyHandler<Record<string, string | undefined>> = {

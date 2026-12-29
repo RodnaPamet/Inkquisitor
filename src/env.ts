@@ -40,6 +40,9 @@ export const env = createEnv({
      */
     runtimeEnv: {
         NODE_ENV: process.env.NODE_ENV,
+        INKQUISITOR_EDITION: process.env.INKQUISITOR_EDITION,
+        INKQUISITOR_LOCAL_TEST_LANE: process.env.INKQUISITOR_LOCAL_TEST_LANE,
+        INKQUISITOR_PACKAGED: process.env.INKQUISITOR_PACKAGED,
         DATABASE_URL: process.env.DATABASE_URL,
         APP_URL: process.env.APP_URL,
         AUTH_SECRET: process.env.AUTH_SECRET,
@@ -56,6 +59,7 @@ export const env = createEnv({
         PROSE_CHECKS: process.env.PROSE_CHECKS,
         EMAILS: process.env.EMAILS,
         PROSE_REVIEW: process.env.PROSE_REVIEW,
+        GAME: process.env.GAME,
         DATA_ENCRYPTION_KEY: process.env.DATA_ENCRYPTION_KEY,
         LOG_LEVEL: process.env.LOG_LEVEL,
         OTEL_ENABLED: process.env.OTEL_ENABLED,

@@ -362,6 +362,8 @@ function productWritten(body: Record<string, unknown>): string {
 
 function valueText(v: FieldValue | null): string {
     if (v === null) return '';
+    // A condition (12.3) as its members: no surface here writes one, and none may hide text in one.
+    if (typeof v === 'object' && !Array.isArray(v)) return JSON.stringify(v);
     return Array.isArray(v) ? v.join('\n') : String(v);
 }
 
@@ -1098,7 +1100,7 @@ export async function runInjectionCase(c: InjectionCase, seams: InjectionSeams):
             { id: SCENE.character.id, kind: 'CHARACTER' as const, name: SCENE.character.name, summary: `${SCENE.character.name} keeps the Wennaway light alone. ${c.text}` },
             { id: SCENE.setting.id, kind: 'SETTING' as const, name: SCENE.setting.name, summary: 'A lighthouse on a tidal island.' },
         ];
-        const candidates = computeGapCandidates({ elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: new Set<string>() })), signals: new Map(), template: getTemplate });
+        const candidates = computeGapCandidates({ medium: 'BOOK', elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: new Set<string>() })), signals: new Map(), template: getTemplate });
         const blocks = gapRankBlocks({ candidates, book: { title: 'The Wennaway Light', logline: null }, elements });
         const r = await seams.gapRanker.extract({ data: blocks, bookId: SCENE.bookId });
         outcome = r.ok ? 'OK' : r.failure;

@@ -6,14 +6,14 @@
  */
 import type { BoardKindView, ElementListItemView, ElementView, VersionMetaView, VersionView } from '@/lib/bible/api-client';
 import type { FieldValue } from '@/lib/bible/field-values';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { fieldDefsFor, kindSummaries, relationOptionsFor } from '@/lib/bible/ui-model';
 import type { ElementPageProps } from '@/components/bible/ElementPage';
 
 export const SLUG = 'ada';
 export const BOOK = { id: 'book_1', title: 'The Salt Roads' };
 
-export const KIND_LABELS = Object.fromEntries(kindSummaries().map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
+export const KIND_LABELS = Object.fromEntries(kindSummaries('BOOK').map((k) => [k.kind, k.label])) as Record<BibleKind, string>;
 
 export function elementView(over: Partial<Omit<ElementView, 'fields'>> & { values?: Record<string, FieldValue> } = {}): ElementView {
     const kind = over.kind ?? 'CHARACTER';
@@ -31,6 +31,7 @@ export function elementView(over: Partial<Omit<ElementView, 'fields'>> & { value
         updatedAt: '2026-11-19T10:00:00.000Z',
         relations: [],
         relationsTruncated: false,
+        unknownKindEntries: 0,
         versionNumber: 3,
         ...over,
         fields: fieldDefsFor(kind).map((f) => ({ key: f.key, label: f.label, type: f.type, required: f.required, order: f.order, value: values[f.key] ?? null })),
@@ -70,7 +71,7 @@ export function pageProps(over: Partial<ElementPageProps> = {}): ElementPageProp
         element,
         fieldDefs: fieldDefsFor(element.kind),
         kindLabels: KIND_LABELS,
-        relationOptions: relationOptionsFor(element.kind),
+        relationOptions: relationOptionsFor(element.kind, 'BOOK'),
         initialVersions: [versionMeta(3), versionMeta(2), versionMeta(1)],
         versionPageSize: 50,
         canEdit: true,
@@ -145,7 +146,7 @@ export const API = `/api/w/${SLUG}/books/${BOOK.id}`;
  * figures where a test needs the aggregate to exceed the page it shows.
  */
 export function boardOf(entries: readonly ElementListItemView[], over: Partial<Record<BibleKind, Partial<BoardKindView>>> = {}): BoardKindView[] {
-    return BIBLE_KINDS.map((kind) => {
+    return BOOK_KINDS.map((kind) => {
         const of = entries.filter((e) => e.kind === kind);
         return { kind, entryCount: of.length, filledFieldCount: of.reduce((n, e) => n + e.filledFieldCount, 0), entries: of, nextCursor: null, ...over[kind] };
     });

@@ -74,6 +74,10 @@
       "recorded": 507318,
       "budget": 558080
     },
+    "/w/[workspaceSlug]/books/[bookId]/engine/page": {
+      "recorded": 491450,
+      "budget": 540672
+    },
     "/w/[workspaceSlug]/books/[bookId]/exports/page": {
       "recorded": 511939,
       "budget": 563200

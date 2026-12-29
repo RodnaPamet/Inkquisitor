@@ -78,6 +78,9 @@ const STATIC_ASSET_HEADERS = [
     { key: 'Cross-Origin-Resource-Policy', value: 'same-origin' },
     // A worker started by a cross-origin isolated page must carry COEP itself (the layout worker is a static chunk).
     { key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' },
+    // HSTS here is fixed when the build is made, and one build serves both editions (10.3), so these paths carry it in
+    // the local edition too, where the proxy leaves it out. Harmless there: a browser ignores the header on a response
+    // that did not come over https (RFC 6797, section 8.1), and http://localhost never does.
     ...(process.env.NODE_ENV === 'production'
         ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }]
         : []),

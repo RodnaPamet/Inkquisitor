@@ -36,6 +36,7 @@ import { AuthorBioExportReaders, BookExportReaders, ExportRepository, SeriesExpo
 import { ManuscriptSceneRepository, type SceneRow } from '@/app-layer/repositories/manuscript.repository';
 import { WorkspaceExportRequest } from '@/app-layer/schemas/your-data';
 import { slugify } from '@/lib/bible/slug';
+import { unknownKindsLine } from '@/lib/bible/unknown-kinds';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { RateLimitedError, ValidationError } from '@/lib/errors/types';
 import { BOOK_FILES, BOOK_TABLE_FILES, EXPORT_FORMAT, EXPORT_FORMAT_VERSION, NOT_INCLUDED, ROOT_FILES } from '@/lib/export/archive-layout';
@@ -47,6 +48,7 @@ import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
 import { MENTION_LINKS_MAX, SCENE_BEATS_MAX, SCENE_LINKS_MAX } from '@/lib/manuscript/vocabulary';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
+import { unknownKindEntries } from './bible-common';
 import { bibleBundleForWorkspaceExport } from './bible-export';
 import { readOutlineRows, byRank } from './manuscript-common';
 
@@ -155,6 +157,10 @@ async function writeArchive(ctx: WorkspaceRequestContext, zip: EncryptedZip, hea
             await zip.addBytes(folder + BOOK_FILES.bundle.path, bundle.bytes, { store: true });
             counts[folder + BOOK_FILES.bundle.path] = 1;
         }
+
+        // 12.2: the bundle, the readable bible, leaves these out; the tables below hold every entry whatever its kind.
+        const unknown = await inTx((db) => unknownKindEntries(db, ctx.workspaceId, book));
+        if (unknown > 0) notes.push(`${folder}${BOOK_FILES.bundle.path}: ${unknownKindsLine(unknown)}. Their whole state is in ${folder}${BOOK_TABLE_FILES[0].path} (each entry’s newest version).`);
 
         const manuscript = await readManuscript(ctx, book.id, book.title);
         await zip.addBytes(folder + BOOK_FILES.docx.path, manuscriptDocx(manuscript.files), { store: true });

@@ -14,7 +14,7 @@
  * ── THE RULE ─────────────────────────────────────────────────────────
  *
  * `TRUSTED_PROXY_HOPS` (src/env.ts, default 1: production runs behind one
- * Caddy on our own VM) says how many proxies in front of this process append
+ * Caddy on our own VM; 0 in the local edition, which has no proxy) says how many proxies in front of this process append
  * to the header. The client is the entry that many positions from the RIGHT:
  * with one hop, the last entry, which Caddy wrote and the client cannot
  * forge. A spoofed leftmost entry is ignored, so the spoofer is charged to
@@ -50,16 +50,17 @@
  * bundle stays runtime-neutral.
  */
 import { env } from '@/env';
+import { defaultTrustedProxyHops } from '@/lib/edition';
 
 /** The bucket every request whose address cannot be trusted shares. */
 export const UNKNOWN_CLIENT = 'unknown';
 
-/** The configured hop count; anything unreadable is the default, 1. */
+/** The configured hop count; anything unreadable is the edition's default (one online, none in the local edition). */
 export function trustedProxyHops(): number {
     // t3-env coerces it to a number; the Jest mock answers the raw string.
     const raw: unknown = env.TRUSTED_PROXY_HOPS;
-    const hops = typeof raw === 'number' ? raw : Number(raw ?? 1);
-    return Number.isInteger(hops) && hops >= 0 && hops <= 10 ? hops : 1;
+    const hops = typeof raw === 'number' ? raw : Number(raw ?? defaultTrustedProxyHops());
+    return Number.isInteger(hops) && hops >= 0 && hops <= 10 ? hops : defaultTrustedProxyHops();
 }
 
 const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;

@@ -11,8 +11,8 @@
  * page's wording, the readiness items' and the materials' included), the published help site (`docs/user/`, and the
  * site's own sidebar labels, description and title: `site/manifest.json`, `site/astro.config.mjs`, `stage-docs.js`), and from
  * Phase 8 the pattern wording (`PATTERN_REVIEWED_PATHS`, D51 and D61: every file git lists that `isPatternReviewedPath`
- * covers, whatever its extension). A new pack, template, generator, catalogue key or pattern file is scanned the day it
- * lands, with no edit here.
+ * covers, whatever its extension), and from Phase 12 the game wording (D74: every file `isGameReviewedPath` covers). A
+ * new pack, template, generator, catalogue key, pattern or game file is scanned the day it lands, with no edit here.
  *
  * Each file is read as its reader sees it (`frameworkNamesInFile`): a JSON file's strings once parsed, a TypeScript
  * file's literals once cooked, its `+` chains of literals as one string and its JSX text as React renders it, HTML
@@ -21,15 +21,15 @@
  * across a concatenation (`'Story ' + 'Grid'`) is found.
  *
  * This file is launch-reviewed (`TRADEMARK_REVIEWED_PATHS`), so it holds nothing that a later subphase must edit as it
- * lands: which `PATTERN_REVIEWED_PATHS` entries are built yet, and what each covers, are `repo-gates.test.ts`'s, so
- * building the pattern wording never stales counsel's launch sign-off (D51).
+ * lands: which `PATTERN_REVIEWED_PATHS` and `GAME_REVIEWED_PATHS` entries are built yet, and what each covers, are
+ * `repo-gates.test.ts`'s, so building either wording never stales counsel's launch sign-off (D51, D74).
  */
 import * as fs from 'node:fs';
 import { repoFiles, repoRelative } from '../helpers/repo-files';
 import { FRAMEWORK_NAMES, foldForScan, frameworkNamesIn, frameworkNamesInFile, stringsIn } from '../helpers/banned-framework-terms';
 import { MATERIAL_KINDS, MATERIAL_QUESTIONS } from '@/lib/materials/vocabulary';
 import { RAW_TEMPLATES } from '@/lib/bible/templates';
-import { isPatternReviewedPath } from '@/lib/launch/repo-facts';
+import { isGameReviewedPath, isPatternReviewedPath } from '@/lib/launch/repo-facts';
 
 const TEXT = /\.(?:md|json|ts|tsx)$/;
 
@@ -38,6 +38,9 @@ const HELP_SITE_WORDING: readonly string[] = ['site/manifest.json', 'site/astro.
 
 /** Every file git lists that the pattern wording covers (`isPatternReviewedPath`), whatever its extension. */
 const PATTERN_FILES = repoFiles().filter((f) => isPatternReviewedPath(repoRelative(f)));
+
+/** Every file git lists that a game project's wording covers (`isGameReviewedPath`), whatever its extension. */
+const GAME_FILES = repoFiles().filter((f) => isGameReviewedPath(repoRelative(f)));
 
 const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
     { area: 'interview and craft packs', files: repoFiles({ under: 'src/lib/interview/packs' }).filter((f) => TEXT.test(f)) },
@@ -54,6 +57,7 @@ const POPULATION: ReadonlyArray<{ area: string; files: string[] }> = [
         files: [...repoFiles({ under: 'docs/user' }).filter((f) => TEXT.test(f)), ...repoFiles({ under: 'site' }).filter((f) => HELP_SITE_WORDING.includes(repoRelative(f)))],
     },
     { area: 'the pattern wording (PATTERN_REVIEWED_PATHS)', files: PATTERN_FILES },
+    { area: 'the game wording (GAME_REVIEWED_PATHS)', files: GAME_FILES },
 ];
 
 describe('no craft-framework name in the product’s wording (6.H-a, D41)', () => {
@@ -198,6 +202,19 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
             ['Minto', 'the Minto™ method'],
             ['Seven-Point Story Structure', 'a Seven-Point™ plot'],
             ['The Seven Basic Plots', 'The Seven Basic Plots®'],
+            ['MDA framework', 'the MDA framework'],
+            ['MDA framework', 'Mechanics, Dynamics and Aesthetics'],
+            ['Sensation, fantasy, narrative, challenge, fellowship, discovery, expression, submission', "['discovery', 'fellowship', 'sensation', 'challenge']"],
+            ['Sensation, fantasy, narrative, challenge, fellowship, discovery, expression, submission', 'Challenge, Fantasy, Narrative, and Expression'],
+            ['Machinations', 'a Machinations diagram'],
+            ['Octalysis', 'the Octalysis drives'],
+            ['A Book of Lenses', 'The Art of Game Design: A Book of Lenses'],
+            ['A Book of Lenses', 'a Deck of Lenses™ card'],
+            ['Bartle’s player types', 'the Bartle test'],
+            ['Bartle’s player types', 'achievers, explorers, socializers and killers'],
+            ['Quantic Foundry', 'Quantic Foundry’s model'],
+            ['Quantic Foundry', 'a Gamer Motivation Profile'],
+            ['Ludii', 'written for Ludii'],
         ])('%s in “%s”', (name, text) => {
             expect(frameworkNamesIn(text).map((h) => h.name)).toContain(name);
         });
@@ -227,6 +244,14 @@ describe('no craft-framework name in the product’s wording (6.H-a, D41)', () =
                 'The engineering of the story.',
                 'The heroine journeys home.',
                 'The hero, a heroine, and their journeys.',
+                'The loop, its mechanic, the economy, a quest and a boss.',
+                'What is the challenge, and what does the player discover?',
+                'Challenge, discovery and expression.',
+                'Explorers find it; killers hunt them.',
+                'Mechanics first, then how the systems behave.',
+                'Is it a machination of the duke’s?',
+                'A book of maps, a set of lenses.',
+                'What motivates the player?',
             ]) {
                 expect([text, frameworkNamesIn(text)]).toEqual([text, []]);
             }

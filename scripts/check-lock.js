@@ -17,10 +17,11 @@
  * CommonJS with no dependencies (node: built-ins and git only), as
  * scripts/sarif-gate.js is: the job runs it with bare `node` before `npm ci`, and
  * the Jest suite requires the same functions and planted cases from here, so there
- * is ONE implementation. It reads, from the checkout: package.json,
- * package-lock.json, the held list of lock keys (LOCK_KEYS_FILE), git's file list
- * and each linked package's package.json. It exits 1 naming each problem, and 0
- * with a one-line summary.
+ * is ONE implementation. For each lock of `CHECKED_LOCKS` (the root's, and the
+ * desktop application's once `desktop/` holds one: Phase 10.1, D68) it reads,
+ * from the checkout: package.json, package-lock.json, the lock's held list of
+ * keys, git's file list and each linked package's package.json. It exits 1 naming
+ * each problem, and 0 with a one-line summary.
  *
  * WHAT IT DEFENDS AGAINST (owner decision 14): an honest edit that would change
  * what `npm ci` runs without anybody noticing, a dependency change taken without
@@ -61,11 +62,11 @@ const LIFECYCLE_SCRIPTS = { postinstall: 'prisma generate', prepare: 'husky' };
 const NPM_CI_LIFECYCLE = ['preinstall', 'install', 'postinstall', 'prepublish', 'preprepare', 'prepare', 'postprepare', 'predependencies', 'dependencies', 'postdependencies'];
 /** Every script name npm runs around a gate script or `npm ci`: npm ci's lifecycle, and `pre<s>` and `post<s>` for each script `s` a gate runs. */
 const lifecycleNames = (gateScripts) => [...new Set([...NPM_CI_LIFECYCLE, ...gateScripts.flatMap((s) => [`pre${s}`, `post${s}`])])].sort();
-/** The lifecycle scripts `package.json` does not hold as `LIFECYCLE_SCRIPTS` does, as `<name>: <value>` (`null`: absent). */
-function lifecycleNotHeld(scripts) {
-    return lifecycleNames(Object.keys(GATE_SCRIPTS))
+/** The lifecycle scripts `package.json` does not hold as `held` does, around `gateScripts` and `npm ci`, as `<name>: <value>` (`null`: absent). */
+function lifecycleNotHeld(scripts, held = LIFECYCLE_SCRIPTS, gateScripts = GATE_SCRIPTS) {
+    return lifecycleNames(Object.keys(gateScripts))
         .map((name) => [name, Object.hasOwn(scripts, name) ? scripts[name] : undefined])
-        .filter(([name, value]) => value !== LIFECYCLE_SCRIPTS[name])
+        .filter(([name, value]) => value !== (Object.hasOwn(held, name) ? held[name] : undefined))
         .map(([name, value]) => `${name}: ${JSON.stringify(value ?? null)}`);
 }
 /**
@@ -555,9 +556,10 @@ function lockMembersNotHeld(lock) {
  * taking the lock's keys with `LOCK_KEYS_REGENERATE`.
  */
 const LOCK_KEYS_FILE = 'tests/fixtures/npm/package-lock-keys.json';
-const LOCK_KEYS_REGENERATE = `node -e "const l=require('./package-lock.json');require('fs').writeFileSync('${LOCK_KEYS_FILE}',JSON.stringify(Object.keys(l.packages).sort((a,b)=>a<b?-1:a>b?1:0),null,1)+'\\n')"`;
+const LOCK_KEYS_REGENERATE_OF = (folder, keysFile) => `node -e "const l=require('./${folder === '' ? '' : `${folder}/`}package-lock.json');require('fs').writeFileSync('${keysFile}',JSON.stringify(Object.keys(l.packages).sort((a,b)=>a<b?-1:a>b?1:0),null,1)+'\\n')"`;
+const LOCK_KEYS_REGENERATE = LOCK_KEYS_REGENERATE_OF('', LOCK_KEYS_FILE);
 /** The lock's keys that `held` does not name and `held`'s that the lock does not hold, as `<key>: …`. */
-function lockKeysNotHeld(lock, held) {
+function lockKeysNotHeld(lock, held, keysFile = LOCK_KEYS_FILE) {
     const entries = lock?.packages;
     if (entries === null || typeof entries !== 'object' || Array.isArray(entries))
         return [`packages: ${JSON.stringify(entries)}`];
@@ -565,10 +567,10 @@ function lockKeysNotHeld(lock, held) {
     const out = [];
     for (const key of Object.keys(entries))
         if (!keys.has(key))
-            out.push(`${key}: a lock entry ${LOCK_KEYS_FILE} does not hold`);
+            out.push(`${key}: a lock entry ${keysFile} does not hold`);
     for (const key of held)
         if (!Object.hasOwn(entries, key))
-            out.push(`${key}: held in ${LOCK_KEYS_FILE} for an entry the lock does not hold`);
+            out.push(`${key}: held in ${keysFile} for an entry the lock does not hold`);
     return out;
 }
 /**
@@ -607,9 +609,62 @@ function npmInstallNotHeld(repo) {
         ...workspacesNotLocked(found.packages, repo.lock),
         ...nodeModulesTracked(repo.files).map((f) => `a path under node_modules: ${f}`),
         ...locked.folders.flatMap((folder) => linkedPackageNotHeld(folder, repo.manifestOf(folder), entries?.[folder])),
-        ...registryEntriesNotHeld(repo.lock),
+        ...registryEntriesNotHeld(repo.lock, repo.aliases),
         ...lockMembersNotHeld(repo.lock),
     ];
+}
+
+/**
+ * THE LOCKS THE PRODUCT INSTALLS FROM (Phase 10.1, D68), each with its own held tables: the root's, and `desktop/`'s,
+ * whose package is Electron's and never a workspace of the root (an Electron download beside every web build, and one
+ * lock deciding both). An entry whose folder holds neither a package.json nor a lock is skipped, since nothing can be
+ * installed there; one of the two alone is a problem. The desktop tables are EMPTY until its package lands (Phase 11.5):
+ * a command its lock links, an alias, an install script (Electron's own download is one) or a lifecycle script is then
+ * read and listed here in the change that brings it, as the root's are. A gate script is listed in the change that makes
+ * a CI job run it.
+ *
+ * NOT here, and why: `site/` (docs-site.yml, contents: read, not a required check) and `release/` (release.yml, main
+ * only) each install outside every required check, and no lock of theirs reaches the product. A new package-lock.json
+ * anywhere is triaged between the two in tests/unit/checked-locks.test.ts.
+ */
+const CHECKED_LOCKS = [
+    {
+        folder: '',
+        required: true,
+        gateScripts: GATE_SCRIPTS,
+        lifecycleScripts: LIFECYCLE_SCRIPTS,
+        bins: LOCK_BINS,
+        aliases: LOCK_ALIASES,
+        installScripts: LOCK_INSTALL_SCRIPTS,
+        keysFile: LOCK_KEYS_FILE,
+    },
+    {
+        folder: 'desktop',
+        required: false,
+        gateScripts: {},
+        lifecycleScripts: {},
+        bins: {},
+        aliases: {},
+        installScripts: new Set(),
+        keysFile: 'tests/fixtures/npm/desktop-lock-keys.json',
+    },
+];
+
+/** Whether a checkout holds neither file of an optional lock: nothing can be installed in its folder. */
+const lockAbsent = (root, held) => !held.required && !['package.json', 'package-lock.json'].some((f) => fs.existsSync(path.join(root, held.folder, f)));
+
+/**
+ * A folder with a lock of its own that the ROOT would install too, as problem lines: named by a workspace glob, or by a
+ * key of the root's lock. Its package would then be installed from two locks, one of them unread for it.
+ */
+function lockFoldersNotApart(pkg, lock, folders) {
+    const entries = lock?.packages !== null && typeof lock?.packages === 'object' ? lock.packages : {};
+    return folders.flatMap((folder) => [
+        ...workspacePackages(pkg?.workspaces, [`${folder}/package.json`]).packages.map(() => `package.json: a workspace pattern names ${folder}/, which has a lock of its own`),
+        ...Object.keys(entries)
+            .filter((key) => key === folder || key.startsWith(`${folder}/`))
+            .map((key) => `package-lock.json: ${key}: under ${folder}/, which has a lock of its own`),
+    ]);
 }
 
 /** The repository's paths as git lists them (tracked, and untracked but not ignored), as `repoRelativeFiles` does. */
@@ -618,14 +673,22 @@ function gitFiles(root) {
     return out.split('\0').filter((f) => f !== '' && fs.existsSync(path.join(root, f)));
 }
 
+/** The gate scripts package.json does not hold as `held` does, as `<name>: <value>` (`null`: absent). */
+function gateScriptsNotHeld(scripts, held = GATE_SCRIPTS) {
+    return Object.keys(held)
+        .filter((name) => (Object.hasOwn(scripts, name) ? scripts[name] : undefined) !== held[name])
+        .map((name) => `package.json: ${name}: ${JSON.stringify(Object.hasOwn(scripts, name) ? scripts[name] : null)} (held: ${JSON.stringify(held[name])})`);
+}
+
 /**
- * Every problem with what `npm ci` would run from the checkout at `root`, as problem lines, all at once: the gate
- * scripts and the scripts npm runs around them and `npm ci` (package.json), what the lock links and installs
- * (`npmInstallNotHeld`), the commands it links (`LOCK_BINS`), the entries whose install scripts it runs
- * (`LOCK_INSTALL_SCRIPTS`), the packages it installs at all (`LOCK_KEYS_FILE`), and the files npm reads that a diff of
- * those does not show (`.npmrc`, `binding.gyp`). A file this reader cannot read is a problem, never a pass.
+ * Every problem with what `npm ci` would run in one checked lock's folder, all at once: the gate scripts and the scripts
+ * npm runs around them and `npm ci` (package.json), what the lock links and installs (`npmInstallNotHeld`), the commands
+ * it links (its `bins`), the entries whose install scripts it runs (`installScripts`) and the packages it installs at all
+ * (`keysFile`). Paths are the folder's own, as its npm reads them; a problem outside the root's folder is named by it. A
+ * file this reader cannot read is a problem, never a pass.
  */
-function repositoryInstallProblems(root) {
+function lockProblems(root, held, files) {
+    const at = held.folder === '' ? '' : `${held.folder}/`;
     const readJson = (rel) => {
         const file = path.join(root, rel);
         if (!fs.existsSync(file)) return { value: undefined, problem: `${rel}: not found` };
@@ -635,18 +698,20 @@ function repositoryInstallProblems(root) {
             return { value: undefined, problem: `${rel}: not JSON (${e instanceof Error ? e.message : String(e)})` };
         }
     };
-    const pkg = readJson('package.json');
-    const lock = readJson('package-lock.json');
-    const keys = readJson(LOCK_KEYS_FILE);
+    const pkg = readJson(`${at}package.json`);
+    const lock = readJson(`${at}package-lock.json`);
+    const keys = readJson(held.keysFile);
     const unread = [pkg.problem, lock.problem, keys.problem].filter((p) => p !== null);
     if (unread.length > 0) return unread;
-    const scripts = pkg.value !== null && typeof pkg.value === 'object' ? pkg.value.scripts : undefined;
-    if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return [`package.json: scripts: ${JSON.stringify(scripts ?? null)}`];
-    if (!Array.isArray(keys.value) || !keys.value.every((k) => typeof k === 'string')) return [`${LOCK_KEYS_FILE}: not a list of keys`];
-    const files = gitFiles(root);
-    const links = files.filter((f) => fs.lstatSync(path.join(root, f)).isSymbolicLink());
+    const declared = pkg.value !== null && typeof pkg.value === 'object' ? pkg.value.scripts : null;
+    // a package no gate runs a script of may declare none
+    const scripts = declared === undefined && Object.keys(held.gateScripts).length === 0 ? {} : declared;
+    if (scripts === null || typeof scripts !== 'object' || Array.isArray(scripts)) return [`${at}package.json: scripts: ${JSON.stringify(scripts ?? null)}`];
+    if (!Array.isArray(keys.value) || !keys.value.every((k) => typeof k === 'string')) return [`${held.keysFile}: not a list of keys`];
+    const inside = files.filter((f) => f.startsWith(at)).map((f) => f.slice(at.length));
+    const links = inside.filter((f) => fs.lstatSync(path.join(root, at, f)).isSymbolicLink());
     const manifestOf = (folder) => {
-        const file = path.join(root, folder, 'package.json');
+        const file = path.join(root, at, folder, 'package.json');
         if (!fs.existsSync(file)) return undefined;
         try {
             return JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -654,24 +719,38 @@ function repositoryInstallProblems(root) {
             return null;
         }
     };
-    const keyProblems = lockKeysNotHeld(lock.value, keys.value);
+    const keyProblems = lockKeysNotHeld(lock.value, keys.value, held.keysFile);
     return [
-        ...gateScriptsNotHeld(scripts),
-        ...lifecycleNotHeld(scripts),
-        ...npmInstallNotHeld({ workspaces: pkg.value.workspaces, files, links, lock: lock.value, manifestOf }),
-        ...lockBinsNotHeld(lock.value),
-        ...lockInstallScriptsNotHeld(lock.value),
+        ...gateScriptsNotHeld(scripts, held.gateScripts),
+        ...lifecycleNotHeld(scripts, held.lifecycleScripts, held.gateScripts),
+        ...npmInstallNotHeld({ workspaces: pkg.value.workspaces, files: inside, links, lock: lock.value, manifestOf, aliases: held.aliases }),
+        ...lockBinsNotHeld(lock.value, held.bins),
+        ...lockInstallScriptsNotHeld(lock.value, held.installScripts),
         ...keyProblems,
-        ...(keyProblems.length > 0 ? [`Read what each new package is (its tarball, a binding.gyp or an install script in it), then: ${LOCK_KEYS_REGENERATE}`] : []),
-        ...npmFilesTracked(files).map((f) => `a file npm reads: ${f}`),
-    ];
+        ...(keyProblems.length > 0 ? [`Read what each new package is (its tarball, a binding.gyp or an install script in it), then: ${LOCK_KEYS_REGENERATE_OF(held.folder, held.keysFile)}`] : []),
+    ].map((problem) => (at === '' ? problem : `${at} ${problem}`));
 }
 
-/** The gate scripts package.json does not hold as `GATE_SCRIPTS` does, as `<name>: <value>` (`null`: absent). */
-function gateScriptsNotHeld(scripts) {
-    return Object.keys(GATE_SCRIPTS)
-        .filter((name) => (Object.hasOwn(scripts, name) ? scripts[name] : undefined) !== GATE_SCRIPTS[name])
-        .map((name) => `package.json: ${name}: ${JSON.stringify(Object.hasOwn(scripts, name) ? scripts[name] : null)} (held: ${JSON.stringify(GATE_SCRIPTS[name])})`);
+/**
+ * Every problem with what `npm ci` would run from the checkout at `root`, as problem lines, all at once: each checked
+ * lock's own (`lockProblems`), a folder with a lock of its own that the root would install too (`lockFoldersNotApart`),
+ * and the files npm reads that a diff of those does not show (`.npmrc`, `binding.gyp`), anywhere in the tree.
+ */
+function repositoryInstallProblems(root) {
+    const files = gitFiles(root);
+    const present = CHECKED_LOCKS.filter((held) => !lockAbsent(root, held));
+    const rootJson = (rel) => {
+        try {
+            return JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
+        } catch {
+            return undefined; // reported by the root's own `lockProblems`
+        }
+    };
+    return [
+        ...present.flatMap((held) => lockProblems(root, held, files)),
+        ...lockFoldersNotApart(rootJson('package.json'), rootJson('package-lock.json'), CHECKED_LOCKS.map((held) => held.folder).filter((folder) => folder !== '')),
+        ...npmFilesTracked(files).map((f) => `a file npm reads: ${f}`),
+    ];
 }
 
 function main(root = process.cwd()) {
@@ -686,7 +765,8 @@ function main(root = process.cwd()) {
         for (const p of problems) process.stderr.write(`  ${p}\n`);
         return 1;
     }
-    process.stdout.write('check-lock: package.json and package-lock.json hold what npm ci runs.\n');
+    const checked = CHECKED_LOCKS.filter((held) => !lockAbsent(root, held)).map((held) => path.posix.join(held.folder, 'package-lock.json'));
+    process.stdout.write(`check-lock: package.json and package-lock.json hold what npm ci runs (${checked.join(', ')}).\n`);
     return 0;
 }
 
@@ -702,6 +782,8 @@ module.exports = {
     LOCK_FILE_MEMBERS,
     LOCK_KEYS_FILE,
     LOCK_KEYS_REGENERATE,
+    CHECKED_LOCKS,
+    lockFoldersNotApart,
     lifecycleNames,
     lifecycleNotHeld,
     gateScriptsNotHeld,

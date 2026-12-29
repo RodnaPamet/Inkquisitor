@@ -73,7 +73,7 @@ import { ConflictError, NotFoundError, RateLimitedError } from '@/lib/errors/typ
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { slotBeat } from './story-slot';
 import { pairOfSubject, PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
@@ -96,6 +96,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { closeRound, stopInterview } from './interviews';
 import { SESSION_ANSWERS_MAX, type InterviewView } from './interview-state';
 import { requireWritableBook } from './book-writability';
+import { conditionNames } from './condition-names';
 
 /** What a usecase may be handed instead of the deployment's own (tests; the evaluation). */
 export interface EnrichmentDeps {
@@ -358,11 +359,16 @@ export async function loadRoundInput(db: PrismaTx, ctx: WorkspaceRequestContext,
             scale: a.scale,
         });
     }
-    const book = await BibleElementRepository.page(db, ctx.workspaceId, session.bookId, { take: BOOK_ELEMENTS_IN_PROMPT_MAX });
+    // 12.4: the story's kinds alone, which for a novel are all it holds: the prompt was judged over no other, and a game's
+    // own entries must not fill the bound. A beat named as one of them is still refused before it is stored (`bookHoldsElementName`).
+    const book = await BibleElementRepository.page(db, ctx.workspaceId, session.bookId, { kinds: BOOK_KINDS, take: BOOK_ELEMENTS_IN_PROMPT_MAX });
     const existing = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, relationEnds.map((e) => e.elementId), EXISTING_RELATIONS_READ);
+    // 12.3: a stored condition is shown to the model as its sentence, never its ids.
+    const entryNames = await conditionNames(db, ctx, session.bookId, elements.flatMap((e) => [...e.stored.values()]));
     return {
         bookId: session.bookId,
         elements,
+        ...(entryNames.size > 0 ? { entryNames } : {}),
         answers,
         bookElements: book.map((b) => ({ kind: b.kind as BibleKind, name: b.name })),
         relationEnds,

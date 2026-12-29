@@ -40,6 +40,7 @@ export default async function ScenePage({
                 'aiUse',
                 'approval',
                 'collaboration',
+                'game.project',
                 'manuscript.card',
                 'manuscript.draft',
                 'manuscript.editor',
@@ -53,7 +54,7 @@ export default async function ScenePage({
             <SceneEditorPage
                 key={sceneId}
                 workspaceSlug={ctx.workspaceSlug}
-                book={{ id: data.book.id, title: data.book.title }}
+                book={{ id: data.book.id, title: data.book.title, medium: data.book.medium }}
                 initial={data.scene}
                 canEdit={canEdit}
                 kindLabels={kindLabels()}

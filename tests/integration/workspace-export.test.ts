@@ -31,6 +31,7 @@ import { runGapHunt } from '@/app-layer/usecases/gap-hunts';
 import { defaultFactExtractor } from '@/lib/sources/model-seam';
 import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { readAe2Zip, readCentralDirectory } from '../helpers/ae2-zip';
 import { fakeAnthropic, setFakeApiKey } from '../helpers/fake-anthropic';
 import { threadExtractor } from '../helpers/continuity';
@@ -70,7 +71,8 @@ async function workspace() {
     const gone = (await createScene(ctx, book.id, { chapterId: chapter.id, title: 'Cut scene' })).id;
     await saveSceneText(ctx, book.id, gone, { html: '<p>A scene the author cut.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
     await deleteScene(ctx, book.id, gone);
-    const second = await createBook(ctx, { title: 'Second book' });
+    const second = await createBook(ctx, { title: 'Second book', medium: 'GAME' });
+    await seedEngineRows(ctx, second.id, 'gatehouse');
     return { owner, ctx, bookId: book.id, secondId: second.id, gone };
 }
 
@@ -103,6 +105,8 @@ describe('the archive', () => {
         const manifest = JSON.parse(files.get(ROOT_FILES.manifest.path)!.toString('utf8'));
         expect(manifest.books).toEqual([expect.objectContaining({ folder: 'books/001/', title: 'The Salt Roads' }), expect.objectContaining({ folder: 'books/002/', title: 'Second book' })]);
         expect(files.get(ROOT_FILES.readme.path)!.toString('utf8')).toContain('- `books/001/` — The Salt Roads');
+        // Which is a book and which a game (12.1), as the README says the file tells.
+        expect(['001', '002'].map((n) => (JSON.parse(files.get(`books/${n}/${BOOK_FILES.book.path}`)!.toString('utf8')) as { medium: string }).medium)).toEqual(['BOOK', 'GAME']);
     });
 
     it('describes every file it holds, and holds every file it describes', () => {
@@ -159,6 +163,13 @@ describe('the archive', () => {
             if (path.endsWith('.jsonl')) expect(lines(path).length).toBe(n);
         }
         expect(manifest).toMatchObject({ format: 'inkquisitor-export', formatVersion: 2, exportedAt: '2026-11-27T12:00:00.000Z' });
+        // A game's engine work (13.2): what was handed over, the run, and what was asked and answered in it.
+        for (const table of ['documents', 'runs', 'steps', 'tool-calls', 'approvals']) expect([table, lines(`books/002/engine/${table}.jsonl`).length, lines(`books/001/engine/${table}.jsonl`).length]).toEqual([table, 1, 0]);
+        expect(lines('books/002/engine/runs.jsonl')[0]).toMatchObject({ goal: 'Raise the gate of gatehouse.', status: 'QUEUED' });
+        expect(JSON.parse(lines('books/002/engine/documents.jsonl')[0].body)).toEqual({ title: 'gatehouse' });
+        expect(JSON.stringify(lines('books/002/engine/tool-calls.jsonl'))).not.toContain('v2:');
+        // Never where the engine and its project are on this computer.
+        for (const file of files.values()) for (const p of ['/projects/gatehouse', '/opt/gatehouse']) expect(file.includes(p)).toBe(false);
         const audit = lines(ROOT_FILES.audit.path);
         expect(audit.length).toBeGreaterThan(0);
         expect(JSON.stringify(audit)).not.toContain(PASSPHRASE);

@@ -46,9 +46,10 @@ import { addCoverPage, applyHeadersAndFooters, SAFE_BOTTOM_Y } from '@/lib/pdf/l
 import type { ReportMeta } from '@/lib/pdf/types';
 import { drawableText, PDF_FONT } from '@/lib/pdf/fonts';
 import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BIBLE_PDF_MAX_PAGES } from './transfer-limits';
-import { BIBLE_KINDS } from './kinds';
+import { kindsForMedium, SHIPPED_KINDS } from './kinds';
 import { getTemplate } from './templates';
-import { readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
+import { unknownKindsLine } from './unknown-kinds';
+import { bundleMedium, namesBySlug, readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
 
 const STAGE_WORDS: Readonly<Record<string, string>> = {
     CONCEPT: 'Concept',
@@ -150,7 +151,8 @@ export function laidOutAtLeast(elements: readonly BundleElement[], lines: Relati
     const perPage = BIBLE_PDF_PAGE_TEXT_HEIGHT + GAP_RUN_MAX_LINES * smallestLine;
     let chars = 0;
     let pages = 1;
-    for (const kind of BIBLE_KINDS) {
+    // Every kind, whichever medium: a kind the project does not hold has no entry and counts nothing.
+    for (const kind of SHIPPED_KINDS) {
         const ofKind = elements.filter((e) => e.kind === kind);
         if (ofKind.length === 0) continue;
         const template = getTemplate(kind);
@@ -243,7 +245,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     const report: ReportMeta = {
         workspaceName: meta.workspaceName,
         reportTitle: bundle.book.title,
-        reportSubtitle: 'Book bible',
+        reportSubtitle: bundleMedium(bundle) === 'GAME' ? 'Game bible' : 'Book bible',
         generatedAt: meta.generatedAt,
     };
     // Read at call time, so a test may lower them.
@@ -252,6 +254,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     const elements = sortElements(bundle.elements);
     // Read giving the event loop its turn (audit A-58, third round): an element may hold 20,000 relations.
     const lines = await relationLinesBySlugPaced(elements);
+    const names = namesBySlug(elements);
     // Refused before anything is laid out when its headings, summaries and relation lines alone pass a bound.
     const atLeast = laidOutAtLeast(elements, lines, { chars: max, pages: maxPages });
     if (atLeast.chars > max) throw new BiblePdfTooLarge(max);
@@ -302,10 +305,11 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     if (book.audience !== null) details.push(`Audience: ${book.audience}`);
     if (book.targetLength !== null) details.push(`Target length: ${book.targetLength.toLocaleString('en-GB')} words`);
     details.push(elements.length === 0 ? 'No entries yet' : elements.length === 1 ? '1 entry' : `${elements.length} entries`);
+    if (bundle.unknownKindEntries) details.push(unknownKindsLine(bundle.unknownKindEntries));
     doc.fontSize(9).fillColor(PALETTE.muted);
     for (const d of details) write(d);
 
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of kindsForMedium(bundleMedium(bundle))) {
         // Plot beats and timeline events in their story order (Phase 3.2).
         const ofKind = readingOrder(elements.filter((e) => e.kind === kind));
         if (ofKind.length === 0) continue;
@@ -337,7 +341,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
                 doc.font(PDF_FONT.bold).fontSize(8).fillColor(PALETTE.muted);
                 write(def.label);
                 doc.font(PDF_FONT.regular).fontSize(10).fillColor(PALETTE.text);
-                for (const line of valueLines(kind, def.key, value)) {
+                for (const line of valueLines(kind, def.key, value, names)) {
                     write(line, { lineGap: 1 });
                     await pace();
                 }

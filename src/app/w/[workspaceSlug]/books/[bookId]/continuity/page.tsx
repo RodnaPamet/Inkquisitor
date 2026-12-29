@@ -27,8 +27,8 @@ export default async function BookContinuityPage({ params }: { params: Promise<{
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     const initial = await orNotFound(getContinuityPage(ctx, bookId));
     return (
-        <ClientMessages namespaces={['bible.fields', 'continuity', 'richtext', 'sources.facts.predicate', 'ui.combobox', 'ui.recordStepper']}>
-            <ContinuityPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} canEdit={canEdit} />
+        <ClientMessages namespaces={['bible.fields', 'continuity', 'game.condition', 'game.number', 'richtext', 'sources.facts.predicate', 'ui.combobox', 'ui.recordStepper']}>
+            <ContinuityPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title, medium: book.medium }} initial={initial} canEdit={canEdit} />
         </ClientMessages>
     );
 }

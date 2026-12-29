@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { productionConfigProblems, productionConfigWarnings } from '@/lib/startup-checks';
 import { aiUnavailableReason, stubModelActive } from '@/lib/ai/config';
-import { isLoopbackUrl, parseStubLatencyMs, STUB_LATENCY_MAX_MS, STUB_LATENCY_MS, stubAnswer, stubLatencyMs, stubMessagesFetchWith, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
+import { isLoopbackUrl, parseStubLatencyMs, STUB_LATENCY_MAX_MS, STUB_LATENCY_MS, stubAnswer, stubLatencyMs, stubMessagesFetchWith, stubGapRankAnswer, stubMessagesFetch, stubQuestionOrderAnswer, stubModelProblems, stubReconcileAnswer, stubRoundsSummaryAnswer, stubStressTestAnswer } from '@/lib/ai/model-stub';
 import { buildStressInput, shownText } from '@/lib/stress-test/input';
 import { validateWeakPoints } from '@/lib/stress-test/validate';
 import { computeGapCandidates } from '@/lib/gap-hunt/candidates';
@@ -17,6 +17,7 @@ import { validateRoundsSummary } from '@/lib/interview/compaction-prompt';
 import { questionOrderBlocks } from '@/lib/interview/question-order/prompt';
 import { validateQuestionOrder } from '@/lib/interview/question-order/validate';
 import { validateCandidate, candidateFrom, GeneratedQuestionsSchema } from '@/lib/interview/candidates';
+import { ONLINE } from '../../helpers/edition';
 
 const longValue = (seed: string) => `${seed}-`.repeat(8);
 /** A production environment fit to run, with AI switched off (as the E2E server's). */
@@ -53,8 +54,8 @@ describe('production refuses the stub unless the server is plainly a local test 
     it('refuses it beside a provider key, and a value other than 1', () => {
         const local = { APP_URL: 'http://localhost:3312', NEXTAUTH_URL: 'http://127.0.0.1:3312' };
         expect(productionConfigProblems({ ...PROD, ...local, AI_DISABLED: undefined, AI_MODEL_STUB: '1', ANTHROPIC_API_KEY: longValue('k'), AI_RETENTION_MODE: 'zdr' }).some((p) => p.includes('beside ANTHROPIC_API_KEY'))).toBe(true);
-        expect(stubModelProblems({ AI_MODEL_STUB: 'yes' })).toEqual(['AI_MODEL_STUB must be 1 or unset.']);
-        expect(stubModelProblems({ AI_MODEL_STUB: '0', NODE_ENV: 'production' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: 'yes' })).toEqual(['AI_MODEL_STUB must be 1 or unset.']);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '0', NODE_ENV: 'production' })).toEqual([]);
     });
 
     it('lets a loopback test server start with it, no key needed, and says so at every start', () => {
@@ -70,16 +71,16 @@ describe('production refuses the stub unless the server is plainly a local test 
         const unchecked = { ...PROD, AI_DISABLED: undefined, AI_MODEL_STUB: '1', APP_URL: 'https://inkquisitor.example', NEXTAUTH_URL: 'https://inkquisitor.example', NEXT_PHASE: 'phase-production-build' };
         expect(productionConfigProblems(unchecked)).toEqual([]);
         // The stub itself still refuses: no call is possible, and none would be answered by the stub.
-        expect(stubModelActive(unchecked)).toBe(false);
-        expect(aiUnavailableReason(unchecked)).toBe('CREDENTIAL_NOT_CONFIGURED');
-        expect(stubModelActive({ ...unchecked, APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://127.0.0.1:3332' })).toBe(true);
-        expect(stubModelActive({ AI_MODEL_STUB: '1', NODE_ENV: 'development' })).toBe(true);
+        expect(stubModelActive({ ...ONLINE, ...unchecked })).toBe(false);
+        expect(aiUnavailableReason({ ...ONLINE, ...unchecked })).toBe('CREDENTIAL_NOT_CONFIGURED');
+        expect(stubModelActive({ ...ONLINE, ...unchecked, APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://127.0.0.1:3332' })).toBe(true);
+        expect(stubModelActive({ ...ONLINE, AI_MODEL_STUB: '1', NODE_ENV: 'development' })).toBe(true);
     });
 
     it('makes a call possible without a key, but never past the kill switch', () => {
-        expect(aiUnavailableReason({ AI_MODEL_STUB: '1', NODE_ENV: 'production', APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://localhost:3332' })).toBeNull();
-        expect(aiUnavailableReason({ AI_MODEL_STUB: '1', AI_DISABLED: '1' })).toBe('AI_DISABLED');
-        expect(aiUnavailableReason({})).toBe('CREDENTIAL_NOT_CONFIGURED');
+        expect(aiUnavailableReason({ ...ONLINE, AI_MODEL_STUB: '1', NODE_ENV: 'production', APP_URL: 'http://localhost:3332', NEXTAUTH_URL: 'http://localhost:3332' })).toBeNull();
+        expect(aiUnavailableReason({ ...ONLINE, AI_MODEL_STUB: '1', AI_DISABLED: '1' })).toBe('AI_DISABLED');
+        expect(aiUnavailableReason(ONLINE)).toBe('CREDENTIAL_NOT_CONFIGURED');
     });
 
     it.each([
@@ -122,6 +123,20 @@ describe('the stub’s answers', () => {
             expect(verdict).toMatchObject({ ok: true, stripped: null });
         }
         expect(stubAnswer(body('CHOICE, EITHER_OR, SCALE', { 'targets.1': targets })).questions.every((q) => ['CHOICE', 'EITHER_OR', 'SCALE'].includes(q.kind as string))).toBe(true);
+    });
+
+    it('asks an OPEN question of a figure or a condition (12.3), whatever kinds the dial leads with', () => {
+        const typed = JSON.stringify({ elementId: 'el-1', allowed_targets: ['want', 'play_minutes'], may_challenge: null, open_only: { play_minutes: { takes: 'number', unit: 'minutes', kind: 'OPEN' } } });
+        for (const kinds of ['CHOICE, EITHER_OR, SCALE', 'OPEN, CHOICE, EITHER_OR, SCENARIO, SCALE']) {
+            const byKey = new Map(stubAnswer(body(kinds, { 'targets.1': typed })).questions.map((q) => [(q.targetsFieldKeys as string[])[0], q.kind]));
+            expect(byKey.get('play_minutes')).toBe('OPEN');
+        }
+        expect(stubAnswer(body('CHOICE', { 'targets.1': typed })).questions.map((q) => q.kind)).toEqual(['CHOICE', 'OPEN']);
+        // And it proposes neither when a round closes: no value a validator would refuse.
+        const answers = JSON.stringify([{ answerId: 'a1', status: 'ANSWERED', elementId: 'el-1', targetsFieldKeys: ['play_minutes', 'want'], answer: 'About twelve minutes.' }]);
+        const element = JSON.stringify({ elementId: 'el-1', scope_field_keys: ['play_minutes', 'want'], fields: [{ key: 'play_minutes', type: 'number' }, { key: 'want', type: 'text' }], stored_values: { play_minutes: null, want: null } });
+        const closed = stubReconcileAnswer(body('OPEN', { 'element.1': element, answers }))!;
+        expect(closed.operations.map((o) => [o.fieldKey, o.op])).toEqual([['play_minutes', 'NO_CHANGE'], ['want', 'ADD']]);
     });
 
     it('recommends on an open question from the element’s own summary when recommendations are offered (issue #102), and the engine keeps it', () => {
@@ -200,7 +215,7 @@ describe('the stub’s book-level answers (Phase 4.3), each kept whole by the pr
     });
 
     it('the gap ranking: the first three candidates, each reason naming its own field', () => {
-        const candidates = computeGapCandidates({ elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: new Map(), template: getTemplate });
+        const candidates = computeGapCandidates({ medium: 'BOOK', elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: new Map(), template: getTemplate });
         const blocks = gapRankBlocks({ candidates, book: { title: 'The Lamp Room', logline: null }, elements: [] });
         const out = stubGapRankAnswer(body('OPEN', Object.fromEntries(blocks.map((b) => [b.label, b.text]))));
         const v = validateGapPicks(out, { candidates, text: blocks.map((b) => b.text).join('\n') });
@@ -240,20 +255,20 @@ describe('the stub\'s latency (Phase 7.H-b: the load test holds streams as long 
     it('refuses, while the stub is on, a value it would not read, so a typo never silently means the default', () => {
         const names = (problems: string[]) => problems.some((p) => p.includes('AI_MODEL_STUB_LATENCY_MS'));
         for (const bad of ['20s', '-1', '1.5', String(STUB_LATENCY_MAX_MS + 1), '9999999']) {
-            expect(names(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: bad }))).toBe(true);
+            expect(names(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: bad }))).toBe(true);
             // The reader reads the same value as the default: the check and the reader agree.
             expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: bad })).toBe(STUB_LATENCY_MS);
         }
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20000' })).toEqual([]);
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '20000' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toEqual([]);
         expect(stubLatencyMs({ AI_MODEL_STUB_LATENCY_MS: ' 15000 ' })).toBe(15_000);
-        expect(stubModelProblems({ AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '  ' })).toEqual([]);
+        expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: '1', AI_MODEL_STUB_LATENCY_MS: '  ' })).toEqual([]);
     });
 
     it('says nothing about the latency while the stub is off: it is the stub\'s own setting', () => {
         for (const stub of [undefined, '0']) {
-            expect(stubModelProblems({ AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: '20s' })).toEqual([]);
-            expect(stubModelProblems({ AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS + 1) })).toEqual([]);
+            expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: '20s' })).toEqual([]);
+            expect(stubModelProblems({ ...ONLINE, AI_MODEL_STUB: stub, AI_MODEL_STUB_LATENCY_MS: String(STUB_LATENCY_MAX_MS + 1) })).toEqual([]);
         }
     });
 

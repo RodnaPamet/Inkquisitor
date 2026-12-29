@@ -20,7 +20,8 @@ export interface SceneDraftNotes {
     decideLink: (linkId: string, decision: 'CONFIRM' | 'REJECT') => Promise<void>;
 }
 
-export function useSceneDraftNotes({ workspaceSlug, bookId, sceneId }: { workspaceSlug: string; bookId: string; sceneId: string }): SceneDraftNotes {
+/** `enabled` is false for a project the reading passes over (a game, 12.1): nothing is read. */
+export function useSceneDraftNotes({ workspaceSlug, bookId, sceneId, enabled = true }: { workspaceSlug: string; bookId: string; sceneId: string; enabled?: boolean }): SceneDraftNotes {
     const t = useTranslations('manuscript.draft');
     const [notes, setNotes] = useState<SceneDraftNotesView | null>(null);
     const [token, setToken] = useState(0);
@@ -41,13 +42,14 @@ export function useSceneDraftNotes({ workspaceSlug, bookId, sceneId }: { workspa
 
     // Open: read after a tick, never inside the effect's own turn (as the prose notes do).
     useEffect(() => {
+        if (!enabled) return;
         live.current = true;
         const opening = setTimeout(() => void refresh(), 0);
         return () => {
             live.current = false;
             clearTimeout(opening);
         };
-    }, [refresh]);
+    }, [enabled, refresh]);
 
     const act = useCallback(
         async (work: () => Promise<unknown>, done: string) => {

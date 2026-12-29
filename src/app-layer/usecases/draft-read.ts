@@ -42,7 +42,7 @@ import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
-import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
+import { readNamesUnderCap } from './bible-common';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { skippedDeletedWorkspace, type DeletedWorkspaceSkip } from '@/app-layer/jobs/workspace-isolation';
@@ -60,6 +60,7 @@ import {
 } from '@/app-layer/repositories/draft-facts.repository';
 import { BibleFactRepository, StoryFactRepository } from '@/app-layer/repositories/source.repository';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
+import { mediumOf } from '@/lib/bible/kinds';
 import { NO_ORDER, storyClock, type StoryClock } from '@/lib/continuity/story-clock';
 import { CLOCK_ELEMENTS_MAX } from '@/lib/continuity/vocabulary';
 import { compareDraftWithBible, sceneBeat, type CompareFact } from '@/lib/draft-facts/compare';
@@ -138,6 +139,7 @@ const STATUS_OF: Readonly<Record<DraftReadOutcome, DraftReadRunStatus>> = {
     CLAIM_EXPIRED: 'STOPPED',
     INTERNAL: 'FAILED',
     BOOK_READ_ONLY: 'SKIPPED',
+    NOT_A_BOOK: 'SKIPPED',
 };
 
 /** The book's element names the prompt is shown at most (its `book-names` block; every name read is still linked). */
@@ -194,11 +196,14 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         if (!(await WorkspaceRepository.isLive(db, payload.workspaceId))) return 'WORKSPACE_DELETED' as const;
         const run = await DraftReadRunRepository.find(db, payload.workspaceId, payload.runId);
         if (!run || run.status !== 'QUEUED') return null;
-        if (!(await BookRepository.find(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
+        const book = await BookRepository.find(db, payload.workspaceId, run.bookId);
+        if (!book) return { run, ctx: null, skip: 'BOOK_DELETED' as const };
+        // 12.1 (D74): the dispatch passes a game over; a run that names one all the same is ended here, unread.
+        if (mediumOf(book.medium) !== 'BOOK') return { run, ctx: null, skip: 'NOT_A_BOOK' as const };
         // The 7.1 review (#97): a book read-only on the plan is skipped with its reason, never failed.
         if (!(await bookIsWritable(db, payload.workspaceId, run.bookId))) return { run, ctx: null, skip: 'BOOK_READ_ONLY' as const };
         const ctx = await actorFor(db, payload.workspaceId, scope.requestId);
-        return { run, ctx, skip: ctx ? null : ('NO_ACTOR' as const) };
+        return { run, ctx, book: { id: book.id, medium: book.medium }, skip: ctx ? null : ('NO_ACTOR' as const) };
     });
     if (looked === 'WORKSPACE_DELETED') return skippedDeletedWorkspace('draft-read', payload);
     if (!looked) return { ran: false, outcome: null };
@@ -245,7 +250,7 @@ export async function executeDraftRead(payload: { workspaceId: string; runId: st
         const placed = await placedElementsOf(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
         // Every element a fact may be linked to by name, up to the clock's bound and one more to know it was cut (A-47):
         // a subject past a smaller cap would be stored unlinked and never compared, with nothing said.
-        const names = await BibleElementRepository.listNamesForLinking(db, ctx.workspaceId, bookId, CLOCK_ELEMENTS_MAX + 1);
+        const names = await readNamesUnderCap(db, ctx.workspaceId, looked.book, CLOCK_ELEMENTS_MAX + 1);
         const threads = await StoryThreadRepository.listOpen(db, ctx.workspaceId, bookId, DRAFT_THREADS_SHOWN_MAX);
         return { claim: at, due, bible, placed, names, threads };
     });

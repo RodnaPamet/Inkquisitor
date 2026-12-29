@@ -49,11 +49,12 @@ import { BookSearchRequest } from '@/app-layer/schemas/search';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { isShippedKind, kindsForMedium, mediumOf, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import { createAnalyzer, SEARCH_ANALYZER_VERSION, type Analyzer, type SearchLanguage } from '@/lib/search/analyse';
-import { fieldValuePlainText, HtmlTextReader, tidyPlainText } from '@/lib/search/plain-text';
+import { HtmlTextReader, tidyPlainText } from '@/lib/search/plain-text';
+import { storedValuePlainText } from '@/lib/search/value-plain-text';
 import { parseQuery } from '@/lib/search/query';
 import { rankDocuments, type SearchDocument, type SearchSource, type SearchWork } from '@/lib/search/rank';
 import {
@@ -74,6 +75,8 @@ import {
     type SearchQueryRefusal,
 } from '@/lib/search/vocabulary';
 import { requireBook } from './bible-common';
+import { conditionNames } from './condition-names';
+import { typedValueText } from '@/lib/bible/value-text';
 
 const REFUSAL_MESSAGES: Record<SearchQueryRefusal, string> = {
     QUERY_TOO_LONG: 'The search is too long.',
@@ -91,16 +94,18 @@ export function searchLanguageOf(language: string | null | undefined): SearchLan
 }
 
 /**
- * Field keys that hold no searchable text in ANY template that declares them
- * (scales: a number from 1 to 5). Their values are not read, so not
- * decrypted. A key that is a scale in one template and text in another is
- * read.
+ * Field keys that hold no searchable text in ANY template of the project's
+ * medium that declares them (scales: a number from 1 to 5). Their values are
+ * not read, so not decrypted. A key that is a scale in one template and text
+ * in another is read.
  */
-export const NON_TEXT_FIELD_KEYS: readonly string[] = (() => {
+function nonTextFieldKeysOf(medium: ProjectMedium): readonly string[] {
     const types = new Map<string, Set<string>>();
-    for (const kind of BIBLE_KINDS) for (const f of getTemplate(kind).fields) types.set(f.key, (types.get(f.key) ?? new Set()).add(f.type));
+    for (const kind of kindsForMedium(medium)) for (const f of getTemplate(kind).fields) types.set(f.key, (types.get(f.key) ?? new Set()).add(f.type));
     return [...types].filter(([, t]) => t.size === 1 && t.has('scale')).map(([key]) => key).sort();
-})();
+}
+
+export const NON_TEXT_FIELD_KEYS: Readonly<Record<ProjectMedium, readonly string[]>> = { BOOK: nonTextFieldKeysOf('BOOK'), GAME: nonTextFieldKeysOf('GAME') };
 
 /** A relation's note or one of its fields, sized and not yet read: what an end's search document will carry. */
 export interface RelationRef {
@@ -171,9 +176,10 @@ export const SEARCH_READ_LIMITS: SearchReadLimits = {
 export async function readSearchDocuments(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
-    book: { id: string; title: string; logline: string | null },
+    book: { id: string; title: string; logline: string | null; medium: string },
     limits: SearchReadLimits = SEARCH_READ_LIMITS,
 ): Promise<BookSearchDocuments> {
+    const nonText = NON_TEXT_FIELD_KEYS[mediumOf(book.medium)];
     let budget = limits.textChars;
     let cut: SearchCoverageCut | null = null;
     const take = (text: string): string => {
@@ -186,7 +192,11 @@ export async function readSearchDocuments(
     const documents: SearchDocument[] = [{ kind: 'book', elementId: null, elementKind: null, name: book.title, customLabel: null, sources: bookSources }];
 
     const counts = await BibleElementRepository.countByKind(db, ctx.workspaceId, book.id);
-    const elementCount = [...counts.values()].reduce((n, c) => n + c, 0);
+    // 12.2: an entry of a kind this version does not know is not searched, and is counted apart.
+    const unknownKindEntries = [...counts].reduce((n, [kind, c]) => (isShippedKind(kind) ? n : n + c), 0);
+    const elementCount = [...counts.values()].reduce((n, c) => n + c, 0) - unknownKindEntries;
+    const unknownIds = unknownKindEntries > 0 ? await BibleElementRepository.idsOfUnknownKinds(db, ctx.workspaceId, book.id, unknownKindEntries) : new Set<string>();
+    const readable = (r: { fromElementId: string; toElementId: string }) => !unknownIds.has(r.fromElementId) && !unknownIds.has(r.toElementId);
     const rows = await BibleElementRepository.listForSearch(db, ctx.workspaceId, book.id, limits.elements + 1);
     if (rows.length > limits.elements) cut = 'ELEMENTS_CAP';
     const elements = rows.slice(0, limits.elements);
@@ -199,20 +209,20 @@ export async function readSearchDocuments(
     const notes = await BibleRelationRepository.noteBytesForBook(db, ctx.workspaceId, book.id, limits.relations + 1);
     if (notes.length > limits.relations) cut ??= 'RELATIONS_CAP';
     for (const n of notes.slice(0, limits.relations)) {
-        if (names.has(n.fromElementId) || names.has(n.toElementId)) relationRefs.push({ ref: `note:${n.id}`, kind: 'relationNote', relationId: n.id, key: null, bytes: n.bytes, fromElementId: n.fromElementId, toElementId: n.toElementId, type: null, fromKind: null });
+        if (readable(n) && (names.has(n.fromElementId) || names.has(n.toElementId))) relationRefs.push({ ref: `note:${n.id}`, kind: 'relationNote', relationId: n.id, key: null, bytes: n.bytes, fromElementId: n.fromElementId, toElementId: n.toElementId, type: null, fromKind: null });
     }
     // Phase 3.3: the relations' fields (D24), read like the notes — from both ends, the relation cap applying to them too.
     const fieldCap = limits.relations * RELATION_FIELDS_MAX;
     const relationFields = await BibleRelationFieldRepository.bytesForBookSearch(db, ctx.workspaceId, book.id, fieldCap + 1);
     if (relationFields.length > fieldCap) cut ??= 'RELATIONS_CAP';
     for (const f of relationFields.slice(0, fieldCap)) {
-        if (names.has(f.fromElementId) || names.has(f.toElementId)) {
+        if (readable(f) && (names.has(f.fromElementId) || names.has(f.toElementId))) {
             relationRefs.push({ ref: `field:${f.relationId}:${f.key}`, kind: 'relationField', relationId: f.relationId, key: f.key, bytes: f.bytes, fromElementId: f.fromElementId, toElementId: f.toElementId, type: f.type, fromKind: f.fromKind as BibleKind });
         }
     }
     const refsOf = relationRefsByEnd(relationRefs, names);
     const ids = elements.map((e) => e.id);
-    const fieldBytes = await BibleFieldRepository.storedBytesForSearch(db, ctx.workspaceId, ids, NON_TEXT_FIELD_KEYS);
+    const fieldBytes = await BibleFieldRepository.storedBytesForSearch(db, ctx.workspaceId, ids, nonText);
     const summaryBytes = await BibleElementRepository.summaryBytesForSearch(db, ctx.workspaceId, ids);
 
     const html = new HtmlTextReader();
@@ -244,7 +254,7 @@ export async function readSearchDocuments(
         const chunk = elements.slice(start, i);
         const chunkIds = chunk.map((e) => e.id);
         const withFields = chunkIds.filter((id) => (fieldBytes.get(id) ?? 0) > 0);
-        const fields = withFields.length === 0 ? [] : await BibleFieldRepository.listForSearch(db, ctx.workspaceId, withFields, SEARCH_FIELDS_PER_ELEMENT, NON_TEXT_FIELD_KEYS);
+        const fields = withFields.length === 0 ? [] : await BibleFieldRepository.listForSearch(db, ctx.workspaceId, withFields, SEARCH_FIELDS_PER_ELEMENT, nonText);
         const fieldsOf = new Map<string, Array<(typeof fields)[number]>>();
         for (const f of fields) {
             const list = fieldsOf.get(f.elementId);
@@ -259,12 +269,16 @@ export async function readSearchDocuments(
         }
         const dueFields = due.filter((r) => r.kind === 'relationField');
         const fieldRefs = new Map(dueFields.map((r) => [r.ref, r] as const));
-        for (const f of await BibleRelationFieldRepository.valuesForSearch(db, ctx.workspaceId, [...new Set(dueFields.map((r) => r.relationId))], RELATION_FIELDS_MAX)) {
+        const relationValues = (await BibleRelationFieldRepository.valuesForSearch(db, ctx.workspaceId, [...new Set(dueFields.map((r) => r.relationId))], RELATION_FIELDS_MAX)).map((f) => ({ ...f, value: decodeFieldValue(f.value) }));
+        const valuesOf = new Map(chunk.map((e) => [e.id, (fieldsOf.get(e.id) ?? []).map((f) => ({ key: f.key, value: decodeFieldValue(f.value) }))] as const));
+        // 12.3: the entries this chunk's conditions name, read only when it holds one (their own rows, so an entry past the search's bound is still named).
+        const entryNames = await conditionNames(db, ctx, book.id, [...relationValues, ...[...valuesOf.values()].flat()].map((f) => f.value));
+        for (const f of relationValues) {
             const r = fieldRefs.get(`field:${f.relationId}:${f.key}`);
             if (!r) continue;
             const def = getRelationFieldDef(r.fromKind!, r.type!, f.key);
-            const value = decodeFieldValue(f.value);
-            relationText.set(r.ref, def ? fieldValuePlainText(def, value, html) : tidyPlainText(typeof value === 'string' ? value : ''));
+            const value = f.value;
+            relationText.set(r.ref, def ? storedValuePlainText(def, value, html, entryNames) : tidyPlainText(typeof value === 'string' ? value : ''));
         }
         for (const e of chunk) {
             if (budget <= 0) break;
@@ -273,10 +287,10 @@ export async function readSearchDocuments(
             if (e.customLabel) sources.push({ kind: 'label', text: take(tidyPlainText(e.customLabel)) });
             const summary = summaries.get(e.id);
             if (summary) sources.push({ kind: 'summary', text: take(tidyPlainText(summary)) });
-            for (const f of fieldsOf.get(e.id) ?? []) {
+            for (const f of valuesOf.get(e.id) ?? []) {
                 const def = getFieldDef(kind, f.key);
-                const value = decodeFieldValue(f.value);
-                const text = def ? fieldValuePlainText(def, value, html) : tidyPlainText(Array.isArray(value) ? value.join('\n') : String(value));
+                const value = f.value;
+                const text = def ? storedValuePlainText(def, value, html, entryNames) : tidyPlainText(typedValueText(undefined, value, entryNames) ?? (Array.isArray(value) ? value.join('\n') : String(value)));
                 if (text !== '') sources.push({ kind: 'field', text: take(text), fieldKey: f.key, fieldLabel: def?.label ?? null });
             }
             // Its relations' notes, then their fields (both ends hold them), in the order they were sized.
@@ -305,7 +319,8 @@ export async function readSearchDocuments(
             searchedElements: searched,
             scenes: scenes.count,
             searchedScenes: scenes.searched,
-            complete: cut === null && searched === elementCount && scenes.searched === scenes.count,
+            ...(unknownKindEntries > 0 ? { unknownKindEntries } : {}),
+            complete: cut === null && unknownKindEntries === 0 && searched === elementCount && scenes.searched === scenes.count,
             cut,
         },
     };

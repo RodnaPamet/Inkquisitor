@@ -28,6 +28,7 @@ import type { ReconcileCallResult, Reconciler } from './reconciler';
 import { parseReconcileOutput } from './schema';
 import { fieldDefOf, refusalCounts, validateReconcile, valueAsText, type ExistingRelation, type ReconcileAnswerFact, type RelationEnd, type ValidationResult } from './validate';
 import type { ReconcileOutcome, RefusalCode } from './vocabulary';
+import type { EntryNames } from '@/lib/bible/condition';
 
 export interface RoundElementInput {
     /** The subject's id (Phase 3.3): an element's, a relation's, or `PENDING_SUBJECT_ID`. */
@@ -68,6 +69,8 @@ export interface ReconcileRoundInput {
     answers: readonly RoundAnswerInput[];
     /** The book's elements by kind and name (new elements are judged against them). */
     bookElements: ReadonlyArray<{ kind: BibleKind; name: string }>;
+    /** 12.3: the names of the entries the stored conditions name (absent when there are none). */
+    entryNames?: EntryNames;
     /** Phase 3.3: the elements a new relation may join, and the relations the book holds between them. */
     relationEnds?: readonly RelationEnd[];
     existingRelations?: readonly ExistingRelation[];
@@ -140,6 +143,7 @@ export function relationTypesBetween(kinds: readonly BibleKind[]): Array<{ fromK
 
 /** The request one round's reconcile call sends. Pure. */
 export function reconcileRequestFor(input: ReconcileRoundInput): ReconcileRequest {
+    const asText = (def: FieldDef, value: FieldValue) => valueAsText(def, value, input.entryNames);
     return buildReconcileRequest({
         bookId: input.bookId,
         elements: input.elements.map((e) => {
@@ -150,7 +154,7 @@ export function reconcileRequestFor(input: ReconcileRoundInput): ReconcileReques
                 name: e.name,
                 customLabel: e.customLabel,
                 scopeFields,
-                stored: new Map(scopeFields.map((f) => [f.key, storedForPrompt(f, e.stored.get(f.key) ?? null, valueAsText)])),
+                stored: new Map(scopeFields.map((f) => [f.key, storedForPrompt(f, e.stored.get(f.key) ?? null, asText)])),
                 ...(e.relation ? { relation: e.relation } : {}),
                 ...(e.pending ? { pending: e.pending } : {}),
                 ...(e.scene ? { scene: true } : {}),

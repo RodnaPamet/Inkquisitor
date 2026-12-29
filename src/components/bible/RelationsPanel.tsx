@@ -40,6 +40,7 @@ import { pickerQuery } from '@/lib/bible/picker-query';
 import type { RelationOption } from '@/lib/bible/ui-model';
 import { useApiErrorMessage } from './error-messages';
 import { RelationSheet } from './RelationSheet';
+import { UnknownKindsNotice } from './UnknownKindsNotice';
 
 /** Matches the picker shows at most per search. */
 export const PICKER_PAGE = 20;
@@ -49,7 +50,7 @@ const SEARCH_DEBOUNCE_MS = 200;
 export interface RelationsPanelProps {
     workspaceSlug: string;
     bookId: string;
-    element: Pick<ElementView, 'id' | 'kind' | 'relations'>;
+    element: Pick<ElementView, 'id' | 'kind' | 'relations'> & Partial<Pick<ElementView, 'unknownKindEntries'>>;
     options: RelationOption[];
     kindLabels: Record<BibleKind, string>;
     canEdit: boolean;
@@ -223,6 +224,7 @@ export function RelationsPanel({ workspaceSlug, bookId, element, options, kindLa
                     ))}
                 </ul>
             )}
+            <UnknownKindsNotice count={element.unknownKindEntries ?? 0} />
             {canEdit ? (
                 <div className="space-y-default border-t border-border-subtle pt-default" data-testid="relation-picker">
                     <FormField label={t('type')}>

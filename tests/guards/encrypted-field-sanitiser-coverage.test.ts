@@ -11,7 +11,7 @@
  *   1. every manifest field is classified, and nothing classified is stale;
  *   2. the model is written through Prisma in ONE file, its repository (no
  *      second write path around it), and by no raw INSERT or UPDATE anywhere
- *      in src;
+ *      in first-party code (`FIRST_PARTY_ROOTS`);
  *   3. every file that CALLS one of the repository's write methods also calls
  *      the field's sanitiser — so a new usecase that writes the model without
  *      it fails here;
@@ -28,11 +28,10 @@
  * stored stripped — is tests/integration/bible-validation.test.ts. The
  * checker is proved against synthetic sources at the bottom.
  */
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as ts from 'typescript';
 import { ENCRYPTED_FIELDS } from '@/lib/security/encrypted-fields';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoRelative } from '../helpers/repo-files';
 
 interface Classification {
     /** The repository object whose write methods store the field. */
@@ -43,6 +42,9 @@ interface Classification {
     /** Set when the value is not author input but built from stored, already-sanitised rows. */
     derived?: string;
 }
+
+const PATH_WHY = 'A full path on this computer, refused by cleanRootPath unless it is one (length, control characters, a network or a relative path): cleaned as prose it would name another folder.';
+const TOOL_JSON_WHY = 'JSON code writes, bounded, holding what was sent to a tool or a model and what it answered: kept as it came, so the record is true, and drawn as text.';
 
 const COVERAGE: Readonly<Record<string, Classification>> = {
     // Through `bookWrite` (6.2 review): every book write's one sanitiser. Classed by `optionalBlock` the logline passed
@@ -199,6 +201,17 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     // Phase 7.3 (D46): a comment's body (paragraphs) and an editor question (one line, as its writer wrote it).
     'Comment.body': { repository: 'CommentRepository', writeMethods: ['createComment', 'updateComment'], sanitiser: 'sanitiseCommentBody' },
     'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
+    // Phase 13.2 (D77): a goal is prose. A path is checked and never cleaned (cleaned, it is another path), and a tool's or
+    // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
+    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
+    'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },
+    'AgentStep.request': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentStep.answer': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.args': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.dryRun': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['settle'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -250,6 +263,12 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     AuthorBioVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioVersion' },
     CommentRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'Comment' },
     EditorQuestionRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'EditorQuestion' },
+    ToolConnectionRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ToolConnection' },
+    GameProjectLinkRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameProjectLink' },
+    GameDocumentRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameDocument' },
+    AgentRunRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentRun' },
+    AgentStepRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentStep' },
+    AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -296,6 +315,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseMaterialContentForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine'] },
     sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
     sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
+    sanitiseGoalForStorage: { file: 'src/lib/tools/storage.ts', calls: ['plainBlock'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];
@@ -463,16 +483,34 @@ export function coverageProblems(
 
 // ─── Against the tree ───────────────────────────────────────────────
 
-const srcFiles = repoRelativeFiles().filter((f) => /^src\/.*\.tsx?$/.test(f));
-const sources = Object.fromEntries(srcFiles.map((f) => [f, fs.readFileSync(path.join(REPO_ROOT, f), 'utf8')]));
+const sourcesOf = (p: Population): Record<string, string> => Object.fromEntries(firstPartyModules(p.files).map(repoRelative).map((f) => [f, p.textOf(f)]));
+const sources = sourcesOf(GIT_POPULATION);
 
 it('reads the source tree and a non-empty manifest (zero fields is never full coverage)', () => {
-    expect(srcFiles.length).toBeGreaterThan(50);
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
     expect(Object.keys(ENCRYPTED_FIELDS).length).toBeGreaterThan(0);
 });
 
 it('every encrypted author-text field is sanitised on every write path', () => {
     expect(coverageProblems(sources, ENCRYPTED_FIELDS, COVERAGE)).toEqual([]);
+});
+
+it('a desktop module that writes an encrypted model itself, or calls its repository unsanitised, fails by its file name (Phase 10.1)', () => {
+    const field = 'BibleRelation.note';
+    const planted = coverageProblems(
+        sourcesOf(
+            withPlants({
+                'desktop/x.ts': "export const w = (db: Db) => db.bibleRelation.create({ data: { note: 'raw' } });",
+                'desktop/y.ts': 'export const w = (db: Db) => db.$executeRaw`UPDATE "BibleRelation" SET "note" = ${raw}`;',
+                'desktop/z.mts': `export const w = (db: Db) => ${COVERAGE[field].repository}.${COVERAGE[field].writeMethods[0]}(db, id, { note });`,
+            }),
+        ),
+        ENCRYPTED_FIELDS,
+        COVERAGE,
+    );
+    const named = (file: string) => planted.filter((p) => p.startsWith(`${field}: ${file} `)).length;
+    expect([named('desktop/x.ts'), named('desktop/y.ts'), named('desktop/z.mts')]).toEqual([1, 1, 1]);
+    expect(planted.filter((p) => !p.includes('desktop/'))).toEqual([]);
 });
 
 it('reads the repositories’ other write methods (rule 5 over none would prove nothing)', () => {

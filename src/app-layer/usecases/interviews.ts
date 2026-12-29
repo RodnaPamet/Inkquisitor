@@ -56,15 +56,15 @@ import { AnswerRepository, InterviewRoundRepository, InterviewSessionRepository,
 import { CloseRoundInput, InterviewStartInput, NextRoundInput, RoundNumberParam } from '@/app-layer/schemas/interview';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { resolveDials } from '@/lib/interview/dial-settings';
 import { QUESTION_GENERATORS, isPanelPersona } from '@/lib/interview/vocabulary';
 import { DEFAULT_SESSION_LENGTH, lengthColumns, tokenBudgetFor, type SessionLength } from '@/lib/interview/session-length';
 import { generatorsOn } from '@/lib/interview/dial-settings';
 import { getPacks } from '@/lib/interview/packs';
 import { PacksNotMountableError, packNamesFor, pinForRow, pinsFor } from '@/lib/interview/pack-mount';
-import { requireBook, requireElement } from './bible-common';
-import { resolveBetweenSlot, resolveSceneScope, resolveSelection, SLOT_KIND, type BetweenSlot, type SelectionScope } from './interview-scope';
+import { readElementsUnderCap, requireBook, requireElement } from './bible-common';
+import { assertInterviewable, kindNotInterviewable, resolveBetweenSlot, resolveSceneScope, resolveSelection, SLOT_KIND, type BetweenSlot, type SelectionScope } from './interview-scope';
 import { BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import { getRelationType, relationFieldDefs } from '@/lib/bible/templates';
 import { PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId } from '@/lib/interview/subjects';
@@ -161,10 +161,11 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
     deps = { ...deps, packs: packContext.registry };
 
     const started = await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        const book = await requireWritableBook(db, ctx, bookId);
         let kinds: BibleKind[];
         let selection: SelectionScope | null = null;
         let slot: BetweenSlot | null = null;
+        if (parsed.scope === 'ELEMENT' || parsed.scope === 'BETWEEN') await assertInterviewable(db, ctx, bookId, [parsed.elementId, parsed.afterElementId, parsed.beforeElementId].filter((id): id is string => !!id));
         if (parsed.scope === 'ELEMENT') kinds = [(await requireElement(db, ctx, bookId, parsed.elementId!)).kind];
         else if (parsed.scope === 'SELECTION') {
             selection = await resolveSelection(db, ctx, bookId, { elementIds: parsed.elementIds, relationIds: parsed.relationIds });
@@ -187,9 +188,13 @@ export async function startInterview(ctx: WorkspaceRequestContext, bookId: strin
             await resolveSceneScope(db, ctx, bookId, parsed.sceneId!);
             kinds = [];
         } else {
-            const any = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { kind: parsed.kind, take: 1 });
+            if (parsed.scope === 'KIND' && !isInterviewableKind(parsed.kind)) throw kindNotInterviewable(parsed.kind!);
+            // A game's whole-game session is about the kinds it can ask about (12.2): one that holds none has nothing to ask.
+            const { rows: any } = await readElementsUnderCap(db, ctx.workspaceId, book, { kind: parsed.kind, kinds: interviewableKindsFor(mediumOf(book.medium)), cap: 1, askOneMore: false });
             if (any.length === 0) throw new ValidationError('There is nothing in this book to ask about yet.', { reason: 'SCOPE_EMPTY' });
-            kinds = parsed.scope === 'KIND' ? [parsed.kind!] : [...BIBLE_KINDS];
+            // A whole-book session pins the packs of the kinds its project's medium can be asked about, and no others (12.1): one
+            // refused game pack must never answer 503 PACKS_NOT_MOUNTABLE for a novel.
+            kinds = parsed.scope === 'KIND' ? [parsed.kind!] : [...interviewableKindsFor(mediumOf(book.medium))];
         }
         // A grill on what changed asks at the deepest level, so the stale fields can be challenged (`interview-rounds.ts`).
         const resolved = resolveDials({ session: parsed.staleFlagId ? { ...parsed, depth: 5 } : parsed, ...(await defaultLayersFor(db, ctx, bookId)) });
@@ -341,7 +346,7 @@ export type ScopeQuery =
 export async function interviewScopeElements(ctx: WorkspaceRequestContext, bookId: string, scope: ScopeQuery): Promise<{ elements: ScopeElementView[]; truncated: boolean }> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         if (scope.scope === 'SELECTION') {
             // The selection's elements, its relations and those between its elements (as the start resolves them; one gone since is left out).
             // A started session's scope is FROZEN: its stored relations already hold those between its elements, and a relation
@@ -398,8 +403,8 @@ export async function interviewScopeElements(ctx: WorkspaceRequestContext, bookI
             const e = await requireElement(db, ctx, bookId, scope.elementId);
             return { elements: [{ id: e.id, name: e.name, kind: e.kind }], truncated: false };
         }
-        const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { kind: scope.scope === 'KIND' ? scope.kind : undefined, take: SCOPE_ELEMENTS_MAX + 1 });
-        return { elements: rows.slice(0, SCOPE_ELEMENTS_MAX).map((e) => ({ id: e.id, name: e.name, kind: e.kind })), truncated: rows.length > SCOPE_ELEMENTS_MAX };
+        const { rows, truncated } = await readElementsUnderCap(db, ctx.workspaceId, book, { kind: scope.scope === 'KIND' ? scope.kind : undefined, kinds: interviewableKindsFor(mediumOf(book.medium)), cap: SCOPE_ELEMENTS_MAX });
+        return { elements: rows.map((e) => ({ id: e.id, name: e.name, kind: e.kind })), truncated };
     });
 }
 

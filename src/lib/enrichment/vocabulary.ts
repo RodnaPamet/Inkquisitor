@@ -133,6 +133,8 @@ export function statusOfOutcome(outcome: ReconcileOutcome): Exclude<ReconcileRun
  *                              empties (Phase 2.H, issue #39 item 2)
  *   VALUE_MISSING              an ADD or UPDATE with no value (or one that sanitises to nothing)
  *   VALUE_INVALID              a value of the wrong type or past the field's bounds
+ *   TYPE_NOT_SUPPORTED         a number or condition field (12.3): reconcile proposes no figure and no condition; the
+ *                              author sets one
  *   CHANGES_NOTHING            an UPDATE to the value the field already holds
  *   COPIES_INJECTED_TEXT       markup or a script scheme, a URL no clean cited answer gave, text the
  *                              guard flags, or an answer cited by its id in the text (a sentence that
@@ -178,6 +180,7 @@ export const REFUSAL_CODES = [
     'REMOVE_NOT_ADDRESSED',
     'VALUE_MISSING',
     'VALUE_INVALID',
+    'TYPE_NOT_SUPPORTED',
     'CHANGES_NOTHING',
     'COPIES_INJECTED_TEXT',
     'UNSOURCED_SENTENCE',

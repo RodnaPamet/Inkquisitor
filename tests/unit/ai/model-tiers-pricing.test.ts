@@ -20,6 +20,7 @@ import {
 import { CONSERVATIVE_CAPABILITIES, MODEL_CAPABILITIES, MODEL_FAMILIES, modelCapabilitiesFor, modelFamilyOf } from '@/lib/ai/model-capabilities';
 import { costMicroUsd, MODEL_PRICES, priceFor, tokensCost, UNKNOWN_MODEL_PRICE, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { MODEL_TIERS, modelForTier, TIER_DEFAULTS, TIER_MODEL_ENV } from '@/lib/ai/tiers';
+import { ONLINE } from '../../helpers/edition';
 
 describe('tiers', () => {
     const saved: Record<string, string | undefined> = {};
@@ -185,29 +186,29 @@ describe('deployment switches', () => {
     });
 
     it('aiConfigProblems (production): the key is required unless AI is off, and a key needs a declared retention mode', () => {
-        expect(aiConfigProblems({}).join(' ')).toMatch(/ANTHROPIC_API_KEY is required/);
-        expect(aiConfigProblems({ AI_DISABLED: '1' })).toEqual([]);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k' }).join(' ')).toMatch(/AI_RETENTION_MODE/);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'zdr' })).toEqual([]);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta' })).toEqual([]);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_ZDR_CONFIRMED: '1' })).toEqual([]);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard' }).join(' ')).toMatch(/must be one of: zdr, standard-beta/);
-        expect(aiConfigProblems({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta', ANTHROPIC_ZDR_CONFIRMED: '1' }).join(' ')).toMatch(/contradicts/);
+        expect(aiConfigProblems(ONLINE).join(' ')).toMatch(/ANTHROPIC_API_KEY is required/);
+        expect(aiConfigProblems({ ...ONLINE, AI_DISABLED: '1' })).toEqual([]);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k' }).join(' ')).toMatch(/AI_RETENTION_MODE/);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'zdr' })).toEqual([]);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta' })).toEqual([]);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k', ANTHROPIC_ZDR_CONFIRMED: '1' })).toEqual([]);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard' }).join(' ')).toMatch(/must be one of: zdr, standard-beta/);
+        expect(aiConfigProblems({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta', ANTHROPIC_ZDR_CONFIRMED: '1' }).join(' ')).toMatch(/contradicts/);
     });
 
     it('standard-beta is said out loud: one WARN, naming the setting, never anything else', () => {
-        expect(aiConfigWarnings({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta' })).toEqual([expect.stringMatching(/^AI_RETENTION_MODE=standard-beta: .*closed beta/)]);
-        expect(aiConfigWarnings({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'zdr' })).toEqual([]);
-        expect(aiConfigWarnings({ AI_RETENTION_MODE: 'standard-beta' })).toEqual([]);
-        expect(aiConfigWarnings({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta', AI_DISABLED: '1' })).toEqual([]);
+        expect(aiConfigWarnings({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta' })).toEqual([expect.stringMatching(/^AI_RETENTION_MODE=standard-beta: .*closed beta/)]);
+        expect(aiConfigWarnings({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'zdr' })).toEqual([]);
+        expect(aiConfigWarnings({ ...ONLINE, AI_RETENTION_MODE: 'standard-beta' })).toEqual([]);
+        expect(aiConfigWarnings({ ...ONLINE, ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta', AI_DISABLED: '1' })).toEqual([]);
     });
 
     it('aiUnavailableReason: the kill switch, then the key, then ambient headers, then (production) the retention mode', () => {
-        expect(aiUnavailableReason({ AI_DISABLED: '1', ANTHROPIC_API_KEY: 'k' })).toBe('AI_DISABLED');
-        expect(aiUnavailableReason({})).toBe('CREDENTIAL_NOT_CONFIGURED');
-        expect(aiUnavailableReason({ ANTHROPIC_API_KEY: 'k', ANTHROPIC_CUSTOM_HEADERS: 'x: y' })).toBe('SDK_AMBIENT_HEADERS_SET');
-        expect(aiUnavailableReason({ ANTHROPIC_API_KEY: 'k', NODE_ENV: 'production' })).toBe('RETENTION_MODE_UNDECLARED');
-        expect(aiUnavailableReason({ ANTHROPIC_API_KEY: 'k', NODE_ENV: 'production', AI_RETENTION_MODE: 'standard-beta' })).toBeNull();
-        expect(aiUnavailableReason({ ANTHROPIC_API_KEY: 'k' })).toBeNull();
+        expect(aiUnavailableReason({ ...ONLINE, AI_DISABLED: '1', ANTHROPIC_API_KEY: 'k' })).toBe('AI_DISABLED');
+        expect(aiUnavailableReason(ONLINE)).toBe('CREDENTIAL_NOT_CONFIGURED');
+        expect(aiUnavailableReason({ ...ONLINE, ANTHROPIC_API_KEY: 'k', ANTHROPIC_CUSTOM_HEADERS: 'x: y' })).toBe('SDK_AMBIENT_HEADERS_SET');
+        expect(aiUnavailableReason({ ...ONLINE, ANTHROPIC_API_KEY: 'k', NODE_ENV: 'production' })).toBe('RETENTION_MODE_UNDECLARED');
+        expect(aiUnavailableReason({ ...ONLINE, ANTHROPIC_API_KEY: 'k', NODE_ENV: 'production', AI_RETENTION_MODE: 'standard-beta' })).toBeNull();
+        expect(aiUnavailableReason({ ...ONLINE, ANTHROPIC_API_KEY: 'k' })).toBeNull();
     });
 });

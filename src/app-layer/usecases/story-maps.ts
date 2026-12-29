@@ -57,7 +57,7 @@
  * Permissions: `bible.view` reads, `bible.edit` saves and restores — the
  * canvas and the bible are one dataset.
  */
-import type { BibleElementKind, StoryMapKind } from '@prisma/client';
+import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
@@ -72,12 +72,12 @@ import {
 import { MapRestoreInput, MapSaveInput } from '@/app-layer/schemas/canvas';
 import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import { isOrderedKind } from '@/lib/bible/kinds';
+import { isOrderedKind, mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
 import { getFieldDef, getRelationType, getTemplate } from '@/lib/bible/templates';
 import { assertFreeformIdsFree, parseStoredFreeform, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import { MAX_MAP_EDGES, MAX_MAP_NODES, SNAPSHOT_PAGE_SIZE } from '@/lib/canvas/limits';
 import { deriveLaneLayout, participantsByEvent, type ActOption, type LaneNodeInput } from '@/lib/canvas/lanes';
-import { MAP_ELEMENT_KINDS, STORY_MAP_KINDS, mapKindFromSlug, mapLayoutMode, mapTakesKind, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { MAP_ELEMENT_KINDS, STORED_MAP_KINDS, mapKindFromSlug, mapLayoutMode, mapTakesKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import { parseMapState, serialiseMapState, type MapEdgeRow, type MapNodeRow, type MapState } from '@/lib/canvas/map-state';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -116,7 +116,7 @@ export interface MapRelationView extends MapEdgeRow {
 }
 
 export interface StoryMapView {
-    kind: StoryMapKindValue;
+    kind: ShippedMapKind;
     /** 0 for a map nobody has saved yet. */
     version: number;
     nodes: MapNodeView[];
@@ -184,7 +184,7 @@ const STORY_TIME_FIELD = 'story_time';
 /** Stored field rows read per element when counting (a template has a few dozen fields). */
 const FIELD_KEYS_PER_ELEMENT = 200;
 
-function kindOf(slug: string): StoryMapKind {
+function kindOf(slug: string): ShippedMapKind {
     const kind = mapKindFromSlug(slug);
     if (!kind) throw new NotFoundError('Map not found.');
     return kind;
@@ -272,7 +272,7 @@ async function drawnNodes(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    kind: StoryMapKind,
+    kind: ShippedMapKind,
     nodes: readonly MapNodeRow[],
     facts: ReadonlyMap<string, ElementFacts>,
 ): Promise<{ nodes: MapNodeRow[]; excluded: number; participants: Awaited<ReturnType<typeof participantsOf>> | null }> {
@@ -300,7 +300,7 @@ async function drawnNodes(
     };
 }
 
-async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind, options: { forShare?: boolean } = {}): Promise<StoryMapView> {
+async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind, options: { forShare?: boolean } = {}): Promise<StoryMapView> {
     const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
     const stored: MapState = map ? await readState(db, ctx, bookId, map) : { nodes: [], edges: [], freeform: [] };
 
@@ -381,7 +381,7 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
  * read the sticky notes' words from only when the link was made with them (D46 answer 3). Called only by
  * `openShareLink`, inside the share's one-book context, which also replaces every id before anything leaves.
  */
-export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind): Promise<{ map: StoryMapView; freeform: Record<string, unknown>[] }> {
+export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind): Promise<{ map: StoryMapView; freeform: Record<string, unknown>[] }> {
     const view = await buildView(db, ctx, bookId, kind, { forShare: true });
     return { map: { ...view, version: 0, freeform: [], relations: [], relationsTruncated: false, beatScenes: [] }, freeform: view.freeform };
 }
@@ -419,7 +419,7 @@ function assertStructure(state: Pick<MapState, 'nodes' | 'edges'>): void {
  * Every reference belongs to this book and is of a kind this map draws, and
  * every edge is its relation's own pair.
  */
-async function assertReferences(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind, state: Pick<MapState, 'nodes' | 'edges'>): Promise<void> {
+async function assertReferences(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind, state: Pick<MapState, 'nodes' | 'edges'>): Promise<void> {
     const elementIds = state.nodes.map((n) => n.elementId);
     const elements = await MapBibleReads.elements(db, ctx.workspaceId, bookId, elementIds);
     const found = new Set(elements.map((e) => e.id));
@@ -459,7 +459,7 @@ async function applyState(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    kind: StoryMapKind,
+    kind: ShippedMapKind,
     map: { id: string; version: number; freeformJson: string | null } | null,
     state: MapState,
     freeformJson: string | null,
@@ -541,7 +541,7 @@ function mapReferenceGone(err: unknown): never {
 }
 
 /** The story-order locks of the ordered kinds a map draws, after its own lock (the header's LOCK ORDER). */
-async function lockMapOrders(db: PrismaTx, bookId: string, kind: StoryMapKindValue): Promise<void> {
+async function lockMapOrders(db: PrismaTx, bookId: string, kind: ShippedMapKind): Promise<void> {
     for (const k of MAP_ELEMENT_KINDS[kind]) if (isOrderedKind(k)) await BibleElementRepository.lockOrder(db, bookId, k as BibleElementKind);
 }
 
@@ -573,7 +573,7 @@ export async function saveStoryMap(ctx: WorkspaceRequestContext, bookId: string,
 
 // ─── Snapshots ──────────────────────────────────────────────────────
 
-async function requireMap(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: StoryMapKind) {
+async function requireMap(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind) {
     const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
     if (!map) throw new NotFoundError('Map not found.');
     return map;
@@ -717,7 +717,8 @@ export type BookMapVersions = ReadonlyMap<string, number>;
  * deadlock).
  */
 export async function lockMapsForBibleDeletion(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BookMapVersions> {
-    await StoryMapRepository.lockAll(db, bookId, STORY_MAP_KINDS);
+    // Every STORED kind (12.2): the cascade moves a map this version does not draw as it moves any other.
+    await StoryMapRepository.lockAll(db, bookId, STORED_MAP_KINDS);
     const maps = await StoryMapRepository.listForBook(db, ctx.workspaceId, bookId);
     return new Map(maps.map((m) => [m.id, m.version] as const));
 }
@@ -762,8 +763,8 @@ export async function recordMapsAfterBibleDeletion(db: PrismaTx, ctx: WorkspaceR
 // ─── The page ───────────────────────────────────────────────────────
 
 export interface StoryMapPageData {
-    book: { id: string; title: string };
-    kind: StoryMapKindValue;
+    book: { id: string; title: string; medium: ProjectMedium };
+    kind: ShippedMapKind;
     map: StoryMapView;
 }
 
@@ -773,6 +774,6 @@ export async function loadStoryMapPage(ctx: WorkspaceRequestContext, bookId: str
     const kind = kindOf(kindSlug);
     return runInWorkspaceContext(ctx, async (db) => {
         const book = await requireBook(db, ctx, bookId);
-        return { book: { id: book.id, title: book.title }, kind, map: await buildView(db, ctx, bookId, kind) };
+        return { book: { id: book.id, title: book.title, medium: mediumOf(book.medium) }, kind, map: await buildView(db, ctx, bookId, kind) };
     });
 }

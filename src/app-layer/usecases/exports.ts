@@ -8,7 +8,10 @@
  *   REQUEST     a kind and its options (codes only, `ExportRequestSchema`), refused before anything is written when
  *               there is nothing to export (rule 6: zero is never complete): a manuscript kind needs a live scene
  *               with words (`EMPTY_MANUSCRIPT`), a bible kind an element (`EMPTY_BIBLE`) — both counted by aggregate,
- *               nothing decrypted. At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
+ *               nothing decrypted. A game's spec (12.4) needs an entry of the game's own (409 `EMPTY_GAME`), no
+ *               condition that needs an entry which was deleted (409 `SPEC_NOT_READY` with its `problems`), and someone
+ *               who has seen what the file holds (409 `SPEC_NOTICE_NOT_SEEN`, until one spec export of the game says
+ *               `noticeSeen`). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
  *               `EXPORTS_IN_FLIGHT`), and `EXPORTS_IN_FLIGHT_WORKSPACE_MAX` a workspace across its books (409
  *               `EXPORTS_IN_FLIGHT_WORKSPACE`, A-59: one exporter queue serves every workspace), counted under the
  *               workspace's request lock and then the book's. An EPUB with `cover` names the book's current cover.
@@ -44,6 +47,7 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
@@ -56,9 +60,12 @@ import {
     EXPORTS_IN_FLIGHT_MAX,
     EXPORTS_IN_FLIGHT_WORKSPACE_MAX,
     EXPORTS_LISTED_MAX,
+    exportKindsForMedium,
     ExportRequestSchema,
+    isShippedExportKind,
     optionsOf,
-    readsManuscript,
+    exportReads,
+    isSpecKind,
     snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
@@ -72,9 +79,30 @@ import { isDownloadAllowed } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
 import { assertUploadClean, type ImportDeps } from './bible-import';
 import { bundleZipWithoutAuthorBio } from './bible-export';
-import { requireBook } from './bible-common';
+import { requireBook, requireNovel } from './bible-common';
 import { assertFeature } from './entitlements';
+import { readSpecProblems } from './game-snapshot';
 import { exportKindFeature } from '@/lib/billing/plans';
+
+/**
+ * 12.1 (D74): a game has no EPUB and no print interior, and a book no game spec (12.4); refused by name, whatever the
+ * plan, and nothing is written.
+ */
+function assertExportKindOfMedium(medium: string, kind: ExportKindCode): void {
+    if (exportKindsForMedium(mediumOf(medium)).includes(kind)) return;
+    if (isSpecKind(kind)) throw new ConflictError('A book has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_BOOK', kind });
+    throw new ConflictError('A game has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_GAME', kind });
+}
+
+/** 12.4: what a game's spec needs before one is asked for; every refusal before a row is written. */
+async function assertSpecReady(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, noticeSeen: boolean): Promise<void> {
+    if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+    const { problems, total } = await readSpecProblems(db, ctx, bookId);
+    if (total > 0) throw new ConflictError('Something in the game needs an entry that was deleted.', { reason: 'SPEC_NOT_READY', problems, total, truncated: total > problems.length });
+    if (!noticeSeen && !(await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId))) {
+        throw new ConflictError('Say that you have seen what this file holds.', { reason: 'SPEC_NOTICE_NOT_SEEN' });
+    }
+}
 
 /** Phase 7.1 (D43): 403 PLAN_FEATURE_REQUIRED for an export kind the workspace's plan does not include. */
 async function assertExportKindAllowed(db: PrismaTx, ctx: WorkspaceRequestContext, kind: string): Promise<void> {
@@ -139,14 +167,18 @@ export interface CoverView {
 }
 
 export interface ExportsPageView {
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     exports: ExportView[];
+    /** 12.2: exports among those read of a kind this version does not know, left out of `exports`. */
+    unknownKindExports: number;
     /** More exports than are listed. */
     truncated: boolean;
     cover: CoverView | null;
     coverMinimums: { asOf: string; recommended: { width: number; height: number } };
     /** What the book holds, by aggregate: what the request refuses at zero (rule 6). */
     holds: { words: number; scenes: number; elements: number };
+    /** 12.4, a game's alone (null for a book): whether someone has said they read what a spec file of it holds. */
+    game: { specNoticeSeen: boolean } | null;
 }
 
 function coverView(c: CoverRow | null): CoverView | null {
@@ -175,7 +207,15 @@ function validationView(stored: Prisma.JsonValue | null, sentences: string[]): E
     };
 }
 
-export function exportView(row: ExportRow, sentences: string[], now: number = Date.now()): ExportView {
+/** An export of a kind this version builds (12.2: a later release's row may name another). */
+type KnownExportRow = ExportRow & { kind: ExportKindCode };
+function isKnownExport(row: ExportRow): row is KnownExportRow {
+    return isShippedExportKind(row.kind);
+}
+
+const EXPORT_KIND_NOT_KNOWN = { reason: 'EXPORT_KIND_NOT_KNOWN' } as const;
+
+export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now()): ExportView {
     const state = effectiveExportState(row, now);
     return {
         id: row.id,
@@ -214,13 +254,16 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const listed = rows.slice(0, EXPORTS_LISTED_MAX);
         const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId) } : null;
         return {
-            book: { id: book.id, title: book.title },
-            exports: listed.map((r) => exportView(r, messages.get(r.id) ?? [])),
+            book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
+            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
+            unknownKindExports: listed.filter((r) => !isKnownExport(r)).length,
             truncated: rows.length > EXPORTS_LISTED_MAX,
             cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
             coverMinimums: { asOf: COVER_MINIMUMS_AS_OF, recommended: { ...RECOMMENDED_COVER } },
             holds,
+            game,
         };
     });
 }
@@ -232,6 +275,7 @@ export async function getExport(ctx: WorkspaceRequestContext, bookId: string, ex
         await requireBook(db, ctx, bookId);
         const row = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!row) throw new NotFoundError('Export not found.');
+        if (!isKnownExport(row)) throw new NotFoundError('Export not found.', EXPORT_KIND_NOT_KNOWN);
         const m = await ExportFileRepository.messagesOf(db, ctx.workspaceId, [row.id]);
         return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null));
     });
@@ -285,13 +329,15 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
     const parsed = ExportRequestSchema.safeParse(input);
     if (!parsed.success) throw new ValidationError('That export request is not valid.', { reason: 'EXPORT_REQUEST_INVALID' });
     const request = parsed.data;
-    const row = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+    const row = await runInWorkspaceContext(ctx, async (db): Promise<KnownExportRow> => {
+        assertExportKindOfMedium((await requireBook(db, ctx, bookId)).medium, request.kind);
         // Phase 7.1 (D43): every kind but the Markdown manuscript and the bible's Markdown bundle is a paid plan's.
         await assertExportKindAllowed(db, ctx, request.kind);
+        const reads = exportReads(request.kind);
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
-        if (readsManuscript(request.kind) && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
-        if (!readsManuscript(request.kind) && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
+        if ('noticeSeen' in request) await assertSpecReady(db, ctx, bookId, request.noticeSeen);
+        if (reads === 'MANUSCRIPT' && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
+        if (reads === 'BIBLE' && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
         await assertRoomInFlight(db, ctx, bookId);
         const options = optionsOf(request);
         const cover = request.kind === 'EPUB' && request.cover ? await ExportCoverRepository.current(db, ctx.workspaceId, bookId) : null;
@@ -305,7 +351,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
             rebuildOfId: null,
         });
         await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: request.kind, options, coverId: cover?.id ?? null } }, { db });
-        return created;
+        return { ...created, kind: request.kind };
     });
     await queueBuild(ctx, row, deps);
     return exportView(row, []);
@@ -314,14 +360,16 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
 /** Build an export again from its recorded version (`books.export`). */
 export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string, exportId: string, deps: ExportRequestDeps = {}): Promise<ExportView> {
     await assertPermission(ctx, 'books.export');
-    const made = await runInWorkspaceContext(ctx, async (db): Promise<{ row: ExportRow; queue: boolean }> => {
-        await requireBook(db, ctx, bookId);
+    const made = await runInWorkspaceContext(ctx, async (db): Promise<{ row: KnownExportRow; queue: boolean }> => {
+        const book = await requireBook(db, ctx, bookId);
         // The book's request lock BEFORE the original is read: the retention job deletes a year-old version under the
         // same lock, so the version read here is still there when the new row names it (its key is cleared otherwise,
         // and this refuses NOT_REBUILDABLE rather than failing the foreign key). The workspace's lock first (A-59).
         await lockExportRequests(db, ctx, bookId);
         const original = await ExportFileRepository.find(db, ctx.workspaceId, bookId, exportId);
         if (!original) throw new NotFoundError('Export not found.');
+        if (!isKnownExport(original)) throw new ConflictError('This version does not build exports of that kind.', EXPORT_KIND_NOT_KNOWN);
+        assertExportKindOfMedium(book.medium, original.kind);
         // Phase 7.1 (D43): a rebuild is a new build, held to the plan as a request is (a downgraded plan's old files stay downloadable).
         await assertExportKindAllowed(db, ctx, original.kind);
         const state = effectiveExportState(original);
@@ -349,7 +397,7 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             rebuildOfId: original.id,
         });
         await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, rebuildOfId: original.id, snapshotId: original.snapshotId } }, { db });
-        return { row: created, queue: true };
+        return { row: { ...created, kind: original.kind }, queue: true };
     });
     if (made.queue) await queueBuild(ctx, made.row, deps);
     return exportView(made.row, []);
@@ -362,9 +410,9 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
  * `books.export` holder fill the exports page with failures, sixty a minute, pushing the real exports off its list;
  * a later rebuild of the same original answers the row already written and writes nothing.
  */
-async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: ExportRow): Promise<ExportRow> {
+async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, original: KnownExportRow): Promise<KnownExportRow> {
     const earlier = await ExportFileRepository.findCoverGoneRebuild(db, ctx.workspaceId, bookId, original.id);
-    if (earlier) return earlier;
+    if (earlier) return { ...earlier, kind: original.kind };
     const created = await ExportFileRepository.create(db, ctx.workspaceId, {
         bookId,
         kind: original.kind,
@@ -380,7 +428,7 @@ async function rebuildWithCoverGone(db: PrismaTx, ctx: WorkspaceRequestContext, 
     await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: created.id, details: { bookId, kind: original.kind, reason: 'COVER_GONE' } }, { db });
     const failed = await ExportFileRepository.find(db, ctx.workspaceId, bookId, created.id);
     if (!failed) throw new Error('rebuildWithCoverGone: the row it wrote is not readable');
-    return failed;
+    return { ...failed, kind: original.kind };
 }
 
 // ─── Downloads ──────────────────────────────────────────────────────
@@ -468,7 +516,8 @@ export interface CoverDeps extends ImportDeps {
 /** Upload the book's cover (`books.export`): a JPEG or PNG, scanned, sniffed, measured, stored sealed. */
 export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: string, bytes: Uint8Array, deps: CoverDeps = {}): Promise<CoverView> {
     await assertPermission(ctx, 'books.export');
-    await runInWorkspaceContext(ctx, (db) => requireBook(db, ctx, bookId));
+    // An EPUB's cover: a game has none (12.1), so its cover routes are not there.
+    await runInWorkspaceContext(ctx, (db) => requireNovel(db, ctx, bookId));
     const sniff = sniffCover(bytes);
     if (!sniff.ok) throw new ValidationError('A cover must be a JPEG or PNG image.', { reason: sniff.reason });
     const scanStatus = await assertUploadClean(ctx, bytes, deps, 'cover');
@@ -480,7 +529,7 @@ export async function uploadExportCover(ctx: WorkspaceRequestContext, bookId: st
     let stored: { row: CoverRow; deletedObjectKeys: string[] };
     try {
         stored = await runInWorkspaceContext(ctx, async (db) => {
-            await requireBook(db, ctx, bookId);
+            await requireNovel(db, ctx, bookId);
             // A-60: the cover it replaces is deleted when no export names it (under the book's request lock).
             await ExportFileRepository.lockRequests(db, bookId);
             const now = new Date();
@@ -546,7 +595,7 @@ async function deleteCoverObjects(ctx: WorkspaceRequestContext, storage: Storage
 export async function removeExportCover(ctx: WorkspaceRequestContext, bookId: string, deps: { storage?: StorageProvider } = {}): Promise<{ removed: number }> {
     await assertPermission(ctx, 'books.export');
     const { removed, deletedObjectKeys } = await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireNovel(db, ctx, bookId);
         await ExportFileRepository.lockRequests(db, bookId);
         const retired = await ExportCoverRepository.retireCurrent(db, ctx.workspaceId, bookId, new Date());
         if (retired.retired > 0) await logEvent(ctx, { action: 'EXPORT_COVER_REMOVED', entityType: 'Book', entityId: bookId, details: { removed: retired.retired, deleted: retired.deletedObjectKeys.length } }, { db });

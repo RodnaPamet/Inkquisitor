@@ -183,7 +183,7 @@ describe('the premise session', () => {
     it('asks at most five questions about the premise, the concept reaching the model only as fenced data', async () => {
         const { ctx } = await fresh();
         const started = await startOnboarding(ctx, { concept: CONCEPT, genre: 'fantasy', audience: 'adult' });
-        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery(started.premiseElementId))));
+        const parsed = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery(started.premiseElementId))), 'BOOK');
         expect(parsed).not.toBeNull();
         const { target, setup } = parsed!;
 
@@ -216,7 +216,7 @@ describe('the premise session', () => {
         expect(await getOnboarding(ctx)).toMatchObject({ premiseSessionId: null });
         expect(await refusal(startOnboarding(ctx, { concept: 'Again.', genre: 'fantasy', audience: 'adult' }))).toMatchObject({ details: { reason: 'ALREADY_STARTED', premiseSessionId: null } });
 
-        const { target, setup } = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery(started.premiseElementId))))!;
+        const { target, setup } = setupFromQuery(Object.fromEntries(new URLSearchParams(premiseSessionQuery(started.premiseElementId))), 'BOOK')!;
         const first = await startInterview(ctx, started.bookId, startRequestBody(target, setup), { generator: wired(ctx, fakeAnthropic([questionModel()])), embedder });
         const later = await startInterview(ctx, started.bookId, startRequestBody(target, setup), { generator: wired(ctx, fakeAnthropic([questionModel()])), embedder });
         expect(later.session.id).not.toBe(first.session.id);

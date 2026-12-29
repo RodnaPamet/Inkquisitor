@@ -47,6 +47,7 @@ import { seedDraftAgainstBible, seedManuscript, seedPartStyleSheet, seedProseChe
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
 import { seedCollaboration } from '../helpers/collaboration';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { createAccount, createBareUser, givePreA118Slug, neutraliseSlug, workspaceCtx } from '../helpers/workspaces';
@@ -363,6 +364,9 @@ beforeAll(async () => {
     // question and a share link each.
     await seedCollaboration(workspaceCtx(a), { bookId: aBook.bookId, elementId: aBook.characterId, sessionId: aInterview.sessionId }, 'rls-a');
     await seedCollaboration(workspaceCtx(b), { bookId: bBook.bookId, elementId: bBook.characterId, sessionId: bInterview.sessionId }, 'rls-b');
+    // Engine work (13.2): a tool, a linked folder, a document, a run, its step, its call and the answer to it each.
+    await seedEngineRows(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedEngineRows(workspaceCtx(b), bBook.bookId, 'rls-b');
 
     await seedAiCall(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');

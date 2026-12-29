@@ -24,6 +24,7 @@ import { periodStartOf, spendPeriod, type AiLedger } from '@/lib/ai/call-record'
 import { aiDisabled, aiUnavailableReason, monthlyCeilingMicroUsd, type AiEnvRecord } from '@/lib/ai/config';
 import type { AiUnavailableReason } from '@/lib/ai/errors';
 import { env } from '@/env';
+import { wholeEnvironment } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
 import { recordReservationsReleased } from '@/lib/ai/ledger-metrics';
 import {
@@ -243,7 +244,7 @@ export async function callStructured<S extends z.ZodType>(
  * mode). The same reading `clientForRun` refuses by, so a feature can refuse
  * BEFORE it writes anything rather than after a call it knew would fail.
  */
-export function modelUnavailableReason(switches: AiEnvRecord = env): AiUnavailableReason | null {
+export function modelUnavailableReason(switches: AiEnvRecord = wholeEnvironment(env)): AiUnavailableReason | null {
     return aiUnavailableReason(switches);
 }
 
@@ -269,7 +270,7 @@ export async function modelBudgetState(
     db: PrismaTx,
     ctx: Pick<WorkspaceRequestContext, 'workspaceId'>,
     nextCallWorstMicroUsd: number,
-    switches: AiEnvRecord = env,
+    switches: AiEnvRecord = wholeEnvironment(env),
     now: Date = new Date(),
 ): Promise<ModelBudgetState> {
     if (aiDisabled(switches)) return { killSwitch: true, workspaceCeilingReached: false };

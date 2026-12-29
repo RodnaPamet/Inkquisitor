@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * A book's Exports page (Phase 6.2, D39): request a DOCX, EPUB or print PDF of the manuscript or the bible as PDF or
- * Markdown, follow each build, read EPUBCheck's verdict and download a ready file. `books.export` (OWNER and EDITOR);
+ * Markdown, or a game's spec (12.4), follow each build, read EPUBCheck's verdict and download a ready file. `books.export` (OWNER and EDITOR);
  * a READER is told the page is not theirs. A book the workspace does not hold is a 404.
  */
 export default async function BookExportsPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
@@ -27,7 +27,7 @@ export default async function BookExportsPage({ params }: { params: Promise<{ wo
     const initial = ctx.permissions.books.export ? await orNotFound(getExportsPage(ctx, bookId)) : null;
     const planAccess = initial ? await getPlanAccess(ctx) : null;
     return (
-        <ClientMessages namespaces={['billing', 'exports', 'ui.recordStepper']}>
+        <ClientMessages namespaces={['billing', 'exports', 'game.exports', 'ui.recordStepper']}>
             <ExportsPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} initial={initial} planAccess={planAccess} />
         </ClientMessages>
     );

@@ -31,11 +31,13 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue, encodeFieldValue, normaliseFieldValue, sameFieldValue, type FieldValue, type FieldValueRefusal } from '@/lib/bible/field-values';
 import type { BibleVersionSource } from '@/lib/bible/kinds';
+import { isGameKind, kindsForMedium, mediumOf } from '@/lib/bible/kinds';
 import { buildSnapshot, serialiseSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { slugCandidates } from '@/lib/bible/slug';
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { CHANGE_SUMMARY_MAX, CUSTOM_LABEL_MAX } from '@/app-layer/schemas/bible';
+import { assertConditionEntries } from './condition-names';
 
 // ─── Lookups ────────────────────────────────────────────────────────
 
@@ -47,11 +49,97 @@ export async function requireBook(db: PrismaTx, ctx: WorkspaceRequestContext, bo
     return book;
 }
 
+/**
+ * `requireBook` for what a game does not have (12.1, D74): the Readiness checklist, the submission materials, the
+ * manuscript import, the prose checks, an EPUB's cover. A game answers the 404 a book that is not there gets, so the
+ * route says nothing a missing page would not. The write's twin is `requireWritableNovel` (`book-writability.ts`).
+ */
+export async function requireNovel(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    const book = await requireBook(db, ctx, bookId);
+    if (mediumOf(book.medium) !== 'BOOK') throw new NotFoundError('Book not found.');
+    return book;
+}
+
+/** `requireBook` for what only a game has (13.2, D77: the engine folders and their runs). A novel answers the 404 a missing book gets. */
+export async function requireGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    const book = await requireBook(db, ctx, bookId);
+    if (mediumOf(book.medium) !== 'GAME') throw new NotFoundError('Book not found.');
+    return book;
+}
+
+/** Why a tool that reads a whole bible with a model is refused for a game (12.4): its prompt was only ever judged over a novel's kinds. */
+export const NOT_FOR_GAMES_YET = 'NOT_FOR_GAMES_YET';
+
+/**
+ * 409 for a game, before anything is estimated, asked of the plan, charged or written (12.4): the stress test and the
+ * gap hunt. Subphase 12.10 judges each over a game and takes its refusal away.
+ */
+export function assertNotGameYet(book: { medium: string }): void {
+    if (mediumOf(book.medium) === 'GAME') throw notForGamesYet();
+}
+
+/** 409 for a research scope that names one of a game's own entries (12.4): a brief about a game is about its story until 12.10. */
+export function assertStoryKindsOnly(kinds: Iterable<string>): void {
+    for (const kind of kinds) if (isGameKind(kind)) throw notForGamesYet(kind);
+}
+
+function notForGamesYet(kind?: string): ConflictError {
+    return new ConflictError('This is not available for a game yet.', { reason: NOT_FOR_GAMES_YET, ...(kind ? { kind } : {}) });
+}
+
 export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
     assertBookInScope(ctx, bookId);
     const element = await BibleElementRepository.find(db, ctx.workspaceId, bookId, elementId);
-    if (!element) throw new NotFoundError('Element not found.');
+    if (!element) {
+        // 12.2: the entry is there, of a kind this version has no template for: the same 404 with the reason named, so a
+        // page can say what it left out (`loadElementPage`).
+        const unknown = await BibleElementRepository.isOfUnknownKind(db, ctx.workspaceId, bookId, elementId);
+        throw unknown ? new NotFoundError('Element not found.', KIND_NOT_KNOWN) : new NotFoundError('Element not found.');
+    }
     return element;
+}
+
+/** An entry (or a link to one) of a kind this version does not know (12.2, D74). */
+export const KIND_NOT_KNOWN = { reason: 'KIND_NOT_KNOWN' } as const;
+
+export function isKindNotKnown(err: unknown): boolean {
+    return err instanceof NotFoundError && (err.details as { reason?: string } | undefined)?.reason === KIND_NOT_KNOWN.reason;
+}
+
+/**
+ * How many of a project's entries a reader left out because this version does not know their kind (12.2), for the one
+ * line every reader shows. A novel holds none (the trigger `bible_element_kind_in_medium` refuses one from every
+ * role), so nothing is asked for it and a novel's pages send the statements they sent before.
+ */
+export async function unknownKindEntries(db: PrismaTx, workspaceId: string, book: { id: string; medium: string }): Promise<number> {
+    return mediumOf(book.medium) === 'GAME' ? BibleElementRepository.countUnknownKinds(db, workspaceId, book.id) : 0;
+}
+
+/**
+ * The elements a bounded read holds (12.2). A NOVEL's read is `listForInterview` as it always was, to the character. A
+ * game's is a fair share per kind (`listFairByKind`), over the `kinds` the caller can read: one long list, a game's
+ * assets, must not fill the bound before a character is reached. `cut` says how many of each kind a game's read left
+ * out; a novel's read never counted them, and answers none.
+ */
+export async function readElementsUnderCap(
+    db: PrismaTx,
+    workspaceId: string,
+    book: { id: string; medium: string },
+    /** `askOneMore` false: the caller's novel read never asked for one past its bound, so a cut of it is not known (`truncated` false). */
+    options: { kind?: BibleElementKind; kinds: readonly BibleElementKind[]; cap: number; askOneMore?: boolean },
+): Promise<{ rows: Awaited<ReturnType<typeof BibleElementRepository.listForInterview>>; truncated: boolean; cut: Array<{ kind: BibleElementKind; left: number }> }> {
+    if (mediumOf(book.medium) === 'GAME') {
+        const kinds = options.kind ? options.kinds.filter((k) => k === options.kind) : options.kinds;
+        return BibleElementRepository.listFairByKind(db, workspaceId, book.id, kinds, options.cap);
+    }
+    const rows = await BibleElementRepository.listForInterview(db, workspaceId, book.id, { kind: options.kind, take: options.askOneMore === false ? options.cap : options.cap + 1 });
+    return { rows: rows.slice(0, options.cap), truncated: rows.length > options.cap, cut: [] };
+}
+
+/** `readElementsUnderCap` for the names a fact is linked by (`listNamesForLinking`): at most `take`, one of them past the caller's bound when it was cut. */
+export async function readNamesUnderCap(db: PrismaTx, workspaceId: string, book: { id: string; medium: string }, take: number): Promise<Array<{ id: string; name: string }>> {
+    const medium = mediumOf(book.medium);
+    return medium === 'GAME' ? BibleElementRepository.listFairNames(db, workspaceId, book.id, kindsForMedium(medium), take) : BibleElementRepository.listNamesForLinking(db, workspaceId, book.id, take);
 }
 
 /** A Prisma unique-constraint violation (P2002), told apart without importing the runtime. */
@@ -181,16 +269,20 @@ export async function readFieldValues(db: PrismaTx, ctx: WorkspaceRequestContext
 /**
  * Write a batch of field values (sanitised by `normaliseFieldEntries`): set
  * each changed one, delete each cleared one, leave the rest. Returns the keys
- * that changed.
+ * that changed. A condition (12.3) is also held to the entries of this project
+ * here, where they can be read (`assertConditionEntries`): `kept` are the
+ * values a restore or an import brings back, whose deleted entries stand.
  */
 export async function writeFieldValues(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     element: { id: string; kind: BibleElementKind },
     entries: readonly FieldEntry[],
+    options: { kept?: ReadonlyMap<string, FieldValue> } = {},
 ): Promise<string[]> {
     const next = normaliseFieldEntries(element.kind, entries);
     const current = await readFieldValues(db, ctx, element.id);
+    await assertConditionEntries(db, ctx, () => bookIdOf(db, ctx, element.id), next, current, options.kept);
     const changed: string[] = [];
     const cleared: string[] = [];
     for (const [key, value] of next) {
@@ -206,6 +298,12 @@ export async function writeFieldValues(
     }
     await BibleFieldRepository.removeKeys(db, ctx.workspaceId, element.id, cleared);
     return changed;
+}
+
+async function bookIdOf(db: PrismaTx, ctx: WorkspaceRequestContext, elementId: string): Promise<string> {
+    const element = await BibleElementRepository.findInWorkspace(db, ctx.workspaceId, elementId);
+    if (!element) throw new NotFoundError('Element not found.');
+    return element.bookId;
 }
 
 /** Every template field of the kind, in template order, with its value (null when empty). */

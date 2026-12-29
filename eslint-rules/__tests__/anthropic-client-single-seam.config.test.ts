@@ -5,7 +5,8 @@
  * `anthropic-client-single-seam.test.ts` proves the RULE catches every way of
  * loading the SDK. This proves the CONFIG applies it: a planted
  * `new Anthropic(...)` is linted with `eslint.config.mjs` at ordinary paths
- * under `src/` (it must be refused) and at the seam, `src/lib/ai/client.ts`
+ * under `src/`, `scripts/`, `desktop/` and `bridges/` (it must be refused) and
+ * at the seam, `src/lib/ai/client.ts`
  * (the one exemption, where it must not be). The planted text is linted AS
  * the seam's path, so the verdict does not depend on what the real seam file
  * (Phase 2.1) holds; the real tree is linted by `npm run lint`.
@@ -36,6 +37,11 @@ const PLANT_SITES = [
     'src/lib/ai/planted-second-client.js',
     'src/lib/ai/planted-second-client.mjs',
     'scripts/planted-anthropic-client.mjs',
+    // The desktop application and the bridges hold no client of their own (Phase 10.1).
+    'desktop/x.ts',
+    'desktop/src/main.cts',
+    'desktop/src/planted.mjs',
+    'bridges/unity/planted.js',
 ];
 
 describe('the ESLint config allows one Anthropic construction site', () => {

@@ -120,6 +120,21 @@ MIT License
       (src/lib/export/chromium-pdf.ts, print-html.ts).
   No code of these projects is copied into this repository.
 
+  dcc-mcp/dcc-mcp-unity
+  https://github.com/dcc-mcp/dcc-mcp-unity
+  Copyright (c) 2026 loonghao
+
+  The rules for writing a file into a game project (Phase 13.1,
+  src/lib/tools/paths.ts), ported from version 0.19.0 (commit
+  61037922aea3b19c7796d6fe7dda89cec51be731): a path of plain parts from the
+  project folder, a list of allowed file endings, at most 256 KiB of clean
+  UTF-8 for a source or configuration file, the hash the caller expects
+  compared before the work and again right before the change, no link or
+  reparse point on the way, a new file beside the target renamed onto it and
+  read back, and no command that deletes. Written anew for Inkquisitor; no
+  code or text of the project is copied. The project is distributed under the
+  MIT License, whose text is reproduced above.
+
 Apache License, Version 2.0
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)

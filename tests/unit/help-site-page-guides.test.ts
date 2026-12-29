@@ -78,6 +78,7 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [W]: 'no page of its own: it sends a member to the welcome page or the books list',
     [`${W}/settings/prose-review`]: 'an internal review of the prose checks for the operator, off in production; not an author feature',
     [`${W}/settings/operations`]: 'operator-only; not a customer page: the switch for the nightly injection red-team, a 404 in every workspace but the operator\'s',
+    [`${B}/engine`]: 'the desktop application\'s, and not released (Phase 13.2): a 404 in the hosted service, which this help site is for; its guide comes with the first real tool',
     '/dev/kitchen-sink': 'a development page of the interface parts, a 404 in production',
 };
 

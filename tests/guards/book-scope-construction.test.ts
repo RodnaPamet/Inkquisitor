@@ -6,7 +6,7 @@
  * functions, each with a closed list of callers. The database narrows an every-book claim made for a collaborator
  * whatever this guard says (tests/integration/book-scope-rls.test.ts); this keeps the application from making one.
  *
- *   - the string `'ALL_BOOKS'` appears in code under `src/` and `scripts/` only in `src/lib/db/book-scope.ts`, so no
+ *   - the string `'ALL_BOOKS'` appears in first-party code (`FIRST_PARTY_ROOTS`) only in `src/lib/db/book-scope.ts`, so no
  *     other file can build (or cast) one;
  *   - `fullMemberBookScope(` is called only by `memberContext`, which reads the membership row it is given;
  *   - `systemBookScope(` is called only where a context acts for no person, each with its one reason;
@@ -19,14 +19,17 @@
  */
 import fs from 'node:fs';
 import * as ts from 'typescript';
-import { repoFiles, repoRelative } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoFiles, repoRelative } from '../helpers/repo-files';
 import { codeOf, functionBodyOf } from '../helpers/source-blocks';
 import { reachFrom } from '../helpers/client-import-graph';
 
-const SOURCES = [...repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }), ...repoFiles({ under: 'scripts', extensions: ['.ts', '.mjs', '.js'] })].map((file) => ({
-    file: repoRelative(file),
-    code: codeOf(fs.readFileSync(file, 'utf8')),
-}));
+interface Source {
+    readonly file: string;
+    readonly code: string;
+}
+const sourcesOf = (p: Population): Source[] => firstPartyModules(p.files).map((file) => ({ file: repoRelative(file), code: codeOf(p.textOf(file)) }));
+const SOURCES = sourcesOf(GIT_POPULATION);
 
 const SCOPE_MODULE = 'src/lib/db/book-scope.ts';
 
@@ -38,14 +41,30 @@ const SYSTEM_SCOPE_CALLERS: Record<string, readonly string[]> = {
     'src/app-layer/usecases/workspace-deletion.ts': ['WORKSPACE_RESTORE'],
 };
 
-function callsOf(name: string): Array<{ file: string; args: string }> {
+function callsOf(name: string, sources: readonly Source[] = SOURCES): Array<{ file: string; args: string }> {
     const re = new RegExp(`\\b${name}\\(([^)]*)\\)`, 'g');
-    return SOURCES.flatMap(({ file, code }) => [...code.matchAll(re)].filter(() => file !== SCOPE_MODULE).map((m) => ({ file, args: m[1].trim() })));
+    return sources.flatMap(({ file, code }) => [...code.matchAll(re)].filter(() => file !== SCOPE_MODULE).map((m) => ({ file, args: m[1].trim() })));
 }
 
+const everyBookSpelledIn = (sources: readonly Source[]): string[] => sources.filter(({ file, code }) => file !== SCOPE_MODULE && /['"`]ALL_BOOKS['"`]/.test(code)).map(({ file }) => file);
+/** `as WorkspaceRequestContext` / `as WorkspaceScope` on an object literal would let a context in without its scope. */
+const scopeCastsIn = (sources: readonly Source[]): string[] => sources.filter(({ code }) => /\}\s*as\s+(?:WorkspaceRequestContext|WorkspaceScope)\b/.test(code)).map(({ file }) => file);
+
+it('a desktop module that builds, casts or asks for an every-book scope fails by its file name (Phase 10.1)', () => {
+    const planted = sourcesOf(
+        withPlants({
+            'desktop/x.ts': "export const scope = { kind: 'ALL_BOOKS', reason: 'JOB' };",
+            'desktop/y.ts': "import { jobScope } from '../src/lib/db/rls-middleware';\nexport const s = jobScope(id);",
+            'desktop/z.mts': 'export const ctx = { workspaceId } as WorkspaceRequestContext;',
+        }),
+    );
+    expect(everyBookSpelledIn(planted)).toEqual(['desktop/x.ts']);
+    expect(callsOf('jobScope', planted).map((c) => c.file).filter((f) => f.startsWith('desktop/'))).toEqual(['desktop/y.ts']);
+    expect(scopeCastsIn(planted)).toEqual(['desktop/z.mts']);
+});
+
 it("the every-book value is spelled only in its own module (no other file can construct or cast one)", () => {
-    const spelled = SOURCES.filter(({ file, code }) => file !== SCOPE_MODULE && /['"`]ALL_BOOKS['"`]/.test(code)).map(({ file }) => file);
-    expect(spelled).toEqual([]);
+    expect(everyBookSpelledIn(SOURCES)).toEqual([]);
     // And the module does spell it (the scan reads code, not comments).
     expect(SOURCES.find(({ file }) => file === SCOPE_MODULE)?.code).toMatch(/kind: 'ALL_BOOKS' as const, reason: 'FULL_MEMBER' as const/);
 });
@@ -61,9 +80,7 @@ it('a system scope is built only by its listed callers, each with its own reason
 });
 
 it('a WorkspaceRequestContext or a scope is never made without a book scope by a cast around the type', () => {
-    // `as WorkspaceRequestContext` / `as WorkspaceScope` on an object literal would let a context in without its scope.
-    const casts = SOURCES.filter(({ code }) => /\}\s*as\s+(?:WorkspaceRequestContext|WorkspaceScope)\b/.test(code)).map(({ file }) => file);
-    expect(casts).toEqual([]);
+    expect(scopeCastsIn(SOURCES)).toEqual([]);
 });
 
 /**
@@ -90,6 +107,8 @@ const JOB_SCOPE_CALLERS: Record<string, readonly string[]> = {
     'src/app-layer/usecases/scene-purge.ts': ['purgeLevel'],
     'src/app-layer/usecases/source-ingest.ts': ['executeSourceIngest'],
     'src/app-layer/usecases/stress-tests.ts': ['executeStressTest'],
+    // 13.2: every step of the tool host goes through the one function; none of them is reached from a route.
+    'src/app-layer/usecases/tool-call-steps.ts': ['inHostScope'],
 };
 
 const countOf = (code: string, re: RegExp): number => (code.match(re) ?? []).length;

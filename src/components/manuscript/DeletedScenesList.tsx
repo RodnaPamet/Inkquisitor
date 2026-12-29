@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { createColumns } from '@/components/ui/table';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API, type DeletedItemView } from '@/lib/manuscript/api-client';
 import { SCENE_RESTORE_DAYS } from '@/lib/manuscript/scene-retention';
@@ -28,7 +29,7 @@ import { useManuscriptReason } from './messages';
 
 export interface DeletedScenesListProps {
     workspaceSlug: string;
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     items: DeletedItemView[];
     truncated?: boolean;
     canEdit: boolean;
@@ -38,6 +39,7 @@ type RestoreAnswer = { id: string; placement: 'ORIGINAL' | 'END_OF_CHAPTER' | 'A
 
 export function DeletedScenesList({ workspaceSlug, book, items, truncated = false, canEdit }: DeletedScenesListProps) {
     const t = useTranslations('manuscript.deletedScenes');
+    const tGame = useTranslations('game.project');
     const reasonText = useManuscriptReason();
     const router = useRouter();
     const [restoring, setRestoring] = useState<string | null>(null);
@@ -109,7 +111,7 @@ export function DeletedScenesList({ workspaceSlug, book, items, truncated = fals
     return (
         <EntityListPage<DeletedItemView>
             header={{
-                breadcrumbs: [{ label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) }, { label: t('breadcrumbManuscript'), href: APP_ROUTES.manuscript(workspaceSlug, book.id) }, { label: t('title') }],
+                breadcrumbs: [{ label: book.title, href: APP_ROUTES.book(workspaceSlug, book.id) }, { label: book.medium === 'GAME' ? tGame('script') : t('breadcrumbManuscript'), href: APP_ROUTES.manuscript(workspaceSlug, book.id) }, { label: t('title') }],
                 title: t('title'),
                 description: truncated ? t('truncated', { count: items.length, days: SCENE_RESTORE_DAYS }) : t('description', { days: SCENE_RESTORE_DAYS }),
             }}

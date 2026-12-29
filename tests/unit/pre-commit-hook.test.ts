@@ -65,6 +65,15 @@ it('refuses a staged .env file by name', () => {
     expect(git('commit', '-q', '-m', 'env').status).not.toBe(0);
 });
 
+it('refuses a staged signing certificate by name, bytes or not (Phase 10.1)', () => {
+    fs.writeFileSync(path.join(repo, 'signing.p12'), Buffer.from([0x30, 0x82, 0x00, 0x01, 0xff]));
+    git('add', '-f', 'signing.p12');
+    const r = git('commit', '-q', '-m', 'certificate');
+    expect(r.status).not.toBe(0);
+    expect(`${r.stdout}${r.stderr}`).toMatch(/signing\.p12/);
+    expect(git('rev-parse', '--verify', 'HEAD').status).not.toBe(0);
+});
+
 it('lets a clean commit through', () => {
     fs.writeFileSync(path.join(repo, 'clean.ts'), 'export const answer = 42;\n');
     git('add', 'clean.ts');

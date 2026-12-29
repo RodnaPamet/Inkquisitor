@@ -17,6 +17,9 @@
  *   • THE PANEL: the book questioned by Target Reader, Ruthless Editor and Genre
  *     Specialist together (the setup sheet's Panel preset, opened here).
  *
+ * A GAME (12.4) has neither yet (`NOT_FOR_GAMES_YET`): one card says so in their place, with no estimate and no
+ * button; a test it already holds is still listed, and the panel still questions its story.
+ *
  * `canEdit` is `bible.edit`, passed down; a reader reads. Every text renders as
  * text; refusals are worded from their `details.reason`.
  */
@@ -26,6 +29,7 @@ import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Play, Users } from 'lucide-react';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -183,6 +187,7 @@ export function InterrogatePage({ workspaceSlug, book, stress: initialStress, ga
     const gateFor = (feature: PlanFeature, id: string) =>
         planAccess && !planAllows(planAccess.plan, feature) ? <PlanGate plan={planUnlocking(feature)} workspaceSlug={workspaceSlug} canManageBilling={planAccess.canManageBilling} id={id} /> : null;
     const t = useTranslations('interrogation');
+    const tGame = useTranslations('game.interrogate');
     const reasonText = useReasonText();
     const [stress, setStress] = useState(initialStress);
     const [gaps, setGaps] = useState(initialGaps);
@@ -260,114 +265,135 @@ export function InterrogatePage({ workspaceSlug, book, stress: initialStress, ga
                 ) : null
             }
         >
-            <div className="space-y-section">
-                <section className="space-y-default" aria-labelledby="stress-title" id="stress-test">
-                    <h2 id="stress-title" className="text-base font-semibold text-content-emphasis">
-                        {t('stress.title')}
-                    </h2>
-                    <p className="text-sm text-content-muted">{t('stress.help')}</p>
-                    {!stress.assessed ? (
-                        <EmptyState title={t('notAssessed')} description={t('stress.notAssessedHelp')} />
-                    ) : (
-                        <Card className="space-y-tight p-default" data-testid="stress-estimate">
-                            {estimate?.coverage ? <CoverageLine coverage={estimate.coverage} /> : null}
-                            {estimate ? (
-                                <p className="text-sm text-content-default">{estimate.overBudget ? t('stress.overBudget') : t('stress.atMost', { worst: formatCost(estimate.worstMicroUsd) })}</p>
-                            ) : null}
-                            {unavailableText ? <p className="text-sm text-content-muted">{unavailableText}</p> : null}
-                            {canEdit ? (
-                                <div>
-                                    <Button
-                                        type="button"
-                                        variant="primary"
-                                        icon={<Play className="size-4" />}
-                                        onClick={() => setConfirmStress(true)}
-                                        disabled={busy || liveTest || !!stress.unavailable || !estimate || estimate.overBudget}
-                                        id="stress-start"
-                                    >
-                                        {t('stress.start')}
-                                    </Button>
-                                    {gateFor('STRESS_TEST', 'stress-plan-gate')}
-                                </div>
-                            ) : null}
-                        </Card>
-                    )}
-                    {stress.tests.map((test) => (
-                        <StressTestCard key={test.id} test={test} workspaceSlug={workspaceSlug} bookId={book.id} canEdit={canEdit} onChanged={replaceTest} />
-                    ))}
-                </section>
-
-                <section className="space-y-default" aria-labelledby="gaps-title" id="gap-hunt">
-                    <h2 id="gaps-title" className="text-base font-semibold text-content-emphasis">
-                        {t('gaps.title')}
-                    </h2>
-                    <p className="text-sm text-content-muted">{t('gaps.help')}</p>
-                    {!gaps.assessed ? (
-                        <EmptyState title={t('notAssessed')} description={t('gaps.notAssessedHelp')} />
-                    ) : hunt.candidates.length === 0 ? (
-                        <p className="text-sm text-content-muted">{t('gaps.none')}</p>
-                    ) : (
-                        <Card className="space-y-default p-default" data-testid="gap-hunt" data-ranked={hunt.ranked ? 'true' : 'false'}>
-                            <div className="flex flex-wrap items-center gap-tight">
-                                <StatusBadge variant={hunt.ranked ? 'success' : 'neutral'}>{hunt.ranked ? t('gaps.rankedBadge') : t('gaps.unrankedBadge')}</StatusBadge>
-                                {!hunt.ranked && hunt.unrankedReason ? <span className="text-sm text-content-muted" data-testid="gap-unranked-reason">{t(`gaps.unranked.${hunt.unrankedReason}`)}</span> : null}
-                                {hunt.changedSince ? <span className="text-sm text-content-muted">{t('gaps.changedSince')}</span> : null}
-                            </div>
-                            <ol className="space-y-tight" aria-label={t('gaps.picks')}>
-                                {hunt.picks.map((p) => {
-                                    const c = byN.get(p.n);
-                                    if (!c) return null;
-                                    return (
-                                        <li key={p.n} className="space-y-tight" data-testid="gap-pick">
-                                            <p className="text-sm font-medium text-content-emphasis">
-                                                {c.kindLabel} › {c.fieldLabel}
-                                            </p>
-                                            <p className="text-xs text-content-muted">{t('gaps.counts', { empty: c.empty, elements: c.elements, dependents: c.dependents })}</p>
-                                            {p.reason ? <p className="text-sm text-content-default">{p.reason}</p> : null}
-                                            {p.flags.includes('POSSIBLE_INSTRUCTION') ? <p className="text-xs text-content-muted">{t('stress.flagged')}</p> : null}
-                                        </li>
-                                    );
-                                })}
-                            </ol>
-                            {hunt.elementsCut ? <p className="text-xs text-content-muted">{t('gaps.elementsCut')}</p> : null}
-                            {hunt.sessions.length > 0 ? (
-                                <div className="space-y-tight">
-                                    <h3 className="text-sm font-semibold text-content-emphasis">{t('gaps.nextSessions')}</h3>
-                                    <ul className="flex flex-col gap-tight">
-                                        {hunt.sessions.map((s) => (
-                                            <li key={s.n}>
-                                                {canEdit ? (
-                                                    <Link href={sessionHref(workspaceSlug, book.id, s)} className="text-sm text-content-emphasis underline" data-testid="gap-session">
-                                                        {sessionName(s)}
-                                                    </Link>
-                                                ) : (
-                                                    <span className="text-sm text-content-default">{sessionName(s)}</span>
-                                                )}
-                                            </li>
-                                        ))}
-                                    </ul>
-                                </div>
-                            ) : null}
-                            {canEdit ? (
-                                <div className="flex flex-wrap items-center gap-tight">
-                                    {gaps.ranking.available ? (
-                                        <Button type="button" variant="secondary" onClick={() => setConfirmGap(true)} disabled={busy} id="gap-rank">
-                                            {t('gaps.rank', { worst: formatCost(gaps.ranking.worstMicroUsd) })}
+            {gaps.notForGamesYet ? (
+                <div className="space-y-section">
+                    <UnknownKindsNotice count={gaps.unknownKindEntries} />
+                    <Card className="space-y-tight p-default" data-testid="not-for-games-yet">
+                        <h2 className="text-base font-semibold text-content-emphasis">{tGame('title')}</h2>
+                        <p className="text-sm text-content-default">{tGame('body')}</p>
+                    </Card>
+                    {stress.tests.length > 0 ? (
+                        <section className="space-y-default" aria-labelledby="past-tests-title">
+                            <h2 id="past-tests-title" className="text-base font-semibold text-content-emphasis">
+                                {tGame('past')}
+                            </h2>
+                            {stress.tests.map((test) => (
+                                <StressTestCard key={test.id} test={test} workspaceSlug={workspaceSlug} bookId={book.id} canEdit={canEdit} onChanged={replaceTest} />
+                            ))}
+                        </section>
+                    ) : null}
+                </div>
+            ) : (
+                <div className="space-y-section">
+                    <UnknownKindsNotice count={gaps.unknownKindEntries} />
+                    <section className="space-y-default" aria-labelledby="stress-title" id="stress-test">
+                        <h2 id="stress-title" className="text-base font-semibold text-content-emphasis">
+                            {t('stress.title')}
+                        </h2>
+                        <p className="text-sm text-content-muted">{t('stress.help')}</p>
+                        {!stress.assessed ? (
+                            <EmptyState title={t('notAssessed')} description={t('stress.notAssessedHelp')} />
+                        ) : (
+                            <Card className="space-y-tight p-default" data-testid="stress-estimate">
+                                {estimate?.coverage ? <CoverageLine coverage={estimate.coverage} /> : null}
+                                {estimate ? (
+                                    <p className="text-sm text-content-default">{estimate.overBudget ? t('stress.overBudget') : t('stress.atMost', { worst: formatCost(estimate.worstMicroUsd) })}</p>
+                                ) : null}
+                                {unavailableText ? <p className="text-sm text-content-muted">{unavailableText}</p> : null}
+                                {canEdit ? (
+                                    <div>
+                                        <Button
+                                            type="button"
+                                            variant="primary"
+                                            icon={<Play className="size-4" />}
+                                            onClick={() => setConfirmStress(true)}
+                                            disabled={busy || liveTest || !!stress.unavailable || !estimate || estimate.overBudget}
+                                            id="stress-start"
+                                        >
+                                            {t('stress.start')}
                                         </Button>
-                                    ) : (
-                                        <>
-                                            <span className="text-sm text-content-muted">{t(`gaps.unranked.${gaps.ranking.reason}`)}</span>
-                                            <Button type="button" variant="secondary" onClick={() => void runGap(null).catch(() => undefined)} disabled={busy} id="gap-refresh">
-                                                {t('gaps.refresh')}
-                                            </Button>
-                                        </>
-                                    )}
+                                        {gateFor('STRESS_TEST', 'stress-plan-gate')}
+                                    </div>
+                                ) : null}
+                            </Card>
+                        )}
+                        {stress.tests.map((test) => (
+                            <StressTestCard key={test.id} test={test} workspaceSlug={workspaceSlug} bookId={book.id} canEdit={canEdit} onChanged={replaceTest} />
+                        ))}
+                    </section>
+
+                    <section className="space-y-default" aria-labelledby="gaps-title" id="gap-hunt">
+                        <h2 id="gaps-title" className="text-base font-semibold text-content-emphasis">
+                            {t('gaps.title')}
+                        </h2>
+                        <p className="text-sm text-content-muted">{t('gaps.help')}</p>
+                        {!gaps.assessed ? (
+                            <EmptyState title={t('notAssessed')} description={t('gaps.notAssessedHelp')} />
+                        ) : hunt.candidates.length === 0 ? (
+                            <p className="text-sm text-content-muted">{t('gaps.none')}</p>
+                        ) : (
+                            <Card className="space-y-default p-default" data-testid="gap-hunt" data-ranked={hunt.ranked ? 'true' : 'false'}>
+                                <div className="flex flex-wrap items-center gap-tight">
+                                    <StatusBadge variant={hunt.ranked ? 'success' : 'neutral'}>{hunt.ranked ? t('gaps.rankedBadge') : t('gaps.unrankedBadge')}</StatusBadge>
+                                    {!hunt.ranked && hunt.unrankedReason ? <span className="text-sm text-content-muted" data-testid="gap-unranked-reason">{t(`gaps.unranked.${hunt.unrankedReason}`)}</span> : null}
+                                    {hunt.changedSince ? <span className="text-sm text-content-muted">{t('gaps.changedSince')}</span> : null}
                                 </div>
-                            ) : null}
-                        </Card>
-                    )}
-                </section>
-            </div>
+                                <ol className="space-y-tight" aria-label={t('gaps.picks')}>
+                                    {hunt.picks.map((p) => {
+                                        const c = byN.get(p.n);
+                                        if (!c) return null;
+                                        return (
+                                            <li key={p.n} className="space-y-tight" data-testid="gap-pick">
+                                                <p className="text-sm font-medium text-content-emphasis">
+                                                    {c.kindLabel} › {c.fieldLabel}
+                                                </p>
+                                                <p className="text-xs text-content-muted">{t('gaps.counts', { empty: c.empty, elements: c.elements, dependents: c.dependents })}</p>
+                                                {p.reason ? <p className="text-sm text-content-default">{p.reason}</p> : null}
+                                                {p.flags.includes('POSSIBLE_INSTRUCTION') ? <p className="text-xs text-content-muted">{t('stress.flagged')}</p> : null}
+                                            </li>
+                                        );
+                                    })}
+                                </ol>
+                                {hunt.elementsCut ? <p className="text-xs text-content-muted">{t('gaps.elementsCut')}</p> : null}
+                                {hunt.sessions.length > 0 ? (
+                                    <div className="space-y-tight">
+                                        <h3 className="text-sm font-semibold text-content-emphasis">{t('gaps.nextSessions')}</h3>
+                                        <ul className="flex flex-col gap-tight">
+                                            {hunt.sessions.map((s) => (
+                                                <li key={s.n}>
+                                                    {canEdit ? (
+                                                        <Link href={sessionHref(workspaceSlug, book.id, s)} className="text-sm text-content-emphasis underline" data-testid="gap-session">
+                                                            {sessionName(s)}
+                                                        </Link>
+                                                    ) : (
+                                                        <span className="text-sm text-content-default">{sessionName(s)}</span>
+                                                    )}
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                ) : null}
+                                {canEdit ? (
+                                    <div className="flex flex-wrap items-center gap-tight">
+                                        {gaps.ranking.available ? (
+                                            <Button type="button" variant="secondary" onClick={() => setConfirmGap(true)} disabled={busy} id="gap-rank">
+                                                {t('gaps.rank', { worst: formatCost(gaps.ranking.worstMicroUsd) })}
+                                            </Button>
+                                        ) : (
+                                            <>
+                                                <span className="text-sm text-content-muted">{t(`gaps.unranked.${gaps.ranking.reason}`)}</span>
+                                                <Button type="button" variant="secondary" onClick={() => void runGap(null).catch(() => undefined)} disabled={busy} id="gap-refresh">
+                                                    {t('gaps.refresh')}
+                                                </Button>
+                                            </>
+                                        )}
+                                    </div>
+                                ) : null}
+                            </Card>
+                        )}
+                    </section>
+                </div>
+            )}
             {estimate ? (
                 <Modal.Confirm
                     showModal={confirmStress}

@@ -18,7 +18,12 @@ import {
     committedRegularFiles,
     DEPLOYMENT_TOOLING,
     deploymentFacts,
+    GAME_REVIEW_PATH,
+    GAME_REVIEWED_PATHS,
+    GAME_REVIEWED_PATHSPECS,
+    gameCommitStanding,
     gatherRepoFacts,
+    isGameReviewedPath,
     isPatternReviewedPath,
     LAUNCH_RECORD_MODE,
     PATTERN_REVIEWED_PATHS,
@@ -160,6 +165,31 @@ const PATTERN_HOW_TOS = 'docs/user/how-to/patterns-*.md';
  * the pattern standing.
  */
 const misnamedPatternPages = (files: readonly string[]): string[] => files.filter((f) => f.startsWith('docs/user/') && /\.mdx?$/.test(f) && /pattern/i.test(path.posix.basename(f)) && !isPatternReviewedPath(f));
+
+/**
+ * The modules under `src/lib/game` that hold sentences no author reads, each with why (as
+ * `PATTERN_MODULES_NO_AUTHOR_READS`): a module whose sentences a page shows belongs in `GAME_REVIEWED_PATHS` instead.
+ */
+const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
+    'src/lib/game/switch.ts': 'The GAME switch: its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
+    'src/lib/game/schemas.ts': 'The published JSON Schemas (12.4): its one sentence is an error `npm run game:schemas` stops with, for whoever runs it here.',
+    'src/lib/game/spec/schema.ts': 'The shape of the game spec (12.4): the title of a published JSON Schema, read by whoever writes a tool against it, and why a built spec is refused, which no page shows.',
+};
+
+/**
+ * The `GAME_REVIEWED_PATHS` entries a later subphase builds, with that subphase (docs/game/phases/12-game-bible.md). The
+ * message catalogue is 12.1's own, so it is not here. A subphase takes its entry off as its file lands; this file is
+ * reviewed by no sign-off, so doing so never stales one.
+ */
+const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
+    'src/lib/interview/packs/game': '12.5',
+    'src/lib/game/readiness': '12.9',
+    'src/lib/game/document/headings.ts': '12.9',
+    'docs/user/how-to/game-*.md': '12.H',
+};
+
+/** Help pages that are game wording but escape `GAME_REVIEWED_PATHS`: a guide is `game.md`, a how-to `game-<topic>.md`. */
+const misnamedGamePages = (files: readonly string[]): string[] => files.filter((f) => f.startsWith('docs/user/') && /\.mdx?$/.test(f) && /\bgames?\b/i.test(path.posix.basename(f)) && !isGameReviewedPath(f));
 
 /** The engine's name and its paper's author, which the product's wording never says (8.0); folded text, lower case. */
 const ENGINE_NAME = /tensor[\s\-_.‐-―]{0,3}logic|domingos|einsum/u;
@@ -492,6 +522,61 @@ describe('what git says (read from HEAD, never the working tree)', () => {
         }
     });
 
+    it('a game\'s wording is its own sign-off\'s, though several of its paths sit inside the launch\'s own directories (D74)', () => {
+        expect(GAME_REVIEWED_PATHS).toEqual([
+            'messages/game/en.json',
+            'src/lib/bible/templates/game',
+            'src/lib/interview/packs/game',
+            'src/lib/game/readiness',
+            'src/lib/game/document/headings.ts',
+            'src/lib/game/wording.ts',
+            'docs/user/game.md',
+            'docs/user/how-to/game-*.md',
+        ]);
+        expect(GAME_REVIEWED_PATHSPECS).toEqual([...GAME_REVIEWED_PATHS.slice(0, -1), 'docs/user/how-to']);
+        // The two separate lists share no file: neither covers an entry of the other.
+        expect(GAME_REVIEWED_PATHS.filter(isPatternReviewedPath)).toEqual([]);
+        expect(PATTERN_REVIEWED_PATHS.filter(isGameReviewedPath)).toEqual([]);
+        // A story kind's template, a book's pack and the story vocabulary stay the launch's.
+        expect(['src/lib/bible/templates/plot.json', 'src/lib/interview/packs/craft/plot/PACK.md', 'messages/en.json', 'docs/user/how-to/run-an-interview.md', 'src/lib/bible/templates/games.json'].filter(isGameReviewedPath)).toEqual([]);
+    });
+
+    it('asks real git: a game file\'s change moves the game standing alone; a changed story template, the trademark standing alone', () => {
+        const repo = scratchRepo('launch-game-');
+        try {
+            const game = [
+                'docs/user/game.md',
+                'docs/user/how-to/game-first-level.md',
+                'messages/game/en.json',
+                'src/lib/bible/templates/game/quest.json',
+                'src/lib/game/document/headings.ts',
+                'src/lib/game/readiness/checklist.ts',
+                'src/lib/game/wording.ts',
+                'src/lib/interview/packs/game/quest/PACK.md',
+            ];
+            for (const f of [...game, 'messages/en.json', 'messages/patterns/en.json', 'src/lib/bible/templates/plot.json', 'src/lib/interview/packs/craft/plot/PACK.md', 'src/lib/game/switch.ts']) repo.write(f, 'reviewed\n');
+            const reviewed = repo.commit('the wording counsel reviewed');
+            const standings = () => ({ trademark: trademarkCommitStanding(repo.root, reviewed), pattern: patternCommitStanding(repo.root, reviewed), game: gameCommitStanding(repo.root, reviewed) });
+            const covers = { standing: 'COVERS' };
+            expect(standings()).toEqual({ trademark: covers, pattern: covers, game: covers });
+
+            for (const f of game) repo.write(f, 'changed\n');
+            repo.write('src/lib/game/switch.ts', 'code, not wording\n');
+            repo.commit('game wording changes');
+            expect(standings()).toEqual({ trademark: covers, pattern: covers, game: { standing: 'REVIEWED_PATHS_CHANGED', changed: game } });
+
+            repo.write('src/lib/bible/templates/plot.json', 'changed\n');
+            repo.commit('a story template changes');
+            expect(standings()).toEqual({
+                trademark: { standing: 'REVIEWED_PATHS_CHANGED', changed: ['src/lib/bible/templates/plot.json'] },
+                pattern: covers,
+                game: { standing: 'REVIEWED_PATHS_CHANGED', changed: game },
+            });
+        } finally {
+            repo.remove();
+        }
+    });
+
     it('asks real git for names as they are (`-z`): a file name git would quote is still judged by what it names', () => {
         // Without -z, git prints a name holding a non-ASCII byte, a quote, a backslash or a control character C-quoted
         // ("docs/user/how-to/patterns-caf\303\251.md"), which no reviewed-path entry covers: the pattern standing would
@@ -678,6 +763,48 @@ describe('the AI-use record\'s two pattern labels (8.1): outside the reviewed pa
         expect(PATTERN_REVIEWED_PATHS.some((p) => reviewedPathCovers(p, 'src/lib/ai-use/record.ts'))).toBe(false);
         for (const label of labels) expect(brief).toContain(`"${label}"`);
         expect(brief).toContain('this sign-off does not bind them');
+    });
+});
+
+describe('the game wording counsel reviews apart (GAME_REVIEWED_PATHS; D74)', () => {
+    const listed = repoFiles().map(repoRelative);
+    const gameFiles = listed.filter(isGameReviewedPath);
+    const built = (entry: string) => gameFiles.some((f) => reviewedPathCovers(entry, f));
+
+    it('every entry is built, or listed with the subphase that builds it; 12.1\'s own is built', () => {
+        expect(GAME_REVIEWED_PATHS.filter((e) => built(e) && e in GAME_PATHS_NOT_BUILT).map((e) => `${e} is built (${GAME_PATHS_NOT_BUILT[e]}): take it off GAME_PATHS_NOT_BUILT`)).toEqual([]);
+        expect(GAME_REVIEWED_PATHS.filter((e) => !built(e) && !(e in GAME_PATHS_NOT_BUILT)).map((e) => `${e} is neither built nor listed with the subphase that builds it`)).toEqual([]);
+        expect(Object.keys(GAME_PATHS_NOT_BUILT).filter((e) => !GAME_REVIEWED_PATHS.includes(e))).toEqual([]);
+        expect(gameFiles).toContain('messages/game/en.json');
+    });
+
+    it('no launch-reviewed test names a game entry, so none is edited as the game wording lands', () => {
+        const named = TRADEMARK_REVIEWED_PATHS.filter((p) => p.startsWith('tests/')).flatMap((f) => {
+            const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+            return GAME_REVIEWED_PATHS.filter((entry) => text.includes(entry)).map((entry) => `${f} names ${entry}`);
+        });
+        expect(named).toEqual([]);
+    });
+
+    it('every file under src/lib/game that holds a sentence is game wording counsel reads, or a module no author reads', () => {
+        const worded = repoFiles({ under: 'src/lib/game' }).map(repoRelative).filter((f) => /\.(?:tsx?|json|mdx?)$/.test(f)).filter(holdsSentence);
+        expect(worded).toContain('src/lib/game/switch.ts');
+        expect(worded.filter((f) => !isGameReviewedPath(f) && !(f in GAME_MODULES_NO_AUTHOR_READS)).map((f) => `${f} holds a sentence: cover it in GAME_REVIEWED_PATHS, or list it in GAME_MODULES_NO_AUTHOR_READS with why no author reads it`)).toEqual([]);
+        expect(Object.keys(GAME_MODULES_NO_AUTHOR_READS).filter((f) => !worded.includes(f) || isGameReviewedPath(f))).toEqual([]);
+        for (const why of Object.values(GAME_MODULES_NO_AUTHOR_READS)) expect(why.length).toBeGreaterThan(40);
+    });
+
+    it('a help page that reads as a game page is named so the list covers it', () => {
+        expect(misnamedGamePages(listed)).toEqual([]);
+        expect(misnamedGamePages(['docs/user/how-to/make-a-game.md', 'docs/user/games.md', 'docs/user/how-to/game-x.mdx'])).toEqual(['docs/user/how-to/make-a-game.md', 'docs/user/games.md', 'docs/user/how-to/game-x.mdx']);
+        expect(misnamedGamePages(['docs/user/game.md', 'docs/user/how-to/game-first-level.md', 'docs/user/how-to/run-an-interview.md'])).toEqual([]);
+    });
+
+    it('the brief lists exactly the paths the code reads', () => {
+        const brief = fs.readFileSync(path.join(REPO_ROOT, GAME_REVIEW_PATH), 'utf8').replaceAll('<topic>', '*');
+        // The glob is written as the directory and the convention, as the pattern brief writes it.
+        expect(GAME_REVIEWED_PATHS.filter((e) => !e.includes('*')).filter((e) => !brief.includes(`\`${e}\``))).toEqual([]);
+        expect(brief).toMatch(/`docs\/user\/how-to\/` named `game-\*\.md`/);
     });
 });
 

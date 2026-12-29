@@ -1,0 +1,91 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { signUp } from '../../e2e/helpers';
+import { expectNoAxeViolations } from '../../helpers/axe-page';
+
+/**
+ * The Engine page in a browser (Phase 13.2, D77), on the local edition's production build with the tool host beside it:
+ * a folder on this disk is linked, a trial run is started, its build is approved, and it is read back. Then what the
+ * author allowed is in the folder. axe on each state, and the decision by keyboard alone.
+ */
+let folder: string;
+test.beforeEach(() => {
+    folder = path.join(realpathSync(mkdtempSync(path.join(os.tmpdir(), 'inkq-engine-'))), 'The Tower');
+    mkdirSync(folder);
+});
+test.afterEach(() => rmSync(path.dirname(folder), { recursive: true, force: true }));
+
+async function make(page: Page, slug: string, title: string, medium: 'GAME' | 'BOOK'): Promise<string> {
+    const res = await page.request.post(`/api/w/${slug}/books`, { data: { title, medium } });
+    expect(res.status()).toBe(201);
+    return ((await res.json()) as { book: { id: string } }).book.id;
+}
+async function tabTo(page: Page, target: Locator): Promise<void> {
+    for (let i = 0; i < 80; i++) {
+        if (await target.evaluate((el) => el === document.activeElement)) return;
+        await page.keyboard.press('Tab');
+    }
+    throw new Error('Tab never reached it');
+}
+
+test('link a folder, approve a plan by keyboard, and see it done once it was read back', async ({ page }) => {
+    test.setTimeout(120_000);
+    const slug = await signUp(page);
+    const main = page.getByRole('main');
+    const novel = await make(page, slug, 'A Novel', 'BOOK');
+    const game = await make(page, slug, 'The Drowned Tower', 'GAME');
+    const mira = await page.request.post(`/api/w/${slug}/books/${game}/elements`, { data: { kind: 'CHARACTER', name: 'Mira Vale' } });
+    expect([mira.status(), mira.ok() ? '' : await mira.text()]).toEqual([201, '']);
+
+    expect((await page.goto(`/w/${slug}/books/${novel}/engine`))?.status()).toBe(404);
+    await page.goto(`/w/${slug}/books/${novel}`);
+    await expect(main.locator('#book-exports')).toBeVisible();
+    await expect(main.locator('#book-engine')).toHaveCount(0);
+    await page.goto(`/w/${slug}/books/${game}`);
+    await main.locator('#book-engine').click();
+    await expect(main.getByRole('heading', { level: 1, name: 'Engine' })).toBeVisible();
+    await expectNoAxeViolations(page, 'nothing linked');
+
+    await main.locator('#engine-path').fill(`${folder}/`);
+    await main.locator('#engine-link').click();
+    const project = main.getByTestId('engine-project');
+    await expect(project).toContainText(folder);
+    await expect(project.getByText('Linked', { exact: true })).toBeVisible({ timeout: 20_000 });
+    expect(readdirSync(path.join(folder, '.inkquisitor')).sort()).toEqual(['.gitignore', 'local', 'project.json']);
+    expect(readFileSync(path.join(folder, '.inkquisitor/project.json'), 'utf8')).not.toContain('Tower');
+
+    await project.getByRole('button', { name: 'Start a trial run' }).click();
+    const status = main.getByTestId('engine-run-status');
+    await expect(status).toHaveText('Waiting for you', { timeout: 20_000 });
+    const plan = main.getByTestId('engine-call-2');
+    await expect(plan).toContainText('Building runs code that is already in your project');
+    await expectNoAxeViolations(page, 'a plan to decide');
+
+    // From the run's own heading, by Tab: the refusal comes first.
+    const approve = plan.getByRole('button', { name: 'Approve' });
+    await tabTo(page, plan.getByRole('button', { name: 'Refuse' }));
+    await page.keyboard.press('Tab');
+    await expect(approve).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(status).toHaveText('Done', { timeout: 20_000 });
+    await expect(plan.getByTestId('engine-call-status')).toHaveText('Done, and read back');
+    await expectNoAxeViolations(page, 'a run that is done');
+
+    // The two permissions, one after the other, and what they put there.
+    await project.getByRole('checkbox', { name: 'The files that name things' }).click();
+    await expect.poll(() => existsSync(path.join(folder, '.inkquisitor/spec')), { timeout: 20_000 }).toBe(true);
+    await project.getByRole('checkbox', { name: 'The bible, a file for each entry' }).click();
+    await project.getByRole('button', { name: 'Write the bible now' }).click();
+    await expect(project.getByText(/^Written \d/)).toBeVisible({ timeout: 20_000 });
+    expect(readFileSync(path.join(folder, '.inkquisitor/bible/character/mira-vale.md'), 'utf8')).toContain('Mira Vale');
+
+    await project.getByRole('button', { name: 'Let go' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Nothing in the folder is touched');
+    await expectNoAxeViolations(page, 'the question before letting go');
+    await dialog.getByRole('button', { name: 'Let go' }).click();
+    await expect(main.getByText('No folder is linked yet.')).toBeVisible();
+    expect(existsSync(path.join(folder, '.inkquisitor/project.json'))).toBe(true);
+});

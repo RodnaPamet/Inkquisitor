@@ -99,7 +99,17 @@ export function resolveSpecifier(spec: string, fromFile: string, exists: (candid
     return fileAt(base, exists);
 }
 
-/** Every specifier a module bundles: value imports, re-exports, import(), require(). */
+/**
+ * Every specifier a module NAMES, a type-only one included, in the order it names them: for a rule about which package
+ * or folder a module may know at all, where `bundledSpecifiers` asks what a bundler would follow. TypeScript's own
+ * pre-processor reads it, so an `import type`, an `import('x').T` type and an `import x = require('x')` all count, and
+ * a specifier in a comment or a string does not.
+ */
+export function namedSpecifiers(source: string): string[] {
+    return ts.preProcessFile(source, true, true).importedFiles.map((f) => f.fileName);
+}
+
+/** Every specifier a module bundles: value imports, re-exports, `import x = require()`, import(), require(). */
 export function bundledSpecifiers(source: string, fileName = 'x.ts'): string[] {
     const sf = ts.createSourceFile(
         fileName, source, ts.ScriptTarget.Latest, true,
@@ -125,6 +135,9 @@ export function bundledSpecifiers(source: string, fileName = 'x.ts'): string[] {
                 && n.exportClause.elements.every((e) => e.isTypeOnly)
             );
             if (!typeOnly) out.push(n.moduleSpecifier.text);
+        } else if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference) && ts.isStringLiteralLike(n.moduleReference.expression)) {
+            // `import electron = require('electron')`: how a CommonJS TypeScript module (`.cts`) spells a value import
+            if (!n.isTypeOnly) out.push(n.moduleReference.expression.text);
         } else if (
             ts.isCallExpression(n)
             && n.arguments.length === 1

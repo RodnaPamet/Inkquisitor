@@ -9,9 +9,10 @@ rejects. The author sets how deep, how detailed and in what manner the
 questions come.
 
 The plan, the owner's decisions and the rules every change follows are in
-[docs/ROADMAP.md](docs/ROADMAP.md). The repository is in Phase 0: an
-application skeleton with its platform services (logging, tracing, error
-reporting, rate limiting, storage, mail, a background-job worker) and CI.
+[docs/ROADMAP.md](docs/ROADMAP.md), whose first lines say what is built. Two
+parts of it have a build specification of their own: story patterns
+([docs/patterns/ROADMAP.md](docs/patterns/ROADMAP.md)) and the desktop
+application with game development ([docs/game/ROADMAP.md](docs/game/ROADMAP.md)).
 
 ## Running it locally
 

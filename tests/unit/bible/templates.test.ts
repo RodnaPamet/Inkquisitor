@@ -10,7 +10,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { BibleElementKind, BibleElementStatus, BibleVersionSource, BookStage } from '@prisma/client';
-import { BIBLE_ELEMENT_STATUSES, BIBLE_KINDS, BIBLE_VERSION_SOURCES, BOOK_STAGES, IDENTIFIER_PATTERN, kindRank, type BibleKind } from '@/lib/bible/kinds';
+import { BIBLE_ELEMENT_STATUSES, BOOK_KINDS, BIBLE_VERSION_SOURCES, BOOK_STAGES, IDENTIFIER_PATTERN, isGameKind, kindRank, SHIPPED_KINDS, STORED_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { templateSchema } from '@/lib/bible/template-schema';
 import { frameworkNamesIn } from '../../helpers/banned-framework-terms';
 import {
@@ -43,24 +43,26 @@ function strings(value: unknown): string[] {
 
 describe('coverage', () => {
     it('the client-safe lists mirror the database enums, in the same order', () => {
-        expect(Object.values(BibleElementKind)).toEqual([...BIBLE_KINDS]);
+        expect(Object.values(BibleElementKind)).toEqual([...STORED_KINDS]);
         expect(Object.values(BibleElementStatus)).toEqual([...BIBLE_ELEMENT_STATUSES]);
         expect(Object.values(BookStage)).toEqual([...BOOK_STAGES]);
         expect(Object.values(BibleVersionSource)).toEqual([...BIBLE_VERSION_SOURCES]);
     });
 
-    it.each(BIBLE_KINDS)('%s has a template, filed under its own kind', (kind) => {
+    it.each(SHIPPED_KINDS)('%s has a template, filed under its own kind', (kind) => {
         expect(getTemplate(kind).kind).toBe(kind);
         expect(getTemplate(kind).fields.length).toBeGreaterThan(0);
     });
 
     it('there is exactly one template file per kind and no stray file', () => {
-        const files = fs.readdirSync(TEMPLATE_DIR).sort();
-        expect(files).toEqual(BIBLE_KINDS.map((k) => `${k.toLowerCase()}.json`).sort());
+        // A game's are in a folder of their own (12.4), which counsel reviews apart.
+        const files = fs.readdirSync(TEMPLATE_DIR, { recursive: true }).map(String).filter((f) => f !== 'game').map((f) => f.split(path.sep).join('/'));
+        const fileOf = (k: BibleKind) => `${isGameKind(k) ? 'game/' : ''}${k.toLowerCase()}.json`;
+        expect(files.sort()).toEqual(SHIPPED_KINDS.map(fileOf).sort());
     });
 });
 
-describe.each(BIBLE_KINDS)('the %s template', (kind) => {
+describe.each(BOOK_KINDS)('the %s template', (kind) => {
     const t = getTemplate(kind);
 
     it('has unique field keys in the identifier shape', () => {
@@ -95,7 +97,7 @@ describe.each(BIBLE_KINDS)('the %s template', (kind) => {
         for (const r of t.relationTypes) {
             expect(r.targetKinds.length).toBeGreaterThan(0);
             for (const target of r.targetKinds) {
-                expect(BIBLE_KINDS).toContain(target);
+                expect(BOOK_KINDS).toContain(target);
                 expect(kindRank(target)).toBeGreaterThanOrEqual(kindRank(kind));
             }
         }
@@ -184,7 +186,7 @@ describe('the schema refuses a broken template', () => {
 
     it('a relation key two kinds could each hold between the same two elements (#27: the symmetric lookup is by key)', () => {
         const base = { relationTypes: [] as Array<{ key: string; label: string; inverseLabel: string; targetKinds: BibleKind[] }> };
-        const templates = Object.fromEntries(BIBLE_KINDS.map((k) => [k, { ...base, relationTypes: [] as typeof base.relationTypes }])) as Record<BibleKind, typeof base>;
+        const templates = Object.fromEntries(SHIPPED_KINDS.map((k) => [k, { ...base, relationTypes: [] as typeof base.relationTypes }])) as Record<BibleKind, typeof base>;
         const allied = (targetKinds: BibleKind[]) => ({ key: 'allied_with', label: 'allied with', inverseLabel: 'allied with', targetKinds });
         templates.CHARACTER.relationTypes.push(allied(['CHARACTER', 'FACTION']));
         templates.FACTION.relationTypes.push(allied(['FACTION']));
@@ -192,7 +194,7 @@ describe('the schema refuses a broken template', () => {
         templates.FACTION.relationTypes[0] = allied(['FACTION', 'CHARACTER']);
         expect(relationLookupCollisions(templates)).toEqual(['allied_with: CHARACTER and FACTION']);
         // The shipped templates have none (loadTemplates would have thrown).
-        expect(relationLookupCollisions(Object.fromEntries(BIBLE_KINDS.map((k) => [k, getTemplate(k)])) as Record<BibleKind, ReturnType<typeof getTemplate>>)).toEqual([]);
+        expect(relationLookupCollisions(Object.fromEntries(SHIPPED_KINDS.map((k) => [k, getTemplate(k)])) as Record<BibleKind, ReturnType<typeof getTemplate>>)).toEqual([]);
     });
 
     it('loadTemplates refuses a template filed under another kind', () => {
@@ -216,7 +218,7 @@ describe('the registry', () => {
     });
 
     it('related_to is built in, both ways, for every pair of kinds', () => {
-        for (const a of BIBLE_KINDS) for (const b of BIBLE_KINDS) expect(relationAllowed(a, 'related_to', b)).toBe(true);
+        for (const a of BOOK_KINDS) for (const b of BOOK_KINDS) expect(relationAllowed(a, 'related_to', b)).toBe(true);
         expect(BUILT_IN_RELATION.label).toBe(BUILT_IN_RELATION.inverseLabel);
         expect(relationTypesFrom('OBJECT').map((r) => r.key)).toContain('related_to');
     });

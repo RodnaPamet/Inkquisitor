@@ -9,6 +9,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { orNotFound } from '@/lib/bible/page-data';
 import { setupFromQuery } from '@/lib/interview/setup';
 import { fieldLabelsFor, kindLabels } from '@/lib/interview/page-model';
+import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
 import { ClientMessages } from '@/lib/i18n/client-messages';
 
@@ -43,7 +44,9 @@ export default async function NewInterviewPage({
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
-    const parsed = setupFromQuery(await searchParams);
+    // Asked first (12.1): which kinds an address may name is the project's medium's to say.
+    const { medium } = await orNotFound(requireBookForPage(ctx, bookId));
+    const parsed = setupFromQuery(await searchParams, medium);
     if (!parsed || !canEdit) redirect(APP_ROUTES.interviews(ctx.workspaceSlug, bookId));
     const { book, elements } = await orNotFound(loadNewInterviewPage(ctx, bookId, parsed.target));
     const autoStart = (await headers()).get('sec-fetch-site') === 'same-origin';

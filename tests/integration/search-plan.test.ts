@@ -21,7 +21,7 @@ import { createBook } from '@/app-layer/usecases/books';
 import { readSearchDocuments } from '@/app-layer/usecases/book-search';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { encodeFieldValue } from '@/lib/bible/field-values';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { rebalancedRanks } from '@/lib/bible/story-order';
 import { getTemplate } from '@/lib/bible/templates';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -84,7 +84,7 @@ async function estimatedRows(db: PrismaTx, sql: string, ...values: unknown[]): P
 
 /** A book of elements, fields, relations with notes and fields, and scenes with cards, written in the caller's transaction. */
 async function seedBook(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<Record<Table, number>> {
-    const kinds = BIBLE_KINDS.filter((k) => k !== 'CUSTOM') as BibleKind[];
+    const kinds = BOOK_KINDS.filter((k) => k !== 'CUSTOM') as BibleKind[];
     const elements = Array.from({ length: ELEMENTS }, (_, i) => {
         const kind = kinds[i % kinds.length];
         return { id: `sp${String(i).padStart(6, '0')}${ctx.workspaceId.slice(-10)}`, kind, name: `${kind.toLowerCase()} harbour ${i}`, slug: `harbour-${i}` };
@@ -148,7 +148,7 @@ it('reads each table a bounded number of times per row of the book, on statistic
             expect(estimate).toBeLessThan(held.BibleRelationField / 10);
 
             const before = await tuplesRead(db);
-            const read = await readSearchDocuments(db, ctx, { id: book.id, title: book.title, logline: null });
+            const read = await readSearchDocuments(db, ctx, { id: book.id, title: book.title, logline: null, medium: 'BOOK' });
             const after = await tuplesRead(db);
 
             // It read the whole book (a read that skipped the relation fields would also read little).

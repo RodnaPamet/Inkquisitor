@@ -5,17 +5,21 @@
  * proxy — may import it; only the evaluation runner and its script may.
  *
  * The runner and both judges are also REACHED by nothing but the evaluation script (audit A-104): the walk is the
- * bundler's import graph from every other module under src/ and scripts/, so an edge through a folder the product does
+ * bundler's import graph from every other first-party module (`FIRST_PARTY_ROOTS`, the desktop application's included), so an edge through a folder the product does
  * import from (the pack mount gate reaches `src/lib/interview/evals/structural-generator.ts`, every record gate its
  * `evals/evaluation`) is followed, not skipped.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { bundledSpecifiers, reachFrom, resolveSpecifier } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
-/** Every module of src/ and scripts/ the bundlers read, whatever its extension (a `.js` file is a module too: `allowJs`). */
-const MODULES = repoRelativeFiles().filter((rel) => /^(src|scripts)\/.*\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(rel));
+/** Every first-party module the bundlers read, whatever its extension (a `.js` file is a module too: `allowJs`). */
+const modulesOf = (p: Population): string[] => firstPartyModules(p.files).map(repoRelative);
+const MODULES = modulesOf(GIT_POPULATION);
+/** The modules of a population that import one of the evaluation-time modules. */
+const importersOf = (p: Population, target: string): string[] => modulesOf(p).filter((rel) => imports(rel, p.textOf(rel), target));
 
 /**
  * The modules `source` (at `rel`) bundles that resolve to `target`, by what each specifier NAMES, however it is spelt:
@@ -34,15 +38,25 @@ const EVALUATION_SCRIPTS = ['scripts/evaluate-packs.ts'];
 const ALLOWED = new Set(['src/lib/evals/judge.ts', 'src/lib/interview/evals/run-evaluations.ts', 'scripts/evaluate-packs.ts']);
 
 it('only the evaluation runner and its script import the judge', () => {
-    const importers = MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/judge.ts')).filter((rel) => !ALLOWED.has(rel));
-    expect(importers).toEqual([]);
+    const importers = importersOf(GIT_POPULATION, 'src/lib/evals/judge.ts');
+    expect(importers.filter((rel) => !ALLOWED.has(rel))).toEqual([]);
     // the real importers are found, so the check reads the tree
-    expect(MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/judge.ts'))).toEqual(expect.arrayContaining(['scripts/evaluate-packs.ts']));
+    expect(importers).toEqual(expect.arrayContaining(['scripts/evaluate-packs.ts']));
+});
+
+it('a desktop module that imports a judge, or the runner that reaches both, fails by its file name (Phase 10.1)', () => {
+    const planted = withPlants({
+        'desktop/x.ts': "import { judge } from '../src/lib/evals/judge';\nvoid judge;",
+        'bridges/unity/y.mjs': "await import('../../src/lib/evals/prose-judge.js');",
+        'desktop/z.ts': "import { run } from '@/lib/interview/evals/run-evaluations';\nvoid run;",
+    });
+    expect(importersOf(planted, 'src/lib/evals/judge.ts').filter((rel) => !ALLOWED.has(rel))).toEqual(['desktop/x.ts']);
+    expect(importersOf(planted, 'src/lib/evals/prose-judge.ts').filter((rel) => rel !== 'scripts/evaluate-packs.ts')).toEqual(['bridges/unity/y.mjs']);
+    expect(importersOf(planted, 'src/lib/interview/evals/run-evaluations.ts').filter((rel) => !EVALUATION_SCRIPTS.includes(rel) && !EVALUATION_ONLY.includes(rel))).toEqual(['desktop/z.ts']);
 });
 
 it('only the evaluation script imports the prose-usefulness judge (5.H-b)', () => {
-    const importers = MODULES.filter((rel) => imports(rel, fs.readFileSync(rel, 'utf8'), 'src/lib/evals/prose-judge.ts')).filter((rel) => rel !== 'scripts/evaluate-packs.ts');
-    expect(importers).toEqual([]);
+    expect(importersOf(GIT_POPULATION, 'src/lib/evals/prose-judge.ts').filter((rel) => rel !== 'scripts/evaluate-packs.ts')).toEqual([]);
     expect(imports('scripts/evaluate-packs.ts', fs.readFileSync('scripts/evaluate-packs.ts', 'utf8'), 'src/lib/evals/prose-judge.ts')).toBe(true);
 });
 

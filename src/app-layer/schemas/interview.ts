@@ -5,7 +5,7 @@
  * again against the question it answers and the session's detail dial.
  */
 import { z } from 'zod';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { SHIPPED_KINDS } from '@/lib/bible/kinds';
 import { RAW_INPUT_FACTOR } from '@/lib/bible/field-values';
 import { DETAIL, DIAL_MAX, DIAL_MIN } from '@/lib/interview/dials';
 import { OPTION_MAX } from '@/lib/interview/candidates';
@@ -77,7 +77,7 @@ export const InterviewStartInput = z
     .object({
         scope: z.enum(INTERVIEW_SCOPES),
         elementId: id.optional(),
-        kind: z.enum(BIBLE_KINDS).optional(),
+        kind: z.enum(SHIPPED_KINDS).optional(),
         /** Phase 3.3, SELECTION: the elements and relations selected on a map (either may be empty, not both). */
         elementIds: z.array(id).max(SELECTION_ELEMENTS_MAX).optional(),
         relationIds: z.array(id).max(SELECTION_RELATIONS_MAX).optional(),

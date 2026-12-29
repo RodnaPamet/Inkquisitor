@@ -7,7 +7,7 @@
  * The population is every mutating handler (POST, PUT, PATCH, DELETE) of a route that writes a book: under
  * `src/app/api/w/[workspaceSlug]/books/[bookId]/`, and the workspace-level source and fact routes (a book library's
  * source, a book's facts). It comes from git (`routeHandlerFiles`), so a new route is walked the day it lands. Each
- * usecase function such a handler calls must reach the seam (`assertBookWritable`, `requireWritableBook`,
+ * usecase function such a handler calls must reach the seam (`assertBookWritable`, `requireWritableBook`, `requireWritableNovel`,
  * `runInWritableBook`, `assertSourceWritable`, or `requireBookUnderWritabilityLock` for an interview's next round, which
  * pauses the session rather than refusing: owner decision 2026-12-05) in its own body or in a function it calls (same module or another
  * usecase module), within three hops. A handler that writes nothing of the book's content is EXEMPT, by method and
@@ -23,7 +23,7 @@ import * as ts from 'typescript';
 import { exportsOf, readRoute, routeHandlerFiles } from '../helpers/api-routes';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
-const SEAM = ['assertBookWritable', 'requireWritableBook', 'runInWritableBook', 'assertSourceWritable', 'requireBookUnderWritabilityLock'] as const;
+const SEAM = ['assertBookWritable', 'requireWritableBook', 'requireWritableNovel', 'requireWritableGame', 'runInWritableBook', 'assertSourceWritable', 'requireBookUnderWritabilityLock'] as const;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const W = 'src/app/api/w/[workspaceSlug]/';
 
@@ -47,6 +47,10 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`DELETE ${W}books/[bookId]/share-links/[linkId]/route.ts`]: 'Revoking a share link only takes access away; it changes nothing of the book.',
     [`DELETE ${W}books/[bookId]/manuscript/parts/[partId]/route.ts`]: 'Deleting part of a read-only book makes room (owner decision 2026-12-05, the review’s question 4): the soft delete, restorable for 30 days — but its restore asks the seam.',
     [`POST ${W}books/[bookId]/sources/route.ts`]: 'Where an upload went before owner decision 10, kept one release (the final review): a 307 to `…/sources/upload`, the body unread and nothing written; the upload it sends on asks the seam there (`uploadSource`).',
+    [`POST ${W}books/[bookId]/engine/projects/[projectLinkId]/unlink/route.ts`]: 'Letting an engine folder go (13.2) changes nothing of the book, and nothing in the folder: a game read-only on the plan may still be disconnected.',
+    [`POST ${W}books/[bookId]/engine/runs/[runId]/stop/route.ts`]: 'Stopping a run (13.2) must always be possible, a game that became read-only while it ran included; it changes nothing of the book.',
+    [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/close/route.ts`]: '"I have looked" (13.2) records that the author accounted for a call nobody else can; it starts nothing and changes nothing of the book.',
+    [`POST ${W}books/[bookId]/engine/runs/[runId]/calls/[callId]/check/route.ts`]: '"Check what happened" (13.2) asks the tool host to look at a change whose answer was lost; it changes nothing, and what it finds is said of the call.',
 };
 
 function inScope(file: string): boolean {
@@ -189,7 +193,7 @@ it('THE SAMPLE BOOK: every seam refuses it, and the writes exempt for a plan-rea
     // The seams: each asks the sample question (in its own body or through `assertNotSampleBook` / `book.sample`).
     const seam = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/usecases/book-writability.ts'), 'utf8');
     const sf = ts.createSourceFile('book-writability.ts', seam, ts.ScriptTarget.Latest, true);
-    for (const name of ['assertBookWritable', 'requireWritableBook', 'requireBookUnderWritabilityLock', 'bookIsWritable']) {
+    for (const name of ['assertBookWritable', 'requireWritableBook', 'requireWritableNovel', 'requireWritableGame', 'requireBookUnderWritabilityLock', 'bookIsWritable']) {
         const fn = functionNamed(sf, name);
         expect([name, fn !== null && /assertNotSampleBook\(|book\.sample|BookRepository\.isSample\(/.test(fn.getText())]).toEqual([name, true]);
     }

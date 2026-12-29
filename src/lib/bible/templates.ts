@@ -2,7 +2,7 @@
  * The bible's field templates: what fields an element of each kind has, and
  * which typed relations it may hold (Phase 1.1).
  *
- * One JSON file per kind under `./templates/`, original content written under
+ * One JSON file per kind under `./templates/` (a game's under `./templates/game/`, 12.4), original content written under
  * neutral craft labels (no published framework's names or beats; the banned
  * list is a test, `tests/unit/bible/templates.test.ts`). Every file is parsed
  * with `templateSchema` when this module loads, so an invalid template stops
@@ -11,13 +11,14 @@
  * Client-safe: no server import, so the bible UI (Phase 1.2) reads the same
  * registry the usecases enforce.
  *
- *   getTemplate(kind)                 the kind's template
+ *   templateOrNull(kind)              the kind's template, or null for a stored kind this version has none for (12.2)
+ *   getTemplate(kind)                 the same, for a caller that has left such kinds out: it throws, naming the kind
  *   getFieldDef(kind, key)            one field, or undefined
  *   getRelationType(fromKind, key)    a relation an element of `fromKind` may
  *                                     START, or undefined; `related_to` is
  *                                     built in for every pair of kinds
  *   relationTypesFrom(kind)           every relation an element of `kind` may start
- *   relationTypesInto(kind)           every relation that may END at `kind`,
+ *   relationTypesInto(kind, medium)   every relation that may END at `kind`,
  *                                     with the kind that starts it (read from
  *                                     this end with its inverse label)
  *   relationFieldDefs(fromKind, key)  a relation type's fields (Phase 3.3,
@@ -30,7 +31,7 @@
  * earlier kind's template, and stored once (`BibleRelation`, from the
  * declaring kind's element to the target), then read from both ends.
  */
-import { BIBLE_KINDS, type BibleKind } from './kinds';
+import { isShippedKind, kindsForMedium, SHIPPED_GAME_KINDS, SHIPPED_KINDS, STORED_KINDS, type BibleKind, type ProjectMedium, type ShippedKind } from './kinds';
 import { BUILT_IN_RELATION_KEY, relationFieldsSchema, templateSchema, type BibleTemplate, type FieldDef, type RelationFieldDef, type RelationTypeDef } from './template-schema';
 
 import character from './templates/character.json';
@@ -50,8 +51,20 @@ import theme from './templates/theme.json';
 import timelineEvent from './templates/timeline_event.json';
 import worldRule from './templates/world_rule.json';
 
-/** The raw template files, by kind (exported for the template tests). */
-export const RAW_TEMPLATES: Readonly<Record<BibleKind, unknown>> = Object.freeze({
+import ability from './templates/game/ability.json';
+import asset from './templates/game/asset.json';
+import coreLoop from './templates/game/core_loop.json';
+import encounter from './templates/game/encounter.json';
+import enemy from './templates/game/enemy.json';
+import item from './templates/game/item.json';
+import level from './templates/game/level.json';
+import mechanic from './templates/game/mechanic.json';
+import quest from './templates/game/quest.json';
+import resource from './templates/game/resource.json';
+import system from './templates/game/system.json';
+
+/** The raw template files, by shipped kind (exported for the template tests). */
+export const RAW_TEMPLATES: Readonly<Record<ShippedKind, unknown>> = Object.freeze({
     PREMISE: premise,
     PLOT: plot,
     PLOT_BEAT: plotBeat,
@@ -68,6 +81,17 @@ export const RAW_TEMPLATES: Readonly<Record<BibleKind, unknown>> = Object.freeze
     OBJECT: object,
     RESEARCH: research,
     CUSTOM: custom,
+    CORE_LOOP: coreLoop,
+    SYSTEM: system,
+    MECHANIC: mechanic,
+    RESOURCE: resource,
+    ABILITY: ability,
+    ITEM: item,
+    ENEMY: enemy,
+    LEVEL: level,
+    ENCOUNTER: encounter,
+    QUEST: quest,
+    ASSET: asset,
 });
 
 /**
@@ -81,10 +105,10 @@ export const RAW_TEMPLATES: Readonly<Record<BibleKind, unknown>> = Object.freeze
  * this impossible; this check says so where the lookup depends on it, and
  * holds if that rule is ever relaxed.
  */
-export function relationLookupCollisions(templates: Readonly<Record<BibleKind, { relationTypes: ReadonlyArray<Pick<RelationTypeDef, 'key' | 'targetKinds'>> }>>): string[] {
+export function relationLookupCollisions(templates: Readonly<Record<ShippedKind, { relationTypes: ReadonlyArray<Pick<RelationTypeDef, 'key' | 'targetKinds'>> }>>): string[] {
     const out: string[] = [];
-    for (const [i, k1] of BIBLE_KINDS.entries()) {
-        for (const k2 of BIBLE_KINDS.slice(i + 1)) {
+    for (const [i, k1] of SHIPPED_KINDS.entries()) {
+        for (const k2 of SHIPPED_KINDS.slice(i + 1)) {
             for (const d1 of templates[k1].relationTypes) {
                 const d2 = templates[k2].relationTypes.find((r) => r.key === d1.key);
                 if (d2 && d1.targetKinds.includes(k2) && d2.targetKinds.includes(k1)) out.push(`${d1.key}: ${k1} and ${k2}`);
@@ -95,9 +119,9 @@ export function relationLookupCollisions(templates: Readonly<Record<BibleKind, {
 }
 
 /** Parse every raw template, refusing one whose `kind` is not the slot it is filed under. */
-export function loadTemplates(raw: Readonly<Record<BibleKind, unknown>>): Readonly<Record<BibleKind, BibleTemplate>> {
-    const out = {} as Record<BibleKind, BibleTemplate>;
-    for (const kind of BIBLE_KINDS) {
+export function loadTemplates(raw: Readonly<Record<ShippedKind, unknown>>): Readonly<Record<ShippedKind, BibleTemplate>> {
+    const out = {} as Record<ShippedKind, BibleTemplate>;
+    for (const kind of SHIPPED_KINDS) {
         const parsed = templateSchema.safeParse(raw[kind]);
         if (!parsed.success) {
             const where = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
@@ -115,12 +139,21 @@ export function loadTemplates(raw: Readonly<Record<BibleKind, unknown>>): Readon
 
 const TEMPLATES = loadTemplates(RAW_TEMPLATES);
 
-export function getTemplate(kind: BibleKind): BibleTemplate {
-    return TEMPLATES[kind];
+/** The kind's template, or null for a stored kind that has not shipped: this version does not know it (12.2). */
+export function templateOrNull(kind: BibleKind): BibleTemplate | null {
+    return isShippedKind(kind) ? TEMPLATES[kind] : null;
 }
 
+/** The kind's template, for a caller whose read left the unknown kinds out; one that did not is told which kind it met. */
+export function getTemplate(kind: BibleKind): BibleTemplate {
+    const template = templateOrNull(kind);
+    if (!template) throw new Error(`the bible kind ${kind} has no template in this version`);
+    return template;
+}
+
+/** One field of the kind, or undefined: a key its template has not, or a kind this version does not know. */
 export function getFieldDef(kind: BibleKind, key: string): FieldDef | undefined {
-    return TEMPLATES[kind].fields.find((f) => f.key === key);
+    return templateOrNull(kind)?.fields.find((f) => f.key === key);
 }
 
 /**
@@ -138,14 +171,14 @@ export const BUILT_IN_RELATION: RelationTypeDef = deepFreeze({
     key: BUILT_IN_RELATION_KEY,
     label: 'related to',
     inverseLabel: 'related to',
-    targetKinds: [...BIBLE_KINDS],
+    targetKinds: [...STORED_KINDS],
     fields: [...BUILT_IN_RELATION_FIELDS],
 });
 
-/** A relation an element of `fromKind` may start, by key; undefined when the kind declares none by that key. */
+/** A relation an element of `fromKind` may start, by key; undefined when the kind declares none by that key (or is one this version does not know). */
 export function getRelationType(fromKind: BibleKind, key: string): RelationTypeDef | undefined {
     if (key === BUILT_IN_RELATION_KEY) return BUILT_IN_RELATION;
-    return TEMPLATES[fromKind].relationTypes.find((r) => r.key === key);
+    return templateOrNull(fromKind)?.relationTypes.find((r) => r.key === key);
 }
 
 /** May an element of `fromKind` start a `key` relation to an element of `toKind`? */
@@ -169,14 +202,16 @@ export function getRelationFieldDef(fromKind: BibleKind, key: string, fieldKey: 
 }
 
 /**
- * Every relation field key any type declares (built-in included), each once,
- * in kind order then declaration order: the relations interview pack covers
- * all of them (Phase 3.3).
+ * The relation field keys one medium's relations pack covers (Phase 3.3; by medium since 12.1), each once, in kind
+ * order then declaration order. BOOK: every key a story template's relations declare, and the built-in relation's,
+ * exactly as before a project had a medium (the book's pack and its real-model record are pinned to that list). GAME:
+ * the keys the game templates declare; a game's relations of the story kinds are the book pack's.
  */
-export function allRelationFieldKeys(): { keys: string[]; required: string[] } {
+export function relationFieldKeysFor(medium: ProjectMedium): { keys: string[]; required: string[] } {
     const keys: string[] = [];
     const required: string[] = [];
-    const types = [...BIBLE_KINDS.flatMap((k) => TEMPLATES[k].relationTypes), BUILT_IN_RELATION];
+    const declaring: readonly ShippedKind[] = medium === 'BOOK' ? kindsForMedium('BOOK') : SHIPPED_GAME_KINDS;
+    const types = [...declaring.flatMap((k) => TEMPLATES[k].relationTypes), ...(medium === 'BOOK' ? [BUILT_IN_RELATION] : [])];
     for (const t of types) {
         for (const f of t.fields) {
             if (!keys.includes(f.key)) keys.push(f.key);
@@ -187,7 +222,7 @@ export function allRelationFieldKeys(): { keys: string[]; required: string[] } {
 }
 
 export function relationTypesFrom(kind: BibleKind): readonly RelationTypeDef[] {
-    return [...TEMPLATES[kind].relationTypes, BUILT_IN_RELATION];
+    return [...getTemplate(kind).relationTypes, BUILT_IN_RELATION];
 }
 
 export interface IncomingRelationType {
@@ -195,8 +230,12 @@ export interface IncomingRelationType {
     type: RelationTypeDef;
 }
 
-export function relationTypesInto(kind: BibleKind): readonly IncomingRelationType[] {
-    return BIBLE_KINDS.flatMap((fromKind) =>
+/**
+ * The relations that may end at `kind` in a project of this medium. A BOOK's unless said otherwise: a game's kinds link to
+ * the story's from their own side (12.4), so a character is the end of links no book can hold.
+ */
+export function relationTypesInto(kind: BibleKind, medium: ProjectMedium = 'BOOK'): readonly IncomingRelationType[] {
+    return kindsForMedium(medium).flatMap((fromKind) =>
         TEMPLATES[fromKind].relationTypes.filter((r) => r.targetKinds.includes(kind)).map((type) => ({ fromKind, type })),
     );
 }

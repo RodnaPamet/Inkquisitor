@@ -86,6 +86,7 @@ import { getPacks, PACKS_DIR, type PackFile } from '../src/lib/interview/packs';
 import { checkPackRecord, evalCasesOf, gradeCase as gradePackCase, PACK_CASES_ALLOWED_TO_MISS, PackEvaluationRecordSchema, replayGenerator, runEvalCase } from '../src/lib/interview/pack-evaluation';
 import { checkPackMountable } from '../src/lib/interview/pack-mount';
 import { packRecordModeOf, type PackRecordMode } from '../src/lib/interview/pack-records-config';
+import { editionVariables } from '../src/lib/edition';
 import { checkDetectionRecord, DetectionRecordSchema, gradeDetection } from '../src/lib/continuity/evals/selection/detection';
 import { GATE_REPORTS } from '../src/lib/evals/record-gate-reports';
 import { GROUNDING_RULES_VERSION } from '../src/lib/interview/grounding-version';
@@ -122,8 +123,8 @@ if (EXTRA !== null && !fs.statSync(EXTRA, { throwIfNoEntry: false })?.isDirector
     process.exit(2);
 }
 
-/** Production's reading of D11, with no loopback stub (D13): only a real model's record counts. */
-const MODE: PackRecordMode = packRecordModeOf({ NODE_ENV: 'production', APP_URL: 'https://inkquisitor.invalid', NEXTAUTH_URL: 'https://inkquisitor.invalid' });
+/** Production's reading of D11 in the online edition (no edition variable set), with no loopback stub (D13): only a real model's record counts. */
+const MODE: PackRecordMode = packRecordModeOf({ NODE_ENV: 'production', ...editionVariables({}), APP_URL: 'https://inkquisitor.invalid', NEXTAUTH_URL: 'https://inkquisitor.invalid' });
 if (MODE !== 'model') {
     process.stderr.write(`production's record mode reads ${MODE}, expected model\n`);
     process.exit(2);

@@ -135,7 +135,7 @@ afterEach(() => {
 });
 
 function mount(initial: SceneView = BASE) {
-    return render(<SceneEditorPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads' }} initial={initial} canEdit kindLabels={{}} userId="u1" />);
+    return render(<SceneEditorPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} initial={initial} canEdit kindLabels={{}} userId="u1" />);
 }
 
 /** The ProseMirror surface, and the TipTap editor TipTap keeps on it. */

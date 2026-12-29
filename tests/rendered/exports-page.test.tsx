@@ -19,7 +19,7 @@ import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ExportsPageView, ExportView } from '@/lib/export/api-client';
 import { mockFetch } from '../helpers/bible-ui';
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 const API = '/api/w/ada/books/book_1/exports';
 
 function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | 'status'>): ExportView {
@@ -75,7 +75,9 @@ function page(over: Partial<ExportsPageView> = {}): ExportsPageView {
         truncated: false,
         cover: null,
         coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+        unknownKindExports: 0,
         holds: { words: 82_000, scenes: 40, elements: 12 },
+        game: null,
         ...over,
     };
 }
@@ -247,5 +249,80 @@ describe('ExportsPage', () => {
     it('has no axe violations', async () => {
         const { container } = mount(page());
         expect(await axe(container)).toHaveNoViolations();
+    });
+});
+
+it('says how many exports it left out because their kind is one this version does not build (12.2)', () => {
+    mockFetch({ [`GET ${API}`]: { json: page() } });
+    const { unmount } = mount(page({ unknownKindExports: 2 }));
+    expect(screen.getByTestId('unknown-export-kinds')).toHaveTextContent('2');
+    unmount();
+    mount(page());
+    expect(screen.queryByTestId('unknown-export-kinds')).toBeNull();
+});
+
+describe('a game\'s spec (12.4)', () => {
+    const NOTICE = 'This file holds your names and the words players read. In a public repository, everyone can read them.';
+    const game = (over: Partial<ExportsPageView> = {}): ExportsPageView => page({ book: { id: BOOK.id, title: BOOK.title, medium: 'GAME' }, exports: [], game: { specNoticeSeen: false }, ...over });
+    const openSpec = async (name: RegExp) => {
+        fireEvent.click(document.getElementById('exports-new')!);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('radio', { name }));
+        return dialog;
+    };
+
+    it('says what the file holds and sends the language, the design notes choice and the tick', async () => {
+        const { requests } = mockFetch({ [`GET ${API}`]: { json: game() }, [`POST ${API}`]: { status: 201, json: { export: exportOf({ id: 'spec', kind: 'GAME_SPEC_JSON', status: 'QUEUED' }) } } });
+        mount(game());
+        const dialog = await openSpec(/^Game spec \(JSON\)/);
+        expect(within(dialog).getByText(NOTICE)).toBeInTheDocument();
+        const language = within(dialog).getByLabelText(/^Language of the words players read/);
+        expect(language).toHaveValue('en');
+
+        // A language that is not a code is said so, and nothing is sent.
+        fireEvent.change(language, { target: { value: 'Bulgarian, please' } });
+        expect(within(dialog).getByText('This is not a language code. Write one such as en, de or pt-BR.')).toBeInTheDocument();
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        expect(requests.filter((r) => r.method === 'POST')).toEqual([]);
+
+        fireEvent.change(language, { target: { value: 'bg' } });
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^Put them in/ }));
+        fireEvent.click(within(dialog).getByRole('checkbox', { name: 'I have read this' }));
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'GAME_SPEC_JSON', language: 'bg', detail: 'WITH_DESIGN_TEXT', noticeSeen: true });
+    });
+
+    it('does not ask again once it was read, and still says it', async () => {
+        mockFetch({ [`GET ${API}`]: { json: game({ game: { specNoticeSeen: true } }) } });
+        mount(game({ game: { specNoticeSeen: true } }));
+        const dialog = await openSpec(/^Game spec \(Markdown\)/);
+        expect(within(dialog).getByText(NOTICE)).toBeInTheDocument();
+        expect(within(dialog).queryByRole('checkbox', { name: 'I have read this' })).toBeNull();
+    });
+
+    it('names each entry to change when something it needs was deleted, with a link to it', async () => {
+        const problems = [
+            { code: 'BROKEN_CONDITION', entryId: 'q1', entry: 'The Salt Debt', linkId: null, to: null, field: 'opens_when', label: 'It opens when' },
+            { code: 'BROKEN_CONDITION', entryId: 'l1', entry: 'The Vault', linkId: 'r1', to: 'The Gallery', field: 'needs', label: 'What it needs' },
+        ];
+        mockFetch({ [`GET ${API}`]: { json: game() }, [`POST ${API}`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'server words', details: { reason: 'SPEC_NOT_READY', problems, total: 5, truncated: true } } } } });
+        mount(game());
+        const dialog = await openSpec(/^Game spec \(JSON\)/);
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        const list = await within(dialog).findByRole('alert');
+        expect(within(list).getByRole('link', { name: 'The Salt Debt: It opens when' })).toHaveAttribute('href', `/w/ada/books/${BOOK.id}/elements/q1`);
+        expect(within(list).getByRole('link', { name: 'The Vault to The Gallery: What it needs' })).toHaveAttribute('href', `/w/ada/books/${BOOK.id}/elements/l1`);
+        expect(list).toHaveTextContent('Not listed here: 3');
+        expect(await axe(dialog)).toHaveNoViolations();
+    });
+
+    it('names a spec in the list by what it was asked to hold, and words each failure of one', () => {
+        const failed = (['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID'] as const).map((failureReason) => exportOf({ id: failureReason, kind: 'GAME_SPEC_JSON', status: 'FAILED', failureReason, options: { language: 'en', detail: 'DATA_ONLY' } }));
+        mount(game({ exports: [exportOf({ id: 'spec', kind: 'GAME_SPEC_MARKDOWN', status: 'READY', options: { language: 'bg', detail: 'WITH_DESIGN_TEXT', noticeSeen: true } }), ...failed] }));
+        expect(screen.getByTestId('export-made-with-spec')).toHaveTextContent('bg, with design notes');
+        expect(screen.getByTestId('export-status-EMPTY_GAME')).toHaveTextContent('no entries of its own yet');
+        expect(screen.getByTestId('export-status-SPEC_NOT_READY')).toHaveTextContent('needs an entry that was deleted');
+        expect(screen.getByTestId('export-status-SPEC_INVALID')).toHaveTextContent('did not pass our own check');
     });
 });

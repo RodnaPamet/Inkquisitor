@@ -15,6 +15,7 @@
         }
     },
     "common": {
+        "unknownKinds": "Entries of a kind this version does not know: {count}",
         "ui": {
             "breadcrumb": "Breadcrumb",
             "moreInfoAbout": "More info about {title}",
@@ -537,7 +538,11 @@
             "ORDER_STALE": "The order changed since this was shown. Reload, then move it again.",
             "ORDER_RANK_EXHAUSTED": "There is no more room at that place in the order.",
             "ORDER_NOT_ALLOWED": "Only plot beats and timeline events have a place in the story order.",
-            "ORDER_SELF": "An element cannot be placed beside itself."
+            "ORDER_SELF": "An element cannot be placed beside itself.",
+            "KIND_NOT_KNOWN": "This entry is of a kind this version does not know.",
+            "KIND_NOT_IN_MEDIUM": "That kind of entry does not belong to this project.",
+            "GAME_NOT_AVAILABLE": "A game cannot be made here yet.",
+            "GAME_DETAIL_NOT_AVAILABLE": "A game has no pen name and no target length."
         },
         "transfer": {
             "exportBundle": "Export Markdown",
@@ -614,6 +619,7 @@
                 "MANIFEST_MISSING": "manifest.json is missing: this is not an exported bundle.",
                 "MANIFEST_INVALID": "manifest.json is not a bundle manifest.",
                 "FORMAT_VERSION_UNSUPPORTED": "This bundle's format version is not supported.",
+                "BUNDLE_MEDIUM_MISMATCH": "This bundle was exported from the other kind of project. A game's bible imports into a game, and a book's into a book.",
                 "BOOK_INVALID": "book.md's details are not valid.",
                 "BOOK_FILE_MISSING": "book.md is missing, so the book's details cannot be applied.",
                 "UNEXPECTED_ENTRY": "This file is not part of a bundle.",
@@ -646,7 +652,14 @@
                 "ITEM_TOO_LONG": "A list item is too long.",
                 "NOT_AN_OPTION": "This value is not one of the field's choices.",
                 "NOT_A_WHOLE_NUMBER": "This field takes a whole number.",
-                "OUT_OF_RANGE": "This number is outside the field's scale of 1 to 5.",
+                "OUT_OF_RANGE": "This number is outside the range the field takes.",
+                "NOT_A_NUMBER": "This field takes a number.",
+                "TOO_MANY_DECIMALS": "This number has more decimal places than the field keeps.",
+                "CONDITION_SHAPE": "A condition is not written the way this format writes one.",
+                "CONDITION_TOO_DEEP": "A condition holds lists inside lists too deep.",
+                "CONDITION_TOO_MANY": "A condition names too many entries.",
+                "CONDITION_KIND": "A condition asks something of an entry that its kind cannot answer.",
+                "CONDITION_UNKNOWN_ELEMENT": "A condition names an address neither the bundle nor the project holds.",
                 "FIELD_TYPE_CHANGED": "This field changed type since the bundle was made, and its value cannot be carried over without losing something. Fix the value in the file, or enter it again after importing."
             },
             "exportTooLarge": "This bible is too large to export as one file.",
@@ -1031,6 +1044,7 @@
         "errors": {
             "AI_UNAVAILABLE": "AI questions are not available on this server right now.",
             "SCOPE_EMPTY": "There is nothing of this kind in the book to ask about yet.",
+            "KIND_NOT_INTERVIEWABLE": "This kind of entry cannot be asked about yet.",
             "SCOPE_TOO_LARGE": "That selection links more relations than one interview can ask about. Select fewer entries.",
             "SLOT_INVALID": "Those two beats no longer sit side by side in one act, so there is no empty place between them. Reopen the plot board and try again.",
             "ROUND_OPEN": "A round is already open. Finish it first.",
@@ -1406,6 +1420,7 @@
             "MODEL_RATE_LIMITED": "Too many AI requests in this workspace just now. Wait a minute, then run the brief again.",
             "SCOPE_CHAPTER_NOT_IN_BOOK": "A chapter you chose is no longer in this book.",
             "SCOPE_SCENE_NOT_IN_BOOK": "A scene you chose is no longer in this book.",
+            "NOT_FOR_GAMES_YET": "Research cannot be about one of the game's own entries yet. Choose entries of its story, such as a character or a setting.",
             "NOTE_FULL": "The scene’s note is full; shorten it, then accept."
         }
     },
@@ -2193,6 +2208,7 @@
                 "BOOK_DELETED": "the book was deleted.",
                 "NO_ACTOR": "nobody may edit this bible, so nothing was read.",
                 "BOOK_READ_ONLY": "skipped: this book is read-only on your plan.",
+                "NOT_A_BOOK": "skipped: a game's script is not read against its bible.",
                 "CEILING": "paused at this month's spending limit.",
                 "NIGHTLY_CAP": "paused at tonight's share of the spending limit.",
                 "KILL_SWITCH": "the model is switched off.",
@@ -2391,6 +2407,7 @@
             "ESTIMATE_CHANGED": "The cost changed since it was shown. Check the new amount and confirm again.",
             "STRESS_TEST_IN_PROGRESS": "A stress test of this book is already running.",
             "LONG_JOBS_IN_FLIGHT": "This workspace already has as many long tasks under way as it can run at once (sources being read, research runs and stress tests). Try again when one of them finishes.",
+            "NOT_FOR_GAMES_YET": "This is not available for a game yet. Nothing was sent and nothing was charged.",
             "NOTHING_TO_TEST": "There is nothing in this book to test yet.",
             "CALL_OVER_BUDGET": "This book is too large for one call within its budget.",
             "STRESS_TEST_NOT_EVALUATED": "The stress test is not available in this deployment yet.",
@@ -3099,6 +3116,7 @@
         "list": "Your exports",
         "empty": "No exports yet.",
         "truncated": "Only the newest exports are listed.",
+        "unknownKinds": "Exports of a kind this version does not know: {count}",
         "queued": "Export requested. It is being built.",
         "rebuildQueued": "Rebuild requested.",
         "download": "Download",
@@ -3219,6 +3237,8 @@
             "BIBLE_TOO_LARGE": "The bible is larger than an export can hold.",
             "VERSION_GONE": "The version this export was built from has been deleted with a scene it held, so it cannot be built again.",
             "COVER_GONE": "The cover this EPUB was built with is no longer stored (a book keeps its {max} newest covers, and a removed cover goes once its exports can no longer be rebuilt), so it cannot be built again exactly. Build a new export instead.",
+            "KIND_NOT_KNOWN": "This export is of a kind this version does not build.",
+            "EXPORT_KIND_NOT_KNOWN": "This export is of a kind this version does not build.",
             "SCAN_INFECTED": "The virus scan flagged the built file, so it was not kept.",
             "SCAN_UNAVAILABLE": "The virus scan could not run. Try again later.",
             "RENDER_FAILED": "The print interior could not be laid out.",
@@ -3236,6 +3256,7 @@
             "REQUESTER_NOT_PERMITTED": "The person who asked for this export may no longer export from this workspace.",
             "INTERNAL_ERROR": "Something went wrong while building the file.",
             "EXPORT_REQUEST_INVALID": "That export choice is not one this page offers.",
+            "EXPORT_KIND_NOT_FOR_GAME": "A game has no store edition or print interior to export.",
             "EXPORTS_IN_FLIGHT": "This book already has several exports being built. Wait for one to finish.",
             "EXPORTS_IN_FLIGHT_WORKSPACE": "This workspace already has several exports being built across its books. Wait for one to finish.",
             "NOT_REBUILDABLE": "This export cannot be built again: its version is gone or it is still being built.",
@@ -3969,6 +3990,7 @@
                 "SHARE_EXPIRED": "This link has expired.",
                 "SHARE_REVOKED": "This link was withdrawn by its author.",
                 "SHARE_GONE": "What this link shared is no longer there.",
+                "SHARE_MAP_NOT_KNOWN": "This link shares a map of a kind this version does not know.",
                 "unknown": "Something went wrong. Try again."
             }
         },

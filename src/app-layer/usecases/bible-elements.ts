@@ -36,6 +36,7 @@ import {
     BibleVersionRepository,
     type ElementListRow,
     type ElementWrite,
+    relationEndsKnown,
 } from '@/app-layer/repositories/bible.repository';
 import {
     ELEMENT_NAME_MAX,
@@ -48,7 +49,7 @@ import {
 } from '@/app-layer/schemas/bible';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { isShippedKind, kindInMedium, kindsForMedium, mediumOf } from '@/lib/bible/kinds';
 import { openPageCursor, sealPageCursor } from '@/lib/bible/page-cursor';
 import { slugify } from '@/lib/bible/slug';
 import { getFieldDef, getRelationType } from '@/lib/bible/templates';
@@ -70,6 +71,7 @@ import {
     writeFieldValues,
     type VersionMeta,
 } from './bible-common';
+import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
 import { assertBookWritable, assertNotSampleBook } from './book-writability';
 
@@ -135,8 +137,15 @@ export interface ElementView extends ElementSummaryView {
     relations: RelationView[];
     /** True when the element has more relations than `relations` holds (rule 6's sibling: a cut list says so). */
     relationsTruncated: boolean;
+    /** 12.2: entries this one is related to that `relations` leaves out, because this version does not know their kind. */
+    unknownKindEntries: number;
     /** The latest version's number (0 never happens: creation writes version 1). */
     versionNumber: number;
+    /**
+     * 12.3: the entries its stored conditions name, those still in the project (a page words a condition by them, and one
+     * an atom names that is not here was deleted). Absent when no field holds a condition, so a book's view is unchanged.
+     */
+    conditionEntries?: ConditionEntryView[];
 }
 
 /** Relations an element view carries at most; it reads one more to know when it is cut. */
@@ -146,12 +155,16 @@ async function elementView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: s
     const element = await requireElement(db, ctx, bookId, elementId);
     const values = await readFieldValues(db, ctx, elementId);
     const read = await BibleRelationRepository.listForElement(db, ctx.workspaceId, bookId, elementId, RELATIONS_SHOWN_MAX + 1);
-    const relations = read.slice(0, RELATIONS_SHOWN_MAX);
+    const held = read.slice(0, RELATIONS_SHOWN_MAX);
+    const relations = held.filter(relationEndsKnown);
     const versionNumber = await BibleVersionRepository.latestNumber(db, ctx.workspaceId, elementId);
+    const named = await conditionEntryViews(db, ctx, bookId, values.values());
     return {
         ...summaryView(element),
+        ...(named ? { conditionEntries: named } : {}),
         fields: fieldViews(element.kind, values),
         relationsTruncated: read.length > RELATIONS_SHOWN_MAX,
+        unknownKindEntries: new Set(held.filter((r) => !relationEndsKnown(r)).map((r) => (r.fromElementId === elementId ? r.toElementId : r.fromElementId))).size,
         relations: relations.map((r) => {
             const outgoing = r.fromElementId === elementId;
             const type = getRelationType(r.from.kind, r.type);
@@ -273,15 +286,21 @@ export interface BoardKindView {
     nextCursor: string | null;
 }
 
+export interface BoardView {
+    kinds: BoardKindView[];
+    /** 12.2: the entries of a kind this version does not know, left out of `kinds`. */
+    unknownKindEntries: number;
+}
+
 /**
  * A book's board (Phase 1.H, #18): per kind, how many entries and how many
  * filled fields — both aggregates in the database, so the board is right for
  * a book of any size — and the first page of entries.
  */
-export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string): Promise<BoardKindView[]> {
+export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string): Promise<BoardView> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         const counts = await BibleElementRepository.countByKind(db, ctx.workspaceId, bookId);
         const filled = new Map<BibleElementKind, number>();
         for (const { kind, key, n } of await BibleFieldRepository.filledKeysByKind(db, ctx.workspaceId, bookId)) {
@@ -290,7 +309,7 @@ export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string)
         // The first page of every kind in one query, and their filled counts in one more.
         const first = await BibleElementRepository.firstPerKind(db, ctx.workspaceId, bookId, BOARD_ENTRIES_PER_KIND);
         const filledById = await filledCounts(db, ctx, first);
-        return BIBLE_KINDS.map((kind) => {
+        const kinds = kindsForMedium(mediumOf(book.medium)).map((kind) => {
             const entryCount = counts.get(kind) ?? 0;
             const shown = first.filter((r) => r.kind === kind);
             return {
@@ -301,6 +320,9 @@ export async function getBookBoard(ctx: WorkspaceRequestContext, bookId: string)
                 nextCursor: entryCount > shown.length && shown.length > 0 ? encodeCursor(ctx, bookId, shown[shown.length - 1]) : null,
             };
         });
+        // Already counted, whatever the kind: what the board leaves out needs no statement more.
+        const unknownKindEntries = [...counts].reduce((n, [kind, count]) => (isShippedKind(kind) ? n : n + count), 0);
+        return { kinds, unknownKindEntries };
     });
 }
 
@@ -333,7 +355,9 @@ export interface ElementCreateData {
  * transaction (`DERIVED_SLUG_ATTEMPTS`).
  */
 export async function createElementInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, data: ElementCreateData, meta: VersionMeta) {
-    await requireBook(db, ctx, bookId);
+    const book = await requireBook(db, ctx, bookId);
+    // 12.2 (D74): the trigger `bible_element_kind_in_medium` refuses it for every role; here it is a 400 that names it.
+    if (!kindInMedium(mediumOf(book.medium), data.kind)) throw new ValidationError('That kind of entry does not belong to this project.', { reason: 'KIND_NOT_IN_MEDIUM', kind: data.kind, medium: book.medium });
     // A new name: after every name check of a concurrent accept, or before it.
     await BibleElementRepository.lockNames(db, bookId);
     let slug: string;

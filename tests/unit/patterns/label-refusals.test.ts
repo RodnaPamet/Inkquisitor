@@ -95,7 +95,7 @@ function sameFrameworkNames(copy: readonly NameAndPattern[], launch: readonly Na
 
 describe('A. the framework names product code applies are the launch’s own, both ways', () => {
     it('the copy is the launch’s list: every name, its pattern’s source and flags, in its order', () => {
-        expect(FRAMEWORK_NAMES.length).toBe(21);
+        expect(FRAMEWORK_NAMES.length).toBe(29);
         expect(sameFrameworkNames(PATTERN_FRAMEWORK_NAMES, FRAMEWORK_NAMES)).toEqual([]);
     });
 

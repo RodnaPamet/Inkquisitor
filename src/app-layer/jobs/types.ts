@@ -223,6 +223,32 @@ export interface LifecycleEmailPayload {
     emailId: string;
 }
 
+/**
+ * Phase 13.2 (D77): one run on a game's linked engine project, carried on from where its rows say it stands. The tool
+ * host alone runs it (`src/app-layer/tool-host/`), on `GAME_QUEUE_NAME`.
+ */
+export interface GameRunPayload {
+    workspaceId: string;
+    runId: string;
+}
+
+/** Phase 13.2: "Check what happened": one change nobody could account for, read back from the project. */
+export interface ToolCallCheckPayload {
+    workspaceId: string;
+    runId: string;
+    callId: string;
+}
+
+/** Phase 13.2: look at a linked folder, and keep our own files in it as the author allows. `userId`: who asked. */
+export interface ProjectFolderPayload {
+    workspaceId: string;
+    projectLinkId: string;
+    userId: string;
+}
+
+/** Phase 13.2 (Q26): write the bible into a linked folder as Markdown, one way, at the author's click. */
+export type ProjectBiblePayload = ProjectFolderPayload;
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -248,6 +274,10 @@ export interface JobPayloadMap {
     'account-email': AccountEmailPayload;
     'lifecycle-email-dispatch': LifecycleEmailDispatchPayload;
     'lifecycle-email': LifecycleEmailPayload;
+    'game-run': GameRunPayload;
+    'tool-call-check': ToolCallCheckPayload;
+    'project-folder': ProjectFolderPayload;
+    'project-bible': ProjectBiblePayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -448,9 +478,37 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'game-run': {
+        // One attempt: a change is never sent twice behind the author's back. A run says itself where it stopped.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'tool-call-check': {
+        // One attempt: it only looks, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'project-folder': {
+        // One attempt: the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'project-bible': {
+        // One attempt: the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
 };
 
-/** The queue every job travels on but the exporter's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
+/** The queue every job travels on but the exporter's, the tool host's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
 export const QUEUE_NAME = 'inkquisitor-jobs';
 
 /**
@@ -512,16 +570,27 @@ export const EXPORT_QUEUE_NAME = 'inkquisitor-exports';
 export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build']);
 
 /**
+ * The tool host's queue (Phase 13.2, D77). Only `scripts/tool-host.ts` consumes it, and only in the local edition: the
+ * hosted service runs no tool, and its worker never takes one of these. The list is closed; a later subphase adds its
+ * own name to it (`tools-discover`, `asset-check`, `evidence-tool-run`, `asset-generate`).
+ */
+export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
+
+/** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'project-folder', 'project-bible']);
+
+/**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:
  * first a Worker on the queue that runs the job and the queue named here, then the routing in `queueOf`; a rollback
  * to a release that does not consume a queue strands every job waiting on it (docs/deployment.md, "Releasing", which
  * names every queue and every job routed off `QUEUE_NAME`).
  */
-export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
+export const ALL_QUEUE_NAMES: readonly string[] = Object.freeze([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME, GAME_QUEUE_NAME]);
 
 /** The queue a job travels on. */
 export function queueOf(name: JobName): string {
     if (EXPORTER_JOBS.includes(name)) return EXPORT_QUEUE_NAME;
+    if (TOOL_HOST_JOBS.includes(name)) return GAME_QUEUE_NAME;
     if (LONG_JOBS.includes(name)) return LONG_JOB_QUEUE_NAME;
     if (NIGHTLY_JOBS.includes(name)) return NIGHTLY_JOB_QUEUE_NAME;
     return QUEUE_NAME;

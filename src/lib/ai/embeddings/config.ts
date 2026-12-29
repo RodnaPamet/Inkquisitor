@@ -25,6 +25,7 @@
  * @module lib/ai/embeddings/config
  */
 import { checkPerimeterUrl } from '@/lib/ai/in-deployment-service';
+import { isTestServer, type EditionVariables } from '@/lib/edition';
 
 import { embeddingRevisionOf, InvalidEmbeddingRevisionError } from './revision';
 
@@ -63,7 +64,8 @@ export type EmbeddingConfig =
     | { readonly ok: true; readonly provider: 'tei'; readonly tei: TeiRoute }
     | { readonly ok: false; readonly reason: EmbeddingConfigRefusal; readonly detail?: string };
 
-export type EmbeddingEnv = Readonly<Record<string, string | undefined>>;
+/** The edition's variables are required members (src/lib/edition.ts): a record without them would read as the online edition. */
+export type EmbeddingEnv = Readonly<Record<string, string | undefined>> & EditionVariables;
 
 const present = (v: string | undefined): v is string => typeof v === 'string' && v.trim() !== '';
 
@@ -96,7 +98,9 @@ function teiRoute(e: EmbeddingEnv): EmbeddingConfig {
 
 /** The provider this environment configures, or why it configures none. */
 export function resolveEmbeddingConfig(e: EmbeddingEnv): EmbeddingConfig {
-    const production = e.NODE_ENV === 'production';
+    // Strict in production in both editions, a test server included, and in the local edition's development too: the
+    // stub's vectors carry no meaning, and a person's own computer is no test server.
+    const production = e.NODE_ENV === 'production' || !isTestServer(e);
     const chosen = present(e.EMBEDDING_PROVIDER) ? e.EMBEDDING_PROVIDER : undefined;
     if (chosen === undefined) return production ? { ok: false, reason: 'EMBEDDING_NOT_CONFIGURED' } : { ok: true, provider: 'stub' };
     if (chosen === 'stub') return production ? { ok: false, reason: 'STUB_IN_PRODUCTION' } : { ok: true, provider: 'stub' };

@@ -29,7 +29,7 @@ export interface DueDraftBook {
 
 export const DraftDiscovery = {
     /**
-     * Live books with a scene whose text was never read (and holds words) or whose revision moved since it was read,
+     * Live books (never a game, 12.1) with a scene whose text was never read (and holds words) or whose revision moved since it was read,
      * not already queued for this night and with no live run; fair-shared between workspaces (each workspace's books
      * least recently read first, taken round by round), bounded by `take`. Ids only.
      */
@@ -42,7 +42,7 @@ export const DraftDiscovery = {
                        row_number() OVER (PARTITION BY b."workspaceId" ORDER BY
                            (SELECT max(r."createdAt") FROM "DraftReadRun" r WHERE r."workspaceId" = b."workspaceId" AND r."bookId" = b."id") ASC NULLS FIRST, b."id") AS rn
                 FROM "Book" b
-                WHERE b."deletedAt" IS NULL ${scope}
+                WHERE b."deletedAt" IS NULL AND b."medium" = 'BOOK' ${scope}
                   AND EXISTS (SELECT 1 FROM "ManuscriptScene" s
                               LEFT JOIN "SceneDraftRead" d ON d."workspaceId" = s."workspaceId" AND d."bookId" = s."bookId" AND d."sceneId" = s."id"
                               WHERE s."workspaceId" = b."workspaceId" AND s."bookId" = b."id" AND s."deletedAt" IS NULL
@@ -130,7 +130,8 @@ export const DraftReadRunRepository = {
     },
     /**
      * D35 addendum B: does the draft reading still have work in this workspace THIS night? A run of the night queued or
-     * running; or, before the night's dispatch has queued any run here, a scene of a live book whose text changed since
+     * running; or, before the night's dispatch has queued any run here, a scene of a live book (a game's scenes are never
+     * read, so they are no work to come and hold no half of the night's share: 12.1) whose text changed since
      * it was last read (or holds words and was never read) — the reading runs AFTER the continuity check (03:07, after
      * 02:23), so while the check runs those scenes are work still to come. Once the night's runs here have ended, the
      * reading has nothing more tonight (a scene saved later waits for the next night). Read under the ledger's spend
@@ -144,7 +145,7 @@ export const DraftReadRunRepository = {
         const [due] = await db.$queryRaw<Array<{ one: number }>>(Prisma.sql`
             SELECT 1 AS "one"
             FROM "ManuscriptScene" s
-            JOIN "Book" b ON b."workspaceId" = s."workspaceId" AND b."id" = s."bookId" AND b."deletedAt" IS NULL
+            JOIN "Book" b ON b."workspaceId" = s."workspaceId" AND b."id" = s."bookId" AND b."deletedAt" IS NULL AND b."medium" = 'BOOK'
             LEFT JOIN "SceneDraftRead" d ON d."workspaceId" = s."workspaceId" AND d."bookId" = s."bookId" AND d."sceneId" = s."id"
             WHERE s."workspaceId" = ${workspaceId} AND s."deletedAt" IS NULL
               AND ((d."id" IS NULL AND s."wordCount" > 0) OR (d."id" IS NOT NULL AND d."revision" <> s."revision"))

@@ -66,6 +66,7 @@ import { fieldAnsweredBy } from '@/lib/sources/vocabulary';
 import { sanitiseFactForStorage } from '@/lib/sources/storage';
 import { assertBaseVersion, readFieldValues, recordVersion, requireBook, requireElement, writeFieldValues } from './bible-common';
 import { requireWritableBook } from './book-writability';
+import { NO_ENTRY_NAMES } from '@/lib/bible/value-text';
 
 function isSettleReason(x: string | null): x is DraftSettleReason {
     return x !== null && (DRAFT_SETTLE_REASONS as readonly string[]).includes(x);
@@ -272,7 +273,8 @@ async function fieldOfBibleFact(db: PrismaTx, ctx: WorkspaceRequestContext, fact
     if (fact.bibleVersionId) {
         const version = await BibleVersionReadRepository.elementVersion(db, ctx.workspaceId, fact.bibleVersionId);
         if (version) {
-            const entry = renderElementEntry(parseSnapshot(version.snapshot));
+            // No names are needed to find a field by its offset: a condition's sentence comes after every section one can rest on.
+            const entry = renderElementEntry(parseSnapshot(version.snapshot), NO_ENTRY_NAMES);
             let offset = 0;
             for (const section of [...entry.header, ...entry.body]) {
                 const line = `${section.label}: ${section.text}`;

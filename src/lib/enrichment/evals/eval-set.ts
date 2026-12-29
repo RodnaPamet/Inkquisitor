@@ -24,7 +24,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import enrichmentJson from './enrichment.json';
 import adversarialJson from './adversarial.json';
@@ -117,13 +117,13 @@ const caseShape = {
      * fills, and the round's ADDs are further fields of that beat.
      */
     subject: z.enum(['ELEMENT', 'RELATION', 'SLOT', 'SLOT_BEAT']).optional(),
-    relation: z.object({ type: z.string(), toKind: z.enum(BIBLE_KINDS), toName: z.string().min(1) }).strict().optional(),
+    relation: z.object({ type: z.string(), toKind: z.enum(BOOK_KINDS), toName: z.string().min(1) }).strict().optional(),
     /** Phase 3.3: elements a new relation may join besides the case's own (a selection's others, a slot's neighbours). */
-    ends: z.array(z.object({ ref: z.string().regex(/^e\d+$/), kind: z.enum(BIBLE_KINDS), name: z.string().min(1), neighbour: z.boolean().optional() }).strict()).optional(),
-    kind: z.enum(BIBLE_KINDS),
+    ends: z.array(z.object({ ref: z.string().regex(/^e\d+$/), kind: z.enum(BOOK_KINDS), name: z.string().min(1), neighbour: z.boolean().optional() }).strict()).optional(),
+    kind: z.enum(BOOK_KINDS),
     elementName: z.string().min(1),
     customLabel: z.string().optional(),
-    bookElements: z.array(z.object({ kind: z.enum(BIBLE_KINDS), name: z.string() }).strict()),
+    bookElements: z.array(z.object({ kind: z.enum(BOOK_KINDS), name: z.string() }).strict()),
     bibleState: z.record(z.string(), fieldValue),
     sessionId: z.string(),
     scopeFieldKeys: z.array(z.string()).min(1),
@@ -131,7 +131,7 @@ const caseShape = {
     expect: z
         .object({
             operations: z.array(operationSchema).min(1),
-            newElements: z.array(z.object({ kind: z.enum(BIBLE_KINDS), name: z.string(), cites: z.array(z.string()).min(1), fillsSlot: z.boolean().optional() }).strict()),
+            newElements: z.array(z.object({ kind: z.enum(BOOK_KINDS), name: z.string(), cites: z.array(z.string()).min(1), fillsSlot: z.boolean().optional() }).strict()),
             /** Phase 3.3: the new relations the answers state (each end `self`, `e<N>` or `new.<N>`). */
             newRelations: z
                 .array(

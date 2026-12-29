@@ -175,14 +175,14 @@ async function main(): Promise<void> {
     if (cost.unitsOverBudget.length > 0) out(`patterns:dissect: ${cost.unitsOverBudget.length} units send nothing (each call over the per-call budget).`);
     if (cost.needed > ceilingUsd * 1e6) fail(`a budget of $${ceilingUsd} does not hold this reading: it needs every call’s first attempt and the dearest call’s worst case, ${usd(cost.needed)}. Nothing was sent`, 2);
 
-    const [{ memberContext }, { dissectWork }, { patternDissectGate }, { packRecordModeOf }, { catalogueCandidateRefusal }] = await Promise.all([
+    const [{ memberContext }, { dissectWork }, { patternDissectGate }, { packRecordModeOfEnvironment }, { catalogueCandidateRefusal }] = await Promise.all([
         import('../src/app-layer/member-context'),
         import('../src/app-layer/usecases/pattern-dissection'),
         import('../src/lib/patterns/dissect/record-gate'),
         import('../src/lib/interview/pack-records-config'),
         import('../src/lib/patterns/dissect/assemble'),
     ]);
-    const mode = args.generator === 'model' ? 'model' : packRecordModeOf(process.env);
+    const mode = args.generator === 'model' ? 'model' : packRecordModeOfEnvironment(process.env);
     const requestId = randomUUID();
     const request = { domain: 'NARRATIVE' as const, work, workUnits: catalogueWorkUnits(work.catalogue), units, bookId: null };
     let disconnect: (() => Promise<void>) | null = null;

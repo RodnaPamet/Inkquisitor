@@ -30,13 +30,13 @@ import { useTranslations } from 'next-intl';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { StoryMapView } from '@/lib/canvas/api-client';
 import { deriveLaneLayout, participantsByEvent } from '@/lib/canvas/lanes';
-import { mapKindSlug, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { mapKindSlug, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import { truncateGraphemes } from '@/lib/text/truncate';
 
 export interface StoryMapPreviewProps {
     workspaceSlug: string;
     bookId: string;
-    mapKind: StoryMapKindValue;
+    mapKind: ShippedMapKind;
     map: StoryMapView;
     /** The page's element, marked on the map. */
     currentElementId: string;

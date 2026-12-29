@@ -4,7 +4,7 @@
  * A comment's body is author text that no feature sends to a model: it is shown to the book's members and
  * collaborators, carried in the full export, and nothing else. So:
  *
- *   1. no MODEL MODULE (the model layer's core and every module under src that imports it directly, derived from the
+ *   1. no MODEL MODULE (the model layer's core and every first-party module that imports it directly, derived from the
  *      import graph exactly as the D3 guard derives it) reaches the comments usecase through its imports;
  *   2. no module any model module reaches — other than the collaboration repository that defines it — names
  *      `CommentRepository` (spelt, or by a key: `ns['CommentRepository']`, `ns[KEY]` with a `const` of the file, a
@@ -37,7 +37,7 @@
  *      data is gathered by the modules that reach THEM: `interview-rounds.ts` builds the question generator's input and
  *      hands it to `model-seam.ts`, `enrichment-reconcile.ts` the reconciler's, and neither is a model module or reached
  *      by one, so a comment read added to either went unseen. So the comment readers are a CENSUS, over every module of
- *      src/ and scripts/: each module that names a comment as rule 2 reads one (`namesIn`, all of it), and each module
+ *      the first-party roots (`FIRST_PARTY_ROOTS`): each module that names a comment as rule 2 reads one (`namesIn`, all of it), and each module
  *      that imports a comment reader at any depth (the repository's `CommentRepository` binding counted by its name or a key,
  *      and a namespace of the repository counted unless every use names another repository; the collaboration
  *      repository's other repositories not), is listed in `COMMENT_PATH` with why it hands no comment to a
@@ -56,8 +56,9 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { bundledSpecifiers, reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
-import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
+import { bundledSpecifiers, reachFrom, resolveSpecifier } from '../helpers/client-import-graph';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
 const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
 const COMMENTS_USECASE = 'src/app-layer/usecases/comments.ts';
@@ -65,10 +66,10 @@ const COLLABORATION_REPOSITORY = 'src/app-layer/repositories/collaboration.repos
 
 const abs = (rel: string) => path.join(REPO_ROOT, rel);
 
-function modelModules(): string[] {
+function modelModules(p: Population = GIT_POPULATION): string[] {
     const core = new Set(MODEL_CORE.map(abs));
-    const importers = repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }).filter((f) =>
-        specifiersOf(f).some((spec) => {
+    const importers = firstPartyModules(p.files).filter((f) =>
+        bundledSpecifiers(p.textOf(f), f).some((spec) => {
             const target = resolveSpecifier(spec, f);
             return target !== null && core.has(target);
         }),
@@ -1101,10 +1102,8 @@ const COMMENT_PATH: Readonly<Record<string, { readonly why: string; readonly hit
     'src/lib/continuity/api-client.ts': { why: 'the story-thread API’s response type `{ thread: ThreadView }`', hits: ['{thread}'] },
 };
 
-/** The modules of src/ and scripts/ rule 4 holds: every source the bundlers read. */
-function sourceModules(): string[] {
-    return [...repoFiles({ under: 'src', extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'] }), ...repoFiles({ under: 'scripts', extensions: ['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs'] })];
-}
+/** The modules rule 4 holds: every first-party source the bundlers read. */
+const sourceModules = (p: Population = GIT_POPULATION): string[] => firstPartyModules(p.files);
 
 /** A per-file result, recomputed only when the file's text differs from the one it was computed for (a plant changes one file). */
 function memo<T>(compute: (text: string, file: string) => T): (text: string, file: string) => T {
@@ -1546,6 +1545,16 @@ describe('rule 4 holds the upstream side (final review, tests-5: planted sources
     const ROUNDS = abs('src/app-layer/usecases/interview-rounds.ts');
     const RECONCILE = abs('src/app-layer/usecases/enrichment-reconcile.ts');
     const planted = (file: string, extra: string) => (f: string) => (f === file ? `${real(f)}\n${extra}\n` : real(f));
+
+    it('a desktop module that reads a comment, or reaches a reader, fails by its file name, and one that imports a model core is a model module (Phase 10.1)', () => {
+        const p = withPlants({
+            'desktop/x.ts': 'export const read = (db: Db) => db.comment.findMany({ take: 5 });',
+            'desktop/y.mts': "import { listThreads } from '../src/app-layer/usecases/comments';\nvoid listThreads;",
+            'desktop/seam.ts': "import { callStructured } from '../src/app-layer/usecases/model-calls';\nvoid callStructured;",
+        });
+        expect(commentPathNotHeld(sourceModules(p), p.textOf).map((line) => line.split(' ').slice(0, 3).join(' '))).toEqual(['desktop/x.ts: names a', 'desktop/x.ts: reaches a', 'desktop/y.mts: reaches a']);
+        expect(modelModules(p)).toContain('desktop/seam.ts');
+    });
 
     it('finds a model call’s data gatherer that reads comments, however it reads them', () => {
         expect(fs.existsSync(ROUNDS) && fs.existsSync(RECONCILE)).toBe(true);

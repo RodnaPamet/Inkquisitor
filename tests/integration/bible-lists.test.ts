@@ -9,7 +9,7 @@
  *   - a capped read takes one more than the cap and says it was cut: the
  *     books list (`truncated`) and an element's relations (`relationsTruncated`).
  */
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { prisma } from '@/lib/db';
 import { BOARD_ENTRIES_PER_KIND, createElement, getBookBoard, getElement, listElements, RELATIONS_SHOWN_MAX } from '@/app-layer/usecases/bible-elements';
 import { BOOK_LIST_MAX, createBook, listBooks } from '@/app-layer/usecases/books';
@@ -95,7 +95,7 @@ describe('paging when names tie', () => {
             data: Array.from({ length: 60 }, (_, i) => ({ workspaceId: owner.workspaceId, bookId: tied, kind: 'FACTION' as const, name: ['Twin', 'twin', 'Twin'][i % 3], slug: `twin-${i}` })),
         });
         const read = async () => {
-            const faction = (await getBookBoard(ctx, tied)).find((k) => k.kind === 'FACTION')!;
+            const faction = (await getBookBoard(ctx, tied)).kinds.find((k) => k.kind === 'FACTION')!;
             const ids = faction.entries.map((e) => e.id);
             for (let after = faction.nextCursor, pages = 0; after && pages < 20; pages++) {
                 const page = await listElements(ctx, tied, { kind: 'FACTION', after, take: 7 });
@@ -122,7 +122,7 @@ describe('the board', () => {
         // the board counts keys and decrypts nothing.
         const field = (elementId: string, key: string, order: number) => ({ workspaceId: owner.workspaceId, elementId, key, value: '"x"', order });
         await prisma.bibleField.createMany({ data: [field(first.id, 'role', 1), field(first.id, 'want', 2), field(last.id, 'role', 1)] });
-        const board = await getBookBoard(ctx, bookId);
+        const board = (await getBookBoard(ctx, bookId)).kinds;
         const character = board.find((k) => k.kind === 'CHARACTER')!;
         expect(character.entryCount).toBe(CHARACTERS);
         expect(character.filledFieldCount).toBe(3);
@@ -136,13 +136,13 @@ describe('the board', () => {
         expect([setting.entryCount, setting.entries.length, setting.nextCursor]).toEqual([3, 3, null]);
         // Every kind is present, the empty ones as zero: "not started", never a percentage.
         expect(board.find((k) => k.kind === 'THEME')).toEqual({ kind: 'THEME', entryCount: 0, filledFieldCount: 0, entries: [], nextCursor: null });
-        expect(board).toHaveLength(BIBLE_KINDS.length);
+        expect(board).toHaveLength(BOOK_KINDS.length);
     });
 
     it('a key no longer in the template is not counted (keys only; nothing decrypted)', async () => {
         const el = await createElement(ctx, bookId, { kind: 'THEME', name: 'Stale key' });
         await prisma.bibleField.create({ data: { workspaceId: owner.workspaceId, elementId: el.id, key: 'retired_key', value: '"x"', order: 99 } });
-        expect((await getBookBoard(ctx, bookId)).find((k) => k.kind === 'THEME')!.filledFieldCount).toBe(0);
+        expect((await getBookBoard(ctx, bookId)).kinds.find((k) => k.kind === 'THEME')!.filledFieldCount).toBe(0);
     });
 });
 

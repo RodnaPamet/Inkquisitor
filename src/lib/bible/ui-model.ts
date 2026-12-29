@@ -4,9 +4,9 @@
  * (`./templates.ts`), so the browser bundle carries the few fields a page
  * shows rather than every template and the schema that parses them.
  *
- *   kindSummaries()            every kind, in the fixed order, with its label
+ *   kindSummaries(medium)      every kind a project of the medium holds, in the fixed order, with its label
  *                              and how many fields its template has
- *   relationOptionsFor(kind)   every relation an element of `kind` may take
+ *   relationOptionsFor(kind, medium)  every relation an element of `kind` may take
  *                              part in, read from that element's end
  *
  * A RELATION OPTION is one way an element can be related, as the author reads
@@ -17,7 +17,7 @@
  * inverse label). A symmetric type declared by this kind towards itself is
  * offered once: from either end it is the same fact.
  */
-import { BIBLE_KINDS, type BibleKind } from './kinds';
+import { kindInMedium, kindsForMedium, type BibleKind, type ProjectMedium } from './kinds';
 import { BUILT_IN_RELATION, getTemplate, isSymmetric, relationTypesInto, type FieldDef } from './templates';
 
 export interface KindSummary {
@@ -27,8 +27,9 @@ export interface KindSummary {
     fieldCount: number;
 }
 
-export function kindSummaries(): KindSummary[] {
-    return BIBLE_KINDS.map((kind) => {
+/** Every kind a project of this medium holds, in its fixed order. */
+export function kindSummaries(medium: ProjectMedium): KindSummary[] {
+    return kindsForMedium(medium).map((kind) => {
         const t = getTemplate(kind);
         return { kind, label: t.label, description: t.description, fieldCount: t.fields.length };
     });
@@ -54,16 +55,18 @@ export interface RelationOption {
     symmetric: boolean;
 }
 
-export function relationOptionsFor(kind: BibleKind): RelationOption[] {
-    const outgoing: RelationOption[] = getTemplate(kind).relationTypes.map((r) => ({
+/** Every relation an element of `kind` may take in a project of this medium: no option names a kind the project cannot hold. */
+export function relationOptionsFor(kind: BibleKind, medium: ProjectMedium): RelationOption[] {
+    const outgoing = getTemplate(kind).relationTypes.map((r): RelationOption => ({
         id: `out:${r.key}`,
         type: r.key,
         label: r.label,
         direction: 'outgoing',
-        otherKinds: [...r.targetKinds],
+        otherKinds: r.targetKinds.filter((k) => kindInMedium(medium, k)),
         symmetric: isSymmetric(r),
     }));
-    const incoming: RelationOption[] = relationTypesInto(kind)
+    const usable = outgoing.filter((o) => o.otherKinds.length > 0);
+    const incoming: RelationOption[] = relationTypesInto(kind, medium)
         .filter(({ fromKind, type }) => !(fromKind === kind && isSymmetric(type)))
         .map(({ fromKind, type }) => ({
             id: `in:${fromKind}:${type.key}`,
@@ -78,10 +81,10 @@ export function relationOptionsFor(kind: BibleKind): RelationOption[] {
         type: BUILT_IN_RELATION.key,
         label: BUILT_IN_RELATION.label,
         direction: 'outgoing',
-        otherKinds: [...BIBLE_KINDS],
+        otherKinds: [...kindsForMedium(medium)],
         symmetric: true,
     };
-    return [...outgoing, ...incoming, builtIn];
+    return [...usable, ...incoming, builtIn];
 }
 
 export type { FieldDef } from './templates';

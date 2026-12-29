@@ -11,6 +11,7 @@
 import { GATE_KINDS, LAUNCH_GATES, REASON_TEXT, repoAndRecordStanding, STAGES, type GateResult, type GateStatus, type LaunchGate } from './checklist';
 import { LAUNCH_RECORD_PATH } from './repo-facts';
 import { LAUNCH_RECORD_FORMAT } from './record';
+import { EDITION_VARIABLE_NAMES } from '@/lib/edition';
 import type { EnvRecord } from '@/lib/startup-checks';
 
 /** Where the generated document lives, relative to the repository. */
@@ -25,6 +26,7 @@ const STATUS_LABEL: Record<GateStatus, string> = {
 
 /** Variables whose values are an enumeration the checklist reasons about, not a secret. */
 const ENUMERATED_VARIABLES: ReadonlySet<string> = new Set([
+    ...EDITION_VARIABLE_NAMES,
     'NODE_ENV',
     'AI_RETENTION_MODE',
     'ANTHROPIC_ZDR_CONFIRMED',
@@ -33,6 +35,7 @@ const ENUMERATED_VARIABLES: ReadonlySet<string> = new Set([
     'AUTH_TEST_SIGN_IN',
     'EXPORT_SANDBOX',
     'PROSE_REVIEW',
+    'GAME',
     'EMBEDDING_PROVIDER',
     'STORAGE_PROVIDER',
     'AV_SCAN_MODE',

@@ -44,6 +44,11 @@ export const WorkspaceDeletionRepository = {
         return row?.deletedAt ? { deletedAt: row.deletedAt } : null;
     },
 
+    /** Every book of a workspace, deleted ones included, in id order after `after` (13.2: whose files the purge removes). */
+    async bookIds(db: Db, workspaceId: string, after: string, take: number): Promise<string[]> {
+        return (await db.book.findMany({ where: { workspaceId, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true } })).map((b) => b.id);
+    },
+
     /** What a workspace holds, counted (an audit row's details: counts only). */
     async contents(db: Db, workspaceId: string): Promise<{ bookCount: number; memberCount: number }> {
         const [bookCount, memberCount] = [await db.book.count({ where: { workspaceId } }), await db.workspaceMembership.count({ where: { workspaceId } })];

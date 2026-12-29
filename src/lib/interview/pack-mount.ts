@@ -73,7 +73,7 @@ import { ServiceUnavailableError } from '@/lib/errors/types';
 import type { PersonaKey } from './vocabulary';
 import type { PackRecordMode } from './pack-records-config';
 
-export { PACK_RECORD_MODES, packRecordModeOf, type PackEnvRecord, type PackRecordMode } from './pack-records-config';
+export { PACK_RECORD_MODES, packRecordModeOf, packRecordModeOfEnvironment, type PackEnvRecord, type PackRecordMode } from './pack-records-config';
 
 export type MountRefusal = 'TEXT_REFUSED' | 'NO_RECORD' | 'RECORD_UNREADABLE' | 'STRUCTURAL_RECORD_REFUSED' | RecordRefusal;
 

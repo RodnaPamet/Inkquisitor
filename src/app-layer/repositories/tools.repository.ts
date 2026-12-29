@@ -1,0 +1,421 @@
+/**
+ * The tools' tables (Phase 13.2, D77): connections, linked projects, exported documents, runs, their steps and calls,
+ * and the approvals. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
+ * again); every list is bounded. Paths, plans, arguments and answers are encrypted by the extension; their writers make
+ * them fit to store first (`src/lib/tools/storage.ts`, `encrypted-field-sanitiser-coverage`).
+ *
+ * A state is changed only from the states it may be changed from, in the statement itself: each such method answers
+ * whether it did. LOCK ORDER, after every lock of the bible and before the audit trail's: the project, the run, then the
+ * call's row (`ToolLocks`).
+ */
+import type { Prisma, PrismaClient } from '@prisma/client';
+import type { PrismaTx } from '@/lib/db/rls-middleware';
+import type { Tool } from '@/lib/tools/contract';
+import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type ConnectionState, type DocumentKind, type LinkState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+
+type Db = PrismaTx;
+
+export const ToolLocks = {
+    /** The folders of a workspace are compared with each other, so one is linked at a time; taken before any other here. */
+    async folders(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-folders:' + workspaceId}))`;
+    },
+    async project(db: Db, projectLinkId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-project:' + projectLinkId}))`;
+    },
+    async run(db: Db, runId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'agent-run:' + runId}))`;
+    },
+    async call(db: Db, workspaceId: string, callId: string): Promise<void> {
+        await db.$queryRaw`SELECT "id" FROM "AgentToolCall" WHERE "workspaceId" = ${workspaceId} AND "id" = ${callId} FOR UPDATE`;
+    },
+    /** A document's number is read and taken under its own lock: a layout and a spec of one book never wait on a run. */
+    async documents(db: Db, bookId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-documents:' + bookId}))`;
+    },
+    /** The database's clock: what an approval's life is measured by. */
+    async now(db: Db): Promise<Date> {
+        const [{ now }] = await db.$queryRaw<Array<{ now: Date }>>`SELECT now() AS "now"`;
+        return now;
+    },
+};
+
+// ─── Connections (the workspace's) ─────────────────────────────────
+
+const CONNECTION_SELECT = { id: true, tool: true, toolVersion: true, executable: true, adapterVersion: true, toolListSha256: true, state: true, lastSeenAt: true, lastErrorCode: true } as const;
+export type ToolConnectionRow = Prisma.ToolConnectionGetPayload<{ select: typeof CONNECTION_SELECT }>;
+/** The programs one tool may be found as on a computer. */
+export const TOOL_CONNECTIONS_READ_MAX = 50;
+
+export const ToolConnectionRepository = {
+    async listForTool(db: Db, workspaceId: string, tool: Tool): Promise<ToolConnectionRow[]> {
+        return db.toolConnection.findMany({ where: { workspaceId, tool }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: TOOL_CONNECTIONS_READ_MAX, select: CONNECTION_SELECT });
+    },
+    async find(db: Db, workspaceId: string, id: string): Promise<ToolConnectionRow | null> {
+        return db.toolConnection.findFirst({ where: { workspaceId, id }, select: CONNECTION_SELECT });
+    },
+    async create(
+        db: Db,
+        workspaceId: string,
+        data: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date },
+    ): Promise<ToolConnectionRow> {
+        return db.toolConnection.create({ data: { workspaceId, tool: data.tool, toolVersion: data.toolVersion, executable: data.executable, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt }, select: CONNECTION_SELECT });
+    },
+    async seen(db: Db, workspaceId: string, id: string, data: { toolVersion: string; adapterVersion: string | null; toolListSha256: string | null; state: ConnectionState; lastSeenAt: Date }): Promise<void> {
+        await db.toolConnection.updateMany({ where: { workspaceId, id }, data: { toolVersion: data.toolVersion, adapterVersion: data.adapterVersion, toolListSha256: data.toolListSha256, state: data.state, lastSeenAt: data.lastSeenAt, lastErrorCode: null } });
+    },
+};
+
+// ─── Linked projects ───────────────────────────────────────────────
+
+const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, createdAt: true } as const;
+export type GameProjectLinkRow = Prisma.GameProjectLinkGetPayload<{ select: typeof LINK_SELECT }>;
+
+export const GameProjectLinkRepository = {
+    /** A book's live links, oldest first; `take` rows. */
+    async listLive(db: Db, workspaceId: string, bookId: string, take: number): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, bookId, state: { not: 'UNLINKED' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: LINK_SELECT });
+    },
+    async find(db: Db, workspaceId: string, bookId: string, id: string): Promise<GameProjectLinkRow | null> {
+        return db.gameProjectLink.findFirst({ where: { workspaceId, bookId, id }, select: LINK_SELECT });
+    },
+    /** The live link of a folder among the books this transaction can see. The partial unique index is the guarantee. */
+    async findLiveByRootKey(db: Db, workspaceId: string, rootKey: string): Promise<GameProjectLinkRow | null> {
+        return db.gameProjectLink.findFirst({ where: { workspaceId, rootKey, state: { not: 'UNLINKED' } }, select: LINK_SELECT });
+    },
+    async create(db: Db, workspaceId: string, data: { bookId: string; tool: Tool; rootPath: string; rootKey: string; connectionId: string | null }): Promise<GameProjectLinkRow> {
+        return db.gameProjectLink.create({ data: { workspaceId, bookId: data.bookId, tool: data.tool, rootPath: data.rootPath, rootKey: data.rootKey, connectionId: data.connectionId }, select: LINK_SELECT });
+    },
+    /** What the host found in the folder: its state, and what it is made with. The path stays as the author typed it. */
+    async found(db: Db, workspaceId: string, id: string, data: { state: Exclude<LinkState, 'UNLINKED'>; connectionId: string | null; engineVersion: string | null; projectFileId: string | null }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({
+            where: { workspaceId, id, state: { not: 'UNLINKED' } },
+            data: { state: data.state, connectionId: data.connectionId, engineVersion: data.engineVersion, projectFileId: data.projectFileId },
+        });
+        return r.count === 1;
+    },
+    async findLive(db: Db, workspaceId: string, id: string): Promise<GameProjectLinkRow | null> {
+        return db.gameProjectLink.findFirst({ where: { workspaceId, id, state: { not: 'UNLINKED' } }, select: LINK_SELECT });
+    },
+    /** Where the folder is, and nothing of the tool. */
+    async located(db: Db, workspaceId: string, id: string, data: { state: Exclude<LinkState, 'UNLINKED'>; projectFileId: string | null }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, id, state: { not: 'UNLINKED' } }, data: { state: data.state, projectFileId: data.projectFileId } });
+        return r.count === 1;
+    },
+    /** Every live link of the workspace, oldest first; `take` rows. A folder is held against all of them. */
+    async listLiveInWorkspace(db: Db, workspaceId: string, take: number): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, state: { not: 'UNLINKED' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: LINK_SELECT });
+    },
+    /** What the author allows in the project's own folder. */
+    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed: data.filesAllowed, bibleAllowed: data.bibleAllowed } });
+        return r.count === 1;
+    },
+    async bibleWritten(db: Db, workspaceId: string, id: string, at: Date): Promise<void> {
+        await db.gameProjectLink.updateMany({ where: { workspaceId, id }, data: { bibleWrittenAt: at } });
+    },
+    async unlink(db: Db, workspaceId: string, bookId: string, id: string): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { state: 'UNLINKED' } });
+        return r.count === 1;
+    },
+};
+
+// ─── Documents ─────────────────────────────────────────────────────
+
+const DOCUMENT_SELECT = { id: true, kind: true, levelElementId: true, number: true, sha256: true, formatVersion: true, createdAt: true } as const;
+export type GameDocumentMeta = Prisma.GameDocumentGetPayload<{ select: typeof DOCUMENT_SELECT }>;
+
+export const GameDocumentRepository = {
+    /** The newest of its kind (and level), without its body. */
+    async newest(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<GameDocumentMeta | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: DOCUMENT_SELECT });
+    },
+    async findMeta(db: Db, workspaceId: string, bookId: string, id: string): Promise<GameDocumentMeta | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: DOCUMENT_SELECT });
+    },
+    async create(db: Db, workspaceId: string, data: { bookId: string; kind: DocumentKind; levelElementId: string | null; number: number; sha256: string; formatVersion: number; body: string }): Promise<GameDocumentMeta> {
+        return db.gameDocument.create({ data: { workspaceId, bookId: data.bookId, kind: data.kind, levelElementId: data.levelElementId, number: data.number, sha256: data.sha256, formatVersion: data.formatVersion, body: data.body }, select: DOCUMENT_SELECT });
+    },
+};
+
+// ─── Runs ──────────────────────────────────────────────────────────
+
+const RUN_SELECT = {
+    id: true,
+    bookId: true,
+    projectLinkId: true,
+    specDocumentId: true,
+    goal: true,
+    catalogueVersion: true,
+    loopVersion: true,
+    status: true,
+    stopReason: true,
+    maxMicroUsd: true,
+    costMicroUsd: true,
+    maxCalls: true,
+    maxMinutes: true,
+    failuresInRow: true,
+    requestedById: true,
+    createdAt: true,
+    startedAt: true,
+    heartbeatAt: true,
+    finishedAt: true,
+} as const;
+export type AgentRunRow = Prisma.AgentRunGetPayload<{ select: typeof RUN_SELECT }>;
+
+export const AgentRunRepository = {
+    async create(
+        db: Db,
+        workspaceId: string,
+        data: { bookId: string; projectLinkId: string; specDocumentId: string | null; goal: string | null; catalogueVersion: number; maxCalls: number; maxMinutes: number; requestedById: string },
+    ): Promise<AgentRunRow> {
+        return db.agentRun.create({
+            data: { workspaceId, bookId: data.bookId, projectLinkId: data.projectLinkId, specDocumentId: data.specDocumentId, goal: data.goal, catalogueVersion: data.catalogueVersion, maxCalls: data.maxCalls, maxMinutes: data.maxMinutes, requestedById: data.requestedById },
+            select: RUN_SELECT,
+        });
+    },
+    async find(db: Db, workspaceId: string, id: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, id }, select: RUN_SELECT });
+    },
+    async findInBook(db: Db, workspaceId: string, bookId: string, id: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, bookId, id }, select: RUN_SELECT });
+    },
+    /** A book's runs, or one project's, newest first; `take` rows. */
+    async list(db: Db, workspaceId: string, bookId: string, projectLinkId: string | null, take: number): Promise<AgentRunRow[]> {
+        return db.agentRun.findMany({ where: { workspaceId, bookId, ...(projectLinkId ? { projectLinkId } : {}) }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: RUN_SELECT });
+    },
+    /** What the author asked for, for the research egress index (`readBookText`): every run of the book that says anything. */
+    async goalsForIndex(db: Db, workspaceId: string, bookId: string, take: number): Promise<Array<{ goal: string | null }>> {
+        return db.agentRun.findMany({ where: { workspaceId, bookId, goal: { not: null } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: { goal: true } });
+    },
+    async liveOf(db: Db, workspaceId: string, projectLinkId: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, projectLinkId, status: { in: [...LIVE_RUN_STATUSES] } }, select: RUN_SELECT });
+    },
+    /** QUEUED to RUNNING. The claim is `startedAt`. */
+    async claim(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
+        const r = await db.agentRun.updateMany({ where: { workspaceId, id, status: 'QUEUED' }, data: { status: 'RUNNING', startedAt: at, heartbeatAt: at } });
+        return r.count === 1;
+    },
+    /** A sign of life. False: the run is no longer this worker's (it was stopped, or taken for lost). */
+    async heartbeat(db: Db, workspaceId: string, id: string, claim: Date, at: Date): Promise<boolean> {
+        const r = await db.agentRun.updateMany({ where: { workspaceId, id, startedAt: claim, status: { in: ['RUNNING', 'WAITING_TOOL'] } }, data: { heartbeatAt: at } });
+        return r.count === 1;
+    },
+    /** From one state of a run that is not over to another. `claim` where a worker moves it. */
+    async move(db: Db, workspaceId: string, id: string, move: { from: readonly RunStatus[]; to: Extract<RunStatus, 'QUEUED' | 'RUNNING' | 'WAITING_APPROVAL' | 'WAITING_TOOL'>; claim?: Date; at: Date }): Promise<boolean> {
+        const r = await db.agentRun.updateMany({ where: { workspaceId, id, status: { in: [...move.from] }, ...(move.claim ? { startedAt: move.claim } : {}) }, data: { status: move.to, heartbeatAt: move.at } });
+        return r.count === 1;
+    },
+    /** A book's runs that are not over (one a project at most). */
+    async liveOfBook(db: Db, workspaceId: string, bookId: string, take: number): Promise<AgentRunRow[]> {
+        return db.agentRun.findMany({ where: { workspaceId, bookId, status: { in: [...LIVE_RUN_STATUSES] } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: RUN_SELECT });
+    },
+    /** The workspace's runs a worker held and has given no sign of life for: ids, oldest first. */
+    async listLost(db: Db, workspaceId: string, silentSince: Date, take: number): Promise<Array<{ id: string; projectLinkId: string }>> {
+        return db.agentRun.findMany({ where: { workspaceId, status: { in: ['RUNNING', 'WAITING_TOOL'] }, heartbeatAt: { lte: silentSince } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: { id: true, projectLinkId: true } });
+    },
+    /** Workspaces that hold a run some worker held, for the tool host's sweep (outside row-level security: ids only). */
+    async workspacesWithHeldRuns(db: PrismaClient, silentSince: Date, take: number): Promise<string[]> {
+        const rows = await db.agentRun.groupBy({ by: ['workspaceId'], where: { status: { in: ['RUNNING', 'WAITING_TOOL'] }, heartbeatAt: { lte: silentSince } }, orderBy: { workspaceId: 'asc' }, take });
+        return rows.map((r) => r.workspaceId);
+    },
+    /** `silentSince`: only while no sign of life came after it (a heartbeat takes no lock, so it is asked in the statement). */
+    async end(
+        db: Db,
+        workspaceId: string,
+        id: string,
+        end: { from: readonly RunStatus[]; status: Extract<RunStatus, 'STOPPED' | 'DONE' | 'FAILED'>; stopReason: RunStopReason | null; claim?: Date; silentSince?: Date; at: Date },
+    ): Promise<boolean> {
+        const r = await db.agentRun.updateMany({
+            where: { workspaceId, id, status: { in: [...end.from] }, ...(end.claim ? { startedAt: end.claim } : {}), ...(end.silentSince ? { heartbeatAt: { lte: end.silentSince } } : {}) },
+            data: { status: end.status, stopReason: end.stopReason, finishedAt: end.at },
+        });
+        return r.count === 1;
+    },
+};
+
+// ─── Steps (13.5) ──────────────────────────────────────────────────
+
+export const AgentStepRepository = {
+    async create(db: Db, workspaceId: string, data: { bookId: string; runId: string; position: number; aiCallId: string | null; request: string; answer: string | null; stopReason: string | null }): Promise<{ id: string }> {
+        return db.agentStep.create({ data: { workspaceId, bookId: data.bookId, runId: data.runId, position: data.position, aiCallId: data.aiCallId, request: data.request, answer: data.answer, stopReason: data.stopReason }, select: { id: true } });
+    },
+    async lastPosition(db: Db, workspaceId: string, runId: string): Promise<number> {
+        const r = await db.agentStep.aggregate({ where: { workspaceId, runId }, _max: { position: true } });
+        return r._max.position ?? 0;
+    },
+};
+
+// ─── Calls ─────────────────────────────────────────────────────────
+
+/** A call without what may be megabytes: its arguments, its plan and its answer. */
+const CALL_LINE_SELECT = {
+    id: true,
+    bookId: true,
+    runId: true,
+    stepId: true,
+    position: true,
+    commandId: true,
+    commandVersion: true,
+    effects: true,
+    argsSha256: true,
+    stateSha256: true,
+    status: true,
+    errorCode: true,
+    verdict: true,
+    checkpointId: true,
+    createdAt: true,
+    intendedAt: true,
+    settledAt: true,
+} as const;
+const CALL_SELECT = { ...CALL_LINE_SELECT, args: true, dryRun: true, result: true } as const;
+export type AgentToolCallLine = Prisma.AgentToolCallGetPayload<{ select: typeof CALL_LINE_SELECT }>;
+export type AgentToolCallRow = Prisma.AgentToolCallGetPayload<{ select: typeof CALL_SELECT }>;
+
+export interface CallWrite {
+    bookId: string;
+    runId: string;
+    stepId: string | null;
+    position: number;
+    commandId: string;
+    commandVersion: number;
+    effects: string[];
+    args: string;
+    argsSha256: string;
+    dryRun: string | null;
+    stateSha256: string | null;
+    status: Extract<CallStatus, 'PROPOSED' | 'APPROVED' | 'REFUSED'>;
+    errorCode: string | null;
+    settledAt: Date | null;
+}
+
+export const AgentToolCallRepository = {
+    async create(db: Db, workspaceId: string, data: CallWrite): Promise<AgentToolCallRow> {
+        return db.agentToolCall.create({
+            data: {
+                workspaceId,
+                bookId: data.bookId,
+                runId: data.runId,
+                stepId: data.stepId,
+                position: data.position,
+                commandId: data.commandId,
+                commandVersion: data.commandVersion,
+                effects: data.effects,
+                args: data.args,
+                argsSha256: data.argsSha256,
+                dryRun: data.dryRun,
+                stateSha256: data.stateSha256,
+                status: data.status,
+                errorCode: data.errorCode,
+                settledAt: data.settledAt,
+            },
+            select: CALL_SELECT,
+        });
+    },
+    async find(db: Db, workspaceId: string, runId: string, id: string): Promise<AgentToolCallRow | null> {
+        return db.agentToolCall.findFirst({ where: { workspaceId, runId, id }, select: CALL_SELECT });
+    },
+    /** A run's calls in order, without what may be large; `take` rows. */
+    async listForRun(db: Db, workspaceId: string, runId: string, take: number): Promise<AgentToolCallLine[]> {
+        return db.agentToolCall.findMany({ where: { workspaceId, runId }, orderBy: [{ position: 'asc' }], take, select: CALL_LINE_SELECT });
+    },
+    /** What each call's arguments, plan and answer take as stored, newest first: measured before any is read. */
+    async storedBytes(db: Db, workspaceId: string, runId: string, take: number): Promise<Array<{ id: string; bytes: number }>> {
+        return db.$queryRaw<Array<{ id: string; bytes: number }>>`
+            SELECT "id", (octet_length("args") + coalesce(octet_length("dryRun"), 0) + coalesce(octet_length("result"), 0))::int AS "bytes"
+            FROM "AgentToolCall" WHERE "workspaceId" = ${workspaceId} AND "runId" = ${runId} ORDER BY "position" DESC LIMIT ${take}`;
+    },
+    async readWhole(db: Db, workspaceId: string, runId: string, ids: readonly string[]): Promise<AgentToolCallRow[]> {
+        return db.agentToolCall.findMany({ where: { workspaceId, runId, id: { in: [...ids] } }, take: ids.length, select: CALL_SELECT });
+    },
+    async lastPosition(db: Db, workspaceId: string, runId: string): Promise<number> {
+        const r = await db.agentToolCall.aggregate({ where: { workspaceId, runId }, _max: { position: true } });
+        return r._max.position ?? 0;
+    },
+    /** The newest call of a run in one of these states, or null. */
+    async newestIn(db: Db, workspaceId: string, runId: string, statuses: readonly CallStatus[]): Promise<AgentToolCallRow | null> {
+        return db.agentToolCall.findFirst({ where: { workspaceId, runId, status: { in: [...statuses] } }, orderBy: [{ position: 'desc' }], select: CALL_SELECT });
+    },
+    /** A call of this project nobody has accounted for: the reason no other change starts there. Ids and a state only. */
+    async unsettledOf(db: Db, workspaceId: string, projectLinkId: string): Promise<{ id: string; runId: string; status: string } | null> {
+        return db.agentToolCall.findFirst({
+            where: { workspaceId, run: { projectLinkId }, OR: [{ status: 'INTENDED' }, { status: 'UNKNOWN', settledAt: null }] },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            select: { id: true, runId: true, status: true },
+        });
+    },
+    async approve(db: Db, workspaceId: string, id: string): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: 'PROPOSED' }, data: { status: 'APPROVED' } });
+        return r.count === 1;
+    },
+    async refuse(db: Db, workspaceId: string, id: string, errorCode: string, at: Date): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at } });
+        return r.count === 1;
+    },
+    /** Every open plan of a run that is over: none of them was sent. */
+    async refuseOpen(db: Db, workspaceId: string, runId: string, errorCode: string, at: Date): Promise<number> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, runId, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at } });
+        return r.count;
+    },
+    async intend(db: Db, workspaceId: string, id: string, data: { checkpointId: string | null; at: Date }): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: 'APPROVED' }, data: { status: 'INTENDED', intendedAt: data.at, checkpointId: data.checkpointId } });
+        return r.count === 1;
+    },
+    /** What was sent and not answered for by anyone who can: nobody knows what became of it. */
+    async loseIntended(db: Db, workspaceId: string, runId: string, errorCode: string): Promise<string[]> {
+        const lost = await db.agentToolCall.findMany({ where: { workspaceId, runId, status: 'INTENDED' }, orderBy: [{ position: 'asc' }], take: 10, select: { id: true } });
+        if (lost.length === 0) return [];
+        await db.agentToolCall.updateMany({ where: { workspaceId, runId, status: 'INTENDED' }, data: { status: 'UNKNOWN', errorCode } });
+        return lost.map((c) => c.id);
+    },
+    async settle(
+        db: Db,
+        workspaceId: string,
+        id: string,
+        data: { from: readonly CallStatus[]; status: Extract<CallStatus, 'EXECUTED' | 'PARTIAL' | 'FAILED' | 'UNKNOWN'>; errorCode: string | null; verdict: Verdict | null; result: string | null; settledAt: Date | null },
+    ): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, settledAt: null, status: { in: [...data.from] } }, data: { status: data.status, errorCode: data.errorCode, verdict: data.verdict, result: data.result, settledAt: data.settledAt } });
+        return r.count === 1;
+    },
+    /** The author has looked: it stays UNKNOWN, and no longer holds the project. */
+    async close(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: 'UNKNOWN', settledAt: null }, data: { settledAt: at } });
+        return r.count === 1;
+    },
+};
+
+// ─── Approvals ─────────────────────────────────────────────────────
+
+const APPROVAL_SELECT = { id: true, toolCallId: true, scope: true, decision: true, commandSha256: true, stateSha256: true, effects: true, decidedById: true, decidedAt: true, expiresAt: true, usedAt: true } as const;
+export type ToolApprovalRow = Prisma.ToolApprovalGetPayload<{ select: typeof APPROVAL_SELECT }>;
+
+export const ToolApprovalRepository = {
+    async createForCall(
+        db: Db,
+        workspaceId: string,
+        data: { bookId: string; runId: string; toolCallId: string; decision: ApprovalDecision; commandSha256: string; stateSha256: string; effects: string[]; decidedById: string; decidedAt: Date; expiresAt: Date | null },
+    ): Promise<ToolApprovalRow> {
+        return db.toolApproval.create({
+            data: { workspaceId, bookId: data.bookId, runId: data.runId, toolCallId: data.toolCallId, scope: 'CALL', decision: data.decision, commandSha256: data.commandSha256, stateSha256: data.stateSha256, effects: data.effects, decidedById: data.decidedById, decidedAt: data.decidedAt, expiresAt: data.expiresAt },
+            select: APPROVAL_SELECT,
+        });
+    },
+    /** BUILD for the rest of this run, and nothing else (CHECK). */
+    async createForRun(db: Db, workspaceId: string, data: { bookId: string; runId: string; decidedById: string; decidedAt: Date }): Promise<ToolApprovalRow> {
+        return db.toolApproval.create({ data: { workspaceId, bookId: data.bookId, runId: data.runId, scope: 'RUN', decision: 'APPROVED', effects: ['BUILD'], decidedById: data.decidedById, decidedAt: data.decidedAt }, select: APPROVAL_SELECT });
+    },
+    async forCall(db: Db, workspaceId: string, toolCallId: string): Promise<ToolApprovalRow | null> {
+        return db.toolApproval.findFirst({ where: { workspaceId, toolCallId, scope: 'CALL' }, select: APPROVAL_SELECT });
+    },
+    async forRun(db: Db, workspaceId: string, runId: string): Promise<ToolApprovalRow | null> {
+        return db.toolApproval.findFirst({ where: { workspaceId, runId, scope: 'RUN' }, select: APPROVAL_SELECT });
+    },
+    async listForRun(db: Db, workspaceId: string, runId: string, take: number): Promise<ToolApprovalRow[]> {
+        return db.toolApproval.findMany({ where: { workspaceId, runId }, orderBy: [{ decidedAt: 'asc' }, { id: 'asc' }], take, select: APPROVAL_SELECT });
+    },
+    /** The one use. False: it was used already. The trigger refuses one that has lapsed by the database's clock. */
+    async use(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
+        const r = await db.toolApproval.updateMany({ where: { workspaceId, id, scope: 'CALL', decision: 'APPROVED', usedAt: null }, data: { usedAt: at } });
+        return r.count === 1;
+    },
+};

@@ -15,7 +15,9 @@
  *   3. BUILD     outside every transaction, from the snapshot alone: the standard-manuscript-format DOCX, the EPUB 3
  *                (then EPUBCheck in its own process: its codes and locations kept plain, its sentences encrypted), the
  *                print interior through Paged.js in headless Chromium, the manuscript's plain Markdown (#86), the bible's
- *                PDF or Markdown bundle.
+ *                PDF or Markdown bundle, a game's spec as JSON or as Markdown (12.4). A spec is asked again here what the
+ *                request asked: no entry of the game's own ends `EMPTY_GAME`, a condition that needs a deleted entry
+ *                `SPEC_NOT_READY`, and a file our own check refuses `SPEC_INVALID`, each with no file.
  *   4. SCAN      ClamAV over the built bytes: INFECTED ends `SCAN_INFECTED`; a scan that cannot run ends
  *                `SCAN_UNAVAILABLE` in strict mode and is recorded SKIPPED otherwise.
  *   5. STORE     sealed under a key of its own (`file-seal.ts`) at `workspaces/<ws>/exports/<book>/<export>`, then one
@@ -60,15 +62,22 @@ import {
     EXPORT_MAX_BYTES,
     EXPORT_RETENTION_DAYS,
     exportFileName,
-    readsManuscript,
+    exportReads,
     storedOptions,
     type ExportFailureReason,
+    isShippedExportKind,
+    type ExportKindCode,
     type ExportOptions,
     type ExportWarning,
     type StoreReadyReason,
 } from '@/lib/export/options';
-import { parseBiblePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
+import { parseBiblePayload, parseGamePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseGamePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
 import { exportObjectKey, sanitiseValidationMessages } from '@/lib/export/storage';
+import type { GameSnapshot } from '@/lib/game/snapshot';
+import { buildGameSpec, serialiseGameSpec, specSha256 } from '@/lib/game/spec/build';
+import { gameSpecMarkdown } from '@/lib/game/spec/markdown';
+import { refuseGameSpec, snapshotProblems } from '@/lib/game/spec/refuse';
+import { isGameKind } from '@/lib/bible/kinds';
 import { storesBelowMinimum } from '@/lib/export/store-cover-minimums';
 import { sceneBlocks } from '@/lib/manuscript/scene-blocks';
 import { logger } from '@/lib/observability/logger';
@@ -78,6 +87,7 @@ import { assertWorkspaceKey, getStorageProvider } from '@/lib/storage';
 import { scanBuffer, scanMode, type ScanResult } from '@/lib/storage/av-scan';
 import type { StorageProvider } from '@/lib/storage/types';
 import { bibleBundleZipPaced, bundleWithoutAuthorBio, isExportTooLarge, readBibleBundle } from './bible-export';
+import { readGameSnapshot } from './game-snapshot';
 import { byRank, readOutlineRows } from './manuscript-common';
 
 /** Scenes whose text is read in one transaction while a manuscript is recorded. */
@@ -196,19 +206,56 @@ async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, bo
     );
 }
 
-type RecordedVersion = { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date } | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date };
+/** One moment of the game: a save made while it is read is wholly in it or wholly out, so a row's version is the one its fields came from. */
+async function readGamePayload(ctx: WorkspaceRequestContext, bookId: string, book: BookIdentity): Promise<GameSnapshot> {
+    try {
+        return await runInWorkspaceContext(ctx, (db) => readGameSnapshot(db, ctx, { id: bookId, title: book.title }), { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' });
+    } catch (err) {
+        if (isExportTooLarge(err)) throw new BuildFailure('BIBLE_TOO_LARGE');
+        throw err;
+    }
+}
+
+/** What the request refused, asked of the game as it was read: the design may have changed since. */
+function assertSpecCanBeMade(game: GameSnapshot): void {
+    if (!game.entries.some((e) => isGameKind(e.kind))) throw new BuildFailure('EMPTY_GAME');
+    if (snapshotProblems(game).length > 0) throw new BuildFailure('SPEC_NOT_READY');
+}
+
+/** The claimed row, once its kind is one this exporter builds (12.2). */
+type KnownRow = ExportRow & { kind: ExportKindCode };
+
+type RecordedVersion =
+    | { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date }
+    | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date }
+    | { kind: 'GAME'; payload: GameSnapshot; id: string; at: Date };
+
+/** The title a version was recorded under: what its file is named by. */
+function titleOf(version: RecordedVersion): string {
+    if (version.kind === 'MANUSCRIPT') return version.payload.bookTitle;
+    return version.kind === 'GAME' ? version.payload.title : version.payload.bundle.book.title;
+}
 
 /** Read the book as it stands and record it (or find the identical recording); refuses an empty book (rule 6). */
 /** The book as the build read it when it claimed the row (its title and pen name). */
 type BookIdentity = { title: string; penName: string | null };
 
-async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book: BookIdentity): Promise<RecordedVersion> {
-    if (readsManuscript(row.kind)) {
+async function recordVersion(ctx: WorkspaceRequestContext, row: KnownRow, book: BookIdentity): Promise<RecordedVersion> {
+    const reads = exportReads(row.kind);
+    if (reads === 'MANUSCRIPT') {
         const { payload, sceneIds, structureIds } = await readManuscriptPayload(ctx, row.bookId, book);
         if (payload.words === 0 || payload.scenes === 0) throw new BuildFailure('EMPTY_MANUSCRIPT');
         const serialised = serialiseManuscriptPayload(payload);
         const snap = await storeSnapshot(ctx, row, 'MANUSCRIPT', serialised, { sceneIds, structureIds }, payload.words);
         return { kind: 'MANUSCRIPT', payload, id: snap.id, at: snap.createdAt };
+    }
+    if (reads === 'GAME') {
+        const payload = await readGamePayload(ctx, row.bookId, book);
+        // Before it is recorded: a game no spec can be made of leaves no version behind.
+        assertSpecCanBeMade(payload);
+        const serialised = serialiseGamePayload(payload);
+        const snap = await storeSnapshot(ctx, row, 'GAME', serialised, { sceneIds: [], structureIds: [] }, payload.entries.length);
+        return { kind: 'GAME', payload: parseGamePayload(serialised), id: snap.id, at: snap.createdAt };
     }
     // The PDF reads a smaller bible than the bundle (audit A-58, second round): its heap grows with what it prints.
     const payload = await readBiblePayload(ctx, row.bookId, book, row.kind === 'BIBLE_PDF' ? BIBLE_PDF_MAX_STORED_BYTES : BIBLE_EXPORT_MAX_STORED_BYTES);
@@ -219,7 +266,7 @@ async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book:
     return { kind: 'BIBLE', payload: parseBiblePayload(serialised), id: snap.id, at: snap.createdAt };
 }
 
-async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE', serialised: string, holds: ManuscriptHolds, units: number) {
+async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME', serialised: string, holds: ManuscriptHolds, units: number) {
     const contentHash = snapshotContentHash(ctx.workspaceId, kind, serialised);
     return runInWorkspaceContext(
         ctx,
@@ -242,6 +289,7 @@ async function storeSnapshot(ctx: WorkspaceRequestContext, row: ExportRow, kind:
 async function readRecordedVersion(ctx: WorkspaceRequestContext, row: ExportRow): Promise<RecordedVersion> {
     const snap = row.snapshotId ? await runInWorkspaceContext(ctx, (db) => ExportSnapshotRepository.findWithPayload(db, ctx.workspaceId, row.snapshotId!)) : null;
     if (!snap) throw new BuildFailure('VERSION_GONE');
+    if (snap.kind === 'GAME') return { kind: 'GAME', payload: parseGamePayload(snap.payload), id: snap.id, at: snap.createdAt };
     return snap.kind === 'MANUSCRIPT'
         ? { kind: 'MANUSCRIPT', payload: parseManuscriptPayload(snap.payload), id: snap.id, at: snap.createdAt }
         : { kind: 'BIBLE', payload: parseBiblePayload(snap.payload), id: snap.id, at: snap.createdAt };
@@ -259,6 +307,8 @@ interface Built {
     /** Non-failing warnings (6.H-b): today GLYPHS_NOT_COVERED, with its count. */
     warnings: ExportWarning[];
     uncoveredGlyphs: number | null;
+    /** A game's spec (12.4): the SHA-256 of its JSON, which its file is named by in either form. */
+    specSha256?: string;
 }
 
 /** The warnings an EPUB's or a print interior's embedded fonts leave (a count, never the characters). */
@@ -296,6 +346,21 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
     };
 }
 
+/** A game's spec as the bytes of the form asked for, checked before it is handed on (12.4). */
+function buildSpecFile(row: ExportRow, options: ExportOptions, game: GameSnapshot): Pick<Built, 'bytes'> & { specSha256: string } {
+    // A rebuild's version was asked when it was recorded; asked again, so no path to the builder skips it.
+    assertSpecCanBeMade(game);
+    const spec = buildGameSpec(game, { language: options.language ?? 'en', detail: options.detail ?? 'DATA_ONLY' });
+    const faults = refuseGameSpec(spec);
+    if (faults.length > 0) {
+        // Ids and codes: a fault holds no word of the author's.
+        logger.error('export.spec_invalid', { component: 'export-build', exportId: row.id, faults: faults.length, first: faults[0]!.code, at: faults[0]!.at });
+        throw new BuildFailure('SPEC_INVALID');
+    }
+    const json = serialiseGameSpec(spec);
+    return { bytes: new TextEncoder().encode(row.kind === 'GAME_SPEC_MARKDOWN' ? gameSpecMarkdown(spec) : json), specSha256: specSha256(json) };
+}
+
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
     const plain = { pages: null, validation: null, validationSentences: null, storeReady: false, storeReadyReasons: [] as StoreReadyReason[], warnings: [] as ExportWarning[], uncoveredGlyphs: null };
     if (version.kind === 'BIBLE') {
@@ -312,6 +377,7 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
             throw err;
         }
     }
+    if (version.kind === 'GAME') return { ...plain, ...buildSpecFile(row, options, version.payload) };
     const m = version.payload;
     if (row.kind === 'MANUSCRIPT_DOCX') return { ...plain, bytes: await manuscriptDocxSmf(m, { font: options.docxFont ?? 'TIMES_NEW_ROMAN', at: version.at }) };
     // #86: plain Markdown from the same recorded version, scene titles left out (the working labels are not printed).
@@ -395,12 +461,15 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         return { row, ctx, book };
     });
     if (!claimed) return { ran: false, status: null };
-    const { row, book } = claimed;
+    const { row: stored, book } = claimed;
     // The requester's own context when it still has one (the refusal is attributed to them, under their own book
     // scope); the job's, naming no person, when it has none. Never the job's every-book scope with a person in it.
     const actor: WorkspaceScope = claimed.ctx ?? scope;
-    if (effectiveExportState(row, now().getTime()).status === 'FAILED') return fail(actor, row, 'INTERRUPTED', null, now());
-    if (!book) return fail(actor, row, 'BOOK_GONE', null, now());
+    if (effectiveExportState(stored, now().getTime()).status === 'FAILED') return fail(actor, stored, 'INTERRUPTED', null, now());
+    if (!book) return fail(actor, stored, 'BOOK_GONE', null, now());
+    // 12.2: a kind a later release queued. This exporter cannot build it, and says so rather than leaving it to go stale.
+    if (!isShippedExportKind(stored.kind)) return fail(actor, stored, 'KIND_NOT_KNOWN', null, now());
+    const row: KnownRow = { ...stored, kind: stored.kind };
     const ctx = claimed.ctx;
     if (!ctx || !ctx.permissions.books.export) return fail(actor, row, 'REQUESTER_NOT_PERMITTED', null, now());
     const won = await runInWorkspaceContext(ctx, (db) => ExportFileRepository.claim(db, ctx.workspaceId, row.id, now()));
@@ -436,13 +505,13 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         await storage.write(objectKey, sealFile(built.bytes, fileKey));
         const finishedAt = now();
         const expiresAt = new Date(finishedAt.getTime() + EXPORT_RETENTION_DAYS * 86_400_000);
-        const slug = slugify(version.kind === 'MANUSCRIPT' ? version.payload.bookTitle : version.payload.bundle.book.title);
+        const slug = slugify(titleOf(version));
         const ready = await runInWorkspaceContext(ctx, async (db) => {
             // One READY step of a kind for the book at a time: the newer of two is then always the one kept.
             await ExportFileRepository.lockKind(db, row.bookId, row.kind);
             const ok = await ExportFileRepository.markReady(db, ctx.workspaceId, row.id, {
                 objectKey: objectKey!,
-                fileName: exportFileName(slug, row.kind),
+                fileName: exportFileName(slug, row.kind, built.specSha256),
                 contentType: EXPORT_CONTENT_TYPE[row.kind],
                 sizeBytes: built.bytes.byteLength,
                 sha256: createHash('sha256').update(buffer).digest('hex'),

@@ -12,6 +12,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
+import { GameBadge } from '@/components/game/GameBadge';
 import { BibleApiError } from '@/lib/bible/api-client';
 import { billingApi } from '@/lib/billing/api-client';
 import type { Plan } from '@/lib/billing/plans';
@@ -78,6 +79,7 @@ export function WritableBooksSection({ workspaceSlug, plan, initial }: { workspa
                     <label key={b.id} className="flex items-center gap-tight text-sm text-content-default">
                         <Checkbox id={`writable-book-${b.id}`} checked={picked.has(b.id)} onCheckedChange={(v) => toggle(b.id, v === true)} disabled={busy} />
                         <span>{b.title}</span>
+                        <GameBadge medium={b.medium} />
                         <span className="text-xs text-content-muted">{b.writable ? t('writableNow') : t('readOnlyNow')}</span>
                     </label>
                 ))}

@@ -23,6 +23,7 @@ import { retentionMode } from '@/lib/ai/config';
 import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config';
 import { serverEnvRefusals, serverEnvSchema } from '@/env-schema';
 import { codeOf } from '../../helpers/source-blocks';
+import { ONLINE } from '../../helpers/edition';
 
 function inputs(over: Partial<ChecklistInputs> & { recordRaw?: unknown } = {}): ChecklistInputs {
     const { recordRaw, ...rest } = over;
@@ -223,6 +224,8 @@ describe('CONFIG gates', () => {
         ['no-test-sign-in', { AUTH_TEST_SIGN_IN: '1' }, 'TEST_SIGN_IN_SET'],
         ['export-sandbox-on', { EXPORT_SANDBOX: 'off' }, 'EXPORT_SANDBOX_OFF'],
         ['prose-review-off', { PROSE_REVIEW: 'on' }, 'PROSE_REVIEW_ON'],
+        ['game-off', { GAME: 'on' }, 'GAME_ON'],
+        ['game-off', { GAME: 'yes' }, 'GAME_INVALID'],
         ['billing-live', { STRIPE_SECRET_KEY: undefined }, 'BILLING_SELF_HOSTED'],
         ['billing-live', { STRIPE_SECRET_KEY: ['sk', 'test', 'launchtestkey0001'].join('_') }, 'STRIPE_TEST_KEY'],
         ['billing-live', { STRIPE_PRICE_PRO: undefined }, 'BILLING_INCOMPLETE'],
@@ -300,8 +303,8 @@ describe('CONFIG gates', () => {
         it.each(cases.map((c) => [JSON.stringify(c), c]))('%s', (_label, over) => {
             const e = env(over);
             const pass = gate('sign-in-providers', inputs({ env: e })).status === 'PASS';
-            expect(pass).toBe(socialProviderConfigProblems({ ...e, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: undefined }).length === 0);
-            if (pass) expect(configuredSocialProviders(e).length).toBeGreaterThan(0);
+            expect(pass).toBe(socialProviderConfigProblems({ ...ONLINE, ...e, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: undefined }).length === 0);
+            if (pass) expect(configuredSocialProviders({ ...ONLINE, ...e }).length).toBeGreaterThan(0);
         });
     });
 

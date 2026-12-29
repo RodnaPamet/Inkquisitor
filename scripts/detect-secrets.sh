@@ -298,6 +298,28 @@ is_forbidden_env_file() {
     esac
 }
 
+# ─── Signing-key filename guard (Phase 10.1) ────────────────────────
+#
+# The desktop application is signed with a certificate and the bridges are
+# built with licence files. A certificate container is bytes, which the
+# content scan below skips, and a licence file holds nothing a pattern would
+# know. They are refused by name, in any case, wherever they sit:
+#
+#   *.p12, *.pfx   a certificate with its private key (PKCS#12)
+#   *.p8           a private key (App Store Connect, notarisation)
+#   *.ulf          a Unity licence file
+#
+# A test that needs one generates it. .gitignore names the same four.
+
+key_reject_findings=()
+
+is_forbidden_key_file() {
+    case "${1##*/}" in
+        *.[pP]12|*.[pP][fF][xX]|*.[pP]8|*.[uU][lL][fF]) return 0;;
+        *) return 1;;
+    esac
+}
+
 main() {
     local files
     files=$(resolve_files "$@")
@@ -317,7 +339,26 @@ main() {
         if is_forbidden_env_file "$f"; then
             env_reject_findings+=("$f")
         fi
+        if is_forbidden_key_file "$f"; then
+            key_reject_findings+=("$f")
+        fi
     done <<<"$files"
+
+    if [[ ${#key_reject_findings[@]} -gt 0 ]]; then
+        echo
+        echo "${BOLD}${RED}✖ Refusing to commit signing key or licence file(s)${RESET}"
+        echo "${DIM}  scanned by scripts/detect-secrets.sh (signing-key filename guard)${RESET}"
+        echo
+        for f in "${key_reject_findings[@]}"; do
+            echo "  ${BOLD}${f}${RESET}"
+        done
+        cat <<-EOF
+
+${BOLD}How to proceed:${RESET}
+  Unstage it and keep it outside the repository (a CI secret, or the
+  signing service). If it was ever pushed, revoke it at its issuer.
+EOF
+    fi
 
     if [[ ${#env_reject_findings[@]} -gt 0 ]]; then
         echo
@@ -340,6 +381,7 @@ ${BOLD}How to proceed:${RESET}
 EOF
         exit 1
     fi
+    [[ ${#key_reject_findings[@]} -gt 0 ]] && exit 1
 
     while IFS= read -r f; do
         [[ -z "$f" ]] && continue

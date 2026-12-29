@@ -7,13 +7,17 @@
  *   list       an array of plain-text items     each sanitizePlainText, ≤ LIST_ITEMS_MAX items of ≤ LIST_ITEM_MAX
  *   choice     one option's `value`             must be one the template offers
  *   scale      a whole number 1..5              nothing else
+ *   number     a figure in the template's       kept exactly or refused, never rounded (`number-field.ts`, 12.3)
+ *              bounds, its unit the template's
+ *   condition  a tree of atoms over entries     its shape and bounds here (`condition.ts`, 12.3); that each atom names an
+ *                                               entry of this project is asked by the write path, which can look
  *
  * Rich text whose markup nests past the sanitiser's bound (`HTML_NESTING_MAX`,
  * audit A-113) is refused TOO_LONG before it is parsed: the parse is quadratic
  * in depth. (A plain value that deep is kept as its characters, `sanitize.ts`.)
  *
  * An empty value — `null`, a blank string, a list of blank items, rich text
- * with no text left once sanitised — CLEARS the field: the caller deletes its
+ * with no text left once sanitised — CLEARS the field (0 is a figure and never does): the caller deletes its
  * row rather than storing an empty one, so "filled" always means "has a row".
  *
  * Sanitising happens HERE, at the boundary every write path crosses
@@ -26,8 +30,11 @@
  * through the encrypted string column.
  */
 import { sanitizePlainText, sanitizeRichTextHtml, sanitizerNestingWithin } from '@/lib/security/sanitize';
+import { canonicalCondition, parseCondition, type Condition, type ConditionRefusal } from './condition';
+import { numberRefusal, type NumberRefusal } from './number-field';
 import type { FieldDef } from './template-schema';
 import { plainLine, stripControlChars } from './text';
+import { isConditionValue } from './value-shape';
 
 export const TEXT_MAX = 2_000;
 export const RICHTEXT_MAX = 100_000;
@@ -54,7 +61,7 @@ export function rawListItemMax(): number {
     return LIST_ITEM_MAX * RAW_INPUT_FACTOR;
 }
 
-export type FieldValue = string | number | string[];
+export type FieldValue = string | number | string[] | Condition;
 
 export type FieldValueResult = { ok: true; value: FieldValue | null } | { ok: false; reason: FieldValueRefusal };
 
@@ -67,7 +74,9 @@ export type FieldValueRefusal =
     | 'ITEM_TOO_LONG'
     | 'NOT_AN_OPTION'
     | 'NOT_A_WHOLE_NUMBER'
-    | 'OUT_OF_RANGE';
+    | 'OUT_OF_RANGE'
+    | NumberRefusal
+    | ConditionRefusal;
 
 const refuse = (reason: FieldValueRefusal): FieldValueResult => ({ ok: false, reason });
 
@@ -127,12 +136,19 @@ export function normaliseFieldValue(field: FieldDef, input: unknown): FieldValue
             if (input < SCALE_MIN || input > SCALE_MAX) return refuse('OUT_OF_RANGE');
             return { ok: true, value: input };
         }
+        case 'number': {
+            const refusal = numberRefusal(field, input);
+            // `+ 0` turns -0, which JSON writes as 0, into the 0 it is.
+            return refusal === null ? { ok: true, value: (input as number) + 0 } : refuse(refusal);
+        }
+        case 'condition':
+            return parseCondition(input);
     }
 }
 
 /** The stored form: JSON of the normalised value. */
 export function encodeFieldValue(value: FieldValue): string {
-    return JSON.stringify(value);
+    return isConditionValue(value) ? canonicalCondition(value) : JSON.stringify(value);
 }
 
 /** The stored form back to a value; a row that does not parse reads as its raw text rather than failing the read. */
@@ -141,14 +157,17 @@ export function decodeFieldValue(stored: string): FieldValue {
         const parsed: unknown = JSON.parse(stored);
         if (typeof parsed === 'string' || typeof parsed === 'number') return parsed;
         if (Array.isArray(parsed) && parsed.every((v) => typeof v === 'string')) return parsed as string[];
+        const condition = parseCondition(parsed);
+        if (condition.ok) return condition.value;
     } catch {
         // fall through
     }
     return stored;
 }
 
-/** Two values the same? (lists compared item by item) */
+/** Two values the same? (lists compared item by item, conditions by their canonical text) */
 export function sameFieldValue(a: FieldValue | null, b: FieldValue | null): boolean {
     if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+    if (isConditionValue(a) && isConditionValue(b)) return canonicalCondition(a) === canonicalCondition(b);
     return a === b;
 }

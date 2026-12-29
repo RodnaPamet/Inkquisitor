@@ -15,7 +15,8 @@
  *   targets      1..2 keys of one element in scope, each assigned to this
  *                persona this round (FRONTIER), or exactly the round's one
  *                challengeable field (CHALLENGE); two only from detail 3
- *   kind         one the detail dial allows (content formats 1.6)
+ *   kind         one the detail dial allows (content formats 1.6), and OPEN alone on a field that holds a number or a
+ *                condition (12.3): a pick or a 1 to 5 scale would answer such a field with the wrong thing
  *   options      CHOICE 3..5, EITHER_OR exactly 2, none on OPEN / SCENARIO /
  *                SCALE, no repeats, no catch-all ("Other", "None of these")
  *   scale        SCALE carries both anchors, each non-empty; on any other kind
@@ -49,6 +50,7 @@
  */
 import { z } from 'zod';
 import { IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
+import type { FieldDef } from '@/lib/bible/template-schema';
 import { PAIR_TARGETS_FROM_DETAIL, answerTextMax, kindsAllowed } from './dials';
 import { refKey, type FieldRef } from './frontier';
 import { grounded, normaliseText, sentences, words } from './text';
@@ -268,6 +270,8 @@ export interface ValidationElement {
     elementId: string;
     /** Every key of the element's template. */
     fieldKeys: ReadonlySet<string>;
+    /** Keys that take an OPEN question only (`openOnlyKeysOf`, 12.3); absent: none. */
+    openOnlyKeys?: ReadonlySet<string>;
     /** Stored values as text (a list joined, a scale as its number), by key. */
     storedText: ReadonlyMap<string, string>;
     /**
@@ -275,6 +279,23 @@ export interface ValidationElement {
      * for every other element), so a recommendation may rest on it. Never another element's text.
      */
     summary?: string | null;
+}
+
+/** Whether a question about this field is OPEN, whatever the dials allow (12.3): it holds a figure or a condition. */
+export function asksOpenOnly(field: Pick<FieldDef, 'type'>): boolean {
+    return field.type === 'number' || field.type === 'condition';
+}
+
+export function openOnlyKeysOf(fields: ReadonlyArray<Pick<FieldDef, 'key' | 'type'>>): ReadonlySet<string> {
+    return new Set(fields.filter(asksOpenOnly).map((f) => f.key));
+}
+
+/**
+ * Whether a question of this kind may be asked: one the detail dial allows, or, of an open-only field, OPEN at every
+ * detail (a figure is a short answer; the terse setting's picks could not give one).
+ */
+export function questionKindFits(kind: QuestionKind, detail: number, openOnly: boolean): boolean {
+    return openOnly ? kind === 'OPEN' : kindsAllowed(detail).includes(kind);
 }
 
 export interface ValidationContext {
@@ -485,7 +506,8 @@ export function validateCandidate(candidate: Candidate, ctx: ValidationContext):
     const c = judgedForm(candidate);
     const target = targetsProblem(c, ctx);
     if (target) return { ok: false, reason: target };
-    if (!kindsAllowed(ctx.detail).includes(c.kind)) return { ok: false, reason: 'KIND_NOT_ALLOWED' };
+    const openOnly = c.targetsFieldKeys.some((k) => ctx.elements.get(c.elementId)?.openOnlyKeys?.has(k));
+    if (!questionKindFits(c.kind, ctx.detail, openOnly)) return { ok: false, reason: 'KIND_NOT_ALLOWED' };
     if (optionsProblem(c)) return { ok: false, reason: 'MALFORMED_OPTIONS' };
     const text = textProblem(c);
     if (text) return { ok: false, reason: text };

@@ -25,7 +25,7 @@ export default async function DeletedBooksPage({ params }: { params: Promise<{ w
     if (!ctx.permissions.books.delete) notFound();
     const { books, truncated } = await listDeletedBooks(ctx);
     return (
-        <ClientMessages namespaces={['bible.deletedBooks', 'bible.errors', 'billing']}>
+        <ClientMessages namespaces={['bible.deletedBooks', 'bible.errors', 'billing', 'game.project']}>
             <DeletedBooksList workspaceSlug={ctx.workspaceSlug} books={books} truncated={truncated} />
         </ClientMessages>
     );

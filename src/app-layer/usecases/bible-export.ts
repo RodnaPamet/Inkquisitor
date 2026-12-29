@@ -103,15 +103,16 @@ import { bundleBuildSteps, isBuildPause, materialPath, sortedFiles, type BibleBu
 import { AuthorBioVersionRepository, MaterialVersionRepository } from '@/app-layer/repositories/materials.repository';
 import { BOOK_MATERIAL_KINDS, type MaterialKind } from '@/lib/materials/vocabulary';
 import { decodeMaterialContent } from '@/lib/materials/storage';
-import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import type { BibleElementStatus, BookStage } from '@/lib/bible/kinds';
+import { bundleFieldValue, type BundleFieldValue } from '@/lib/bible/bundle-condition';
+import { decodeFieldValue } from '@/lib/bible/field-values';
+import { mediumOf, type BibleElementStatus, type BookStage } from '@/lib/bible/kinds';
 import { slugify } from '@/lib/bible/slug';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { RateLimitedError, ValidationError } from '@/lib/errors/types';
 import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS } from '@/lib/http/stream-capacity';
-import { requireBook } from './bible-common';
+import { requireBook, unknownKindEntries } from './bible-common';
 import { assertFeature } from './entitlements';
 
 /** Stored field rows read per element (a template has at most a few dozen fields). */
@@ -181,29 +182,35 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
     const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BUNDLE_MAX_ELEMENTS + 1);
     if (rows.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
 
-    const fieldsById = new Map<string, Map<string, FieldValue>>(rows.map((r) => [r.id, new Map()]));
+    // 12.3: a condition names its entries by slug in a bundle; every element of the bible is in hand here, so one with no
+    // slug among them was deleted.
+    const slugById = new Map(rows.map((r) => [r.id, r.slug] as const));
+    const bundled = (stored: string) => bundleFieldValue(decodeFieldValue(stored), (id) => slugById.get(id));
+    const fieldsById = new Map<string, Map<string, BundleFieldValue>>(rows.map((r) => [r.id, new Map()]));
     const kindById = new Map(rows.map((r) => [r.id, r.kind] as const));
     for (let i = 0; i < rows.length; i += FIELD_READ_BATCH) {
         const ids = rows.slice(i, i + FIELD_READ_BATCH).map((r) => r.id);
         for (const f of await BibleFieldRepository.listForElements(db, ctx.workspaceId, ids, FIELDS_PER_ELEMENT)) {
             const kind = kindById.get(f.elementId);
-            if (kind && getFieldDef(kind, f.key)) fieldsById.get(f.elementId)!.set(f.key, decodeFieldValue(f.value));
+            if (kind && getFieldDef(kind, f.key)) fieldsById.get(f.elementId)!.set(f.key, bundled(f.value));
         }
     }
 
-    const relations = await BibleRelationRepository.listForBook(db, ctx.workspaceId, bookId, BUNDLE_MAX_RELATIONS + 1);
-    if (relations.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
+    const readRelations = await BibleRelationRepository.listForBook(db, ctx.workspaceId, bookId, BUNDLE_MAX_RELATIONS + 1);
+    if (readRelations.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
     // Counted above; read again, since a relation may have been added in between.
-    if (read.ungated && relations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+    if (read.ungated && readRelations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+    // A relation goes with its ends: one to an entry this version does not know (12.2) names a file the bundle has not.
+    const relations = readRelations.filter((r) => kindById.has(r.fromElementId) && kindById.has(r.toElementId));
     // Phase 3.3 (D24): each relation's fields, read in batches like the elements' (a key its template no longer has is left out).
-    const relationFields = new Map<string, Map<string, FieldValue>>(relations.map((r) => [r.id, new Map()]));
+    const relationFields = new Map<string, Map<string, BundleFieldValue>>(relations.map((r) => [r.id, new Map()]));
     const relationById = new Map(relations.map((r) => [r.id, r] as const));
     for (let i = 0; i < relations.length; i += FIELD_READ_BATCH) {
         const ids = relations.slice(i, i + FIELD_READ_BATCH).map((r) => r.id);
         for (const f of await BibleRelationFieldRepository.listForRelations(db, ctx.workspaceId, ids, RELATION_FIELDS_MAX)) {
             const r = relationById.get(f.relationId);
             const fromKind = r ? kindById.get(r.fromElementId) : undefined;
-            if (r && fromKind && getRelationFieldDef(fromKind, r.type, f.key)) relationFields.get(f.relationId)!.set(f.key, decodeFieldValue(f.value));
+            if (r && fromKind && getRelationFieldDef(fromKind, r.type, f.key)) relationFields.get(f.relationId)!.set(f.key, bundled(f.value));
         }
     }
     // Pushed onto the element's own list, never copied into a new one (audit A-58, third round): a copy is quadratic in
@@ -230,7 +237,9 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         relations: relationsById.get(r.id) ?? [],
     }));
     const materials = await readBundleMaterials(db, ctx, bookId, read.authorBio !== false);
+    const unknown = await unknownKindEntries(db, ctx.workspaceId, book);
     return {
+        ...(mediumOf(book.medium) === 'GAME' ? { medium: 'GAME' as const } : {}),
         book: {
             title: book.title,
             logline: book.logline,
@@ -242,6 +251,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
             stage: book.stage as BookStage,
         },
         elements,
+        ...(unknown > 0 ? { unknownKindEntries: unknown } : {}),
         ...(materials.length > 0 ? { materials } : {}),
     };
 }
@@ -373,7 +383,9 @@ interface FilesBudget {
  */
 export function bundleWithoutAuthorBio(bundle: BibleBundle): BibleBundle {
     const kept = (bundle.materials ?? []).filter((m) => m.kind !== 'AUTHOR_BIO');
-    return { book: bundle.book, elements: bundle.elements, ...(kept.length > 0 ? { materials: kept } : {}) };
+    const rest = { ...bundle };
+    delete rest.materials;
+    return kept.length > 0 ? { ...rest, materials: kept } : rest;
 }
 
 /**
@@ -445,12 +457,13 @@ export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
 }
 
 /**
- * A read bundle as the importable zip, built in slices that give the event loop back (audit A-58, A-115): the files
+ * A read bundle's files, built in slices that give the event loop back (audit A-58, A-115): the files
  * one at a time (a turn after every `BUNDLE_YIELD_CHARS` characters, and at every pause the build makes inside a long
  * part: the relation lines, an element file of many relations), each charged to the zip reader's bounds as it is
- * built, then zipped by `writeZipPaced` (the bytes `writeZip` writes). Every download and the exporter's bundle use it.
+ * built. `bibleBundleZipPaced` zips them by `writeZipPaced` (the bytes `writeZip` writes): every download and the
+ * exporter's bundle. The tool host writes them into a linked project's folder as they are (Phase 13.2).
  */
-export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Array> {
+export async function bibleBundleFilesPaced(bundle: BibleBundle): Promise<Map<string, string>> {
     const budget: FilesBudget = { total: 0 };
     const built: Array<readonly [string, string]> = [];
     let sinceTurn = 0;
@@ -470,7 +483,12 @@ export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Arr
             await nextTurn();
         }
     }
-    return importable(await writeZipPaced(sortedFiles(built), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
+    return sortedFiles(built);
+}
+
+/** The same files as the importable zip. */
+export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Array> {
+    return importable(await writeZipPaced(await bibleBundleFilesPaced(bundle), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
 }
 
 /**
