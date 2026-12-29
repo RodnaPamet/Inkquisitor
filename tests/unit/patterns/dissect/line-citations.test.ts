@@ -1,5 +1,5 @@
 /**
- * THE CITATION SHAPES A GLOSS MAY NOT HOLD (Phase 8.1; D53, D72). `citationIn` names the first shape a gloss holds, in
+ * THE CITATION SHAPES A GLOSS MAY NOT HOLD (Phase 8.1; D53, D92). `citationIn` names the first shape a gloss holds, in
  * the module's order, and nothing in a gloss that cites nothing. The refused words are built from parts here, so this
  * file holds no line the D53 guard's words rule refuses.
  */

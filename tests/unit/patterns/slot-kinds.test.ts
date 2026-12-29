@@ -1,5 +1,5 @@
 /**
- * WHICH KINDS A SLOT TAKES has one switch point (`src/lib/patterns/slot-kinds.ts`; D69, the owner's decision of 2026-12-28).
+ * WHICH KINDS A SLOT TAKES has one switch point (`src/lib/patterns/slot-kinds.ts`; D89, the owner's decision of 2026-12-28).
  *
  * The owner decided that a slot takes exactly the kinds its move accepts, everywhere a dissection or a pattern is
  * checked, and that the reviewed role-kinds table stays 8.3's rule for binding a book's elements. Each case fails when
@@ -217,7 +217,7 @@ function readersFollowTheSwitch({ shape, kinds }: { shape: Shape; kinds: Kinds }
     expect(disjoint).toBeLessThan(TIES.length * 2 * SLOT_PER_LIST.length);
 }
 
-describe('the rule in force (D69)', () => {
+describe('the rule in force (D89)', () => {
     it('is ACCEPTS, reads no reviewed table, and a slot takes exactly what its move accepts', () => {
         expect(SLOT_KIND_RULE).toBe('ACCEPTS');
         expect(SLOT_KIND_TABLES).toEqual([]);

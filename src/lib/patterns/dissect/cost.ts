@@ -1,5 +1,5 @@
 /**
- * WHAT A DISSECTION CALL, AND A WHOLE RUN, CAN COST (Phase 8.1; rule 9, D67, D68). Server-only: the tier's model is
+ * WHAT A DISSECTION CALL, AND A WHOLE RUN, CAN COST (Phase 8.1; rule 9, D67, D88). Server-only: the tier's model is
  * configuration. The same figures 4.0, 4.1 and the continuity check price their calls by (`src/lib/facts/cost.ts`,
  * `src/lib/sources/cost.ts`), over THIS prompt and output schema:
  *

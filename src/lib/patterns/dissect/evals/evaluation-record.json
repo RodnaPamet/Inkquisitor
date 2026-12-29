@@ -7,10 +7,10 @@
   "promptVersion": "patterns-dissect.8.1.5",
   "promptHash": "sha256:03c926c3e98e9443a1d81432649be2e862603428ac28a4f34ee91f1bf388c69d",
   "generator": {
-    "kind": "structural",
-    "id": "reference-pattern-dissector.1"
+    "kind": "model",
+    "id": "evals-run:52411372083"
   },
-  "ranAt": "2026-12-28T23:26:40Z",
+  "ranAt": "2026-12-28T23:49:17Z",
   "answers": [
     {
       "caseId": "pd-01",
@@ -21,9 +21,9 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the far bank",
+            "name": "the ferry at Lowmere",
             "kind": "SETTING",
-            "quote": "On the far bank he climbed out"
+            "quote": "Hesk had kept the ferry at Lowmere for thirty winters."
           }
         ],
         "occurrences": [
@@ -38,14 +38,26 @@
               {
                 "slot": "traveller",
                 "entity": "E2"
-              },
-              {
-                "slot": "destination",
-                "entity": "N1"
               }
             ],
-            "quote": "She poled him across through the flood",
-            "gloss": "Hesk poled the boy across through the flood to the far bank."
+            "quote": "She poled him across through the flood, and the current shouldered the boat the whole way",
+            "gloss": "Hesk poled the boy across through the flood, and the current shouldered the boat the whole way."
+          },
+          {
+            "tag": "O2",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E1"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E2"
+              }
+            ],
+            "quote": "\"Sit in the middle and hold the rail,\" she said.",
+            "gloss": "Hesk tells the boy to sit in the middle and hold the rail."
           }
         ],
         "ties": [],
@@ -62,7 +74,13 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the under-hall",
+            "name": "brother",
+            "kind": "CHARACTER",
+            "quote": "When Idris lost his brother to the fever,"
+          },
+          {
+            "tag": "N2",
+            "name": "under-hall",
             "kind": "SETTING",
             "quote": "into the under-hall, where long before"
           }
@@ -78,15 +96,15 @@
               },
               {
                 "slot": "realm",
-                "entity": "N1"
+                "entity": "N2"
               },
               {
                 "slot": "guide",
                 "entity": "E2"
               }
             ],
-            "quote": "She led him through the barrow's narrow door\nand down the steps that sweat with root and clay,\ninto the under-hall",
-            "gloss": "Mother Wend led Idris through the narrow door of the barrow and down the steps into the under-hall."
+            "quote": "and Idris walked among the dead down there",
+            "gloss": "Idris walked among the dead down there in the under-hall, led by Old Mother Wend."
           },
           {
             "tag": "O2",
@@ -99,13 +117,48 @@
               {
                 "slot": "ward",
                 "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N2"
               }
             ],
-            "quote": "She held his sleeve at every turning stair\nand named the turnings as they went their way",
-            "gloss": "Mother Wend held the sleeve of Idris at every turning stair and named the turnings."
+            "quote": "She held his sleeve at every turning stair",
+            "gloss": "Old Mother Wend held Idris's sleeve at every turning stair and named the turnings as they went."
+          },
+          {
+            "tag": "O3",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E2"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "\"Follow close, and keep your lantern dry.\"",
+            "gloss": "Old Mother Wend told Idris to follow close and keep his lantern dry."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "N1",
+            "at": "",
+            "quote": "When Idris lost his brother to the fever,"
+          },
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "E1",
+            "at": "O2",
+            "quote": "She held his sleeve at every turning stair"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -122,6 +175,18 @@
             "name": "the cliff pool",
             "kind": "SETTING",
             "quote": "left the cliff pool still and black under the moon"
+          },
+          {
+            "tag": "N2",
+            "name": "Her father",
+            "kind": "CHARACTER",
+            "quote": "Her father's boat had gone down off the Gannet Rocks in the spring"
+          },
+          {
+            "tag": "N3",
+            "name": "her grandmother",
+            "kind": "CHARACTER",
+            "quote": "the way her grandmother had taught her"
           }
         ],
         "occurrences": [
@@ -142,11 +207,42 @@
                 "entity": "N1"
               }
             ],
-            "quote": "She stayed on the dry stone at the edge, the lantern beside her, and called them up",
-            "gloss": "Seren stayed on the dry stone at the edge and called up the drowned crew."
+            "quote": "She stayed on the dry stone at the edge, the lantern beside her, and called them up.",
+            "gloss": "Seren stayed on the dry stone at the edge of the cliff pool and called up the drowned crew."
+          },
+          {
+            "tag": "O2",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "N3"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "spoke the six names the way her grandmother had taught her",
+            "gloss": "Her grandmother had taught Seren the way to speak the six names."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "N2",
+            "at": "",
+            "quote": "Her father's boat had gone down off the Gannet Rocks in the spring"
+          },
+          {
+            "tie": "GUIDANCE",
+            "a": "N3",
+            "b": "E1",
+            "at": "O2",
+            "quote": "spoke the six names the way her grandmother had taught her"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -157,7 +253,20 @@
         "block": "sha256:447bb056ba0a0cca4b6e93f00512817b8117528426343f4e8a79711c4634f56f"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the grey country",
+            "kind": "SETTING",
+            "quote": "Beyond the marsh lies the grey country, where the dead of Hobb's Ferry are said to go"
+          },
+          {
+            "tag": "N2",
+            "name": "the dead of Hobb's Ferry",
+            "kind": "FACTION",
+            "quote": "where the dead of Hobb's Ferry are said to go"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -168,8 +277,8 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Now he carries sacks of meal up the long slope from the river, and each sack grows heavier with every step he takes, by the very weight he kept back",
-            "gloss": "Aldo the miller carries sacks of meal up the long slope, and each sack grows heavier with every step by the very weight he kept back."
+            "quote": "each sack grows heavier with every step he takes, by the very weight he kept back",
+            "gloss": "Aldo carries sacks that grow heavier with every step he takes, by the very weight he kept back, answering his short weights."
           }
         ],
         "ties": [],
@@ -188,13 +297,19 @@
             "tag": "N1",
             "name": "Tamsin",
             "kind": "CHARACTER",
-            "quote": "and Tamsin, hearing knocking, raised the bar"
+            "quote": "and Tamsin, hearing knocking, raised the bar."
           },
           {
             "tag": "N2",
             "name": "Corran",
             "kind": "CHARACTER",
-            "quote": "He named himself Corran, a name of his own making"
+            "quote": "He named himself Corran, a name of his own making."
+          },
+          {
+            "tag": "N3",
+            "name": "Bracken",
+            "kind": "CHARACTER",
+            "quote": "and Bracken, her old sheepdog, by the door,"
           }
         ],
         "occurrences": [
@@ -211,8 +326,8 @@
                 "entity": "N2"
               }
             ],
-            "quote": "she set him by the fire and filled a jar\nwith broth, and cut him bread, and found a chair",
-            "gloss": "Tamsin set Corran by the fire, filled a jar with broth, cut him bread and found a chair."
+            "quote": "she set him by the fire and filled a jar with broth, and cut him bread, and found a chair,",
+            "gloss": "Tamsin takes in the man dripping in the lantern light, setting him by the fire and giving him broth and bread."
           },
           {
             "tag": "O2",
@@ -227,8 +342,8 @@
                 "entity": "N2"
               }
             ],
-            "quote": "did Tamsin ask him who he was, and where",
-            "gloss": "Tamsin did ask Corran who he was, and where."
+            "quote": "did Tamsin ask him who he was, and where.",
+            "gloss": "Tamsin asks the man who he was, and where, once his hands had stopped their shaking."
           },
           {
             "tag": "O3",
@@ -243,8 +358,8 @@
                 "entity": "N1"
               }
             ],
-            "quote": "He named himself Corran, a name of his own making",
-            "gloss": "Corran named himself with a name of his own making."
+            "quote": "He named himself Corran, a name of his own making.",
+            "gloss": "Corran gives a name of his own making when he names himself."
           },
           {
             "tag": "O4",
@@ -259,11 +374,19 @@
                 "entity": "N1"
               }
             ],
-            "quote": "By morning he was gone, and so was more:\nthe silver from the shelf, the mare, the plough",
-            "gloss": "Corran was gone by morning, and so was the silver from the shelf, the mare, the plough."
+            "quote": "the silver from the shelf, the mare, the plough, and Bracken, her old sheepdog, by the door, with a cord drawn tight around his throat.",
+            "gloss": "Corran, her guest, is gone by morning with Tamsin's silver, mare and plough, and her dog Bracken is left with a cord around his throat."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUEST_BOND",
+            "a": "N1",
+            "b": "N2",
+            "at": "O1",
+            "quote": "she set him by the fire and filled a jar with broth,"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -301,7 +424,7 @@
               }
             ],
             "quote": "shouted to the fishing boats to keep off the Teeth and come in by the bell buoy, east of the reef",
-            "gloss": "Odile shouted to the fishing boats to keep off the Teeth and come in by the bell buoy."
+            "gloss": "Odile shouted to the fishing boats to keep off the Teeth and come in by the bell buoy, east of the reef."
           }
         ],
         "ties": [],
@@ -331,27 +454,7 @@
               }
             ],
             "quote": "went down on the floor at the governor's feet and took hold of his knees, and held them while she begged him to spare her brother",
-            "gloss": "Ines went down on the floor at the feet of the governor, took hold of his knees and begged him to spare her brother."
-          },
-          {
-            "tag": "O2",
-            "move": "INTERCEDE",
-            "slots": [
-              {
-                "slot": "intercessor",
-                "entity": "E2"
-              },
-              {
-                "slot": "power",
-                "entity": "E1"
-              },
-              {
-                "slot": "beneficiary",
-                "entity": "E3"
-              }
-            ],
-            "quote": "held them while she begged him to spare her brother",
-            "gloss": "Ines begged the governor to spare her brother Tavo."
+            "gloss": "Ines went down at the governor's feet and took hold of his knees while she begged Ruy to spare her brother."
           }
         ],
         "ties": [
@@ -367,7 +470,7 @@
             "a": "E1",
             "b": "E3",
             "at": "",
-            "quote": "Tavo, like every prisoner of the port, was the governor's to command"
+            "quote": "like every prisoner of the port, was the governor's to command"
           }
         ],
         "frames": [],
@@ -380,7 +483,14 @@
         "block": "sha256:52e70004eed34206156a13eb1ae6ec81cd5a386c6b782df84b45a7b60bd0fba5"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Rell",
+            "kind": "SETTING",
+            "quote": "and this is Rell, where nobody goes thirsty."
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -395,8 +505,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "He kept his distance, stood with his hat in his hand at the end of the trough, and asked her who she was and what the place was called",
-            "gloss": "Tobin kept his distance and asked the woman at the well who she was and what the place was called."
+            "quote": "asked her who she was and what the place was called",
+            "gloss": "Tobin asked her who she was and what the place was called, keeping his distance at the end of the trough."
           },
           {
             "tag": "O2",
@@ -411,8 +521,28 @@
                 "entity": "E1"
               }
             ],
-            "quote": "I am Ada, the potter's widow",
-            "gloss": "Ada told Tobin she was Ada, the widow of the potter."
+            "quote": "\"I am Ada, the potter's widow,\" she said",
+            "gloss": "Ada tells Tobin she is the potter's widow, and that this is Rell."
+          },
+          {
+            "tag": "O3",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "E2"
+              },
+              {
+                "slot": "stranger",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
+              }
+            ],
+            "quote": "She filled his skin from the bucket and took him home to her own fire",
+            "gloss": "Ada filled Tobin's skin from the bucket and took him home to her own fire in Rell."
           }
         ],
         "ties": [
@@ -420,7 +550,7 @@
             "tie": "GUEST_BOND",
             "a": "E2",
             "b": "E1",
-            "at": "",
+            "at": "O3",
             "quote": "by the custom of Rell he was her guest from that night"
           }
         ],
@@ -437,14 +567,34 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the burn mark",
-            "kind": "OBJECT",
-            "quote": "saw the burn mark"
+            "name": "the farm",
+            "kind": "SETTING",
+            "quote": "Old Maud had nursed the children of that farm"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "E1"
+              },
+              {
+                "slot": "stranger",
+                "entity": "E2"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
+              }
+            ],
+            "quote": "it was she who brought the basin and the towel.",
+            "gloss": "Maud, the host, brings the basin and the towel to the soldier who came in from the rain and asked for nothing."
+          },
+          {
+            "tag": "O2",
             "move": "RECOGNISE_BY_A_SIGN",
             "slots": [
               {
@@ -454,14 +604,10 @@
               {
                 "slot": "recognised",
                 "entity": "E2"
-              },
-              {
-                "slot": "sign",
-                "entity": "N1"
               }
             ],
-            "quote": "She lifted\nhis left heel to the light and saw the burn mark,\nthe old one, where the kettle had spilled over\nthe winter he was three, and she knew him then",
-            "gloss": "Maud lifted the left heel of Ewan to the light, saw the burn mark and knew him then."
+            "quote": "She lifted his left heel to the light and saw the burn mark,",
+            "gloss": "Maud lifts his left heel, sees the burn mark and knows the soldier Ewan."
           }
         ],
         "ties": [],
@@ -475,7 +621,20 @@
         "block": "sha256:284dabbc13b1e70ec17f9e770e8cac4a6e8b05766d257f552ac9078cd14eca01"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "her mother",
+            "kind": "CHARACTER",
+            "quote": "It was her mother, at supper, who looked up from the stove and said his name"
+          },
+          {
+            "tag": "N2",
+            "name": "the orchard",
+            "kind": "SETTING",
+            "quote": "When the carter set the old man down at the orchard gate"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -491,10 +650,50 @@
               }
             ],
             "quote": "Lise took him for one of the pickers who came up from the coast each autumn",
-            "gloss": "Lise took Anselm for one of the pickers who came up from the coast each autumn."
+            "gloss": "Lise took the old man for one of the pickers from the coast, though she had known him as a child."
+          },
+          {
+            "tag": "O2",
+            "move": "RECOGNISE_BY_A_SIGN",
+            "slots": [
+              {
+                "slot": "recogniser",
+                "entity": "N1"
+              },
+              {
+                "slot": "recognised",
+                "entity": "E1"
+              }
+            ],
+            "quote": "It was her mother, at supper, who looked up from the stove and said his name, Anselm",
+            "gloss": "Her mother looked up from the stove at supper and said his name, Anselm, knowing him again."
+          },
+          {
+            "tag": "O3",
+            "move": "RETURN",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "home",
+                "entity": "N2"
+              }
+            ],
+            "quote": "When the carter set the old man down at the orchard gate",
+            "gloss": "The old man was set down at the orchard gate, coming back to the orchard he had left twenty years before."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "N1",
+            "at": "",
+            "quote": "It was her mother, at supper, who looked up from the stove"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -514,14 +713,36 @@
           },
           {
             "tag": "N2",
-            "name": "the riddle-latch",
+            "name": "riddle-latch",
             "kind": "OBJECT",
-            "quote": "Halla knew him by the riddle-latch"
+            "quote": "the chest by the hearth had a riddle-latch that Bran had made"
+          },
+          {
+            "tag": "N3",
+            "name": "marsh men",
+            "kind": "FACTION",
+            "quote": "drove Gorm and the marsh men out of the hall at Tey"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "RETURN",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E3"
+              },
+              {
+                "slot": "home",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Bran came home in the eighth winter in a borrowed cloak",
+            "gloss": "Bran came home in the eighth winter in a borrowed cloak, returning to the hall at Tey."
+          },
+          {
+            "tag": "O2",
             "move": "TEST",
             "slots": [
               {
@@ -537,11 +758,11 @@
                 "entity": "N2"
               }
             ],
-            "quote": "She set him a trial before the whole hall: the chest by the hearth had a riddle-latch that Bran had made the year they were married",
-            "gloss": "Queen Halla set Bran a trial before the whole hall with the riddle-latch he had made the year they were married."
+            "quote": "She set him a trial before the whole hall",
+            "gloss": "Halla set Bran a trial before the whole hall, using the riddle-latch."
           },
           {
-            "tag": "O2",
+            "tag": "O3",
             "move": "RECOGNISE_BY_A_SIGN",
             "slots": [
               {
@@ -561,7 +782,7 @@
             "gloss": "Halla knew Bran by the riddle-latch and wept."
           },
           {
-            "tag": "O3",
+            "tag": "O4",
             "move": "RESTORE_A_HOUSEHOLD",
             "slots": [
               {
@@ -577,15 +798,15 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Then Bran and his two sons drove Gorm and the marsh men out of the hall at Tey, swept the hearth, opened the doors to the household again",
-            "gloss": "Bran and his two sons drove Gorm and the marsh men out of the hall at Tey and opened the doors to the household again."
+            "quote": "drove Gorm and the marsh men out of the hall at Tey, swept the hearth, opened the doors to the household again",
+            "gloss": "Bran drove Gorm and the marsh men out of the hall at Tey, swept the hearth and opened the doors to the household again."
           }
         ],
         "ties": [
           {
             "tie": "RIVALRY",
-            "a": "E3",
-            "b": "E1",
+            "a": "E1",
+            "b": "E3",
             "at": "",
             "quote": "The two men had wanted that chair since they were boys together"
           }
@@ -600,7 +821,20 @@
         "block": "sha256:32a9fcb67fdcd70c1efdef7aaf7f589faf2eb2595ffd45bb020b9cd1fd3984c6"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the duke",
+            "kind": "CHARACTER",
+            "quote": "six of them in the duke's grey, asking at every door"
+          },
+          {
+            "tag": "N2",
+            "name": "Callow",
+            "kind": "SETTING",
+            "quote": "At the inn in Callow, a day's ride on"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -615,8 +849,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "She cut Aric's long hair to the scalp with her sheep shears, rubbed soot and lamp oil into his face and hands, and dressed him in her dead husband's smock",
-            "gloss": "Nell cut the long hair of Aric to the scalp, rubbed soot and lamp oil into his face and dressed him in the smock of her dead husband."
+            "quote": "rubbed soot and lamp oil into his face and hands, and dressed him in her dead husband's smock",
+            "gloss": "Nell disguises Aric by cutting his hair, rubbing soot and oil into his face and hands, and dressing him in her dead husband's smock.\n"
           },
           {
             "tag": "O2",
@@ -635,11 +869,27 @@
                 "entity": "E1"
               }
             ],
-            "quote": "her brother Wat laid Aric flat in the bottom of the turnip cart, piled the sacks over him and drove out past the riders at the bridge",
-            "gloss": "Wat laid Aric flat in the bottom of the turnip cart, piled the sacks over him and drove out past the riders at the bridge."
+            "quote": "Wat laid Aric flat in the bottom of the turnip cart, piled the sacks over him",
+            "gloss": "Wat hides Aric in the bottom of the turnip cart under sacks and drives out past the riders at the bridge."
           },
           {
             "tag": "O3",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "looked hard at the sooty boy who carried in the turnips and asked him his name",
+            "gloss": "The riders' captain looks hard at the sooty boy Aric and asks him his name."
+          },
+          {
+            "tag": "O4",
             "move": "LIE_ABOUT_ONESELF",
             "slots": [
               {
@@ -651,11 +901,35 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Tam, sir,\" said Aric, \"the widow's lad from over the ridge",
-            "gloss": "Aric said he was Tam, the lad of the widow from over the ridge."
+            "quote": "\"Tam, sir,\" said Aric, \"the widow's lad from over the ridge,\"",
+            "gloss": "Aric gives the false name Tam and says he is the widow's lad from over the ridge."
+          },
+          {
+            "tag": "O5",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "unknown",
+                "entity": "E2"
+              }
+            ],
+            "quote": "The riders drank their ale, paid for it and rode on toward the pass.",
+            "gloss": "The riders do not know Aric and, after the captain's question, drink their ale, pay and ride on."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E3",
+            "b": "E4",
+            "at": "",
+            "quote": "Then her brother Wat laid Aric flat"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -670,6 +944,22 @@
         "occurrences": [
           {
             "tag": "O1",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E3"
+              }
+            ],
+            "quote": "I am Doyle, and I have kept this crew nine years,",
+            "gloss": "Doyle says into the dark that he is Doyle, and that he has kept this crew nine years."
+          },
+          {
+            "tag": "O2",
             "move": "ASK_A_NAME",
             "slots": [
               {
@@ -681,24 +971,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "and then he asked me what I was called, since I was new to his crew",
-            "gloss": "Doyle asked Pell what he was called, since he was new to his crew."
-          },
-          {
-            "tag": "O2",
-            "move": "NAME_ONESELF",
-            "slots": [
-              {
-                "slot": "namer",
-                "entity": "E2"
-              },
-              {
-                "slot": "hearer",
-                "entity": "E3"
-              }
-            ],
-            "quote": "I told the miners my name",
-            "gloss": "Pell told the miners his name."
+            "quote": "he asked me what I was called, since I was new to his crew",
+            "gloss": "Doyle asks the narrator what he was called, since the narrator was new to his crew."
           },
           {
             "tag": "O3",
@@ -713,27 +987,19 @@
                 "entity": "E3"
               }
             ],
-            "quote": "I told them how I came to the pit",
-            "gloss": "Pell told the miners how he came to the pit."
-          },
-          {
-            "tag": "O4",
-            "move": "NAME_ONESELF",
-            "slots": [
-              {
-                "slot": "namer",
-                "entity": "E1"
-              },
-              {
-                "slot": "hearer",
-                "entity": "E2"
-              }
-            ],
-            "quote": "I am Doyle, and I have kept this crew nine years",
-            "gloss": "Doyle named himself Doyle and had kept this crew nine years."
+            "quote": "I told them how I came to the pit: the farm that failed, my mother's cough,",
+            "gloss": "The narrator tells the miners how he came to the pit, the failed farm, his mother's cough and the coal train ride."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "AUTHORITY",
+            "a": "E1",
+            "b": "E3",
+            "at": "O1",
+            "quote": "I am Doyle, and I have kept this crew nine years,"
+          }
+        ],
         "frames": [
           {
             "teller": "E2",
@@ -753,7 +1019,20 @@
         "block": "sha256:cc8a40b912b892a0eba8e492dcf9eb32d2e7636a333324910ca2b6b3ea1d213f"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Davey Mull",
+            "kind": "CHARACTER",
+            "quote": "sang the song of Davey Mull"
+          },
+          {
+            "tag": "N2",
+            "name": "the shepherd's wife",
+            "kind": "CHARACTER",
+            "quote": "the shepherd's wife had to take her out into the yard"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -769,7 +1048,7 @@
               }
             ],
             "quote": "before the last verse she was crying so hard that the shepherd's wife had to take her out into the yard",
-            "gloss": "Rhea was crying so hard before the last verse that the wife of the shepherd had to take her out into the yard."
+            "gloss": "Rhea was overcome by the song Coll sang, crying so hard before the last verse that the shepherd's wife had to take her out into the yard."
           }
         ],
         "ties": [],
@@ -798,8 +1077,8 @@
                 "entity": "E1"
               }
             ],
-            "quote": "the caravan\nforgot the road, forgot the salt pans, stayed\nthere at the well, and listened until dark",
-            "gloss": "The caravan forgot the road and the salt pans, stayed at the well and listened to Yusri until dark."
+            "quote": "the caravan forgot the road, forgot the salt pans, stayed there at the well, and listened until dark.",
+            "gloss": "Yusri sings and the caravan forgets the road and the salt pans and stays at the well, listening until dark."
           }
         ],
         "ties": [],
@@ -816,9 +1095,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "a fat purse",
-            "kind": "OBJECT",
-            "quote": "He untied a fat purse from his saddle"
+            "name": "the shrine",
+            "kind": "SETTING",
+            "quote": "across the salt flats to the shrine"
+          },
+          {
+            "tag": "N2",
+            "name": "the salt flats",
+            "kind": "SETTING",
+            "quote": "across the salt flats to the shrine"
           }
         ],
         "occurrences": [
@@ -833,14 +1118,10 @@
               {
                 "slot": "tempted",
                 "entity": "E1"
-              },
-              {
-                "slot": "lure",
-                "entity": "N1"
               }
             ],
-            "quote": "He untied a fat purse from his saddle and let her feel the weight of it",
-            "gloss": "Vash untied a fat purse from his saddle and let Ama feel the weight of it."
+            "quote": "\"Leave them here by the well,\" he said. \"Ride with me to the coast. The silver is yours, and the horse with it.\"",
+            "gloss": "Vash offers Ama silver and a horse if she leaves the pilgrims by the well and rides with him to the coast."
           },
           {
             "tag": "O2",
@@ -855,8 +1136,28 @@
                 "entity": "E3"
               }
             ],
-            "quote": "Ama put the purse back into his hand and closed his fingers over it",
-            "gloss": "Ama put the purse back into the hand of Vash and closed his fingers over it."
+            "quote": "Ama put the purse back into his hand and closed his fingers over it.",
+            "gloss": "Ama puts the purse back into Vash's hand and keeps to her course."
+          },
+          {
+            "tag": "O3",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E1"
+              },
+              {
+                "slot": "ward",
+                "entity": "E2"
+              },
+              {
+                "slot": "place",
+                "entity": "N2"
+              }
+            ],
+            "quote": "by evening she had them all at the shrine",
+            "gloss": "Ama brings all the pilgrims to the shrine by evening."
           }
         ],
         "ties": [
@@ -881,9 +1182,9 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the good red wine",
-            "kind": "OBJECT",
-            "quote": "the good red wine from the south"
+            "name": "north gate",
+            "kind": "SETTING",
+            "quote": "keep the north gate of the fort until the relief came at dawn"
           }
         ],
         "occurrences": [
@@ -898,14 +1199,10 @@
               {
                 "slot": "tempted",
                 "entity": "E1"
-              },
-              {
-                "slot": "lure",
-                "entity": "N1"
               }
             ],
-            "quote": "He pulled the stopper and held the jar under Kell's nose: the good red wine from the south",
-            "gloss": "Hob pulled the stopper and held the jar of good red wine under the nose of Kell."
+            "quote": "\"One cup,\" said Hob, \"to keep the cold out. Who will ever know?\"",
+            "gloss": "Hob offers Kell a cup of the officers' red wine to keep the cold out, asking who will ever know."
           },
           {
             "tag": "O2",
@@ -920,17 +1217,17 @@
                 "entity": "E3"
               }
             ],
-            "quote": "Kell took the jar from him, drank one cup and then another, and sat down against the wall with it",
-            "gloss": "Kell took the jar from Hob, drank one cup and then another and sat down against the wall with it."
+            "quote": "Kell took the jar from him, drank one cup and then another",
+            "gloss": "Kell takes the jar from Hob and drinks one cup and then another, giving way to the offer."
           }
         ],
         "ties": [
           {
-            "tie": "ALLEGIANCE",
-            "a": "E1",
-            "b": "E2",
+            "tie": "AUTHORITY",
+            "a": "E2",
+            "b": "E1",
             "at": "",
-            "quote": "Kell had served Captain Ros for nine years and would have followed her into the sea"
+            "quote": "Kell had served Captain Ros for nine years"
           }
         ],
         "frames": [],
@@ -958,8 +1255,15 @@
                 "entity": "E1"
               }
             ],
-            "quote": "she told the king what she had seen for him:\nyour elder son will wear your crown by autumn;\nthe ships you send for salt will not come back;\nand you will die the night the quinces redden",
-            "gloss": "Ysolt told King Edric that his elder son will wear his crown by autumn and that he will die the night the quinces redden."
+            "quote": "your elder son will wear your crown by autumn;",
+            "gloss": "Ysolt tells King Edric what she has seen for him: his elder son will wear his crown by autumn.The foretelling comes from the dark of her cell.</br>"
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [],
+            "quote": "",
+            "gloss": ""
           }
         ],
         "ties": [],
@@ -976,9 +1280,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the shoals",
+            "name": "the Gull",
+            "kind": "OBJECT",
+            "quote": "The night before he was to take the Gull out alone for the first time"
+          },
+          {
+            "tag": "N2",
+            "name": "the Hen and Chickens",
             "kind": "SETTING",
-            "quote": "keep off the shoals by the Hen and Chickens"
+            "quote": "And keep off the shoals by the Hen and Chickens."
           }
         ],
         "occurrences": [
@@ -993,10 +1303,14 @@
               {
                 "slot": "instructed",
                 "entity": "E2"
+              },
+              {
+                "slot": "matter",
+                "entity": "N1"
               }
             ],
-            "quote": "You go out on the last of the ebb with the church tower over the stern. When the tower lines up with the white house on the hill, you bring her round to starboard and run straight for the Horn light",
-            "gloss": "Marra told Lio to go out on the last of the ebb and to bring her round to starboard when the tower lines up with the white house."
+            "quote": "you bring her round to starboard and run straight for the Horn light, and you hold that course until you can see the harbour wall.",
+            "gloss": "Marra tells her grandson Lio the course he must hold when he takes the Gull out, running straight for the Horn light until he can see the harbour wall."
           },
           {
             "tag": "O2",
@@ -1012,14 +1326,22 @@
               },
               {
                 "slot": "danger",
-                "entity": "N1"
+                "entity": "N2"
               }
             ],
-            "quote": "And keep off the shoals by the Hen and Chickens. They shift every winter, and they have taken three boats in my lifetime",
-            "gloss": "Marra told Lio to keep off the shoals by the Hen and Chickens, which shift every winter."
+            "quote": "And keep off the shoals by the Hen and Chickens. They shift every winter, and they have taken three boats in my lifetime.",
+            "gloss": "Marra warns Lio to keep off the shoals by the Hen and Chickens, which have taken three boats in her lifetime."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "E2",
+            "at": "",
+            "quote": "Marra sat her grandson Lio down at the kitchen table"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1030,10 +1352,33 @@
         "block": "sha256:fe52e78faed5f51fd712f270c650d6f7facb7b174401c056b58c699643f2dbae"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the grey shore",
+            "kind": "SETTING",
+            "quote": "the newly dead came down to the grey shore"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "CARRY_ACROSS",
+            "slots": [
+              {
+                "slot": "bearer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "took them in his flat boat, twelve at a time, across the slack black water to the far side",
+            "gloss": "Pell Grey took the newly dead in his flat boat, twelve at a time, across the slack black water to the far side."
+          },
+          {
+            "tag": "O2",
             "move": "ESCORT_THE_DEAD",
             "slots": [
               {
@@ -1045,11 +1390,11 @@
                 "entity": "E1"
               }
             ],
-            "quote": "took them in his flat boat, twelve at a time,\nacross the slack black water to the far side,\nand led them up the shingle to the place\nwhere Oren sat upon a chair of stone",
-            "gloss": "Pell Grey took the newly dead in his flat boat across the slack black water and led them up the shingle to the place where Oren sat."
+            "quote": "led them up the shingle to the place where Oren sat upon a chair of stone",
+            "gloss": "Pell Grey led the newly dead up the shingle to the place where Oren sat."
           },
           {
-            "tag": "O2",
+            "tag": "O3",
             "move": "JUDGE_AND_PLACE_THE_DEAD",
             "slots": [
               {
@@ -1061,7 +1406,7 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Oren heard each of them, the farmer's wife,\nthe child, the drunkard and the moneylender,\nand told each one the shape of their whole life,\nand sent each to the field their life had earned",
+            "quote": "and sent each to the field their life had earned.",
             "gloss": "Oren heard each of the newly dead and sent each to the field their life had earned."
           }
         ],
@@ -1092,7 +1437,7 @@
               }
             ],
             "quote": "he got up and went to her and put out his arms, and his arms closed on the cold air of the room",
-            "gloss": "Tomas went to Ilse and put out his arms, and his arms closed on the cold air of the room."
+            "gloss": "Tomas goes to Ilse and puts out his arms, but his arms close on the cold air of the room."
           }
         ],
         "ties": [
@@ -1114,7 +1459,20 @@
         "block": "sha256:6f3e7a8d4f9c470ce3473bc64453c1788010c654420f5ff1c60e86f86c3f066f"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the long grey field",
+            "kind": "SETTING",
+            "quote": "In the long grey field where the dead of the valley wait"
+          },
+          {
+            "tag": "N2",
+            "name": "Sallow",
+            "kind": "SETTING",
+            "quote": "the old harvest song of Sallow"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1130,10 +1488,18 @@
               }
             ],
             "quote": "Arno knew the voice at once: it was Benet, his old master at the choir school",
-            "gloss": "Arno knew the voice of Benet, his old master at the choir school, at once."
+            "gloss": "Arno knew the voice at once and saw that it was Benet, his old master at the choir school."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "E1",
+            "at": "O1",
+            "quote": "it was Benet, his old master at the choir school, ten years dead"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1144,7 +1510,26 @@
         "block": "sha256:c6a192ce8ff8c5b5924f62433768f133ef12c5aa608692a5b957b2a40a226ca9"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Josh Pender",
+            "kind": "CHARACTER",
+            "quote": "That is Josh Pender, who went over the side after his brother's hat."
+          },
+          {
+            "tag": "N2",
+            "name": "Annie Coad",
+            "kind": "CHARACTER",
+            "quote": "That is Annie Coad, who would never learn to swim and laughed at the sea."
+          },
+          {
+            "tag": "N3",
+            "name": "old Tremain",
+            "kind": "CHARACTER",
+            "quote": "That is old Tremain, who was caught in his own nets off the Mare."
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1163,8 +1548,24 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Out of the mist, one at a time, came the drowned of Saltby, and as each one passed the lantern Ma Grell named them for him and told him how they had gone",
-            "gloss": "The drowned of Saltby came out of the mist one at a time, and Ma Grell named each one for Fen and told him how they had gone."
+            "quote": "as each one passed the lantern Ma Grell named them for him and told him how they had gone.",
+            "gloss": "Fen watches the drowned of Saltby pass one at a time as Ma Grell names each one and tells him how they had gone."
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E1"
+              },
+              {
+                "slot": "ward",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Ma Grell took young Fen down to the tide line with a lantern",
+            "gloss": "Ma Grell took young Fen down to the tide line with a lantern."
           }
         ],
         "ties": [],
@@ -1181,9 +1582,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the third terrace",
+            "name": "the little shrine",
             "kind": "SETTING",
-            "quote": "onto the third terrace, where the frost pots"
+            "quote": "At the top of the second terrace he stopped by the little shrine."
+          },
+          {
+            "tag": "N2",
+            "name": "the upper terraces",
+            "kind": "SETTING",
+            "quote": "Agathe keeps the upper terraces."
           }
         ],
         "occurrences": [
@@ -1201,7 +1608,7 @@
               }
             ],
             "quote": "Ossi had led Petra up from the river that night with a hand on her shoulder at every crumbling step",
-            "gloss": "Ossi led Petra up from the river that night with a hand on her shoulder at every crumbling step."
+            "gloss": "Ossi had led Petra up from the river that night, a hand on her shoulder at every crumbling step."
           },
           {
             "tag": "O2",
@@ -1220,24 +1627,28 @@
                 "entity": "E3"
               }
             ],
-            "quote": "He put Petra's hand into Agathe's, and Agathe, who was waiting by the shrine with a covered lamp, nodded to him and turned uphill",
-            "gloss": "Ossi put the hand of Petra into the hand of Agathe, who nodded to him and turned uphill."
+            "quote": "He put Petra's hand into Agathe's",
+            "gloss": "Ossi puts Petra's hand into Agathe's, passing her on to Agathe to lead the rest of the way."
           },
           {
             "tag": "O3",
-            "move": "CLIMB_A_DEGREE",
+            "move": "GUIDE",
             "slots": [
               {
-                "slot": "climber",
+                "slot": "guide",
+                "entity": "E3"
+              },
+              {
+                "slot": "ward",
                 "entity": "E2"
               },
               {
-                "slot": "degree",
-                "entity": "N1"
+                "slot": "place",
+                "entity": "N2"
               }
             ],
-            "quote": "Petra went up the cut steps behind her onto the third terrace",
-            "gloss": "Petra went up the cut steps onto the third terrace."
+            "quote": "She will bring you the rest of the way.",
+            "gloss": "Agathe will bring Petra the rest of the way, and Petra goes up the cut steps behind her."
           }
         ],
         "ties": [
@@ -1245,7 +1656,7 @@
             "tie": "GUIDANCE",
             "a": "E1",
             "b": "E2",
-            "at": "",
+            "at": "O1",
             "quote": "as he had led her through the vines since she was a girl learning them from him"
           }
         ],
@@ -1262,9 +1673,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the iron gate",
+            "name": "iron gate",
+            "kind": "OBJECT",
+            "quote": "The road runs out against the iron gate."
+          },
+          {
+            "tag": "N2",
+            "name": "salt land",
             "kind": "SETTING",
-            "quote": "The road runs out against the iron gate"
+            "quote": "Beyond it lies the salt land, which keeps laws"
           }
         ],
         "occurrences": [
@@ -1285,8 +1702,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Corin walked through the iron gate alone\ninto the salt land, and the gate swung to",
-            "gloss": "Corin walked through the iron gate alone into the salt land."
+            "quote": "Corin walked through the iron gate alone into the salt land",
+            "gloss": "Corin walked through the iron gate alone into the salt land, which Hale let him enter after weighing his salt."
           }
         ],
         "ties": [],
@@ -1303,7 +1720,7 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the causeway",
+            "name": "The causeway to Holm",
             "kind": "SETTING",
             "quote": "The causeway to Holm is a mile of wet stones"
           }
@@ -1326,8 +1743,20 @@
                 "entity": "N1"
               }
             ],
-            "quote": "Hrod stepped into the middle of the causeway with his staff across his body and his two dogs at his heels, and he would not lower the chain",
-            "gloss": "Hrod stepped into the middle of the causeway with his staff across his body and would not lower the chain."
+            "quote": "Hrod stepped into the middle of the causeway with his staff across his body",
+            "gloss": "Hrod stepped into the middle of the causeway with his staff across his body and would not lower the chain, so Sim could not go on."
+          },
+          {
+            "tag": "O2",
+            "move": "DEPART",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Sim came out across it at low water with a cart of peat",
+            "gloss": "Sim came out across the causeway at low water with a cart of peat, meaning to sell it at the fair."
           }
         ],
         "ties": [
@@ -1352,14 +1781,36 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the rule of the north door",
+            "name": "the north door is never opened after dark, whatever knocks",
             "kind": "WORLD_RULE",
-            "quote": "learned the rule of the north door before they learned their letters"
+            "quote": "the north door is never opened after dark, whatever knocks"
+          },
+          {
+            "tag": "N2",
+            "name": "the north door",
+            "kind": "OBJECT",
+            "quote": "Col, who was twelve, went to the north door and stood with his hand on the bolt"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "RESIST",
+            "slots": [
+              {
+                "slot": "resister",
+                "entity": "E1"
+              },
+              {
+                "slot": "source",
+                "entity": "N2"
+              }
+            ],
+            "quote": "stood with his hand on the bolt, and would not break the ban",
+            "gloss": "Col stood with his hand on the bolt, and would not break the ban, so he resisted the knocking."
+          },
+          {
+            "tag": "O2",
             "move": "BREAK_A_BAN",
             "slots": [
               {
@@ -1371,11 +1822,19 @@
                 "entity": "N1"
               }
             ],
-            "quote": "She pushed past him, drew the bolt and opened the north door wide to the dark",
-            "gloss": "Wenna pushed past her brother, drew the bolt and opened the north door wide to the dark."
+            "quote": "She pushed past him, drew the bolt and opened the north door wide to the dark.",
+            "gloss": "Wenna pushed past him, drew the bolt and opened the north door wide to the dark, breaking the ban."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "E2",
+            "at": "",
+            "quote": "But his sister Wenna was nine"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1389,92 +1848,21 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "a beach",
+            "name": "Inis",
             "kind": "SETTING",
-            "quote": "Dov woke on a beach with sand in his mouth"
+            "quote": "\"Inis,\" she said. He was home"
           },
           {
             "tag": "N2",
-            "name": "Inis",
-            "kind": "SETTING",
-            "quote": "what the place was called. \"Inis,\""
+            "name": "the girl at the well",
+            "kind": "CHARACTER",
+            "quote": "He asked a girl at the well what the place was called."
           }
         ],
-        "occurrences": [
-          {
-            "tag": "O1",
-            "move": "WAKE_IN_A_STRANGE_PLACE",
-            "slots": [
-              {
-                "slot": "waker",
-                "entity": "E1"
-              },
-              {
-                "slot": "place",
-                "entity": "N1"
-              }
-            ],
-            "quote": "Dov woke on a beach with sand in his mouth and no notion of where he was",
-            "gloss": "Dov woke on a beach with sand in his mouth and no notion of where he was."
-          },
-          {
-            "tag": "O2",
-            "move": "CARRY_ACROSS",
-            "slots": [
-              {
-                "slot": "bearer",
-                "entity": "E2"
-              },
-              {
-                "slot": "traveller",
-                "entity": "E1"
-              }
-            ],
-            "quote": "the fishermen had carried him through the surf from their boat",
-            "gloss": "The fishermen had carried Dov through the surf from their boat."
-          },
-          {
-            "tag": "O3",
-            "move": "FAIL_TO_RECOGNISE",
-            "slots": [
-              {
-                "slot": "viewer",
-                "entity": "E1"
-              },
-              {
-                "slot": "unknown",
-                "entity": "N2"
-              }
-            ],
-            "quote": "a row of white houses he took for some fishing village on some coast he had never seen",
-            "gloss": "Dov took the white houses of Inis for some fishing village on some coast he had never seen."
-          },
-          {
-            "tag": "O4",
-            "move": "RETURN",
-            "slots": [
-              {
-                "slot": "traveller",
-                "entity": "E1"
-              },
-              {
-                "slot": "home",
-                "entity": "N2"
-              }
-            ],
-            "quote": "He was home, and the girl at the well was his sister's child",
-            "gloss": "Dov was home at Inis."
-          }
-        ],
+        "occurrences": [],
         "ties": [],
         "frames": [],
-        "storyOrder": [
-          {
-            "before": "O2",
-            "after": "O1",
-            "quote": "Before he woke, the fishermen had carried him through the surf"
-          }
-        ]
+        "storyOrder": []
       }
     },
     {
@@ -1488,7 +1876,13 @@
             "tag": "N1",
             "name": "the otter",
             "kind": "CHARACTER",
-            "quote": "the river-lord sent the otter away upstream"
+            "quote": "Then a dog otter came up out of it, shook the water from its back and looked at her"
+          },
+          {
+            "tag": "N2",
+            "name": "the moss",
+            "kind": "SETTING",
+            "quote": "Fion had been lost on the moss for two days"
           }
         ],
         "occurrences": [
@@ -1509,8 +1903,8 @@
                 "entity": "E1"
               }
             ],
-            "quote": "spoke to the river-lord for her brother",
-            "gloss": "Brid spoke to the river-lord for her brother Fion."
+            "quote": "spoke to the river-lord for her brother.",
+            "gloss": "Brid spoke to the river-lord for her brother Fion, asking for help."
           },
           {
             "tag": "O2",
@@ -1529,17 +1923,24 @@
                 "entity": "E1"
               }
             ],
-            "quote": "the river-lord sent the otter away upstream toward the moss to find him",
-            "gloss": "The river-lord sent the otter away upstream toward the moss to find Fion."
+            "quote": "the river-lord sent the otter away upstream toward the moss to find him.",
+            "gloss": "The river-lord sent the otter toward the moss to find Fion."
           }
         ],
         "ties": [
           {
             "tie": "KIN",
+            "a": "E1",
+            "b": "E2",
+            "at": "",
+            "quote": "when his sister Brid went down to the ford"
+          },
+          {
+            "tie": "LOVE",
             "a": "E2",
             "b": "E1",
-            "at": "",
-            "quote": "his sister Brid went down to the ford"
+            "at": "O1",
+            "quote": "but he is mine. Bring him out of the moss."
           }
         ],
         "frames": [],
@@ -1574,8 +1975,8 @@
                 "entity": "N1"
               }
             ],
-            "quote": "locked the shop, gave the key to the baker next door, and took the morning coach out of Hollin toward the coast",
-            "gloss": "Maren locked the shop, gave the key to the baker and took the morning coach out of Hollin toward the coast."
+            "quote": "took the morning coach out of Hollin toward the coast",
+            "gloss": "Maren sets out from Hollin, taking the morning coach toward the coast."
           }
         ],
         "ties": [],
@@ -1589,7 +1990,14 @@
         "block": "sha256:9431fd4d0900f43ba0745c99a78ddfab554f60b2440a2f64528561e82f39eb29"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "his daughter",
+            "kind": "CHARACTER",
+            "quote": "Old Gerd would let no man marry his daughter who could not tell good timber from bad"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1604,11 +2012,19 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Gerd took him out to the wood stack behind the mill and set him a trial",
-            "gloss": "Gerd took Lars out to the wood stack behind the mill and set him a trial."
+            "quote": "Gerd took him out to the wood stack behind the mill and set him a trial.",
+            "gloss": "Gerd sets Lars the cooper a trial at the wood stack behind the mill to see whether he can tell good timber from bad."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "N1",
+            "at": "",
+            "quote": "Old Gerd would let no man marry his daughter who could not tell good timber from bad"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1622,7 +2038,7 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the lamp",
+            "name": "lamp",
             "kind": "OBJECT",
             "quote": "The lamp in Davo's stall was the finest in the market"
           }
@@ -1645,8 +2061,8 @@
                 "entity": "N1"
               }
             ],
-            "quote": "Only leave the jar here and come and work the stall for me, and the lamp is yours tonight",
-            "gloss": "Davo told Kiri to leave the jar and come and work the stall for him, and the lamp would be hers tonight."
+            "quote": "Only leave the jar here and come and work the stall for me, and the lamp is yours tonight.",
+            "gloss": "Davo offers Kiri the lamp if she leaves the jar and works the stall for him, which would draw her from her errand."
           },
           {
             "tag": "O2",
@@ -1658,11 +2074,11 @@
               },
               {
                 "slot": "source",
-                "entity": "E1"
+                "entity": "N1"
               }
             ],
-            "quote": "Kiri looked at the lamp a long moment, then shook her head, settled the jar on her hip and walked on to the well",
-            "gloss": "Kiri looked at the lamp a long moment, shook her head and walked on to the well."
+            "quote": "then shook her head, settled the jar on her hip and walked on to the well without looking back.",
+            "gloss": "Kiri shakes her head, settles the jar and walks on to the well without looking back, keeping to her course despite the lamp."
           }
         ],
         "ties": [],
@@ -1691,8 +2107,8 @@
                 "entity": "E1"
               }
             ],
-            "quote": "brought him into the kitchen, sat him at the end of the table nearest the stove, and set in front of him a bowl of mutton broth, half a loaf and a mug of cider",
-            "gloss": "Mor brought Sig into the kitchen, sat him at the table nearest the stove and set in front of him a bowl of mutton broth."
+            "quote": "brought him into the kitchen, sat him at the end of the table nearest the stove, and set in front of him a bowl of mutton broth",
+            "gloss": "Mor brought Sig into the kitchen, sat him at the table and set in front of him a bowl of mutton broth, half a loaf and cider, taking in the stranger with food and rest."
           },
           {
             "tag": "O2",
@@ -1707,13 +2123,19 @@
                 "entity": "E1"
               }
             ],
-            "quote": "did she ask him his name and where he had come from",
-            "gloss": "Mor did ask Sig his name and where he had come from."
+            "quote": "she ask him his name and where he had come from",
+            "gloss": "Mor asked Sig his name and where he had come from only after he had eaten everything."
           }
         ],
         "ties": [],
         "frames": [],
-        "storyOrder": []
+        "storyOrder": [
+          {
+            "before": "O1",
+            "after": "O2",
+            "quote": "Only when he had eaten everything and his eyes were closing did she ask him his name"
+          }
+        ]
       }
     },
     {
@@ -1737,8 +2159,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "looked at her and asked her who she was and whose house it was",
-            "gloss": "Ansel looked at Ruth and asked her who she was and whose house it was."
+            "quote": "asked her who she was and whose house it was",
+            "gloss": "Ansel looked at Ruth and asked her who she was and whose house it was before he would put a rivet in the dish."
           }
         ],
         "ties": [],
@@ -1752,7 +2174,20 @@
         "block": "sha256:8de2e85970bbe02c4c8a591dbecadea0b97b55e5d73b4d23e620f7c74121f947"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the ring",
+            "kind": "OBJECT",
+            "quote": "Jory found the ring in the road below the mill"
+          },
+          {
+            "tag": "N2",
+            "name": "Ullin",
+            "kind": "SETTING",
+            "quote": "\"Jory Pask, from Ullin,\" said Jory"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1783,8 +2218,8 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Jory Pask, from Ullin,\" said Jory, \"going to my uncle at the ferry",
-            "gloss": "Jory said he was Jory Pask, from Ullin, going to his uncle at the ferry."
+            "quote": "\"Jory Pask, from Ullin,\" said Jory, \"going to my uncle at the ferry.\"",
+            "gloss": "Jory names himself to Hal Tuck as Jory Pask, from Ullin, going to his uncle at the ferry."
           }
         ],
         "ties": [],

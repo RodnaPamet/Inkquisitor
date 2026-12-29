@@ -60,11 +60,11 @@
  *       gate, never committed.
  *
  *   npm run packs:evaluate -- --patterns [--no-packs]
- *       also the story pattern sets (Phase 8.1; D68, D71): the reading bar (src/lib/patterns/dissect/evals/), the
+ *       also the story pattern sets (Phase 8.1; D88, D91): the reading bar (src/lib/patterns/dissect/evals/), the
  *       abstraction set (src/lib/patterns/abstract/evals/) and, last, the gold report over the two works. Structural:
  *       the reference dissector's and abstracter's records beside the sets, and the gold placeholder answers. Under
  *       `--generator model` it runs ALONE (the Evals workflow's `patterns` input): its calls and at most what they cost
- *       are printed before anything is provisioned; a budget below what they need, or above what D68 dispatches them
+ *       are printed before anything is provisioned; a budget below what they need, or above what D88 dispatches them
  *       with, is refused, and so is a run that could still be sending as its UTC month ends (`patternRunMonthRefusal`);
  *       and nothing is sent once `PATTERN_EVAL_DEADLINE_MINUTES` have passed or the month has (an unsent case has no
  *       answer, so its record says CASES_MISSING; `patterns/not-sent.json` lists it). Re-run after editing a set,
@@ -594,11 +594,11 @@ async function main(): Promise<void> {
     const startedAt = new Date();
     const detection = args.selectionDetection ? detectionCost(DETECTION_SAMPLES[args.selectionDetection]()) : null;
     if (detection) out(`Selection detection on ${args.selectionDetection}: ${detection.calls} deep calls; about ${usd(detection.expected)}, at most ${usd(detection.firstAttempts)} with no call repaired, ${usd(detection.worst)} with every call repaired; the budget is a hard stop, and the least one accepted is ${usd(detection.needed)}.`);
-    // Phase 8.1 (D68): the story pattern run's calls and its at-most, printed before anything is provisioned or sent.
+    // Phase 8.1 (D88): the story pattern run's calls and its at-most, printed before anything is provisioned or sent.
     const patternCost = args.patterns ? patternEvalCost() : null;
     if (patternCost) {
         out(patternEvalCostLine(patternCost));
-        if (patternCost.needed > PATTERN_EVAL_NEEDED_CAP_MICRO_USD) fail(`the story pattern sets need ${usd(patternCost.needed)}, more than their cap of ${usd(PATTERN_EVAL_NEEDED_CAP_MICRO_USD)} (D68): shrink a set`, 2);
+        if (patternCost.needed > PATTERN_EVAL_NEEDED_CAP_MICRO_USD) fail(`the story pattern sets need ${usd(patternCost.needed)}, more than their cap of ${usd(PATTERN_EVAL_NEEDED_CAP_MICRO_USD)} (D88): shrink a set`, 2);
         // A model run must end in the UTC month it starts in: after midnight its calls would be refused unsent.
         const crossing = args.generator === 'model' ? patternRunMonthRefusal(startedAt) : null;
         if (crossing !== null) fail(crossing, 2);
@@ -680,7 +680,7 @@ async function main(): Promise<void> {
             out(`Story pattern reading: ${patterns.dissect.passed ? 'passed' : 'NOT passed'} (${patterns.dissect.detail}).`);
             out(`Story pattern abstraction: ${patterns.abstract.passed ? 'passed' : 'NOT passed'} (${patterns.abstract.detail}).`);
             out(`Story pattern gold report (a report, never a gate): ${patterns.gold.detail}.`);
-            for (const [file, hits] of Object.entries(patterns.d53)) if (hits > 0) out(`  ${file}: ${hits} lines the D53 guard's words rule refuses: this record cannot land as it is. Stop and ask the owner (a second paid run inside D68's total, or an amendment of D72); never re-run on this ground unasked.`);
+            for (const [file, hits] of Object.entries(patterns.d53)) if (hits > 0) out(`  ${file}: ${hits} lines the D53 guard's words rule refuses: this record cannot land as it is. Stop and ask the owner (a second paid run inside D88's total, or an amendment of D92); never re-run on this ground unasked.`);
             if (patterns.callFailures.length > 0) out(`  Pattern calls failed: ${patterns.callFailures.join(', ')}.`);
         }
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);

@@ -1,5 +1,5 @@
 /**
- * ABSTRACTING PATTERNS FROM A WORK (Phase 8.1, ABSTRACT; rules 2, 3, 6, 9; D11, D58, D68): the usecase over the pure
+ * ABSTRACTING PATTERNS FROM A WORK (Phase 8.1, ABSTRACT; rules 2, 3, 6, 9; D11, D58, D88): the usecase over the pure
  * core in `src/lib/patterns/abstract/`. It writes no row: every model call records its own `AiCallLog` row through the
  * wrapper (`callStructured(ctx, …)` in `model-calls.ts`), and the run's result is returned, never stored (8.1 stores
  * nothing; 8.2's catalogue and 8.4's recombination are what keep a pattern).

@@ -33,7 +33,7 @@
  *   - the refusals: the input shape (ODYSSEY_CITED_BY_LINE) and the vocabulary's structural rules each refuse an
  *     Odyssey passage that carries a line range, by name.
  * The shapes the words and strings rules read are defined once, in `src/lib/patterns/line-citations.ts`, which the
- * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D72, with shapes of its own this guard never
+ * dissection's validator reads too (its LINE_CITATION refusal of a gloss, D92, with shapes of its own this guard never
  * reads: a verse or line number, a colon pair, a roman book and line, the Commedia's forms). Those gloss shapes are a
  * heuristic that refuses in doubt. Most of its exemptions are narrow and conjunctive: a regnal number's shape (a count
  * word after the number AND a name word before a numeral of two letters or more; before a single-letter numeral, the
@@ -46,7 +46,7 @@
  * such as "30:28" or "1:100", a section number) and some real citations still pass (those two, a cantica's English
  * name with Arabic numbers), as that module's header lists. That module spells the refused words,
  * so the words rule leaves it out (`WORDS_RULE_EXEMPT`, its one exemption besides this file), and every other rule
- * still reads it. D72 also leaves the two record files out of the STRINGS rule alone, BY NAME: `evaluation-record.json`
+ * still reads it. D92 also leaves the two record files out of the STRINGS rule alone, BY NAME: `evaluation-record.json`
  * and `gold-answers.json` under an `evals` directory of `src/lib/patterns` (`STRINGS_RULE_EXEMPT`), whether a
  * structural record or a model's (the guard reads no generator), since they hold raw answers; the words rule and the
  * data walk's member and key rules still read them.
@@ -73,7 +73,7 @@ const ODYSSEY_MEMBERS: readonly string[] = ['book', 'paragraphs', 'work'];
 
 /**
  * Why a string value of the pattern JSON or TypeScript brings a line of the Odyssey back, or null: the strings rule of
- * `src/lib/patterns/line-citations.ts`, the one definition the dissection's validator reads too (D72), worded here.
+ * `src/lib/patterns/line-citations.ts`, the one definition the dissection's validator reads too (D92), worded here.
  */
 function stringLineProblem(value: string): string | null {
     const found = stringLineCitation(value);
@@ -193,7 +193,7 @@ const WORDS_RULE_EXEMPT: Readonly<Record<string, string>> = {
 };
 
 /**
- * D72 (the owner's decision of 2026-12-28): a model's evaluation records and gold answers, `evaluation-record.json` and
+ * D92 (the owner's decision of 2026-12-28): a model's evaluation records and gold answers, `evaluation-record.json` and
  * `gold-answers.json` under an `evals` directory anywhere under `src/lib/patterns`, are left out of the STRINGS rule
  * only. They hold a model's raw answers, which may write a bare decimal; the words rule still reads them, so does the
  * data walk's rule on an Odyssey passage's members and on a key that speaks of the Greek, and the dissection validator
@@ -206,7 +206,7 @@ const stringsRuleReads = (path: string): boolean => !STRINGS_RULE_EXEMPT.test(pa
  * Of the repository's paths, the ones each scan reads: the word scan reads every file of the pattern work (its trees,
  * this file apart, and every file the pattern wording covers, `isPatternReviewedPath`, wherever it lives), but the ones
  * `WORDS_RULE_EXEMPT` names; the data walk reads that population's JSON, which is where the reviewed tables, the
- * fixtures and the pattern messages live, and holds its strings to the strings rule unless D72 exempts the file
+ * fixtures and the pattern messages live, and holds its strings to the strings rule unless D92 exempts the file
  * (`stringsRuleReads`); the literal walk reads its TypeScript under `src/lib/patterns`. A file the wording covers is
  * held the day it lands, with no edit here.
  */
@@ -356,7 +356,7 @@ describe('an Odyssey passage is its book and Butler paragraphs, and nothing of t
     });
 });
 
-describe('the exemptions are exactly what they say (D72)', () => {
+describe('the exemptions are exactly what they say (D92)', () => {
     it('only evaluation-record.json and gold-answers.json under an evals directory of src/lib/patterns leave the strings rule', () => {
         const left = [
             'src/lib/patterns/dissect/evals/evaluation-record.json',
@@ -399,7 +399,7 @@ describe('the exemptions are exactly what they say (D72)', () => {
         const held = odysseyDataProblems('src/lib/patterns/dissect/evals/pattern-dissect.json', record, { strings: true });
         expect(held.problems.filter((p) => p.includes('a string that'))).toHaveLength(2);
         expect(held.problems.some((p) => p.includes('$.ranAt: a string that holds a bare number.number (30.123)'))).toBe(true);
-        // A time in whole seconds is no bare number.number (D72: every record writes its time so).
+        // A time in whole seconds is no bare number.number (D92: every record writes its time so).
         expect(stringLineProblem('2026-12-28T10:15:30Z')).toBeNull();
         // The words rule reads the exempt record's text as any other file's.
         expect(scanPopulation(['src/lib/patterns/dissect/evals/evaluation-record.json']).words).toEqual(['src/lib/patterns/dissect/evals/evaluation-record.json']);

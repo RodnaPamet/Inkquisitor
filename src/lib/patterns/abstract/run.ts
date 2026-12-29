@@ -208,7 +208,7 @@ export interface ReplayContext {
 
 /**
  * One window's recorded answer replayed through the product's own steps, synchronously: what a run would keep of it,
- * with its screening and its verification. The evaluation grades what this keeps (D71).
+ * with its screening and its verification. The evaluation grades what this keeps (D91).
  */
 export function abstractOneWindowSync(lines: AbstractLines, window: PlannedWindow, raw: unknown, ctx: ReplayContext): { kept: VerifiedCandidate[]; screening: Screening; verification: Verification; duplicates: number } {
     const screening = screenAbstractAnswer(raw, { lines, window, figureIndex: ctx.figureIndex, windowIndex: window.index, budget: ctx.budget });

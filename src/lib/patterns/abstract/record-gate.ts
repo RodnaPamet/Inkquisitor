@@ -1,5 +1,5 @@
 /**
- * THE ABSTRACTION GATE (Phase 8.1, D11, D67, D71): decision D11 applied to the abstraction, as 4.1 applies it to bible
+ * THE ABSTRACTION GATE (Phase 8.1, D11, D67, D91): decision D11 applied to the abstraction, as 4.1 applies it to bible
  * fact extraction.
  *
  *   production   a work is abstracted only on a REAL MODEL's evaluation record (`evals/evaluation-record.json`, made by

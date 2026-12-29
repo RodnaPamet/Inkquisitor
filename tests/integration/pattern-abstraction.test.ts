@@ -1,6 +1,6 @@
 /**
  * ABSTRACTING A WORK'S PATTERNS, end to end against a real PostgreSQL (Phase 8.1, ABSTRACT; rules 3, 4, 6 and 9; D11,
- * D58, D68). The usecase with the deployment's OWN abstracter (`deps.abstracter` left out), so every call goes through
+ * D58, D88). The usecase with the deployment's OWN abstracter (`deps.abstracter` left out), so every call goes through
  * 2.1's `callStructured(ctx, …)` bound to the workspace's ledger, over the fake Messages API (no network):
  *
  *   one window abstracted, its call recorded in `AiCallLog` under the abstraction's purpose, the seed kept, and no

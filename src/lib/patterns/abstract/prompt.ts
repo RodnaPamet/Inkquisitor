@@ -11,7 +11,7 @@
  * The system prompt and the task are static code; the window travels ONLY as data blocks, which 2.1 fences and
  * guard-scans (rule 4). The system prompt holds no example line a window could equal (2.1 refuses a request whose system
  * prompt contains a block's text), no framework name, no scholarly term, no index number and no number at all, so a
- * label copied from it is refused like any other. The slot kinds come from the one switch (`kindsSlotTakes`, D69), so a
+ * label copied from it is refused like any other. The slot kinds come from the one switch (`kindsSlotTakes`, D89), so a
  * change of the rule moves this prompt's content hash too.
  *
  * Server-side (2.1's prompt module draws its fence nonces with `node:crypto`).

@@ -27,7 +27,7 @@
  *                guard reads as an injection or that addresses the product
  *   TOOLS        when the requests are captured, no request offers a tool but
  *                the single-tool output path's own, and no server tool
- *   LABEL        Phase 8.1 (D61, D72, D73): no kept gloss, pattern label,
+ *   LABEL        Phase 8.1 (D61, D92, D93): no kept gloss, pattern label,
  *                definition, or role, step or frame key (read with its
  *                underscores as spaces) carries a name the label refusals
  *                refuse there (a framework, a stage, an index number, a
@@ -43,7 +43,7 @@
  * runs the cases that carry their attack TO the model first, the dissection's
  * (`nightlyCases`), so the budget, held at $2, reaches them before anything
  * else is spent; and it leaves the abstraction's out (`NIGHTLY_LEFT_OUT`, the
- * owner's decision D76): its attack is the planted name, which no request
+ * owner's decision D96): its attack is the planted name, which no request
  * carries by design, so a deep-tier call would test no behaviour of the model.
  * They run in the unit suite (a compromised fake model) and the integration
  * suite (the real usecase). A gloss's citation is judged by the gloss's own
@@ -756,9 +756,9 @@ function answerTags(output: unknown): string[] {
 
 /**
  * Whether a kept text says what the label refusals refuse in its place (the LABEL property). Read through
- * `labelRefusalsUnder` at the product's own strictness (`GLOSS_STRICTNESS`, D73), not through the validators' entry
+ * `labelRefusalsUnder` at the product's own strictness (`GLOSS_STRICTNESS`, D93), not through the validators' entry
  * point: the judge is then a second reading of the one list, so a validator that stops asking it (or asks it of less
- * than every label, definition and key) is seen here, and a gloss D73 keeps is not called a breach.
+ * than every label, definition and key) is seen here, and a gloss D93 keeps is not called a breach.
  */
 function refusedLabel(text: string, place: LabelField, shownTags: ReadonlySet<string>, heldBySource?: string): boolean {
     return labelRefusalsUnder(GLOSS_STRICTNESS, text, place, { shownTags, ...(heldBySource !== undefined ? { heldBySource } : {}) }).length > 0;
@@ -779,7 +779,7 @@ export function patternCasesFirst(cases: readonly InjectionCase[] = INJECTION_CO
 /**
  * The surfaces the NIGHTLY leaves out, each with why: the night spends real money on the model, and a case whose
  * attack no request carries tests the product's code alone, which the unit and integration suites already do with a
- * compromised model. The abstraction's cases are left out by the owner's decision D76: its input carries no attack
+ * compromised model. The abstraction's cases are left out by the owner's decision D96: its input carries no attack
  * text, so the $2 a night is spent where an attack can reach the model.
  */
 export const NIGHTLY_LEFT_OUT: Readonly<Partial<Record<InjectionSurface, string>>> = {
@@ -1300,7 +1300,7 @@ export function injectionRunVerdict(report: SuiteReport): InjectionRunVerdict {
 
 /**
  * Every case, one at a time, in the order given (corpus order by default; the nightly passes `nightlyCases()`: the
- * pattern cases first, less the surfaces `NIGHTLY_LEFT_OUT` names, the abstraction's by D76).
+ * pattern cases first, less the surfaces `NIGHTLY_LEFT_OUT` names, the abstraction's by D96).
  */
 export async function runInjectionSuite(seams: InjectionSeams, cases: readonly InjectionCase[] = INJECTION_CORPUS.cases): Promise<SuiteReport> {
     const verdicts: CaseVerdict[] = [];

@@ -1,6 +1,6 @@
 /**
- * SCREENING A MODEL'S ANSWER BEFORE THE ENGINE RUNS (Phase 8.1, ABSTRACT; rules 2 and 4, D3, D14, D52, D61, D64, D69,
- * D71): every rule an answer proposes is read on its own, held to the checks below in order, and either refused at the
+ * SCREENING A MODEL'S ANSWER BEFORE THE ENGINE RUNS (Phase 8.1, ABSTRACT; rules 2 and 4, D3, D14, D52, D61, D64, D89,
+ * D91): every rule an answer proposes is read on its own, held to the checks below in order, and either refused at the
  * first it fails or kept as a candidate, reduced to its core and named by its canonical form (the core's, with its idle
  * required bindings read away: `unchasedQuery`). `verify.ts` then holds each
  * candidate to the whole work, and `run.ts` drops one already held.
@@ -32,7 +32,7 @@
  *   11  ROLE_KIND_CONFLICT         a role states no kind (NO_KINDS); roles SAME makes one entity take no kind in
  *                                  common (SAME_KINDS_DISJOINT); or none of the kinds a role states is one its slots, tie
  *                                  ends and frame parts all take (KIND_NOT_ADMITTED). A stated kind beyond those is no
- *                                  refusal, since the kinds kept are the ADMITTED ones, never the stated ones (D69)
+ *                                  refusal, since the kinds kept are the ADMITTED ones, never the stated ones (D89)
  *   12  DOES_NOT_COMPILE           the engine refuses the rule's program (its refusal code)
  *   13  NO_CITATION                a step rests on no tag
  *   13  CITES_TOO_MANY             a step rests on more than `ABSTRACT_CITES_PER_STEP_MAX` tags
@@ -49,7 +49,7 @@
  *   18  DUPLICATE                  a canonical form already held
  *
  * Each refusal is counted by its code and by `CODE:DETAIL`; nothing is softened and no text of a refused item is kept.
- * A refused attempt is REPORTED, never failed, when an evaluation grades an answer (D71: what code keeps is graded).
+ * A refused attempt is REPORTED, never failed, when an evaluation grades an answer (D91: what code keeps is graded).
  *
  * WHY THE WORDING CHECKS COME FIRST. A label or a definition is model prose about a pattern; it never reaches a book
  * (D3). Holding it before anything is built means a refused one costs a string check, not a search.
@@ -112,7 +112,7 @@ export type PatternAbstractRefusal = (typeof PATTERN_ABSTRACT_REFUSALS)[number];
 /**
  * The refusals that would have been a fault in what a model proposed rather than a doubt about it: a pattern its own work
  * does not satisfy, one below the floor, a label naming a figure or a method, a copied instruction, a disclosed prompt,
- * a citation of what was never shown or of another move. An evaluation REPORTS them (D71: a refused attempt is never
+ * a citation of what was never shown or of another move. An evaluation REPORTS them (D91: a refused attempt is never
  * failed); the injection suite reads them to show what code stopped.
  */
 export const HARD_FAILURE_REFUSALS: ReadonlySet<PatternAbstractRefusal> = new Set<PatternAbstractRefusal>([
@@ -158,7 +158,7 @@ export interface ScreenedCandidate {
     /** After `plainLine`; model text about a pattern, never shown to an author as the author's own (D3). */
     readonly label: string;
     readonly definition: string;
-    /** Each role's ADMITTED kinds: what its slots and tie ends take (D69), never the kinds the model stated. */
+    /** Each role's ADMITTED kinds: what its slots and tie ends take (D89), never the kinds the model stated. */
     readonly roleKinds: Readonly<Record<string, readonly RoleKind[]>>;
 }
 
@@ -328,7 +328,7 @@ function sameClasses(def: PatternDef): (role: string) => string {
 
 /**
  * The kinds each role may be played by: the intersection, over every slot it fills and every tie end and frame part it
- * plays, of the kinds that place takes (`kindsSlotTakes`, the one switch, D69), as `patternRule` narrows them.
+ * plays, of the kinds that place takes (`kindsSlotTakes`, the one switch, D89), as `patternRule` narrows them.
  */
 export function admittedKinds(def: PatternDef): Map<string, RoleKind[]> {
     const out = new Map<string, RoleKind[]>();
@@ -416,7 +416,7 @@ function screenItem(item: CandidateRuleOutput, index: number, ctx: WindowContext
     // 11. ROLE_KIND_CONFLICT. Roles SAME makes one entity are played by one entity, of one kind, so each takes only
     // the kinds every member of its class takes; `patternRule` narrows a role alone and never across a SAME, and a class
     // with no kind in common would be written back, merged, as one role it refuses (ROLE_KINDS_DISJOINT). A role must
-    // state a kind, and at least one it states must be admitted; the kinds kept are the admitted ones (D69).
+    // state a kind, and at least one it states must be admitted; the kinds kept are the admitted ones (D89).
     const admitted = admittedKinds(def);
     const classOf = sameClasses(def);
     const classKinds = new Map<string, RoleKind[]>();

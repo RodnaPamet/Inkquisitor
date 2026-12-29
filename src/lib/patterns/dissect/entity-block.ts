@@ -1,11 +1,11 @@
 /**
- * THE ENTITY BLOCK (Phase 8.1; rule 4, D70): which of a work's known entities one call is shown, chosen by RELEVANCE,
+ * THE ENTITY BLOCK (Phase 8.1; rule 4, D90): which of a work's known entities one call is shown, chosen by RELEVANCE,
  * never by arrival, and the text the "work.entities" data block holds.
  *
  *   1. The candidates are every registry entity but the UNRESOLVED ones: an entity minted while its name collided is
  *      shown to nobody until a person has reviewed it (the one it collided with is shown).
  *   2. The NAMED group comes first: the candidates the unit names, by name or reviewed alias, and the work's narrator
- *      where the unit holds a first-person singular pronoun (`entityNamedAt`, D70). They are ordered by where the unit
+ *      where the unit holds a first-person singular pronoun (`entityNamedAt`, D90). They are ordered by where the unit
  *      first names them, then by key.
  *   3. The rest follow, the most recently bound first (`lastSeen`), then by key.
  *   4. The block is the PREFIX of that order that fits both caps: at most `entries` lines, and at most `bytes` of the
@@ -35,7 +35,7 @@ export interface BlockEntity {
     readonly name: string;
     /** The reviewed aliases shown on its line (at most `DISSECT_ALIASES_SHOWN_MAX`). */
     readonly aliases: readonly string[];
-    /** The work's first-person narrator, marked by code (D70). */
+    /** The work's first-person narrator, marked by code (D90). */
     readonly narrator: boolean;
 }
 
@@ -92,7 +92,7 @@ const byKey = (a: RegistryEntity, b: RegistryEntity) => (a.key < b.key ? -1 : a.
 
 /**
  * Choose the block for one call over `unit` from the registry as it stands, within `caps`. `narratorKey` is the work's
- * first-person narrator as code marked it (D70), or null.
+ * first-person narrator as code marked it (D90), or null.
  */
 export function selectEntityBlock(
     registry: EntityRegistry,

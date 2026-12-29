@@ -22,7 +22,36 @@
  * ("she distrusts him", "far from trusting him") is not seen, and a double
  * negation reads as negated. It catches the plain dropped or added "not",
  * which is the mistake a summariser makes.
+ *
+ * IRREGULAR VERBS MEET THEIR VERB HERE TOO (D104, 2026-12-29). Grounding folds an
+ * irregular past or participle onto its verb (`foldIrregular`), so "She tells
+ * him." is grounded in "She never told him."; this check must then see "tell"
+ * on both sides, or the shared word it judges polarity by is missing and the
+ * dropped "never" passes. `polarityKept` folds the token keys of every clause
+ * it compares, the sentence's and the sources', privately, on copies.
+ * `polarisedTokens` and `negated` are exported unfolded and unchanged: the
+ * continuity rules read `polarisedTokens` to build stored propositions, and no
+ * stored key moves.
+ *
+ * WHERE ONLY GROUNDING IS ASKED, THE FOLD STILL KEEPS ITS NEGATIONS (D105,
+ * 2026-12-29). Two validators hold a sentence to grounding and to no polarity
+ * check: an interview recommendation resting on stored values and answers
+ * alone (issue #102 keeps the strict checks for the summary basis) and a bible
+ * fact's thread title. There a flipped negation on a REGULAR verb always passed,
+ * and still does; on an irregular verb grounding used to miss the verb, and now
+ * meets it, so the fold would let a new flipped negation through.
+ * `polarityFlippedByFold` refuses a negation dropped or added on a word the two
+ * meet THROUGH the fold (their unfolded tokens differ: "forgives" and
+ * "forgave"), judged as `polarityKept` judges it against the best-matching
+ * source clause, and on no other word: a word both spell alike is never judged,
+ * so a sentence with no irregular verb in another form is answered as before.
+ * It refuses such a flip also where the sentence's other words carried it past
+ * the 70 % before the fold ("Mara forgives Tomas for the fire" against "Mara
+ * never forgave Tomas for the fire"), which those validators kept then: the
+ * owner's rule is that the negation change seen once irregular verbs are
+ * matched is refused, wherever the grounding came from.
  */
+import { foldIrregular } from '@/lib/interview/irregular-verbs';
 import { contentTokens, normaliseText, sentences, words } from '@/lib/interview/text';
 
 /** Words that negate a clause on their own; a contraction ending in n't negates too. */
@@ -94,14 +123,51 @@ export function polarisedTokens(clause: string): Map<string, boolean> {
     return out;
 }
 
-/** The source clauses sharing the most content words with `mine`, and whether one of them agrees on every shared word's polarity. */
-function bestMatch(mine: ReadonlyMap<string, boolean>, sourceClauses: ReadonlyArray<ReadonlyMap<string, boolean>>): { shared: number; agrees: boolean } {
+/**
+ * A clause's polarised tokens with each key folded (`foldIrregular`, D104): `under` is each key's polarity and `from`
+ * the unfolded token it was read from. A copy: the map `polarisedTokens` returns is not touched. Where two tokens of
+ * one clause fold to one key, the first keeps its polarity and is its `from`, as `polarisedTokens` keeps a repeated
+ * token's first. For `polarityKept` and `polarityFlippedByFold` alone.
+ */
+interface FoldedClause {
+    readonly under: ReadonlyMap<string, boolean>;
+    readonly from: ReadonlyMap<string, string>;
+}
+
+function foldedPolarity(polarised: ReadonlyMap<string, boolean>): FoldedClause {
+    const under = new Map<string, boolean>();
+    const from = new Map<string, string>();
+    for (const [token, negatedHere] of polarised) {
+        const key = foldIrregular(token);
+        if (under.has(key)) continue;
+        under.set(key, negatedHere);
+        from.set(key, token);
+    }
+    return { under, from };
+}
+
+/** The clauses of `text`, polarised and folded. */
+function foldedClauses(text: string): FoldedClause[] {
+    return clauses(text).map((c) => foldedPolarity(polarisedTokens(c)));
+}
+
+/** Which shared words a match is judged on: every one (`polarityKept`), or only those met through the fold. */
+type Judged = (key: string, mine: FoldedClause, src: FoldedClause) => boolean;
+const EVERY_SHARED_WORD: Judged = () => true;
+/** D105: the two clauses meet on this word only through the fold, an irregular form against another form of its verb. */
+const MET_THROUGH_FOLD: Judged = (key, mine, src) => mine.from.get(key) !== src.from.get(key);
+
+/**
+ * The source clauses sharing the most content words with `mine`, and whether one of them agrees on the polarity of
+ * every shared word `judged` names.
+ */
+function bestMatch(mine: FoldedClause, sourceClauses: readonly FoldedClause[], judged: Judged = EVERY_SHARED_WORD): { shared: number; agrees: boolean } {
     let best = 0;
     let agrees = false;
     for (const src of sourceClauses) {
-        const shared = [...mine.keys()].filter((t) => src.has(t));
+        const shared = [...mine.under.keys()].filter((t) => src.under.has(t));
         if (shared.length === 0 || shared.length < best) continue;
-        const same = shared.every((t) => src.get(t) === mine.get(t));
+        const same = shared.filter((t) => judged(t, mine, src)).every((t) => src.under.get(t) === mine.under.get(t));
         agrees = shared.length > best ? same : agrees || same;
         best = shared.length;
     }
@@ -122,15 +188,16 @@ function bestMatch(mine: ReadonlyMap<string, boolean>, sourceClauses: ReadonlyAr
  * is the correction the answer asked for, and the stored clause, sharing more
  * words, used to refuse it. Any other clause is judged against the best match
  * among evidence and prior together, as before; with no prior nothing changes.
+ * Every clause's token keys are folded (`foldedClauses`, D104) before they are
+ * compared, so an irregular past meets its verb as it does in grounding.
  */
 export function polarityKept(sentence: string, sources: readonly string[], prior: readonly string[] = []): boolean {
-    const evidence = sources.flatMap(clauses).map(polarisedTokens);
-    const everything = prior.length === 0 ? evidence : [...evidence, ...prior.flatMap(clauses).map(polarisedTokens)];
-    for (const clause of clauses(sentence)) {
-        const mine = polarisedTokens(clause);
-        if (mine.size === 0) continue;
+    const evidence = sources.flatMap((s) => foldedClauses(s));
+    const everything = prior.length === 0 ? evidence : [...evidence, ...prior.flatMap((p) => foldedClauses(p))];
+    for (const mine of foldedClauses(sentence)) {
+        if (mine.under.size === 0) continue;
         const fromEvidence = bestMatch(mine, evidence);
-        if (fromEvidence.shared * 2 >= mine.size) {
+        if (fromEvidence.shared * 2 >= mine.under.size) {
             if (!fromEvidence.agrees) return false;
             continue;
         }
@@ -138,4 +205,23 @@ export function polarityKept(sentence: string, sources: readonly string[], prior
         if (overall.shared > 0 && !overall.agrees) return false;
     }
     return true;
+}
+
+/**
+ * D105: does the irregular verb fold reveal a negation `sentence` drops or adds? True when some clause of it, against
+ * the source clauses it shares the most content words with (folded, as `polarityKept` matches), disagrees with every
+ * one of them on whether a word the two meet ONLY THROUGH THE FOLD stands under a negation ("Mara forgives Tomas"
+ * against "Mara never forgave Tomas": forgive and forgave). A word both spell alike is never judged here, so a regular
+ * verb's flip ("Mara walks home" against "Mara never walked home") reads false, as it did before the fold, and so does
+ * an irregular verb repeated in the same form. For the validators that ask grounding and no polarity check (the
+ * module header): the fold must let no new flipped negation through them, and change nothing else.
+ */
+export function polarityFlippedByFold(sentence: string, sources: readonly string[]): boolean {
+    const evidence = sources.flatMap((s) => foldedClauses(s));
+    for (const mine of foldedClauses(sentence)) {
+        if (mine.under.size === 0) continue;
+        const match = bestMatch(mine, evidence, MET_THROUGH_FOLD);
+        if (match.shared > 0 && !match.agrees) return true;
+    }
+    return false;
 }

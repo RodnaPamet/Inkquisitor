@@ -1,5 +1,5 @@
 /**
- * THE ENTITY BLOCK, CHOSEN BY RELEVANCE (Phase 8.1; rule 4, D70): the entities the unit names come first, in the order
+ * THE ENTITY BLOCK, CHOSEN BY RELEVANCE (Phase 8.1; rule 4, D90): the entities the unit names come first, in the order
  * it first names them, then the most recently bound; the block is the prefix that fits both caps, and the cut is named;
  * an unresolved entity is never shown; the narrator code marked is named by a first-person pronoun and marked on its
  * line; and a name can never forge another line or field of the block.
@@ -139,7 +139,7 @@ describe('what is shown', () => {
         expect(block.candidates).toBe(1);
     });
 
-    it('the narrator code marked is named by a first-person pronoun and marked on its line (D70)', () => {
+    it('the narrator code marked is named by a first-person pronoun and marked on its line (D90)', () => {
         const registry = seedRegistry(seed([['e.dante', 'Dante'], ['e.virgil', 'Virgil']]), NO_ENTITY_LOOKUP);
         const first = selectEntityBlock(registry, unitOf('Then Virgil turned, and I followed where he led.'), NO_ENTITY_LOOKUP, CAPS, 'e.dante');
         expect(first.entities.map((e) => [e.key, e.narrator])).toEqual([

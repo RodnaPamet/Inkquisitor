@@ -1,7 +1,7 @@
 /**
- * ONE UNIT READ ONCE (Phase 8.1; D53, D70): the position each scheme reports (a non-blank line, a paragraph from ¶0, a
+ * ONE UNIT READ ONCE (Phase 8.1; D53, D90): the position each scheme reports (a non-blank line, a paragraph from ¶0, a
  * character), whole-word name matching with a leading article dropped and look-alike letters folded, the first-person
- * pronouns D70's narrator mark reads, and a unit's words normalised once however many names are asked.
+ * pronouns D90's narrator mark reads, and a unit's words normalised once however many names are asked.
  */
 import * as text from '@/lib/interview/text';
 import { FIRST_PERSON_SINGULAR, indexUnit, positionsForWork, type PositionScheme } from '@/lib/patterns/dissect/unit-text';
@@ -95,7 +95,7 @@ describe('names in the unit', () => {
     });
 });
 
-describe('the first-person singular pronouns (D70)', () => {
+describe('the first-person singular pronouns (D90)', () => {
     it('finds the first one, contractions included, and reads no other word as one', () => {
         expect(indexUnit({ key: 'u', text: 'Midway upon the road I found myself.' }, CHARACTER).firstPersonAt).toBe(4);
         expect(indexUnit({ key: 'u', text: 'The guide said: I’m here, follow me.' }, CHARACTER).firstPersonAt).toBe(3);

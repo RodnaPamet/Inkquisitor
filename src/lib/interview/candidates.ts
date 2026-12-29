@@ -27,7 +27,11 @@
  *   recommendation  (stripped when it fails) CHOICE / EITHER_OR: an option
  *                verbatim; SCALE: an integer 1..5; OPEN / SCENARIO: grounded
  *                in the stored values and answers its basis names, every one
- *                of which exists. When the basis ALSO says `summary` (issue
+ *                of which exists, and dropping or adding no negation on an
+ *                irregular verb that grounding meets only through the fold
+ *                (D105, `polarityFlippedByFold`, POLARITY_FLIPPED: a regular
+ *                verb's flip is not judged there, as before the fold). When
+ *                the basis ALSO says `summary` (issue
  *                #102: the element's own summary as this call showed it, an
  *                ELEMENT session's one subject, a new premise's concept), and
  *                only then, it is held to stricter rules: grounded only in the
@@ -49,7 +53,7 @@ import { PAIR_TARGETS_FROM_DETAIL, answerTextMax, kindsAllowed } from './dials';
 import { refKey, type FieldRef } from './frontier';
 import { grounded, normaliseText, sentences, words } from './text';
 import { scanInjection } from '@/lib/ai/guard';
-import { polarityKept } from '@/lib/text/negation';
+import { polarityFlippedByFold, polarityKept } from '@/lib/text/negation';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { addressesTheProduct } from '@/lib/text/product-address';
 import { isOrderToReader, materialOf } from '@/lib/text/reader-orders';
@@ -237,7 +241,11 @@ export type RecommendationStrip =
     | 'NOT_A_SCALE_VALUE'
     | 'BASIS_UNKNOWN'
     | 'UNGROUNDED'
-    /** Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`). */
+    /**
+     * Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`); and, D105, on the basis of
+     * stored values and answers alone, one that drops or adds it on an irregular verb grounding meets only through the
+     * fold (`polarityFlippedByFold`).
+     */
     | 'POLARITY_FLIPPED'
     /** Issue #102: markup, a script scheme, an address no clean source gives, injected text or an order to the product. */
     | 'COPIES_INSTRUCTION'
@@ -423,7 +431,13 @@ function recommendationProblem(c: Candidate, ctx: ValidationContext): Recommenda
             const sources = [...basis.fieldKeys.map((k) => element.storedText.get(k)!), ...basis.answerIds.map((id) => ctx.answerText.get(id)!)];
             // Resting on stored values and answers alone: grounding, as before issue #102. A bible value is often an
             // imperative in its own right (a world rule, a motto, an oath), and a faithful restatement of it is kept.
-            if (basis.summary !== true) return sources.length > 0 && grounded(rec, sources) ? null : 'UNGROUNDED';
+            if (basis.summary !== true) {
+                if (sources.length === 0 || !grounded(rec, sources)) return 'UNGROUNDED';
+                // D105: grounding now meets an irregular verb in another form (D104), and so must not let through the
+                // negation that meeting reveals ("Mara forgives Tomas" from "Mara never forgave Tomas"). Only words met
+                // through the fold are judged, so a regular verb's flip is kept exactly as it was before the fold.
+                return polarityFlippedByFold(rec, sources) ? 'POLARITY_FLIPPED' : null;
+            }
             // Resting on the summary (issue #102, the owner's decision for the concept): the strict checks, over every
             // source the basis names, the summary among them (its presence was checked above).
             sources.push(element.summary!);

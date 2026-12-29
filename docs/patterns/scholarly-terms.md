@@ -14,7 +14,7 @@ tale. D61 decides how they are used:
 - each is credited here, with the scholars' names and a work of theirs a reader can check.
 
 Where no source attributes a term to a scholar, it is recorded here as a term no scholar coined, with the studies
-where it is used named as such, never as its source (D75).
+where it is used named as such, never as its source (D95).
 
 Each refusal entry for a scholarly term names its section here (`credit.anchor`, with `credit.status`, `CREDITED` or
 `UNCOINED`, saying which part it is in). `tests/unit/patterns/label-refusals.test.ts` holds the two equal both ways:
@@ -143,13 +143,13 @@ it the name of the law of the poem's punishments.
   blog) say so, so it is not stated here as checked.
 
 **Decided:** credited to a poet, a theologian and a commentator as above, with Armour's article as a modern study
-(D75).
+(D95).
 
 ## Recorded as uncoined
 
 No source we found attributes these five to a scholar. Four are Greek words from the poems' own culture; the fifth is
 the English rendering of a German critical term. Each is recorded as a term no scholar coined. Its section says what
-the sources say and names the studies where the term is used, as studies of it and never as its source (D75).
+the sources say and names the studies where the term is used, as studies of it and never as its source (D95).
 
 ### katabasis
 
@@ -184,7 +184,7 @@ the sources say and names the studies where the term is used, as studies of it a
   as 10. The chapter is cited here by its title.
 
 **Decided:** recorded as an ancient word no scholar coined, with these studies named as where it is used, not as its
-source (D75).
+source (D95).
 
 ### nekyia
 
@@ -294,6 +294,6 @@ it; he is not credited with the Greek word, which the list refuses.
 - The entry's pages, which were not reached.
 
 **Decided:** recorded as a critical term with no known coiner, with Kanzog's entry named as where it is studied, not
-as its source (D75). The list also refuses the term's other English names, "frame story" and "frame narrative", and
+as its source (D95). The list also refuses the term's other English names, "frame story" and "frame narrative", and
 the German original beside D61's "frame tale": they are one term of criticism under its other names, and our
 vocabulary holds none of them (8.1's design).

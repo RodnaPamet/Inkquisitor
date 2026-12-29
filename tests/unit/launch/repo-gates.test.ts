@@ -120,7 +120,7 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/dissect/evals/evaluation-record.json': "The dissection's evaluation record: the answers a dissector (the reference one until an Evals run) gave the set, each with the digest of the entity block its case was shown, which the record check grades; it holds no grades of its own. For the owner reviewing the record before it lands: no page shows it; no author reads it.",
     'src/lib/patterns/dissect/evals/gold-set.ts': "The gold report's loader over the two works' pinned excerpts: its errors are for the developer who edits the set. Evaluation code, reached by no page, so no author reads it.",
     'src/lib/patterns/dissect/evals/gold-set.json': "The gold set: the hand-read occurrences of the two works' excerpts and their notes, for the owner reading the gold report. No page shows it; no author reads it.",
-    'src/lib/patterns/dissect/evals/gold-report.ts': "The gold report's builder: its sentences are the report the owner reads beside a real-model record (D71), never a page an author sees.",
+    'src/lib/patterns/dissect/evals/gold-report.ts': "The gold report's builder: its sentences are the report the owner reads beside a real-model record (D91), never a page an author sees.",
     'src/lib/patterns/dissect/evals/gold-answers.json': "The answers a dissector (the reference one until an Evals run) gave the gold excerpts, each with the digests of what it was shown, which the gold report grades; read by the owner reviewing it, never by an author, and shown on no page.",
 };
 

@@ -1,6 +1,6 @@
 /**
  * READING A WORK FOR ITS STORY PATTERNS, end to end against a real PostgreSQL (Phase 8.1; rules 3, 4 and 9, D11,
- * D54, D70). The usecase with the deployment's OWN dissector (`deps.dissector` left out), so every call goes through
+ * D54, D90). The usecase with the deployment's OWN dissector (`deps.dissector` left out), so every call goes through
  * 2.1's `callStructured(ctx, …)` bound to the workspace's ledger, over the fake Messages API (no network):
  *
  *   a unit is dissected, its call recorded in `AiCallLog` under the dissection's purpose, and no word of the unit

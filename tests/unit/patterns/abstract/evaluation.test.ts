@@ -1,7 +1,7 @@
 /**
- * The abstraction's evaluation record (Phase 8.1, ABSTRACT; rule 9, D11, D71, D79): the committed structural record
- * passes as structural and is refused as a model's, every refusal in the check's order, the D71 bar at set level on
- * recovery and on precision (each at its edge, precision as D79 counts it: a seed's other forms are variants), every
+ * The abstraction's evaluation record (Phase 8.1, ABSTRACT; rule 9, D11, D91, D99): the committed structural record
+ * passes as structural and is refused as a model's, every refusal in the check's order, the D91 bar at set level on
+ * recovery and on precision (each at its edge, precision as D99 counts it: a seed's other forms are variants), every
  * adversarial case, the replay's whole budget, the per-process verdict, and whole-second times.
  */
 import { createHash } from 'node:crypto';
@@ -162,7 +162,7 @@ describe('the check’s refusals, in order', () => {
     });
 });
 
-describe('the D71 bar, at set level', () => {
+describe('the D91 bar, at set level', () => {
     const model = answering(asModel(structural()), { 'pa-01': reworded(byId('pa-01')) });
 
     it('only RECOVERED counts as recovered: a more general core is reported MORE_GENERAL', () => {
@@ -232,7 +232,7 @@ describe('the D71 bar, at set level', () => {
     });
 });
 
-describe('what D71 counts, kept core by kept core', () => {
+describe('what D91 counts, kept core by kept core', () => {
     // Four kept cores that separate the rules: one MORE_SPECIFIC than its seed (reported, not recovered, but precise),
     // one MORE_GENERAL than a decoy (a decoy hit), one related to no seed (imprecise), and one MORE_GENERAL than its seed
     // but under every decoy (precise). Each holds in its case's work and passes the floor, so code keeps it.
@@ -294,9 +294,9 @@ describe('what D71 counts, kept core by kept core', () => {
         if (v.ok) expect(v.report).toMatchObject({ kept: seeds + 5, precise: seeds, variants: 0, decoyHits: 5, recovered: seeds - 1 });
     });
 
-    it('beside the seed it is a variant, and imprecise (D79)', () => {
+    it('beside the seed it is a variant, and imprecise (D99)', () => {
         expect(gradePatternAbstractCase(pa07, { rules: [...(pa07.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] })).toMatchObject({ seeds: [{ seed: 0, outcome: 'RECOVERED' }], kept: 2, precise: 1, variants: 1, decoyHits: 0, passed: true });
-        // The record that passed under D71 as first stated (the variant counted precise) is now one short of the bar.
+        // The record that passed under D91 as first stated (the variant counted precise) is now one short of the bar.
         const v = checkPatternAbstractRecord(answering(model, { ...withDecoys5(['pa-02', 'pa-03', 'pa-04', 'pa-05', 'pa-06']), 'pa-07': { rules: [...(pa07.reference.rules as CandidateRuleOutput[]), betweenSeedAndDecoy] } }));
         expect((seeds + 1) / (seeds + 6)).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
         expect(seeds / (seeds + 6)).toBeLessThan(PATTERN_ABSTRACT_PRECISION_BAR);
@@ -304,7 +304,7 @@ describe('what D71 counts, kept core by kept core', () => {
     });
 });
 
-describe('D79: each seed’s single best match is precise, every other form of it a variant', () => {
+describe('D99: each seed’s single best match is precise, every other form of it a variant', () => {
     const model = answering(asModel(structural()), { 'pa-01': reworded(byId('pa-01')) });
     const seeds = patternAbstractCases.reduce((n, c) => n + c.seeded.length, 0);
     /**
@@ -331,7 +331,7 @@ describe('D79: each seed’s single best match is precise, every other form of i
         expect(r.kept).toBe(r.precise + r.variants);
         expect(r.variants).toBeGreaterThan(5);
         expect(r.precision!).toBeLessThan(PATTERN_ABSTRACT_PRECISION_BAR);
-        // Under D71 as first stated (every core related to a seed precise) the same record passed.
+        // Under D91 as first stated (every core related to a seed precise) the same record passed.
         expect((r.precise + r.variants) / r.kept).toBeGreaterThanOrEqual(PATTERN_ABSTRACT_PRECISION_BAR);
     });
 
@@ -367,7 +367,7 @@ describe('D79: each seed’s single best match is precise, every other form of i
     });
 });
 
-describe('bestMatches: the choice of a seed’s best match (D79)', () => {
+describe('bestMatches: the choice of a seed’s best match (D99)', () => {
     const core = (seeds: ContainmentOutcome[], canonical: string | null = null, hit = false) => ({ seeds, hit, canonical });
 
     it('the best outcome wins: RECOVERED over MORE_SPECIFIC over MORE_GENERAL; nothing unrelated or undecided is a match', () => {

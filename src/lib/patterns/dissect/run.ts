@@ -1,5 +1,5 @@
 /**
- * ONE UNIT, DISSECTED OR REPLAYED (Phase 8.1; rules 2, 6 and 9, D70). Pure but for the dissector it is handed: it
+ * ONE UNIT, DISSECTED OR REPLAYED (Phase 8.1; rules 2, 6 and 9, D90). Pure but for the dissector it is handed: it
  * imports nothing from the app layer and does not price a call (the worst-case functions are handed in), so the
  * grader's replay, the record gate and the red-team suite load neither the model layer nor the pricing.
  *
@@ -73,7 +73,7 @@ export interface DissectUnitInput {
     readonly positions: PositionScheme;
     readonly lookup: EntityLookup;
     readonly mint: EntityKeyMinter;
-    /** The work's first-person narrator, marked by code (D70): a registry key, or none. Never the model's. */
+    /** The work's first-person narrator, marked by code (D90): a registry key, or none. Never the model's. */
     readonly narratorKey?: string | null;
     /** The book a call is filed under (`AiCallLog.bookId`), or null. */
     readonly bookId: string | null;

@@ -1,6 +1,6 @@
 /**
  * HOW TWO PATTERNS STAND TO EACH OTHER (Phase 8.1, ABSTRACT): the relation the evaluation grades a kept pattern by
- * against a seeded one and a decoy (D71), from a homomorphism each way. Outside the engine, as `query.ts` says.
+ * against a seeded one and a decoy (D91), from a homomorphism each way. Outside the engine, as `query.ts` says.
  *
  *   a → b found, b → a found      RECOVERED      a and b hold in the same works: the same pattern
  *   a → b found, b → a none       MORE_GENERAL   a holds wherever b holds, and somewhere b does not

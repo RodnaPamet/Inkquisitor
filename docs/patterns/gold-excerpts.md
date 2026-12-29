@@ -1,6 +1,6 @@
 # The gold report's excerpts: where they come from
 
-Internal provenance for the excerpts the gold report reads (Phase 8.1; D11, D53, D68, D71). Not published: the help
+Internal provenance for the excerpts the gold report reads (Phase 8.1; D11, D53, D88, D91). Not published: the help
 site publishes `docs/user/` alone (`site/manifest.json`), and nothing here is author-facing. The report itself is
 `src/lib/patterns/dissect/evals/gold-report.ts`; the set is `gold-set.json` beside it, loaded by `gold-set.ts`.
 
@@ -90,7 +90,7 @@ dissection. Never edit an excerpt by hand: re-run the builder, and the loader re
 ## Where the ranges differ from the research's
 
 The fifteen cases are the research's (`docs/patterns/research/two-works.md`, section 5). Several ranges are wider than
-the research's lines so that every figure a reading must bind is named in its excerpt (D70's strict naming):
+the research's lines so that every figure a reading must bind is named in its excerpt (D90's strict naming):
 
 - Butler X ¶40–45: ¶40 names Circe; ¶43–45 is her instruction for the rite, not the rite;
 - Butler IX ¶14–19: ¶14 for the Cyclops, ¶19 for the eating of the men;

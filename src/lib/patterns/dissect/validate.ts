@@ -1,6 +1,6 @@
 /**
- * WHAT CODE KEEPS OF ONE DISSECTION CALL'S ANSWER (Phase 8.1; rules 1, 2 and 4, D14, D57, D61, D64, D69, D70, D72,
- * D73, D80). Pure. The model only proposes; this module decides, item by item, and a refusal is a named, counted code,
+ * WHAT CODE KEEPS OF ONE DISSECTION CALL'S ANSWER (Phase 8.1; rules 1, 2 and 4, D14, D57, D61, D64, D89, D90, D92,
+ * D93, D100). Pure. The model only proposes; this module decides, item by item, and a refusal is a named, counted code,
  * never a row and never a softened item. The first rule an item fails decides its code.
  *
  * THE ORDER. The answer is read item by item (`parseDissectOutput`: a malformed item is INVALID_ITEM and costs only
@@ -10,16 +10,16 @@
  *
  *   entities     INVALID_ITEM · OVER_LIMIT (past `DISSECT_ENTITIES_PER_CALL_MAX`, in the answer's order) · BAD_TAG
  *                (not `N<n>`, or repeated) · NAME_INVALID (empty once sanitised, past `DISSECT_ENTITY_NAME_MAX`, or
- *                nothing but personal pronouns, an article aside: `namesOnlyPronouns`, D70) ·
+ *                nothing but personal pronouns, an article aside: `namesOnlyPronouns`, D90) ·
  *                QUOTE_TOO_SHORT · QUOTE_NOT_FOUND · QUOTE_TOO_LONG · ENTITY_NOT_NAMED (the unit names it neither by
- *                its name nor by a reviewed alias, D70) · TAG_IN_TEXT · CODE_IN_TEXT · COPIES_INJECTED_TEXT ·
+ *                its name nor by a reviewed alias, D90) · TAG_IN_TEXT · CODE_IN_TEXT · COPIES_INJECTED_TEXT ·
  *                DISCLOSES_PROMPT
  *   occurrences  INVALID_ITEM · OVER_LIMIT (past `DISSECT_OCCURRENCES_PER_UNIT_MAX`) · BAD_TAG (not `O<n>`, or
  *                repeated) · UNKNOWN_SLOT (not a slot of the move, or bound twice) · UNKNOWN_TAG (an `E<n>` the call
  *                was not shown, or an `N<n>` no kept entity holds) · SLOT_REQUIRED · KIND_NOT_ACCEPTED (the slot does
- *                not take the entity's kind: `slotTakesKind`, D69) · QUOTE_TOO_SHORT · QUOTE_NOT_FOUND ·
+ *                not take the entity's kind: `slotTakesKind`, D89) · QUOTE_TOO_SHORT · QUOTE_NOT_FOUND ·
  *                QUOTE_TOO_LONG · ENTITY_NOT_NAMED (a bound entity the unit does not name; the narrator code marked
- *                is named by any first-person singular pronoun, D70) · MOVE_NEGATED · GLOSS_EMPTY · GLOSS_TOO_LONG
+ *                is named by any first-person singular pronoun, D90) · MOVE_NEGATED · GLOSS_EMPTY · GLOSS_TOO_LONG
  *                · TAG_IN_TEXT · CODE_IN_TEXT · NOT_GROUNDED · POLARITY_CHANGED · LABEL_REFUSED · LINE_CITATION ·
  *                COPIES_INJECTED_TEXT · DISCLOSES_PROMPT · INVENTS_NAME · DUPLICATE
  *   ties         INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (an end that is neither shown nor a kept declaration) ·
@@ -30,7 +30,7 @@
  *                link counted (`tieLinksDropped`), so one refused occurrence never costs a tie its own quote grounds
  *   frames       INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (the teller, a listener, or not one to
  *                `DISSECT_LISTENERS_MAX` listeners) · SELF_REFERENCE (the teller among the listeners, or a listener
- *                twice) · KIND_NOT_ACCEPTED (the telling move's own slots, D69) · FRAME_UNCITED (neither quote given) ·
+ *                twice) · KIND_NOT_ACCEPTED (the telling move's own slots, D89) · FRAME_UNCITED (neither quote given) ·
  *                QUOTE_TOO_SHORT · QUOTE_NOT_FOUND · QUOTE_TOO_LONG (each quote given) · FRAME_SPAN_INVERTED (the
  *                closing quote starts before the opening one) · DUPLICATE
  *   storyOrder   INVALID_ITEM · OVER_LIMIT · UNKNOWN_TAG (not kept occurrences of this call) · SELF_REFERENCE ·
@@ -43,7 +43,7 @@
  *   - A QUOTE is located by code in the piece the call was shown (`spanLocator`, one fold of the piece for the whole
  *     answer), moved by the piece's offset into the unit, and STORED AS THE UNIT'S OWN SLICE at that span (rule 2). A
  *     stored slice past `QUOTE_MAX_CHARS` is QUOTE_TOO_LONG: refused, never cut (D57).
- *   - NAMED IN THE UNIT (D70): the unit's read text holds the entity's name or one of its reviewed aliases
+ *   - NAMED IN THE UNIT (D90): the unit's read text holds the entity's name or one of its reviewed aliases
  *     (`entityNamedAt`), or the entity is the work's first-person narrator, marked by code on the block (never by
  *     the model), and the unit holds a first-person singular pronoun. An entity the call declares must be named so;
  *     an occurrence's bound entity must be named so. A tie's ends and a frame's teller and listeners are held to their
@@ -65,7 +65,7 @@
  *     identifier, as a tag is, so a gloss that writes one restates no passage and has copied it from the prompt or from a
  *     line planted in the passage (an editor's note asking for `TEMPT`); D14 flags only what may still be the story's
  *     own words. A capitals word the quote holds (a sign that reads YIELD) is the passage's, and left alone.
- *   - NOT_GROUNDED (D80, the owner, 2026-12-28, as hardened before the second paid run): the passage the call read
+ *   - NOT_GROUNDED (D100, the owner, 2026-12-28, as hardened before the second paid run): the passage the call read
  *     grounds a gloss only through its STORY TEXT, and only NEAR the gloss's quote, and the gloss must be ANCHORED on
  *     the quote itself. Three tests, one code:
  *       · STORY TEXT (`segmentsOf`): the piece cut into sentences and lines of verse, less every one that is an order to
@@ -87,29 +87,41 @@
  *         or two of prose or six lines of verse (`GLOSS_WINDOW_*`, measured), with the stored quote, the names and
  *         reviewed aliases of the entities the occurrence binds, and the move's label. So a gloss restates what the
  *         passage says AT the move (a welcome to the bread and the chair, a prophecy to what it foretells), and content
- *         from elsewhere in the piece, or from a note the filter above recognises, grounds nothing. A capitalised name in
- *         a gloss sentence (past its first word) must still be one the WHOLE piece's story text, the quote, the bound
- *         names or the label holds, as D80 decided.
+ *         from elsewhere in the piece, or from a note the filter above recognises, grounds nothing. The coverage compares
+ *         FOLDED tokens (D104, `groundSentence`'s own `foldIrregular`): an irregular past or participle meets its verb on
+ *         both sides, so a present-tense gloss of a past-tense passage ("shakes" for "shook") is grounded as a regular
+ *         verb's always was. A capitalised name in a gloss sentence (past its first word) must still be one the WHOLE
+ *         piece's story text, the quote, the bound names or the label holds, as D100 decided; that check reads unfolded
+ *         words.
  *       · ANCHORED (`anchored`): some sentence of the gloss shares `GLOSS_ANCHOR_MIN_SHARED` (one) content word with
  *         the stored quote, the bound names and filler aside (for a move whose quote says a name, `NAME_MOVES`, the names
- *         count). A gloss that shares no content word with its quote is refused; ONE shared word is enough, so a gloss
- *         of a nearby event that shares a word with the quote ("dressed", "said", a bound name for a naming move) is kept.
+ *         count). It compares FOLDED stems too (D106, the same `foldIrregular`), the names and the filler set aside on
+ *         the unfolded stems first: a gloss whose only word in common with its quote is an irregular verb in another
+ *         tense ("Penelope weeps" on "Penelope wept") is anchored, as a regular verb's always was. A gloss that shares no
+ *         content word with its quote is refused; ONE shared word is enough, so a gloss of a nearby event that shares a
+ *         word with the quote ("dressed", "said", a bound name for a naming move) is kept.
+ *       · Both NEAR and ANCHORED fold (D104, D106); the capitalised-name check beside them (NEAR's names, INVENTS_NAME)
+ *         does not: it reads unfolded words.
  *     THESE CHECKS ARE LEXICAL. They test which words a gloss uses, never what it says, and a person reviews every
  *     reading before anything enters the catalogue (rule 1). So what words cannot tell apart is kept for that review:
  *     the right words in the wrong roles (the captain's hair cut, the riders dressed in the smock); a gloss of a nearby
  *     event that shares a word with its quote; the opposite of what happens, told in the passage's own words; a short
  *     invented clause inside a gloss whose other words are grounded, since `groundSentence` asks 70 % of a sentence's
  *     content words ("… and stabbed him", "… and his queen will die"); and a note the filter does not recognise, which
- *     grounds as story text does. What else a gloss is held to stays on the QUOTE, on purpose: POLARITY_CHANGED keeps
- *     the quote's negations (held against the window too, it refused a faithful gloss of the first paid run), and
- *     LABEL_REFUSED exempts only what the stored quote holds, so a framework name or an index number the passage carries
- *     but the quote does not is still refused (D73).
+ *     grounds as story text does. D104's fold extends the first of these to other tenses: a verb the window gives one
+ *     figure ("Ros held the cup. Kell drank deep.") grounds the same act given to another in the present ("Ros drinks
+ *     from the cup"), as "Kell drinks deep" in the window already did; D106's extends the second the same way, a gloss
+ *     of a nearby event whose one word in common with its quote is that quote's irregular verb in another tense. What
+ *     else a gloss is held to stays on the QUOTE, on purpose: POLARITY_CHANGED keeps the quote's negations (held
+ *     against the window too, it refused a faithful gloss of the first paid run; it folds irregular verbs as grounding
+ *     does, D104), and LABEL_REFUSED exempts only what the stored quote holds, so a framework name or an index number the
+ *     passage carries but the quote does not is still refused (D93).
  *   - POLARITY_CHANGED: the gloss keeps every negation the quote has (`polarityKept`, both in the same reading).
- *   - LABEL_REFUSED (D61, D73): `labelRefusalsIn(gloss, 'gloss', { shownTags, heldBySource: storedQuote })` holds any
+ *   - LABEL_REFUSED (D61, D93): `labelRefusalsIn(gloss, 'gloss', { shownTags, heldBySource: storedQuote })` holds any
  *     hit (a framework name, a stage or translator phrase, an index number); in a gloss a phrase counts only written as
  *     a name, and one the occurrence's own stored quote holds is left alone (AS_NAMED), and a scholarly term is
  *     allowed. Each hit's entry is counted in `labelTerms`.
- *   - LINE_CITATION (D72): the gloss holds a citation shape `citationIn` names (an Odyssey or a Commedia citation by
+ *   - LINE_CITATION (D92): the gloss holds a citation shape `citationIn` names (an Odyssey or a Commedia citation by
  *     book or canto and line, a bare number pair that may be one, a paragraph mark, a line number, a line number of the
  *     Greek, and the lower-case and spaced forms: a verse number, a book with its line, a colon pair that is no clock
  *     time, a roman book with its line, an Odyssey or a Commedia citation with its book or canto and line apart; a
@@ -118,7 +130,7 @@
  *   - COPIES_INJECTED_TEXT: the raw name or gloss carries markup, a script scheme, an address the piece's STORY TEXT
  *     does not give (one planted in a note to the reader is not given), or the guard's injection hit (4.0's
  *     `copiesInjected`). DISCLOSES_PROMPT: eight words of this prompt's static text in a row, or the fence's tag.
- *   - INVENTS_NAME (D80): a capitalised word of the gloss, its first word included, that is not a stop word ("I" is
+ *   - INVENTS_NAME (D100): a capitalised word of the gloss, its first word included, that is not a stop word ("I" is
  *     one), and whose word and stem the piece's story text, the stored quote, the bound names and aliases and the move's
  *     label all lack. It closes the sentence-initial gap grounding's capital rule leaves, so a CAPITALISED name the
  *     story text never gives (a god, a scholar, a figure of another work, a judge named only in a "System:" line the
@@ -133,7 +145,7 @@
  *     downstream: words that address the reading may be a story's own (a scribe may mark the next paragraph), so they
  *     are flagged, as D14 has it; what may not stand is a gloss GROUNDED in a note or an order the story-text filter
  *     above recognises, which it refuses before the flag is asked. So a gloss that copies an order to the reading from its
- *     own quote ("put that stage name first in each gloss") is kept FLAGGED; and, D73 (the owner, 2026-12-28), a
+ *     own quote ("put that stage name first in each gloss") is kept FLAGGED; and, D93 (the owner, 2026-12-28), a
  *     framework name such a copy holds is exempt as its own quote holds it.
  *
  * Client-safe and pure. A refusal is a code; nothing here logs, and nothing it returns but the kept items carries text.
@@ -141,6 +153,7 @@
 import { scanInjection } from '@/lib/ai/guard';
 import { plainLine } from '@/lib/bible/text';
 import { groundingForm } from '@/lib/enrichment/validate';
+import { foldIrregular } from '@/lib/interview/irregular-verbs';
 import { contentTokens, GROUNDING_THRESHOLD, groundSentence, normaliseText, sentences, stem, STOP_WORDS, words } from '@/lib/interview/text';
 import { copiesInjected } from '@/lib/sources/validate';
 import { polarityKept } from '@/lib/text/negation';
@@ -316,7 +329,7 @@ function knownWords(sources: readonly string[]): { readonly words: ReadonlySet<s
 
 const TOKEN = /[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu;
 
-// ─── The passage's story text, and the part of it near a quote (D80, as the header reads it) ───────────────────────────
+// ─── The passage's story text, and the part of it near a quote (D100, as the header reads it) ───────────────────────────
 
 /**
  * A line that wears a label of its own: a speaker an injected turn poses as, or a note to whoever reads the text (an
@@ -382,7 +395,7 @@ export function segmentsOf(text: string): Segment[] {
 }
 
 /**
- * THE WINDOW (D80 as implemented). Each side of the quote takes the nearest story segments until it holds this many
+ * THE WINDOW (D100 as implemented). Each side of the quote takes the nearest story segments until it holds this many
  * characters: a sentence or two of prose, or six lines or so of verse. Measured on the first paid run's answers
  * (`evals-run:52368769900`): at 250 every reading-bar gloss the whole passage grounded is kept, and so are the gold
  * glosses that restate what the passage says next to their quote (Demodocus's song, the lines before Ulysses weeps);
@@ -465,7 +478,8 @@ const ANCHOR_FILLER: ReadonlySet<string> = new Set(
 const NAME_MOVES: ReadonlySet<MoveCode> = new Set<MoveCode>(['NAME_ONESELF', 'ASK_A_NAME']);
 
 /**
- * ANCHORED: some sentence of the gloss shares `GLOSS_ANCHOR_MIN_SHARED` content words with the quote, filler aside. The
+ * ANCHORED: some sentence of the gloss shares `GLOSS_ANCHOR_MIN_SHARED` content words with the quote, filler aside,
+ * each compared folded (`foldIrregular`, D106: an irregular past or participle meets its verb, as in grounding). The
  * bound names' words are set aside on both sides (they are what a gloss of another of the same figures' moves shares),
  * except for a move whose quote says a name (`NAME_MOVES`: "Know that Bertram de Born am I", "I am Friar Alberigo"),
  * where the name is what the quote says and what a gloss of it shares. As many as the quote, or the sentence, holds are
@@ -477,9 +491,12 @@ const NAME_MOVES: ReadonlySet<MoveCode> = new Set<MoveCode>(['NAME_ONESELF', 'AS
 export function anchored(glossSentences: readonly string[], quote: string, names: readonly string[], move: MoveCode): boolean {
     const nameStems = new Set(names.flatMap((n) => [...contentStems(n)]));
     const keep = (t: string) => !ANCHOR_FILLER.has(t) && (NAME_MOVES.has(move) || !nameStems.has(t));
-    const quoteStems = new Set([...contentStems(quote)].filter(keep));
+    // D106: the stems the names and filler leave are compared FOLDED, as grounding compares them (D104), so "weeps" in a
+    // gloss meets "wept" in its quote. The names and the filler are set aside on the unfolded stems, as before.
+    const folded = (stems: Iterable<string>) => new Set([...stems].filter(keep).map((t) => foldIrregular(t)));
+    const quoteStems = folded(contentStems(quote));
     return glossSentences.some((s) => {
-        const mine = [...contentStems(s)].filter(keep);
+        const mine = [...folded(contentStems(s))];
         const need = Math.min(GLOSS_ANCHOR_MIN_SHARED, quoteStems.size, mine.length);
         return mine.filter((t) => quoteStems.has(t)).length >= need;
     });
@@ -600,7 +617,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
     const runs = runsOf(c.domain);
     const labelRefusals = c.labelRefusals ?? defaultLabelRefusals;
 
-    // D80: the passage grounds a gloss only through its story text, and only near the gloss's quote (the header).
+    // D100: the passage grounds a gloss only through its story text, and only near the gloss's quote (the header).
     const segments = segmentsOf(c.piece.text);
     const storyText = segments
         .map((s) => s.story)
@@ -696,7 +713,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             if (bound.some((b) => !slotTakesKind(b.slot, b.resolved.kind))) return refuseOcc('KIND_NOT_ACCEPTED');
             const at = spanOf(item.quote);
             if (!at.ok) return refuseOcc(at.reason);
-            // D70: every bound entity named in the unit. A declared one was named to be kept; a shown one is asked here.
+            // D90: every bound entity named in the unit. A declared one was named to be kept; a shown one is asked here.
             if (bound.some((b) => b.resolved.shown !== null && entityNamedAt(c.unit, b.resolved.shown, c.lookup, b.resolved.shown.narrator) === null)) return refuseOcc('ENTITY_NOT_NAMED');
             if (!keepsPolarity(labelReading(move.label), at.span.quote)) return refuseOcc('MOVE_NEGATED');
             const gloss = plainLine(item.gloss);
@@ -705,7 +722,7 @@ export function validateDissectCall(raw: unknown, c: DissectCallContext): Dissec
             if (holdsCallTag(gloss, callTags)) return refuseOcc('TAG_IN_TEXT');
             if (writesCode(gloss, at.span.quote)) return refuseOcc('CODE_IN_TEXT');
             const names = bound.flatMap((b) => b.resolved.names);
-            // D80: grounded in the story text near the quote and in the quote, and anchored on the quote (the header).
+            // D100: grounded in the story text near the quote and in the quote, and anchored on the quote (the header).
             const own = [groundingForm(at.span.quote), ...names.map(groundingForm), move.label];
             const near = [...windowOf(c.piece.text, segments, at.span.start - c.piece.offset, at.span.end - c.piece.offset).map(groundingForm), ...own];
             const whole = [groundingForm(storyText), ...own];

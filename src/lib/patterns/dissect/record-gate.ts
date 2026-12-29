@@ -1,5 +1,5 @@
 /**
- * THE READING GATE (Phase 8.1; D11, D54, D67, D71): decision D11 applied to the dissection, as 4.1 applies it to bible
+ * THE READING GATE (Phase 8.1; D11, D54, D67, D91): decision D11 applied to the dissection, as 4.1 applies it to bible
  * fact extraction.
  *
  *   production   a work is read only on a REAL MODEL's evaluation record (`evals/evaluation-record.json`, made by the

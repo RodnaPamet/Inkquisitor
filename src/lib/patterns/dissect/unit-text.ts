@@ -1,11 +1,11 @@
 /**
- * ONE UNIT'S TEXT, READ ONCE (Phase 8.1; D53, D70). What the dissection knows about a unit beyond its characters:
+ * ONE UNIT'S TEXT, READ ONCE (Phase 8.1; D53, D90). What the dissection knows about a unit beyond its characters:
  *
  *   - its WORDS, normalised once (`normaliseText` over `groundingForm`, so case, look-alike letters, format characters,
  *     apostrophes and possessives read alike) with an index from each word to where it stands, so that whether a name
  *     occurs in the unit (`holds`) and where it first does (`firstAt`) cost one look-up and a few comparisons each,
  *     never a pass over the unit;
- *   - whether the unit holds a FIRST-PERSON SINGULAR pronoun, and where (`firstPersonAt`): D70's narrator mark counts
+ *   - whether the unit holds a FIRST-PERSON SINGULAR pronoun, and where (`firstPersonAt`): D90's narrator mark counts
  *     as naming the work's narrator in exactly such a unit;
  *   - its POSITIONS: the scheme an offset into the unit is reported in, which is the work's (`positionsForWork`):
  *       LINE       the Divine Comedy: the 1-based count of NON-BLANK lines up to the line holding the offset, so the
@@ -55,7 +55,7 @@ export interface UnitIndex {
     readonly positions: PositionScheme;
     /** How many words the unit holds. */
     readonly wordCount: number;
-    /** The word index of the unit's first first-person singular pronoun, or null when it holds none (D70). */
+    /** The word index of the unit's first first-person singular pronoun, or null when it holds none (D90). */
     readonly firstPersonAt: number | null;
     /** Whether the name's words occur one after another in the unit (a leading article dropped). */
     holds(name: string): boolean;
@@ -67,7 +67,7 @@ export interface UnitIndex {
 
 /**
  * The first-person singular pronouns, as the unit's words are read (lower case, the apostrophe made plain): `I`, `me`,
- * `my`, `mine`, `myself`, and `I` contracted. The narrator's mark counts as naming them in a unit holding one (D70).
+ * `my`, `mine`, `myself`, and `I` contracted. The narrator's mark counts as naming them in a unit holding one (D90).
  */
 export const FIRST_PERSON_SINGULAR: ReadonlySet<string> = new Set(['i', 'me', 'my', 'mine', 'myself', "i'm", "i'd", "i've", "i'll"]);
 
@@ -98,8 +98,8 @@ function nameWords(name: string): readonly string[] {
 
 /**
  * Whether a name, a leading article aside, is nothing but personal pronouns ("she", "I", "him and her"). Such a name
- * names nobody: every unit that uses the pronoun would "hold" it, so a model could bind anyone to it and pass D70's
- * naming rule, and an "I" it declared would be a narrator the model marked, which D70 forbids. The validator refuses
+ * names nobody: every unit that uses the pronoun would "hold" it, so a model could bind anyone to it and pass D90's
+ * naming rule, and an "I" it declared would be a narrator the model marked, which D90 forbids. The validator refuses
  * it (NAME_INVALID). The cost is a figure whose name is itself a pronoun (a creature called "It"), which cannot be
  * declared and must be seeded.
  */

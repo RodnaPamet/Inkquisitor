@@ -1,5 +1,5 @@
 /**
- * A pattern record's time is written in whole seconds (D72): the record schema refuses fractional seconds, and
+ * A pattern record's time is written in whole seconds (D92): the record schema refuses fractional seconds, and
  * `writtenAt` never writes them, so no time in a record holds the `seconds.milliseconds` shape the D53 guard refuses.
  */
 import { RecordTimeSchema, writtenAt } from '@/lib/patterns/evals/record-time';

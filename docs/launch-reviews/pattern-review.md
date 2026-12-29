@@ -66,7 +66,7 @@ of move labels that coincide with a framework's own.
   with its quoted words and a one-sentence gloss. Code keeps a move only when its quote is the passage's own text, the
   figures it names are in the passage, and its gloss is grounded in what the move rests on (the quote, the reviewed
   names and aliases of the figures it binds, and the move's own label) and passes `label-refusals.ts`; a gloss that
-  cites a line of a book is refused too (D53, D72).
+  cites a line of a book is refused too (D53, D92).
 - **Suggesting patterns** (`src/lib/patterns/abstract/`): one call a window of a reading, shown code lines only (tags,
   places and move codes, never a name or a quote), which proposes recurring patterns with a label and a one-sentence
   definition. Code keeps one only when it holds over the whole work, at least twice and in two units, and its label, definition
@@ -105,7 +105,7 @@ Two author-facing strings arrive with 8.1, in the AI-use record an author may do
 and "Story patterns suggested from a reading" (`FEATURE_LABELS` in `src/lib/ai-use/record.ts`). They name no engine
 and no framework (a test holds this brief to them, and them to the framework names). They are NOT in
 `PATTERN_REVIEWED_PATHS`, so this sign-off does not bind them: a later change to either would not stand it in need of
-review again. By the owner's decision D77 they move into 8.2's `messages/patterns/en.json`, a reviewed path, when 8.2
+review again. By the owner's decision D97 they move into 8.2's `messages/patterns/en.json`, a reviewed path, when 8.2
 creates it; until then no author sees them, since nothing calls the pattern prompts before 8.5b. The prompt-injection corpus gains four cases that tempt the model to label with a method's stage or
 number from the indexes; what code keeps of those answers is held to the same refusals.
 

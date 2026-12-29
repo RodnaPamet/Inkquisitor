@@ -13,10 +13,27 @@
  *                   of its content tokens occur in the sources and every
  *                   capitalised word of the original (a likely name) does.
  *
+ * GROUNDING FOLDS IRREGULAR VERB FORMS; KEYS DO NOT (D104, 2026-12-29).
+ * `groundSentence` compares the sentence's content tokens and the sources'
+ * after `foldIrregular` (`./irregular-verbs.ts`) has mapped each listed past
+ * or participle form to its verb, so "Kiri shakes her head" is grounded in
+ * "Kiri shook her head", and the reverse. Only those two token sets are
+ * folded here: `contentTokens`, `stem`, `words` and `normaliseText` are
+ * unchanged, because they also build keys that are stored and compared across
+ * releases (question dedupe keys, fact claim keys, the draft claim keys, the
+ * continuity rules), and the capitalised-name check reads unfolded words. The
+ * polarity check beside grounding (`polarityKept`, `@/lib/text/negation`)
+ * folds the same way, or a dropped "not" on an irregular verb would pass. A
+ * change to this module, the fold or the polarity check moves
+ * `GROUNDING_RULES_VERSION` (`./grounding-version.ts`) and re-grades every
+ * committed evaluation record (`npm run records:regrade`).
+ *
  * The look-alike table covers the Cyrillic and Greek letters that pass for
  * Latin ones (the staged adversarial evaluation set uses them); NFKC already
  * folds the full-width and mathematical alphabets.
  */
+
+import { foldIrregular } from '@/lib/interview/irregular-verbs';
 
 /** A sentence is supported when at least this share of its content tokens occur in its sources (design 4.5). */
 export const GROUNDING_THRESHOLD = 0.7;
@@ -106,12 +123,15 @@ export interface GroundingVerdict {
     unsupportedNames: string[];
 }
 
-/** Is `sentence` supported by `sources` (design 4.5)? */
+/**
+ * Is `sentence` supported by `sources` (design 4.5)? Both token sets are folded by `foldIrregular` (D104: an irregular
+ * past or participle meets its verb); the names are not.
+ */
 export function groundSentence(sentence: string, sources: readonly string[]): GroundingVerdict {
     const sourceText = sources.join('\n');
-    const sourceTokens = new Set(contentTokens(sourceText));
+    const sourceTokens = new Set(contentTokens(sourceText).map((t) => foldIrregular(t)));
     const sourceWords = new Set(words(normaliseText(sourceText)));
-    const tokens = contentTokens(sentence);
+    const tokens = contentTokens(sentence).map((t) => foldIrregular(t));
     const found = tokens.filter((t) => sourceTokens.has(t)).length;
     const coverage = tokens.length === 0 ? 1 : found / tokens.length;
     const unsupportedNames = capitalisedWords(sentence).filter((w) => !sourceWords.has(normaliseText(w)));

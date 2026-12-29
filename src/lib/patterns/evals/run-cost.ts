@@ -1,5 +1,5 @@
 /**
- * WHAT THE STORY PATTERN EVALUATION RUN COSTS AT MOST, AND HOW LONG IT MAY TAKE (Phase 8.1; rule 9, D68, D71).
+ * WHAT THE STORY PATTERN EVALUATION RUN COSTS AT MOST, AND HOW LONG IT MAY TAKE (Phase 8.1; rule 9, D88, D91).
  *
  * The Evals workflow's `patterns` input runs three things on ONE dispatch, in this order (`scripts/evaluate-packs.ts`):
  * the reading bar (`dissect/evals/pattern-dissect.json`, one call a case), the abstraction set
@@ -18,7 +18,7 @@
  *                  both features' own cost modules use). Held at or below `PATTERN_EVAL_NEEDED_CAP_MICRO_USD` by test
  *   expected       the prompt's and blocks' characters at `CHARS_PER_TOKEN`, each feature's expected output back
  *
- * D68 (the owner's decision of 2026-12-28): Phase 8's paid Evals runs spend at most $100 in all; 8.1 is ONE dispatch of
+ * D88 (the owner's decision of 2026-12-28): Phase 8's paid Evals runs spend at most $100 in all; 8.1 is ONE dispatch of
  * about $23 (`PATTERN_EVAL_DISPATCH_BUDGET_USD`) whose `needed` is at most $21, plus one re-run should a record miss its
  * bar. A pattern model run given a budget above it is refused, by the runner (`modelRunBudgetRefusal`) and by the
  * workflow's inputs check, so no dispatch spends past the figure the $100 was planned on. The workflow's description
@@ -41,11 +41,11 @@ import { caseBlock, patternDissectCases, type PatternDissectEvalCase } from '../
 import { goldBlock, goldExcerptText, patternDissectGoldExcerpts, type PatternDissectGoldExcerpt } from '../dissect/evals/gold-set';
 import { dissectBlocks, PATTERN_DISSECT_NARRATIVE_PROMPT } from '../dissect/prompt';
 
-/** D68: the least budget the run is started on is at most $21. */
+/** D88: the least budget the run is started on is at most $21. */
 export const PATTERN_EVAL_NEEDED_CAP_MICRO_USD = 21_000_000;
-/** D68: what the run is dispatched with, and the most it is given: a larger budget is refused by the runner and the workflow. */
+/** D88: what the run is dispatched with, and the most it is given: a larger budget is refused by the runner and the workflow. */
 export const PATTERN_EVAL_DISPATCH_BUDGET_USD = 23;
-/** D68: Phase 8's paid Evals runs, all of them, spend at most this. Recorded, read by no code. */
+/** D88: Phase 8's paid Evals runs, all of them, spend at most this. Recorded, read by no code. */
 export const PATTERN_PHASE_EVALS_TOTAL_USD = 100;
 /** The reading calls one run may make: the bar's cases and the gold report's excerpts together. */
 export const PATTERN_EVAL_DISSECT_CALLS_MAX = 75;

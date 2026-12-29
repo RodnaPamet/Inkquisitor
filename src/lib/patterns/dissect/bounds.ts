@@ -1,5 +1,5 @@
 /**
- * THE DISSECTION'S BOUNDS AND CODES (Phase 8.1; D57, D67, D70, D72, rule 9). Every number the dissection step is held
+ * THE DISSECTION'S BOUNDS AND CODES (Phase 8.1; D57, D67, D90, D92, rule 9). Every number the dissection step is held
  * to, and every code it reports, in one file, so that the prompt, the schema, the planner and the validator read the
  * same values. Plain data: it imports nothing but types, and is client-safe.
  *
@@ -14,7 +14,7 @@
  * one item over it. Written twice as large, an item over the code bound reaches the validator and is refused there by
  * name (OVER_LIMIT, QUOTE_TOO_LONG, GLOSS_TOO_LONG, NAME_INVALID), one item at a time.
  *
- * NAMING (D70). Every entity an occurrence binds must be named in the unit, by its name or by a reviewed alias; the one
+ * NAMING (D90). Every entity an occurrence binds must be named in the unit, by its name or by a reviewed alias; the one
  * exception is the work's first-person narrator, marked by code (the case in 8.1, 8.2's reviewed figures, the author in
  * 8.5b; never the model), whose mark counts as naming them in a unit that holds a first-person singular pronoun. The
  * rule is not a switch: the earlier draft's `BOUND_ENTITIES_NAMED_IN_UNIT` is gone. It holds for an occurrence's slots
@@ -114,7 +114,7 @@ export type DissectItemKind = (typeof DISSECT_ITEM_KINDS)[number];
 
 /**
  * Every reason an item is refused, in the one order every kind's own list follows (`REFUSALS_BY_ITEM_KIND`, a
- * subsequence of this for each kind). LINE_CITATION is D72's (a gloss that cites a book and a line), placed after
+ * subsequence of this for each kind). LINE_CITATION is D92's (a gloss that cites a book and a line), placed after
  * LABEL_REFUSED, so a gloss that both writes a refused name or index number and cites a line is counted under its label
  * entry, the finer of the two reports; either way the gloss is refused.
  */
@@ -154,7 +154,7 @@ export type DissectRefusal = (typeof DISSECT_REFUSALS)[number];
 /**
  * Each kind's rules, in the order the validator applies them: the first that fails decides the code an item is
  * counted under. An occurrence's bindings are judged before its span, its span before whether it names what it binds
- * (D70: the binding entities named in the unit, or the narrator by their mark), and that before its gloss. A tie's
+ * (D90: the binding entities named in the unit, or the narrator by their mark), and that before its gloss. A tie's
  * UNKNOWN_TAG is an end only: its `at`, where the tie is stated, is dropped when it names no kept occurrence of the
  * call, never a refusal of the tie (`tieLinksDropped`).
  */

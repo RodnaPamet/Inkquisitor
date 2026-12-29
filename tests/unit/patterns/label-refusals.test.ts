@@ -10,7 +10,7 @@
  *   C. a text naming a framework is refused exactly when the scan finds the name, in every place;
  *   D. the eight scholarly terms are refused in a label and a definition, in their spellings, and allowed in a gloss;
  *   E. each is credited, or recorded as a term no scholar coined with the studies where it is used, in
- *      `docs/patterns/scholarly-terms.md`, both ways, under the part its entry's status names (D75); a detail its
+ *      `docs/patterns/scholarly-terms.md`, both ways, under the part its entry's status names (D95); a detail its
  *      sources dispute is given both ways and left open; and the doc is never published;
  *   F. single common words stay usable (review finding 3), Harmon's eight steps among them;
  *   G. nothing of 8.0's list was lost in the move to the product module;
@@ -319,7 +319,7 @@ describe('E. every refused scholarly term is credited, or recorded as uncoined w
         const { sections } = scholarlySections(doc);
         expect(sections.map((s) => s.slug).sort()).toEqual(scholarlyEntries.map((e) => e.credit.anchor).sort());
         expect(docAgainstList(doc, scholarlyEntries)).toEqual([]);
-        // D75: three credited, five recorded as uncoined.
+        // D95: three credited, five recorded as uncoined.
         expect(scholarlyEntries.filter((e) => e.credit.status === 'CREDITED').map((e) => e.term)).toEqual(['contrapasso', 'type-scene', 'ring composition']);
         expect(scholarlyEntries.filter((e) => e.credit.status === 'UNCOINED').map((e) => e.term)).toEqual(['katabasis', 'nekyia', 'nostos', 'xenia', 'frame tale']);
     });
@@ -433,7 +433,7 @@ describe('F. single common words stay usable (review finding 3)', () => {
         expect(new Set(NOT_REFUSED.map((k) => k.words)).size).toBe(NOT_REFUSED.length);
     });
 
-    it('Harmon’s eight steps are each kept, none refused (D74)', () => {
+    it('Harmon’s eight steps are each kept, none refused (D94)', () => {
         const steps = ['you', 'need', 'go', 'search', 'find', 'take', 'return', 'change'];
         for (const s of steps) {
             const k = NOT_REFUSED.find((x) => x.words === s);
@@ -673,7 +673,7 @@ describe('J. the index-number shapes', () => {
 
 // ─── K. The gloss strictness switch ─────────────────────────────────────────────────────────────────────────────────
 
-describe('K. the gloss strictness switch (D73: AS_NAMED)', () => {
+describe('K. the gloss strictness switch (D93: AS_NAMED)', () => {
     it('AS_NAMED is in force, and labelRefusalsIn reads it', () => {
         expect(GLOSS_STRICTNESS).toBe('AS_NAMED');
         expect(refusals('on the road back to the ship', 'gloss')).toEqual([]);

@@ -1,5 +1,5 @@
 /**
- * THE ABSTRACTION'S EVALUATION SET (Phase 8.1, ABSTRACT; rule 9, D11, D53, D71), loaded and checked when the module
+ * THE ABSTRACTION'S EVALUATION SET (Phase 8.1, ABSTRACT; rule 9, D11, D53, D91), loaded and checked when the module
  * loads: `pattern-abstract.json`, short works of our own written for the set (never a catalogue work), each a dissection
  * of an author's own work with the patterns SEEDED in it, the DECOYS that over-generalise them, and a reference answer.
  *
@@ -224,7 +224,7 @@ function bindingsOf(def: PatternDef, work: ReturnType<typeof caseWorkInput>, rol
  *   STEP         another step, of a move the work holds, one of whose slots one of its roles fills;
  *   DISTINCT     a DISTINCT it states, dropped (one that leaves out no instance the window shows is idle);
  *   MIXED        two of its roles, with no DISTINCT between them, played by one entity in some of its instances and by
- *                two in others: the prompt reads those as two patterns (D82), so the seed should state the DISTINCT,
+ *                two in others: the prompt reads those as two patterns (D102), so the seed should state the DISTINCT,
  *                or make the two one role, and hold only where that does.
  * A DISTINCT it does not state is otherwise never one: the prompt states one only to leave out an instance.
  * Run by the set's unit test rather than at load: it evaluates some hundreds of neighbours, and the record gate loads the

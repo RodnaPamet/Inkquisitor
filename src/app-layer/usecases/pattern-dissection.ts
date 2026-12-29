@@ -1,5 +1,5 @@
 /**
- * READING A WORK FOR ITS STORY PATTERNS (Phase 8.1; rules 3, 6 and 9, D11, D54, D67, D68, D70): one unit at a time
+ * READING A WORK FOR ITS STORY PATTERNS (Phase 8.1; rules 3, 6 and 9, D11, D54, D67, D88, D90): one unit at a time
  * (`dissectUnit`) or a whole work (`dissectWork`), every call through 2.1's `callStructured` in the context's
  * workspace, held to its ceiling and its ledger.
  *
@@ -12,7 +12,7 @@
  *   1. the request's own shape (ValidationError): UNKNOWN_DOMAIN, UNKNOWN_WORK, WORK_UNITS_MISMATCH (a catalogue work's
  *      units must be its own, `catalogueWorkUnits`), BAD_UNIT_KEY (a key past the input shape's pattern, or past
  *      `UNIT_KEY_MAX` so the occurrence keys fit), DUPLICATE_UNIT, UNIT_NOT_IN_WORK, UNITS_OUT_OF_ORDER, BAD_SEED,
- *      NARRATOR_NOT_SEEDED (D70: the narrator is marked on a SEEDED registry entity, never on one the model declared,
+ *      NARRATOR_NOT_SEEDED (D90: the narrator is marked on a SEEDED registry entity, never on one the model declared,
  *      even in an earlier unit), BAD_GENERATOR and GENERATOR_MISMATCH (the deployment's own dissector is a model's);
  *   2. with the deployment's own dissector, no price model of the caller's beside it (a plain Error,
  *      DISSECT_MODEL_NEEDS_DISSECTOR: its calls are its tier's model's, so the budget is priced at that, rule 9), and
@@ -102,7 +102,7 @@ export interface DissectWorkRequest {
     readonly units: readonly DissectUnitText[];
     readonly lookup?: EntityLookup;
     readonly seed?: readonly SeedEntity[];
-    /** The work's first-person narrator (D70): a seed entity's key, or none. */
+    /** The work's first-person narrator (D90): a seed entity's key, or none. */
     readonly narratorKey?: string | null;
     readonly bookId: string | null;
     /** Who makes the candidate: the deployment's dissector is a model's (its Evals run id), a handed-in one says its own. */

@@ -1,5 +1,5 @@
 /**
- * ENTITY IDENTITY, RESOLVED BY CODE (Phase 8.1; rules 1 and 4, D70). A call's declared entity is minted a key of its
+ * ENTITY IDENTITY, RESOLVED BY CODE (Phase 8.1; rules 1 and 4, D90). A call's declared entity is minted a key of its
  * own, and one whose identity meets any other's is UNRESOLVED for review, never merged on a name; an author's own work
  * gets opaque keys; a shown tag resolves to its key; recency follows what a call bound; and a unit names an entity by
  * its name, an alias or, for the narrator code marked, a first-person pronoun.
@@ -138,7 +138,7 @@ describe('resolution', () => {
     });
 });
 
-describe('named in a unit (D70)', () => {
+describe('named in a unit (D90)', () => {
     const unit = indexUnit({ key: 'u1', text: 'The stranger sat down. Later I spoke to Penelope.' }, { kind: 'CHARACTER', first: 0 });
 
     it('by its name or a reviewed alias, at the first place either occurs', () => {

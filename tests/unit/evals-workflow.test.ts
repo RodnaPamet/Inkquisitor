@@ -137,7 +137,7 @@ describe('.github/workflows/evals.yml', () => {
         for (const p of ['evals-out/**/evaluation-record.json', 'evals-out/**/gold-answers.json', 'evals-out/patterns/gold-report.md', 'evals-out/patterns/not-sent.json']) expect(String(upload.with!.path)).toContain(p);
     });
 
-    it('states the pattern sets’ calls and price as the runner prices them, within the dispatch budget D68 sets, and gives them the time their deadline needs', () => {
+    it('states the pattern sets’ calls and price as the runner prices them, within the dispatch budget D88 sets, and gives them the time their deadline needs', () => {
         const usd = (microUsd: number) => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
         const said = wf.on.workflow_dispatch.inputs!.patterns.description!;
         const cost = patternEvalCost();
@@ -146,7 +146,7 @@ describe('.github/workflows/evals.yml', () => {
         expect(said).toContain(`Refused within ${PATTERN_EVAL_DEADLINE_MINUTES} minutes of a UTC month's end`);
         // Every call repaired costs more than any budget: the budget, the workspace's ceiling, is what stops the run.
         expect(cost.worst).toBeGreaterThan(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
-        // D68: the least budget fits the dispatch budget, which fits the most a run may be given.
+        // D88: the least budget fits the dispatch budget, which fits the most a run may be given.
         expect(cost.needed).toBeLessThanOrEqual(PATTERN_EVAL_DISPATCH_BUDGET_USD * 1_000_000);
         expect(PATTERN_EVAL_DISPATCH_BUDGET_USD).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD);
         // The deadline, the longest call that may start just before it, and the job's set-up fit the job's timeout.
@@ -287,7 +287,7 @@ describe('.github/workflows/evals.yml', () => {
             const anyOf = (names: readonly string[]) => ['${{', names.map((name) => `inputs.${name}`).join(' || '), '}}'].join(' ');
             expect(check.env!.SETS_BESIDE_PATTERNS).toBe(anyOf(booleans.filter((name) => name !== 'patterns')));
             expect(check.env!.OTHER_SETS).toBe(anyOf(booleans));
-            // D68: a pattern run is dispatched with at most its budget; the check's figure is the runner's constant.
+            // D88: a pattern run is dispatched with at most its budget; the check's figure is the runner's constant.
             expect(run('none', 'none', 'true', 'true', 'false', String(PATTERN_EVAL_DISPATCH_BUDGET_USD))).toEqual({ status: 0, out: 'args=--no-packs\n' });
             expect(run('none', 'none', 'true', 'true', 'false', String(PATTERN_EVAL_DISPATCH_BUDGET_USD + 0.01)).status).toBe(1);
             expect(run('none', 'none', 'true', 'true', 'false', String(EVAL_RUN_BUDGET_MAX_USD)).status).toBe(1);

@@ -1,5 +1,5 @@
 /**
- * WHO IS WHO ACROSS A WORK'S CALLS (Phase 8.1; rules 1 and 4, D70): the registry of a work's entities, and how each
+ * WHO IS WHO ACROSS A WORK'S CALLS (Phase 8.1; rules 1 and 4, D90): the registry of a work's entities, and how each
  * call's entities are resolved against it BY CODE, never by the model's tag alone, and never merged on a name.
  *
  * THE REGISTRY holds every entity the work has: SEEDED ones (8.2's reviewed figures; an author's bible in 8.5b; a
@@ -291,11 +291,11 @@ export function resolveCallEntities(
     };
 }
 
-// ─── Named in a unit (D70) ──────────────────────────────────────────────────────────────────────────────────────────
+// ─── Named in a unit (D90) ──────────────────────────────────────────────────────────────────────────────────────────
 
 /**
  * Where a unit first names an entity, by its name or any reviewed alias, as a word index, or null when it does not.
- * The work's first-person NARRATOR (D70: `narrator` true only for the entity code marked, never one the model chose)
+ * The work's first-person NARRATOR (D90: `narrator` true only for the entity code marked, never one the model chose)
  * is also named wherever the unit holds a first-person singular pronoun. The entity block's relevance order and the
  * validator's ENTITY_NOT_NAMED both read this one definition.
  */

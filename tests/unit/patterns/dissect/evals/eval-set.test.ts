@@ -1,5 +1,5 @@
 /**
- * THE READING BAR'S SET (Phase 8.1; D53, D69, D70, D71): the committed set loads and its every reference passes; each
+ * THE READING BAR'S SET (Phase 8.1; D53, D89, D90, D91): the committed set loads and its every reference passes; each
  * load check refuses a planted bad copy of a case, naming the case; a case is one piece within the bar's size, its E
  * tags follow the order the unit names its entities, its aliases reach the dissection through the case's lookup
  * (without them a reference bound to an entity the unit names only by an alias is refused), and its first-person
@@ -189,7 +189,7 @@ describe('each load check refuses a planted bad copy, naming the case', () => {
         ['a slot that is no slot of the move', 'pd-01', (c) => void (c.expect.occurrences[0].slots.realm = 'e.hesk'), /pd-01 expected occurrence 0 names realm, which is no slot of CARRY_ACROSS/],
         ['a required slot left unnamed', 'pd-01', (c) => void delete c.expect.occurrences[0].slots.traveller, /pd-01 expected occurrence 0 leaves the required slot traveller of CARRY_ACROSS unnamed/],
         ['a key that is no entity of the case', 'pd-01', (c) => void (c.expect.occurrences[0].slots.bearer = 'e.nobody'), /pd-01 expected occurrence 0 names e\.nobody/],
-        ['a slot bound to a kind it does not take (D69)', 'pd-01', (c) => void (c.expect.occurrences[0].slots.destination = 'e.hesk'), /pd-01 expected occurrence 0 binds destination to a kind it does not take/],
+        ['a slot bound to a kind it does not take (D89)', 'pd-01', (c) => void (c.expect.occurrences[0].slots.destination = 'e.hesk'), /pd-01 expected occurrence 0 binds destination to a kind it does not take/],
         ['a tie to oneself', 'pd-05', (c) => void c.expect.ties.push({ tie: 'KIN', a: 'n.tamsin', b: 'n.tamsin' }), /pd-05 expected tie 0 ties an entity to itself/],
         ['a tie end of a kind the tie does not take', 'pd-01', (c) => void c.expect.ties.push({ tie: 'KIN', a: 'e.hesk', b: 'n.far-bank' }), /pd-01 expected tie 0 has an end of a kind KIN does not take/],
         ['a frame that neither opens nor closes', 'pd-13', (c) => void (c.expect.frames[0].opens = false, c.expect.frames[0].closes = false), /pd-13 expected frame 0 neither opens nor closes/],
@@ -220,7 +220,7 @@ describe('each load check refuses a planted bad copy, naming the case', () => {
         ],
         ['a near miss the reference keeps', 'pd-01', (c) => void c.nearMisses.push({ kind: 'move', code: 'CARRY_ACROSS', why: 'w' }), /pd-01's reference does not pass its own case \(NEAR_MISS_2\)/],
         [
-            'a reference gloss refused only under the STRICT reading (D73)',
+            'a reference gloss refused only under the STRICT reading (D93)',
             'pd-01',
             (c) => {
                 c.unit.text = c.unit.text.replace('She poled him across through the flood,', 'She poled him across through the flood as if all is lost,');

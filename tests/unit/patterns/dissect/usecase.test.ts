@@ -1,5 +1,5 @@
 /**
- * THE DISSECTION USECASE (Phase 8.1; rules 3, 6 and 9, D11, D54, D68, D70): the permission first, then the request's
+ * THE DISSECTION USECASE (Phase 8.1; rules 3, 6 and 9, D11, D54, D88, D90): the permission first, then the request's
  * own shape, then whether a call can be made, then the record gate, before anything is sent; each call charged to the
  * workspace's minute; a stop ends the run at its unit, the units after it unlisted; one registry threaded across the
  * work; keys from the work; and log lines that carry no unit key and no text.
@@ -230,7 +230,7 @@ describe('one unit', () => {
     });
 });
 
-describe('the narrator mark and the price model (D70, rule 9)', () => {
+describe('the narrator mark and the price model (D90, rule 9)', () => {
     it('a narrator must be a SEEDED entity: one the model declared in an earlier unit is NARRATOR_NOT_SEEDED', async () => {
         const registry = seedRegistry([{ key: 'mira', kind: 'CHARACTER', name: 'Mira' }], NO_ENTITY_LOOKUP);
         const declaring = scripted([read({ ...empty(), entities: [{ tag: 'N1', name: 'Tolan', kind: 'SETTING', quote: 'to the island of Tolan' }] })]);

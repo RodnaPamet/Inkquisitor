@@ -1,6 +1,6 @@
 /**
  * `npm run patterns:dissect` — ONE catalogue work read for its story moves, offline, into a candidate file (Phase 8.1;
- * D11, D53, D54, D68, D70; docs/patterns/ROADMAP.md, 8.1 and 8.2).
+ * D11, D53, D54, D88, D90; docs/patterns/ROADMAP.md, 8.1 and 8.2).
  *
  *   npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>
  *                               [--generator structural|stub|model] [--out <file>]

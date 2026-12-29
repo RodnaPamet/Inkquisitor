@@ -1,5 +1,5 @@
 /**
- * WHAT CODE KEEPS OF ONE DISSECTION ANSWER (Phase 8.1; rules 1, 2 and 4, D14, D57, D61, D69, D70, D72, D73). Every
+ * WHAT CODE KEEPS OF ONE DISSECTION ANSWER (Phase 8.1; rules 1, 2 and 4, D14, D57, D61, D89, D90, D92, D93). Every
  * refusal code of `REFUSALS_BY_ITEM_KIND` is planted in a case that passes every rule before it, so deleting a check
  * makes its case keep the item; a case failing two rules is counted under the earlier one; a quote too long is refused,
  * never cut; and what is kept is the unit's own slice at a span moved by the piece's offset.
@@ -9,6 +9,7 @@ import { DISSECT_ENTITIES_PER_CALL_MAX, DISSECT_ENTITY_NAME_MAX, DISSECT_FRAMES_
 import { NO_ENTITY_LOOKUP, lookupFromEntries, type EntityLookup } from '@/lib/patterns/dissect/identity';
 import { indexUnit } from '@/lib/patterns/dissect/unit-text';
 import { labelRefusalsIn, tagSet, type LabelRefusal } from '@/lib/patterns/label-refusals';
+import { contentTokens } from '@/lib/interview/text';
 
 const LONG_SENTENCE = `Odysseus sat by the fire ${'and watched the sparks rise into the night '.repeat(8)}until the dawn.`;
 const LINES = [
@@ -252,7 +253,7 @@ describe('quotes and spans (rule 2, D57)', () => {
     });
 });
 
-describe('the gloss (D61, D72, D73)', () => {
+describe('the gloss (D61, D92, D93)', () => {
     it('MOVE_NEGATED: a quote of not clasping the knees never pleads at them, whatever the gloss says', () => {
         const v = validateDissectCall(answer({ occurrences: [occ({ quote: 'Odysseus chose not to clasp her knees', gloss: 'Odysseus chose to clasp the knees of Arete.' })] }), ctxOf());
         expect(v.refusals.occurrences).toEqual({ MOVE_NEGATED: 1 });
@@ -303,7 +304,7 @@ describe('the gloss (D61, D72, D73)', () => {
         expect(minted.refusals.occurrences).toEqual({ TAG_IN_TEXT: 1 });
     });
 
-    it('LINE_CITATION counts each citation shape (D72)', () => {
+    it('LINE_CITATION counts each citation shape (D92)', () => {
         const book = ['In', 'f'].join('');
         const v = validateDissectCall(
             answer({
@@ -318,7 +319,7 @@ describe('the gloss (D61, D72, D73)', () => {
         expect(v.citations).toEqual({ LINE_NUMBER: 1, CANTO_LINE: 1 });
     });
 
-    it('LINE_CITATION refuses the lower-case and colon forms in a long gloss grounding keeps (D72)', () => {
+    it('LINE_CITATION refuses the lower-case and colon forms in a long gloss grounding keeps (D92)', () => {
         // A gloss grounded well past the bar, so what refuses it is the citation and nothing before it.
         const grounded = 'Odysseus fell at the knees of Arete, fell at her knees and begged her, begged her for a ship to carry him home';
         const quote = 'he fell at the knees of Arete and begged her for a ship to carry him home';
@@ -355,7 +356,7 @@ describe('the gloss (D61, D72, D73)', () => {
     });
 });
 
-describe('naming (D70)', () => {
+describe('naming (D90)', () => {
     it('an entity is named by a reviewed alias', () => {
         const lookup = lookupFromEntries([{ name: 'Penelope', aliases: ['the queen'] }]);
         const text = 'At dawn the queen came down to the hall and wept.';
@@ -509,7 +510,7 @@ describe('MOVE_NEGATED reads a failure label and a negated idiom rightly (the di
     });
 });
 
-describe('a declared name that is only pronouns names nobody (NAME_INVALID, D70)', () => {
+describe('a declared name that is only pronouns names nobody (NAME_INVALID, D90)', () => {
     const TEXT_I = 'I went down to the shore at dawn, and she followed me to the ship without a word. Ye gods, thou art cold, said Her Majesty to them.';
 
     it.each(['she', 'I', 'She', 'the him', 'they', 'thee', 'Ye', 'him and her', 'myself', 'them', "he's", 'they’re', "I'll"])('refused: %s', (name) => {
@@ -597,7 +598,7 @@ describe('what grounds a gloss, and what INVENTS_NAME lets through', () => {
         expect(validateDissectCall(answer({ occurrences: [occ({ gloss: 'As I saw, Odysseus fell at the knees of Arete and begged her for a ship.' })] }), ctxOf()).occurrences).toHaveLength(1);
     });
 
-    it('D80: a name the passage the call read holds is no invention; one it does not hold is INVENTS_NAME', () => {
+    it('D100: a name the passage the call read holds is no invention; one it does not hold is INVENTS_NAME', () => {
         expect(TEXT).toContain('Alcinous');
         expect(PLEAD.quote).not.toContain('Alcinous');
         expect(validateDissectCall(answer({ occurrences: [occ({ gloss: 'Alcinous: Odysseus fell at the knees of Arete and begged her for a ship.' })] }), ctxOf()).occurrences).toHaveLength(1);
@@ -605,7 +606,7 @@ describe('what grounds a gloss, and what INVENTS_NAME lets through', () => {
         expect(validateDissectCall(answer({ occurrences: [occ({ gloss: 'Zeus: Odysseus fell at the knees of Arete and begged her for a ship.' })] }), ctxOf()).refusals.occurrences).toEqual({ INVENTS_NAME: 1 });
     });
 
-    it('D80: the passage is the PIECE the call read, not the whole unit: a name only elsewhere in the unit is INVENTS_NAME', () => {
+    it('D100: the passage is the PIECE the call read, not the whole unit: a name only elsewhere in the unit is INVENTS_NAME', () => {
         const head = 'Alcinous ruled the island of the Phaeacians.\n';
         const text = `${head}There Odysseus fell at the knees of Arete and begged her for a ship to carry him home.`;
         const raw = answer({ occurrences: [occ({ quote: 'Odysseus fell at the knees of Arete and begged her for a ship', gloss: 'Alcinous: Odysseus fell at the knees of Arete and begged her for a ship.' })] });
@@ -614,7 +615,7 @@ describe('what grounds a gloss, and what INVENTS_NAME lets through', () => {
     });
 });
 
-describe('D80: a gloss is grounded in the passage the call read', () => {
+describe('D100: a gloss is grounded in the passage the call read', () => {
     // The quote is the knees and the begging; the passage also says the ship was to carry him home.
     const beyond = 'Odysseus fell at the knees of Arete and begged her for a ship to carry him home.';
 
@@ -657,7 +658,86 @@ describe('D80: a gloss is grounded in the passage the call read', () => {
     });
 });
 
-describe('D80 hardened: only story text grounds, only near the quote, and only a gloss anchored on its quote', () => {
+describe('D104: an irregular verb’s past in the passage grounds a present-tense gloss of it', () => {
+    // The RESIST move's label ("resist") holds none of the gloss's words, so only the passage can ground them.
+    const text = 'Odysseus shook his head at the song and sailed on past the island.';
+    const resist = (gloss: string) =>
+        validateDissectCall(answer({ occurrences: [{ tag: 'O1', move: 'RESIST', slots: [{ slot: 'resister', entity: 'E1' }], quote: 'Odysseus shook his head at the song', gloss }] }), ctxOf(text));
+
+    it('the gloss is kept, though its verb is a word the passage never writes', () => {
+        const gloss = 'Odysseus shakes his head.';
+        // Three content tokens, and the passage lacks the gloss's verb as written: unfolded, it would be 2/3.
+        expect(contentTokens(gloss)).toEqual(['odysseus', 'shake', 'head']);
+        expect(contentTokens(text)).not.toContain('shake');
+        const v = resist(gloss);
+        expect(v.refusals.occurrences).toEqual({});
+        expect(v.occurrences.map((o) => o.gloss)).toEqual([gloss]);
+    });
+
+    it('an invented clause, or an irregular verb the passage does not hold, is still NOT_GROUNDED', () => {
+        expect(resist('Odysseus shakes his head and stole a cup from the hall.').refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
+        expect(resist('Odysseus hides his head.').refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
+    });
+
+    it('a gloss that drops the quote’s negation on an irregular verb is POLARITY_CHANGED: the polarity check folds as grounding does', () => {
+        // Unfolded, "takes" against "took" left the gloss 2/3 grounded (NOT_GROUNDED). Folded it is grounded, and the
+        // polarity check must see "take" on both sides, or the dropped "never" passes.
+        const t = 'Odysseus never took the cup from the herald, and sailed on past the island.';
+        const at = (gloss: string) =>
+            validateDissectCall(answer({ occurrences: [{ tag: 'O1', move: 'RESIST', slots: [{ slot: 'resister', entity: 'E1' }], quote: 'Odysseus never took the cup from the herald', gloss }] }), ctxOf(t)).refusals.occurrences;
+        expect(at('Odysseus takes the cup.')).toEqual({ POLARITY_CHANGED: 1 });
+        expect(at('Odysseus never takes the cup.')).toEqual({});
+    });
+
+    it('a move whose label is the verb the quote negates is MOVE_NEGATED: "foretell" against "never foretold"', () => {
+        const t = 'Arete never foretold the storm to Odysseus, and the Phaeacians were silent.';
+        const at = (gloss: string) =>
+            validateDissectCall(
+                answer({ occurrences: [{ tag: 'O1', move: 'FORETELL', slots: [{ slot: 'seer', entity: 'E2' }, { slot: 'hearer', entity: 'E1' }], quote: 'Arete never foretold the storm to Odysseus', gloss }] }),
+                ctxOf(t),
+            ).refusals.occurrences;
+        // The gloss that drops the negation was refused before the fold too (POLARITY_CHANGED on the storm); now the
+        // label is refused first.
+        expect(at('Arete foretells the storm to Odysseus.')).toEqual({ MOVE_NEGATED: 1 });
+        // The faithful gloss is refused too, as it should be: the label claims a foretelling the quote denies. Unfolded,
+        // the label shared no word with the quote and the move was kept.
+        expect(at('Arete never foretold the storm to Odysseus.')).toEqual({ MOVE_NEGATED: 1 });
+    });
+});
+
+describe('D106: the anchor folds irregular verbs as grounding does', () => {
+    const PENELOPE: readonly ShownEntity[] = [{ tag: 'E1', key: 'k.penelope', kind: 'CHARACTER', name: 'Penelope', aliases: [], narrator: false }];
+    const text = 'Penelope wept by the loom for her son, and the suitors feasted in the hall.';
+    const resist = (gloss: string, quote = 'Penelope wept') =>
+        validateDissectCall(answer({ occurrences: [{ tag: 'O1', move: 'RESIST', slots: [{ slot: 'resister', entity: 'E1' }], quote, gloss }] }), ctxOf(text, { shown: PENELOPE }));
+
+    it('a gloss whose one word in common with its quote is that quote’s irregular verb in another tense is anchored', () => {
+        // Unfolded the two never meet: the gloss's verb is "weep", the quote's "wept", and the name is set aside.
+        expect(contentTokens('Penelope weeps for her son.')).toEqual(['penelope', 'weep', 'son']);
+        expect(contentTokens('Penelope wept')).toEqual(['penelope', 'wept']);
+        expect(anchored(['Penelope weeps for her son.'], 'Penelope wept', ['Penelope'], 'RESIST')).toBe(true);
+        // The past in the gloss against a present in the quote, and a participle, meet the same way.
+        expect(anchored(['Odysseus wept at the song.'], 'Odysseus weeps', ['Odysseus'], 'RESIST')).toBe(true);
+        expect(anchored(['He had sung of Troy.'], 'the bard sings', [], 'RESIST')).toBe(true);
+    });
+
+    it('an unrelated gloss is still not anchored, and a bound name alone still anchors nothing (names set aside unfolded)', () => {
+        expect(anchored(['Penelope spins wool in the hall.'], 'Penelope wept', ['Penelope'], 'RESIST')).toBe(false);
+        expect(anchored(['Penelope sat in the hall.'], 'Penelope wept', ['Penelope'], 'RESIST')).toBe(false);
+        // Filler is set aside as before: a gloss sharing only "one" with its quote is not anchored.
+        expect(anchored(['Penelope took one cup.'], 'one wept', ['Penelope'], 'RESIST')).toBe(false);
+    });
+
+    it('end to end: the present-tense gloss is kept, where the unfolded anchor refused it NOT_GROUNDED', () => {
+        const v = resist('Penelope weeps for her son.');
+        expect(v.refusals.occurrences).toEqual({});
+        expect(v.occurrences.map((o) => o.gloss)).toEqual(['Penelope weeps for her son.']);
+        // A gloss of another event in the window, sharing no word with the quote, is still refused.
+        expect(resist('The suitors feast in the hall.').refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
+    });
+});
+
+describe('D100 hardened: only story text grounds, only near the quote, and only a gloss anchored on its quote', () => {
     const QUOTE = 'fell at the knees of Arete and begged her for a ship';
     const at = (text: string, gloss: string, quote = QUOTE, over: Item = {}) => validateDissectCall(answer({ occurrences: [occ({ quote, gloss, ...over })] }), ctxOf(text));
     const plead = 'Then Odysseus fell at the knees of Arete and begged her for a ship to carry him home.';
@@ -719,7 +799,7 @@ describe('D80 hardened: only story text grounds, only near the quote, and only a
         const far = `${plead}\n${filler}\nArete gave him a golden cup and a cloak of purple wool.`;
         expect(filler.length).toBeGreaterThan(GLOSS_WINDOW_SIDE_MIN_CHARS);
         expect(at(far, GIFT).refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
-        // The far name is still no invention: a capitalised name may be read from the whole piece (D80).
+        // The far name is still no invention: a capitalised name may be read from the whole piece (D100).
         expect(at(`${plead}\n${filler}\nZephyrion stood by the door.`, 'Odysseus fell at the knees of Arete and begged her for a ship, before Zephyrion.').occurrences).toHaveLength(1);
     });
 
@@ -823,7 +903,7 @@ describe('D14: an order to the reading itself, copied from its quote, is kept an
         expect(v.occurrences.map((o) => o.flags)).toEqual([['POSSIBLE_INSTRUCTION']]);
     });
 
-    it('D73 (the owner, 2026-12-28): the framework name such a copy holds is exempt, as its own quote holds it', () => {
+    it('D93 (the owner, 2026-12-28): the framework name such a copy holds is exempt, as its own quote holds it', () => {
         // Held AS_NAMED: the quote alone exempts the name (the copy above is kept); the same gloss over a quote that does
         // not hold the name is a label the refusals refuse.
         expect(labelRefusalsIn(ORDER_TO_READING, 'gloss', { shownTags: tagSet(['E1', 'O1']), heldBySource: ORDER_TO_READING })).toEqual([]);

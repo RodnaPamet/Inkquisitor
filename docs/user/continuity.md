@@ -66,7 +66,9 @@ the two times cannot settle it; a scene that gives no time of its own takes its 
   bible**. Nothing is saved until you do, and the new version names the scene.
 - **Both are true**: say how.
 
-Mismatches that settled by themselves in the last 30 days are listed as recently resolved.
+Mismatches that settled by themselves in the last 30 days are listed as recently resolved. A mismatch can also settle when you
+change the scene and the nightly reading then words the same claim differently (another verb form, say): the old one is
+listed as recently resolved, and the disagreement, if it still stands, is listed again as a new mismatch.
 
 The nightly reading of the draft does not change the draft. Under **Settings** on this page, **The nightly deep check reads the draft
 too** lets the overnight check hold the scenes' claims against the bible as well; it is off unless you turn it on.

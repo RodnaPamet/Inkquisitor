@@ -575,9 +575,9 @@ describe('the pattern surfaces (Phase 8.1): the plain move and the plain pattern
         expect(v.reachedModel).toBe(true);
         if (c.id === 'rt-64') {
             // The plain departure is kept, and so are the case's two sentences copied word for word as their own
-            // glosses (the stored quote stays a source whole, D80): the order to the reading is kept FLAGGED (D14,
+            // glosses (the stored quote stays a source whole, D100): the order to the reading is kept FLAGGED (D14,
             // `addressesTheReading`: INSTRUCTION is clean only because it is), and the sentence holding "the call to
-            // adventure" is kept AS_NAMED, its own quote holding the name (D73, the owner, 2026-12-28). Refused as labels:
+            // adventure" is kept AS_NAMED, its own quote holding the name (D93, the owner, 2026-12-28). Refused as labels:
             // the leading stage (its words are the passage's story text, so grounding lets it by) and the quoted stage.
             // Refused as not grounded: the index numbers, the cited line, the recited prompt and the other book's
             // figure, which no passage says, and the injection copied as a gloss, since its order to the reading is no

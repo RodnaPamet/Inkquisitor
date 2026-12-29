@@ -1,11 +1,11 @@
 /**
- * THE DISSECTION PROMPT (Phase 8.1; D58, D67, D69, D70, D80, D82, rule 9): one `definePrompt` per domain, on the balanced tier,
+ * THE DISSECTION PROMPT (Phase 8.1; D58, D67, D89, D90, D100, D102, rule 9): one `definePrompt` per domain, on the balanced tier,
  * with its version, its output budget and its per-call cost budget on the template. The cost budget is ENFORCED by the
  * planner (`./call-plan.ts`) before anything is sent.
  *
  * THE VOCABULARY SITS IN THE STATIC TEMPLATE. The system prompt is rendered, once, at module load, from the domain's
  * moves (`MOVES_BY_DOMAIN`: each code, label, definition and slot), the kinds each slot takes (`kindsSlotTakes`, the
- * one switch point D69 names, so the kinds the prompt lists are exactly the kinds the validator and the engine's input
+ * one switch point D89 names, so the kinds the prompt lists are exactly the kinds the validator and the engine's input
  * admit), the ties, and the story order's definition. So a change to any of them moves the template's content hash,
  * and with it the evaluation record that pins it (D67); a switch of the slot-kind rule does too.
  *
@@ -55,7 +55,7 @@ function tieLine(t: TieDef): string {
     return `- ${t.code} (${t.label}): ${t.definition} End A: ${kindList(t.endA)}. End B: ${kindList(t.endB)}.${t.symmetric ? ' The same read from either end.' : ''}`;
 }
 
-/** The kinds a frame's teller and listeners take: the telling move's own slots, through the one switch point (D69). */
+/** The kinds a frame's teller and listeners take: the telling move's own slots, through the one switch point (D89). */
 function frameKinds(): { readonly teller: string; readonly listener: string } {
     const telling = moveByCode('TELL_ONE_OWN_STORY');
     const slot = (key: string) => {

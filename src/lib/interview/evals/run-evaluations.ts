@@ -64,7 +64,7 @@
  *                            (src/lib/interview/evals/) for a structural run,
  *                            DIR/rephrase/ under --out. The model run is the
  *                            product's wired question generator.
- *   --patterns               also run the story pattern sets (Phase 8.1, D68, D71): the
+ *   --patterns               also run the story pattern sets (Phase 8.1, D88, D91): the
  *                            reading bar, the abstraction set and the gold report over the
  *                            two works (`runPatternEvaluation`). Their records go beside
  *                            their sets for a structural run (src/lib/patterns/dissect/evals/,
@@ -201,7 +201,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
     if (args.generator === 'model' && args.out === null) throw new Error('a model run writes its records under --out, never into the source tree');
     if (args.generator === 'model' && args.patterns === true) {
         const beside = patternsBeside(args);
-        if (beside.length > 0) throw new Error(`--patterns runs alone under --generator model: it is approved and budgeted on its own (D68); drop ${beside.join(', ')}`);
+        if (beside.length > 0) throw new Error(`--patterns runs alone under --generator model: it is approved and budgeted on its own (D88); drop ${beside.join(', ')}`);
     }
     return args;
 }
@@ -445,7 +445,7 @@ export async function runRephraseEvaluation(
     };
 }
 
-// ─── The story pattern sets (Phase 8.1; D68, D71) ────────────────────────────────────────────────────────────────
+// ─── The story pattern sets (Phase 8.1; D88, D91) ────────────────────────────────────────────────────────────────
 
 /** Where a structural run writes the pattern records (beside their sets), relative to the repository. */
 export const PATTERN_DISSECT_RECORD_RELATIVE = path.join('src', 'lib', 'patterns', 'dissect', 'evals', 'evaluation-record.json');
@@ -489,7 +489,7 @@ export function patternRecordGeneratorId(e: { readonly GITHUB_ACTIONS?: string; 
 const usdUp = (microUsd: number): string => `$${(Math.ceil(microUsd / 10_000) / 100).toFixed(2)}`;
 
 /**
- * What the run prints before any call (D68): its calls; about, at most with no call repaired and with every call
+ * What the run prints before any call (D88): its calls; about, at most with no call repaired and with every call
  * repaired what it costs; that the budget is the hard stop (every call repaired costs more than any budget it is given)
  * and the least one accepted; and how long it may send, against how long its calls could take.
  */
@@ -504,11 +504,11 @@ export function patternEvalCostLine(c: PatternEvalCost): string {
 
 /**
  * The refusal of a model run's budget, or null: below what its calls need (each run that prices itself has its own
- * words), or, for the story pattern sets, above what D68 dispatches them with (`PATTERN_EVAL_DISPATCH_BUDGET_USD`).
+ * words), or, for the story pattern sets, above what D88 dispatches them with (`PATTERN_EVAL_DISPATCH_BUDGET_USD`).
  */
 export function modelRunBudgetRefusal(budgetUsd: number, neededMicroUsd: number, run: 'selection-detection' | 'patterns'): string | null {
     if (run === 'patterns' && budgetUsd > PATTERN_EVAL_DISPATCH_BUDGET_USD) {
-        return `a budget of $${budgetUsd} is more than the story pattern sets are dispatched with (D68: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}, Phase 8's $100 being planned on it). Nothing was sent`;
+        return `a budget of $${budgetUsd} is more than the story pattern sets are dispatched with (D88: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}, Phase 8's $100 being planned on it). Nothing was sent`;
     }
     if (budgetUsd * 1_000_000 >= neededMicroUsd) return null;
     const what =
@@ -719,7 +719,7 @@ export async function runPatternEvaluation(
 }
 
 /**
- * The abstraction record's line in the run's summary: a passing record's recovery, its precision and its variants (D79:
+ * The abstraction record's line in the run's summary: a passing record's recovery, its precision and its variants (D99:
  * the kept cores related to a seed and no seed's best match, counted in `kept` and never in `precise`), so the owner
  * reads how much of a passing record was hedging; a refused one, its reason and the check's own detail (which names
  * the variants too, for a record below the bar).

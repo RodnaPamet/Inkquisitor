@@ -1,7 +1,7 @@
 /**
  * Screening an abstraction answer (Phase 8.1, ABSTRACT): one planted item per refusal code and detail, an item failing
  * two checks counted under the earlier, the header's order equal to `PATTERN_ABSTRACT_REFUSALS`, and the kinds kept
- * being the admitted ones (D69). The window is pa-01's, from the evaluation set.
+ * being the admitted ones (D89). The window is pa-01's, from the evaluation set.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -199,7 +199,7 @@ describe('one planted item per refusal code and detail', () => {
 });
 
 describe('the kinds kept', () => {
-    it('are the ADMITTED ones, never the stated ones (D69)', () => {
+    it('are the ADMITTED ones, never the stated ones (D89)', () => {
         const s = screen({ ...BASE, roles: [{ key: 'host', kinds: ['CHARACTER'] }, BASE.roles[1]] });
         expect(s.candidates[0].roleKinds.host).toEqual(['CHARACTER', 'FACTION']);
         expect(s.candidates[0].roleKinds.stranger).toEqual(['CHARACTER']);

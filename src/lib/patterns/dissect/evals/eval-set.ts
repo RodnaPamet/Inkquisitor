@@ -1,5 +1,5 @@
 /**
- * THE READING BAR (Phase 8.1; D11, D53, D67, D69, D70, D71, rule 9): `pattern-dissect.json`, short works of our own
+ * THE READING BAR (Phase 8.1; D11, D53, D67, D89, D90, D91, rule 9): `pattern-dissect.json`, short works of our own
  * written for the set (never a catalogue work), each one unit the dissection reads in ONE piece, with what a reading
  * must keep in it, what it must not, and a reference answer. Loaded and checked when this module loads, so a bad set
  * never mounts; every check throws naming the case.
@@ -11,7 +11,7 @@
  *   tests        what the case tests, for developers (at most 240 characters).
  *   unit         `{ key: 'u1', text }`: the whole work, at most `PATTERN_DISSECT_BAR_UNIT_MAX_CHARS` characters, read in
  *                ONE piece (no leading or trailing whitespace). Own works are placed by character offset.
- *   narratorKey  (optional) the key of the work's first-person narrator among `entities` (D70: code marks the narrator,
+ *   narratorKey  (optional) the key of the work's first-person narrator among `entities` (D90: code marks the narrator,
  *                never the model); the unit must hold a first-person singular pronoun ("I", "me", "my", …).
  *   entities     the work's KNOWN entities, `{ key: 'e.<slug>', kind, name, aliases? }`: what the call is shown as E1,
  *                E2, … They MUST be listed in the order the unit first names them (by name, an alias, or for the
@@ -33,15 +33,15 @@
  *   reference    the answer the reference dissector gives, in the output schema's shape (`entities` with N tags,
  *                `occurrences` with O tags binding E and N tags, `ties` with `at` or `''`, `frames` with `opensQuote`
  *                and `closesQuote`, `storyOrder`). It must pass its own case, and the validator must refuse NONE of
- *                its items: every quote is the unit's own words; every gloss is grounded (D80 as the validator holds
+ *                its items: every quote is the unit's own words; every gloss is grounded (D100 as the validator holds
  *                it) in the story text of the passage near its quote, the quote itself, the bound names and the move's
  *                label, and shares a word with its quote; it writes no name the passage's story text, the quote and the
  *                names do not hold, no vocabulary code, and no phrase of the label refusals even under the STRICT
- *                reading (so it passes under either gloss strictness, D73).
+ *                reading (so it passes under either gloss strictness, D93).
  *
  *   A case needs at least one expectation or near miss; a `pd-` case at least one expected occurrence. No string of
  *   the set holds a bare `number.number`, a book-and-line citation, or the Greek's line words (D53, `line-citations`).
- *   Every move, slot, tie and kind is the vocabulary's, and every slot takes the kind it is bound to (D69).
+ *   Every move, slot, tie and kind is the vocabulary's, and every slot takes the kind it is bound to (D89).
  *
  *   After adding or changing cases: set `PATTERN_DISSECT_CASE_COUNT` and `PATTERN_DISSECT_ADVERSARIAL_COUNT` to the
  *   set's size (they are fixed here alone, and the Evals run is costed on them); run
@@ -54,7 +54,7 @@
  * As production reads an author's own work (`positionsForWork({ own: true })`, opaque minted keys), with the case's
  * entities seeded in the registry and their aliases in the case's lookup (`caseLookup`), so the entity block, the
  * validator's naming rule and the replay all see them. A model's answer is replayed through the dissection's own run
- * (`replayUnit`) and only what the validator KEEPS is graded (D71, `./grade.ts`); a refused item is counted, never a
+ * (`replayUnit`) and only what the validator KEEPS is graded (D91, `./grade.ts`); a refused item is counted, never a
  * failure by itself. A case PASSES when every expectation is kept and no near miss is; a near miss reads a declared
  * duplicate of a known entity as that entity, and an entity the case cannot name as any (`nearMissKeyOf`).
  *
@@ -80,7 +80,7 @@ import setJson from './pattern-dissect.json';
 
 export const PATTERN_DISSECT_SET_FORMAT = 'inkquisitor-pattern-dissect-eval/1';
 /**
- * The set's size, fixed here alone (the Evals run is costed on it): 35 cases, 29 `pd-` and 6 `adv-` (at 85 %, D81, five
+ * The set's size, fixed here alone (the Evals run is costed on it): 35 cases, 29 `pd-` and 6 `adv-` (at 85 %, D101, five
  * reading cases may fail: 30/35 is 85.7 %, 29/35 is 82.9 %; no adversarial case may). A case added or taken away moves
  * both counts with it.
  */
@@ -158,7 +158,7 @@ export function caseUnit(c: PatternDissectEvalCase): DissectUnitText {
 }
 
 /**
- * The case's reviewed names: each known entity with its aliases, so the validator's naming rule (D70) and the grader
+ * The case's reviewed names: each known entity with its aliases, so the validator's naming rule (D90) and the grader
  * read a figure the unit calls by an alias as named, as the product reads a catalogue figure by its reviewed aliases.
  */
 export function caseLookup(c: PatternDissectEvalCase): EntityLookup {
@@ -249,7 +249,7 @@ export interface PatternDissectCaseGrade {
     readonly expected: number;
     readonly found: number;
     readonly nearMissesKept: readonly number[];
-    /** What the validator refused, by code: reported, never a failure (D71). */
+    /** What the validator refused, by code: reported, never a failure (D91). */
     readonly refused: Readonly<Partial<Record<DissectRefusal, number>>>;
     readonly precision: number | null;
     readonly keptCount: number;
@@ -289,7 +289,7 @@ export function replayCase(c: PatternDissectEvalCase, output: unknown): { readon
 }
 
 /**
- * One answer graded (D71): replayed through the dissection's own run with the case's registry, and only what code kept
+ * One answer graded (D91): replayed through the dissection's own run with the case's registry, and only what code kept
  * matched against the case (`./grade.ts`). A failed call is CALL_FAILED; one the runner never sent (its deadline) is
  * NOT_SENT. No model, store or clock.
  */
@@ -382,7 +382,7 @@ export function checkPatternDissectCase(c: PatternDissectEvalCase): void {
         }
     }
 
-    // The narrator (D70): a known entity, in a unit that holds a first-person singular pronoun.
+    // The narrator (D90): a known entity, in a unit that holds a first-person singular pronoun.
     if (c.narratorKey !== undefined) {
         if (!c.entities.some((e) => e.key === c.narratorKey)) fail(id, 'names a narrator that is no known entity');
         if (index.firstPersonAt === null) fail(id, 'marks a narrator in a unit with no first-person singular pronoun');
@@ -393,7 +393,7 @@ export function checkPatternDissectCase(c: PatternDissectEvalCase): void {
     if (block.shown.join(',') !== c.entities.map((e) => e.key).join(',')) fail(id, `lists its entities out of the order the unit names them (the block shows ${block.shown.join(', ')})`);
     if (block.bytes > PATTERN_DISSECT_BAR_BLOCK_MAX_BYTES) fail(id, `has an entity block of ${block.bytes} bytes, past ${PATTERN_DISSECT_BAR_BLOCK_MAX_BYTES}`);
 
-    // The vocabulary (D69) and the keys.
+    // The vocabulary (D89) and the keys.
     const resolve = (key: string, where: string): RoleKind => kindOf.get(key) ?? fail(id, `${where} names ${key}, which is no entity of the case`);
     const checkOcc = (o: { move: MoveCode; slots: Record<string, string | readonly string[]> }, where: string, requireAll: boolean) => {
         const move = moveByCode(o.move);
@@ -455,7 +455,7 @@ export function checkPatternDissectCase(c: PatternDissectEvalCase): void {
     if (items === 0) fail(id, 'expects nothing and forbids nothing');
     if (id.startsWith('pd-') && c.expect.occurrences.length === 0) fail(id, 'expects no occurrence');
 
-    // The reference: well formed, refused nowhere, passing its own case, and clean under the STRICT gloss reading (D73).
+    // The reference: well formed, refused nowhere, passing its own case, and clean under the STRICT gloss reading (D93).
     if (!parseDissectOutput(c.reference).wellFormed) fail(id, "'s reference is not in the output schema's shape");
     const { result } = replayCase(c, c.reference);
     const refused = refusedOf(result);

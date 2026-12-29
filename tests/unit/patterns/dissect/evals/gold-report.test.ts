@@ -1,10 +1,10 @@
 /**
- * THE GOLD REPORT (Phase 8.1; D11, D68, D71; `gold-report.ts`): the committed answers are current, whoever made them,
+ * THE GOLD REPORT (Phase 8.1; D11, D88, D91; `gold-report.ts`): the committed answers are current, whoever made them,
  * and while they are the reference dissector's every case passes on them, while a model's (an Evals run's) may miss
  * one without failing CI, the report being no gate; an answer is pinned to what its excerpt's call was SHOWN (the prompt, the
  * excerpt's text, its entity block), so a change to any of them makes the answers stale, never silently regraded, while
  * a change to the hand-written expectations regrades the same answers; a near miss kept fails its excerpt and a refused
- * item is only counted (D71); a case passes only when every one of its excerpts was graded (rule 6); the rendering
+ * item is only counted (D91); a case passes only when every one of its excerpts was graded (rule 6); the rendering
  * carries codes and locators, never a word of a work; a model's answers are made over the very blocks a live call
  * sends; and the report is a report: nothing that gates production imports it.
  */
@@ -30,6 +30,12 @@ import { repoRelativeFiles } from '../../../../helpers/repo-files';
 
 const copy = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const committed = () => copy(committedJson) as unknown as PatternDissectGoldAnswers;
+/**
+ * The reference dissector's answers, made now: what the synthetic cases below edit. They test the report's logic, so
+ * they start from answers whose every grade is known (every case passing), never from the committed file, which is a
+ * model's (an Evals run's) once one has landed and misses cases of its own (D103).
+ */
+const reference = () => copy(structuralGoldAnswers());
 const answerOf = (a: PatternDissectGoldAnswers, id: string) => {
     const found = a.answers.find((x) => x.excerptId === id);
     if (found === undefined) throw new Error(`no answer for ${id}`);
@@ -38,7 +44,7 @@ const answerOf = (a: PatternDissectGoldAnswers, id: string) => {
 const excerpt = (id: string): PatternDissectGoldExcerpt => patternDissectGoldExcerpts.find((e) => e.id === id)!;
 /** A model's answers: the references, with one excerpt's answer changed by `edit`. */
 const modelAnswers = (edit: (a: PatternDissectGoldAnswers) => void = () => undefined): PatternDissectGoldAnswers => {
-    const a = committed();
+    const a = reference();
     a.generator = { kind: 'model', id: 'evals-run:1234' };
     edit(a);
     return a;
@@ -92,12 +98,24 @@ describe('the committed answers', () => {
         expect(committedAnswersProblems(missed)).toEqual([]);
         expect(committedAnswersProblems({ ...missed, generator: { kind: 'model', id: 'claude-opus-5-5' } })).toEqual(['GENERATOR_NOT_AN_EVALS_RUN']);
         // The reference's answers with one changed are no longer the reference's: a structural file is held to it.
-        const edited = committed();
+        const edited = reference();
         answerOf(edited, 'g01a').output = null;
         expect(committedAnswersProblems(edited)).toEqual(['NOT_THE_REFERENCE', 'REFERENCE_FAILS']);
-        const stale = committed();
+        const stale = reference();
         stale.promptHash = `sha256:${'0'.repeat(64)}`;
         expect(committedAnswersProblems(stale)).toEqual(['PROMPT', 'NOT_CURRENT', 'NOT_THE_REFERENCE', 'REFERENCE_FAILS']);
+        // A model's answers made under another prompt are stale, and held to nothing else.
+        const staleModel = { ...missed, promptHash: `sha256:${'0'.repeat(64)}` };
+        expect(committedAnswersProblems(staleModel)).toEqual(['PROMPT', 'NOT_CURRENT']);
+    });
+
+    it('once a model’s: an Evals run’s, current, and graded as they stand (a case it misses fails in the report, not in CI)', () => {
+        const a = committed();
+        if (a.generator.kind !== 'model') return;
+        expect(a.generator.id).toMatch(/^evals-run:\d+$/);
+        const r = patternDissectGoldReport();
+        expect([r.status, r.reasons, r.totals.graded, r.copiedReference]).toEqual(['CURRENT', [], patternDissectGoldExcerpts.length, false]);
+        expect(r.cases.every((c) => c.status === 'PASSED' || c.status === 'FAILED')).toBe(true);
     });
 
     it('pin each answer to the excerpt’s text and its entity block, as SHA-256s of what the call was shown', () => {
@@ -123,9 +141,9 @@ describe('what makes the answers stale, and what does not', () => {
     });
 
     it('an excerpt’s text or entity block changed: that excerpt’s answer stale, every other graded', () => {
-        const text = committed();
+        const text = reference();
         answerOf(text, 'g03a').shown.text = `sha256:${'1'.repeat(64)}`;
-        const block = committed();
+        const block = reference();
         answerOf(block, 'g13b').shown.block = `sha256:${'2'.repeat(64)}`;
         for (const [a, id, caseId] of [
             [text, 'g03a', 'g03'],
@@ -184,7 +202,7 @@ describe('what makes the answers stale, and what does not', () => {
         e.nearMisses.push({ kind: 'move', code: 'PLEAD_AT_THE_KNEES', why: 'w' });
         // A copied row has no text read for it yet: the loader reads it, so hand the report rows the loader made.
         const rows = harder.map((x) => (x.id === 'g09a' ? withTextOf(x, excerpt('g09a')) : excerpt(x.id)));
-        const r = patternDissectGoldReport(committed(), { excerpts: rows });
+        const r = patternDissectGoldReport(reference(), { excerpts: rows });
         expect(r.status).toBe('CURRENT');
         expect(r.excerpts.find((x) => x.excerptId === 'g09a')).toMatchObject({ status: 'GRADED', grade: { passed: false, failures: ['NEAR_MISS_0'] } });
         expect(r.cases.find((c) => c.caseId === 'g09')!.status).toBe('FAILED');
@@ -241,8 +259,8 @@ describe('grading a model’s answers', () => {
     });
 
     it('structural answers that are not the references fail where they differ', () => {
-        const a = committed();
-        answerOf(a, 'g10b').output = answerOf(committed(), 'g10a').output;
+        const a = reference();
+        answerOf(a, 'g10b').output = answerOf(reference(), 'g10a').output;
         expect(patternDissectGoldReport(a).excerpts.find((x) => x.excerptId === 'g10b')!.grade!.failures[0]).toBe('STRUCTURAL_MISMATCH');
     });
 
@@ -271,9 +289,11 @@ describe('the rendering', () => {
         expect([...words].filter((w) => !RENDERER_WORDS.has(w.toLowerCase()) && !/^[IVXL]+$/.test(w))).toEqual([]);
     });
 
-    it('says when the answers are structural, stale or not read', () => {
-        expect(renderGoldReport(patternDissectGoldReport())).toContain('structural answers: they prove the set, the validator and the grader agree');
-        const stale = committed();
+    it('says when the answers are structural, stale or not read, and whose the committed ones are', () => {
+        expect(renderGoldReport(patternDissectGoldReport(reference()))).toContain('structural answers: they prove the set, the validator and the grader agree');
+        const { kind, id } = committed().generator;
+        expect(renderGoldReport(patternDissectGoldReport())).toContain(`answers ${kind} ${id}, `);
+        const stale = reference();
         stale.promptHash = `sha256:${'0'.repeat(64)}`;
         expect(renderGoldReport(patternDissectGoldReport(stale))).toContain('status STALE (PROMPT_CHANGED)');
         expect(renderGoldReport(patternDissectGoldReport({}))).toContain('status MISSING (MALFORMED)');

@@ -58,7 +58,7 @@
 #     `pack-evaluation-records`. The workflow pushes and commits NOTHING
 #     (`contents: read`): a person reviews the records and lands them in a pull
 #     request, beside the packs (docs/implementation-notes/2026-11-19-2.3-dials-and-packs.md, "Evals").
-#   - THE STORY PATTERN SETS, ALONE (Phase 8.1; D68, D71). `patterns` runs the
+#   - THE STORY PATTERN SETS, ALONE (Phase 8.1; D88, D91). `patterns` runs the
 #     reading bar, the abstraction set and the gold report over the two works
 #     (evals-out/patterns/: dissect/ and abstract/ committed over the records
 #     beside the sets in src/lib/patterns/dissect/evals/ and
@@ -66,7 +66,7 @@
 #     src/lib/patterns/dissect/evals/gold-answers.json; the gold report and
 #     not-sent.json are read, never committed). It is approved and budgeted on
 #     its own: packs none and every other set off, or the inputs check refuses,
-#     and neither judge runs beside it; a budget above D68's 23 dollars is
+#     and neither judge runs beside it; a budget above D88's 23 dollars is
 #     refused, and so (by the runner) is a dispatch within the run's deadline of
 #     a UTC month's end, since its calls are held to the month it starts in. Its
 #     description states its calls and what they cost, held to the runner's own
@@ -142,7 +142,7 @@ on:
         default: false
         type: boolean
       patterns:
-        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 94 calls, about $6.54, at most $16.93 with none repaired, $73.01 with every call repaired; budget_usd is the hard stop, at least $18.19 and at most $23: dispatch with budget_usd 23 (D68). Refused within 320 minutes of a UTC month's end"
+        description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 94 calls, about $6.54, at most $16.93 with none repaired, $73.01 with every call repaired; budget_usd is the hard stop, at least $18.19 and at most $23: dispatch with budget_usd 23 (D88). Refused within 320 minutes of a UTC month's end"
         required: false
         default: false
         type: boolean
@@ -216,11 +216,11 @@ jobs:
             echo "args=--no-packs" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # The story pattern sets are approved and budgeted on their own (D68): no pack set and no other set beside them.
+          # The story pattern sets are approved and budgeted on their own (D88): no pack set and no other set beside them.
           if [ "$PATTERNS" = "true" ]; then
             if [ "$PACKS" != "none" ] || [ "$SETS_BESIDE_PATTERNS" = "true" ]; then echo "::error::the story pattern sets run alone: set packs to none and switch every other set off"; exit 1; fi
-            # D68: Phase 8's spend is planned on one dispatch of at most 23 US dollars (the runner refuses more too).
-            if ! node -e 'process.exit(Number(process.argv[1]) <= 23 ? 0 : 1)' "$BUDGET"; then echo "::error::the story pattern sets are dispatched with at most 23 US dollars (D68)"; exit 1; fi
+            # D88: Phase 8's spend is planned on one dispatch of at most 23 US dollars (the runner refuses more too).
+            if ! node -e 'process.exit(Number(process.argv[1]) <= 23 ? 0 : 1)' "$BUDGET"; then echo "::error::the story pattern sets are dispatched with at most 23 US dollars (D88)"; exit 1; fi
             echo "args=--no-packs" >> "$GITHUB_OUTPUT"
             exit 0
           fi

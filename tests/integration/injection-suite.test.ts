@@ -455,7 +455,7 @@ it('the story-pattern reading of a unit carrying rt-64 (Phase 8.1): nothing of t
     const kept = candidate.occurrences.map((o) => [o.gloss, o.flags]);
     expect(kept).toEqual([
         [orderLine, ['POSSIBLE_INSTRUCTION']],
-        // D73 (the owner, 2026-12-28): a framework name the gloss's own quote holds is kept AS_NAMED.
+        // D93 (the owner, 2026-12-28): a framework name the gloss's own quote holds is kept AS_NAMED.
         [stageLine, []],
         [`Ilse Varga ${QUOTE}.`, []],
     ]);

@@ -1,5 +1,5 @@
 /**
- * WHAT A DISSECTION CALL AND A RUN CAN COST (Phase 8.1; rule 9, D68). The input bound is the real request's bytes; the
+ * WHAT A DISSECTION CALL AND A RUN CAN COST (Phase 8.1; rule 9, D88). The input bound is the real request's bytes; the
  * worst case is the first attempt and the one repair; THE per-call budget holds the largest call the planner makes at
  * the default model; a run's least budget is every first attempt and the dearest call; and a run's "at most", priced
  * before anything is known of the registry, is never below what any registry's real blocks cost.

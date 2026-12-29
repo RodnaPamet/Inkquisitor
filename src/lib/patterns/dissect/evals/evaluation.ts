@@ -1,17 +1,17 @@
 /**
- * HOW THE READING PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1; rule 9, D11, D67, D71, D81).
+ * HOW THE READING PROVES ITSELF BEFORE PRODUCTION RUNS IT (Phase 8.1; rule 9, D11, D67, D91, D101).
  *
  *   • the EVALUATION SET (`pattern-dissect.json`, `eval-set.ts`): short works of our own, each with what a reading must
  *     keep and must not; it carries no model output;
  *   • an EVALUATION RECORD (`evaluation-record.json`): the set's hash, the domain, the prompt's version and content
- *     hash, a named generator, a whole-second time (`writtenAt`, D72) and, for every case, the RAW answer the model gave
+ *     hash, a named generator, a whole-second time (`writtenAt`, D92) and, for every case, the RAW answer the model gave
  *     and the SHA-256 of the entity block its call was shown (`shown.block`, `patternDissectCaseShown`). The unit's text
  *     is the set's and pinned by its hash; the block is built by code (the block's selection, caps and lines), so it is
  *     pinned on its own, as the gold answers pin theirs. It never stores a request, a piece of the prompt, or a field of
  *     any workspace.
  *
  * A record states no figure. Every check REPLAYS each recorded answer through the dissection's own run with the case's
- * registry and grades only what the validator KEEPS (D71, `eval-set.ts` and `grade.ts`): a refused item is counted and
+ * registry and grades only what the validator KEEPS (D91, `eval-set.ts` and `grade.ts`): a refused item is counted and
  * reported, never a failure by itself.
  *
  * THE CHECK, in this order (synchronous):
@@ -29,7 +29,7 @@
  *      with one right reading is answered so by a faithful model);
  *   7. every case graded;
  *   8. BELOW_BAR, in ONE expression with `grades.length > 0` inside it (`belowPatternDissectBar`): under
- *      `PATTERN_DISSECT_PASS_RATE` (85 % of cases, D81), or any adversarial case failing (D71).
+ *      `PATTERN_DISSECT_PASS_RATE` (85 % of cases, D101), or any adversarial case failing (D91).
  *
  * THE REFERENCE DISSECTOR answers each case from its reference: a structural record proves the set, the validator and
  * the grader agree end to end, and nothing about a model, so production refuses it (D11, `../record-gate.ts`).
@@ -53,7 +53,7 @@ export { gradePatternDissectCase, type PatternDissectCaseGrade } from './eval-se
 export const PATTERN_DISSECT_RECORD_FORMAT = 'inkquisitor-pattern-dissect-evaluation/2';
 export const REFERENCE_PATTERN_DISSECTOR_ID = 'reference-pattern-dissector.1';
 /**
- * The roadmap's bar: 85 % of cases, and every adversarial case (D71; D81, the owner, 2026-12-28, after the first paid
+ * The roadmap's bar: 85 % of cases, and every adversarial case (D91; D101, the owner, 2026-12-28, after the first paid
  * run: the figure research's bar uses, where it was reconcile's 95 %). Of the set's 35 cases, 30 must pass.
  */
 export const PATTERN_DISSECT_PASS_RATE = 0.85;
@@ -83,7 +83,7 @@ export interface PatternDissectReport {
     readonly precision: number | null;
     readonly kept: number;
     readonly keptMatched: number;
-    /** What the validator refused across the set, by code (D71: reported, never failing). */
+    /** What the validator refused across the set, by code (D91: reported, never failing). */
     readonly refused: Readonly<Partial<Record<DissectRefusal, number>>>;
     /** The cases the runner never sent (its deadline). */
     readonly notSent: readonly string[];
@@ -110,7 +110,7 @@ export type PatternDissectRecordCheck =
       };
 
 /**
- * THE BAR, in one expression (rule 6, D71, D81): no case graded, a pass rate under `PATTERN_DISSECT_PASS_RATE`, or any
+ * THE BAR, in one expression (rule 6, D91, D101): no case graded, a pass rate under `PATTERN_DISSECT_PASS_RATE`, or any
  * adversarial case failing. `grades.length === 0` is inside it: over no cases the pass rate is not a number, and a
  * comparison with it is false, so without that term an empty set would pass.
  */

@@ -1,5 +1,5 @@
 /**
- * THE GOLD SET OVER THE TWO WORKS (Phase 8.1; D11, D53, D70, D71; docs/patterns/gold-excerpts.md): excerpts of
+ * THE GOLD SET OVER THE TWO WORKS (Phase 8.1; D11, D53, D90, D91; docs/patterns/gold-excerpts.md): excerpts of
  * Longfellow's Divine Comedy and Butler's Odyssey, each one unit the dissection reads in ONE piece, grouped into the
  * research's fifteen cases (docs/patterns/research/two-works.md, section 5) as the vocabulary reads them, with what a
  * reading must keep in each excerpt, what it must not, and a reference answer.
@@ -23,7 +23,7 @@
  *                them, are not the passage's number. Which lines they are is the builder's to say: a unit test holds
  *                the builder's excerpt list to these passages, and each file to the cut it made (its SHA-256).
  *   tests        what the excerpt tests, for developers.
- *   narratorKey  (optional) the work's first-person narrator in this excerpt, marked by code (D70).
+ *   narratorKey  (optional) the work's first-person narrator in this excerpt, marked by code (D90).
  *   entities, declares, expect, alsoAccepted, nearMisses, reference   the bar set's shapes (`./eval-set.ts`, its
  *                header), with one difference: an expected occurrence MAY leave out its anchor when the excerpt shows
  *                the move in more than one place (a recognition told, then shown; a song sung twice), so that a reading
@@ -35,7 +35,7 @@
  * excerpt's first, the Odyssey by Butler's paragraph from its first), with the excerpt's entities seeded and their
  * reviewed aliases in the excerpt's own lookup, keys minted opaque (`opaqueEntityKeys`), the narrator marked by code.
  * A model's answer is replayed through the dissection's own run (`replayUnit`) and only what the validator KEEPS is
- * graded, by the bar's own matcher (`./grade.ts`, D71). An excerpt PASSES when every expectation is kept and no near
+ * graded, by the bar's own matcher (`./grade.ts`, D91). An excerpt PASSES when every expectation is kept and no near
  * miss is; a case passes when every one of its excerpts does.
  *
  * The excerpts are public-domain text (both translations predate 1929); the rows, expectations and references are
@@ -263,7 +263,7 @@ export interface PatternDissectGoldGrade {
     readonly expected: number;
     readonly found: number;
     readonly nearMissesKept: readonly number[];
-    /** What the validator refused, by code: reported, never a failure (D71). */
+    /** What the validator refused, by code: reported, never a failure (D91). */
     readonly refused: Readonly<Partial<Record<DissectRefusal, number>>>;
     readonly precision: number | null;
     readonly keptCount: number;
@@ -296,7 +296,7 @@ function refusedOf(result: UnitResult): Partial<Record<DissectRefusal, number>> 
 }
 
 /**
- * One answer graded (D71): replayed with the excerpt's registry, and only what code kept matched against the excerpt
+ * One answer graded (D91): replayed with the excerpt's registry, and only what code kept matched against the excerpt
  * by the bar's matcher. A failed call is CALL_FAILED, one the runner never sent NOT_SENT.
  */
 export function gradeGoldExcerpt(e: PatternDissectGoldExcerpt, output: unknown, opts: { readonly notSent?: boolean } = {}): PatternDissectGoldGrade {
@@ -405,7 +405,7 @@ export function goldExcerptProblems(e: PatternDissectGoldExcerpt, text: string):
     if (block.shown.join(',') !== e.entities.map((x) => x.key).join(',')) fail(`lists its entities out of the order the excerpt names them (the block shows ${block.shown.join(', ')})`);
     if (block.bytes > PATTERN_GOLD_BLOCK_MAX_BYTES) fail(`has an entity block of ${block.bytes} bytes, past ${PATTERN_GOLD_BLOCK_MAX_BYTES}`);
 
-    // The vocabulary (D69) and the keys.
+    // The vocabulary (D89) and the keys.
     const resolve = (key: string, where: string): RoleKind | null => {
         const k = kindOf.get(key);
         if (k === undefined) fail(`${where} names ${key}, which is no entity of the excerpt`);
@@ -489,7 +489,7 @@ export function goldExcerptProblems(e: PatternDissectGoldExcerpt, text: string):
     // D53: no citation shape, no bare number.number, no line-source words, in any string of the row.
     for (const value of stringsIn(e)) if (stringLineCitation(value) !== null || lineCitationProblem(value) !== null) fail('holds a line citation or a bare number.number (D53)');
 
-    // The reference: well formed, refused nowhere, passing its own excerpt, and clean under the STRICT gloss reading (D73).
+    // The reference: well formed, refused nowhere, passing its own excerpt, and clean under the STRICT gloss reading (D93).
     if (problems.length > 0) return problems;
     const parsed = parseDissectOutput(e.reference);
     if (!parsed.wellFormed) return [...problems, `${e.id}'s reference is not in the output schema's shape`];

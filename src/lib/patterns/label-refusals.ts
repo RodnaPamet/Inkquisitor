@@ -39,11 +39,11 @@
  *
  * SINGLE COMMON WORDS STAY USABLE (review finding 3 of `docs/patterns/ROADMAP.md`). Every stage and translator entry
  * is two words or more. The single words those methods also use, the eight single-word steps of Harmon's beat labels
- * (D74: none of them refused), and the ordinary English renderings of the scholarly terms are listed in `NOT_REFUSED`,
+ * (D94: none of them refused), and the ordinary English renderings of the scholarly terms are listed in `NOT_REFUSED`,
  * each with why. Several are words of our own move labels; counsel reads the side-by-side table in
  * `docs/launch-reviews/trademark-review.md`.
  *
- * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by D73, and the pattern
+ * A GLOSS DESCRIBES A PASSAGE IN PLAIN ENGLISH (`GLOSS_STRICTNESS`, the one switch; AS_NAMED by D93, and the pattern
  * brief's question 5 for counsel). In a gloss, words the occurrence's own stored quote also holds are left alone: a
  * framework name, a stage or translator phrase, or an index number the passage itself says. What is left alone is each
  * MATCH the quote also makes, never the whole entry: a framework name is left alone only when every place the gloss
@@ -102,7 +102,7 @@ export const FAMILY_RULES: Readonly<Record<LabelRefusalFamily, FamilyRule>> = {
 };
 
 /**
- * How a gloss is held (the module header): the one switch, read only by `labelRefusalsIn`. AS_NAMED is D73, which
+ * How a gloss is held (the module header): the one switch, read only by `labelRefusalsIn`. AS_NAMED is D93, which
  * counsel is asked about in the pattern brief's question 5. STRICT holds a gloss as a label is held, the scholarly terms
  * apart. A label and a definition are held strictly under both.
  */
@@ -113,7 +113,7 @@ export const GLOSS_STRICTNESS: GlossStrictness = 'AS_NAMED';
 
 /**
  * A scholarly term's place in `docs/patterns/scholarly-terms.md`: CREDITED where a source attributes the term to a
- * scholar, UNCOINED where no source names one and the doc names the studies where the term is used instead (D75). `anchor` is the term's section there.
+ * scholar, UNCOINED where no source names one and the doc names the studies where the term is used instead (D95). `anchor` is the term's section there.
  */
 export interface ScholarlyCredit {
     readonly status: 'CREDITED' | 'UNCOINED';
@@ -434,7 +434,7 @@ export const NOT_REFUSED: readonly KeptWording[] = [
     kept('tragedy', 'a single-word plot name of Christopher Booker’s', FINDING_3),
     kept('rebirth', 'a single-word plot name of Christopher Booker’s', FINDING_3),
     kept('the quest', 'one of Christopher Booker’s plot names', 'Two common words; a plot name only as one of a list of plots.'),
-    // Harmon's eight steps (D61 names his beat labels; D74: none of them is refused).
+    // Harmon's eight steps (D61 names his beat labels; D94: none of them is refused).
     kept('you', HARMON, HARMON_REASON),
     kept('need', HARMON, HARMON_REASON),
     kept('go', HARMON, HARMON_REASON),

@@ -1,5 +1,5 @@
 /**
- * THE CITATION SHAPES THE PATTERN WORK REFUSES, DEFINED ONCE (Phase 8.1; D53, D72). D53 cites the Odyssey by book and
+ * THE CITATION SHAPES THE PATTERN WORK REFUSES, DEFINED ONCE (Phase 8.1; D53, D92). D53 cites the Odyssey by book and
  * Butler's paragraph, never by a line of the Greek. Two readers hold that rule with these shapes, and neither copies
  * them: the D53 guard (`tests/unit/patterns/odyssey-no-line-numbers.test.ts`), over every file of the pattern work,
  * and the dissection's validator, over every gloss a model writes (LINE_CITATION, `./dissect/validate.ts`).

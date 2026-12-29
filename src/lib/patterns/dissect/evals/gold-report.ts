@@ -1,5 +1,5 @@
 /**
- * THE GOLD REPORT (Phase 8.1; D11, D68, D71): how a model's readings of the two works' excerpts (`./gold-set.ts`) grade.
+ * THE GOLD REPORT (Phase 8.1; D11, D88, D91): how a model's readings of the two works' excerpts (`./gold-set.ts`) grade.
  * A REPORT, NEVER PART OF THE BAR: no record gate, usecase or page imports it, and nothing refuses on it. The catalogue
  * is dissected from these same texts, so a figure over them says how the reading does on the material the catalogue is
  * reviewed from, not whether production may read.
@@ -24,7 +24,7 @@
  *   CURRENT   every excerpt has an answer made for exactly what it shows.
  *
  * Each graded answer is replayed through the dissection's own run and only what the validator KEEPS is graded, by the
- * bar's matcher (D71; `gradeGoldExcerpt`). A refused item is counted, never a failure by itself. A case PASSES only when
+ * bar's matcher (D91; `gradeGoldExcerpt`). A refused item is counted, never a failure by itself. A case PASSES only when
  * every one of its excerpts was graded and passed, FAILS when one graded excerpt failed, and is NOT ASSESSED otherwise
  * (rule 6: a case none of whose excerpts was graded says nothing). The rendering (`renderGoldReport`) carries ids,
  * passage locators, codes and counts: never a case's title, a word of a work, a gloss or a quote.
@@ -114,7 +114,7 @@ export interface PatternDissectGoldReport {
         readonly precision: number | null;
         readonly kept: number;
         readonly keptMatched: number;
-        /** What the validator refused across the graded answers, by code (D71: reported, never failing). */
+        /** What the validator refused across the graded answers, by code (D91: reported, never failing). */
         readonly refused: Readonly<Partial<Record<DissectRefusal, number>>>;
     };
     /** Answers naming an excerpt the set does not hold, by id. */

@@ -1,5 +1,5 @@
 /**
- * EVERY KEPT CANDIDATE HOLDS IN ITS WHOLE WORK (Phase 8.1, ABSTRACT; rule 2, D52, D64, D71): the engine evaluates each
+ * EVERY KEPT CANDIDATE HOLDS IN ITS WHOLE WORK (Phase 8.1, ABSTRACT; rule 2, D52, D64, D91): the engine evaluates each
  * screened candidate over the WHOLE work, at T = 0 (exact atoms, no substitution table), and holds it to three things.
  *
  *   SATISFIED        its core holds (`K<i>`): TRUE, never NOT_FOUND, UNKNOWN or an empty population, each refused as

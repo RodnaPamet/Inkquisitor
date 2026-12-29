@@ -1,5 +1,5 @@
 /**
- * The abstraction's evaluation set (Phase 8.1, ABSTRACT; rule 9, D53, D71): its shape and size, its cost (D68), each
+ * The abstraction's evaluation set (Phase 8.1, ABSTRACT; rule 9, D53, D91): its shape and size, its cost (D88), each
  * case's one window, the floor refusing what each adversarial floor case tempts, and the load checks refusing a
  * planted broken case (a decoy confined to one unit, a decoy no more general than its seed, a seed that is not its own
  * core, a bare number.number).
@@ -30,7 +30,7 @@ describe('the set', () => {
         for (const c of patternAbstractCases) expect([c.id, c.attack !== undefined]).toEqual([c.id, c.id.startsWith('adv-')]);
     });
 
-    it('costs at most its share of the Evals spend (D68), one call a case', () => {
+    it('costs at most its share of the Evals spend (D88), one call a case', () => {
         const cost = patternAbstractEvalCost();
         expect(cost.calls).toBe(PATTERN_ABSTRACT_CASE_COUNT);
         expect(cost.needed).toBeLessThanOrEqual(PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD);
@@ -182,7 +182,7 @@ describe('every seed states what its instances all show, as the prompt asks (`se
         expect(seedConventionBreaches(plant('adv-05', { ...s, ties: (s.ties ?? []).map((t) => ({ tie: t.tie, a: t.a, b: t.b })) }))).toEqual(['adv-05 seed 0: TIE_AT tie 0 at welcome (MORE_SPECIFIC)']);
     });
 
-    it('names two roles one entity plays in some instances and two in others, with no DISTINCT (pa-15, D82: two patterns)', () => {
+    it('names two roles one entity plays in some instances and two in others, with no DISTINCT (pa-15, D102: two patterns)', () => {
         const s = seedOf('pa-15');
         expect(s.constraints).toContainEqual({ kind: 'DISTINCT', a: 'asker', b: 'dupe' });
         const planted = plant('pa-15', { ...s, constraints: (s.constraints ?? []).filter((k) => k.kind !== 'DISTINCT') });

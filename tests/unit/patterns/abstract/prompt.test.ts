@@ -1,5 +1,5 @@
 /**
- * THE ABSTRACTION PROMPT (Phase 8.1, ABSTRACT; D67, D69, rule 4, rule 9): one deep-tier template with its version,
+ * THE ABSTRACTION PROMPT (Phase 8.1, ABSTRACT; D67, D89, rule 4, rule 9): one deep-tier template with its version,
  * output budget and cost budget; the vocabulary rendered into its static system prompt (an edit to it moves the content
  * hash); the window only in fenced data blocks; and no example line, heading, framework name, engine name or number a
  * window or a copied label could bring.
@@ -64,7 +64,7 @@ describe('the template (rule 9)', () => {
     });
 });
 
-describe('the vocabulary sits in the static template (D67, D69)', () => {
+describe('the vocabulary sits in the static template (D67, D89)', () => {
     it('every narrative move with its slots and the kinds each takes, every tie with its ends, the positive constraints', () => {
         for (const m of MOVES_BY_DOMAIN.NARRATIVE) {
             const slots = m.slots.map((s) => `${s.key} [${kindsSlotTakes(s).join(', ')}]${s.required ? '' : ', optional'}`).join('; ');
@@ -112,7 +112,7 @@ describe('what a pattern states, as the set\'s seeds state it (the pre-run revie
         expect(system).toContain('give the fullest form that holds at least twice, and never also give a looser form of it.');
     });
 
-    it('D82: two roles one entity plays in some places and two in others are two patterns, the one with two stating DISTINCT', () => {
+    it('D102: two roles one entity plays in some places and two in others are two patterns, the one with two stating DISTINCT', () => {
         expect(system).toContain(
             '- Where two roles are played by different entities in some places a shape holds and by one entity in others, those places are of two patterns, not one: the one with different entities states DISTINCT between the two roles, the one with one entity makes the two one role, and each is given only where it holds at least twice. Never give one pattern that covers both by leaving the DISTINCT out; and where the two roles are played by different entities in every place, state no DISTINCT between them.',
         );

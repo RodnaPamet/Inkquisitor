@@ -1,9 +1,9 @@
 /**
- * THE STORY PATTERN RUN (Phase 8.1; D68, D71): what `npm run packs:evaluate -- --patterns` spends at most, what it
+ * THE STORY PATTERN RUN (Phase 8.1; D88, D91): what `npm run packs:evaluate -- --patterns` spends at most, what it
  * refuses to run beside, and what a run the deadline cuts short writes.
  *
  *   - its price (`patternEvalCost`) is the two sets' and the gold report's EXACT calls, priced by the features' own cost
- *     modules, and it needs at most $21 (D68), under the Evals workflow's own cap;
+ *     modules, and it needs at most $21 (D88), under the Evals workflow's own cap;
  *   - under a real model it runs alone (no pack set, no other set, no judge, no selection sample);
  *   - its seams are held to the month the run started in and counted as every other set's are;
  *   - it prints its at-most before anything is provisioned, and refuses a smaller budget in its own words;
@@ -52,7 +52,7 @@ import { PATTERN_ABSTRACT_PROMPT } from '@/lib/patterns/abstract/prompt';
 
 const ROOT = path.resolve(__dirname, '../../..');
 
-describe('what the run costs at most (D68)', () => {
+describe('what the run costs at most (D88)', () => {
     const cost = patternEvalCost();
 
     it('needs at most $21, under the Evals workflow’s own cap, in at most the calls the plan allows', () => {
@@ -99,13 +99,13 @@ describe('what the run costs at most (D68)', () => {
         expect(cost.minutesLongest).toBeGreaterThan(PATTERN_EVAL_DEADLINE_MINUTES);
     });
 
-    it('refuses a budget below what it needs, or above what D68 dispatches it with, in its own words', () => {
+    it('refuses a budget below what it needs, or above what D88 dispatches it with, in its own words', () => {
         expect(modelRunBudgetRefusal(PATTERN_EVAL_DISPATCH_BUDGET_USD, cost.needed, 'patterns')).toBeNull();
         const refusal = modelRunBudgetRefusal(5, cost.needed, 'patterns')!;
         expect(refusal).toContain('does not hold this story pattern run');
         expect(refusal).toContain('Nothing was sent');
         const over = modelRunBudgetRefusal(EVAL_RUN_BUDGET_MAX_USD, cost.needed, 'patterns')!;
-        expect(over).toContain(`more than the story pattern sets are dispatched with (D68: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}`);
+        expect(over).toContain(`more than the story pattern sets are dispatched with (D88: at most $${PATTERN_EVAL_DISPATCH_BUDGET_USD}`);
         expect(over).toContain('Nothing was sent');
         expect(modelRunBudgetRefusal(PATTERN_EVAL_DISPATCH_BUDGET_USD + 0.01, cost.needed, 'patterns')).not.toBeNull();
         expect(modelRunBudgetRefusal(5, cost.needed, 'selection-detection')).toContain('selection-detection run');
@@ -299,7 +299,7 @@ describe('a run the deadline cuts short', () => {
     });
 });
 
-describe('the abstraction record’s line in the run’s summary (D79)', () => {
+describe('the abstraction record’s line in the run’s summary (D99)', () => {
     const check = checkPatternAbstractRecord(structuralPatternAbstractRecord(new Date('2026-12-28T10:00:00Z')));
 
     it('reports a passing record’s variants beside its recovery and precision, so a hedging record that passes shows', () => {

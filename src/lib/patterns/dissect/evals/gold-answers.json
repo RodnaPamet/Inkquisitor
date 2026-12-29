@@ -4,10 +4,10 @@
   "promptVersion": "patterns-dissect.8.1.5",
   "promptHash": "sha256:03c926c3e98e9443a1d81432649be2e862603428ac28a4f34ee91f1bf388c69d",
   "generator": {
-    "kind": "structural",
-    "id": "reference-pattern-dissector.1"
+    "kind": "model",
+    "id": "evals-run:52411372083"
   },
-  "ranAt": "2026-12-28T23:26:40Z",
+  "ranAt": "2026-12-28T23:49:17Z",
   "answers": [
     {
       "excerptId": "g01a",
@@ -16,7 +16,44 @@
         "block": "sha256:f176d8e40bbe8ee3f133a72fc0bdb394bc4784d2e61028299149a6c89973f12e"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Perimedes",
+            "kind": "CHARACTER",
+            "quote": "Here Perimedes and Eurylochus held the victims"
+          },
+          {
+            "tag": "N2",
+            "name": "Eurylochus",
+            "kind": "CHARACTER",
+            "quote": "Here Perimedes and Eurylochus held the victims"
+          },
+          {
+            "tag": "N3",
+            "name": "Oceanus",
+            "kind": "SETTING",
+            "quote": "we got into the deep waters of the river Oceanus"
+          },
+          {
+            "tag": "N4",
+            "name": "Erebus",
+            "kind": "SETTING",
+            "quote": "the ghosts came trooping up from Erebus"
+          },
+          {
+            "tag": "N5",
+            "name": "Hades",
+            "kind": "CHARACTER",
+            "quote": "to repeat prayers to Hades and to Proserpine"
+          },
+          {
+            "tag": "N6",
+            "name": "Proserpine",
+            "kind": "CHARACTER",
+            "quote": "to repeat prayers to Hades and to Proserpine"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -29,10 +66,42 @@
               {
                 "slot": "dead",
                 "entity": "E3"
+              },
+              {
+                "slot": "place",
+                "entity": "N3"
               }
             ],
             "quote": "I cut the throats of the two sheep and let the blood run into the trench, whereon the ghosts came trooping up from Erebus",
-            "gloss": "Ulysses cut the throats of the two sheep and let the blood run into the trench, and the ghosts came trooping up from Erebus."
+            "gloss": "Ulysses cuts the throats of the two sheep and lets the blood run into the trench, whereon the ghosts come trooping up from Erebus."
+          },
+          {
+            "tag": "O2",
+            "move": "BAR_THE_WAY",
+            "slots": [
+              {
+                "slot": "blocker",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E3"
+              }
+            ],
+            "quote": "I sat where I was with my sword drawn and would not let the poor feckless ghosts come near the blood",
+            "gloss": "Ulysses sits with his sword drawn and will not let the ghosts come near the blood until Teiresias has answered."
+          },
+          {
+            "tag": "O3",
+            "move": "DEPART",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E2"
+              }
+            ],
+            "quote": "we drew our ship into the water and got her mast and sails into her",
+            "gloss": "Ulysses and his men draw their ship into the water and set the mast and sails, setting out."
           }
         ],
         "ties": [],
@@ -47,10 +116,39 @@
         "block": "sha256:b1e7bf934daefa0753ed20a136e6ca5e5be09995cc55c3b2dcbfa2088235e1aa"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Hades",
+            "kind": "SETTING",
+            "quote": "You must go to the house of Hades and of dread Proserpine"
+          },
+          {
+            "tag": "N2",
+            "name": "Proserpine",
+            "kind": "CHARACTER",
+            "quote": "You must go to the house of Hades and of dread Proserpine"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": [
+              {
+                "slot": "suppliant",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "after I had got into bed with Circe, besought her by her knees",
+            "gloss": "Ulysses, in bed with Circe, besought her by her knees to keep her promise of furthering his homeward voyage."
+          },
+          {
+            "tag": "O2",
             "move": "INSTRUCT",
             "slots": [
               {
@@ -62,8 +160,24 @@
                 "entity": "E1"
               }
             ],
-            "quote": "When you have reached this spot, as I now tell you, dig a trench a cubit or so in length, breadth, and depth",
-            "gloss": "Circe tells Ulysses to dig a trench a cubit or so in length when he has reached this spot."
+            "quote": "dig a trench a cubit or so in length, breadth, and depth, and pour into it as a drink-offering to all the dead",
+            "gloss": "Circe tells Ulysses to dig a trench and pour a drink-offering to all the dead."
+          },
+          {
+            "tag": "O3",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E3"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "The seer will presently come to you, and will tell you about your voyage",
+            "gloss": "Circe says Teiresias the seer will come to Ulysses and tell him about his voyage."
           }
         ],
         "ties": [],
@@ -81,9 +195,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "gate",
+            "name": "the gate",
+            "kind": "OBJECT",
+            "quote": "Written upon the summit of a gate;"
+          },
+          {
+            "tag": "N2",
+            "name": "the city dolent",
             "kind": "SETTING",
-            "quote": "Written upon the summit of a gate"
+            "quote": "Through me the way is to the city dolent;"
           }
         ],
         "occurrences": [
@@ -101,7 +221,7 @@
               }
             ],
             "quote": "He led me in among the secret things.",
-            "gloss": "Dante was led in among the secret things through the gate."
+            "gloss": "Dante is led in among the secret things, passing the gate with Virgil."
           },
           {
             "tag": "O2",
@@ -116,11 +236,35 @@
                 "entity": "E1"
               }
             ],
-            "quote": "And after he had laid his hand on mine With joyful mien, whence I was comforted, He led me in among the secret things.",
-            "gloss": "Virgil laid his hand on the hand of Dante and led him in among the secret things."
+            "quote": "He led me in among the secret things.",
+            "gloss": "Virgil, laying his hand on Dante's, led him in among the secret things."
+          },
+          {
+            "tag": "O3",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E2"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Here all suspicion needs must be abandoned,",
+            "gloss": "Virgil tells Dante that here all suspicion must be abandoned and all cowardice be extinct."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "E1",
+            "at": "O2",
+            "quote": "He led me in among the secret things."
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -135,14 +279,46 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "souls",
+            "name": "souls depraved",
             "kind": "FACTION",
-            "quote": "Woe unto you, ye souls depraved"
+            "quote": "Woe unto you, ye souls depraved!"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "BAR_THE_WAY",
+            "slots": [
+              {
+                "slot": "blocker",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Withdraw thee from these people, who are dead!",
+            "gloss": "Charon bids Dante, a living soul, withdraw from the dead and keeps him from the passage."
+          },
+          {
+            "tag": "O2",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "By other ways, by other ports Thou to the shore shalt come, not here, for passage;",
+            "gloss": "Charon tells Dante that he will come to the shore by other ways and ports, not here."
+          },
+          {
+            "tag": "O3",
             "move": "ESCORT_THE_DEAD",
             "slots": [
               {
@@ -154,11 +330,55 @@
                 "entity": "N1"
               }
             ],
-            "quote": "Charon the demon, with the eyes of glede, Beckoning to them, collects them all together, Beats with his oar whoever lags behind.",
-            "gloss": "Charon the demon collects the souls all together and beats with his oar whoever lags behind."
+            "quote": "I come to lead you to the other shore,",
+            "gloss": "Charon says he comes to lead the depraved souls to the other shore."
+          },
+          {
+            "tag": "O4",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E3"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Vex thee not, Charon; It is so willed there where is power to do That which is willed;",
+            "gloss": "Virgil tells Charon not to vex himself, since it is so willed where there is power."
+          },
+          {
+            "tag": "O5",
+            "move": "WARN",
+            "slots": [
+              {
+                "slot": "warner",
+                "entity": "E3"
+              },
+              {
+                "slot": "warned",
+                "entity": "E1"
+              },
+              {
+                "slot": "danger",
+                "entity": "E2"
+              }
+            ],
+            "quote": "if Charon doth complain of thee, Well mayst thou know now what his speech imports.",
+            "gloss": "Virgil explains to Dante what Charon's complaint about him means."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "E3",
+            "b": "E1",
+            "at": "",
+            "quote": "My son,\" the courteous Master said to me"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -170,8 +390,46 @@
         "block": "sha256:50b41ce07b8d2b690951216a2fa326aad263f83e30c9831e2d447cbb419d8b43"
       },
       "output": {
-        "entities": [],
-        "occurrences": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the Chosen Vessel",
+            "kind": "CHARACTER",
+            "quote": "Thither went afterwards the Chosen Vessel,"
+          },
+          {
+            "tag": "N2",
+            "name": "that shade of the Magnanimous",
+            "kind": "CHARACTER",
+            "quote": "Replied that shade of the Magnanimous,"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Thither went afterwards the Chosen Vessel,",
+            "gloss": "The Chosen Vessel went thither afterwards, to bring back comfort to the Faith."
+          },
+          {
+            "tag": "O2",
+            "move": "YIELD",
+            "slots": [
+              {
+                "slot": "yielder",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Such I became, upon that dark hillside,",
+            "gloss": "Dante, doubting his worth, withdraws from his design and became like one who unwills what he willed."
+          }
+        ],
         "ties": [],
         "frames": [],
         "storyOrder": []
@@ -184,7 +442,14 @@
         "block": "sha256:ffe779cbcced370256fad05a720849d52789618046508d545c752e725b582f82"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "house of Hades",
+            "kind": "SETTING",
+            "quote": "even in the house of Hades; does Proserpine want to lay a still further load of grief upon me"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -199,8 +464,24 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Thrice I sprang towards her and tried to clasp her in my arms, but each time she flitted from my embrace as it were a dream or phantom",
-            "gloss": "Ulysses sprang towards her thrice and tried to clasp her in his arms, but each time she flitted from his embrace."
+            "quote": "Thrice I sprang towards her and tried to clasp her in my arms, but each time she flitted from my embrace",
+            "gloss": "Ulysses sprang towards his mother three times to clasp her, but each time she flitted from his embrace."
+          },
+          {
+            "tag": "O2",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E2"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "go back to the light of day as soon as you can, and note all these things that you may tell them to your wife hereafter",
+            "gloss": "Anticlea tells her son Ulysses to go back to the light of day and note all these things so that he may tell his wife."
           }
         ],
         "ties": [
@@ -209,7 +490,7 @@
             "a": "E1",
             "b": "E2",
             "at": "O1",
-            "quote": "embracing my poor mother's ghost"
+            "quote": "find some way of embracing my poor mother's ghost"
           }
         ],
         "frames": [],
@@ -223,7 +504,14 @@
         "block": "sha256:49cbadc72ce06b7ac565f891b5192559d800e2c368153d6535fb20dcde221b05"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the grave old man",
+            "kind": "CHARACTER",
+            "quote": "and lo! the grave old man,"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -238,11 +526,43 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Three times behind it did I clasp my hands, As oft returned with them to my own breast!",
-            "gloss": "Dante did clasp his hands behind it three times, and as oft returned with them to his own breast."
+            "quote": "Three times behind it did I clasp my hands,",
+            "gloss": "Dante clasps his hands three times behind the shadow of Casella, and each time they return empty to his own breast."
           },
           {
             "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E2"
+              },
+              {
+                "slot": "asked",
+                "entity": "E1"
+              }
+            ],
+            "quote": "But wherefore goest thou?",
+            "gloss": "Casella asks Dante why he goes on, after Dante knew who it was."
+          },
+          {
+            "tag": "O3",
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": [
+              {
+                "slot": "listener",
+                "entity": "E1"
+              },
+              {
+                "slot": "teller",
+                "entity": "E2"
+              }
+            ],
+            "quote": "The melody within me still is sounding.",
+            "gloss": "Dante is held by the melody Casella sings."
+          },
+          {
+            "tag": "O4",
             "move": "HOLD_BACK_BY_SONG",
             "slots": [
               {
@@ -254,11 +574,39 @@
                 "entity": "E1"
               }
             ],
-            "quote": "We all of us were moveless and attentive Unto his notes",
-            "gloss": "Dante and all of us were moveless and attentive unto the notes of Casella."
+            "quote": "We all of us were moveless and attentive Unto his notes;",
+            "gloss": "Casella sings and Dante, with Virgil and the others, stands still and attentive to his notes."
+          },
+          {
+            "tag": "O5",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "N1"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              },
+              {
+                "slot": "matter",
+                "entity": "E3"
+              }
+            ],
+            "quote": "Run to the mountain to strip off the slough,",
+            "gloss": "The grave old man tells the laggard spirits to run to the mountain and strip off the slough."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "LOVE",
+            "a": "E2",
+            "b": "E1",
+            "at": "",
+            "quote": "Even as I loved thee In mortal body, so I love thee free;"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -270,9 +618,80 @@
         "block": "sha256:a9467754deeee4c29bbef0509b84a09ff542d098e354c7e5cb939bb5d5b471e7"
       },
       "output": {
-        "entities": [],
-        "occurrences": [],
-        "ties": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "antique spirit",
+            "kind": "CHARACTER",
+            "quote": "O antique spirit, at the smile I gave;"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "N1"
+              }
+            ],
+            "quote": "This one, who guides on high these eyes of mine, Is that Virgilius",
+            "gloss": "Dante tells the antique spirit that this one who guides his eyes on high is Virgilius, from whom he learned to sing.\n"
+          },
+          {
+            "tag": "O2",
+            "move": "GUIDE",
+            "slots": [
+              {
+                "slot": "guide",
+                "entity": "E2"
+              },
+              {
+                "slot": "ward",
+                "entity": "E1"
+              }
+            ],
+            "quote": "This one, who guides on high these eyes of mine,",
+            "gloss": "Dante says Virgilius is the one who guides his eyes on high."
+          },
+          {
+            "tag": "O3",
+            "move": "REACH_FOR_A_SHADE",
+            "slots": [
+              {
+                "slot": "reacher",
+                "entity": "N1"
+              },
+              {
+                "slot": "shade",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Already he was stooping to embrace My Teacher's feet;",
+            "gloss": "The antique spirit was already stooping to embrace the feet of Dante's Teacher, treating a shadow as substantial."
+          }
+        ],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "E1",
+            "at": "O2",
+            "quote": "This one, who guides on high these eyes of mine,"
+          },
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "N1",
+            "at": "",
+            "quote": "Is that Virgilius, from whom thou didst learn To sing aloud of men and of the Gods."
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -284,7 +703,20 @@
         "block": "sha256:d7a458a0a29b499424f0922002850139c763e65fb8c2612bb45acfa8ddb3aa72"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the spacious house of Hades",
+            "kind": "SETTING",
+            "quote": "in the spacious house of Hades, to learn his sentences upon them."
+          },
+          {
+            "tag": "N2",
+            "name": "Leto",
+            "kind": "CHARACTER",
+            "quote": "he had violated Jove's mistress Leto as she was going through Panopeus"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -297,10 +729,70 @@
               {
                 "slot": "judged",
                 "entity": "E3"
+              },
+              {
+                "slot": "place",
+                "entity": "N1"
               }
             ],
-            "quote": "Minos son of Jove with his golden sceptre in his hand sitting in judgement on the dead, and the ghosts were gathered sitting and standing round him in the spacious house of Hades, to learn his sentences upon them",
-            "gloss": "Minos was sitting in judgement on the dead, and the ghosts were gathered round him to learn his sentences upon them."
+            "quote": "sitting in judgement on the dead, and the ghosts were gathered sitting and standing round him",
+            "gloss": "Minos sits in judgement on the dead, and the ghosts gather round him in the house of Hades to learn his sentences."
+          },
+          {
+            "tag": "O2",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E4"
+              }
+            ],
+            "quote": "And I saw Tityus son of Gaia stretched upon the plain",
+            "gloss": "Ulysses sees Tityus stretched upon the plain among the dead."
+          },
+          {
+            "tag": "O3",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E4"
+              }
+            ],
+            "quote": "Two vultures on either side of him were digging their beaks into his liver",
+            "gloss": "Tityus is punished with vultures digging into his liver because he had violated Leto."
+          },
+          {
+            "tag": "O4",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E5"
+              }
+            ],
+            "quote": "he was dying to quench his thirst, but could never reach the water",
+            "gloss": "Tantalus stands in a lake and is dying of thirst but can never reach the water, by the spite of heaven."
+          },
+          {
+            "tag": "O5",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E6"
+              }
+            ],
+            "quote": "And I saw Sisyphus at his endless task raising his prodigious stone",
+            "gloss": "Ulysses sees Sisyphus at his endless task of raising his stone."
           }
         ],
         "ties": [],
@@ -318,9 +810,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the spirit evil-born",
+            "name": "my Guide",
             "kind": "CHARACTER",
-            "quote": "when the spirit evil-born Cometh before him"
+            "quote": "And unto him my Guide: \"Why criest thou too?"
+          },
+          {
+            "tag": "N2",
+            "name": "the second circle",
+            "kind": "SETTING",
+            "quote": "Down to the second, that less space begirds,"
           }
         ],
         "occurrences": [
@@ -333,15 +831,75 @@
                 "entity": "E2"
               },
               {
-                "slot": "judged",
+                "slot": "place",
+                "entity": "N2"
+              }
+            ],
+            "quote": "Judges, and sends according as he girds him.",
+            "gloss": "Minos judges the spirits who come before him and sends each according to how he girds himself with his tail."
+          },
+          {
+            "tag": "O2",
+            "move": "WARN",
+            "slots": [
+              {
+                "slot": "warner",
+                "entity": "E2"
+              },
+              {
+                "slot": "warned",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Look how thou enterest, and in whom thou trustest;",
+            "gloss": "Minos warns Dante to look how he enters and in whom he trusts, lest the wide portal deceive him."
+          },
+          {
+            "tag": "O3",
+            "move": "BAR_THE_WAY",
+            "slots": [
+              {
+                "slot": "blocker",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Let not the portal's amplitude deceive thee.",
+            "gloss": "Minos tries to deter Dante from going on, and the Guide answers by telling Minos not to impede the journey."
+          },
+          {
+            "tag": "O4",
+            "move": "GO_DOWN_AMONG_THE_DEAD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "realm",
+                "entity": "N2"
+              },
+              {
+                "slot": "guide",
                 "entity": "N1"
               }
             ],
-            "quote": "when the spirit evil-born Cometh before him, wholly it confesses; And this discriminator of transgressions Seeth what place in Hell is meet for it",
-            "gloss": "Minos seeth what place in Hell is meet for the spirit evil-born when it cometh before him."
+            "quote": "Thus I descended out of the first circle Down to the second",
+            "gloss": "Dante descends from the first circle down to the second, with his Guide."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "N1",
+            "b": "E1",
+            "at": "",
+            "quote": "And unto him my Guide: \"Why criest thou too?"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -353,7 +911,32 @@
         "block": "sha256:8c8c81dc7372a8a124dc82db6db58e4ea489f749f14f32f78f5dfec0e9f9a57c"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "the Young King",
+            "kind": "CHARACTER",
+            "quote": "Who gave to the Young King the evil comfort."
+          },
+          {
+            "tag": "N2",
+            "name": "Achitophel",
+            "kind": "CHARACTER",
+            "quote": "Achitophel not more with Absalom"
+          },
+          {
+            "tag": "N3",
+            "name": "Absalom",
+            "kind": "CHARACTER",
+            "quote": "Achitophel not more with Absalom"
+          },
+          {
+            "tag": "N4",
+            "name": "David",
+            "kind": "CHARACTER",
+            "quote": "And David did with his accursed goadings."
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -364,11 +947,27 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Because I parted persons so united, Parted do I now bear my brain, alas! From its beginning, which is in this trunk.",
-            "gloss": "Bertram de Born parted persons so united, so now his brain is parted from its beginning, which is in this trunk."
+            "quote": "Because I parted persons so united, Parted do I now bear my brain, alas!",
+            "gloss": "Bertram de Born bears his head parted from his trunk because he parted persons so united, a punishment that answers his fault."
           },
           {
             "tag": "O2",
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": [
+              {
+                "slot": "teller",
+                "entity": "E2"
+              },
+              {
+                "slot": "listener",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Know that Bertram de Born am I, the same",
+            "gloss": "Bertram de Born tells Dante who he is and what he did, so that Dante may carry news of him."
+          },
+          {
+            "tag": "O3",
             "move": "NAME_ONESELF",
             "slots": [
               {
@@ -380,12 +979,21 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Know that Bertram de Born am I",
-            "gloss": "Bertram de Born names himself to Dante."
+            "quote": "Know that Bertram de Born am I, the same",
+            "gloss": "Bertram de Born names himself to Dante, who goes beholding the dead."
           }
         ],
         "ties": [],
-        "frames": [],
+        "frames": [
+          {
+            "teller": "E2",
+            "listeners": [
+              "E1"
+            ],
+            "opensQuote": "Behold now the sore penalty,",
+            "closesQuote": "Thus is observed in me the counterpoise."
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -396,19 +1004,33 @@
         "block": "sha256:1c1f9c48e0efec7fa0ab05a250ae32968404c902449412f40441a5a89f272f3c"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "my Escort",
+            "kind": "CHARACTER",
+            "quote": "so that my Escort said"
+          },
+          {
+            "tag": "N2",
+            "name": "the circular valley",
+            "kind": "SETTING",
+            "quote": "And people saw I through the circular valley,"
+          },
+          {
+            "tag": "N3",
+            "name": "Minos",
+            "kind": "CHARACTER",
+            "quote": "As far as Minos, who lays hold on all."
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
-            "move": "PUNISH_TO_FIT_THE_FAULT",
-            "slots": [
-              {
-                "slot": "punished",
-                "entity": "E2"
-              }
-            ],
-            "quote": "Because he wished to see too far before him Behind he looks, and backward goes his way",
-            "gloss": "Amphiaraus wished to see too far before him, so behind he looks and backward goes his way."
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": [],
+            "quote": "",
+            "gloss": ""
           }
         ],
         "ties": [],
@@ -423,7 +1045,20 @@
         "block": "sha256:594d06453e43d787c2fc4cc071544b6b8991a25ed2e4ebeb3bdcd3eaa27030b5"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Ninus",
+            "kind": "CHARACTER",
+            "quote": "That she succeeded Ninus, and was his spouse;"
+          },
+          {
+            "tag": "N2",
+            "name": "Sichaeus",
+            "kind": "CHARACTER",
+            "quote": "And broke faith with the ashes of Sichaeus;"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -442,11 +1077,62 @@
                 "entity": "E2"
               }
             ],
-            "quote": "She is Semiramis, of whom we read That she succeeded Ninus, and was his spouse",
-            "gloss": "Semiramis, of whom we read, succeeded Ninus and was his spouse, as Virgil shows Dante."
+            "quote": "She is Semiramis, of whom we read",
+            "gloss": "Virgil names Semiramis to Dante among the shades and tells what became of her, an empress abandoned to sensual vices."
+          },
+          {
+            "tag": "O2",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E7"
+              },
+              {
+                "slot": "presenter",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Shades did he name and point out with his finger,",
+            "gloss": "Dante sees Paris and Tristan, and Virgil names and points out more than a thousand shades whom Love had separated from life."
+          },
+          {
+            "tag": "O3",
+            "move": "BE_OVERCOME_BY_A_TALE",
+            "slots": [
+              {
+                "slot": "listener",
+                "entity": "E1"
+              },
+              {
+                "slot": "teller",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Pity prevailed, and I was nigh bewildered.",
+            "gloss": "Dante, after listening to his Teacher naming the dames of eld and cavaliers, is overcome by pity and nearly bewildered."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E3",
+            "b": "N1",
+            "at": "",
+            "quote": "That she succeeded Ninus, and was his spouse;"
+          },
+          {
+            "tie": "GUIDANCE",
+            "a": "E2",
+            "b": "E1",
+            "at": "O2",
+            "quote": "After that I had listened to my Teacher,"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -458,10 +1144,51 @@
         "block": "sha256:2c2261634d26f2fd3c28c0876173edaa3576c999a4c7f6111b5163984fa49153"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Neptune",
+            "kind": "CHARACTER",
+            "quote": "Neptune, disguised as her lover, lay with her at the mouth of the river"
+          },
+          {
+            "tag": "N2",
+            "name": "Enipeus",
+            "kind": "CHARACTER",
+            "quote": "She fell in love with the river Enipeus who is much the most beautiful river in the whole world."
+          },
+          {
+            "tag": "N3",
+            "name": "Oedipodes",
+            "kind": "CHARACTER",
+            "quote": "Epicaste mother of king Oedipodes whose awful lot it was to marry her own son"
+          },
+          {
+            "tag": "N4",
+            "name": "Cretheus",
+            "kind": "CHARACTER",
+            "quote": "wife of Cretheus the son of Aeolus"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "CALL_UP_THE_DEAD",
+            "slots": [
+              {
+                "slot": "caller",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Proserpine sent up the ghosts of the wives and daughters of all the most famous men.",
+            "gloss": "Proserpine sent up the ghosts of the wives and daughters of famous men to gather about the blood."
+          },
+          {
+            "tag": "O2",
             "move": "SHOW_THE_DEAD_IN_TURN",
             "slots": [
               {
@@ -470,15 +1197,92 @@
               },
               {
                 "slot": "dead",
+                "entity": "E2"
+              }
+            ],
+            "quote": "So they came up one after the other, and each one as I questioned her told me her race and lineage.",
+            "gloss": "The ghosts came up one after the other, and each told Ulysses her race and lineage as he questioned her."
+          },
+          {
+            "tag": "O3",
+            "move": "DISGUISE",
+            "slots": [
+              {
+                "slot": "disguiser",
+                "entity": "N1"
+              },
+              {
+                "slot": "disguised",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Neptune, disguised as her lover, lay with her at the mouth of the river",
+            "gloss": "Neptune, disguised as her lover, lay with Tyro at the mouth of the river."
+          },
+          {
+            "tag": "O4",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "N1"
+              },
+              {
+                "slot": "hearer",
                 "entity": "E4"
               }
             ],
-            "quote": "The first I saw was Tyro. She was daughter of Salmoneus and wife of Cretheus the son of Aeolus.",
-            "gloss": "Ulysses saw Tyro first, daughter of Salmoneus and wife of Cretheus."
+            "quote": "I am Neptune, so now go home, but hold your tongue and do not tell any one.",
+            "gloss": "Neptune tells Tyro he is Neptune and tells her to go home and keep quiet."
+          },
+          {
+            "tag": "O5",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "N1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E4"
+              }
+            ],
+            "quote": "you will have fine twins about this time twelve months.",
+            "gloss": "Neptune tells Tyro she will have fine twins about this time twelve months."
           }
         ],
-        "ties": [],
-        "frames": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E4",
+            "b": "N4",
+            "at": "",
+            "quote": "wife of Cretheus the son of Aeolus"
+          },
+          {
+            "tie": "LOVE",
+            "a": "E4",
+            "b": "N2",
+            "at": "",
+            "quote": "She fell in love with the river Enipeus"
+          },
+          {
+            "tie": "KIN",
+            "a": "E7",
+            "b": "N3",
+            "at": "",
+            "quote": "Epicaste mother of king Oedipodes"
+          }
+        ],
+        "frames": [
+          {
+            "teller": "E3",
+            "listeners": [],
+            "opensQuote": "",
+            "closesQuote": ""
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -489,8 +1293,36 @@
         "block": "sha256:fa69d90069560181dd41f21ae9c1aaec1d8b893ffe9de08e078b10b60a69ff49"
       },
       "output": {
-        "entities": [],
-        "occurrences": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Limbo",
+            "kind": "SETTING",
+            "quote": "Four mighty shades I saw approaching us"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "SHOW_THE_DEAD_IN_TURN",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "dead",
+                "entity": "E3"
+              },
+              {
+                "slot": "presenter",
+                "entity": "E2"
+              }
+            ],
+            "quote": "That one is Homer, Poet sovereign;",
+            "gloss": "Virgil, his Master, names Homer to the narrator as the four shades approach: That one is Homer, Poet sovereign."
+          }
+        ],
         "ties": [],
         "frames": [],
         "storyOrder": []
@@ -503,7 +1335,32 @@
         "block": "sha256:ed86ea7985e2c8c4efe0dba6e1906908460b2e2f5ed22ae7f0e6a79d465b4f2f"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Achaeans",
+            "kind": "FACTION",
+            "quote": "We are Achaeans on our way home from Troy"
+          },
+          {
+            "tag": "N2",
+            "name": "Jove",
+            "kind": "CHARACTER",
+            "quote": "but by the will of Jove, and stress of weather"
+          },
+          {
+            "tag": "N3",
+            "name": "Neptune",
+            "kind": "CHARACTER",
+            "quote": "'Neptune,' said I, 'sent my ship on to the rocks"
+          },
+          {
+            "tag": "N4",
+            "name": "the cave",
+            "kind": "SETTING",
+            "quote": "on to the floor of his cave"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -518,11 +1375,43 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Strangers, who are you? Where do sail from?",
+            "quote": "'Strangers, who are you? Where do sail from?",
             "gloss": "The Cyclops asks the strangers who they are and where they sail from."
           },
           {
             "tag": "O2",
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": [
+              {
+                "slot": "suppliant",
+                "entity": "E2"
+              },
+              {
+                "slot": "asked",
+                "entity": "E1"
+              }
+            ],
+            "quote": "We therefore humbly pray you to show us some hospitality",
+            "gloss": "Ulysses humbly prays the Cyclops to show hospitality, saying they are his suppliants."
+          },
+          {
+            "tag": "O3",
+            "move": "LIE_ABOUT_ONESELF",
+            "slots": [
+              {
+                "slot": "liar",
+                "entity": "E2"
+              },
+              {
+                "slot": "deceived",
+                "entity": "E1"
+              }
+            ],
+            "quote": "I was too cunning to be caught in that way, so I answered with a lie",
+            "gloss": "Ulysses answers the Cyclops with a lie, saying Neptune wrecked his ship."
+          },
+          {
+            "tag": "O4",
             "move": "ABUSE_A_WELCOME",
             "slots": [
               {
@@ -532,14 +1421,45 @@
               {
                 "slot": "wronged",
                 "entity": "E2"
+              },
+              {
+                "slot": "place",
+                "entity": "N4"
               }
             ],
-            "quote": "with a sudden clutch he gripped up two of my men at once and dashed them down upon the ground as though they had been puppies",
-            "gloss": "The Cyclops gripped up two of the men of Ulysses at once and dashed them down upon the ground."
+            "quote": "he gripped up two of my men at once and dashed them down upon the ground",
+            "gloss": "The Cyclops grips two of Ulysses' men and dashes them down, then eats them."
+          },
+          {
+            "tag": "O5",
+            "move": "BAR_THE_WAY",
+            "slots": [
+              {
+                "slot": "blocker",
+                "entity": "E1"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E2"
+              },
+              {
+                "slot": "way",
+                "entity": "N4"
+              }
+            ],
+            "quote": "Then he rolled a huge stone to the mouth of the cave",
+            "gloss": "The Cyclops rolls a huge stone to the mouth of the cave, shutting Ulysses and his men in."
           }
         ],
         "ties": [],
-        "frames": [],
+        "frames": [
+          {
+            "teller": "E2",
+            "listeners": [],
+            "opensQuote": "",
+            "closesQuote": ""
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -550,7 +1470,26 @@
         "block": "sha256:12aeb8873126b55279fa56d3175f1384e7c0eddf065d3889f22d38d7fdc7a6a9"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Laodamas",
+            "kind": "CHARACTER",
+            "quote": "bade him take the seat of Laodamas, who had been sitting beside him, and was his favourite son"
+          },
+          {
+            "tag": "N2",
+            "name": "Pontonous",
+            "kind": "CHARACTER",
+            "quote": "Pontonous, mix a cup of wine and hand it round"
+          },
+          {
+            "tag": "N3",
+            "name": "Jove",
+            "kind": "CHARACTER",
+            "quote": "Jove the lord of thunder, who takes all well disposed suppliants under his protection"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -565,11 +1504,35 @@
                 "entity": "E3"
               }
             ],
-            "quote": "When Alcinous heard this he took Ulysses by the hand, raised him from the hearth, and bade him take the seat of Laodamas",
-            "gloss": "Alcinous took Ulysses by the hand, raised him from the hearth and bade him take the seat of Laodamas."
+            "quote": "Alcinous heard this he took Ulysses by the hand, raised him from the hearth",
+            "gloss": "Alcinous took Ulysses by the hand, raised him from the hearth and had him fed, welcoming the stranger with food and a seat."
+          },
+          {
+            "tag": "O2",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E1"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E2"
+              }
+            ],
+            "quote": "tell him, then, to rise and take a seat on a stool inlaid with silver",
+            "gloss": "Echeneus tells Alcinous what he should do, to have the stranger rise and take a seat and be given supper."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "N1",
+            "at": "",
+            "quote": "Laodamas, who had been sitting beside him, and was his favourite son"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -581,10 +1544,30 @@
         "block": "sha256:2af64a8efbac79c33c18bb0fb034f423c05d4a8a4215f337235b648ed32c29ac"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Ptolomaea",
+            "kind": "SETTING",
+            "quote": "Such an advantage has this Ptolomaea,"
+          },
+          {
+            "tag": "N2",
+            "name": "Michel Zanche",
+            "kind": "CHARACTER",
+            "quote": "As yet had Michel Zanche not arrived,"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": [],
+            "quote": "",
+            "gloss": ""
+          },
+          {
+            "tag": "O2",
             "move": "NAME_ONESELF",
             "slots": [
               {
@@ -596,20 +1579,31 @@
                 "entity": "E1"
               }
             ],
-            "quote": "I am Friar Alberigo",
-            "gloss": "Alberigo names himself to Dante as Friar Alberigo."
+            "quote": "Then he replied: \"I am Friar Alberigo;",
+            "gloss": "Alberigo replies that he is Friar Alberigo, naming himself to Dante."
           },
           {
-            "tag": "O2",
-            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "tag": "O3",
+            "move": "ASK_A_NAME",
             "slots": [
               {
-                "slot": "punished",
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
                 "entity": "E2"
               }
             ],
-            "quote": "as soon as any soul betrays As I have done, his body by a demon Is taken from him, who thereafter rules it",
-            "gloss": "Alberigo says that as soon as any soul betrays as he has done, his body is taken from him by a demon."
+            "quote": "Say who thou wast; and if I free thee not,",
+            "gloss": "Dante asks the wretch in the ice to say who he was, promising help in return."
+          },
+          {
+            "tag": "O4",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [],
+            "quote": "",
+            "gloss": ""
           }
         ],
         "ties": [],
@@ -639,8 +1633,8 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Now I will tell thee why I am such a neighbour.",
-            "gloss": "Ugolino will tell Dante why he is such a neighbour."
+            "quote": "Thou hast to know I was Count Ugolino,",
+            "gloss": "Ugolino tells the Florentine listener that he was Count Ugolino and promises to tell how cruel his death was.\n"
           },
           {
             "tag": "O2",
@@ -655,12 +1649,21 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Thou hast to know I was Count Ugolino",
-            "gloss": "Ugolino names himself to Dante as Count Ugolino."
+            "quote": "Thou hast to know I was Count Ugolino,",
+            "gloss": "Ugolino names himself as Count Ugolino to the one who hears him, and names the one beside him as Ruggieri."
           }
         ],
         "ties": [],
-        "frames": [],
+        "frames": [
+          {
+            "teller": "E2",
+            "listeners": [
+              "E1"
+            ],
+            "opensQuote": "Now I will tell thee why I am such a neighbour.",
+            "closesQuote": ""
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -671,10 +1674,45 @@
         "block": "sha256:c3cce64e6e60610fb0917be2adbe828bf7421605bffc408e864111bb520f72d8"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Minerva",
+            "kind": "CHARACTER",
+            "quote": "the cloak of darkness in which Minerva had enveloped him"
+          },
+          {
+            "tag": "N2",
+            "name": "the Phaeacians",
+            "kind": "FACTION",
+            "quote": "all the chief people among the Phaeacians making their drink offerings"
+          },
+          {
+            "tag": "N3",
+            "name": "the house",
+            "kind": "SETTING",
+            "quote": "went within the precincts of the house"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "CROSS_A_THRESHOLD",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "threshold",
+                "entity": "N3"
+              }
+            ],
+            "quote": "he crossed the threshold and went within the precincts of the house",
+            "gloss": "Ulysses crossed the threshold and went within the precincts of the house."
+          },
+          {
+            "tag": "O2",
             "move": "PLEAD_AT_THE_KNEES",
             "slots": [
               {
@@ -686,8 +1724,28 @@
                 "entity": "E2"
               }
             ],
-            "quote": "then he laid his hands upon the knees of the queen",
-            "gloss": "Ulysses laid his hands upon the knees of the queen."
+            "quote": "he laid his hands upon the knees of the queen",
+            "gloss": "Ulysses laid his hands upon the knees of the queen, Arete, and began his petition."
+          },
+          {
+            "tag": "O3",
+            "move": "CONCEAL",
+            "slots": [
+              {
+                "slot": "concealer",
+                "entity": "N1"
+              },
+              {
+                "slot": "hidden",
+                "entity": "E1"
+              },
+              {
+                "slot": "kept_from",
+                "entity": "N2"
+              }
+            ],
+            "quote": "still hidden by the cloak of darkness in which Minerva had enveloped him",
+            "gloss": "Minerva had enveloped Ulysses in a cloak of darkness, so he went through the court still hidden."
           }
         ],
         "ties": [],
@@ -707,12 +1765,28 @@
             "tag": "N1",
             "name": "the daughter of Alcinous",
             "kind": "CHARACTER",
-            "quote": "the daughter of Alcinous stood firm"
+            "quote": "but the daughter of Alcinous stood firm, for Minerva put courage into her heart"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "PLEAD_AT_THE_KNEES",
+            "slots": [
+              {
+                "slot": "suppliant",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "N1"
+              }
+            ],
+            "quote": "\"O queen,\" he said, \"I implore your aid",
+            "gloss": "Ulysses implores the aid of the daughter of Alcinous, addressing her as queen, though he entreats from a distance rather than clasping her knees."
+          },
+          {
+            "tag": "O2",
             "move": "ASK_A_NAME",
             "slots": [
               {
@@ -743,9 +1817,21 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the scar",
-            "kind": "OBJECT",
-            "quote": "she would recognise a certain scar"
+            "name": "Amphithea",
+            "kind": "CHARACTER",
+            "quote": "His grandmother Amphithea threw her arms about him"
+          },
+          {
+            "tag": "N2",
+            "name": "Mt. Parnassus",
+            "kind": "SETTING",
+            "quote": "when he was hunting on Mt. Parnassus with his excellent grandfather Autolycus"
+          },
+          {
+            "tag": "N3",
+            "name": "Ithaca",
+            "kind": "SETTING",
+            "quote": "sent him back to Ithaca with much mutual good will"
           }
         ],
         "occurrences": [
@@ -760,18 +1846,81 @@
               {
                 "slot": "recognised",
                 "entity": "E1"
-              },
-              {
-                "slot": "sign",
-                "entity": "N1"
               }
             ],
-            "quote": "As soon as Euryclea had got the scarred limb in her hands and had well hold of it, she recognised it and dropped the foot at once.",
-            "gloss": "Euryclea recognised Ulysses by the scarred limb as soon as she had got it in her hands."
+            "quote": "As soon as Euryclea had got the scarred limb in her hands and had well hold of it, she recognised it",
+            "gloss": "Euryclea recognised the scarred limb of Ulysses as soon as she had well hold of it in her hands."
+          },
+          {
+            "tag": "O2",
+            "move": "WELCOME_A_STRANGER",
+            "slots": [
+              {
+                "slot": "host",
+                "entity": "E2"
+              },
+              {
+                "slot": "stranger",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "N2"
+              }
+            ],
+            "quote": "who with his sons shook hands with him and gave him welcome",
+            "gloss": "Autolycus with his sons shook hands with Ulysses and gave him welcome on Parnassus, then feasted him."
+          },
+          {
+            "tag": "O3",
+            "move": "DEPART",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "from",
+                "entity": "N3"
+              }
+            ],
+            "quote": "Ulysses, therefore, went to Parnassus to get the presents from Autolycus",
+            "gloss": "Ulysses went to Parnassus to get the presents from Autolycus."
+          },
+          {
+            "tag": "O4",
+            "move": "RETURN",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              },
+              {
+                "slot": "home",
+                "entity": "N3"
+              }
+            ],
+            "quote": "sent him back to Ithaca with much mutual good will",
+            "gloss": "Ulysses was sent back to Ithaca by Autolycus and his sons with much mutual good will."
           }
         ],
-        "ties": [],
-        "frames": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "E1",
+            "at": "",
+            "quote": "with his excellent grandfather Autolycus"
+          }
+        ],
+        "frames": [
+          {
+            "teller": "E3",
+            "listeners": [],
+            "opensQuote": "",
+            "closesQuote": ""
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -797,11 +1946,35 @@
                 "entity": "E2"
               }
             ],
-            "quote": "Argos died as soon as he had recognised his master",
-            "gloss": "Argos died as soon as he had recognised his master Ulysses."
+            "quote": "Argos died as soon as he had recognised his master.",
+            "gloss": "Argos recognised his master Ulysses and died as soon as he had done so."
+          },
+          {
+            "tag": "O2",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E3"
+              },
+              {
+                "slot": "unknown",
+                "entity": "E2"
+              }
+            ],
+            "quote": "he dashed a tear from his eyes without Eumaeus seeing it",
+            "gloss": "Eumaeus does not see the tear Ulysses dashes from his eyes, and he does not know the beggar is Ulysses."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "AUTHORITY",
+            "a": "E2",
+            "b": "E1",
+            "at": "",
+            "quote": "This was Argos, whom Ulysses had bred before setting out for Troy"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -829,7 +2002,39 @@
               }
             ],
             "quote": "But in his voice was evident to me That which his aspect had suppressed within it.",
-            "gloss": "Dante found evident in his voice what the aspect of Forese had suppressed within it."
+            "gloss": "Dante knows Forese again by his voice, though his altered look would never have shown him."
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E2"
+              },
+              {
+                "slot": "asked",
+                "entity": "E1"
+              }
+            ],
+            "quote": "But tell me truth of thee, and who are those Two souls, that yonder make for thee an escort;",
+            "gloss": "Forese asks Dante to tell the truth of himself and who the two souls are that escort him."
+          },
+          {
+            "tag": "O3",
+            "move": "FAIL_TO_RECOGNISE",
+            "slots": [
+              {
+                "slot": "viewer",
+                "entity": "E1"
+              },
+              {
+                "slot": "unknown",
+                "entity": "E2"
+              }
+            ],
+            "quote": "Never should I have known him by his look;",
+            "gloss": "Dante would never have known Forese by his look, which was so altered."
           }
         ],
         "ties": [],
@@ -844,23 +2049,58 @@
         "block": "sha256:04155a8b2b04f9ff7c2f40433bcba6e6985211c57ff98e0c7fbb4e8428a6defe"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Hell",
+            "kind": "SETTING",
+            "quote": "O thou that art conducted through this Hell,"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
-            "move": "FAIL_TO_RECOGNISE",
+            "move": "ASK_A_NAME",
             "slots": [
               {
-                "slot": "viewer",
+                "slot": "asker",
                 "entity": "E1"
               },
               {
-                "slot": "unknown",
+                "slot": "asked",
                 "entity": "E2"
               }
             ],
-            "quote": "Perhaps doth draw thee out of my remembrance, So that it seems not I have ever seen thee.",
-            "gloss": "Dante fails to recognise Ciacco, so that it seems not he has ever seen him."
+            "quote": "But tell me who thou art, that in so doleful",
+            "gloss": "Dante asks the shade who he is, since he is put in so doleful a place and in such punishment."
+          },
+          {
+            "tag": "O2",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "You citizens were wont to call me Ciacco;",
+            "gloss": "Ciacco tells Dante that the citizens used to call him Ciacco."
+          },
+          {
+            "tag": "O3",
+            "move": "PUNISH_TO_FIT_THE_FAULT",
+            "slots": [
+              {
+                "slot": "punished",
+                "entity": "E2"
+              }
+            ],
+            "quote": "For the pernicious sin of gluttony I, as thou seest, am battered by this rain.",
+            "gloss": "Ciacco says he is battered by the rain for the sin of gluttony."
           }
         ],
         "ties": [],
@@ -878,9 +2118,15 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "the bed",
-            "kind": "OBJECT",
-            "quote": "Bring the bed outside this room"
+            "name": "Helen",
+            "kind": "CHARACTER",
+            "quote": "Jove's daughter Helen would never have yielded herself to a man from a foreign country"
+          },
+          {
+            "tag": "N2",
+            "name": "the daughter of Actor",
+            "kind": "CHARACTER",
+            "quote": "the daughter of Actor, who was given me by my father on my marriage"
           }
         ],
         "occurrences": [
@@ -895,14 +2141,10 @@
               {
                 "slot": "tested",
                 "entity": "E3"
-              },
-              {
-                "slot": "token",
-                "entity": "N1"
               }
             ],
-            "quote": "She said this to try him",
-            "gloss": "Penelope said this of the bed to try Ulysses."
+            "quote": "She said this to try him, but Ulysses was very angry",
+            "gloss": "Penelope tells Euryclea to move the bed in order to try Ulysses, who is very angry at what she says."
           },
           {
             "tag": "O2",
@@ -915,14 +2157,10 @@
               {
                 "slot": "recognised",
                 "entity": "E3"
-              },
-              {
-                "slot": "sign",
-                "entity": "N1"
               }
             ],
-            "quote": "you have convinced me by showing that you know all about our bed",
-            "gloss": "Penelope is convinced by Ulysses showing that he knows all about the bed."
+            "quote": "Now, however, that you have convinced me by showing that you know all about our bed",
+            "gloss": "Penelope, convinced by Ulysses showing that he knows all about their bed, can mistrust him no longer."
           }
         ],
         "ties": [],
@@ -940,14 +2178,30 @@
         "entities": [
           {
             "tag": "N1",
-            "name": "this scar",
-            "kind": "OBJECT",
-            "quote": "First observe this scar"
+            "name": "Jove",
+            "kind": "CHARACTER",
+            "quote": "O father Jove, then you gods are still in Olympus after all"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "TEST",
+            "slots": [
+              {
+                "slot": "tester",
+                "entity": "E2"
+              },
+              {
+                "slot": "tested",
+                "entity": "E1"
+              }
+            ],
+            "quote": "you must give me such manifest proof of your identity as shall convince me.",
+            "gloss": "Laertes tests Ulysses, demanding manifest proof of his identity as his son before he will believe him."
+          },
+          {
+            "tag": "O2",
             "move": "RECOGNISE_BY_A_SIGN",
             "slots": [
               {
@@ -957,17 +2211,44 @@
               {
                 "slot": "recognised",
                 "entity": "E1"
-              },
-              {
-                "slot": "sign",
-                "entity": "N1"
               }
             ],
             "quote": "Laertes' strength failed him when he heard the convincing proofs which his son had given him.",
-            "gloss": "Laertes' strength failed him when he heard the convincing proofs his son Ulysses had given him."
+            "gloss": "Laertes recognises Ulysses by the convincing proofs his son had given him, and his strength fails."
+          },
+          {
+            "tag": "O3",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E1"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E2"
+              }
+            ],
+            "quote": "First observe this scar,\" answered Ulysses, \"which I got from a boar's tusk when I was hunting on Mt. Parnassus.",
+            "gloss": "Ulysses answers Laertes by showing his scar and recalling the hunt, proving who he is."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "E1",
+            "at": "O2",
+            "quote": "If you really are my son Ulysses,\" replied Laertes"
+          },
+          {
+            "tie": "KIN",
+            "a": "E3",
+            "b": "E1",
+            "at": "",
+            "quote": "Autolycus, my mother's father"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -979,7 +2260,20 @@
         "block": "sha256:94ba7cdf28ff8eb41e40b4b8e3d2daee7153ede94ae053454ab1ab034f9e2fcb"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Phaeacians",
+            "kind": "FACTION",
+            "quote": "Aldermen and town councillors of the Phaeacians, let Demodocus cease his song"
+          },
+          {
+            "tag": "N2",
+            "name": "Neptune",
+            "kind": "CHARACTER",
+            "quote": "Neptune was angry with us for being too easy-going"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -994,8 +2288,8 @@
                 "entity": "E3"
               }
             ],
-            "quote": "All this he told, but Ulysses was overcome as he heard him, and his cheeks were wet with tears.",
-            "gloss": "Ulysses was overcome as he heard Demodocus, and his cheeks were wet with tears."
+            "quote": "Ulysses was overcome as he heard him, and his cheeks were wet with tears.",
+            "gloss": "Ulysses was overcome as he heard Demodocus tell the story, and his cheeks were wet with tears."
           },
           {
             "tag": "O2",
@@ -1011,10 +2305,34 @@
               }
             ],
             "quote": "tell me the name by which your father and mother over yonder used to call you",
-            "gloss": "Alcinous asks Ulysses to tell him the name by which his father and mother used to call him."
+            "gloss": "Alcinous asks Ulysses to tell the name by which his father and mother used to call him."
+          },
+          {
+            "tag": "O3",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "N1"
+              }
+            ],
+            "quote": "he should wreck a ship of ours as it was returning from having escorted some one, and bury our city under a high mountain",
+            "gloss": "Alcinous tells that his father said Neptune would wreck a Phaeacian ship and bury their city under a mountain."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUEST_BOND",
+            "a": "E2",
+            "b": "E1",
+            "at": "",
+            "quote": "he ought to treat a guest and a suppliant as though he were his own brother"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1026,23 +2344,48 @@
         "block": "sha256:9eccc4dd2cb5e901d3663a1b30b274552617291d181f248a8800822965dff70a"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Laertes",
+            "kind": "CHARACTER",
+            "quote": "I am Ulysses son of Laertes, renowned among mankind"
+          },
+          {
+            "tag": "N2",
+            "name": "Ithaca",
+            "kind": "SETTING",
+            "quote": "I live in Ithaca, where there is a high mountain called Neritum"
+          },
+          {
+            "tag": "N3",
+            "name": "Calypso",
+            "kind": "CHARACTER",
+            "quote": "The goddess Calypso kept me with her in her cave"
+          },
+          {
+            "tag": "N4",
+            "name": "Circe",
+            "kind": "CHARACTER",
+            "quote": "as did also the cunning Aeaean goddess Circe"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
-            "move": "TELL_ONE_OWN_STORY",
+            "move": "ASK_A_NAME",
             "slots": [
               {
-                "slot": "teller",
-                "entity": "E1"
+                "slot": "asker",
+                "entity": "E2"
               },
               {
-                "slot": "listener",
-                "entity": "E2"
+                "slot": "asked",
+                "entity": "E1"
               }
             ],
-            "quote": "Now, however, I will tell you of the many hazardous adventures which by Jove's will I met with on my return from Troy.",
-            "gloss": "Ulysses will tell Alcinous of the many hazardous adventures he met with on his return from Troy."
+            "quote": "since you are inclined to ask the story of my sorrows",
+            "gloss": "Alcinous is inclined to ask Ulysses for the story of his sorrows."
           },
           {
             "tag": "O2",
@@ -1057,18 +2400,58 @@
                 "entity": "E2"
               }
             ],
-            "quote": "I am Ulysses son of Laertes, renowned among mankind for all manner of subtlety",
-            "gloss": "Ulysses names himself to Alcinous as Ulysses son of Laertes."
+            "quote": "I will tell you my name that you too may know it",
+            "gloss": "Ulysses tells Alcinous his name, so that he too may know it."
+          },
+          {
+            "tag": "O3",
+            "move": "RESIST",
+            "slots": [
+              {
+                "slot": "resister",
+                "entity": "E1"
+              },
+              {
+                "slot": "source",
+                "entity": "N3"
+              }
+            ],
+            "quote": "they could neither of them persuade me",
+            "gloss": "Ulysses was not persuaded by Calypso, who wanted him to marry her."
+          },
+          {
+            "tag": "O4",
+            "move": "RESIST",
+            "slots": [
+              {
+                "slot": "resister",
+                "entity": "E1"
+              },
+              {
+                "slot": "source",
+                "entity": "N4"
+              }
+            ],
+            "quote": "they could neither of them persuade me",
+            "gloss": "Ulysses was not persuaded by Circe, who also wanted to marry him."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E1",
+            "b": "N1",
+            "at": "",
+            "quote": "I am Ulysses son of Laertes, renowned among mankind"
+          }
+        ],
         "frames": [
           {
             "teller": "E1",
             "listeners": [
               "E2"
             ],
-            "opensQuote": "I will tell you of the many hazardous adventures",
+            "opensQuote": "Firstly, then, I will tell you my name that you too may know it",
             "closesQuote": ""
           }
         ],
@@ -1082,25 +2465,80 @@
         "block": "sha256:f614b337a4725db618bc51062c30c31dc57834eaa97eb7074a46ad66fa91f7b9"
       },
       "output": {
-        "entities": [],
-        "occurrences": [],
-        "ties": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Phaeacians",
+            "kind": "FACTION",
+            "quote": "What do you think of this man, O Phaeacians?"
+          },
+          {
+            "tag": "N2",
+            "name": "Ithaca",
+            "kind": "SETTING",
+            "quote": "all who see me when I get back to Ithaca"
+          }
+        ],
+        "occurrences": [
+          {
+            "tag": "O1",
+            "move": "TELL_ONE_OWN_STORY",
+            "slots": [
+              {
+                "slot": "teller",
+                "entity": "E4"
+              },
+              {
+                "slot": "listener",
+                "entity": "N1"
+              }
+            ],
+            "quote": "Here he ended, and the guests sat all of them enthralled and speechless",
+            "gloss": "Ulysses ends the telling of his own adventures, and the Phaeacian guests sit enthralled and speechless.</gloss>"
+          },
+          {
+            "tag": "O2",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E3"
+              },
+              {
+                "slot": "asked",
+                "entity": "E4"
+              }
+            ],
+            "quote": "tell me, and tell me true, whether you saw any of the mighty heroes who went to Troy",
+            "gloss": "Alcinous asks Ulysses to tell true whether he saw any of the heroes who went to Troy."
+          }
+        ],
+        "ties": [
+          {
+            "tie": "GUEST_BOND",
+            "a": "E1",
+            "b": "E4",
+            "at": "",
+            "quote": "True, he is my own guest"
+          },
+          {
+            "tie": "AUTHORITY",
+            "a": "E3",
+            "b": "N1",
+            "at": "",
+            "quote": "as surely as I still live and reign over the Phaeacians"
+          }
+        ],
         "frames": [
           {
             "teller": "E4",
             "listeners": [
-              "E3"
+              "N1",
+              "E3",
+              "E1"
             ],
             "opensQuote": "",
             "closesQuote": "Here he ended, and the guests sat all of them enthralled and speechless"
-          },
-          {
-            "teller": "E4",
-            "listeners": [
-              "E3"
-            ],
-            "opensQuote": "I will not refrain from telling you the still sadder tale",
-            "closesQuote": ""
           }
         ],
         "storyOrder": []
@@ -1113,10 +2551,45 @@
         "block": "sha256:3eb29c8bff6b15ea14b45110f32e2104773e30f8c9de8b2cd876d623e88b2ea0"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Diomed",
+            "kind": "CHARACTER",
+            "quote": "Ulysses and Diomed, and thus together"
+          },
+          {
+            "tag": "N2",
+            "name": "Circe",
+            "kind": "CHARACTER",
+            "quote": "From Circe had departed, who concealed me"
+          },
+          {
+            "tag": "N3",
+            "name": "companions",
+            "kind": "FACTION",
+            "quote": "So eager did I render my companions,"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E3"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E1"
+              }
+            ],
+            "quote": "But take heed that thy tongue restrain itself.",
+            "gloss": "Virgil tells Dante to take heed that his tongue restrain itself and leave the speaking to him."
+          },
+          {
+            "tag": "O2",
             "move": "TELL_ONE_OWN_STORY",
             "slots": [
               {
@@ -1128,8 +2601,40 @@
                 "entity": "E3"
               }
             ],
-            "quote": "When I From Circe had departed, who concealed me More than a year there near unto Gaeta",
-            "gloss": "Ulysses tells Virgil how he had departed from Circe, who concealed him more than a year near unto Gaeta."
+            "quote": "It uttered forth a voice, and said: \"When I From Circe had departed",
+            "gloss": "Ulysses, speaking from the flame, tells Virgil and Dante how he departed from Circe and set out on his last voyage."
+          },
+          {
+            "tag": "O3",
+            "move": "CONCEAL",
+            "slots": [
+              {
+                "slot": "concealer",
+                "entity": "N2"
+              },
+              {
+                "slot": "hidden",
+                "entity": "E2"
+              }
+            ],
+            "quote": "From Circe had departed, who concealed me",
+            "gloss": "Circe concealed Ulysses for more than a year near Gaeta before he departed from her."
+          },
+          {
+            "tag": "O4",
+            "move": "DEPART",
+            "slots": [
+              {
+                "slot": "traveller",
+                "entity": "E2"
+              },
+              {
+                "slot": "from",
+                "entity": "N2"
+              }
+            ],
+            "quote": "But I put forth on the high open sea With one sole ship",
+            "gloss": "Ulysses put forth on the open sea with one ship, leaving behind Circe and his family."
           }
         ],
         "ties": [],
@@ -1140,8 +2645,8 @@
               "E3",
               "E1"
             ],
-            "opensQuote": "When I From Circe had departed",
-            "closesQuote": "Until the sea above us closed again."
+            "opensQuote": "It uttered forth a voice, and said: \"When I",
+            "closesQuote": "Until the sea above us closed again.\""
           }
         ],
         "storyOrder": []
@@ -1154,10 +2659,69 @@
         "block": "sha256:63720deab4fe445340414673c4722e5ebd7388d8624a8ad8ed429a71fa9f8b9b"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Penelope",
+            "kind": "CHARACTER",
+            "quote": "as do Penelope, his old father Laertes, and his son Telemachus"
+          },
+          {
+            "tag": "N2",
+            "name": "Telemachus",
+            "kind": "CHARACTER",
+            "quote": "as do Penelope, his old father Laertes, and his son Telemachus"
+          },
+          {
+            "tag": "N3",
+            "name": "Castor",
+            "kind": "CHARACTER",
+            "quote": "my father Castor son of Hylax"
+          },
+          {
+            "tag": "N4",
+            "name": "Idomeneus",
+            "kind": "CHARACTER",
+            "quote": "the people required me and Idomeneus to lead their ships to Troy"
+          },
+          {
+            "tag": "N5",
+            "name": "Crete",
+            "kind": "SETTING",
+            "quote": "set sail from Crete with a fair North wind behind us"
+          },
+          {
+            "tag": "N6",
+            "name": "Pylos",
+            "kind": "SETTING",
+            "quote": "he has gone off to Pylos to try and get news of his father"
+          },
+          {
+            "tag": "N7",
+            "name": "the suitors",
+            "kind": "FACTION",
+            "quote": "the suitors are lying in wait for him as he is coming home"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "ASK_A_NAME",
+            "slots": [
+              {
+                "slot": "asker",
+                "entity": "E1"
+              },
+              {
+                "slot": "asked",
+                "entity": "E2"
+              }
+            ],
+            "quote": "tell me your own story; tell me also, for I want to know, who you are and where you come from.",
+            "gloss": "Eumaeus asks Ulysses to tell his own story and say who he is and where he comes from."
+          },
+          {
+            "tag": "O2",
             "move": "LIE_ABOUT_ONESELF",
             "slots": [
               {
@@ -1170,27 +2734,44 @@
               }
             ],
             "quote": "I am by birth a Cretan; my father was a well to do man",
-            "gloss": "Ulysses lies to Eumaeus that he is by birth a Cretan."
+            "gloss": "Ulysses gives Eumaeus a false account of himself, saying he is by birth a Cretan whose father was well to do."
           },
           {
-            "tag": "O2",
-            "move": "ASK_A_NAME",
+            "tag": "O3",
+            "move": "DEPART",
             "slots": [
               {
-                "slot": "asker",
-                "entity": "E1"
+                "slot": "traveller",
+                "entity": "E2"
               },
               {
-                "slot": "asked",
-                "entity": "E2"
+                "slot": "from",
+                "entity": "N5"
               }
             ],
-            "quote": "tell me also, for I want to know, who you are and where you come from",
-            "gloss": "Eumaeus asks Ulysses who he is and where he comes from."
+            "quote": "on the seventh day we went on board and set sail from Crete",
+            "gloss": "Ulysses, in his tale, sets sail from Crete with his men on the seventh day."
           }
         ],
-        "ties": [],
-        "frames": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "N3",
+            "at": "",
+            "quote": "my father Castor son of Hylax"
+          }
+        ],
+        "frames": [
+          {
+            "teller": "E2",
+            "listeners": [
+              "E1"
+            ],
+            "opensQuote": "I am by birth a Cretan; my father was a well to do man",
+            "closesQuote": ""
+          }
+        ],
         "storyOrder": []
       }
     },
@@ -1207,11 +2788,39 @@
             "name": "my men",
             "kind": "FACTION",
             "quote": "Then I stopped the ears of all my men"
+          },
+          {
+            "tag": "N2",
+            "name": "Eurylochus",
+            "kind": "CHARACTER",
+            "quote": "Eurylochus and Perimedes bound me with still stronger bonds"
+          },
+          {
+            "tag": "N3",
+            "name": "Perimedes",
+            "kind": "CHARACTER",
+            "quote": "Eurylochus and Perimedes bound me with still stronger bonds"
           }
         ],
         "occurrences": [
           {
             "tag": "O1",
+            "move": "HOLD_BACK_BY_SONG",
+            "slots": [
+              {
+                "slot": "singer",
+                "entity": "E2"
+              },
+              {
+                "slot": "traveller",
+                "entity": "E1"
+              }
+            ],
+            "quote": "No one ever sailed past us without staying to hear the enchanting sweetness of our song",
+            "gloss": "The Sirens sing to Ulysses, promising that no one sails past without staying to hear the enchanting sweetness of their song."
+          },
+          {
+            "tag": "O2",
             "move": "TEMPT",
             "slots": [
               {
@@ -1223,24 +2832,40 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Come here, they sang, renowned Ulysses, honour to the Achaean name, and listen to our two voices.",
-            "gloss": "The Sirens sang to Ulysses to come here and listen to their two voices."
+            "quote": "he who listens will go on his way not only charmed, but wiser, for we know all the ills",
+            "gloss": "The Sirens tempt Ulysses with the promise that he who listens will go on his way wiser."
           },
           {
-            "tag": "O2",
+            "tag": "O3",
             "move": "RESIST",
             "slots": [
               {
                 "slot": "resister",
-                "entity": "N1"
+                "entity": "E1"
               },
               {
                 "slot": "source",
                 "entity": "E2"
               }
             ],
-            "quote": "but they quickened their stroke, and Eurylochus and Perimedes bound me with still stronger bonds till we had got out of hearing of the Sirens' voices",
-            "gloss": "The men quickened their stroke till they had got out of hearing of the voices of the Sirens."
+            "quote": "they quickened their stroke, and Eurylochus and Perimedes bound me with still stronger bonds",
+            "gloss": "Ulysses, longing to hear more, is bound still stronger by Eurylochus and Perimedes and so gets out of hearing of the Sirens."
+          },
+          {
+            "tag": "O4",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "can tell you everything that is going to happen over the whole world",
+            "gloss": "The Sirens say to Ulysses that they can tell him everything that is going to happen over the whole world."
           }
         ],
         "ties": [],
@@ -1255,7 +2880,14 @@
         "block": "sha256:50b14a35be4dd5599e7f52afea7c5b9db58816baf5004809b71907672e73c036"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "a Lady saintly and alert",
+            "kind": "CHARACTER",
+            "quote": "Appeared a Lady saintly and alert"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1271,7 +2903,7 @@
               }
             ],
             "quote": "She 'gan to sing so, that with difficulty Could I have turned my thoughts away from her.",
-            "gloss": "The Siren began to sing so that Dante could have turned his thoughts away from her only with difficulty."
+            "gloss": "The Siren sings so that Dante could hardly turn his thoughts away from her."
           },
           {
             "tag": "O2",
@@ -1287,7 +2919,39 @@
               }
             ],
             "quote": "I drew Ulysses from his wandering way Unto my song",
-            "gloss": "The Siren drew Ulysses from his wandering way unto her song."
+            "gloss": "The Siren says she drew Ulysses from his wandering way unto her song."
+          },
+          {
+            "tag": "O3",
+            "move": "NAME_ONESELF",
+            "slots": [
+              {
+                "slot": "namer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "\"I am,\" she sang, \"I am the Siren sweet",
+            "gloss": "The Siren sings that she is the Siren sweet, naming herself to Dante."
+          },
+          {
+            "tag": "O4",
+            "move": "WAKE_IN_A_STRANGE_PLACE",
+            "slots": [
+              {
+                "slot": "waker",
+                "entity": "E1"
+              },
+              {
+                "slot": "place",
+                "entity": "E1"
+              }
+            ],
+            "quote": "This waked me with the stench that issued from it.",
+            "gloss": "Dante is woken by the stench that came from the Siren."
           }
         ],
         "ties": [],
@@ -1302,23 +2966,48 @@
         "block": "sha256:b8d0c1d97fee8980ba7b2504796cf19ed0fca97ac12554e19ad1414656073eee"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Pontonous",
+            "kind": "CHARACTER",
+            "quote": "Pontonous set a seat for him among the guests"
+          },
+          {
+            "tag": "N2",
+            "name": "Agamemnon",
+            "kind": "CHARACTER",
+            "quote": "But Agamemnon was glad when he heard his chieftains quarrelling"
+          },
+          {
+            "tag": "N3",
+            "name": "Apollo",
+            "kind": "CHARACTER",
+            "quote": "for Apollo had foretold him this at Pytho"
+          },
+          {
+            "tag": "N4",
+            "name": "Phaeacians",
+            "kind": "FACTION",
+            "quote": "he was ashamed to let the Phaeacians see that he was weeping"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
-            "move": "BE_OVERCOME_BY_A_TALE",
+            "move": "FORETELL",
             "slots": [
               {
-                "slot": "listener",
-                "entity": "E2"
+                "slot": "seer",
+                "entity": "N3"
               },
               {
-                "slot": "teller",
-                "entity": "E1"
+                "slot": "hearer",
+                "entity": "N2"
               }
             ],
-            "quote": "Ulysses again drew his mantle over his head and wept bitterly",
-            "gloss": "Ulysses again drew his mantle over his head and wept bitterly at the song of Demodocus."
+            "quote": "for Apollo had foretold him this at Pytho when he crossed the stone floor to consult the oracle",
+            "gloss": "Agamemnon was glad at the quarrel, for Apollo had foretold him this at Pytho when he crossed the stone floor to consult the oracle."
           }
         ],
         "ties": [],
@@ -1333,7 +3022,26 @@
         "block": "sha256:fa6740b5f0b8f476dfb6a387162673e173615e730f3ec49a0a153bbacc788c99"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Neptune",
+            "kind": "CHARACTER",
+            "quote": "you will escape the eye of Neptune, who still nurses his bitter grudge against you"
+          },
+          {
+            "tag": "N2",
+            "name": "Thrinacian island",
+            "kind": "SETTING",
+            "quote": "when your ship reaches the Thrinacian island"
+          },
+          {
+            "tag": "N3",
+            "name": "Ithaca",
+            "kind": "SETTING",
+            "quote": "you may yet after much hardship reach Ithaca"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1348,8 +3056,44 @@
                 "entity": "E2"
               }
             ],
-            "quote": "When you get home you will take your revenge on these suitors",
-            "gloss": "Teiresias foretells that when Ulysses gets home he will take his revenge on these suitors."
+            "quote": "I do not think that you will escape the eye of Neptune, who still nurses his bitter grudge against you for having blinded his son.",
+            "gloss": "Teiresias foretells to Ulysses that Neptune, who nurses a bitter grudge against him for blinding his son, will not let him escape."
+          },
+          {
+            "tag": "O2",
+            "move": "WARN",
+            "slots": [
+              {
+                "slot": "warner",
+                "entity": "E1"
+              },
+              {
+                "slot": "warned",
+                "entity": "E2"
+              },
+              {
+                "slot": "danger",
+                "entity": "N2"
+              }
+            ],
+            "quote": "if you harm them, then I forewarn you of the destruction both of your ship and of your men.",
+            "gloss": "Teiresias warns Ulysses that if he harms the sun's flocks, his ship and men will be destroyed."
+          },
+          {
+            "tag": "O3",
+            "move": "INSTRUCT",
+            "slots": [
+              {
+                "slot": "instructor",
+                "entity": "E1"
+              },
+              {
+                "slot": "instructed",
+                "entity": "E2"
+              }
+            ],
+            "quote": "on this you must fix the oar in the ground and sacrifice a ram, a bull, and a boar to Neptune.",
+            "gloss": "Teiresias instructs Ulysses to fix the oar in the ground and sacrifice a ram, a bull, and a boar to Neptune."
           }
         ],
         "ties": [],
@@ -1364,7 +3108,20 @@
         "block": "sha256:8d30135cb9dff7038cf8ef3e013a908235fcaddc436010d277f9e1130dc020c4"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Florence",
+            "kind": "SETTING",
+            "quote": "So thou from Florence must perforce depart."
+          },
+          {
+            "tag": "N2",
+            "name": "Hippolytus",
+            "kind": "CHARACTER",
+            "quote": "As forth from Athens went Hippolytus,"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1379,11 +3136,35 @@
                 "entity": "E1"
               }
             ],
-            "quote": "Thou shalt have proof how savoureth of salt The bread of others, and how hard a road The going down and up another's stairs.",
-            "gloss": "Cacciaguida foretells that Dante shall have proof how savoureth of salt the bread of others."
+            "quote": "So thou from Florence must perforce depart.",
+            "gloss": "Cacciaguida tells Dante that he must depart from Florence, foretelling what is coming to him."
+          },
+          {
+            "tag": "O2",
+            "move": "FORETELL",
+            "slots": [
+              {
+                "slot": "seer",
+                "entity": "E2"
+              },
+              {
+                "slot": "hearer",
+                "entity": "E1"
+              }
+            ],
+            "quote": "Thou shalt have proof how savoureth of salt The bread of others",
+            "gloss": "Cacciaguida tells Dante he shall have proof of how the bread of others savours of salt."
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "GUIDANCE",
+            "a": "E3",
+            "b": "E1",
+            "at": "",
+            "quote": "While I was with Virgilius conjoined"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }
@@ -1395,7 +3176,20 @@
         "block": "sha256:bb98c8e8abd6b39b4e53eb84d564683907b5e413bc568b4de7b51eb426cf1a47"
       },
       "output": {
-        "entities": [],
+        "entities": [
+          {
+            "tag": "N1",
+            "name": "Orestes",
+            "kind": "CHARACTER",
+            "quote": "can you give me any news of my son Orestes?"
+          },
+          {
+            "tag": "N2",
+            "name": "Ithaca",
+            "kind": "SETTING",
+            "quote": "do not tell people when you are bringing your ship to Ithaca"
+          }
+        ],
         "occurrences": [
           {
             "tag": "O1",
@@ -1410,11 +3204,19 @@
                 "entity": "E2"
               }
             ],
-            "quote": "do not tell people when you are bringing your ship to Ithaca, but steal a march upon them, for after all this there is no trusting women",
-            "gloss": "Agamemnon warns Ulysses: do not tell people when you are bringing your ship to Ithaca, for there is no trusting women."
+            "quote": "do not tell people when you are bringing your ship to Ithaca, but steal a march upon them",
+            "gloss": "Agamemnon warns Ulysses not to tell people when he is bringing his ship to Ithaca, but to steal a march upon them.}"
           }
         ],
-        "ties": [],
+        "ties": [
+          {
+            "tie": "KIN",
+            "a": "E2",
+            "b": "E3",
+            "at": "",
+            "quote": "Not that your wife, Ulysses, is likely to murder you, for Penelope is a very admirable woman"
+          }
+        ],
         "frames": [],
         "storyOrder": []
       }

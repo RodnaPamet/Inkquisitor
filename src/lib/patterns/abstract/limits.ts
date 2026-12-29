@@ -1,5 +1,5 @@
 /**
- * THE ABSTRACTION'S BOUNDS (Phase 8.1, `docs/patterns/ROADMAP.md`, 8.1; D52, D67, D71): every number the abstraction
+ * THE ABSTRACTION'S BOUNDS (Phase 8.1, `docs/patterns/ROADMAP.md`, 8.1; D52, D67, D91): every number the abstraction
  * reads, in one place, each with why. Nothing here is read from the environment: a bound is a reviewed constant.
  *
  * The abstraction turns a work's accepted occurrences into candidate patterns. It shows the model tagged code lines in
@@ -106,7 +106,7 @@ export const ABSTRACT_FAILURES_IN_A_ROW_MAX = 3;
  */
 export const PATTERN_CANONICAL_VERSION = 2;
 
-// ─── The prompt and its evaluation (D11, D67, D68, D71) ─────────────────────────────────────────────────────────────
+// ─── The prompt and its evaluation (D11, D67, D88, D91) ─────────────────────────────────────────────────────────────
 
 /** A version triple: the D53 guard admits a dotted number followed by another full stop and a digit. */
 export const PATTERN_ABSTRACT_PROMPT_VERSION = 'pattern-abstract.8.1.5';
@@ -115,21 +115,21 @@ export const PATTERN_ABSTRACT_PROMPT_ID = 'patterns.abstract';
 export const PATTERN_ABSTRACT_PURPOSE = PATTERN_ABSTRACT_PROMPT_ID;
 
 /**
- * D71 (owner decision of 2026-12-28): the abstraction's record is graded at SET level on what code KEEPS. At least this
+ * D91 (owner decision of 2026-12-28): the abstraction's record is graded at SET level on what code KEEPS. At least this
  * share of the set's seeded patterns is RECOVERED (equivalent under containment both ways; MORE_GENERAL and
  * MORE_SPECIFIC are reported, never counted as recovered).
  */
 export const PATTERN_ABSTRACT_RECOVERY_BAR = 0.8;
 /**
- * D71: at least this share of the kept cores is RELATED to a seed of its own case (RECOVERED, MORE_SPECIFIC or
- * MORE_GENERAL) and hits no decoy: precision as D71 states it, a kept rule related to a seed, so a rule that matches
+ * D91: at least this share of the kept cores is RELATED to a seed of its own case (RECOVERED, MORE_SPECIFIC or
+ * MORE_GENERAL) and hits no decoy: precision as D91 states it, a kept rule related to a seed, so a rule that matches
  * no seed and no decoy is imprecise, never precise by default. Every adversarial case must pass too, and a record with
  * nothing graded fails.
  */
 export const PATTERN_ABSTRACT_PRECISION_BAR = 0.8;
 /**
  * What the set's Evals run may need at most (first attempts plus the dearest call), $8, held by test: this set's share of
- * 8.1's one dispatch under the owner's Evals spend for Phase 8 (D68: $100 in all, 8.1 at about $23 at most).
+ * 8.1's one dispatch under the owner's Evals spend for Phase 8 (D88: $100 in all, 8.1 at about $23 at most).
  */
 export const PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD = 8_000_000;
 /**

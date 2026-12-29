@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Cuts the GOLD REPORT's excerpts (Phase 8.1; D11, D53, D71; docs/patterns/gold-excerpts.md) from the two public-domain
+ * Cuts the GOLD REPORT's excerpts (Phase 8.1; D11, D53, D91; docs/patterns/gold-excerpts.md) from the two public-domain
  * translations the pattern catalogue is built from: Longfellow's Divine Comedy and Butler's Odyssey (1922 edition).
  *
  *     NODE_USE_ENV_PROXY=1 node scripts/patterns/build-gold-excerpts.js            # fetch both files once, then cut
@@ -108,7 +108,7 @@ const par = cantoOf('PARADISO');
 /**
  * The gold report's excerpts, in its cases' order (docs/patterns/research/two-works.md, section 5, as the 8.0
  * vocabulary reads them). Where a range is wider than the research's, it is so that every figure the excerpt's
- * expectations bind is NAMED in it (D70's strict naming): Butler X ¶40 for Circe's name before the instruction of
+ * expectations bind is NAMED in it (D90's strict naming): Butler X ¶40 for Circe's name before the instruction of
  * ¶43–45; IX ¶14 and ¶19 for the Cyclops and the eating of the men; VIII ¶46–50 for Demodocus's name and the request;
  * XI ¶28–34 for the close and the resumption; XIV ¶10–13 for Eumaeus; Inf. 26.52 for Ulysses' name; Par. 17.13 for
  * "beloved tree", Cacciaguida's alias; Inf. 5.49 for "Master". The Sirens are Butler XII ¶14–16, the roadmap's range.

@@ -1,5 +1,5 @@
 /**
- * ONE UNIT, DISSECTED AND REPLAYED (Phase 8.1; rules 6 and 9, D70). Over a scripted dissector: the pieces are sent one
+ * ONE UNIT, DISSECTED AND REPLAYED (Phase 8.1; rules 6 and 9, D90). Over a scripted dissector: the pieces are sent one
  * at a time; a refused or declined piece is passed over (and a declined one never retried); a stop ends the unit with
  * every later piece NOT_SENT; a later piece is shown what an earlier one declared; and the replay of the stored records
  * is the live result, exactly.

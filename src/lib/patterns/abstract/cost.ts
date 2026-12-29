@@ -10,7 +10,7 @@
  *                  which the ledger takes at that call's worst case before sending it
  *
  * The per-call figures are `call-cost.ts`'s, re-exported here. The evaluation set's own cost (`patternAbstractEvalCost`, its
- * windows priced by this rule) is held under `PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD`, the Evals spend's share (D68).
+ * windows priced by this rule) is held under `PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD`, the Evals spend's share (D88).
  */
 import { costMicroUsd } from '@/lib/ai/pricing';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
@@ -95,7 +95,7 @@ export type PatternAbstractEvalCost = PatternAbstractCallsCost;
 
 /**
  * What the set's Evals run costs at most, by the rule above: every case's call priced over the very blocks it sends
- * (`caseWindow`). Its `needed` is held under `PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD` by test (D68).
+ * (`caseWindow`). Its `needed` is held under `PATTERN_ABSTRACT_EVAL_NEEDED_MAX_MICRO_USD` by test (D88).
  */
 export function patternAbstractEvalCost(model: string = modelForTier(PATTERN_ABSTRACT_PROMPT.tier)): PatternAbstractEvalCost {
     return patternAbstractCallsCost(

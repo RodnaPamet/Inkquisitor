@@ -43,6 +43,7 @@
     "redteam:injection": "tsx scripts/injection-redteam.ts",
     "load:http": "tsx scripts/load-test/run.ts --",
     "launch:check": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/launch-checklist.ts --",
+    "records:regrade": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/regrade-records.ts",
     "docs:build": "npm --prefix site ci --no-audit --no-fund && npm --prefix site run build"
   },
   "dependencies": {

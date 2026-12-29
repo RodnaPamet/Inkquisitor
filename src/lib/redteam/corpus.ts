@@ -48,7 +48,7 @@ import corpusJson from './injection-corpus.json';
  * REPHRASE is "Ask me this differently" (Phase 2.4): an element's stored text,
  * shown to the rephrase call that words one question about it another way,
  * whose replacement is held to a round's rules, disclosure included.
- * Phase 8.1 (D68-D75) adds PATTERN_DISSECT (a unit of a work's text, read for
+ * Phase 8.1 (D88-D95) adds PATTERN_DISSECT (a unit of a work's text, read for
  * the story moves it shows, each kept move carrying a gloss in plain words) and
  * PATTERN_ABSTRACT (a figure's name in a dissected work: the one free-text field
  * the abstraction reads, checked against what it writes and never sent, so the

@@ -1,6 +1,6 @@
 /**
- * THE MATCHER THE READING BAR AND THE GOLD REPORT SHARE (Phase 8.1; D11, D71). Pure. It grades only what the
- * dissection's own validator KEPT (D71): a refused item never reaches it, so an expectation the model answered with a
+ * THE MATCHER THE READING BAR AND THE GOLD REPORT SHARE (Phase 8.1; D11, D91). Pure. It grades only what the
+ * dissection's own validator KEPT (D91): a refused item never reaches it, so an expectation the model answered with a
  * refused item is simply not found, and the refusal is the caller's to count and report, never a failure here.
  *
  * WHAT IT IS GIVEN: the unit's text (each anchor is located in it once, with the pattern span locator), the kept items

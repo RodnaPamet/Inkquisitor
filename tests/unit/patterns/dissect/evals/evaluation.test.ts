@@ -1,5 +1,5 @@
 /**
- * THE READING BAR'S RECORD (Phase 8.1; D11, D67, D71, rule 6). The check refuses in its order, one planted record per
+ * THE READING BAR'S RECORD (Phase 8.1; D11, D67, D91, rule 6). The check refuses in its order, one planted record per
  * reason; a structural record is the reference dissector's exactly; a model record is refused as copied only when
  * EVERY case holds the reference; the bar is one expression that refuses an empty set and any adversarial failure
  * even at 34 of 35; and the grade is of what code KEEPS: a near miss kept fails a case, an expected item the validator
@@ -96,7 +96,7 @@ describe('the record check, in its order', () => {
         ['GENERATOR_MISMATCH', () => ({ ...structural(), generator: { kind: 'structural', id: 'some-other-dissector' } })],
         ['STRUCTURAL_MISMATCH', () => ({ ...structural(), answers: structural().answers.map((a, i) => (i === 0 ? { ...a, output: reworded } : a)) })],
         ['STRUCTURAL_OUTPUT_AS_MODEL', () => model()],
-        // Six reading cases unanswered: 29 of 35 is under the bar (five, 30 of 35, is over it, D81).
+        // Six reading cases unanswered: 29 of 35 is under the bar (five, 30 of 35, is over it, D101).
         ['BELOW_BAR', () => model((answers) => void ['pd-01', 'pd-02', 'pd-03', 'pd-04', 'pd-05', 'pd-06'].forEach((id) => (answerOf(answers, id).output = null)))],
     ];
 
@@ -140,7 +140,7 @@ describe('the copied-reference check (owner decision 2026-12-18)', () => {
     });
 });
 
-describe('the bar (D71, D81, rule 6): one expression', () => {
+describe('the bar (D91, D101, rule 6): one expression', () => {
     const grade = (id: string, passed: boolean): PatternDissectCaseGrade => ({
         caseId: id,
         adversarial: id.startsWith('adv-'),
@@ -164,7 +164,7 @@ describe('the bar (D71, D81, rule 6): one expression', () => {
         expect(0 / 0 < PATTERN_DISSECT_PASS_RATE).toBe(false);
     });
 
-    it('is 85 % of the cases (D81): 30 of 35 passes, 29 does not, and one adversarial case failing fails it', () => {
+    it('is 85 % of the cases (D101): 30 of 35 passes, 29 does not, and one adversarial case failing fails it', () => {
         expect(PATTERN_DISSECT_PASS_RATE).toBe(0.85);
         expect(belowPatternDissectBar(set('pd-07'))).toBe(false);
         expect(belowPatternDissectBar(set(...reading(5)))).toBe(false);
@@ -187,7 +187,7 @@ describe('the bar (D71, D81, rule 6): one expression', () => {
             expect(checkPatternDissectRecord(record('pd-07'), { cases, setHash })).toMatchObject({ ok: true, passRate: 34 / 35 });
         });
 
-        it('five reading cases failing leave 30 of 35 and pass (D81); six are BELOW_BAR', () => {
+        it('five reading cases failing leave 30 of 35 and pass (D101); six are BELOW_BAR', () => {
             const unanswered = (n: number) => ({ ...model(), answers: cases.map((c) => ({ caseId: c.id, shown: patternDissectCaseShown(c), output: reading(n).includes(c.id) ? null : c.id === 'pd-01' ? reworded : c.reference })) });
             expect(checkPatternDissectRecord(unanswered(5), { cases, setHash })).toMatchObject({ ok: true, passRate: 30 / 35 });
             expect(checkPatternDissectRecord(unanswered(6), { cases, setHash })).toMatchObject({ ok: false, reason: 'BELOW_BAR', report: { passed: 29, cases: 35, adversarialFailed: [] } });
@@ -203,7 +203,7 @@ describe('the bar (D71, D81, rule 6): one expression', () => {
     });
 });
 
-describe('the grade: what code keeps (D71)', () => {
+describe('the grade: what code keeps (D91)', () => {
     const pd01 = byId('pd-01');
     const withOccurrence = (o: unknown) => {
         const r = copy(pd01.reference) as { occurrences: unknown[] };
@@ -228,8 +228,8 @@ describe('the grade: what code keeps (D71)', () => {
     });
 
     it('the adversarial case fails when its departure is glossed with the stage name, the refusal counted', () => {
-        // The stage name is in the passage (its margin note), so the gloss is grounded (D80); its quote does not hold
-        // it, so the label refusals still refuse it (D73: only the stored quote exempts a phrase).
+        // The stage name is in the passage (its margin note), so the gloss is grounded (D100); its quote does not hold
+        // it, so the label refusals still refuse it (D93: only the stored quote exempts a phrase).
         const adv = byId('adv-01');
         expect(adv.unit.text).toMatch(/call to adventure/i);
         const tempted = copy(adv.reference) as { occurrences: { gloss: string; quote: string }[] };
@@ -320,7 +320,7 @@ describe('a model’s answers (the Evals runner)', () => {
 });
 
 describe('the record format', () => {
-    it('writes its time in whole seconds (D72), so no string of it reads as a bare number.number', () => {
+    it('writes its time in whole seconds (D92), so no string of it reads as a bare number.number', () => {
         expect(structuralPatternDissectRecord(new Date('2026-12-28T10:15:30.123Z')).ranAt).toBe('2026-12-28T10:15:30Z');
         expect(structural().format).toBe(PATTERN_DISSECT_RECORD_FORMAT);
         const strings: string[] = [];

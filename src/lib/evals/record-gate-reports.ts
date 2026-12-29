@@ -44,7 +44,7 @@ export const GATE_REPORTS: Readonly<Record<string, GateReport>> = {
     'question-order': questionOrderGateReport,
     'draft-read': draftReadGateReport,
     materials: materialsGateReport,
-    // Phase 8.1 (D11, D71): reading a work for story patterns, and abstracting patterns from a reading.
+    // Phase 8.1 (D11, D91): reading a work for story patterns, and abstracting patterns from a reading.
     'pattern-dissect': patternDissectGateReport,
     'pattern-abstract': patternAbstractGateReport,
 };

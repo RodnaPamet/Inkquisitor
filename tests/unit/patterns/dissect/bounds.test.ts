@@ -1,7 +1,7 @@
 /**
- * THE DISSECTION'S CODES AND BOUNDS (Phase 8.1; D70, D72). Each kind's refusal order is a subsequence of the one order,
+ * THE DISSECTION'S CODES AND BOUNDS (Phase 8.1; D90, D92). Each kind's refusal order is a subsequence of the one order,
  * so a code means one thing whichever kind refuses with it; the schema's bounds sit above the code's, so an item over a
- * code bound reaches the validator and is refused there by name; and D70's strict naming is a rule, not a switch.
+ * code bound reaches the validator and is refused there by name; and D90's strict naming is a rule, not a switch.
  */
 import * as bounds from '@/lib/patterns/dissect/bounds';
 import {
@@ -57,17 +57,17 @@ describe('the refusal codes', () => {
         expect(isSubsequence(['NO_SUCH_CODE'], DISSECT_REFUSALS)).toBe(false);
     });
 
-    it('D70: an occurrence names what it binds, judged after its span and before its gloss; a declared entity too', () => {
+    it('D90: an occurrence names what it binds, judged after its span and before its gloss; a declared entity too', () => {
         const occ = REFUSALS_BY_ITEM_KIND.occurrences;
         expect(occ).toContain('ENTITY_NOT_NAMED');
         expect(occ.indexOf('ENTITY_NOT_NAMED')).toBeGreaterThan(occ.indexOf('QUOTE_TOO_LONG'));
         expect(occ.indexOf('ENTITY_NOT_NAMED')).toBeLessThan(occ.indexOf('GLOSS_EMPTY'));
         expect(REFUSALS_BY_ITEM_KIND.entities).toContain('ENTITY_NOT_NAMED');
-        // The earlier draft's switch is gone: naming is a rule (D70).
+        // The earlier draft's switch is gone: naming is a rule (D90).
         expect(Object.keys(bounds)).not.toContain('BOUND_ENTITIES_NAMED_IN_UNIT');
     });
 
-    it('D72: a gloss citing a book and a line is refused, after the label refusals', () => {
+    it('D92: a gloss citing a book and a line is refused, after the label refusals', () => {
         const occ = REFUSALS_BY_ITEM_KIND.occurrences;
         expect(occ.indexOf('LINE_CITATION')).toBe(occ.indexOf('LABEL_REFUSED') + 1);
         expect(DISSECT_REFUSALS.indexOf('LINE_CITATION')).toBe(DISSECT_REFUSALS.indexOf('LABEL_REFUSED') + 1);

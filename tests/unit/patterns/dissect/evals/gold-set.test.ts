@@ -1,5 +1,5 @@
 /**
- * THE GOLD SET OVER THE TWO WORKS (Phase 8.1; D53, D69, D70, D71; `gold-set.ts`): the committed set loads and every
+ * THE GOLD SET OVER THE TWO WORKS (Phase 8.1; D53, D89, D90, D91; `gold-set.ts`): the committed set loads and every
  * reference passes its excerpt with nothing refused; an excerpt is read as the catalogue will read it (its work's
  * positions from its own first line or paragraph, its entities seeded with their aliases in its own lookup, opaque keys,
  * the narrator marked by code), so a kept item is placed at the work's own line or Butler paragraph; without the
@@ -260,7 +260,7 @@ describe('each load check refuses a planted bad copy, naming the excerpt', () =>
         ['a slot that is no slot of the move', 'g09a', (e) => void (e.expect.occurrences[0].slots.realm = 'e.arete'), /g09a expected occurrence 0 names realm, which is no slot of PLEAD_AT_THE_KNEES/],
         ['a required slot left unnamed', 'g09a', (e) => void delete e.expect.occurrences[0].slots.asked, /g09a expected occurrence 0 leaves the required slot asked of PLEAD_AT_THE_KNEES unnamed/],
         ['a key that is no entity of the excerpt', 'g09a', (e) => void (e.expect.occurrences[0].slots.asked = 'e.nobody'), /g09a expected occurrence 0 names e\.nobody/],
-        ['a slot bound to a kind it does not take (D69)', 'g02a', (e) => void (e.expect.occurrences[0].slots.traveller = 'n.gate'), /g02a expected occurrence 0 binds traveller to a kind it does not take/],
+        ['a slot bound to a kind it does not take (D89)', 'g02a', (e) => void (e.expect.occurrences[0].slots.traveller = 'n.gate'), /g02a expected occurrence 0 binds traveller to a kind it does not take/],
         ['a tie to oneself', 'g03a', (e) => void e.expect.ties.push({ tie: 'KIN', a: 'e.anticlea', b: 'e.anticlea' }), /g03a expected tie 0 ties an entity to itself/],
         ['a frame that neither opens nor closes', 'g13b', (e) => void ((e.expect.frames[0].opens = false), (e.expect.frames[0].closes = false)), /g13b expected frame 0 neither opens nor closes/],
         ['a story order not between two expected occurrences', 'g12a', (e) => void e.expect.storyOrder.push({ before: 0, after: 5 }), /g12a expected story order 0 does not name two expected occurrences/],
@@ -289,7 +289,7 @@ describe('each load check refuses a planted bad copy, naming the excerpt', () =>
             /g09a's reference does not pass its own excerpt \(MISSING_OCC_0\)/,
         ],
         [
-            'a reference gloss refused only under the STRICT reading (D73)',
+            'a reference gloss refused only under the STRICT reading (D93)',
             'g09a',
             (e, text) => {
                 withText((t) => t.replace('he laid his hands upon the knees of the queen', 'he laid his hands upon the knees of the queen as if all is lost'))(e, text);

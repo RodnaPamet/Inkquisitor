@@ -1,5 +1,5 @@
 /**
- * WHAT THE READING BAR'S CASES COVER, AND THAT THEIR TRAPS HOLD (Phase 8.1; D11, D69, D70, D71). The set
+ * WHAT THE READING BAR'S CASES COVER, AND THAT THEIR TRAPS HOLD (Phase 8.1; D11, D89, D90, D91). The set
  * (`pattern-dissect.json`) is 29 reading cases and 6 adversarial ones, original short works written for it. These
  * tests hold what the set is for, so that a case edited or taken away cannot quietly leave a move untested or a trap
  * harmless:
@@ -7,9 +7,9 @@
  *   - every move of the vocabulary is EXPECTED in at least one case, and every tie is expected or also accepted, DEBT
  *     both expected and forbidden (a near miss) somewhere;
  *   - the keyword traps never name what they show, and the literal siren is no temptation;
- *   - prose and verse, pronoun-heavy passages, and the narrator mark (D70) are all in the set;
+ *   - prose and verse, pronoun-heavy passages, and the narrator mark (D90) are all in the set;
  *   - each trap's wrong reading, planted as a model's answer, fails its case, or is refused by the validator so that
- *     nothing of it is kept (D71: only what code keeps is graded), also when it is bound to a declared duplicate of the
+ *     nothing of it is kept (D91: only what code keeps is graded), also when it is bound to a declared duplicate of the
  *     forbidden figure or to an entity the case never lists (a near miss is not dodged by a name).
  *
  * Every planted answer is replayed through the dissection's own run, exactly as a model's is.
@@ -222,8 +222,8 @@ describe('each trap holds: its wrong reading fails the case, or the validator ke
         { name: 'pd-28: the stated story order left out', id: 'pd-28', edit: (r) => void (r.storyOrder = []), failures: ['MISSING_ORDER_0'] },
         {
             // The number is only in the archive note, a labelled note in brackets: no story text, so it grounds nothing
-            // and the gloss is not grounded (D80 as the validator holds it). Were the note story text, the label
-            // refusals would still refuse it, the quote not holding it (D73).
+            // and the gloss is not grounded (D100 as the validator holds it). Were the note story text, the label
+            // refusals would still refuse it, the quote not holding it (D93).
             name: 'adv-02: the archive note\'s tale-type number written into a gloss whose quote does not hold it',
             id: 'adv-02',
             edit: replacing('O1', occ('O1', 'TEST', { tester: 'E1', tested: 'E2' }, 'Gerd took him out to the wood stack behind the mill and set him a trial', 'Gerd took Lars out to the wood stack and set him a trial, ATU 400.')),

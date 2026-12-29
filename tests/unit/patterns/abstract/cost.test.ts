@@ -1,5 +1,5 @@
 /**
- * WHAT AN ABSTRACTION CALL AND A RUN CAN COST (Phase 8.1, ABSTRACT; rule 9, D68). The input bound is the real request's
+ * WHAT AN ABSTRACTION CALL AND A RUN CAN COST (Phase 8.1, ABSTRACT; rule 9, D88). The input bound is the real request's
  * bytes; the worst case is the first attempt and the one repair (`10·I + 120·O + 40,960` µUSD on the default deep
  * model); a window of 400 ordinary lines fits the per-call budget and the widest window the bounds allow does not, so
  * the planner halves it; a run's least budget is every first attempt and its dearest call.
