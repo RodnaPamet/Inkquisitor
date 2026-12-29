@@ -104,6 +104,7 @@ import { PENDING_SUBJECT_ID, pairOfSubject } from '@/lib/interview/subjects';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { normaliseFieldValue, sameFieldValue, type FieldValue } from '@/lib/bible/field-values';
+import { isConditionValue } from '@/lib/bible/value-shape';
 import { escapeHtml } from '@/lib/bible/snapshot-text';
 import { plainBlock, plainLine } from '@/lib/bible/text';
 import { scanInjection } from '@/lib/ai/guard';
@@ -116,6 +117,8 @@ import { RECONCILE_PROMPT } from './prompt';
 import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/interview/text';
 import { PROPOSABLE_KINDS, type NewElementOutput, type NewRelationOutput, type ParsedReconcile, type ReconcileOperation } from './schema';
 import type { ProposalFlag, RefusalCode, StoredOp } from './vocabulary';
+import type { EntryNames } from '@/lib/bible/condition';
+import { NO_ENTRY_NAMES, typedValueText } from '@/lib/bible/value-text';
 
 /** A new element's name, at most (the bible's own bound, `ELEMENT_NAME_MAX`). */
 export const NEW_ELEMENT_NAME_MAX = 120;
@@ -285,10 +288,18 @@ export function checkCitations(cites: readonly string[], answers: readonly Recon
     return { ok: true, value: { ids, facts } };
 }
 
+/** Whether a model may propose a value for this field (12.3): never a figure or a condition. */
+export function modelMayPropose(def: Pick<FieldDef, 'type'>): boolean {
+    return def.type !== 'number' && def.type !== 'condition';
+}
+
 /** A field value as plain text, for grounding and display (rich text without markup). */
-export function valueAsText(def: FieldDef, value: FieldValue): string {
+export function valueAsText(def: FieldDef, value: FieldValue, names: EntryNames = NO_ENTRY_NAMES): string {
     if (Array.isArray(value)) return value.join('\n');
-    if (typeof value === 'number') return String(value);
+    // 12.3: a figure with its unit, a condition as its sentence.
+    const typed = typedValueText(def, value, names);
+    if (typed !== null) return typed;
+    if (typeof value === 'number' || isConditionValue(value)) return String(value);
     if (def.type === 'richtext') return plainBlock(value.replace(/<\/(p|li|h[1-6]|blockquote)>|<br\s*\/?>/gi, '\n'));
     if (def.type === 'choice') return def.options.find((o) => o.value === value)?.label ?? value;
     return value;
@@ -428,6 +439,9 @@ function readValue(def: FieldDef, raw: ReconcileOperation['value']): Verdict<{ p
         }
         case 'scale':
             return typeof raw === 'number' ? { ok: true, value: { parts: [], input: raw } } : refuse('VALUE_INVALID');
+        case 'number':
+        case 'condition':
+            return refuse('TYPE_NOT_SUPPORTED');
     }
 }
 
@@ -450,6 +464,8 @@ export function validateFieldOperation(op: ReconcileOperation, element: Reconcil
     const stored = element.stored.get(op.fieldKey) ?? null;
     const filled = !isEmpty(stored);
     if (op.op === 'NO_CHANGE') return { ok: true, value: null };
+    // 12.3: a figure and a condition are the author's to set, and to clear: reconcile proposes nothing for one.
+    if (!modelMayPropose(def)) return refuse('TYPE_NOT_SUPPORTED');
     if (op.op === 'ADD' && filled) return refuse('ADD_INTO_FILLED_FIELD');
     if ((op.op === 'UPDATE' || op.op === 'REMOVE') && !filled) return refuse('CHANGE_OF_EMPTY_FIELD');
 
@@ -634,6 +650,7 @@ export function validateNewRelation(
     for (const f of item.fields) {
         const def = getRelationFieldDef(from.value.kind, item.type, f.key);
         if (!def || fields.some((x) => x.key === f.key)) return refuse('VALUE_INVALID');
+        if (!modelMayPropose(def)) return refuse('TYPE_NOT_SUPPORTED');
         const input = def.type === 'richtext' ? paragraphsToHtml(f.value) : f.value;
         const normalised = normaliseFieldValue(def, input);
         if (!normalised.ok) return refuse('VALUE_INVALID');

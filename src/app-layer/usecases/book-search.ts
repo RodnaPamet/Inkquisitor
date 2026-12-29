@@ -53,7 +53,8 @@ import { isShippedKind, kindsForMedium, mediumOf, type BibleKind, type ProjectMe
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import { createAnalyzer, SEARCH_ANALYZER_VERSION, type Analyzer, type SearchLanguage } from '@/lib/search/analyse';
-import { fieldValuePlainText, HtmlTextReader, tidyPlainText } from '@/lib/search/plain-text';
+import { HtmlTextReader, tidyPlainText } from '@/lib/search/plain-text';
+import { storedValuePlainText } from '@/lib/search/value-plain-text';
 import { parseQuery } from '@/lib/search/query';
 import { rankDocuments, type SearchDocument, type SearchSource, type SearchWork } from '@/lib/search/rank';
 import {
@@ -74,6 +75,8 @@ import {
     type SearchQueryRefusal,
 } from '@/lib/search/vocabulary';
 import { requireBook } from './bible-common';
+import { conditionNames } from './condition-names';
+import { typedValueText } from '@/lib/bible/value-text';
 
 const REFUSAL_MESSAGES: Record<SearchQueryRefusal, string> = {
     QUERY_TOO_LONG: 'The search is too long.',
@@ -266,12 +269,16 @@ export async function readSearchDocuments(
         }
         const dueFields = due.filter((r) => r.kind === 'relationField');
         const fieldRefs = new Map(dueFields.map((r) => [r.ref, r] as const));
-        for (const f of await BibleRelationFieldRepository.valuesForSearch(db, ctx.workspaceId, [...new Set(dueFields.map((r) => r.relationId))], RELATION_FIELDS_MAX)) {
+        const relationValues = (await BibleRelationFieldRepository.valuesForSearch(db, ctx.workspaceId, [...new Set(dueFields.map((r) => r.relationId))], RELATION_FIELDS_MAX)).map((f) => ({ ...f, value: decodeFieldValue(f.value) }));
+        const valuesOf = new Map(chunk.map((e) => [e.id, (fieldsOf.get(e.id) ?? []).map((f) => ({ key: f.key, value: decodeFieldValue(f.value) }))] as const));
+        // 12.3: the entries this chunk's conditions name, read only when it holds one (their own rows, so an entry past the search's bound is still named).
+        const entryNames = await conditionNames(db, ctx, book.id, [...relationValues, ...[...valuesOf.values()].flat()].map((f) => f.value));
+        for (const f of relationValues) {
             const r = fieldRefs.get(`field:${f.relationId}:${f.key}`);
             if (!r) continue;
             const def = getRelationFieldDef(r.fromKind!, r.type!, f.key);
-            const value = decodeFieldValue(f.value);
-            relationText.set(r.ref, def ? fieldValuePlainText(def, value, html) : tidyPlainText(typeof value === 'string' ? value : ''));
+            const value = f.value;
+            relationText.set(r.ref, def ? storedValuePlainText(def, value, html, entryNames) : tidyPlainText(typeof value === 'string' ? value : ''));
         }
         for (const e of chunk) {
             if (budget <= 0) break;
@@ -280,10 +287,10 @@ export async function readSearchDocuments(
             if (e.customLabel) sources.push({ kind: 'label', text: take(tidyPlainText(e.customLabel)) });
             const summary = summaries.get(e.id);
             if (summary) sources.push({ kind: 'summary', text: take(tidyPlainText(summary)) });
-            for (const f of fieldsOf.get(e.id) ?? []) {
+            for (const f of valuesOf.get(e.id) ?? []) {
                 const def = getFieldDef(kind, f.key);
-                const value = decodeFieldValue(f.value);
-                const text = def ? fieldValuePlainText(def, value, html) : tidyPlainText(Array.isArray(value) ? value.join('\n') : String(value));
+                const value = f.value;
+                const text = def ? storedValuePlainText(def, value, html, entryNames) : tidyPlainText(typedValueText(undefined, value, entryNames) ?? (Array.isArray(value) ? value.join('\n') : String(value)));
                 if (text !== '') sources.push({ kind: 'field', text: take(text), fieldKey: f.key, fieldLabel: def?.label ?? null });
             }
             // Its relations' notes, then their fields (both ends hold them), in the order they were sized.

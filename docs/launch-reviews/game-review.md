@@ -46,7 +46,7 @@ of these files are still to be written; the subphase that writes each is named:
 - `src/lib/interview/packs/game`: the interview guidance and its example questions (12.5, 12.8);
 - `src/lib/game/readiness`: the labels of a game's own checklist (12.9);
 - `src/lib/game/document/headings.ts`: the headings of the design document (12.9);
-- `src/lib/game/wording.ts`: the game wording code gives itself (a later subphase of Phase 12);
+- `src/lib/game/wording.ts`: the game wording code gives itself (12.3: the words a condition's sentence is made of);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 

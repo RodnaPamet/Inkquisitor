@@ -48,6 +48,8 @@ export default async function BibleElementPage({ params }: { params: Promise<{ w
                 'billing',
                 'canvas',
                 'collaboration',
+                'game.condition',
+                'game.number',
                 'interview.personas',
                 'interview.setup',
                 'manuscript.beatScenes',

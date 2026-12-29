@@ -10,6 +10,7 @@
  *              sentence added as a paragraph of its own — the save sanitises the result like any other edit
  *   list       the item holding the bible's value replaced by the draft's, else the draft's value added
  *   choice, scale   the field as it stands (UNCHANGED): the author picks; the draft's sentence is shown beside it
+ *   number, condition (12.3)   the same: a figure or a condition is the author's to set, never read out of a sentence
  */
 
 export interface PrefillInput {

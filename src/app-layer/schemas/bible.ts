@@ -97,6 +97,8 @@ export const FieldValueInput = z.union([
     z.string().max(rawStringMax()),
     z.number(),
     z.array(z.string().max(rawListItemMax())).max(LIST_ITEMS_MAX),
+    // A condition (12.3): any object reaches `parseCondition`, which reads within its bounds and refuses the rest by code.
+    z.custom<Record<string, unknown>>((v) => typeof v === 'object' && v !== null && !Array.isArray(v)),
     z.null(),
 ]);
 

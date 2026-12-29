@@ -41,6 +41,12 @@
  *     voice: <p>…</p>      (rich text: the stored, sanitised HTML, verbatim)
  *     temperament: 4       (a scale: the number)
  *     role: protagonist    (a choice: the option's value)
+ *     cooldown: 1.5        (a number, 12.3: the figure; its unit is the template's)
+ *     needs:               (a condition, 12.3: its tree, each entry by slug; `to: null` for one that was deleted)
+ *       any:
+ *         - is: HAS
+ *           to: grapple-hook
+ *           atLeast: 1
  *   relations:             (the relations STORED from this element, by target slug)
  *     - type: allied_with
  *       to: the-salt-guild
@@ -80,7 +86,9 @@
  */
 import { isAlias, isMap, isNode, isScalar, parseDocument, stringify, visit } from 'yaml';
 import { sanitizePlainText } from '@/lib/security/sanitize';
-import type { FieldValue } from './field-values';
+import { bundleConditionSentence, isBundleCondition, type BundleFieldValue } from './bundle-condition';
+import type { EntryNames } from './condition';
+import { numberText } from './units';
 import { kindRank, kindsForMedium, SHIPPED_KINDS, type BibleElementStatus, type BibleKind, type BookStage, type ProjectMedium } from './kinds';
 import { MATERIAL_KINDS, materialSlug, type MaterialKind } from '@/lib/materials/vocabulary';
 import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from './templates';
@@ -126,12 +134,12 @@ export interface BundleRelation {
     to: string;
     note: string | null;
     /** Phase 3.3 (D24): the relation's filled fields by key (absent: none). */
-    fields?: ReadonlyMap<string, FieldValue>;
+    fields?: ReadonlyMap<string, BundleFieldValue>;
 }
 
 /** A relation's filled fields in its type's template order (its declaring kind's), as frontmatter. */
-function relationFieldsFrontmatter(fromKind: BibleKind, r: BundleRelation): Record<string, FieldValue> {
-    const out: Record<string, FieldValue> = {};
+function relationFieldsFrontmatter(fromKind: BibleKind, r: BundleRelation): Record<string, BundleFieldValue> {
+    const out: Record<string, BundleFieldValue> = {};
     for (const def of relationFieldDefs(fromKind, r.type)) {
         const value = r.fields?.get(def.key);
         if (value !== undefined) out[def.key] = value;
@@ -149,7 +157,7 @@ export interface BundleElement {
     orderRank: string | null;
     summary: string | null;
     /** Filled fields by key. */
-    fields: ReadonlyMap<string, FieldValue>;
+    fields: ReadonlyMap<string, BundleFieldValue>;
     /** The relations stored FROM this element. */
     relations: readonly BundleRelation[];
 }
@@ -309,9 +317,16 @@ export function richTextLines(html: string): string[] {
         .filter((l) => l !== '');
 }
 
-/** A field value as Markdown lines for the body (and the PDF). */
-export function valueLines(kind: BibleKind, key: string, value: FieldValue): string[] {
+/** The names a condition's entries are worded with, by slug (12.3). */
+export function namesBySlug(elements: readonly BundleElement[]): EntryNames {
+    return new Map(elements.map((e) => [e.slug, e.name] as const));
+}
+
+/** A field value as Markdown lines for the body (and the PDF). `names` are the bible's (`namesBySlug`), for a condition. */
+export function valueLines(kind: BibleKind, key: string, value: BundleFieldValue, names: EntryNames): string[] {
     const def = getFieldDef(kind, key);
+    if (isBundleCondition(value)) return [bundleConditionSentence(value, names)];
+    if (def?.type === 'number' && typeof value === 'number') return [numberText(value, def.unit)];
     if (Array.isArray(value)) return value.map((item) => `- ${item}`);
     if (def?.type === 'richtext' && typeof value === 'string') return richTextLines(value);
     if (def?.type === 'choice' && typeof value === 'string') return [def.options.find((o) => o.value === value)?.label ?? value];
@@ -327,7 +342,7 @@ function frontmatterRelation(kind: BibleKind, r: BundleRelation): Record<string,
 
 /** The frontmatter object of an element file, keys in their fixed order. */
 export function elementFrontmatter(e: BundleElement): Record<string, unknown> {
-    const fields: Record<string, FieldValue> = {};
+    const fields: Record<string, BundleFieldValue> = {};
     for (const def of getTemplate(e.kind).fields) {
         const value = e.fields.get(def.key);
         if (value !== undefined) fields[def.key] = value;
@@ -391,7 +406,7 @@ const utf8Bytes = (s: string) => Buffer.byteLength(s, 'utf8');
  * by the YAML of each slice's relations (the key's own line written once) is the YAML of the whole: every relation of
  * a block sequence is written on its own lines, whatever is beside it. `perStep` is for tests.
  */
-export function* elementFileSteps(e: BundleElement, relationLines: readonly RelationLine[], perStep = BUNDLE_RELATIONS_PER_STEP): Generator<BundleBuildPause, string, void> {
+export function* elementFileSteps(e: BundleElement, relationLines: readonly RelationLine[], names: EntryNames, perStep = BUNDLE_RELATIONS_PER_STEP): Generator<BundleBuildPause, string, void> {
     let bytes = utf8Bytes('---\n');
     let front: string;
     if (e.relations.length <= perStep) {
@@ -421,7 +436,7 @@ export function* elementFileSteps(e: BundleElement, relationLines: readonly Rela
     for (const def of getTemplate(e.kind).fields) {
         const value = e.fields.get(def.key);
         if (value === undefined) continue;
-        out.push(`## ${md(def.label)}`, '', ...valueLines(e.kind, def.key, value).map(md), '');
+        out.push(`## ${md(def.label)}`, '', ...valueLines(e.kind, def.key, value, names).map(md), '');
     }
     if (relationLines.length > 0) {
         out.push('## Relations', '');
@@ -484,6 +499,7 @@ export async function relationLinesBySlugPaced(elements: readonly BundleElement[
 /** The relation lines, read with a pause every `RELATION_LINES_PER_STEP` relations. */
 function* relationLineSteps(elements: readonly BundleElement[]): Generator<BundleBuildPause, Map<string, RelationLine[]>, void> {
     const bySlug = new Map(elements.map((e) => [e.slug, e] as const));
+    const names = namesBySlug(elements);
     const lines = new Map<string, RelationLine[]>();
     // Pushed onto the slug's own list, never copied into a new one: a copy is quadratic in an element's relations.
     const add = (slug: string, line: RelationLine) => {
@@ -503,6 +519,9 @@ function* relationLineSteps(elements: readonly BundleElement[]): Generator<Bundl
             const type = getRelationType(e.kind, r.type);
             const fields = relationFieldDefs(e.kind, r.type).flatMap((def) => {
                 const value = r.fields?.get(def.key);
+                if (value === undefined) return [];
+                if (isBundleCondition(value)) return [{ label: def.label, text: bundleConditionSentence(value, names) }];
+                if (def.type === 'number' && typeof value === 'number') return [{ label: def.label, text: numberText(value, def.unit) }];
                 if (typeof value !== 'string') return [];
                 const text = (def.type === 'richtext' ? richTextLines(value) : [value]).join(' ').replace(/\s+/g, ' ').trim();
                 return text === '' ? [] : [{ label: def.label, text }];
@@ -552,6 +571,7 @@ export function* bundleBuildSteps(bundle: BibleBundle): Generator<BundleBuildSte
     yield [MANIFEST_FILE, `${JSON.stringify(bundleManifest(medium), null, 2)}\n`];
 
     const lines = yield* relationLineSteps(elements);
+    const names = namesBySlug(elements);
 
     const contents: string[] = [];
     for (const kind of kindsForMedium(medium)) {
@@ -561,7 +581,7 @@ export function* bundleBuildSteps(bundle: BibleBundle): Generator<BundleBuildSte
         contents.push(`- [${markdownText(template.label)}](${kindDirectory(kind)}/${INDEX_FILE}): ${ofKind.length === 1 ? '1 entry' : `${ofKind.length} entries`}`);
         const index = [`# ${markdownText(template.label)}`, '', markdownText(template.description), '', ...ofKind.map((e) => `- [${markdownText(e.name)}](${e.slug}.md): ${STATUS_WORDS[e.status]}`)];
         yield [`${kindDirectory(kind)}/${INDEX_FILE}`, `${index.join('\n')}\n`];
-        for (const e of ofKind) yield [elementPath(kind, e.slug), yield* elementFileSteps(e, lines.get(e.slug) ?? [])];
+        for (const e of ofKind) yield [elementPath(kind, e.slug), yield* elementFileSteps(e, lines.get(e.slug) ?? [], names)];
     }
 
     const bookBody = [`# ${markdownText(bundle.book.title)}`, ''];

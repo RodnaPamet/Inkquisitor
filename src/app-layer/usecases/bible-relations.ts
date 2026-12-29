@@ -47,6 +47,7 @@ import { CHANGE_SUMMARY_MAX, RELATION_NOTE_MAX, RelationCreateInput, RelationFie
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { bookInScope } from '@/app-layer/policies/book-scope.policy';
+import { OPENING_LINK_TYPES, type OpeningLink } from '@/lib/bible/condition';
 import type { FieldValue } from '@/lib/bible/field-values';
 import type { RelationFieldDef } from '@/lib/bible/template-schema';
 import { getRelationType, isSymmetric, relationAllowed, relationFieldDefs } from '@/lib/bible/templates';
@@ -61,6 +62,7 @@ import {
     writeRelationFieldValues,
     type RelationForSave,
 } from './relation-common';
+import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
 import { assertNotSampleBook, requireWritableBook } from './book-writability';
 
@@ -219,6 +221,19 @@ export interface RelationView {
     /** The relation's latest version; 0 when it has none yet (saved before 3.3). */
     versionNumber: number;
     versions: Array<{ versionNumber: number; source: string; changeSummary: string | null; createdAt: string; fromInterview: boolean }>;
+    /** 12.3: the entries its stored conditions name, those still in the project (absent when it holds none). */
+    conditionEntries?: ConditionEntryView[];
+    /** 12.3: the links that open the entry it leads to (`openersOf`), for a type with a condition field alone. */
+    opening?: OpeningLink[];
+}
+
+/** Links read to say what opens an entry; more are cut, and then nothing is said of a missing link. */
+const OPENING_LINKS_MAX = 200;
+
+/** The opening links of the entry a relation leads to, asked only when the type has a condition; null when cut. */
+async function openingLinksOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, openedId: string): Promise<OpeningLink[] | null> {
+    const rows = await BibleRelationRepository.openingLinks(db, ctx.workspaceId, bookId, openedId, OPENING_LINK_TYPES, OPENING_LINKS_MAX + 1);
+    return rows.length > OPENING_LINKS_MAX ? null : rows;
 }
 
 async function relationView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, relationId: string): Promise<RelationView> {
@@ -226,7 +241,12 @@ async function relationView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     const type = getRelationType(r.from.kind, r.type);
     const values = await readRelationFieldValues(db, ctx, r.id);
     const versions = await BibleRelationVersionRepository.list(db, ctx.workspaceId, bookId, r.id, RELATION_VERSIONS_LISTED);
+    const defs = relationFieldDefs(r.from.kind, r.type);
+    const named = await conditionEntryViews(db, ctx, bookId, values.values());
+    const opening = defs.some((f) => f.type === 'condition') ? await openingLinksOf(db, ctx, bookId, r.to.id) : null;
     return {
+        ...(named ? { conditionEntries: named } : {}),
+        ...(opening ? { opening } : {}),
         id: r.id,
         type: r.type,
         label: type?.label ?? r.type,
@@ -235,7 +255,7 @@ async function relationView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
         from: { id: r.from.id, name: r.from.name, kind: r.from.kind },
         to: { id: r.to.id, name: r.to.name, kind: r.to.kind },
         note: r.note,
-        fields: relationFieldDefs(r.from.kind, r.type).map((f) => ({ field: f, value: values.get(f.key) ?? null })),
+        fields: defs.map((f) => ({ field: f, value: values.get(f.key) ?? null })),
         versionNumber: versions[0]?.versionNumber ?? 0,
         versions: versions.map((v) => ({
             versionNumber: v.versionNumber,

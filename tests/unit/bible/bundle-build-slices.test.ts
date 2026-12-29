@@ -158,7 +158,7 @@ it('writes the same bytes in slices as at once, and never counts more of a file 
     const elements = sortElements([hub, ...bundle.elements.slice(1)]);
     const lines = relationLinesBySlug(elements);
     const run = (e: BundleElement, perStep: number) => {
-        const steps = elementFileSteps(e, lines.get(e.slug) ?? [], perStep);
+        const steps = elementFileSteps(e, lines.get(e.slug) ?? [], new Map(), perStep);
         const pauses: number[] = [];
         for (;;) {
             const step = steps.next();

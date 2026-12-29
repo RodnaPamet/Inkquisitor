@@ -12,7 +12,7 @@
  * "Question this relation" starts an interview scoped to it (a SELECTION of
  * this one relation) through the ordinary setup sheet.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { MessagesSquare } from 'lucide-react';
 
@@ -21,6 +21,8 @@ import { Sheet } from '@/components/ui/sheet';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BIBLE_API, bibleFetch, reasonOf, type RelationView } from '@/lib/bible/api-client';
 import type { FieldValue } from '@/lib/bible/field-values';
+import { brokenFields, useConditionContext } from './condition-context';
+import { BrokenConditionsNotice } from './ConditionNotes';
 import { FieldEditor } from './FieldEditor';
 import { useApiErrorMessage } from './error-messages';
 
@@ -44,6 +46,11 @@ function RelationBody({ workspaceSlug, bookId, relationId, canEdit }: { workspac
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [conflict, setConflict] = useState(false);
+    // Bumped when the fields are read again from the server, so a box that keeps what is typed shows them.
+    const [revision, setRevision] = useState(0);
+    // 12.3: a condition here opens the entry the relation leads to.
+    const conditions = useConditionContext({ workspaceSlug, bookId, known: relation?.conditionEntries, openedId: relation?.to.id ?? '', links: relation?.opening ?? null });
+    const valueOf = useMemo(() => new Map((relation?.fields ?? []).map((f) => [f.field.key, drafts.has(f.field.key) ? drafts.get(f.field.key) : f.value] as const)), [relation, drafts]);
 
     const load = useCallback(async () => {
         const { relation: fresh } = await bibleFetch<{ relation: RelationView }>(BIBLE_API.relation(workspaceSlug, bookId, relationId));
@@ -64,6 +71,7 @@ function RelationBody({ workspaceSlug, bookId, relationId, canEdit }: { workspac
         try {
             setRelation(await load());
             setDrafts(new Map());
+            setRevision((r) => r + 1);
             setConflict(false);
             setError(null);
         } catch {
@@ -100,11 +108,13 @@ function RelationBody({ workspaceSlug, bookId, relationId, canEdit }: { workspac
                 <span className="font-medium text-content-emphasis">{relation.to.name}</span>
             </p>
             {relation.note ? <p className="whitespace-pre-wrap text-sm text-content-default">{relation.note}</p> : null}
+            <BrokenConditionsNotice fields={brokenFields(relation.fields.map((f) => f.field), (key) => valueOf.get(key), conditions.names)} />
             {relation.fields.length === 0 ? <p className="text-sm text-content-muted">{t('noFields')}</p> : null}
             {relation.fields.map(({ field, value }) => (
                 <FieldEditor
-                    key={field.key}
+                    key={`${field.key}:${revision}`}
                     def={field}
+                    conditions={conditions}
                     value={drafts.has(field.key) ? (drafts.get(field.key) ?? null) : value}
                     readOnly={!canEdit || conflict}
                     onChange={(next) => setDrafts((d) => new Map(d).set(field.key, next))}

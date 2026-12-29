@@ -96,6 +96,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { closeRound, stopInterview } from './interviews';
 import { SESSION_ANSWERS_MAX, type InterviewView } from './interview-state';
 import { requireWritableBook } from './book-writability';
+import { conditionNames } from './condition-names';
 
 /** What a usecase may be handed instead of the deployment's own (tests; the evaluation). */
 export interface EnrichmentDeps {
@@ -360,9 +361,12 @@ export async function loadRoundInput(db: PrismaTx, ctx: WorkspaceRequestContext,
     }
     const book = await BibleElementRepository.page(db, ctx.workspaceId, session.bookId, { take: BOOK_ELEMENTS_IN_PROMPT_MAX });
     const existing = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, relationEnds.map((e) => e.elementId), EXISTING_RELATIONS_READ);
+    // 12.3: a stored condition is shown to the model as its sentence, never its ids.
+    const entryNames = await conditionNames(db, ctx, session.bookId, elements.flatMap((e) => [...e.stored.values()]));
     return {
         bookId: session.bookId,
         elements,
+        ...(entryNames.size > 0 ? { entryNames } : {}),
         answers,
         bookElements: book.map((b) => ({ kind: b.kind as BibleKind, name: b.name })),
         relationEnds,

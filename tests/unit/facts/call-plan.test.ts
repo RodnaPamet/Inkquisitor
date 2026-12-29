@@ -5,6 +5,7 @@
  * that fits, nothing is planned. And the bound itself: on the default fast model, a 20,000-character piece with
  * ordinary context fits the budget.
  */
+import { NO_ENTRY_NAMES } from '@/lib/bible/value-text';
 import { buildSnapshot } from '@/lib/bible/snapshot';
 import { planBibleFactCalls } from '@/lib/facts/call-plan';
 import { bibleFactsCallWorstCase } from '@/lib/facts/cost';
@@ -16,7 +17,7 @@ const paragraph = (i: number) => `Wren remembers the winter of the flood, part $
 const longWound = (n: number) => Array.from({ length: n }, (_, i) => `<p>${paragraph(i)}</p>`).join('');
 
 const entryWith = (wound: string) =>
-    renderElementEntry(buildSnapshot({ element: { kind: 'CHARACTER', name: 'Wren', slug: 'wren', status: 'DRAFT', summary: 'Wren keeps the lock.', customLabel: null }, fields: [{ key: 'wound', value: wound, order: 1 }] }));
+    renderElementEntry(buildSnapshot({ element: { kind: 'CHARACTER', name: 'Wren', slug: 'wren', status: 'DRAFT', summary: 'Wren keeps the lock.', customLabel: null }, fields: [{ key: 'wound', value: wound, order: 1 }] }), NO_ENTRY_NAMES);
 
 describe('pieces', () => {
     it('cuts a section longer than the bound at paragraph boundaries into runs of its own text, none past the bound', () => {

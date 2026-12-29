@@ -431,6 +431,15 @@ export const BibleElementRepository = {
         return db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: [...ids] }, ...KNOWN_KIND }, orderBy: [{ kind: 'asc' }, { name: 'asc' }], take: ids.length, select: ELEMENT_SELECT });
     },
 
+    /**
+     * The names and kinds of these entries of the book (12.3: the atoms of a condition); an id the book does not hold is
+     * not answered. EVERY kind is read, one this version does not know too (12.2): left out, the atom would read as an
+     * entry that was deleted, and the condition as broken.
+     */
+    namesByIds(db: Db, workspaceId: string, bookId: string, ids: readonly string[]) {
+        return db.bibleElement.findMany({ where: { workspaceId, bookId, id: { in: [...ids] } }, take: ids.length, select: { id: true, name: true, kind: true, slug: true } });
+    },
+
     /** An element of a LIVE book, of a known kind: an element of a deleted book (Phase 1.H) is not found. */
     find(db: Db, workspaceId: string, bookId: string, elementId: string) {
         return db.bibleElement.findFirst({ where: { id: elementId, workspaceId, bookId, ...KNOWN_KIND, book: { deletedAt: null } }, select: ELEMENT_SELECT });
@@ -810,6 +819,19 @@ export const BibleRelationRepository = {
         return db.bibleRelation.findFirst({
             where: { workspaceId, bookId, fromElementId: from, toElementId: to, type },
             select: { id: true, fromElementId: true, toElementId: true, note: true },
+        });
+    },
+
+    /**
+     * The links of these types at either end of one element (12.3: what opens it), oldest first with the id to settle a
+     * tie; a caller asks for one past its bound to know it was cut.
+     */
+    openingLinks(db: Db, workspaceId: string, bookId: string, elementId: string, types: readonly string[], take: number) {
+        return db.bibleRelation.findMany({
+            where: { workspaceId, bookId, type: { in: [...types] }, OR: [{ fromElementId: elementId }, { toElementId: elementId }] },
+            select: { type: true, fromElementId: true, toElementId: true },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
         });
     },
 

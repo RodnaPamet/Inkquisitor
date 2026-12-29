@@ -987,6 +987,17 @@ src/components/bible/{UnknownKindsNotice,UnknownElement}.tsx
 tests/integration/game-kinds.test.ts, tests/unit/medium/stored-and-shipped-kinds.test.ts, tests/rendered/unknown-kinds.test.tsx
 ```
 
+Phase 12.3 (two field types, `number` and `condition`; D74) added:
+
+```
+src/lib/bible/               → units (the closed list), number-field (THE figure rule), condition (tree, bounds, sentence, broken, links; client-safe),
+                               condition-kinds (what an atom may name), value-text (THE words of both types), value-shape, bundle-condition (slugs for ids)
+src/app-layer/usecases/condition-names.ts → the entries conditions name (no query without a condition), assertConditionEntries (the write's check)
+src/components/bible/        → NumberField, ConditionBuilder, ConditionNotes, condition-context; src/lib/game/wording.ts (the sentence's words)
+src/lib/search/value-plain-text.ts → a stored value as search and a share link read it; never in plain-text.ts, whose edit moves PROSE_RULES_VERSION
+tests/helpers/number-and-condition-templates.ts; tests/integration/number-and-condition-fields.test.ts; tests/unit/bible/story-templates-hold-no-game-types.test.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4276,6 +4287,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
   written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
   leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
+  plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
+  `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
+  its `canonicalCondition` text. It holds IDS and is worded with names read NOW, so a rename changes no stored byte. An
+  atom whose entry was deleted makes it BROKEN: never met, never open; a restore and a save that already held it keep it,
+  a new one is `CONDITION_UNKNOWN_ELEMENT` (another project's entry too). Every place a value is read words both through
+  `typedValueText` with `conditionNames` for the names, never `String(value)`; a new reader does the same. A page takes
+  `isConditionValue` from `value-shape.ts`, never from `field-values.ts`, which brings the sanitiser. Snapshots: format 1
+  as before; an entry's is format 2 only with a condition, a relation's only with a value that is not text; a builder
+  THROWS on a value it cannot hold, never drops it. No model proposes either (`TYPE_NOT_SUPPORTED`), and a question about
+  one is OPEN (`questionKindFits`); the unit and bounds travel in the `targets` block, never the prompt. NO STORY
+  TEMPLATE holds either type or `playerText` (a test).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

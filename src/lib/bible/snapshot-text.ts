@@ -2,7 +2,8 @@
  * A version snapshot as readable lines for `<VersionDiff>` (Phase 1.2, the
  * History tab): the element's name, status and summary, then every filled
  * field under its template label, in template order, with a choice shown by
- * its option's label and a scale by its position. Never the raw JSON.
+ * its option's label and a scale by its position, a figure with its unit and a
+ * condition as one sentence (12.3). Never the raw JSON.
  *
  * The result is HTML handed to `<VersionDiff contentType="HTML">`, whose
  * `htmlToLines` strips every tag (block ends become line breaks) before the
@@ -14,13 +15,16 @@
  * A field the snapshot holds but the kind's current template no longer has is
  * shown last, under its key, so a diff never hides what a version contained.
  *
- * Client- and server-safe: its one value import is `htmlToLines`, the strip
- * `<VersionDiff>` itself runs, from a module with no `'use client'` directive
- * (`src/lib/text/html-lines.ts`; issue #120).
+ * Client- and server-safe: it imports `htmlToLines`, the strip `<VersionDiff>`
+ * itself runs, from a module with no `'use client'` directive
+ * (`src/lib/text/html-lines.ts`; issue #120), and the pure value wording.
  */
 import { htmlToLines } from '@/lib/text/html-lines';
+import type { EntryNames } from './condition';
+import type { FieldValue } from './field-values';
 import type { BibleSnapshot } from './snapshot';
 import type { FieldDef } from './template-schema';
+import { NO_ENTRY_NAMES, typedValueText } from './value-text';
 
 export interface SnapshotTextLabels {
     name: string;
@@ -31,6 +35,8 @@ export interface SnapshotTextLabels {
     statusValue: (status: string) => string;
     /** A scale value, worded (e.g. "4 of 5"). */
     scaleValue: (value: number) => string;
+    /** The names of the entries a condition names, as they stand now (12.3; absent: the snapshot holds no condition). */
+    entryNames?: EntryNames;
 }
 
 export function escapeHtml(s: string): string {
@@ -48,7 +54,7 @@ const paragraphs = (s: string) =>
 function valueText(def: FieldDef | undefined, value: unknown, labels: SnapshotTextLabels): string {
     if (def?.type === 'choice' && typeof value === 'string') return def.options.find((o) => o.value === value)?.label ?? value;
     if (def?.type === 'scale' && typeof value === 'number') return labels.scaleValue(value);
-    return String(value);
+    return typedValueText(def, value as FieldValue, labels.entryNames ?? NO_ENTRY_NAMES) ?? String(value);
 }
 
 export function snapshotToDiffHtml(snapshot: BibleSnapshot, fields: readonly FieldDef[], labels: SnapshotTextLabels): string {

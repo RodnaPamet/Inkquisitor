@@ -13,7 +13,7 @@
 import { createHmac } from 'node:crypto';
 import { workspaceSubkey } from '@/lib/security/encryption';
 import type { BibleBundle, BundleElement, BundleRelation } from '@/lib/bible/bundle-format';
-import type { FieldValue } from '@/lib/bible/field-values';
+import type { BundleFieldValue } from '@/lib/bible/bundle-condition';
 import type { ManuscriptPayload } from './book-model';
 
 export interface BiblePayload {
@@ -27,8 +27,8 @@ export interface BiblePayload {
     bundle: BibleBundle;
 }
 
-type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, FieldValue]> };
-type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, FieldValue]>; relations: StoredRelation[] };
+type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, BundleFieldValue]> };
+type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, BundleFieldValue]>; relations: StoredRelation[] };
 
 /** The bundle with its maps as entry lists (JSON has no map). */
 /** `medium` only for a game (12.1), so a book's payload, its content key and its reuse are what they were. */

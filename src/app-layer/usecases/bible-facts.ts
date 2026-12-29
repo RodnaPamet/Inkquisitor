@@ -120,6 +120,7 @@ import { bookNamesOf } from './source-library';
 import { bookIsWritable } from './book-writability';
 import { notifyBackgroundRefused } from './notifications';
 import { isModelRefusal } from '@/lib/model-refusal';
+import { conditionNames } from './condition-names';
 
 export interface BibleFactDeps {
     /** The extractor (tests: a fake); a BACKFILL extraction hands it the shares its calls are held to (4.H-b: the day's and the month's). */
@@ -367,11 +368,14 @@ async function prepare(db: PrismaTx, ctx: WorkspaceRequestContext, row: FactExtr
         const version = await BibleVersionReadRepository.elementVersion(db, ctx.workspaceId, row.bibleVersionId!);
         if (!version) return null;
         const snapshot = parseSnapshot(version.snapshot);
-        entry = renderElementEntry(snapshot);
         const baseRow = await FactExtractionRepository.baselineForElement(db, ctx.workspaceId, row.elementId!, version.id);
         const base = baseRow ? await BibleVersionReadRepository.elementVersion(db, ctx.workspaceId, baseRow.versionId) : null;
-        if (base) {
-            baseline = renderElementEntry(parseSnapshot(base.snapshot));
+        const baseSnapshot = base ? parseSnapshot(base.snapshot) : null;
+        // 12.3: both renderings word a condition with its entries' names as they stand, so a rename alone sends nothing again.
+        const entryNames = await conditionNames(db, ctx, row.bookId, [...snapshot.fields, ...(baseSnapshot?.fields ?? [])].map((f) => f.value));
+        entry = renderElementEntry(snapshot, entryNames);
+        if (baseSnapshot) {
+            baseline = renderElementEntry(baseSnapshot, entryNames);
             baselineRefused = readGuardRefused(baseRow?.guardRefused);
         }
         subject = { owner: { kind: 'BIBLE_VERSION', id: row.elementId! }, names: [snapshot.element.name], elementIds: [row.elementId!], kind: snapshot.element.kind as BibleKind };
@@ -380,11 +384,14 @@ async function prepare(db: PrismaTx, ctx: WorkspaceRequestContext, row: FactExtr
         const relation = await BibleRelationRepository.findWithEnds(db, ctx.workspaceId, row.bookId, row.relationId!);
         if (!version || !relation) return null;
         const ends = { fromKind: relation.from.kind as BibleKind, fromName: relation.from.name, toName: relation.to.name };
-        entry = renderRelationEntry(parseRelationSnapshot(version.snapshot), ends);
+        const snapshot = parseRelationSnapshot(version.snapshot);
         const baseRow = await FactExtractionRepository.baselineForRelation(db, ctx.workspaceId, row.relationId!, version.id);
         const base = baseRow ? await BibleVersionReadRepository.relationVersion(db, ctx.workspaceId, baseRow.versionId) : null;
-        if (base) {
-            baseline = renderRelationEntry(parseRelationSnapshot(base.snapshot), ends);
+        const baseSnapshot = base ? parseRelationSnapshot(base.snapshot) : null;
+        const entryNames = await conditionNames(db, ctx, row.bookId, [...snapshot.fields, ...(baseSnapshot?.fields ?? [])].map((f) => f.value));
+        entry = renderRelationEntry(snapshot, ends, entryNames);
+        if (baseSnapshot) {
+            baseline = renderRelationEntry(baseSnapshot, ends, entryNames);
             baselineRefused = readGuardRefused(baseRow?.guardRefused);
         }
         subject = { owner: { kind: 'RELATION_VERSION', id: row.relationId! }, names: [relation.from.name, relation.to.name], elementIds: [relation.from.id, relation.to.id], kind: relation.from.kind as BibleKind };

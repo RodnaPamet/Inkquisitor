@@ -187,10 +187,10 @@ function fieldView(f: FieldDef): Record<string, unknown> {
     };
 }
 
-/** A stored value as the request shows it: a choice by its label, rich text as plain paragraphs. */
+/** A stored value as the request shows it: a choice by its label, rich text as plain paragraphs, a figure with its unit, a condition as its sentence (12.3). */
 export function storedForPrompt(def: FieldDef, value: FieldValue | null, asText: (def: FieldDef, value: FieldValue) => string): string | string[] | number | null {
     if (value === null) return null;
-    if (Array.isArray(value) || typeof value === 'number') return value;
+    if (Array.isArray(value) || (typeof value === 'number' && def.type !== 'number')) return value;
     return asText(def, value);
 }
 

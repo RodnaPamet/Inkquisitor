@@ -306,6 +306,8 @@ function productWritten(body: Record<string, unknown>): string {
 
 function valueText(v: FieldValue | null): string {
     if (v === null) return '';
+    // A condition (12.3) as its members: no surface here writes one, and none may hide text in one.
+    if (typeof v === 'object' && !Array.isArray(v)) return JSON.stringify(v);
     return Array.isArray(v) ? v.join('\n') : String(v);
 }
 

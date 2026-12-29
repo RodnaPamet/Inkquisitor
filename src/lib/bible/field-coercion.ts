@@ -15,6 +15,11 @@
  *   list           one item        —                  REFUSED         one item
  *   choice         as given *      one item only *    REFUSED         as text *
  *   scale          "1"…"5" only    REFUSED            REFUSED         —
+ *   number         exactly a       REFUSED            REFUSED         —
+ *                  figure only
+ *
+ * A NUMBER (12.3) as the old type is a scale's column: its figure as text, never with its unit. A CONDITION is never coerced:
+ * nothing but a condition is one, and it is nothing else, so either way round is refused.
  *
  *   * a choice still has to be one of the options; anything else is refused
  *     NOT_AN_OPTION by the validation, as a manual save would be.
@@ -30,6 +35,8 @@
  * no tags, and tags in a plain field's value mean the field was rich text when
  * the bundle was written.
  */
+import { looksLikeBundleCondition } from './bundle-condition';
+import { writtenNumber } from './number-field';
 import { escapeHtml } from './snapshot-text';
 import type { FieldDef } from './template-schema';
 
@@ -57,6 +64,7 @@ export function coerceImportedFieldValue(def: FieldDef, value: unknown): Coercio
     const isString = typeof value === 'string';
     const isNumber = typeof value === 'number';
     const isList = isStringList(value);
+    if (looksLikeBundleCondition(value) || def.type === 'condition') return looksLikeBundleCondition(value) && def.type === 'condition' ? keep(value) : changed;
     if (!isString && !isNumber && !isList) return keep(value);
     switch (def.type) {
         case 'text':
@@ -79,5 +87,10 @@ export function coerceImportedFieldValue(def: FieldDef, value: unknown): Coercio
             if (isNumber) return keep(value);
             if (isString && SCALE_TEXT.test(value.trim())) return as(Number(value.trim()));
             return changed;
+        case 'number': {
+            if (isNumber) return keep(value);
+            const figure = isString ? writtenNumber(value) : null;
+            return figure === null ? changed : as(figure);
+        }
     }
 }
