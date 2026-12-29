@@ -23,6 +23,7 @@ import { AppError } from '@/lib/errors/types';
 import { blobPath, takeIn } from '@/lib/game/asset/blobs';
 import { removeProjectData } from '@/lib/tools/app-data';
 import { sha256Of } from '@/lib/tools/command';
+import { encodePng } from '@/lib/png';
 import { crateGlb } from '../helpers/asset-files';
 import { runInLocalLane } from '../helpers/edition';
 import { assetEntry, makeAsset } from '../helpers/game-assets';
@@ -233,6 +234,11 @@ it('a file is copied as it was when it was opened, and not at all while it grows
     const at = onDisk('moving.glb', crateGlb());
     const signal = new AbortController().signal;
     expect(await takeIn(appData, game, at, signal)).toMatchObject({ ok: true, sha256: sha256Of(crateGlb()) });
+    // Larger than one piece of the copy, and whole all the same.
+    const large = crateGlb({ picture: encodePng(1_024, 1_024, 3, (x, y) => [(x * y) % 251, (x * 7 + y * y) % 253, (x ^ (y * 5)) % 256]) });
+    expect(large.length).toBeGreaterThan(1024 * 1024);
+    expect(await takeIn(appData, game, onDisk('large.glb', large), signal)).toMatchObject({ ok: true, sha256: sha256Of(large), bytes: large.length });
+    expect(readFileSync(blobPath(appData, game, sha256Of(large))).equals(large)).toBe(true);
     // Another program is still writing it.
     const growing = { aborted: false, throwIfAborted: () => appendFileSync(at, 'more') } as unknown as AbortSignal;
     expect(await takeIn(appData, game, at, growing)).toEqual({ ok: false, reason: 'FILE_CHANGED' });

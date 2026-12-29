@@ -49,7 +49,8 @@ async function copyHashed(from: FileHandle, to: FileHandle, size: number, signal
         at += bytesRead;
         if (at > size) return null; // it is growing
         hash.update(piece.subarray(0, bytesRead));
-        await to.write(piece, 0, bytesRead);
+        // All of it: one write may take less than it was given.
+        await to.writeFile(piece.subarray(0, bytesRead));
     }
     if (at !== size) return null;
     await to.sync();

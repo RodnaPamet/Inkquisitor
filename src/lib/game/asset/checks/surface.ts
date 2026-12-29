@@ -36,7 +36,11 @@ export function weld(points: Float32Array, width: 2 | 3): Uint32Array {
     const count = Math.floor(points.length / width);
     const first = new Uint32Array(count);
     const table = tableFor(count);
-    const at = (i: number, k: number): number => Math.round(points[i * width + k]! * DECIMALS);
+    /** NaN is never itself again: left as it is, every such point would be held against every other one. */
+    const at = (i: number, k: number): number => {
+        const n = Math.round(points[i * width + k]! * DECIMALS);
+        return Number.isNaN(n) ? Infinity : n;
+    };
     for (let i = 0; i < count; i++) {
         let h = 0x811c9dc5;
         for (let k = 0; k < width; k++) h = hash(h, at(i, k));

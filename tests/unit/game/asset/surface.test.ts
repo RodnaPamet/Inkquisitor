@@ -24,6 +24,8 @@ describe('edges', () => {
     });
     it('points are one by where they are, to five decimals, whatever face wrote them', () => {
         expect([...weld(Float32Array.from([0, 0, 0, 1, 2, 3, 0.000001, 0, 0, 1, 2, 3, 0.001, 0, 0, -0, 0, 0]), 3)]).toEqual([0, 1, 0, 1, 4, 0]);
+        // No number is one place too, or every such point would be held against every other; and that place is not the origin.
+        expect([...weld(Float32Array.from([0, 0, 0, NaN, 1, 1, NaN, 1, 1, NaN, 2, 1]), 3)]).toEqual([0, 1, 1, 3]);
         // One point a corner, as a hard-edged box is written: still closed.
         const loose = Float32Array.from(solid.triangles.flat().flatMap((i) => solid.points[i]!));
         expect(edgesOf(weld(loose, 3))).toEqual({ open: 0, crowded: 0, turned: 0 });

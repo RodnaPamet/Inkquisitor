@@ -155,7 +155,8 @@ function volumeOf(g: Geometry): number {
 
 /** Whether no point stands outside any of its sides, by a thousandth of its own size. */
 function isConvex(g: Geometry, welded: Uint32Array): boolean {
-    const own = [...new Set(g.corners)].filter((i) => welded[i] === i).map((i): Point => [g.points[i * 3]!, g.points[i * 3 + 1]!, g.points[i * 3 + 2]!]);
+    // The place each corner is at: the point that stands for it may be one no triangle uses.
+    const own = [...new Set(g.corners.map((c) => welded[c]!))].map((i): Point => [g.points[i * 3]!, g.points[i * 3 + 1]!, g.points[i * 3 + 2]!]);
     // Far past what the checks allow a part to have: it is not asked, and such a part fails on its points.
     if (own.length > 1_024 || g.corners.length > 12_288) return false;
     const size = Math.max(...[0, 1, 2].map((k) => Math.max(...own.map((p) => p[k]!)) - Math.min(...own.map((p) => p[k]!))));
@@ -284,7 +285,7 @@ function sameNames(document: Document): Some {
     return same.some;
 }
 
-function notFinite(document: Document): Some {
+function notFinite(document: Document): Tally {
     const root = document.getRoot();
     const owners = new Map<Accessor, string>();
     root.listMeshes().forEach((mesh, i) => mesh.listPrimitives().forEach((p) => [...p.listAttributes(), ...p.listTargets().flatMap((t) => t.listAttributes())].forEach((a) => owners.set(a, orUnnamed(mesh.getName(), 'mesh', i)))));
@@ -293,7 +294,7 @@ function notFinite(document: Document): Some {
         const of = a.getArray();
         if (of instanceof Float32Array && of.some((n) => !Number.isFinite(n))) bad.add(owners.get(a) ?? orUnnamed(a.getName(), 'list', i));
     });
-    return bad.some;
+    return bad;
 }
 
 function skinOf(meshes: ReadonlyMap<Mesh, string>, skinned: ReadonlySet<Mesh>): FileFacts['skin'] {
@@ -307,7 +308,9 @@ function skinOf(meshes: ReadonlyMap<Mesh, string>, skinned: ReadonlySet<Mesh>): 
                 let [used, sum] = [0, 0];
                 for (const w of weights) for (let k = 0; k < 4; k++) if (w[i * 4 + k]! > 0) [used, sum] = [used + 1, sum + w[i * 4 + k]!];
                 if (used > influences) [influences, influencesAbout] = [used, meshes.get(mesh)!];
-                if (Math.abs(sum - 1) > offBy) [offBy, offByAbout] = [Math.abs(sum - 1), meshes.get(mesh)!];
+                // A sum past every number is as far off as one of nothing.
+                const off = Number.isFinite(sum) ? Math.abs(sum - 1) : 1;
+                if (off > offBy) [offBy, offByAbout] = [off, meshes.get(mesh)!];
             }
         }
     }
@@ -320,6 +323,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     const shown = placed.filter((p) => !p.collision);
     const meshes = new Map<Mesh, string>();
     for (const p of shown) if (!meshes.has(p.mesh)) meshes.set(p.mesh, p.name);
+    const bad = notFinite(document);
     const picturesNotOpen = new Tally();
     const pictures = await picturesOf(document, picturesNotOpen);
 
@@ -394,6 +398,8 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
         level.triangles += own * p.times;
         level.meshes.add(p.name);
         const here = boundsOf(g, where);
+        // Sound in itself, and placed where no engine has a number for it.
+        if (!here && own > 0 && g.points.every(Number.isFinite)) bad.add(p.name);
         level.bounds = here && level.bounds ? { low: level.bounds.low.map((n, k) => Math.min(n, here.low[k]!)) as Point, high: level.bounds.high.map((n, k) => Math.max(n, here.high[k]!)) as Point } : (here ?? level.bounds);
         levels.set(p.level, level);
         const row = rows.get(p.mesh);
@@ -427,7 +433,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     const levelRows = [...levels].sort(([a], [b]) => a - b).map(([level, l]) => ({ level, triangles: l.triangles, meshes: [...l.meshes].slice(0, MANIFEST_ITEMS_MAX), bounds: l.bounds }));
     const lists = [[...rows.values()], collision, materials, pictures.textures];
     return {
-        notFinite: notFinite(document),
+        notFinite: bad.some,
         sameNames: sameNames(document),
         picturesNotOpen: picturesNotOpen.some,
         triangles,
@@ -454,6 +460,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     };
 }
 
+/** Null when some corner of it is past what a float holds. */
 function boundsOf(g: Geometry, m: readonly number[]): { low: Point; high: Point } | null {
     if (g.corners.length === 0) return null;
     const [low, high]: [Point, Point] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
@@ -464,7 +471,7 @@ function boundsOf(g: Geometry, m: readonly number[]): { low: Point; high: Point 
             high[k] = Math.max(high[k], p[k]);
         }
     }
-    return [...low, ...high].every(Number.isFinite) ? { low, high } : null;
+    return [...low, ...high].every((n) => Number.isFinite(Math.fround(n))) ? { low, high } : null;
 }
 
 interface ValidatorReport {

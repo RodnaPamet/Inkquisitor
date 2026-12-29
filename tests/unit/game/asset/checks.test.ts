@@ -73,6 +73,13 @@ describe('what must hold of any file', () => {
         expect(checkOutcome(results)).toBe('CHECK_FAILED');
     });
 
+    it('a sound mesh that is placed where no engine has a number for it is found too, and written down', async () => {
+        const { one, results, content } = await crate({ also: (g) => void g.node('Vast', g.mesh(box(), 'Vast'), { scale: [1e308, 1e308, 1e308] }) });
+        expect(one('finite_numbers')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Vast' });
+        expect(content.meshes.find((m) => m.name === 'Vast')).toMatchObject({ triangles: 12, size: { x: 0, y: 0, z: 0 } });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+    });
+
     it('two parts whose names differ only by case are refused by name, and a mesh may be called what its node is', async () => {
         const { one, results } = await crate({ also: (g) => void g.node('crate_lod0', null) });
         expect(one('names_unique')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'crate_lod0', blocks: true });
@@ -92,6 +99,17 @@ describe('what must hold of any file', () => {
         const { one, results } = await crate({ also: (g) => void g.node('Slivers', g.mesh({ ...shape, triangles: [...shape.triangles, [0, 1, 1]] }, 'Slivers')) });
         expect(one('zero_size_triangles')).toMatchObject({ verdict: 'FAIL', found: 4, allowed: 0.1, unit: 'percent', blocks: false });
         expect(checkOutcome(results)).toBe('CHECKED');
+    });
+
+    it('more parts than the asset file can list is said, whether they are in one file or in two together', async () => {
+        const of = async (...counts: number[]) => {
+            const files = await Promise.all(counts.map(async (many, i) => ({ file: { path: `engine/part${i}.glb`, role: 'engine-unreal' as const, format: 'glb' as const }, measured: await measureGlb(crateGlb({ also: (g) => { for (let n = 0; n < many; n++) g.node(`Part${n}`, g.mesh(box(), `Part${n}`)); } })) })));
+            const { results, content } = judged(files[0]!.measured, { files });
+            return [content.meshes.length, results.filter((r) => r.check === 'parts_listed').map((r) => [r.file, r.verdict, r.found, r.blocks])];
+        };
+        expect(await of(300)).toEqual([301, []]);
+        expect(await of(501)).toEqual([500, [['engine/part0.glb', 'FAIL', 502, false]]]);
+        expect(await of(300, 300)).toEqual([500, [[null, 'FAIL', 602, false]]]);
     });
 
     it('one packed in a way nothing here opens is not read, and one that is cut open is no model', async () => {
@@ -203,6 +221,10 @@ describe('what must hold before an approval', () => {
         const hollow = await crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ points, triangles }, 'L')) });
         expect(hollow.one('collision_closed')).toMatchObject({ verdict: 'PASS' });
         expect(hollow.one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'UCX_Crate_01' });
+        // The same, with each point written once before in a copy that no triangle uses.
+        const twice = triangles.map(([a, b, c]) => [a + points.length, b + points.length, c + points.length] as const);
+        const spare = await crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ points: [...points, ...points], triangles: twice }, 'L')) });
+        expect(spare.one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1 });
     });
 
     it('a skin: at most four bones a point, and what they pull adds up to one', async () => {
@@ -229,6 +251,8 @@ describe('what must hold before an approval', () => {
         expect(good.one('pivot')).toMatchObject({ verdict: 'PASS' });
         expect((await skinned([0.2, 0.2, 0.2, 0.2], [0.2, 0, 0, 0])).one('skin_influences')).toMatchObject({ verdict: 'FAIL', found: 5, allowed: 4, about: 'Body' });
         expect((await skinned([0.5, 0.4, 0, 0])).one('skin_weights')).toMatchObject({ verdict: 'FAIL', found: 0.1 });
+        const endless = await skinned([Infinity, 0, 0, 0]);
+        expect([endless.one('skin_weights')?.verdict, endless.one('finite_numbers')?.verdict]).toEqual(['FAIL', 'FAIL']);
     });
 
     it('what the entry asks for takes the place of the limit: its height, its triangles and its picture’s side', async () => {

@@ -101,6 +101,10 @@ export function judgeAsset(input: JudgeInput): Judged {
         // Said only when it is so: that everything is listed is no news.
         must('parts_listed', at, null, (allowed) => (f.parts > allowed ? passIf(false, { found: f.parts, allowed }) : null));
     }
+    // Each file may be under the bound, and their one list over it.
+    const facts = input.files.flatMap(({ measured }) => (measured.ok ? [measured.facts] : []));
+    const listed = Math.max(0, ...([(f) => f.meshes, (f) => f.collision, (f) => f.materials, (f) => f.textures] satisfies Array<(f: FileFacts) => readonly unknown[]>).map((of) => facts.reduce((n, f) => n + of(f).length, 0)));
+    must('parts_listed', null, null, (allowed) => (listed > allowed && facts.every((f) => f.parts <= allowed) ? passIf(false, { found: listed, allowed }) : null));
 
     for (const profile of input.targetProfiles) {
         const role = ENGINE_ROLES[TARGET_PROFILES[profile]];
@@ -168,7 +172,10 @@ export function judgeAsset(input: JudgeInput): Judged {
         if (first) ready('pivot', (allowed) => passIf(offPivot(first) <= allowed, { found: offPivot(first), allowed }));
     }
 
-    /** What is asked of an engine's files together: levels of detail and collision may each stand in a file of their own. */
+    /**
+     * What is asked of an engine's files together: levels of detail may each stand in a file of their own. The shapes for
+     * collision stand in one that is shown: a file with nothing but them has no triangle to show, and is not assessed.
+     */
     function judgeTogether(read: ReadonlyArray<{ path: string; f: FileFacts }>, profile: TargetProfile): void {
         const levels = read.flatMap(({ path, f }) => f.levels.map((l) => ({ path, level: levelOf(path) ?? l.level, triangles: l.triangles, bounds: l.bounds }))).sort((a, b) => a.level - b.level);
         const main = levels[0]!.path;
