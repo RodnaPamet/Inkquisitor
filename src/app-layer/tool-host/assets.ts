@@ -1,31 +1,34 @@
 /**
- * AN ASSET'S FILES, FROM THE TOOL HOST'S SIDE (Phase 14.1): the two jobs, and what is done with what a host that died left.
+ * AN ASSET'S FILES, FROM THE TOOL HOST'S SIDE (Phase 14.1): the jobs, and what is done with what a host that died left.
  *
  *   asset-file    copy the files the author named into the game's own folder and make one version of them. All of them, or
  *                 none: what was copied for a version that is then refused is taken away again
  *   asset-check   measure every file of one version, each in a worker of its own, judge them, and settle the version
+ *   asset-preview make what the page shows of one file (14.5), unless it is there, whole. Never part of the version
  *
  * A log line carries ids, counts and codes: never a path, a name of a part, or a figure of the author's.
  */
-import type { AssetCheckPayload, AssetFilePayload } from '@/app-layer/jobs/types';
+import type { AssetCheckPayload, AssetFilePayload, AssetPreviewPayload } from '@/app-layer/jobs/types';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
 import { withoutDeletedWorkspaces } from '@/app-layer/repositories/workspace.repository';
-import { giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
+import { giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, takeAssetPreview, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { representationPaths, type AskReason } from '@/lib/game/asset/ask';
 import { blobPath, clearStaging, dropBlobs, takeIn } from '@/lib/game/asset/blobs';
 import { notMeasured } from '@/lib/game/asset/checks/facts';
 import { judgeAsset, type JudgedFile } from '@/lib/game/asset/checks/judge';
 import { LICENCES } from '@/lib/game/asset/licences';
+import { clearPreviewStaging, keepPreview } from '@/lib/game/asset/preview-keep';
+import { previewStands } from '@/lib/game/asset/preview-store';
 import { logger } from '@/lib/observability/logger';
 import type { ToolHostDeps } from './deps';
 
-export type AssetDeps = Pick<ToolHostDeps, 'appData' | 'signal' | 'measure'> & { sendCheck?: (payload: AssetCheckPayload) => Promise<unknown> };
+export type AssetDeps = Pick<ToolHostDeps, 'appData' | 'signal' | 'measure' | 'show'> & { sendCheck?: (payload: AssetCheckPayload) => Promise<unknown> };
 type Outcome = { ran: boolean; outcome: string };
 
-const said = (job: 'asset-file' | 'asset-check', ids: Record<string, string>, r: Outcome, counts: Record<string, number> = {}): Outcome => {
+const said = (job: 'asset-file' | 'asset-check' | 'asset-preview', ids: Record<string, string>, r: Outcome, counts: Record<string, number> = {}): Outcome => {
     logger.info('tool_host.asset', { component: 'tool-host', job, ...ids, outcome: r.outcome, ...counts });
     return r;
 };
@@ -92,11 +95,28 @@ export async function executeAssetCheck(of: AssetCheckPayload, deps: AssetDeps):
     }
 }
 
+export async function executeAssetPreview(of: AssetPreviewPayload, deps: AssetDeps): Promise<Outcome> {
+    const { bookId, sha256 } = of;
+    const ids = { workspaceId: of.workspaceId, versionId: of.versionId };
+    const errand = await takeAssetPreview(of);
+    if (!errand.ok) return said('asset-preview', ids, { ran: false, outcome: errand.why });
+    if (await previewStands(deps.appData, bookId, sha256)) return said('asset-preview', ids, { ran: false, outcome: 'ALREADY_THERE' });
+    try {
+        const outcome = await keepPreview(deps.appData, bookId, sha256, (folder) => deps.show({ path: blobPath(deps.appData, bookId, sha256), sha256, folder }), deps.signal);
+        return said('asset-preview', ids, { ran: outcome === 'READY', outcome });
+    } catch (err) {
+        // Called off with the host: nothing is in its place, and the next one who asks has it made.
+        if (deps.signal.aborted) return said('asset-preview', ids, { ran: false, outcome: 'HOST_STOPPED' });
+        throw err;
+    }
+}
+
 const WORKSPACES_AT_A_START = 100;
 
 /** As a host starts, before it takes a job. How much a host that is gone had left. */
 export async function settleAssetWorkLeftBehind(appData: string): Promise<number> {
     await clearStaging(appData);
+    await clearPreviewStaging(appData);
     const found = await runWithoutRls({ reason: 'tool-run-discovery' }, async (db) => withoutDeletedWorkspaces(db, (await GameAssetRepository.workspacesWithHeldAssets(db, WORKSPACES_AT_A_START)).map((workspaceId) => ({ workspaceId }))));
     let ended = 0;
     for (const { workspaceId } of found) ended += (await servedWorkspace('asset-check', { workspaceId }, () => settleAssetsLeftBehind(workspaceId))) ?? 0;

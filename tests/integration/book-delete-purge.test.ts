@@ -38,6 +38,7 @@ import { seedBible } from '../helpers/bible';
 import { inLocalLane } from '../helpers/edition';
 import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedPreview } from '../helpers/game-assets';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
 import { REPO_ROOT } from '../helpers/repo-files';
@@ -134,7 +135,8 @@ describe('a deleted book', () => {
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const engine = await seedEngineRows(ctx, game.id, 'routes');
         const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
-        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
+        const preview = await inLocalLane(() => seedPreview(ctx, game.id, engine.versionId));
+        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId, file: preview })[p] ?? value(p);
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -223,6 +225,7 @@ describe('a deleted book', () => {
                 'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
                 'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
                 'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
+                'POST assets/versions/[versionId]/preview/route.ts': { sha256: '0'.repeat(64) },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
                 'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
                 'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },

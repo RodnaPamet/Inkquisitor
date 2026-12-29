@@ -817,6 +817,93 @@
                 "SUPERSEDED": "Replaced by a newer one"
             }
         },
+        "look": {
+            "title": "Look at it",
+            "help": "See the model from every side, beside a figure 1.8 metres tall, with its size and what it is made of. A picture of it is made the first time.",
+            "open": "Show the model",
+            "tryAgain": "Try again",
+            "close": "Close the picture",
+            "file": "Which file",
+            "fileOf": "{role}: {path}",
+            "noFile": "There is no file in it that can be shown.",
+            "making": "The picture is being made.",
+            "makingLong": "The picture is still being made. If this stays, close the app and open it again.",
+            "refused": "Version {number} cannot be shown. {why}",
+            "notMade": "Nobody has had a picture of version {number} made yet, and you may not start one.",
+            "broken": "The picture was there and did not open.",
+            "failed": "The picture could not be drawn.",
+            "noDrawing": "This browser cannot draw it. Its figures are below.",
+            "opening": "Opening it.",
+            "lost": "The picture stopped.",
+            "again": "Show it again",
+            "front": "front",
+            "and": " and ",
+            "picture": "A picture of {names}. {from}",
+            "views": "Look from",
+            "view": {
+                "front": "Front",
+                "side": "Side",
+                "back": "Back",
+                "top": "Top"
+            },
+            "reset": "As at the start",
+            "from": {
+                "start": "Seen from the front, a little to the side and above.",
+                "front": "Seen from the front.",
+                "side": "Seen from the side: its own left.",
+                "back": "Seen from behind.",
+                "top": "Seen from above, its front at the bottom.",
+                "own": "Seen from where you turned it."
+            },
+            "move": "Turn it, and go nearer",
+            "turn": {
+                "left": "Turn left",
+                "right": "Turn right",
+                "up": "Turn up",
+                "down": "Turn down"
+            },
+            "go": {
+                "nearer": "Nearer",
+                "farther": "Farther"
+            },
+            "layers": "Show on it",
+            "layer": {
+                "wrongWay": "Faces the wrong way round",
+                "wire": "Wire",
+                "collision": "Collision shape"
+            },
+            "wrongWayHelp": "A face that is seen from behind is drawn in bright pink. From outside, a sound model shows none.",
+            "levels": "Level of detail",
+            "level": "Level {level}",
+            "simplified": "Version {number} is simplified for viewing. Its file is not changed, and the figures below are the file’s own.",
+            "less": {
+                "triangles": "{shown, number} of {whole, number} triangles are drawn.",
+                "smaller": "{count, plural, one {# picture is} other {# pictures are}} drawn smaller.",
+                "leftOut": "{count, plural, one {# picture} other {# pictures}} could not be read and {count, plural, one {is} other {are}} left out.",
+                "plainer": "{count, plural, one {# material is} other {# materials are}} drawn plainer: glass, clear coats and the like are not shown."
+            },
+            "figures": "Size, triangles and materials",
+            "figure": "Figure",
+            "wide": "Width",
+            "high": "Height",
+            "deep": "Depth",
+            "metres": "{size} m",
+            "triangles": "Triangles",
+            "trianglesOf": "Triangles, level {level}",
+            "trianglesOfCollision": "Triangles, collision shape",
+            "materials": "Materials",
+            "noneOfIt": "None",
+            "materialNames": "Materials of version {number}: {names}.",
+            "noMaterials": "Version {number} names no material.",
+            "moreMaterials": "{count, plural, one {# more is} other {# more are}} not named here.",
+            "compare": "Compare with",
+            "compareHelp": "The two stand side by side and are turned together. A decision is about the version of this card alone.",
+            "alone": "Show this version alone",
+            "difference": "Version {number} has",
+            "same": "The same",
+            "more": "{by} more",
+            "fewer": "{by} less"
+        },
         "engines": {
             "title": "For each engine",
             "none": "No engine was chosen for it, so nothing can be approved yet.",
@@ -829,7 +916,7 @@
             }
         },
         "decide": {
-            "title": "Your decision",
+            "title": "Your decision on version {number}",
             "help": "A decision is for these very files. A changed file is a new version, and nothing of this carries over to it.",
             "notReady": "It cannot be approved yet: it is not ready for every engine it is for.",
             "noLicence": "It cannot be approved: its licence is not known, or does not allow it.",
@@ -966,6 +1053,7 @@
             "NOT_ALLOWED_TO_READ": "This computer does not let the app read that file.",
             "FILE_CHANGED": "The file changed while it was being read.",
             "NO_ROOM": "There is not enough room on the disk for a copy.",
+            "NOT_KEPT": "It could not be written to the disk.",
             "COULD_NOT_COPY": "The file could not be copied.",
             "HOST_STOPPED": "The app was closed while it was at work. Add them again.",
             "NOT_SENT": "The part of Inkquisitor that works with files could not be told. Try again in a moment.",

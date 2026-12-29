@@ -186,7 +186,7 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                         </p>
                         {open.ask ? <Asked ask={open.ask} /> : null}
                         {version ? (
-                            <VersionCard key={version.id} version={version} licences={licences} replaces={open.approved && open.approved.id !== version.id ? open.approved.number : null} canRun={canRun && open.asset.state !== 'RETIRED'} busy={busy} onCheck={() => void act(async () => void (await send(api.check(open.asset.id, version.id), t('reasons.NOT_SENT'))))} onDecide={(d, seen) => decide(version, d, seen)} />
+                            <VersionCard key={version.id} api={api} versions={open.versions} version={version} licences={licences} replaces={open.approved && open.approved.id !== version.id ? open.approved.number : null} canRun={canRun && open.asset.state !== 'RETIRED'} busy={busy} onCheck={() => void act(async () => void (await send(api.check(open.asset.id, version.id), t('reasons.NOT_SENT'))))} onDecide={(d, seen) => decide(version, d, seen)} />
                         ) : (
                             <p className="text-sm text-content-muted">{t('version.none')}</p>
                         )}

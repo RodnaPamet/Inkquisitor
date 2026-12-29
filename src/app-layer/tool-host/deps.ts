@@ -5,6 +5,7 @@
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
+import type { MadePreview } from '@/lib/game/asset/preview-list';
 import type { LevelDesk } from '@/lib/tools/adapters/blender/levels';
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
 import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
@@ -63,6 +64,8 @@ export interface ToolHostDeps {
     checkpoints: CheckpointStore | null;
     /** One file of an asset, measured in a worker of its own (14.1, `checks/run.ts`). */
     measure: (file: { path: string; sha256: string }) => Promise<Measured>;
+    /** What the page shows of one file, written to `folder` by that worker (14.5). */
+    show: (file: { path: string; sha256: string; folder: string }) => Promise<MadePreview>;
     /** The host is going down. */
     signal: AbortSignal;
     /** A test's made-up computer; in service this one (`thisComputer`). */

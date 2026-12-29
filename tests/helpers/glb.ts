@@ -116,6 +116,28 @@ export const oneBox = (over: Json = {}, node: Json = {}): Buffer => {
     return g.bytes(over);
 };
 
+/** A square of ground of `side` × `side` metres in hills, `cells` × `cells` × 2 triangles: a large model, and an honest one. */
+export function groundGlb(cells: number, side = 10): Buffer {
+    const g = new Glb();
+    const n = cells + 1;
+    const points = new Float32Array(n * n * 3);
+    const height = (x: number, z: number) => 0.5 + 0.5 * Math.sin(x * 1.3) * Math.cos(z * 0.9);
+    for (let i = 0; i < n * n; i++) {
+        const [x, z] = [((i % n) / cells - 0.5) * side, (Math.floor(i / n) / cells - 0.5) * side];
+        points.set([x, height(x, z), z], i * 3);
+    }
+    const corners = new Uint32Array(cells * cells * 6);
+    for (let i = 0; i < cells * cells; i++) {
+        const a = Math.floor(i / cells) * n + (i % cells);
+        corners.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], i * 6);
+    }
+    g.accessors.push({ bufferView: g.view(Buffer.from(points.buffer)), componentType: 5126, count: n * n, type: 'VEC3', min: [-side / 2, 0, -side / 2], max: [side / 2, 1, side / 2] });
+    g.accessors.push({ bufferView: g.view(Buffer.from(corners.buffer)), componentType: 5125, count: corners.length, type: 'SCALAR' });
+    g.meshes.push({ name: 'Ground', primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] });
+    g.node('Ground', 0);
+    return g.bytes();
+}
+
 // ─── What a file may claim, and must not be believed ───────────────
 
 /** A few hundred bytes that say they hold `count` points, and give none of them. */

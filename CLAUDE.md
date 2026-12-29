@@ -1203,6 +1203,17 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds;
 tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
 ```
 
+Phase 14.5 (look at a model on the Assets page; D77) added:
+
+```
+src/lib/game/asset/          → preview (THE maker: one GLB written anew as a plain `.gltf`, its `.bin` and small WebP pictures), preview-list (its
+                               list, bounds and reasons; client-safe), preview-store (where it lies; THE one reader), preview-keep (the host's writer)
+src/app-layer/usecases/asset-previews.ts → the page's side; tool-host/assets.ts: the job `asset-preview`; checks/run.ts: `showInWorker`
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/versions/[versionId]/preview/{.,[file]}
+src/components/game/{AssetViewer.tsx,viewer/{scene,views}.ts} → three.js, on demand; src/components/assets/{AssetLook,PictureBoundary}.tsx
+tests/local/browser/viewer.spec.ts (known pixels), tests/unit/game/{viewer/,asset/preview*.test.ts}, tests/integration/asset-previews.test.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4649,6 +4660,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
   (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
   host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
+- **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
+  `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
+  never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were
+  read: every triangle where it stands, one part a level, material and set of lists, no skeleton, movement or name of the
+  file's, and only the four extensions `preview.ts` writes. It is no part of the version, never moves a hash anybody
+  approves, and an edit that gives another one moves `PREVIEW_VERSION`. No row says how it stands: the folder does, and one
+  that is damaged is none. A file of one is read only by `readPreviewFile`, by a name on its list, its bytes hashed.
+  `three` is named in `viewer/scene.ts` alone, behind `next/dynamic`, and in no first load (`check-build.js`). One drawing
+  context a page, given back on leaving; nothing moves by itself; whatever a hand can do a button does. The figures are the
+  author's file's own and stand outside the picture; what is drawn with less is said. A pixel test samples the middle of a
+  flat side, never an edge, at a place worked out in the test.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
