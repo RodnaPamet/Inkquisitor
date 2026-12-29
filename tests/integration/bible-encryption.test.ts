@@ -27,6 +27,8 @@ import type { GeneratedQuestion } from '@/lib/interview/candidates';
 import { allowedTargets, fakeGenerator, fakeQuestion, kindsInPrompt } from '../helpers/fake-question-generator';
 import { stubQuestionEmbedder } from '../helpers/interview';
 import { scripted } from '../helpers/enrichment';
+import { AgentToolCallRepository } from '@/app-layer/repositories/tools.repository';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { attachResearchSource, createResearchBrief, dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
 import { executeResearchRun } from '@/app-layer/usecases/research-run';
@@ -271,6 +273,15 @@ beforeAll(async () => {
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
+    // The engine (Phase 13.2): a row of each of its tables, and a look with what the tool answered, marked.
+    const engine = await seedEngineRows(ctx, book.id, MARK);
+    await runInWorkspaceContext(ctx, async (db) => {
+        const look = await AgentToolCallRepository.create(db, ctx.workspaceId, {
+            bookId: book.id, runId: engine.runId, stepId: null, position: 2, commandId: 'project.check', commandVersion: 1, effects: ['READ'],
+            args: '{}', argsSha256: 'a'.repeat(64), dryRun: null, stateSha256: null, status: 'PROPOSED', errorCode: null, settledAt: null,
+        });
+        expect(await AgentToolCallRepository.settle(db, ctx.workspaceId, look.id, { from: ['PROPOSED'], status: 'EXECUTED', errorCode: null, verdict: null, result: JSON.stringify({ said: MARK }), settledAt: new Date() })).toBeTruthy();
+    });
 }, 90_000);
 
 /** The raw stored values of `field` on every row of `model` this suite wrote, read as the owner. */
@@ -283,8 +294,9 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const byRelation = model === 'BibleRelationField' || model === 'BibleRelationVersion';
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
-        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion';
-    const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion';
+        model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion' ||
+        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall';
+    const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
         return rows.map((r) => r.v).filter((v): v is string => v !== null);
@@ -399,6 +411,17 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'AuthorBioVersion.content',
             'Comment.body',
             'EditorQuestion.text',
+            // The engine's (Phase 13.2): a program's and a project's place on the author's computer, what a run was asked
+            // for, and what a tool was sent and said.
+            'ToolConnection.executable',
+            'GameProjectLink.rootPath',
+            'GameDocument.body',
+            'AgentRun.goal',
+            'AgentStep.request',
+            'AgentStep.answer',
+            'AgentToolCall.args',
+            'AgentToolCall.dryRun',
+            'AgentToolCall.result',
         ].sort(),
     );
 });
