@@ -57,7 +57,8 @@ bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, check
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
-node scripts/check-lock.js   # what npm ci would run (lock and package.json), checked with nothing installed: CI runs it before every install
+node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
+node scripts/compare-checkout.js   # does this checkout hold every migration and LICENSE byte for byte as git stored them (the Windows checkout workflow's)
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
 npm run packs:evaluate -- --no-packs --research    # the research agent's sets (2.6): its structural record beside them
@@ -130,7 +131,8 @@ and an edit to a step's script is an edit to that test too, in the same diff, af
 CHECKED BEFORE IT IS INSTALLED (owner decision 15): the checks of what `npm ci` runs (the gate and lifecycle scripts,
 `LOCK_INSTALL_SCRIPTS`, `LOCK_BINS`, `LOCK_ALIASES`, the entry members npm writes, the held key list
 `tests/fixtures/npm/package-lock-keys.json`, the repository packages the lock links) live in ONE dependency-free
-CommonJS module, `scripts/check-lock.js` (node: built-ins and git only), which every installing job of `ci.yml` runs as
+CommonJS module, `scripts/check-lock.js` (node: built-ins and git only; it checks each lock of `CHECKED_LOCKS`, the
+root's and, once it holds one, `desktop/`'s, each with held tables of its own), which every installing job of `ci.yml` runs as
 a held gate step, `node scripts/check-lock.js`, after setting up Node and before `npm ci` (the Docker job too, whose
 image builds install inside the Dockerfiles). The Jest test requires the same functions from it, so a lock check is
 written once, there. A new job, or a step, that installs (a `run:` that installs, or an image whose Dockerfile does)
@@ -153,7 +155,9 @@ prompt-injection corpus against the real model with the same properties
 (`tests/unit/injection-redteam-workflow.test.ts`). `launch-check.yml` (**Launch check**,
 dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
-(`tests/unit/launch-check-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+(`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
+migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
 an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
 `app-images.yml` (**App images**, main only, not a check) builds the
@@ -936,6 +940,31 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
+Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
+
+```
+docs/launch-reviews/game-review.md → counsel's brief for Phases 10–19 and its Sign-off table (read by game-release.ts, 12.1)
+docs/game/letters/           → the letters to Unity, Autodesk and Epic, and README.md's table: each outcome is exactly NOT_SENT,
+                               SENT, ALLOWED, ALLOWED_WITH_CONDITIONS, REFUSED or WITHDRAWN, because later subphases read the word
+                               by code (and 15.1's src/lib/tools/vendor-standing.ts is held to it)
+docs/game/accounts.md        → the signing accounts and the security-report duty: by role, never a name, number, login or price
+tests/unit/launch/game-review.test.ts → holds their shape, and that nothing private or published is in them
+```
+
+Subphase 10.1 (the checks read every folder with code; D68, D80) added:
+
+```
+.gitattributes               → LF for every text file on every machine; every BINARY_EXTENSIONS extension as bytes
+tests/helpers/repo-files.ts  → FIRST_PARTY_ROOTS (src, packages/ui/src, scripts, desktop, bridges), CODE_FREE_OR_EXCUSED (every other
+                               top-level folder, with why), firstPartyFiles / firstPartyModules (THE population of a guard about our code)
+tests/helpers/population.ts  → git's file list with files planted in memory (withPlants): how a guard proves it reads a folder
+tests/helpers/bridge-folders.ts, bridge-source.ts → BRIDGE_FOLDERS (each bridge's licence, closed); Python, C# and C++ read with comments and
+                               strings masked; tests/fixtures/licences/ (the two texts)
+tests/guards/{code-roots,bridge-folders,bridges-run-typed-commands,desktop-imports}.test.ts → the rules, before any such code exists
+scripts/compare-checkout.js, .github/workflows/windows-checkout.yml → a checkout against git's own blobs, asked of Windows
+tests/unit/{line-endings,checked-locks,windows-checkout-workflow}.test.ts
+```
+
 Phase 12.1 (a project is a book or a game; D74) added:
 
 ```
@@ -943,7 +972,7 @@ prisma/migrations/…_book_medium, …_draft_read_not_a_book → Book.medium (TE
 src/lib/bible/kinds.ts       → BOOK_KINDS (frozen), SHIPPED_GAME_KINDS (empty), kindsForMedium, kindInMedium (no BIBLE_KINDS)
 src/lib/edition.ts           → isTestServer (10.3 teaches it the editions); src/lib/game/{release,switch}.ts → GAME_RELEASED, the GAME switch
 src/lib/launch/              → dark-release.ts (one release judgement), pattern-release.ts and game-release.ts over it; GAME_REVIEWED_PATHS
-messages/game/en.json, src/components/game/GameBadge.tsx; docs/launch-reviews/game-review.md
+messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
 ```
 
@@ -4618,6 +4647,15 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   their own.
 - ESLint rules live in `eslint-rules/` with a `RuleTester` suite each
   (`valid` and `invalid` cases); see `eslint-rules/README.md`.
+- WHERE CODE MAY LIVE (10.1, D68). A guard about the product's own code reads `firstPartyFiles` / `firstPartyModules`
+  (every root of `FIRST_PARTY_ROOTS`), never `under: 'src'`, computes its offenders from a `Population` and proves itself
+  on a planted `desktop/` file (`withPlants`); the guards held to this are listed in `tests/guards/code-roots.test.ts`,
+  which also fails on a new top-level folder until it is a root or excused with a reason. `electron` is named only under
+  `desktop/`, nothing outside `desktop/` names a module of it, and it takes repository code only from
+  `DESKTOP_SHARED_PATHS`; it is never an npm workspace, has its own lock in `CHECKED_LOCKS` (empty tables until its
+  package lands), and is outside the root tsconfig and, with `bridges/`, the Docker context. A folder of `bridges/` is in
+  `BRIDGE_FOLDERS` with its own LICENSE text; nothing is imported across the `bridges/blender` (GPL) line; and a bridge
+  never turns text into code or a shell line. A `*.p12`, `*.pfx`, `*.p8` or `*.ulf` file is refused by name.
 - A guard that scans source takes its file population from git through
   `tests/helpers/repo-files.ts`, never a hand-written skip list. A guard that
   asks what an import specifier names resolves it with `resolveSpecifier`

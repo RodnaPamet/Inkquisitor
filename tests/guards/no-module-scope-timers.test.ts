@@ -17,16 +17,14 @@
  * check is syntactic: a `setInterval(...)` call (bare, or on `window` /
  * `globalThis`) with no function-like node above it is an offender.
  *
- * The population is git's (`repoFiles`), never a hand-written skip list.
+ * The population is git's, every first-party root's code modules (`firstPartyModules`), never a hand-written skip list.
  */
-import * as fs from 'node:fs';
 import ts from 'typescript';
-import { repoFiles, repoRelative } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoRelative } from '../helpers/repo-files';
 
-const SOURCES = [
-    ...repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }),
-    ...repoFiles({ under: 'scripts', extensions: ['.ts', '.mjs'] }),
-];
+const sourcesOf = (p: Population): string[] => firstPartyModules(p.files).map(repoRelative);
+const offendersIn = (p: Population): string[] => sourcesOf(p).flatMap((f) => moduleScopeIntervals(f, p.textOf(f)).map((line) => `${f}:${line}`));
 
 function isSetIntervalCall(node: ts.Node): boolean {
     if (!ts.isCallExpression(node)) return false;
@@ -52,7 +50,7 @@ function insideFunction(node: ts.Node): boolean {
 
 /** Line numbers (1-based) of module-scope setInterval calls in `source`. */
 export function moduleScopeIntervals(fileName: string, source: string): number[] {
-    const kind = fileName.endsWith('.tsx') ? ts.ScriptKind.TSX : fileName.endsWith('.mjs') ? ts.ScriptKind.JS : ts.ScriptKind.TS;
+    const kind = /\.tsx$/i.test(fileName) ? ts.ScriptKind.TSX : /\.[cm]?jsx?$/i.test(fileName) ? ts.ScriptKind.JSX : ts.ScriptKind.TS;
     const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, kind);
     const lines: number[] = [];
     const visit = (node: ts.Node) => {
@@ -67,7 +65,7 @@ export function moduleScopeIntervals(fileName: string, source: string): number[]
 
 describe('no module-scope setInterval in application code', () => {
     it('scans a real population', () => {
-        expect(SOURCES.map(repoRelative)).toEqual(
+        expect(sourcesOf(GIT_POPULATION)).toEqual(
             expect.arrayContaining(['src/lib/security/rate-limit.ts', 'src/lib/rate-limit/window-store.ts', 'scripts/worker.ts']),
         );
     });
@@ -88,9 +86,15 @@ describe('no module-scope setInterval in application code', () => {
     });
 
     it('no file creates an interval at module scope', () => {
-        const offenders = SOURCES.flatMap((f) =>
-            moduleScopeIntervals(f, fs.readFileSync(f, 'utf8')).map((line) => `${repoRelative(f)}:${line}`),
-        );
-        expect(offenders).toEqual([]);
+        expect(offendersIn(GIT_POPULATION)).toEqual([]);
+    });
+
+    it('a desktop module with one fails by its file name (Phase 10.1)', () => {
+        const planted = withPlants({
+            'desktop/x.ts': 'export const t = setInterval(() => poll(), 1000);',
+            'desktop/main.cjs': 'setInterval(poll, 5);',
+            'desktop/owned.ts': 'export function start() { return setInterval(poll, 5); }',
+        });
+        expect(offendersIn(planted)).toEqual(['desktop/main.cjs:1', 'desktop/x.ts:1']);
     });
 });

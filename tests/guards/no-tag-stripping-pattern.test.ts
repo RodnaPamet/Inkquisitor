@@ -12,13 +12,17 @@
  * one; this guard keeps the next out.
  *
  * Specific tags (`/<br\s*\/?>/`, `/<li[^>]*>/`) are line breaks, not
- * sanitisation, and are not what this guards. The population is git's.
+ * sanitisation, and are not what this guards. The population is git's, every first-party root's code
+ * modules (`firstPartyModules`).
  */
-import * as fs from 'node:fs';
 import ts from 'typescript';
-import { repoFiles, repoRelative } from '../helpers/repo-files';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyModules, repoRelative } from '../helpers/repo-files';
 
-const SOURCES = [...repoFiles({ under: 'src', extensions: ['.ts', '.tsx'] }), ...repoFiles({ under: 'scripts', extensions: ['.ts', '.mjs', '.js'] })];
+const offendersIn = (p: Population): string[] =>
+    firstPartyModules(p.files)
+        .map(repoRelative)
+        .flatMap((file) => anyTagPatternsIn(p.textOf(file), file).map((found) => `${file}: ${found}`));
 
 /** A regex literal's body that matches any tag at all: `<`, then anything up to `>`. */
 const ANY_TAG_BODIES: readonly RegExp[] = [/^<\[\^>\][*+]\??>$/, /^<\.[*+]\??>$/, /^<\[\\s\\S\][*+]\??>$/];
@@ -46,8 +50,12 @@ describe('no tag-stripping pattern', () => {
         expect(anyTagPatternsIn("const a = s.replace(/<br\\s*\\/?>/gi, '\\n').replace(/<li[^>]*>/gi, '- ');")).toEqual([]);
     });
 
-    it('no source under src/ or scripts/ strips tags with a regular expression', () => {
-        const offenders = SOURCES.flatMap((file) => anyTagPatternsIn(fs.readFileSync(file, 'utf8'), file).map((p) => `${repoRelative(file)}: ${p}`));
-        expect(offenders).toEqual([]);
+    it('no first-party source strips tags with a regular expression', () => {
+        expect(offendersIn(GIT_POPULATION)).toEqual([]);
+    });
+
+    it('a desktop or bridge module that does fails by its file name (Phase 10.1)', () => {
+        const planted = withPlants({ 'desktop/x.ts': "export const t = (s: string) => s.replace(/<[^>]*>/g, '');", 'bridges/unity/y.js': "module.exports = (s) => s.replace(/<.*?>/g, '');" });
+        expect(offendersIn(planted)).toEqual(['bridges/unity/y.js: /<.*?>/g', 'desktop/x.ts: /<[^>]*>/g']);
     });
 });

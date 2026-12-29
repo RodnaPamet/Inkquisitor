@@ -7,13 +7,18 @@
  * `fetch` would load no SDK and so pass the rule, and it would skip
  * everything the seam enforces: the kill switch, the zero-retention check,
  * the messages-only middleware, the call record and the spend ceiling. So the
- * host itself is held to the seam: under `src/` and `scripts/`, only the seam
- * may spell `anthropic.com`, in any case and with any subdomain.
+ * host itself is held to the seam: in every first-party root
+ * (`FIRST_PARTY_ROOTS`), only the seam may spell `anthropic.com`, in any case
+ * and with any subdomain. Every file that is not bytes is read, whatever its
+ * language: a bridge's Python, C# or C++ could call the provider as easily as
+ * a TypeScript module (Phase 10.1).
  *
- * The population is git's (`repoFiles`), never a hand-written skip list.
+ * The population is git's (`firstPartyFiles`), never a hand-written skip list.
  */
-import * as fs from 'node:fs';
-import { repoFiles, repoRelative } from '../helpers/repo-files';
+import * as path from 'node:path';
+import { BINARY_EXTENSIONS } from '../helpers/binary-extensions';
+import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
+import { firstPartyFiles, repoRelative } from '../helpers/repo-files';
 
 const SEAM = 'src/lib/ai/client.ts';
 // Every host-like token in the text is compared with the provider's host:
@@ -32,15 +37,37 @@ const namesHost = (text: string): boolean =>
         return host === HOST || host.endsWith(`.${HOST}`);
     });
 
-const SOURCES = [...repoFiles({ under: 'src' }), ...repoFiles({ under: 'scripts' })];
+const sourcesOf = (p: Population): string[] =>
+    firstPartyFiles({}, p.files)
+        .map(repoRelative)
+        .filter((rel) => !BINARY_EXTENSIONS.has(path.extname(rel).toLowerCase()));
+const offendersIn = (p: Population): string[] => sourcesOf(p).filter((rel) => rel !== SEAM && namesHost(p.textOf(rel)));
 
 it('the population is real: the seam itself is read and does name the host', () => {
-    expect(SOURCES.map(repoRelative)).toContain(SEAM);
-    expect(namesHost(fs.readFileSync(SOURCES.find((f) => repoRelative(f) === SEAM)!, 'utf8'))).toBe(true);
-    expect(SOURCES.length).toBeGreaterThan(100);
+    const sources = sourcesOf(GIT_POPULATION);
+    expect(sources).toContain(SEAM);
+    expect(namesHost(GIT_POPULATION.textOf(SEAM))).toBe(true);
+    expect(sources.length).toBeGreaterThan(100);
 });
 
-it('no other module under src/ or scripts/ names the provider’s host', () => {
-    const offenders = SOURCES.filter((file) => repoRelative(file) !== SEAM && namesHost(fs.readFileSync(file, 'utf8'))).map(repoRelative);
-    expect(offenders).toEqual([]);
+it('no other first-party file names the provider’s host', () => {
+    expect(offendersIn(GIT_POPULATION)).toEqual([]);
+});
+
+it('a desktop module, and a bridge in Python, C# or C++, that names the host fails by its file name (Phase 10.1)', () => {
+    const planted = withPlants({
+        'desktop/x.ts': "await fetch('https://api.anthropic.com/v1/messages');",
+        'bridges/blender/inkquisitor/net.py': 'URL = "https://API.Anthropic.com/v1/messages"',
+        'bridges/unity/Editor/Net.cs': 'const string Url = "https://api.anthropic.com";',
+        'bridges/unreal/Source/Net.cpp': 'const TCHAR* Url = TEXT("https://api.anthropic.com");',
+        'bridges/unreal/Source/Net.h': '// the host is api.anthropic.com',
+        'desktop/other.ts': "await fetch('https://example.com/not-anthropic.com.example');",
+    });
+    expect(offendersIn(planted)).toEqual([
+        'bridges/blender/inkquisitor/net.py',
+        'bridges/unity/Editor/Net.cs',
+        'bridges/unreal/Source/Net.cpp',
+        'bridges/unreal/Source/Net.h',
+        'desktop/x.ts',
+    ]);
 });

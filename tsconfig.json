@@ -32,6 +32,9 @@
     // Claude Code runtime state. `.claude/worktrees/<id>/` holds FULL
     // checkouts of the repo, so `include: ["**/*.ts"]` would hand tsc a
     // second copy of every file in the project.
-    ".claude"
+    ".claude",
+    // The desktop application compiles with its own tsconfig, against
+    // Electron's types, which the server's install does not hold (D68).
+    "desktop"
   ]
 }
