@@ -40,6 +40,18 @@ on:
       - src/lib/security/csp.ts
       - next.config.mjs
       - jest.config.js
+      - scripts/tool-host.ts
+      - src/app-layer/tool-host/**
+      - src/app-layer/usecases/agent-run-common.ts
+      - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/engine-page.ts
+      - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/tool-call-steps.ts
+      - src/components/engine/**
+      - src/lib/game/**
+      - src/lib/tools/**
+      - tests/e2e/helpers.ts
+      - tests/helpers/axe-page.ts
       - tests/local/**
       - tests/helpers/local-server.ts
       - .github/workflows/local-edition.yml
@@ -61,6 +73,18 @@ on:
       - src/lib/security/csp.ts
       - next.config.mjs
       - jest.config.js
+      - scripts/tool-host.ts
+      - src/app-layer/tool-host/**
+      - src/app-layer/usecases/agent-run-common.ts
+      - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/engine-page.ts
+      - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/tool-call-steps.ts
+      - src/components/engine/**
+      - src/lib/game/**
+      - src/lib/tools/**
+      - tests/e2e/helpers.ts
+      - tests/helpers/axe-page.ts
       - tests/local/**
       - tests/helpers/local-server.ts
       - .github/workflows/local-edition.yml
@@ -127,6 +151,11 @@ jobs:
           SKIP_ENV_VALIDATION: '1'
       - name: The local edition, from its production build
         run: npm run test:local
+      # Its own pages, which the hosted service has not got (Phase 13.2), with the tool host beside the server.
+      - name: Install the browser
+        run: npx playwright install --only-shell chromium
+      - name: The local edition's own pages, in a browser
+        run: npm run test:local:browser
       - name: The integration files that depend on the edition, in its test lane
         run: >-
           npm run test:integration --
@@ -137,6 +166,9 @@ jobs:
           tests/integration/interview-stream.test.ts
           tests/integration/collaboration.test.ts
           tests/integration/operations.test.ts
+          tests/integration/tool-host.test.ts
+          tests/integration/tool-routes.test.ts
+          tests/integration/tool-runs.test.ts
         env:
           INKQUISITOR_EDITION: local
           INKQUISITOR_LOCAL_TEST_LANE: '1'

@@ -47,6 +47,35 @@ describe('the standalone bundles', () => {
         fs.writeFileSync(path.join(OUT, 'probe.mjs'), PROBE);
     }, 120_000);
 
+    it('a plain build makes exactly these, so no image holds the tool host (Phase 13.2)', () => {
+        expect(fs.readdirSync(OUT).filter((f) => f.endsWith('.mjs') && f !== 'probe.mjs').sort()).toEqual([...BUNDLES].sort());
+    });
+
+    describe('the desktop application’s, asked for by name', () => {
+        const own = path.join(OUT, 'desktop');
+        beforeAll(() => {
+            const built = spawnSync(process.execPath, ['scripts/build-worker.mjs'], { cwd: ROOT, env: { ...process.env, WORKER_BUNDLE_OUTDIR: own, BUILD_TOOL_HOST: '1' }, encoding: 'utf8' });
+            if (built.status !== 0) throw new Error(`build-worker failed (${built.status}): ${built.stderr.slice(0, 2000)}`);
+        }, 120_000);
+
+        it('its external imports resolve too', () => {
+            const specs = externalImports(fs.readFileSync(path.join(own, 'tool-host.mjs'), 'utf8'));
+            expect(specs.length).toBeGreaterThan(0);
+            const probed = spawnSync(process.execPath, [path.join(OUT, 'probe.mjs'), JSON.stringify(specs)], { cwd: OUT, encoding: 'utf8' });
+            expect([probed.status, JSON.parse(probed.stdout)]).toEqual([0, []]);
+        });
+
+        // A real start-up, refused before it reaches Redis, the database or the author's folder.
+        const start = (env: Record<string, string>) => spawnSync(process.execPath, [path.join(own, 'tool-host.mjs')], { cwd: own, env: { PATH: process.env.PATH ?? '', NODE_ENV: 'development', DATABASE_URL: 'postgresql://127.0.0.1:1/nobody', ...env }, encoding: 'utf8', timeout: 60_000 });
+        it('it exits 1 in the online edition, and in the local one without a folder of its own', () => {
+            const online = start({ FILE_STORAGE_ROOT: OUT });
+            expect([online.status, online.stderr]).toEqual([1, expect.stringContaining('local edition only')]);
+            const homeless = start({ INKQUISITOR_EDITION: 'local', APP_URL: 'http://localhost:3000', NEXTAUTH_URL: 'http://localhost:3000' });
+            expect([homeless.status, homeless.stderr]).toEqual([1, expect.stringContaining('FILE_STORAGE_ROOT')]);
+            expect(fs.existsSync(path.join(OUT, 'tool-host'))).toBe(false);
+        }, 120_000);
+    });
+
     afterAll(() => {
         fs.rmSync(OUT, { recursive: true, force: true });
     });

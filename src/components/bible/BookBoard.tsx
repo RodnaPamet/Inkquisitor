@@ -41,7 +41,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2 } from 'lucide-react';
+import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -93,9 +93,11 @@ export interface BookBoardProps {
     /** Phase 7.3 (D46): the viewer reads comments (`comments.view`) and may share the book read-only (`books.share`). */
     canSeeComments?: boolean;
     canShare?: boolean;
+    /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
+    engineLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -169,6 +171,12 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                                 </Link>
                             </>
                         )}
+                        {engineLabel ? (
+                            <Link href={APP_ROUTES.engine(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-engine">
+                                <Gamepad2 className="size-4" aria-hidden="true" />
+                                {engineLabel}
+                            </Link>
+                        ) : null}
                         {canExport ? (
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />

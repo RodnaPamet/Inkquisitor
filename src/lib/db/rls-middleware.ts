@@ -308,6 +308,11 @@ export type RlsBypassReason =
      * Read-only; no encrypted column is selected, and no id or word leaves it.
      */
     | 'continuity-report'
+    /**
+     * The tool host, as it starts and then every few minutes (Phase 13.2): which live workspaces hold a run some worker
+     * held, ids only. Each workspace's runs are then settled inside its own context (`settleLostRuns`).
+     */
+    | 'tool-run-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -341,6 +346,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'question-rekey-discovery',
     'notification-recipients',
     'continuity-report',
+    'tool-run-discovery',
     'test',
 ]);
 

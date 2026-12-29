@@ -52,6 +52,7 @@ npm run build:check       # the build, failing on any warning, a Node-only proxy
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
 npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
+npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -95,6 +96,7 @@ npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/_
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
 npm run test:local        # Jest, local project (tests/local): the local edition from its production build (build first), real PostgreSQL and Redis
+npm run test:local:browser   # Playwright (tests/local/browser): the local edition's own pages, with the tool host beside the server (build first; LOCAL_E2E_PORT, default 3110)
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
@@ -1058,6 +1060,19 @@ src/app-layer/usecases/      → game-projects, agent-runs (the author's side), 
                                agent-run-common, game-documents (the store); repositories/tools.repository.ts (ToolLocks)
 src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/**,runs/**}
 tests/integration/{tool-runs,tool-tables,tool-routes}.test.ts; tests/helpers/{tool-runs,engine-rows}.ts (seedEngineRows: one row of each table)
+```
+
+Phase 13.2, second half (the tool host, the launch policy, the project folder and the Engine page; D77, Q26) added:
+
+```
+scripts/tool-host.ts         → THE TOOL HOST: the local edition's own process on GAME_QUEUE_NAME (npm run tool-host; bundled only with BUILD_TOOL_HOST=1)
+src/app-layer/tool-host/     → its jobs: run (a run, step by step), folder (a look, the bible), trial-plan (the one plan there is), deps, jobs
+src/lib/tools/               → launch (THE launch policy), host/{processes,machine-lock,capabilities}, project-folder (`.inkquisitor/`), shown-text,
+                               protection, api-client; lib/edition.ts: the capability `tools`
+prisma/migrations/20261229210200_project_folder_answers → the author's two answers about the folder, and when the bible was last written into it
+src/app/w/[workspaceSlug]/books/[bookId]/engine → src/components/engine/{EnginePage,ProjectCard,CallCard}; usecases/engine-page.ts
+tests/guards/tool-host-stays-local.test.ts; tests/integration/tool-host.test.ts; tests/helpers/tool-host.ts; tests/fixtures/tool-host/
+tests/local/browser/ (its playwright.config.ts) → the local edition's pages in a browser
 ```
 
 ## Rules every change obeys
@@ -4387,7 +4402,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
@@ -4418,18 +4433,31 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `contract.ts` or `effects.ts` stales every one. A stale record closes writes by itself; the guard only asks that it is
   made again, removed or named in its `STALE` list in the same change. A recorded answer without its label fails.
 - **A run on an engine project (Phase 13.2; D77, Q24, Q31).** `game.run` is the OWNER's and an EDITOR's, never a
-  collaborator's, and every engine usecase asks `assertToolsOffered` first (a 404 while `TOOLS_RELEASED` is false, but on
-  a test server). NO ROUTE STARTS A RUN until the host that carries one out is in. A call is PROPOSED → APPROVED → INTENDED
+  collaborator's, and every engine usecase asks `assertToolsOffered` first (a 404 in the hosted edition, and in
+  the local one while `TOOLS_RELEASED` is false, but in its test lane: `toolsOffered`). A call is PROPOSED → APPROVED → INTENDED
   → settled: INTENDED is COMMITTED BEFORE the tool is asked, in the commit that uses the yes; no transaction is open while
   a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
   (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
   for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
   needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
-  (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-project:<linkId>`, `agent-run:<runId>`, the
+  (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
   call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
   `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
   `toolPathForStorage`, never a prose sanitiser; a new table of engine work gets a row in `seedEngineRows`, and its files
   go with `removeProjectData`.
+- **The tool host (Phase 13.2; D77, Q26).** ONLY `scripts/tool-host.ts` starts a tool, writes in a project folder or
+  moves a run on: nothing of the web server, the worker, the exporter or another script reaches its modules
+  (`tool-host-stays-local.test.ts`), no image holds it, and it refuses to start in the online edition. Its jobs are
+  `TOOL_HOST_JOBS`, ids only, sent AFTER the commit; a job that cannot be sent stops its run `HOST_STOPPED`. A PROGRAM IS
+  STARTED ONLY BY `launchTool`: arguments from a constant profile, no shell, an executable outside the project, an
+  environment that is a list of names (never `...process.env`), a time and a memory limit, and its whole tree ended with it.
+  One host and one program at a time on a computer (`takeMachineLock`): the next host ends what a killed one had started,
+  by process id AND start time, before it settles a run. A CAPABILITY is good for one host's life. IN THE PROJECT FOLDER
+  `project.json` (two ids and a number), `.gitignore` and `local/` are always written; what holds a name waits for
+  `filesAllowed`, the bible for `bibleAllowed`; it goes one way, and nothing read there is trusted. THE PAGE draws every
+  text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
+  button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
+  whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
@@ -4801,7 +4829,7 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   integration test never skips because the database is missing: it fails.
 - **Local** (`tests/local`, `npm run test:local`): the local edition's production build, started as the desktop
   application will start it (`tests/helpers/local-server.ts`), on a real PostgreSQL and Redis; build first. Not part of
-  `npm test`; the **Local** workflow runs it.
+  `npm test`; the **Local** workflow runs it, and `tests/local/browser` (Playwright, 13.2) after it.
 - **Integration fixtures**: `tests/helpers/workspaces.ts` creates accounts
   through the real provisioning path, with unique emails; never clean
   `AuditLog` (it is append-only by trigger).
@@ -4816,7 +4844,7 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   two production secrets and expects it to exit 1. `playwright.config.ts`
   gives the server obviously-fake production secrets, no breach check and no
   rate limits; a spec signs up its own unique account (`tests/e2e/helpers.ts`).
-  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (read only by `playwright.config.ts`)
+  `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` (read only by the two Playwright configs)
   launches another Chromium binary when the expected build is not installed.
 - **No test calls a model provider or any network service.** `jest.setup.js`
   clears `ANTHROPIC_API_KEY` and silences logs (a suite that reads log lines

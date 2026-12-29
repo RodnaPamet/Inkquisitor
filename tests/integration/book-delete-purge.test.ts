@@ -35,6 +35,7 @@ import { runStressTest, scriptedTester } from '../helpers/interrogation';
 import { exportsOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { seedInterview } from '../helpers/interview';
 import { seedBible } from '../helpers/bible';
+import { inLocalLane } from '../helpers/edition';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
@@ -217,6 +218,8 @@ describe('a deleted book', () => {
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
+                'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
+                'POST engine/runs/route.ts': { projectLinkId: engine.projectLinkId },
                 'POST engine/runs/[runId]/calls/[callId]/decision/route.ts': { decision: 'APPROVED', commandSha256: '0'.repeat(64), stateSha256: '0'.repeat(64) },
             };
             const upload = tail === 'research/briefs/[briefId]/sources/route.ts';
@@ -228,7 +231,7 @@ describe('a deleted book', () => {
                     ? 'Notes after deletion.'
                     : JSON.stringify(valid[`${method} ${tail}`] ?? {});
             const contentType = tail === 'import/bundle/route.ts' ? 'application/zip' : upload ? 'text/plain' : 'application/json';
-            return handler(
+            const ask = async () => handler(
                 new NextRequest(`http://localhost${url}${tail === 'exports/[exportId]/file/route.ts' ? signed : ''}`, {
                     method,
                     headers: { 'content-type': contentType, 'x-forwarded-for': '198.51.100.81', ...(upload ? { 'x-source-filename': 'notes.txt' } : {}) },
@@ -236,6 +239,8 @@ describe('a deleted book', () => {
                 }),
                 { params: Promise.resolve(params) },
             );
+            // The engine routes are the desktop application's: anywhere else they are a 404 before any deletion.
+            return file.includes('/engine/') ? inLocalLane(ask) : ask();
         };
         const cases = routes.flatMap((file) => exportsOf(readRoute(file), file).handlers.map((h) => ({ file, method: h.method })));
         session.userId = owner.userId;

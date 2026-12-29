@@ -28,9 +28,11 @@ export async function writeTrail(db: PrismaTx, ctx: AuditContext, trail: Trail, 
     for (const event of trail) await logEvent(ctx, event, { db, ...(actorType ? { actorType } : {}) });
 }
 
+export const toolsAreOffered = (): boolean => toolsOffered(env.GAME);
+
 /** While the tools are not offered here, every page and route of them is the 404 of a page that does not exist. */
 export function assertToolsOffered(): void {
-    if (!toolsOffered(env.GAME)) throw new NotFoundError('Not found.');
+    if (!toolsAreOffered()) throw new NotFoundError('Not found.');
 }
 
 const REFUSAL_WORDS: Readonly<Record<EngineRefusal, string>> = {

@@ -38,6 +38,7 @@ import { seedContinuity } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedDraftMismatch, seedManuscript } from '../helpers/manuscript';
 import { seedMaterials } from '../helpers/materials';
+import { inLocalLane } from '../helpers/edition';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { seedCollaboration } from '../helpers/collaboration';
 
@@ -306,7 +307,9 @@ describe('collaborator routes, given an id of a book not granted', () => {
         });
         const hasBody = !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(c.method);
         const req = new NextRequest(`http://localhost${url}`, { method: c.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.32' }, body: hasBody ? '{}' : undefined });
-        const res = await handler(req, { params: Promise.resolve(params) });
+        const ask = async () => handler(req, { params: Promise.resolve(params) });
+        // The engine routes are the desktop application's: anywhere else every id is a 404 whatever it names.
+        const res = await (c.file.includes('/engine/') ? inLocalLane(ask) : ask());
         const body = (res.headers.get('content-type') ?? '').includes('application/json') ? ((await res.json()) as { details?: { reason?: unknown } }) : null;
         if (res.body && !body) await res.body.cancel();
         return { status: res.status, reason: body?.details?.reason ?? null };

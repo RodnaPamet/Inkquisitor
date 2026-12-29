@@ -135,6 +135,8 @@ export interface EditionCapabilities {
     readonly modelKeySource: 'ENVIRONMENT' | 'KEYCHAIN';
     /** Whether the public launch's checklist is this edition's. */
     readonly launchGate: boolean;
+    /** Whether an editor on the author's own computer is driven (13.2). The hosted service has nobody's project beside it. */
+    readonly tools: boolean;
 }
 
 export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>> = Object.freeze({
@@ -150,6 +152,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         transportSecurity: true,
         modelKeySource: 'ENVIRONMENT',
         launchGate: true,
+        tools: false,
     }),
     local: Object.freeze({
         signIn: 'LOCAL_OWNER',
@@ -163,6 +166,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         transportSecurity: false,
         modelKeySource: 'KEYCHAIN',
         launchGate: false,
+        tools: true,
     }),
 });
 

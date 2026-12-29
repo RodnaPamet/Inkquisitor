@@ -7,7 +7,8 @@
  */
 import { ROOT_PATH_MAX_CHARS } from './run-vocabulary';
 
-export type RootPathProblem = 'EMPTY' | 'TOO_LONG' | 'NOT_ABSOLUTE' | 'NETWORK_PATH' | 'CONTROL_CHARACTER' | 'DOT_SEGMENT' | 'WHOLE_DISK';
+/** `OWN_FOLDER` is the server's to find: the path leads into this app's own files, or holds them. */
+export type RootPathProblem = 'OWN_FOLDER' | 'EMPTY' | 'TOO_LONG' | 'NOT_ABSOLUTE' | 'NETWORK_PATH' | 'CONTROL_CHARACTER' | 'DOT_SEGMENT' | 'WHOLE_DISK';
 
 const DRIVE = /^[A-Za-z]:[\\/]/;
 // C0, DEL and C1: a newline in a path would end the line it is shown on. Direction marks are drawn as codes by the page.
@@ -39,4 +40,10 @@ export function cleanRootPath(typed: string): { ok: true; path: string } | { ok:
 export function rootKeyText(path: string): string {
     const composed = path.normalize('NFC');
     return DRIVE.test(composed) ? composed.replace(/\\/g, '/').toLowerCase() : composed;
+}
+
+/** Whether one of two folders is the other, or lies in it, as text. */
+export function pathsOverlap(a: string, b: string): boolean {
+    const [x, y] = [`${rootKeyText(a)}/`, `${rootKeyText(b)}/`];
+    return x.startsWith(y) || y.startsWith(x);
 }

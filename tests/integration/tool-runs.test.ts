@@ -10,6 +10,9 @@
  *   - who may, is asked again by every step: a member who no longer may edit stops the run NOT_PERMITTED;
  *   - one live run a project, two projects independent; collaborators, readers, novels and read-only games get none.
  */
+// No tool host listens here: what would be sent to it is dropped.
+jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: async () => undefined }));
+
 import { randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/db';
 import { ToolLocks } from '@/app-layer/repositories/tools.repository';
@@ -38,6 +41,7 @@ import { fakeCommand } from '@/lib/tools/fake';
 import { APPROVAL_LIFETIME_MS, isDone, STALE_RUN_MS, TOOL_JSON_MAX_CHARS } from '@/lib/tools/run-vocabulary';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { runInLocalLane } from '../helpers/edition';
 import { INK, makeFakeSubject, type FakeSubject } from '../helpers/fake-tool';
 import { aCall, planned } from '../helpers/adapter-contract';
 import { countingCheckpoints, decide, linkFolder, makeGame, makeRun, silence, TestHost } from '../helpers/tool-runs';
@@ -60,6 +64,7 @@ async function anotherProject(): Promise<{ subject: FakeSubject; host: TestHost;
     return { subject: s, host: await TestHost.on(s), linkId: await linkFolder(ctx, bookId, s.projectRoot) };
 }
 
+runInLocalLane();
 beforeAll(async () => {
     ctx = workspaceCtx(await createAccount());
 });
@@ -712,6 +717,10 @@ describe('a linked folder', () => {
         const twice = `/projects/${randomUUID()}`;
         const [one, two] = await Promise.all([1, 2].map(() => linkGameProject(ctx, bookId, { tool: 'BLENDER', rootPath: twice })));
         expect([one.project.id === two.project.id, [one.created, two.created].sort()]).toEqual([true, [false, true]]);
+        // And a folder is never linked beside the one it lies in, however close together the two are asked for.
+        const outer = `/projects/${randomUUID()}`;
+        const nested = await Promise.allSettled([linkFolder(ctx, bookId, outer), linkFolder(ctx, second, `${outer}/tower`)]);
+        expect(nested.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
         const own = workspaceCtx(await createAccount());
         await linkFolder(own, await makeGame(own), subject.projectRoot);
         // Let go, it may be another game's.
