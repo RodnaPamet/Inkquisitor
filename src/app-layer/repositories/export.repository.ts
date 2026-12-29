@@ -96,6 +96,15 @@ export const BookExportReaders = {
     comments: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.comment.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     editorQuestions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.editorQuestion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 13.2: a game's engine work: what was handed over, and the log of its runs. */
+    gameDocuments: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameDocument.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    agentRuns: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.agentRun.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    agentSteps: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.agentStep.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    agentToolCalls: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.agentToolCall.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    toolApprovals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.toolApproval.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
 
 export type BookExportTable = keyof typeof BookExportReaders;

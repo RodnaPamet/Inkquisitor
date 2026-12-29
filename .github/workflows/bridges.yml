@@ -1,0 +1,64 @@
+# Bridges — the code that runs inside other people's tools, checked with none of them started (14.2).
+#
+# Each folder under bridges/ is a program of its own, with its own licence, for
+# one 3D tool or game engine. This job checks its style, its types and those of
+# its tests that need no tool, folder by folder. A later bridge adds its folder
+# to the two `for` lines (and, for another language, its own steps).
+#
+#   - NOT a required check yet. It is meant to be the first of the tools'
+#     checks to become one: it is short, and nothing outside the repository but
+#     the package index can fail it.
+#   - It runs when a bridge or this file changes, and by hand.
+#   - READ ONLY. `contents: read`, no secret, nothing uploaded.
+#   - The checkers are pinned by version and hash (bridges/checks.lock); the
+#     third-party actions by COMMIT (a tag can be moved), each with its release.
+#   - The Python is named, and is the one inside Blender 5.2: the image's own
+#     `python3` is whatever the image has this month.
+#
+# Pinned by tests/unit/bridges-workflow.test.ts.
+name: Bridges
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - bridges/**
+      - .github/workflows/bridges.yml
+  pull_request:
+    paths:
+      - bridges/**
+      - .github/workflows/bridges.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bridges-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bridges:
+    name: Bridges (style, types, tests without a tool)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install the checkers (pinned, checksum verified)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r bridges/checks.lock
+      - name: Style and types
+        run: |
+          for bridge in blender; do
+            (cd "bridges/$bridge" && ruff check . && ruff format --check . && mypy)
+          done
+      - name: Tests that need no tool
+        run: |
+          for bridge in blender; do
+            (cd "bridges/$bridge" && pytest)
+          done

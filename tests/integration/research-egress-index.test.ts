@@ -29,6 +29,7 @@ import { memberContext } from '@/app-layer/member-context';
 import { AppError } from '@/lib/errors/types';
 import { AnswerRepository } from '@/app-layer/repositories/interview.repository';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { AgentRunRepository } from '@/app-layer/repositories/tools.repository';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { dispatchResearchRun } from '@/app-layer/usecases/research-briefs';
 import { executeResearchRun } from '@/app-layer/usecases/research-run';
@@ -77,6 +78,7 @@ const PICK_NOTE = 'Because the weavers never forgave the burning of the dye hous
 const MATERIAL_MARK = 'Quillon';
 const MATERIAL_ITEM = 'A lighthouse keeper’s daughter sings to the drowned bells each winter.';
 const VARIANT_LINE = 'Your essay on tidal folklore changed how I plotted the flood chapters.';
+const RUN_GOAL = 'Block out the drowned chapel so the bell rope hangs over the crypt stairs.';
 const BIO_ITEM = 'She restores clock towers across the northern valleys for a living.';
 
 async function refusalOf(ctx: ReturnType<typeof workspaceCtx>, bookId: string, question: string): Promise<string | null> {
@@ -144,6 +146,12 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
     await createQueryVariant(ctx, bookId, { agentName: 'Agent Ines', personalLine: VARIANT_LINE });
     await editAuthorBio(ctx, { baseVersion: 1, items: [{ text: BIO_ITEM }] });
 
+    // What the author asked of a run on a game's engine project (13.2). A novel holds none today; the read is one for both.
+    const link = await prisma.gameProjectLink.create({ data: { workspaceId: ctx.workspaceId, bookId, tool: 'BLENDER', rootPath: '/projects/chapel', rootKey: 'f'.repeat(64) } });
+    await runInWorkspaceContext(ctx, (db) =>
+        AgentRunRepository.create(db, ctx.workspaceId, { bookId, projectLinkId: link.id, specDocumentId: null, goal: RUN_GOAL, catalogueVersion: 1, maxCalls: 10, maxMinutes: 10, requestedById: ctx.userId }),
+    );
+
     // In the author's own words: nothing of the stored text, so nothing is refused (the index is not refusing everything).
     expect(await refusalOf(ctx, bookId, 'How were mill wages paid in the 1840s?')).toBeNull();
 
@@ -177,6 +185,7 @@ it('refuses a brief quoting any of the book’s stored author text, and passes o
         ['MaterialAnswer.text', 'materialAnswer', `Wren ${MATERIAL_MARK} must choose between her village and her brother: is that a strong hook?`],
         ['MaterialVersion.content', 'materialVersionItem', `${MATERIAL_ITEM}`],
         ['QueryLetterVariant.personalLine', 'variantLine', `${VARIANT_LINE}`],
+        ['AgentRun.goal', 'runGoal', `${RUN_GOAL}`],
         ['AuthorBioAnswer.text', 'bioAnswer', `Maren ${MATERIAL_MARK} worked for twenty years as a river engineer: what did they do?`],
         ['AuthorBioVersion.content', 'bioVersionItem', `${BIO_ITEM}`],
     ];

@@ -30,6 +30,9 @@
  *
  * PLAYER TEXT (12.3). `playerText: true`, on a text field only, marks words the player reads. No story template holds the
  * flag or either new type (`tests/unit/bible/story-templates-hold-no-game-types.test.ts`).
+ *
+ * TAG KEYS (12.4). `tagKey`, on a choice only, names the tag its option becomes in a game's exported spec
+ * (`src/lib/game/spec`): `ink.<tagKey>.<option>`. No story template holds one either.
  */
 import { z } from 'zod';
 import { NUMBER_BOUND_MAX, NUMBER_DECIMALS_MAX } from './number-field';
@@ -52,6 +55,8 @@ const label = z.string().min(1).max(40);
 const help = z.string().min(1).max(200);
 
 const optionSchema = z.object({ value: identifier, label }).strict();
+/** 12.4: a choice whose option also leaves a game's spec as the tag `ink.<tagKey>.<option>`. `kind` is the spec's own (`ink.kind.<kind>`). */
+const tagKey = identifier.refine((k) => k !== 'kind', { message: 'ink.kind is the entry’s own kind' });
 
 const fieldBase = {
     key: identifier.refine((k) => !RESERVED_FIELD_KEYS.includes(k), { message: 'a reserved column name' }),
@@ -82,6 +87,7 @@ const fieldSchema = z.discriminatedUnion('type', [
             ...fieldBase,
             type: z.literal('choice'),
             options: z.array(optionSchema).min(2).max(8),
+            tagKey: tagKey.optional(),
         })
         .strict(),
     z
@@ -150,6 +156,8 @@ export const templateSchema = z
     .superRefine((t, ctx) => {
         const issue = (message: string, path: (string | number)[]) => ctx.addIssue({ code: 'custom', message, path });
         fieldListIssues(t.fields, issue, ['fields']);
+
+        duplicates(t.fields.flatMap((f) => (f.type === 'choice' && f.tagKey ? [f.tagKey] : []))).forEach((k) => issue(`two choices share the tag key ${k}`, ['fields']));
 
         t.fields.forEach((f, i) => {
             if (f.type === 'choice') {

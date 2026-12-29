@@ -47,6 +47,8 @@ export const APP_ROUTES = {
     readiness: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/readiness`,
     /** A book's exports: the manuscript as DOCX, EPUB or print PDF and the bible as PDF or Markdown (Phase 6.2, D39). */
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
+    /** A game's engine project: its linked folders and its runs (Phase 13.2, D77). The desktop application's alone. */
+    engine: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/engine`,
     /** A book's submission and launch materials, each drafted from a short interview (Phase 6.3, D40). */
     materials: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/materials`,
     /** A book's book-level interrogation: the stress test, the gap hunt and the persona panel (Phase 4.3, D29). */

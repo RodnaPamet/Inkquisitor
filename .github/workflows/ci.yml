@@ -286,11 +286,13 @@ jobs:
       - uses: actions/checkout@v7
       - uses: github/codeql-action/init@v4
         with:
-          languages: javascript-typescript
+          languages: javascript-typescript,python
           queries: security-and-quality
       - uses: github/codeql-action/analyze@v4
         with:
-          category: /language:javascript-typescript
+          # One category for every language: the action merges the languages' runs
+          # of one category into one before it uploads them.
+          category: /language:all
           # The SARIF is always written here: the gate below reads it, and the
           # artifact keeps it, whether or not code scanning receives it.
           output: codeql-results

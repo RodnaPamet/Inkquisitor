@@ -17,7 +17,8 @@
  *     place the plan did not show;
  *   - the bytes go to a new file beside the target, which then takes its name in one step, and the result is read back;
  *   - nothing here deletes, but for what this very write made and could not finish: its own new file, and the folders it
- *     made for it that are still empty. A refusal leaves the project as it was.
+ *     made for it that are still empty. A refusal leaves the project as it was. `removeProjectFile` (13.2) takes away one
+ *     file whose content is still what we wrote.
  *
  * WHAT IT CANNOT DO. Node has no way to open a file relative to an open folder. Between our last look and the change,
  * another program of the same user can still swap a folder for a link. The checks make that window small and tell us
@@ -253,7 +254,7 @@ export async function writeProjectFile(
     let handle: FileHandle | null = null;
     const made: string[] = [];
     try {
-        const folder = await makeFolders(target.value, made);
+        const folder = await makeFolders(path.dirname(target.value.absolute), target.value.root, made);
         if (!folder.ok) return no(folder.error);
         const name = path.posix.basename(relative);
         const besideName = `.${name.slice(0, 100)}.${randomBytes(8).toString('hex')}.ink-tmp`;
@@ -300,6 +301,35 @@ export async function writeProjectFile(
     }
 }
 
+/** Makes a folder of ours in the project, and those above it. One that is there already is as good. */
+export async function makeProjectFolder(root: string, relative: string, o: { caseRule?: CaseRule } = {}): Promise<Result<null>> {
+    const found = await resolveProjectPath(root, relative, o);
+    if (!found.ok) return found;
+    if (found.value.throughLink) return refused('PATH_REFUSED', 'LINK');
+    if (found.value.kind === 'FILE') return refused('PATH_REFUSED', 'NOT_A_FOLDER');
+    try {
+        return await makeFolders(found.value.absolute, found.value.root, []);
+    } catch (err) {
+        return refused('TOOL_ERROR', errorCode(err));
+    }
+}
+
+/** Takes away one file of ours, while it still is what we wrote (`expected`). Another content is STATE_CHANGED, and it stays. */
+export async function removeProjectFile(root: string, relative: string, expected: Sha256, o: { caseRule?: CaseRule } = {}): Promise<Result<null>> {
+    const target = await writablePlace(root, relative, o);
+    if (!target.ok) return target;
+    const now = await hashThere(root, relative, target.value, o);
+    if (!now.ok) return now;
+    if (now.value === null) return { ok: true, value: null };
+    if (now.value !== expected) return refused('STATE_CHANGED', 'FILE');
+    try {
+        await unlink(target.value.absolute);
+        return { ok: true, value: null };
+    } catch (err) {
+        return isMissing(err) ? { ok: true, value: null } : refused('TOOL_ERROR', errorCode(err));
+    }
+}
+
 /** The place of a write: resolved, a file or nothing, and no link on the way. */
 async function writablePlace(root: string, relative: string, o: { caseRule?: CaseRule }): Promise<Result<ResolvedPath>> {
     const found = await resolveProjectPath(root, relative, o);
@@ -317,10 +347,10 @@ async function hashThere(root: string, relative: string, at: ResolvedPath, o: { 
     return read.ok ? { ok: true, value: read.value.sha256 } : read;
 }
 
-/** Makes the folders above the target one at a time, and looks at each after it is made. `made` takes the new ones. */
-async function makeFolders(target: ResolvedPath, made: string[]): Promise<Result<null>> {
-    const parts = path.relative(target.root, path.dirname(target.absolute)).split(path.sep).filter(Boolean);
-    let at = target.root;
+/** Makes a folder and those above it, one at a time, and looks at each after it is made. `made` takes the new ones. */
+async function makeFolders(folder: string, root: string, made: string[]): Promise<Result<null>> {
+    const parts = path.relative(root, folder).split(path.sep).filter(Boolean);
+    let at = root;
     for (const part of parts) {
         at = path.join(at, part);
         try {

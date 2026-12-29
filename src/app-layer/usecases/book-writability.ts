@@ -16,6 +16,7 @@
  *                        refuses 403 BOOK_READ_ONLY_ON_PLAN for a book outside the writable set
  *   requireWritableBook  the seam and `requireBook` in one: the shared lock, the book (404), then the check
  *   requireWritableNovel the same for what a game does not have (12.1): a game is the 404 a missing book gets
+ *   requireWritableGame  and for what only a game has (13.2, the engine work): a novel is that 404
  *   runInWritableBook    `runInWorkspaceContext` whose transaction starts with the seam
  *
  * Reads, exports, search and the book's own deletion stay allowed; so does the deletion of the workspace. Everything
@@ -143,6 +144,17 @@ export async function requireWritableNovel(db: PrismaTx, ctx: WorkspaceRequestCo
     assertBookInScope(ctx, bookId);
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book || mediumOf(book.medium) !== 'BOOK') throw new NotFoundError('Book not found.');
+    if (book.sample) throw sampleRefusal();
+    await refuseReadOnly(db, ctx.workspaceId, bookId, e);
+    return book;
+}
+
+/** `requireWritableBook` for a write only a GAME takes (13.2, D77: the engine folders and the runs on them). A novel is the 404 a missing book gets. */
+export async function requireWritableGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, e: BillingEnvRecord = env) {
+    await BookRepository.lockBookCountShared(db, ctx.workspaceId);
+    assertBookInScope(ctx, bookId);
+    const book = await BookRepository.find(db, ctx.workspaceId, bookId);
+    if (!book || mediumOf(book.medium) !== 'GAME') throw new NotFoundError('Book not found.');
     if (book.sample) throw sampleRefusal();
     await refuseReadOnly(db, ctx.workspaceId, bookId, e);
     return book;

@@ -9,8 +9,8 @@
  * `ExportCoverRepository.create` (the encrypted-field guard holds it).
  */
 import type { ExportKind, ExportSnapshotKind, Prisma } from '@prisma/client';
-import { UNKNOWN_KINDS } from '@/lib/bible/kinds';
-import { COVERS_KEPT_PER_BOOK_MAX, EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS } from '@/lib/export/options';
+import { SHIPPED_GAME_KINDS, UNKNOWN_KINDS } from '@/lib/bible/kinds';
+import { COVERS_KEPT_PER_BOOK_MAX, EXPORT_QUEUED_STALE_MS, EXPORT_RUNNING_STALE_MS, SPEC_KINDS } from '@/lib/export/options';
 
 type Db = Prisma.TransactionClient;
 
@@ -328,6 +328,16 @@ export const ExportReadRepository = {
         // The entries an export would hold: one of a kind this version does not know is in none (12.2).
         const elements = await db.bibleElement.count({ where: { workspaceId, bookId, kind: { notIn: [...UNKNOWN_KINDS] } } });
         return { words: words._sum.wordCount ?? 0, scenes, elements };
+    },
+
+    /** The game's own entries (12.4), counted: what a spec has a row for. */
+    gameEntries(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.bibleElement.count({ where: { workspaceId, bookId, kind: { in: [...SHIPPED_GAME_KINDS] } } });
+    },
+
+    /** Whether some spec export of this game was asked for by someone who had seen what the file holds (12.4). `options` holds codes and the language's code alone. */
+    async specNoticeSeen(db: Db, workspaceId: string, bookId: string): Promise<boolean> {
+        return (await db.export.findFirst({ where: { workspaceId, bookId, kind: { in: [...SPEC_KINDS] }, options: { path: ['noticeSeen'], equals: true } }, select: { id: true } })) !== null;
     },
 
     /**

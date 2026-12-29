@@ -4,9 +4,10 @@
  */
 import { bibleDownload, bibleFetch, bibleUpload } from '@/lib/bible/api-client';
 import type { CoverView, ExportsPageView, ExportView, IssuedDownload } from '@/app-layer/usecases/exports';
+import type { SpecProblems } from '@/app-layer/usecases/game-snapshot';
 import type { ExportRequest } from './options';
 
-export type { CoverView, ExportsPageView, ExportView, IssuedDownload };
+export type { CoverView, ExportsPageView, ExportView, IssuedDownload, SpecProblems };
 
 const enc = encodeURIComponent;
 const exportsOf = (slug: string, bookId: string) => `/api/w/${enc(slug)}/books/${enc(bookId)}/exports`;

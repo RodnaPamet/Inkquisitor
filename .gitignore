@@ -22,6 +22,9 @@ next_error*.html
 *.p8
 *.ulf
 
+# Python (bridges/, Phase 14.2)
+__pycache__/
+
 # Build
 dist/
 build/

@@ -457,12 +457,13 @@ export function bibleBundleZip(bundle: BibleBundle): Uint8Array {
 }
 
 /**
- * A read bundle as the importable zip, built in slices that give the event loop back (audit A-58, A-115): the files
+ * A read bundle's files, built in slices that give the event loop back (audit A-58, A-115): the files
  * one at a time (a turn after every `BUNDLE_YIELD_CHARS` characters, and at every pause the build makes inside a long
  * part: the relation lines, an element file of many relations), each charged to the zip reader's bounds as it is
- * built, then zipped by `writeZipPaced` (the bytes `writeZip` writes). Every download and the exporter's bundle use it.
+ * built. `bibleBundleZipPaced` zips them by `writeZipPaced` (the bytes `writeZip` writes): every download and the
+ * exporter's bundle. The tool host writes them into a linked project's folder as they are (Phase 13.2).
  */
-export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Array> {
+export async function bibleBundleFilesPaced(bundle: BibleBundle): Promise<Map<string, string>> {
     const budget: FilesBudget = { total: 0 };
     const built: Array<readonly [string, string]> = [];
     let sinceTurn = 0;
@@ -482,7 +483,12 @@ export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Arr
             await nextTurn();
         }
     }
-    return importable(await writeZipPaced(sortedFiles(built), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
+    return sortedFiles(built);
+}
+
+/** The same files as the importable zip. */
+export async function bibleBundleZipPaced(bundle: BibleBundle): Promise<Uint8Array> {
+    return importable(await writeZipPaced(await bibleBundleFilesPaced(bundle), { maxRatio: BUNDLE_ZIP_LIMITS.maxRatio }));
 }
 
 /**

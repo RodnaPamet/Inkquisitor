@@ -1,0 +1,272 @@
+// ─────────────────────────────────────────────────────────────────
+//  Tools: engine projects and the runs that change them (Phase 13.2, D77;
+//  docs/game/phases/13-tool-broker.md, "The run tables").
+//
+//    ToolConnection    a tool found on this computer. The WORKSPACE's: no
+//                      `bookId`, and no key to a book's row.
+//    GameProjectLink   one engine folder, linked to one game.
+//    GameDocument      a spec or a layout as it was exported. Append-only,
+//                      so a run can name the exact text it used.
+//    AgentRun          one run on one linked project. One live a project.
+//    AgentStep         one turn of a model in a run (13.5). Append-only.
+//    AgentToolCall     one call of one command: its plan, and what became
+//                      of it.
+//    ToolApproval      the author's yes or no to one call, or to BUILD for
+//                      one run. Used at most once.
+//
+//  EVERY MODEL HERE IS WORKSPACE-SCOPED (FORCE RLS, `workspace_isolation`,
+//  `superuser_bypass`), and every one but `ToolConnection` carries its
+//  `bookId` and the RESTRICTIVE `book_scope`. All of them go with their book
+//  or their workspace; the files of a project in the app data are removed by
+//  the two purges (`src/lib/tools/app-data.ts`).
+//
+//  Paths, plans, arguments and answers are encrypted
+//  (`src/lib/security/encrypted-fields.ts`). A code, a hash, a count and an
+//  id are not. States are TEXT under a CHECK (the migrations), mirrored in
+//  `src/lib/tools/run-vocabulary.ts`. Never a port, a key or a secret.
+// ─────────────────────────────────────────────────────────────────
+
+/// A tool found on this computer.
+model ToolConnection {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  /// BLENDER | MAYA | UNITY | UNREAL (CHECK).
+  tool           String
+  /// The exact version, as the tool says it.
+  toolVersion    String
+  /// The full path of the program (encrypted): it is shown to the author, and names their folders.
+  executable     String
+  adapterVersion String?
+  /// The hash of what the tool's side offers. Another one is a new look by the author.
+  toolListSha256 String?
+  /// FOUND | READY | NEEDS_REVIEW | UNSUPPORTED | OFF (CHECK; READY needs a tool-list hash).
+  state          String    @default("FOUND")
+  lastSeenAt     DateTime?
+  /// A code of `ADAPTER_ERRORS`. Never the tool's own words.
+  lastErrorCode  String?
+  createdAt      DateTime  @default(now())
+
+  workspace    Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectLinks GameProjectLink[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, tool, createdAt])
+}
+
+/// One engine folder, linked to one game. A folder is one book's: `GameProjectLink_one_live_folder` (migration only).
+model GameProjectLink {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  /// SET NULL when the connection goes (the column alone).
+  connectionId   String?
+  tool           String
+  /// The folder's full path (encrypted).
+  rootPath       String
+  /// The same path as a keyed hash under the workspace's subkey (`projectRootKey`): how two links to one folder meet.
+  rootKey        String
+  /// The random id in `.inkquisitor/project.json`: it tells a moved folder from a strange one. The host writes it.
+  projectFileId  String?
+  engineVersion  String?
+  /// LINKED | MISSING | MOVED | UNLINKED (CHECK). Every state but UNLINKED is live.
+  state          String    @default("LINKED")
+  /// The author's yes to files that hold names, in the project's own `.inkquisitor/`. No until they say so.
+  filesAllowed   Boolean   @default(false)
+  /// Their second yes: the bible as Markdown beside them (CHECK: only with the first).
+  bibleAllowed   Boolean   @default(false)
+  /// When the tool host last wrote it there.
+  bibleWrittenAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  book       Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  connection ToolConnection? @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: NoAction)
+  runs       AgentRun[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  @@index([workspaceId, bookId, createdAt])
+  @@index([workspaceId, connectionId])
+}
+
+/// A spec or a layout as it was exported, by number and by hash. Append-only.
+model GameDocument {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  /// SPEC | LAYOUT (CHECK).
+  kind           String
+  /// The LEVEL a layout is of. No foreign key: deleting a level must not delete the document a run names.
+  levelElementId String?
+  /// 1, 2, … of its kind (and its level). Unique, nulls not distinct (migration only).
+  number         Int
+  /// Of `body`, as it was handed over.
+  sha256         String
+  formatVersion  Int
+  /// The document (encrypted).
+  body           String
+  createdAt      DateTime @default(now())
+
+  book Book       @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  runs AgentRun[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  @@index([workspaceId, bookId, kind, createdAt])
+}
+
+/// One run on one linked project. One live a project: `AgentRun_one_live_a_project` (migration only).
+model AgentRun {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  bookId           String
+  projectLinkId    String
+  /// The spec it works from; null until one is saved.
+  specDocumentId   String?
+  /// What the author asked for, in their words (encrypted); null for a plan code made.
+  goal             String?
+  /// `COMMAND_CATALOGUE_VERSION` when it was made: a plan made under other rules is told apart.
+  catalogueVersion Int
+  /// The version of the loop that drives it (13.5); null for a run code drives.
+  loopVersion      String?
+  /// QUEUED | RUNNING | WAITING_APPROVAL | WAITING_TOOL | STOPPED | DONE | FAILED (CHECK).
+  status           String    @default("QUEUED")
+  /// `RUN_STOP_REASONS`; exactly when STOPPED or FAILED (CHECK).
+  stopReason       String?
+  maxMicroUsd      BigInt    @default(0)
+  costMicroUsd     BigInt    @default(0)
+  maxCalls         Int
+  maxMinutes       Int
+  failuresInRow    Int       @default(0)
+  requestedById    String?
+  createdAt        DateTime  @default(now())
+  /// The claim: the worker that set it, and nobody else, may go on with the run.
+  startedAt        DateTime?
+  /// The worker's last sign of life. Only a RUNNING or WAITING_TOOL run needs one.
+  heartbeatAt      DateTime  @default(now())
+  finishedAt       DateTime?
+
+  book         Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  projectLink  GameProjectLink @relation(fields: [workspaceId, bookId, projectLinkId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  specDocument GameDocument?   @relation(fields: [workspaceId, bookId, specDocumentId], references: [workspaceId, bookId, id], onDelete: NoAction)
+  requestedBy  User?           @relation("AgentRunRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  steps        AgentStep[]
+  toolCalls    AgentToolCall[]
+  approvals    ToolApproval[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  /// A book's runs, newest first.
+  @@index([workspaceId, bookId, createdAt])
+  @@index([workspaceId, bookId, projectLinkId, createdAt])
+  @@index([workspaceId, bookId, specDocumentId])
+  @@index([requestedById])
+}
+
+/// One turn of a model in a run (13.5 writes it). Append-only.
+model AgentStep {
+  id          String   @id @default(cuid())
+  workspaceId String
+  bookId      String
+  runId       String
+  /// 1, 2, …
+  position    Int
+  /// The AiCallLog row's id. No foreign key: that log is deleted by age, and this row never changes.
+  aiCallId    String?
+  /// What was sent and what came back (encrypted; model and tool text).
+  request     String
+  answer      String?
+  /// Why the turn ended, a code.
+  stopReason  String?
+  createdAt   DateTime @default(now())
+
+  run       AgentRun        @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  toolCalls AgentToolCall[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  @@unique([runId, position])
+  @@index([workspaceId, bookId, runId])
+}
+
+/// One call of one command. What was planned (the command, its effects and its hashes) never changes: trigger.
+model AgentToolCall {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  runId          String
+  /// The model's turn that asked for it; null for a plan made by code.
+  stepId         String?
+  /// 1, 2, …
+  position       Int
+  /// A command of the catalogue, or a named act (15.1).
+  commandId      String
+  commandVersion Int
+  /// The classes of `src/lib/tools/effects.ts`, the catalogue's and the dry run's together, mildest first.
+  effects        String[]
+  /// The command's arguments and its plan's file (encrypted).
+  args           String
+  /// The hash of the plan's text (`planText`).
+  argsSha256     String
+  /// What the tool said the call would change (encrypted; tool text); null for a READ.
+  dryRun         String?
+  /// The project's state when it was planned; null for a READ that asked for none.
+  stateSha256    String?
+  /// PROPOSED | APPROVED | REFUSED | INTENDED | EXECUTED | PARTIAL | FAILED | UNKNOWN (CHECK).
+  status         String    @default("PROPOSED")
+  errorCode      String?
+  /// The read-back's: MATCHED | MISMATCHED | NOT_ASSESSED (CHECK).
+  verdict        String?
+  /// What the tool answered, and what was read back (encrypted; tool text).
+  result         String?
+  /// 13.3's checkpoint. No foreign key until its table is there.
+  checkpointId   String?
+  createdAt      DateTime  @default(now())
+  /// Written, and committed, before the tool is asked to change anything.
+  intendedAt     DateTime?
+  /// When it was known what became of it, or when the author closed an UNKNOWN call.
+  settledAt      DateTime?
+
+  run       AgentRun       @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  step      AgentStep?     @relation(fields: [workspaceId, bookId, stepId], references: [workspaceId, bookId, id], onDelete: NoAction)
+  approvals ToolApproval[]
+
+  @@unique([workspaceId, id])
+  @@unique([workspaceId, bookId, id])
+  @@unique([runId, position])
+  @@index([workspaceId, bookId, runId])
+  @@index([workspaceId, bookId, stepId])
+}
+
+/// The author's decision on one call, or on BUILD for one run. Fixed but for its one use (trigger).
+model ToolApproval {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  bookId        String
+  runId         String
+  /// Null exactly for scope RUN (CHECK). One decision a call: `ToolApproval_one_a_call` (migration only).
+  toolCallId    String?
+  /// CALL | RUN (CHECK). RUN allows exactly BUILD, holds no hashes, and ends with its run.
+  scope         String
+  /// APPROVED | REFUSED (CHECK).
+  decision      String
+  /// What the author was shown: the command and the project's state.
+  commandSha256 String?
+  stateSha256   String?
+  effects       String[]
+  /// Cleared with the account, so no CHECK may ask for it.
+  decidedById   String?
+  decidedAt     DateTime  @default(now())
+  expiresAt     DateTime?
+  /// Once, from null, before `expiresAt` (trigger).
+  usedAt        DateTime?
+
+  run       AgentRun       @relation(fields: [workspaceId, bookId, runId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  toolCall  AgentToolCall? @relation(fields: [workspaceId, bookId, toolCallId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  decidedBy User?          @relation("ToolApprovalDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, bookId, runId])
+  @@index([workspaceId, bookId, toolCallId])
+  @@index([decidedById])
+}

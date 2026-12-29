@@ -8,7 +8,10 @@
  *   REQUEST     a kind and its options (codes only, `ExportRequestSchema`), refused before anything is written when
  *               there is nothing to export (rule 6: zero is never complete): a manuscript kind needs a live scene
  *               with words (`EMPTY_MANUSCRIPT`), a bible kind an element (`EMPTY_BIBLE`) — both counted by aggregate,
- *               nothing decrypted. At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
+ *               nothing decrypted. A game's spec (12.4) needs an entry of the game's own (409 `EMPTY_GAME`), no
+ *               condition that needs an entry which was deleted (409 `SPEC_NOT_READY` with its `problems`), and someone
+ *               who has seen what the file holds (409 `SPEC_NOTICE_NOT_SEEN`, until one spec export of the game says
+ *               `noticeSeen`). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
  *               `EXPORTS_IN_FLIGHT`), and `EXPORTS_IN_FLIGHT_WORKSPACE_MAX` a workspace across its books (409
  *               `EXPORTS_IN_FLIGHT_WORKSPACE`, A-59: one exporter queue serves every workspace), counted under the
  *               workspace's request lock and then the book's. An EPUB with `cover` names the book's current cover.
@@ -61,7 +64,8 @@ import {
     ExportRequestSchema,
     isShippedExportKind,
     optionsOf,
-    readsManuscript,
+    exportReads,
+    isSpecKind,
     snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
@@ -77,11 +81,27 @@ import { assertUploadClean, type ImportDeps } from './bible-import';
 import { bundleZipWithoutAuthorBio } from './bible-export';
 import { requireBook, requireNovel } from './bible-common';
 import { assertFeature } from './entitlements';
+import { readSpecProblems } from './game-snapshot';
 import { exportKindFeature } from '@/lib/billing/plans';
 
-/** 12.1 (D74): a game has no EPUB and no print interior; refused by name, whatever the plan, and nothing is written. */
+/**
+ * 12.1 (D74): a game has no EPUB and no print interior, and a book no game spec (12.4); refused by name, whatever the
+ * plan, and nothing is written.
+ */
 function assertExportKindOfMedium(medium: string, kind: ExportKindCode): void {
-    if (!exportKindsForMedium(mediumOf(medium)).includes(kind)) throw new ConflictError('A game has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_GAME', kind });
+    if (exportKindsForMedium(mediumOf(medium)).includes(kind)) return;
+    if (isSpecKind(kind)) throw new ConflictError('A book has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_BOOK', kind });
+    throw new ConflictError('A game has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_GAME', kind });
+}
+
+/** 12.4: what a game's spec needs before one is asked for; every refusal before a row is written. */
+async function assertSpecReady(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, noticeSeen: boolean): Promise<void> {
+    if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+    const { problems, total } = await readSpecProblems(db, ctx, bookId);
+    if (total > 0) throw new ConflictError('Something in the game needs an entry that was deleted.', { reason: 'SPEC_NOT_READY', problems, total, truncated: total > problems.length });
+    if (!noticeSeen && !(await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId))) {
+        throw new ConflictError('Say that you have seen what this file holds.', { reason: 'SPEC_NOTICE_NOT_SEEN' });
+    }
 }
 
 /** Phase 7.1 (D43): 403 PLAN_FEATURE_REQUIRED for an export kind the workspace's plan does not include. */
@@ -157,6 +177,8 @@ export interface ExportsPageView {
     coverMinimums: { asOf: string; recommended: { width: number; height: number } };
     /** What the book holds, by aggregate: what the request refuses at zero (rule 6). */
     holds: { words: number; scenes: number; elements: number };
+    /** 12.4, a game's alone (null for a book): whether someone has said they read what a spec file of it holds. */
+    game: { specNoticeSeen: boolean } | null;
 }
 
 function coverView(c: CoverRow | null): CoverView | null {
@@ -232,6 +254,7 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const listed = rows.slice(0, EXPORTS_LISTED_MAX);
         const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId) } : null;
         return {
             book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
             exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
@@ -240,6 +263,7 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
             cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
             coverMinimums: { asOf: COVER_MINIMUMS_AS_OF, recommended: { ...RECOMMENDED_COVER } },
             holds,
+            game,
         };
     });
 }
@@ -309,9 +333,11 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
         assertExportKindOfMedium((await requireBook(db, ctx, bookId)).medium, request.kind);
         // Phase 7.1 (D43): every kind but the Markdown manuscript and the bible's Markdown bundle is a paid plan's.
         await assertExportKindAllowed(db, ctx, request.kind);
+        const reads = exportReads(request.kind);
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
-        if (readsManuscript(request.kind) && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
-        if (!readsManuscript(request.kind) && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
+        if ('noticeSeen' in request) await assertSpecReady(db, ctx, bookId, request.noticeSeen);
+        if (reads === 'MANUSCRIPT' && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
+        if (reads === 'BIBLE' && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
         await assertRoomInFlight(db, ctx, bookId);
         const options = optionsOf(request);
         const cover = request.kind === 'EPUB' && request.cover ? await ExportCoverRepository.current(db, ctx.workspaceId, bookId) : null;

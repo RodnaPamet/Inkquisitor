@@ -1,0 +1,118 @@
+/**
+ * The `Blender` workflow keeps its shape (Phase 14.2): the runner in a real Blender, as the `bpy` wheel when the bridge
+ * changes and as the program in bubblewrap every night. Each download is pinned by hash and checked before it is used,
+ * the job reads the repository and nothing more, no test is skipped, and neither job is a required check.
+ */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { parse } from 'yaml';
+import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
+
+const read = (file: string) => fs.readFileSync(path.join(REPO_ROOT, file), 'utf8');
+const text = read('.github/workflows/blender.yml');
+const ci = parse(read('.github/workflows/ci.yml')) as { jobs: Record<string, { name: string }> };
+
+interface Step {
+    name?: string;
+    uses?: string;
+    run?: string;
+    if?: string;
+    env?: Record<string, string>;
+    with?: Record<string, string>;
+}
+interface Workflow {
+    name: string;
+    on: { workflow_dispatch: null; schedule: Array<{ cron: string }>; pull_request: { paths: string[] } };
+    permissions: Record<string, string>;
+    jobs: Record<'wheel' | 'program', { name: string; if: string; 'runs-on': string; 'timeout-minutes': number; permissions?: unknown; steps: Step[] }>;
+}
+const wf = parse(text) as Workflow;
+const jobs = Object.values(wf.jobs);
+const runsOf = (job: { steps: Step[] }) => job.steps.map((s) => s.run ?? '').filter(Boolean);
+
+it('is named Blender: the wheel for a change, the program every night, and both by hand', () => {
+    expect(wf.name).toBe('Blender');
+    expect(Object.keys(wf.jobs)).toEqual(['wheel', 'program']);
+    expect(Object.keys(wf.on).sort()).toEqual(['pull_request', 'schedule', 'workflow_dispatch']);
+    expect(wf.on.schedule).toEqual([{ cron: expect.stringMatching(/^\d+ \d+ \* \* \*$/) }]);
+    expect(wf.jobs.wheel.if).toBe("github.event_name != 'schedule'");
+    expect(wf.jobs.program.if).toBe("github.event_name != 'pull_request'");
+    for (const job of jobs) {
+        expect(job['runs-on']).toBe('ubuntu-latest');
+        expect(job['timeout-minutes']).toBeLessThanOrEqual(40);
+        expect(Object.values(ci.jobs).map((j) => j.name)).not.toContain(job.name);
+    }
+});
+
+it('runs when the bridge, a script it fetches with or this file changes: each a path git lists', () => {
+    expect(wf.on.pull_request.paths).toEqual(['bridges/blender/**', 'scripts/fetch-bpy.sh', 'scripts/fetch-blender.sh', '.github/workflows/blender.yml']);
+    const files = repoRelativeFiles();
+    expect(wf.on.pull_request.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
+});
+
+it('reads the repository and nothing more: no secret, nothing uploaded, no token kept', () => {
+    expect(wf.permissions).toEqual({ contents: 'read' });
+    for (const job of jobs) {
+        expect(job.permissions).toBeUndefined();
+        expect(job.steps.find((s) => s.uses?.startsWith('actions/checkout@'))?.with).toEqual({ 'persist-credentials': false });
+    }
+    expect(text).not.toMatch(/\bsecrets\.|\bvars\.|GITHUB_TOKEN|github\.token|upload-artifact|pull_request_target/);
+});
+
+it('lets nothing pass by not running: no step has a condition, no failure is swallowed, no test is ever skipped', () => {
+    expect(text).not.toMatch(/continue-on-error|\|\| true|set \+e/);
+    expect(jobs.flatMap((j) => j.steps).filter((s) => s.if !== undefined)).toEqual([]);
+    const tests = repoRelativeFiles().filter((f) => /^bridges\/blender\/tests\/.*\.py$/.test(f));
+    expect(tests.length).toBeGreaterThan(5);
+    expect(tests.filter((f) => /\b(?:skip|skipif|importorskip|xfail)\b/.test(read(f)))).toEqual([]);
+});
+
+it('runs every test there is, over the two jobs', () => {
+    const folders = [...new Set(repoRelativeFiles().map((f) => /^bridges\/blender\/(tests\/[^/]+)\/test_[^/]+\.py$/.exec(f)?.[1]).filter((f) => f !== undefined))].sort();
+    expect(folders).toEqual(['tests/blender', 'tests/program', 'tests/unit']);
+    expect(runsOf(wf.jobs.wheel).at(-1)).toBe('cd bridges/blender && pytest tests/unit tests/blender');
+    expect(runsOf(wf.jobs.program).at(-1)).toBe('cd bridges/blender && pytest tests/blender tests/program');
+    // the program's tests take the program and the sandbox by these two names, and the wheel's must not have them
+    expect(wf.jobs.program.steps.at(-1)?.env).toEqual({ INK_BLENDER: '${{ github.workspace }}/.tools/blender/blender', INK_BWRAP: '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap' });
+    expect(JSON.stringify(wf.jobs.wheel)).not.toContain('INK_BLENDER');
+});
+
+it('asks for the libraries by name before it starts Blender', () => {
+    for (const job of jobs) expect(runsOf(job).at(-2)).toMatch(/^bash bridges\/blender\/check-libs\.sh /);
+});
+
+it('fetches both forms of one version, pinned by the hashes the proof recorded, and unpacks nothing it has not checked', () => {
+    const wheel = read('scripts/fetch-bpy.sh');
+    const program = read('scripts/fetch-blender.sh');
+    const proof = read('docs/game/research/blender-runner-proof.md');
+    const pin = (script: string, name: string) => new RegExp(`^${name}=(\\S+)$`, 'm').exec(script)?.[1];
+    expect(pin(wheel, 'BPY_VERSION')).toBe(pin(program, 'BLENDER_VERSION'));
+    for (const sha of [pin(wheel, 'BPY_SHA256'), pin(program, 'BLENDER_SHA256')]) {
+        expect(sha).toMatch(/^[0-9a-f]{64}$/);
+        expect(proof).toContain(sha);
+    }
+    expect(program.indexOf('sha256sum -c -')).toBeGreaterThan(0);
+    expect(program.indexOf('tar -xJf')).toBeGreaterThan(program.indexOf('sha256sum -c -'));
+});
+
+it('installs by hash alone, names its Python, and keeps only the two downloads in a cache', () => {
+    const installs = runsOf(wf.jobs.wheel).concat(runsOf(wf.jobs.program)).flatMap((r) => r.split('\n')).filter((l) => /\bpip install\b/.test(l));
+    expect(installs).toEqual([
+        'python -m pip install --require-hashes --only-binary :all: -r bridges/blender/requirements.lock',
+        'python -m pip install --no-deps --no-index .tools/bpy/bpy-*.whl',
+        'python -m pip install --require-hashes --only-binary :all: -r bridges/checks.lock',
+    ]);
+    expect(text).not.toMatch(/\bapt(?:-get)?\b|\bcurl\b|\bwget\b/);
+    for (const job of jobs) expect(job.steps.find((s) => s.uses?.startsWith('actions/setup-python@'))?.with).toEqual({ 'python-version': '3.13' });
+    const caches = jobs.map((j) => j.steps.find((s) => s.uses?.startsWith('actions/cache@'))?.with);
+    expect(caches).toEqual([
+        { path: '.tools/bpy', key: "bpy-${{ hashFiles('scripts/fetch-bpy.sh') }}" },
+        { path: '.tools/downloads', key: "blender-${{ hashFiles('scripts/fetch-blender.sh') }}" },
+    ]);
+});
+
+it('runs every action by full commit SHA with its release in a comment', () => {
+    const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l));
+    expect(uses).toHaveLength(6);
+    for (const l of uses) expect(l.replace(/^\s*-?\s*/, '')).toMatch(/^uses: actions\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+});

@@ -135,6 +135,19 @@ MIT License
   code or text of the project is copied. The project is distributed under the
   MIT License, whose text is reproduced above.
 
+  open201miles/blender-use-mcp (ellmos-blender-use-mcp)
+  https://github.com/open201miles/blender-use-mcp
+  Copyright (c) 2026 Lukas Geiger
+
+  Three checks of a model's source (Phase 14.2:
+  bridges/blender/runner/ink/measure.py), adapted from its
+  scripts/verify_asset_visual.py at commit
+  31b1d03bca2223449d6af90f634799c730889bca: leftover rotation and scale, the
+  pivot, and floating parts. The project's licence and its NOTICE file are
+  reproduced in that file, which is part of a program under the GNU General
+  Public License, version 3 or later (bridges/blender/LICENSE). The project
+  is distributed under the MIT License, whose text is reproduced above.
+
 Apache License, Version 2.0
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)

@@ -1,0 +1,7 @@
+# What checks every folder under bridges/ with no tool started (.github/workflows/bridges.yml). The lock beside it is
+# made from this:
+#   uv pip compile --python-version 3.13 --universal --generate-hashes bridges/checks.in -o bridges/checks.lock
+mypy
+numpy==2.3.4 # the version inside Blender 5.2.6
+pytest
+ruff
