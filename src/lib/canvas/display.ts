@@ -13,6 +13,7 @@
 import type { EdgeLook, MapDisplay, NodeDisplay } from '@/components/canvas/tldraw/serializer';
 import { completeness, completenessPercent } from '@/lib/bible/completeness';
 import type { BibleKind } from '@/lib/bible/kinds';
+import { sameFromBothEnds } from './relation-picker';
 
 export interface DisplayElement {
     name: string;
@@ -40,6 +41,8 @@ export interface EdgeFacts {
     needs?: string;
     amount?: string;
     broken?: true;
+    /** The relation's type: the built-in one says the same from either end. */
+    type?: string;
 }
 export interface EdgeWords {
     needs: (what: string) => string;
@@ -50,7 +53,7 @@ export interface EdgeWords {
 /** "broken · needs Bell Key or something that was deleted", "3", or '' for a relation with nothing written. */
 export function edgeLookOf(facts: EdgeFacts, words: EdgeWords): EdgeLook {
     const parts = [...(facts.broken ? [words.broken] : []), ...(facts.needs ? [words.needs(facts.needs)] : []), ...(facts.amount ? [facts.amount] : [])];
-    return { note: parts.join(' · '), broken: facts.broken ?? false };
+    return { note: parts.join(' · '), broken: facts.broken ?? false, bothWays: sameFromBothEnds(facts.type) };
 }
 
 /** A derived map's facts about an element (Phase 3.2), for its card's second line. */

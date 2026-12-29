@@ -64,7 +64,7 @@ import { MAX_MAP_EDGES, MAX_MAP_NODES } from '@/lib/canvas/limits';
 import { GAME_MAP_DIRECTION, GAME_MAP_RANK_GAP, MAP_ELEMENT_KINDS, isGameMap, mapLayoutMode, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { MapState } from '@/lib/canvas/map-state';
 import { MapConflictError } from '@/lib/canvas/map-save';
-import { relationPickerChoices, type PickerChoice } from '@/lib/canvas/relation-picker';
+import { relationPickerChoices, sameFromBothEnds, type PickerChoice } from '@/lib/canvas/relation-picker';
 import { useMapAutosave } from '@/lib/canvas/use-map-autosave';
 import { betweenSlots, type AcceptedStructure, type BetweenSlot } from '@/lib/canvas/structure-preview';
 import type { PendingStructureView } from '@/lib/enrichment/api-client';
@@ -88,7 +88,7 @@ import { addNeighbourNodes } from './tldraw/add-neighbours';
 import { drawRelationEdge, type RelationRequest } from './tldraw/arrow-to-edge';
 import { runAutoLayout } from './tldraw/auto-layout-host';
 import { serializeEditorCanvas } from './tldraw/editor-canvas';
-import { showEdges } from './tldraw/edge-looks';
+import { edgeLookFor, showEdges } from './tldraw/edge-looks';
 import type { KnownRelation } from './tldraw/edge-validation';
 import { placeCards, showNodes } from './tldraw/lane-host';
 import type { FreeformRecord } from './tldraw/serializer';
@@ -134,6 +134,9 @@ const SAVE_REFUSALS: ReadonlySet<string> = new Set([
     'SELF_LOOP',
     'KIND_NOT_ON_MAP',
 ]);
+/** A relation to draw, and its type where it is known (a game's map draws one that says the same from both ends with no head). */
+type DrawnRelation = KnownRelation & { type?: string };
+
 /** The one worded in the game's catalogue (12.6). */
 const NOT_IN_MEDIUM = 'MAP_NOT_IN_MEDIUM';
 
@@ -220,8 +223,8 @@ export default function StoryMapEditor({
     }, [editor, map, lanes, kindLabels, words, edgeWords]);
 
     // The book's relations as the arrow converter reads them (the latest view's, and any made here since).
-    const madeHere = useRef<KnownRelation[]>([]);
-    const relationsRef = useRef<readonly KnownRelation[]>(initialMap.relations);
+    const madeHere = useRef<DrawnRelation[]>([]);
+    const relationsRef = useRef<readonly DrawnRelation[]>(initialMap.relations);
     useEffect(() => {
         const known = new Set(map.relations.map((r) => r.relationId));
         madeHere.current = madeHere.current.filter((r) => !known.has(r.relationId));
@@ -322,7 +325,7 @@ export default function StoryMapEditor({
 
     /** Draw one relation; on a game's map only while the map has room for it, and otherwise it says why (the relation itself is the bible's). */
     const drawEdge = useCallback(
-        (relation: KnownRelation, label: string, arrowId?: string): boolean => {
+        (relation: DrawnRelation, label: string, arrowId?: string): boolean => {
             if (!editor) return false;
             if (!gameMap) return drawRelationEdge(editor, relation, label, arrowId);
             const { edges } = drawnNow();
@@ -331,7 +334,7 @@ export default function StoryMapEditor({
                 if (arrowId && editor.getShape(arrowId as TLShapeId)) editor.deleteShapes([arrowId as TLShapeId]);
                 return false;
             }
-            return drawRelationEdge(editor, relation, label, arrowId, { directed: true });
+            return drawRelationEdge(editor, relation, label, arrowId, { directed: true, bothWays: sameFromBothEnds(relation.type) });
         },
         [editor, gameMap, drawnNow, toast, tMaps],
     );
@@ -457,7 +460,7 @@ export default function StoryMapEditor({
             setPending(null);
             // 12.6: the way back too, when it was made with it.
             for (const made of back ? [relation, back] : [relation]) {
-                const known = { relationId: made.id, sourceElementId: made.fromElementId, targetElementId: made.toElementId };
+                const known = { relationId: made.id, sourceElementId: made.fromElementId, targetElementId: made.toElementId, type: made.type };
                 madeHere.current = [...madeHere.current, known];
                 relationsRef.current = [...relationsRef.current, known];
                 if (drawEdge(known, made.label, made === relation ? arrowId : undefined)) markDirty();
@@ -591,8 +594,8 @@ export default function StoryMapEditor({
             const label = relationLabels.get(edge.relationId) ?? '';
             const redraw = () => {
                 if (!mounted.current || !editor) return;
-                drawRelationEdge(editor, edge, label);
-                if (edgeWords) showEdges(editor, buildMapDisplay([], map.edges, kindLabels, words, edgeWords));
+                // 12.6: drawn as it was, a game's way with its words and from border to border; a story's edge has no look.
+                drawRelationEdge(editor, edge, label, undefined, edgeLookFor(buildMapDisplay([], map.edges, kindLabels, words, edgeWords), edge.relationId));
             };
             const drawnAgain = () =>
                 editor.store.allRecords().some((r) => r.typeName === 'binding' && (r as { props?: { relationId?: string } }).props?.relationId === edge.relationId);

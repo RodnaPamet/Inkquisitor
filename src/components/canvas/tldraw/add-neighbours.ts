@@ -8,6 +8,7 @@ import type { Editor, TLShapeId } from 'tldraw';
 
 import { NODE_DEFAULT_H, NODE_DEFAULT_W } from '@/lib/canvas/limits';
 import { placesAround, type PlacedBox } from '@/lib/canvas/place-around';
+import { sameFromBothEnds } from '@/lib/canvas/relation-picker';
 import { drawRelationEdge } from './arrow-to-edge';
 import type { NodeDisplay } from './serializer';
 import { STORY_NODE_SHAPE_TYPE, shapeIdForElement, type StoryNodeShape } from './story-node-shape';
@@ -17,6 +18,7 @@ export interface NeighbourRelation {
     sourceElementId: string;
     targetElementId: string;
     label: string;
+    type: string;
 }
 
 function cards(editor: Editor): StoryNodeShape[] {
@@ -51,7 +53,7 @@ export function addNeighbourNodes(
                 props: { w: NODE_DEFAULT_W, h: NODE_DEFAULT_H, elementId: e.elementId, lane: null, ...e.display, detail: e.display.detail ?? '' },
             })) as never,
         );
-        for (const r of relations) drawRelationEdge(editor, r, r.label, undefined, { directed: true });
+        for (const r of relations) drawRelationEdge(editor, r, r.label, undefined, { directed: true, bothWays: sameFromBothEnds(r.type) });
     });
     return { added: fresh.length };
 }

@@ -45,6 +45,11 @@ says so.
 **Show the map as → List** holds the same cards and links, with a button for everything above. It says *needs* and
 *broken* in the same words.
 
+## Share one
+
+**Sharing** can make a link to one of these maps, as to a map of the story. The link shows the cards and the links between
+them, and not what a way needs, unless you tick **Include relation notes**.
+
 ## What does not work yet
 
 **Grill this** waits on these four maps: a game's own entries cannot be asked about yet, and the button says so. On the

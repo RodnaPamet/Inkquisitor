@@ -12,10 +12,10 @@ import type { MapDisplay } from './serializer';
 import { PLAIN_EDGE, STORY_EDGE_SHAPE_TYPE, type StoryEdgeShape, type StoryEdgeShapeProps } from './story-edge-shape';
 
 /** The derived props of one edge, from what the host read. */
-export function edgeLookFor(display: Pick<MapDisplay, 'edgeLooks'>, relationId: string): Pick<StoryEdgeShapeProps, 'note' | 'broken' | 'directed'> {
+export function edgeLookFor(display: Pick<MapDisplay, 'edgeLooks'>, relationId: string): Pick<StoryEdgeShapeProps, 'note' | 'broken' | 'directed' | 'bothWays'> {
     if (!display.edgeLooks) return PLAIN_EDGE;
     const look = display.edgeLooks.get(relationId);
-    return { note: look?.note ?? '', broken: look?.broken ?? false, directed: true };
+    return { note: look?.note ?? '', broken: look?.broken ?? false, directed: true, bothWays: look?.bothWays ?? false };
 }
 
 /** Refresh what the edges show from the bible as it was just read. An edge the read did not hold yet keeps what it shows. */
@@ -27,7 +27,7 @@ export function showEdges(editor: Editor, display: Pick<MapDisplay, 'edgeLooks' 
         const label = display.edgeLabels.get(p.relationId);
         if (label === undefined) return [];
         const next = { label, ...edgeLookFor(display, p.relationId) };
-        if (p.label === next.label && p.note === next.note && p.broken === next.broken && p.directed === next.directed) return [];
+        if (p.label === next.label && p.note === next.note && p.broken === next.broken && p.directed === next.directed && p.bothWays === next.bothWays) return [];
         return [{ id: s.id, type: STORY_EDGE_SHAPE_TYPE, props: next }];
     });
     if (updates.length === 0) return;

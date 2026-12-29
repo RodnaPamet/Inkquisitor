@@ -17,8 +17,9 @@
  *
  * `dx` / `dy` (the offset to the far endpoint) and `label` are derived too,
  * which is why resize is refused: a capability whose result cannot be saved
- * reports success and discards. So are the three a game's maps set (12.6):
- * `note` and `broken`, what the bible keeps on the relation, and `directed`.
+ * reports success and discards. So are the four a game's maps set (12.6):
+ * `note` and `broken`, what the bible keeps on the relation, `directed` and
+ * `bothWays`.
  * A story's edge has none of them ('' and false) and is drawn as it always was.
  */
 import { T, type RecordProps, type TLBaseShape, type TLShapeId } from 'tldraw';
@@ -41,6 +42,8 @@ export type StoryEdgeShapeProps = {
     broken: boolean;
     /** 12.6: drawn one way, with a head, beside the edge that comes back. Derived. */
     directed: boolean;
+    /** 12.6: the relation says the same from either end, so a directed line has no head. Derived. */
+    bothWays: boolean;
 };
 
 export type StoryEdgeShape = TLBaseShape<typeof STORY_EDGE_SHAPE_TYPE, StoryEdgeShapeProps>;
@@ -53,10 +56,11 @@ export const storyEdgeShapeProps: RecordProps<StoryEdgeShape> = {
     note: T.string,
     broken: T.boolean,
     directed: T.boolean,
+    bothWays: T.boolean,
 };
 
-/** What an edge shows on a map without the game's three: exactly what every edge showed before them. */
-export const PLAIN_EDGE = { note: '', broken: false, directed: false } as const;
+/** What an edge shows on a map without the game's four: exactly what every edge showed before them. */
+export const PLAIN_EDGE = { note: '', broken: false, directed: false, bothWays: false } as const;
 
 /** How far a one-way line stands to the right of the straight line between its two cards, in page units. */
 const LANE_OFFSET = 5;
@@ -78,9 +82,10 @@ export interface EdgeDrawing {
  * Where an edge's line, label and head go. A plain line runs from centre to centre with its label in the middle. A
  * DIRECTED one (12.6) runs from one card's border to the other's (`edgeLineGeometry`) on its own right-hand side, with
  * its head at its end and its label beside it, nearer its start, so a way there and the way back are two lines, each of which can be
- * read and pointed at.
+ * read and pointed at. A relation that says the same from either end (`bothWays`) runs like that with no head: an arrow
+ * would claim a direction the bible does not hold.
  */
-export function edgeDrawing({ dx, dy, directed }: Pick<StoryEdgeShapeProps, 'dx' | 'dy' | 'directed'>): EdgeDrawing {
+export function edgeDrawing({ dx, dy, directed, bothWays = false }: Pick<StoryEdgeShapeProps, 'dx' | 'dy' | 'directed'> & { bothWays?: boolean }): EdgeDrawing {
     const length = Math.hypot(dx, dy);
     if (!directed || length === 0) return { start: { x: 0, y: 0 }, end: { x: dx, y: dy }, label: { x: dx / 2, y: dy / 2 }, side: { x: 0, y: 0 }, head: null };
     const along = { x: dx / length, y: dy / length };
@@ -91,7 +96,7 @@ export function edgeDrawing({ dx, dy, directed }: Pick<StoryEdgeShapeProps, 'dx'
         end: at(1, LANE_OFFSET),
         label: at(0.38, LANE_OFFSET + 3),
         side: aside,
-        head: [at(1, LANE_OFFSET), at(1, LANE_OFFSET + HEAD, -2 * HEAD), at(1, LANE_OFFSET - HEAD, -2 * HEAD)],
+        head: bothWays ? null : [at(1, LANE_OFFSET), at(1, LANE_OFFSET + HEAD, -2 * HEAD), at(1, LANE_OFFSET - HEAD, -2 * HEAD)],
     };
 }
 

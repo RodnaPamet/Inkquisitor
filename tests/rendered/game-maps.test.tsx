@@ -13,10 +13,16 @@ jest.mock('next/navigation', () => ({
     useRouter: () => ({ push: jest.fn(), refresh: jest.fn(), replace: jest.fn(), back: jest.fn(), forward: jest.fn(), prefetch: jest.fn() }),
     usePathname: () => '/w/ada/books/book_1/maps/level-flow',
 }));
+// The real module, watched: the editor component keeps its tldraw editor to itself, and this is where it hands it over.
+jest.mock('@/components/canvas/tldraw/edge-looks', () => {
+    const real = jest.requireActual<typeof import('@/components/canvas/tldraw/edge-looks')>('@/components/canvas/tldraw/edge-looks');
+    return { ...real, showEdges: jest.fn(real.showEdges) };
+});
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { axe } from 'jest-axe';
+import { Toaster } from 'sonner';
 import type { Editor, TLShapeId } from 'tldraw';
 
 import { AddNeighboursDialog, type AddNeighboursDialogProps } from '@/components/canvas/AddNeighboursDialog';
@@ -313,6 +319,7 @@ describe('the editor on a game’s map', () => {
         const mock = mockFetch(routes);
         await act(async () => {
             render(
+                <>
                 <StoryMapEditor
                     workspaceSlug={SLUG}
                     bookId={BOOK.id}
@@ -326,7 +333,9 @@ describe('the editor on a game’s map', () => {
                     relationOptions={{ LEVEL: relationOptionsFor('LEVEL', 'GAME') }}
                     fieldDefs={{ LEVEL: fieldDefsFor('LEVEL') }}
                     canEdit
-                />,
+                />
+                <Toaster />
+                </>,
             );
         });
         return mock;
@@ -367,6 +376,26 @@ describe('the editor on a game’s map', () => {
         expect(body.nodes.map((n) => n.elementId).sort()).toEqual(['fight', 'gallery', 'vault']);
         expect(body.edges).toContainEqual({ relationId: 'holds', sourceElementId: 'vault', targetElementId: 'fight' });
         expect(JSON.stringify(body)).not.toMatch(/needs|broken|Bell Key/);
+    });
+
+    it('a way taken off and put back by Undo is the way it was: its words, its head, and from border to border', async () => {
+        const { requests } = await open('LEVEL_FLOW', mapView(), { [`PUT ${API}/maps/level-flow`]: { json: { saved: true, map: mapView({ version: 4 }), snapshot: null } } });
+        const editor = jest.mocked(showEdges).mock.calls.at(-1)![0];
+        const line = () => {
+            const s = editor.getShape(shapeIdForRelation('door'));
+            return s ? { x: s.x, y: s.y, props: s.props } : null;
+        };
+        const before = line();
+        expect(before?.props).toMatchObject({ directed: true, note: 'needs Bell Key or Deep Breath', dx: 180 });
+        fireEvent.click(screen.getByRole('radio', { name: /List/ }));
+        fireEvent.click((await screen.findAllByTestId('map-list-remove-edge'))[0]);
+        expect(line()).toBeNull();
+        const undo = await screen.findByRole('button', { name: 'Undo' });
+        await act(async () => {
+            fireEvent.click(undo);
+        });
+        await waitFor(() => expect(line()).toEqual(before));
+        expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
     });
 
     it('a story’s map keeps its two Arrange buttons and has no step-away button', async () => {

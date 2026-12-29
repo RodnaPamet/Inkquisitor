@@ -10,6 +10,7 @@ import { rowsToTldraw, tldrawToRows, type GraphRows } from '@/components/canvas/
 import { edgeLookFor } from '@/components/canvas/tldraw/edge-looks';
 import { PLAIN_EDGE, edgeDrawing, edgeLineGeometry } from '@/components/canvas/tldraw/story-edge-shape';
 import { BOOK_KINDS, INTERVIEWABLE_GAME_KINDS, SHIPPED_GAME_KINDS, isOrderedKind, kindInMedium } from '@/lib/bible/kinds';
+import { getTemplate } from '@/lib/bible/templates';
 import { relationOptionsFor } from '@/lib/bible/ui-model';
 import { jobOf } from '@/lib/canvas/auto-layout-worker';
 import { computeAutoLayout } from '@/lib/canvas/canvas-auto-layout';
@@ -31,7 +32,7 @@ import {
 } from '@/lib/canvas/map-kinds';
 import { canonicalMapState, parseMapState, serialiseMapState } from '@/lib/canvas/map-state';
 import { placesAround, type PlacedBox } from '@/lib/canvas/place-around';
-import { offersWayBack, relationPickerChoices } from '@/lib/canvas/relation-picker';
+import { offersWayBack, relationPickerChoices, sameFromBothEnds } from '@/lib/canvas/relation-picker';
 import { randomGraph, rng } from '../../helpers/random-graph';
 
 const WORDS = { needs: (what: string) => `needs ${what}`, broken: 'broken' };
@@ -135,10 +136,24 @@ describe('the round trip, for each new map', () => {
 
 describe('what an edge shows', () => {
     it('says what it needs, how many, and "broken" in a word; nothing for a relation with nothing written', () => {
-        expect(edgeLookOf({ needs: 'Grapple Hook' }, WORDS)).toEqual({ note: 'needs Grapple Hook', broken: false });
-        expect(edgeLookOf({ amount: '3' }, WORDS)).toEqual({ note: '3', broken: false });
-        expect(edgeLookOf({ needs: 'something that was deleted', broken: true }, WORDS)).toEqual({ note: 'broken · needs something that was deleted', broken: true });
-        expect(edgeLookOf({}, WORDS)).toEqual({ note: '', broken: false });
+        expect(edgeLookOf({ needs: 'Grapple Hook' }, WORDS)).toEqual({ note: 'needs Grapple Hook', broken: false, bothWays: false });
+        expect(edgeLookOf({ amount: '3' }, WORDS)).toEqual({ note: '3', broken: false, bothWays: false });
+        expect(edgeLookOf({ needs: 'something that was deleted', broken: true }, WORDS)).toEqual({ note: 'broken · needs something that was deleted', broken: true, bothWays: false });
+        expect(edgeLookOf({}, WORDS)).toEqual({ note: '', broken: false, bothWays: false });
+    });
+
+    it('a relation that says the same from either end has no head, since an arrow would claim a direction the bible does not hold', () => {
+        const display = buildMapDisplay([], [{ relationId: 'near', type: 'related_to', label: 'related to' }, { relationId: 'door', type: 'leads_to', label: 'leads to' }], {}, BADGE, WORDS);
+        const line = (id: string) => edgeDrawing({ dx: 400, dy: 0, ...edgeLookFor(display, id) });
+        expect(line('near').head).toBeNull();
+        expect(line('door').head).toHaveLength(3);
+        // Otherwise it runs as the others do, so the card under it is still the card.
+        expect({ ...line('near'), head: null }).toEqual({ ...line('door'), head: null });
+        // The built-in type is the only one: a template that declared another would have to be named beside it.
+        const types = SHIPPED_GAME_KINDS.flatMap((k) => getTemplate(k).relationTypes);
+        expect(types.length).toBeGreaterThan(20);
+        expect(types.filter((r) => r.label === r.inverseLabel).map((r) => r.key)).toEqual([]);
+        expect(['related_to', 'leads_to', undefined].map(sameFromBothEnds)).toEqual([true, false, false]);
     });
 
     it('a story’s edge has no look and is drawn exactly as it was: centre to centre, the label in the middle, no head', () => {

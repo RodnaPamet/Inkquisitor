@@ -40,6 +40,11 @@ export interface PickerChoice {
  */
 export const WAY_BACK_TYPES: readonly string[] = ['leads_to'];
 
+/** Does this type say the same from either end (12.6)? The built-in one does, and no game template declares another: a game's map draws it with no head. */
+export function sameFromBothEnds(type: string | undefined): boolean {
+    return type === 'related_to';
+}
+
 /** May this choice be made both ways at once: its type goes back, and the way back is not already there? */
 export function offersWayBack(choice: PickerChoice, choices: readonly PickerChoice[]): boolean {
     return WAY_BACK_TYPES.includes(choice.type) && choices.some((c) => c.type === choice.type && c.fromElementId === choice.toElementId && c.toElementId === choice.fromElementId);

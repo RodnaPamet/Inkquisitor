@@ -61,6 +61,8 @@ export interface EdgeLook {
     note: string;
     /** Its condition names a deleted entry: the line is dashed, and the note says so. */
     broken: boolean;
+    /** The relation says the same from either end (`related_to`): its line has no head. */
+    bothWays: boolean;
 }
 
 /** What the canvas shows beside the rows; resolved by the host from the bible. */

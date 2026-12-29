@@ -324,7 +324,7 @@ export function StoryMapCanvas({
                         },
                         onConverted: () => onDirtyRef.current?.(),
                         resolveLabel: (relationId) => displayRef.current.edgeLabels.get(relationId) ?? '',
-                        directed: displayRef.current.edgeLooks !== undefined,
+                        resolveLook: (relationId) => edgeLookFor(displayRef.current, relationId),
                     }),
                     ...(layout === 'derived' ? [installCardDrop(editor, (drops) => onCardsDroppedRef.current?.(drops))] : []),
                 ];
