@@ -391,7 +391,7 @@ describe('the purge', () => {
         const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
         expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
         rm.mockRestore();
-        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
         expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
