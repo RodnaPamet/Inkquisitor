@@ -66,6 +66,11 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'commentThreads', path: 'collaboration/comment-threads.jsonl', page: 200, describe: 'Every comment thread on the book: what it is about (a bible entry, a relation, a scene or a proposed change) and whether it was resolved.' },
     { table: 'comments', path: 'collaboration/comments.jsonl', page: 200, describe: 'Every comment in those threads: its text, who wrote it and when.' },
     { table: 'editorQuestions', path: 'collaboration/editor-questions.jsonl', page: 200, describe: 'Every question a collaborator wrote for one of your interviews, and whether it was asked.' },
+    { table: 'gameDocuments', path: 'engine/documents.jsonl', page: 5, describe: 'A game’s specs and level layouts as they were handed to an engine, every one kept: its number, its fingerprint and its text.' },
+    { table: 'agentRuns', path: 'engine/runs.jsonl', page: 200, describe: 'Every run on a game’s engine project: what you asked for, its limits and how it ended.' },
+    { table: 'agentSteps', path: 'engine/steps.jsonl', page: 5, describe: 'Every turn of the model in those runs: what it was sent and what it answered.' },
+    { table: 'agentToolCalls', path: 'engine/tool-calls.jsonl', page: 5, describe: 'Every command in those runs: what it was to change, what the tool answered, what was read back and how it ended.' },
+    { table: 'toolApprovals', path: 'engine/approvals.jsonl', page: 200, describe: 'Your yes or no to each of those commands, and when.' },
 ];
 
 /** The other files of a book's folder. */
@@ -105,6 +110,8 @@ export const NOT_INCLUDED_REASONS = {
         'Files made on a book’s Exports page (DOCX, EPUB, PDF, the bible’s Markdown), the recorded versions they were built from and the covers uploaded for them: each export is made again from its book, and a cover is the image you uploaded.',
     linksAndInvites: 'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
     settings: 'Settings: interview defaults, prose-check and continuity settings, which style sheet covers which part, notification switches, and which books each collaborator may open. Set them again where you need them.',
+    engineConnections:
+        'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, and the checkpoints Inkquisitor keeps of them, are files on your computer and are not copied into this archive.',
     billing: 'Your plan, billing and usage counts, and which books stay writable on a smaller plan: they are about your subscription, not your writing, and Settings → Plan and billing shows them.',
     notifications: 'In-app notifications and the record of reminder emails sent: each only points at something this archive holds.',
 } as const;

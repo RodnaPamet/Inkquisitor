@@ -1,0 +1,580 @@
+/**
+ * A CALL, FROM THE TOOL HOST'S SIDE (Phase 13.2, D77): each step of it that touches the database, one transaction a
+ * step. The host (the second part of 13.2) calls these in order and talks to the tool BETWEEN them: no transaction is
+ * open while a tool runs. No route, and no other worker, reaches this module.
+ *
+ *   claimAgentRun        take a QUEUED run. The claim is `startedAt`: every later step names it, and one whose run was
+ *                        stopped or taken for lost meanwhile changes nothing (`CLAIM_LOST`)
+ *   proposeToolCall      store the plan: PROPOSED, with the state's hash and the effects. A READ goes on; a change waits
+ *                        for the author and the job ends
+ *   recheckApprovedCall  before the checkpoint: the member, the book, the connection and the yes again, against a dry
+ *                        run made just now. Another state, or more effects, and the call is refused STATE_CHANGED and
+ *                        offered again as a new plan
+ *   intendToolCall       after the checkpoint: the same questions, then IN ONE COMMIT the yes is used and the call is
+ *                        INTENDED. Only then may the host make a capability and send
+ *   settleToolCall       what the tool said and what was read back. Only EXECUTED with MATCHED lets the run go on
+ *   settleReadCall       what a look brought back
+ *   settleUnknownCall    "Check what happened": only a read-back settles UNKNOWN (`settleUnknown`)
+ *   endAgentRun          done, or stopped by the host
+ *
+ * EVERYTHING A TOOL SAYS IS UNTRUSTED. It is stored encrypted, with the ids of the injection rules it set off beside it,
+ * and never in a code column, a log line or the audit trail. Audit rows are ids, codes, counts and effects, written
+ * last, as SYSTEM.
+ *
+ * LOCKS: the project, the run, the call's row, then the audit trail's.
+ */
+import type { AuditContext } from '@/app-layer/events/audit';
+import { memberContext } from '@/app-layer/member-context';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
+import {
+    AgentRunRepository,
+    AgentStepRepository,
+    AgentToolCallRepository,
+    GameProjectLinkRepository,
+    ToolApprovalRepository,
+    ToolConnectionRepository,
+    ToolLocks,
+    type AgentRunRow,
+    type AgentToolCallRow,
+    type GameProjectLinkRow,
+    type ToolApprovalRow,
+} from '@/app-layer/repositories/tools.repository';
+import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
+import { scanInjection } from '@/lib/ai/guard';
+import { mediumOf } from '@/lib/bible/kinds';
+import { scopeReachesBook } from '@/lib/db/book-scope';
+import { jobScope, runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
+import { COMMANDS, type CommandCatalogue } from '@/lib/tools/catalogue';
+import { checkCommand, planText, sha256Of } from '@/lib/tools/command';
+import { settleUnknown, type AdapterError, type AdapterErrorCode, type ApplyOutcome, type Command, type DryRun, type ProjectPath, type ReadBack, type Sha256, type Tool } from '@/lib/tools/contract';
+import type { CheckpointStore, CheckpointTaken } from '@/lib/tools/checkpoint-slot';
+import { isExactlyRead, isSwitchedOff, mergeEffects, needsCheckpoint, type Effect } from '@/lib/tools/effects';
+import { engineChecked, type EngineFacts } from '@/lib/tools/engine-check';
+import { FAKE_CATALOGUE } from '@/lib/tools/fake/commands';
+import type { RecordFacts } from '@/lib/tools/records';
+import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, STALE_RUN_MS, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import { projectRootKey, toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
+import { memberMayStillAct } from './entitlements';
+import { bookIsWritable } from './book-writability';
+import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
+
+/** A test's clock; in service every time is the database's. */
+export interface StepClock {
+    now?: () => Date;
+}
+const clockOf = async (db: PrismaTx, clock: StepClock): Promise<Date> => clock.now?.() ?? ToolLocks.now(db);
+
+/** A run this worker holds. */
+export interface HeldRun {
+    readonly workspaceId: string;
+    readonly runId: string;
+    readonly bookId: string;
+    readonly projectLinkId: string;
+    readonly tool: Tool;
+    /** The folder, as the author typed it. The host opens it, and keys it by where it really leads. */
+    readonly rootPath: string;
+    readonly claim: Date;
+}
+
+/**
+ * Every step runs in the job's own scope, never the member's: a member who was let go while a tool worked could read no
+ * row of the run, and the run could then neither be stopped nor say why. What the member may do is asked (`standingOf`).
+ */
+async function inHostScope<T>(workspaceId: string, step: (db: PrismaTx, scope: AuditContext) => Promise<T>): Promise<T> {
+    const scope = jobScope(workspaceId);
+    return runInWorkspaceContext(scope, (db) => step(db, scope));
+}
+
+// ─── Who may, now ──────────────────────────────────────────────────
+
+/** No request made this context: it answers what a member may do, and binds nothing. */
+const HOST_REQUEST_ID = 'tool-host';
+
+/** Why a run may not go on for this person, as they stand now; null when it may. */
+async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> | null> {
+    const no = 'NOT_PERMITTED';
+    const book = await BookRepository.find(db, workspaceId, bookId);
+    if (!book || mediumOf(book.medium) !== 'GAME' || !userId || !(await WorkspaceRepository.isLive(db, workspaceId))) return no;
+    const slug = await WorkspaceRepository.findSlug(db, workspaceId);
+    const membership = await MembershipRepository.findForUser(db, workspaceId, userId);
+    if (!slug || !membership) return no;
+    const ctx = memberContext({ requestId: HOST_REQUEST_ID, userId, workspaceId, workspaceSlug: slug }, membership);
+    if (!ctx.permissions.game.run || !scopeReachesBook(ctx.bookScope, bookId) || !(await memberMayStillAct(db, ctx))) return no;
+    return (await bookIsWritable(db, workspaceId, bookId)) ? null : 'BOOK_READ_ONLY';
+}
+
+/** Why a change may not be sent over this connection: the author has to look at it first. */
+function connectionProblem(connection: { state: string; toolListSha256: string | null } | null, toolListSha256: Sha256): AdapterErrorCode | null {
+    if (!connection) return 'NOT_CONNECTED';
+    if (connection.state === 'UNSUPPORTED') return 'VERSION_UNSUPPORTED';
+    if (connection.state === 'NEEDS_REVIEW' || (connection.state === 'READY' && connection.toolListSha256 !== toolListSha256)) return 'TOOL_LIST_CHANGED';
+    return connection.state === 'READY' ? null : 'NOT_CONNECTED';
+}
+/** Why a change may not be sent to this folder: it is not where it was, or another one stands there. */
+const folderProblem = (link: GameProjectLinkRow | null): 'FOLDER_MISSING' | null => (link?.state === 'LINKED' ? null : 'FOLDER_MISSING');
+async function connectionOf(db: PrismaTx, held: HeldRun, link: GameProjectLinkRow | null) {
+    return link?.connectionId ? ToolConnectionRepository.find(db, held.workspaceId, link.connectionId) : null;
+}
+
+/** The run, under its locks, while it is still this worker's; null once it is not. */
+async function holdRun(db: PrismaTx, held: HeldRun): Promise<AgentRunRow | null> {
+    await ToolLocks.project(db, held.projectLinkId);
+    await ToolLocks.run(db, held.runId);
+    const run = await AgentRunRepository.find(db, held.workspaceId, held.runId);
+    return run && isHeldRun(run.status) && run.startedAt?.getTime() === held.claim.getTime() ? run : null;
+}
+const CLAIM_LOST = { ok: false, code: 'CLAIM_LOST' } as const;
+
+// ─── Taking a run ──────────────────────────────────────────────────
+
+export type ClaimResult =
+    | { claimed: true; held: HeldRun; /** The call the author approved, to be carried out now; null: the run has yet to be planned. */ approved: AgentToolCallRow | null }
+    | { claimed: false; why: 'WORKSPACE_DELETED' | 'NOT_QUEUED' | RunStopReason };
+
+export async function claimAgentRun(payload: { workspaceId: string; runId: string }, clock: StepClock = {}): Promise<ClaimResult> {
+    const { workspaceId, runId } = payload;
+    return inHostScope(workspaceId, async (db, scope) => {
+        if (!(await WorkspaceRepository.isLive(db, workspaceId))) return { claimed: false, why: 'WORKSPACE_DELETED' } as const;
+        const asked = await AgentRunRepository.find(db, workspaceId, runId);
+        if (!asked) return { claimed: false, why: 'NOT_QUEUED' } as const;
+        const at = await clockOf(db, clock);
+        const trail: Trail = [];
+        const run = await settleProject(db, workspaceId, asked.projectLinkId, at, trail);
+        const refuse = async (why: Extract<ClaimResult, { claimed: false }>['why']) => {
+            await writeTrail(db, scope, trail, 'SYSTEM');
+            return { claimed: false, why } as const;
+        };
+        if (!run || run.id !== runId || run.status !== 'QUEUED') return refuse('NOT_QUEUED');
+        const standing = await standingOf(db, workspaceId, run.bookId, run.requestedById);
+        if (standing) {
+            await stopRun(db, workspaceId, run, { reason: standing, at }, trail);
+            return refuse(standing);
+        }
+        const link = await GameProjectLinkRepository.find(db, workspaceId, run.bookId, run.projectLinkId);
+        if (!link || !(await AgentRunRepository.claim(db, workspaceId, runId, at))) return refuse('NOT_QUEUED');
+        const approved = await AgentToolCallRepository.newestIn(db, workspaceId, runId, ['APPROVED']);
+        await writeTrail(db, scope, trail, 'SYSTEM');
+        const held: HeldRun = { workspaceId, runId, bookId: run.bookId, projectLinkId: link.id, tool: link.tool as Tool, rootPath: link.rootPath, claim: at };
+        return { claimed: true, held, approved } as const;
+    });
+}
+
+/** The sign of life. False: stop what you are doing, the run is no longer yours. */
+export async function beatAgentRun(held: HeldRun, clock: StepClock = {}): Promise<boolean> {
+    return inHostScope(held.workspaceId, async (db) => AgentRunRepository.heartbeat(db, held.workspaceId, held.runId, held.claim, await clockOf(db, clock)));
+}
+
+/** End every run of a workspace whose worker went silent (a host that starts asks this first). How many it ended. */
+export async function settleLostRuns(workspaceId: string, clock: StepClock = {}): Promise<number> {
+    const lost = await inHostScope(workspaceId, async (db) => AgentRunRepository.listLost(db, workspaceId, new Date((await clockOf(db, clock)).getTime() - STALE_RUN_MS), LOST_RUNS_A_SWEEP));
+    let ended = 0;
+    for (const run of lost) {
+        ended += await inHostScope(workspaceId, async (db, scope) => {
+            const trail: Trail = [];
+            await settleProject(db, workspaceId, run.projectLinkId, await clockOf(db, clock), trail);
+            await writeTrail(db, scope, trail, 'SYSTEM');
+            return trail.some((e) => e.action === 'AGENT_RUN_STOPPED') ? 1 : 0;
+        });
+    }
+    return ended;
+}
+const LOST_RUNS_A_SWEEP = 100;
+
+// ─── What the host found ───────────────────────────────────────────
+
+/**
+ * A tool the host found or connected to. A tool whose side offers another list than before needs a new look by the
+ * author before it may change anything. `trusted` is for the fake alone, whose list is ours.
+ */
+export async function recordToolConnection(
+    workspaceId: string,
+    seen: { tool: Tool; toolVersion: string; executable: string; adapterVersion: string | null; toolListSha256: Sha256 | null; supported: boolean; trusted: boolean },
+    clock: StepClock = {},
+): Promise<{ id: string; state: string }> {
+    const executable = toolPathForStorage(seen.executable);
+    return inHostScope(workspaceId, async (db) => {
+        const at = await clockOf(db, clock);
+        const known = (await ToolConnectionRepository.listForTool(db, workspaceId, seen.tool)).find((c) => c.executable === executable) ?? null;
+        // Turned off by the author, it stays off whatever is found.
+        const state = known?.state === 'OFF' ? 'OFF'
+            : !seen.supported ? 'UNSUPPORTED'
+            : seen.trusted && seen.toolListSha256 ? 'READY'
+            : !known ? 'FOUND'
+            : known.state === 'READY' && known.toolListSha256 !== seen.toolListSha256 ? 'NEEDS_REVIEW'
+            : known.state === 'UNSUPPORTED' ? 'FOUND'
+            : (known.state as 'FOUND' | 'READY' | 'NEEDS_REVIEW');
+        const now = { toolVersion: seen.toolVersion, adapterVersion: seen.adapterVersion, toolListSha256: seen.toolListSha256, state, lastSeenAt: at } as const;
+        if (!known) return ToolConnectionRepository.create(db, workspaceId, { tool: seen.tool, executable, ...now });
+        await ToolConnectionRepository.seen(db, workspaceId, known.id, now);
+        return { id: known.id, state };
+    });
+}
+
+/** What the host found where the author said the project is. False: the run is no longer this worker's, and nothing was written. */
+export async function recordProjectFound(held: HeldRun, found: { state: Exclude<LinkState, 'UNLINKED'>; connectionId: string | null; engineVersion: string | null; projectFileId: string | null }): Promise<boolean> {
+    return inHostScope(held.workspaceId, async (db) => (await holdRun(db, held)) !== null && GameProjectLinkRepository.found(db, held.workspaceId, held.projectLinkId, found));
+}
+
+/** Whether a folder the host resolved is the one that was linked: the key of where it really leads. */
+export const isLinkedFolder = (workspaceId: string, resolved: string, linkedRootKey: string): boolean => projectRootKey(workspaceId, resolved) === linkedRootKey;
+
+// ─── The plan ──────────────────────────────────────────────────────
+
+export interface Proposal {
+    command: Command;
+    /** What the tool said it would change. Null for a READ alone. */
+    dryRun: DryRun | null;
+    engine: EngineFacts;
+    /** The connected tool's list, as this session has it. */
+    toolListSha256: Sha256;
+    /** Whether the adapter has to start the engine on the project for it, which is a BUILD too. */
+    starting: boolean;
+    /** The slot of 13.3. Null: nothing here can take a checkpoint. */
+    checkpoints: CheckpointStore | null;
+    /** The model's turn that asked for it (13.5). */
+    stepId?: string | null;
+    /** Tests: the engine records to ask. */
+    records?: RecordFacts;
+}
+
+export type ProposalResult =
+    | { ok: true; call: AgentToolCallRow; next: 'READ'; /** False: "not checked on this version", said beside what it brings back. */ checked: boolean }
+    | { ok: true; call: AgentToolCallRow; next: 'WAIT' | 'GO' }
+    | { ok: false; code: string };
+
+const catalogueOf = (engine: EngineFacts): CommandCatalogue => (engine.fake ? FAKE_CATALOGUE : COMMANDS);
+
+/** Why a run stops when its plan is refused before the author sees it. */
+const stopOfRefusal = (code: string): RunStopReason => (code === 'CHECKPOINT_REQUIRED' ? 'CHECKPOINT_FAILED' : code === 'CALL_UNSETTLED' ? 'CALL_UNKNOWN' : 'CALL_FAILED');
+
+export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: StepClock = {}): Promise<ProposalResult> {
+    const { workspaceId } = held;
+    const checked = checkCommand(catalogueOf(plan.engine), held.tool, plan.command, plan.starting);
+    // A command we do not know has no effects to record, so no call is: the run stops, and the caller has the code.
+    if (!checked.ok) {
+        await endAgentRun(held, { reason: 'CALL_FAILED' }, clock);
+        return { ok: false, code: checked.error.code };
+    }
+    const effects = [...mergeEffects(checked.value.effects, plan.dryRun?.effects ?? [])];
+    const reads = isExactlyRead(effects);
+    return inHostScope(held.workspaceId, async (db, scope): Promise<ProposalResult> => {
+        const run = await holdRun(db, held);
+        if (!run) return CLAIM_LOST;
+        const at = await clockOf(db, clock);
+        const trail: Trail = [];
+        const position = (await AgentToolCallRepository.lastPosition(db, workspaceId, run.id)) + 1;
+        if (position > run.maxCalls) {
+            await stopRun(db, workspaceId, run, { reason: 'CALL_FAILED', at, claim: held.claim }, trail);
+            await writeTrail(db, scope, trail, 'SYSTEM');
+            return { ok: false, code: CALLS_SPENT };
+        }
+        const write = (more: { dryRun: string | null; stateSha256: string | null; status: 'PROPOSED' | 'APPROVED' | 'REFUSED'; errorCode?: string }) =>
+            AgentToolCallRepository.create(db, workspaceId, {
+                bookId: run.bookId,
+                runId: run.id,
+                stepId: plan.stepId ?? null,
+                position,
+                commandId: plan.command.id,
+                commandVersion: plan.command.version,
+                effects,
+                args: storedArgs(plan.command),
+                argsSha256: sha256Of(planText(plan.command)),
+                dryRun: more.dryRun,
+                stateSha256: more.stateSha256,
+                status: more.status,
+                errorCode: more.errorCode ?? null,
+                settledAt: more.status === 'REFUSED' ? at : null,
+            });
+        if (reads) return { ok: true, call: await write({ dryRun: null, stateSha256: plan.dryRun?.stateSha256 ?? null, status: 'PROPOSED' }), next: 'READ', checked: engineChecked(plan.engine, plan.command.id, plan.records) };
+
+        const { text: dryRun, tooLarge } = jsonOr(plan.dryRun);
+        const code = await planRefusal();
+        if (code) {
+            const call = await write({ dryRun: tooLarge ? null : dryRun, stateSha256: plan.dryRun?.stateSha256 ?? null, status: 'REFUSED', errorCode: code });
+            trail.push(refusedEvent(call, run.bookId, code));
+            await stopRun(db, workspaceId, run, { reason: stopOfRefusal(code), at, claim: held.claim }, trail);
+            await writeTrail(db, scope, trail, 'SYSTEM');
+            return { ok: false, code };
+        }
+        const allowed = mayHoldForRun(effects) && (await ToolApprovalRepository.forRun(db, workspaceId, run.id)) !== null;
+        const call = await write({ dryRun, stateSha256: (plan.dryRun as DryRun).stateSha256, status: allowed ? 'APPROVED' : 'PROPOSED' });
+        if (allowed) return { ok: true, call, next: 'GO' };
+        await AgentRunRepository.move(db, workspaceId, run.id, { from: ['RUNNING'], to: 'WAITING_APPROVAL', claim: held.claim, at });
+        return { ok: true, call, next: 'WAIT' };
+
+        /** Why the author is not even asked. */
+        async function planRefusal(): Promise<string | null> {
+            if (isSwitchedOff(effects)) return 'CAPABILITY_REFUSED';
+            if (!plan.dryRun) return 'INVALID_ARGS';
+            // A tool that could not show all it holds cannot say what a change would touch (13.1, rule 5).
+            if (plan.dryRun.truncated || tooLarge) return 'TOO_LARGE';
+            if (!engineChecked(plan.engine, plan.command.id, plan.records)) return ENGINE_NOT_CHECKED;
+            const link = await GameProjectLinkRepository.find(db, workspaceId, held.bookId, held.projectLinkId);
+            const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), plan.toolListSha256);
+            if (connection) return connection;
+            if (needsCheckpoint(effects) && !plan.checkpoints) return 'CHECKPOINT_REQUIRED';
+            return (await AgentToolCallRepository.unsettledOf(db, workspaceId, held.projectLinkId)) ? 'CALL_UNSETTLED' : null;
+        }
+    });
+}
+
+/** JSON fit to store, or a word that it is too large. */
+function jsonOr(value: unknown): { text: string | null; tooLarge: boolean } {
+    if (value === null || value === undefined) return { text: null, tooLarge: false };
+    try {
+        return { text: toolJsonForStorage(value), tooLarge: false };
+    } catch (err) {
+        if (err instanceof ToolJsonTooLargeError) return { text: null, tooLarge: true };
+        throw err;
+    }
+}
+
+// ─── The yes, asked again ──────────────────────────────────────────
+
+/** What the host saw just now, in this session, on this project. */
+export interface SeenNow {
+    dryRun: DryRun;
+    toolListSha256: Sha256;
+}
+
+export type ApprovedCheck = { ok: true; call: AgentToolCallRow } | { ok: false; code: string; /** The same change as a new plan, waiting for a new yes. */ offered?: string | null };
+
+type Judged = { yes: { call: AgentToolCallRow; run: AgentRunRow; approval: ToolApprovalRow } } | { no: Extract<ApprovedCheck, { ok: false }> };
+
+/** Every question between a yes and its use. A no has already changed the rows it had to. */
+async function judge(db: PrismaTx, held: HeldRun, callId: string, now: SeenNow, at: Date, trail: Trail): Promise<Judged> {
+    const { workspaceId } = held;
+    const run = await holdRun(db, held);
+    if (!run) return { no: CLAIM_LOST };
+    await ToolLocks.call(db, workspaceId, callId);
+    const call = await AgentToolCallRepository.find(db, workspaceId, run.id, callId);
+    const approval = call ? ((await ToolApprovalRepository.forCall(db, workspaceId, callId)) ?? (mayHoldForRun(call.effects) ? await ToolApprovalRepository.forRun(db, workspaceId, run.id) : null)) : null;
+    if (!call || !approval || approval.decision !== 'APPROVED') return { no: { ok: false, code: 'NOT_APPROVED' } };
+    // One yes, one use: a call that went on already, or whose yes was used, is not sent again.
+    if (call.status !== 'APPROVED' || approval.usedAt) return { no: { ok: false, code: 'APPROVAL_USED' } };
+
+    const stop = async (code: string, reason: RunStopReason): Promise<Judged> => {
+        await AgentToolCallRepository.refuse(db, workspaceId, call.id, code, at);
+        trail.push(refusedEvent(call, run.bookId, code));
+        await stopRun(db, workspaceId, run, { reason, at, claim: held.claim }, trail);
+        return { no: { ok: false, code } };
+    };
+    // Whoever asked for the run, and whoever said yes: either may have been let go since.
+    const standing = (await standingOf(db, workspaceId, run.bookId, run.requestedById)) ?? (approval.decidedById === run.requestedById ? null : await standingOf(db, workspaceId, run.bookId, approval.decidedById));
+    if (standing) return stop(standing, standing);
+    const link = await GameProjectLinkRepository.find(db, workspaceId, run.bookId, run.projectLinkId);
+    const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), now.toolListSha256);
+    if (connection) return stop(connection, 'CALL_FAILED');
+    // The yes was for exactly this: this command with these arguments, against this state.
+    if (!argsAsPlanned(call) || (approval.scope === 'CALL' && (approval.commandSha256 !== callCommandSha256(call) || approval.stateSha256 !== call.stateSha256))) return stop('PLAN_CHANGED', 'CALL_FAILED');
+    if (approval.expiresAt && approval.expiresAt.getTime() <= at.getTime()) {
+        await lapse(db, workspaceId, run, call, at, trail);
+        const again = await AgentToolCallRepository.newestIn(db, workspaceId, run.id, ['PROPOSED']);
+        return { no: { ok: false, code: 'APPROVAL_EXPIRED', offered: again?.id ?? null } };
+    }
+    if (isAsPlanned(call, now.dryRun)) return { yes: { call, run, approval } };
+    // Another project than the one the author said yes to. Offered again as the tool sees it now, while that is a plan at all.
+    await AgentToolCallRepository.refuse(db, workspaceId, call.id, 'STATE_CHANGED', at);
+    trail.push(refusedEvent(call, run.bookId, 'STATE_CHANGED'));
+    const effects = mergeEffects(storedEffects(call), now.dryRun.effects);
+    const plan = now.dryRun.truncated || isSwitchedOff(effects) || jsonOr(now.dryRun).tooLarge ? null : { effects, dryRun: now.dryRun };
+    const again = plan ? await offerAgain(db, workspaceId, run, call, plan) : null;
+    if (again) await AgentRunRepository.move(db, workspaceId, run.id, { from: ['RUNNING'], to: 'WAITING_APPROVAL', claim: held.claim, at });
+    else await stopRun(db, workspaceId, run, { reason: 'STATE_CHANGED', at, claim: held.claim }, trail);
+    return { no: { ok: false, code: 'STATE_CHANGED', offered: again?.id ?? null } };
+}
+
+const storedEffects = (call: AgentToolCallRow): Effect[] => call.effects as Effect[];
+
+/** The same state, and nothing more than was shown: no other effect, no other file. */
+function isAsPlanned(call: AgentToolCallRow, now: DryRun): boolean {
+    const shown = storedDryRun(call);
+    if (!shown || now.truncated || now.stateSha256 !== call.stateSha256) return false;
+    const files = new Set<string>(shown.writes);
+    return now.effects.every((e) => call.effects.includes(e)) && now.writes.every((p) => files.has(p));
+}
+
+/** Before the checkpoint is taken: nothing is copied for a plan that no longer stands. */
+export async function recheckApprovedCall(held: HeldRun, callId: string, now: SeenNow, clock: StepClock = {}): Promise<ApprovedCheck> {
+    return inHostScope(held.workspaceId, async (db, scope) => {
+        const trail: Trail = [];
+        const judged = await judge(db, held, callId, now, await clockOf(db, clock), trail);
+        await writeTrail(db, scope, trail, 'SYSTEM');
+        return 'yes' in judged ? { ok: true, call: judged.yes.call } : judged.no;
+    });
+}
+
+/** What a capability is made of (13.1's `Capability`, less what only the host knows). */
+export interface IntendedCall {
+    ok: true;
+    call: AgentToolCallRow;
+    command: Command;
+    commandSha256: Sha256;
+    stateSha256: Sha256;
+    checkpointId: string | null;
+    effects: readonly Effect[];
+    writes: readonly ProjectPath[];
+    expiresAt: Date;
+}
+
+/** Use the yes and write the intention down, in one commit. After it, and only after it, the tool may be asked. */
+export async function intendToolCall(held: HeldRun, callId: string, now: SeenNow, checkpoint: CheckpointTaken | null, clock: StepClock = {}): Promise<IntendedCall | Extract<ApprovedCheck, { ok: false }>> {
+    const { workspaceId } = held;
+    return inHostScope(held.workspaceId, async (db, scope) => {
+        const trail: Trail = [];
+        const at = await clockOf(db, clock);
+        const judged = await judge(db, held, callId, now, at, trail);
+        const refuse = async (no: Extract<ApprovedCheck, { ok: false }>) => {
+            await writeTrail(db, scope, trail, 'SYSTEM');
+            return no;
+        };
+        if ('no' in judged) return refuse(judged.no);
+        const { call, run, approval } = judged.yes;
+        if (checkpoint?.ok === false || (needsCheckpoint(storedEffects(call)) && !checkpoint)) {
+            await AgentToolCallRepository.refuse(db, workspaceId, call.id, 'CHECKPOINT_REQUIRED', at);
+            trail.push(refusedEvent(call, run.bookId, 'CHECKPOINT_REQUIRED'));
+            await stopRun(db, workspaceId, run, { reason: 'CHECKPOINT_FAILED', at, claim: held.claim }, trail);
+            return refuse({ ok: false, code: 'CHECKPOINT_REQUIRED' });
+        }
+        const checkpointId = checkpoint?.ok ? checkpoint.checkpointId : null;
+        // A RUN approval is not used up; it ends with its run.
+        const used = approval.scope === 'RUN' || (await ToolApprovalRepository.use(db, workspaceId, approval.id, at));
+        if (!used || !(await AgentToolCallRepository.intend(db, workspaceId, call.id, { checkpointId, at }))) return refuse({ ok: false, code: 'APPROVAL_USED' });
+        await AgentRunRepository.move(db, workspaceId, run.id, { from: ['RUNNING'], to: 'WAITING_TOOL', claim: held.claim, at });
+        const command = storedCommand(call);
+        return {
+            ok: true,
+            call,
+            command,
+            commandSha256: callCommandSha256(call),
+            stateSha256: call.stateSha256 as Sha256,
+            checkpointId,
+            effects: storedEffects(call),
+            writes: (storedDryRun(call) as DryRun).writes,
+            expiresAt: approval.expiresAt ?? new Date(at.getTime() + APPROVAL_LIFETIME_MS),
+        } as const;
+    });
+}
+
+// ─── What became of it ─────────────────────────────────────────────
+
+/** The injection rules a tool's answer sets off; none for one too large to be stored. */
+function rulesIn(answer: unknown): string[] {
+    const { text } = jsonOr(answer);
+    return text === null ? [] : scanInjection(text).ruleIds;
+}
+/**
+ * A tool's answer as it is stored: whole or not at all, with the injection rules it set off. It never throws for size: the
+ * tool has acted by now, and a call that could not be settled would be lost.
+ */
+function resultForStorage(answer: Record<string, unknown>, injectionRules: readonly string[] = rulesIn(answer)): string {
+    return jsonOr({ ...answer, injectionRules: [...injectionRules] }).text ?? toolJsonForStorage({ tooLarge: true, injectionRules: [...injectionRules] });
+}
+
+export type Settled = { settled: true; goesOn: boolean; stopped: RunStopReason | null } | { settled: false };
+
+const settledEvent = (call: AgentToolCallRow, bookId: string, as: { status: string; errorCode: string | null; verdict: Verdict | null }): Trail[number] => ({
+    action: 'TOOL_CALL_SETTLED',
+    entityType: 'AgentToolCall',
+    entityId: call.id,
+    details: { ...callDetails(call, bookId), status: as.status, ...(as.errorCode ? { errorCode: as.errorCode } : {}), ...(as.verdict ? { verdict: as.verdict } : {}) },
+});
+
+/**
+ * What the tool said, and what was read back afterwards (null: it could not be). `settled: false`: the run is no longer
+ * this worker's, and the call has become UNKNOWN; only `settleUnknownCall` may say more.
+ */
+export async function settleToolCall(held: HeldRun, callId: string, said: ApplyOutcome, readBack: ReadBack | null, clock: StepClock = {}): Promise<Settled> {
+    const { workspaceId } = held;
+    const verdict: Verdict | null = said.outcome === 'EXECUTED' ? (readBack?.verdict ?? 'NOT_ASSESSED') : (readBack?.verdict ?? null);
+    const errorCode = said.outcome === 'UNKNOWN' ? said.reason : said.outcome === 'EXECUTED' ? null : said.error.code;
+    const reason: RunStopReason | null = said.outcome === 'EXECUTED' ? (verdict === 'MATCHED' ? null : 'READ_BACK_FAILED') : said.outcome === 'UNKNOWN' ? 'CALL_UNKNOWN' : 'CALL_FAILED';
+    const result = resultForStorage({ said, readBack });
+    return inHostScope(held.workspaceId, async (db, scope): Promise<Settled> => {
+        const run = await holdRun(db, held);
+        const call = run ? await AgentToolCallRepository.find(db, workspaceId, held.runId, callId) : null;
+        if (!run || !call) return { settled: false };
+        const at = await clockOf(db, clock);
+        const as = { status: said.outcome, errorCode, verdict } as const;
+        if (!(await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['INTENDED'], ...as, result, settledAt: said.outcome === 'UNKNOWN' ? null : at }))) return { settled: false };
+        const trail: Trail = [settledEvent(call, run.bookId, as)];
+        if (reason) await stopRun(db, workspaceId, run, { reason, at, claim: held.claim }, trail);
+        else await AgentRunRepository.move(db, workspaceId, run.id, { from: ['WAITING_TOOL'], to: 'RUNNING', claim: held.claim, at });
+        await writeTrail(db, scope, trail, 'SYSTEM');
+        return { settled: true, goesOn: reason === null, stopped: reason };
+    });
+}
+
+/** What a look brought back. It changed nothing, so the trail holds no line for it; the call's own row does. */
+export async function settleReadCall(held: HeldRun, callId: string, looked: { ok: true; value: unknown } | { ok: false; error: AdapterError }, clock: StepClock = {}): Promise<Settled> {
+    const { workspaceId } = held;
+    const result = resultForStorage({ looked });
+    return inHostScope(held.workspaceId, async (db, scope): Promise<Settled> => {
+        const run = await holdRun(db, held);
+        const call = run ? await AgentToolCallRepository.find(db, workspaceId, held.runId, callId) : null;
+        if (!run || !call || !isExactlyRead(storedEffects(call))) return { settled: false };
+        const at = await clockOf(db, clock);
+        const done = await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['PROPOSED'], status: looked.ok ? 'EXECUTED' : 'FAILED', errorCode: looked.ok ? null : looked.error.code, verdict: null, result, settledAt: at });
+        if (!done) return { settled: false };
+        if (looked.ok) return { settled: true, goesOn: true, stopped: null };
+        const trail: Trail = [];
+        await stopRun(db, workspaceId, run, { reason: 'CALL_FAILED', at, claim: held.claim }, trail);
+        await writeTrail(db, scope, trail, 'SYSTEM');
+        return { settled: true, goesOn: false, stopped: 'CALL_FAILED' };
+    });
+}
+
+/**
+ * A call nobody could account for, read back. MATCHED is EXECUTED; MISMATCHED with the state of before is FAILED;
+ * anything else is for the author to look at, and stays UNKNOWN and open. The run it belonged to stays as it ended.
+ */
+export async function settleUnknownCall(workspaceId: string, at: { bookId: string; runId: string; callId: string }, back: ReadBack, clock: StepClock = {}): Promise<'EXECUTED' | 'FAILED' | 'ASK_AUTHOR' | null> {
+    const rules = rulesIn(back);
+    return inHostScope(workspaceId, async (db, scope) => {
+        const run = await AgentRunRepository.findInBook(db, workspaceId, at.bookId, at.runId);
+        if (!run) return null;
+        await ToolLocks.project(db, run.projectLinkId);
+        await ToolLocks.run(db, run.id);
+        const call = await AgentToolCallRepository.find(db, workspaceId, run.id, at.callId);
+        if (!call || call.status !== 'UNKNOWN' || call.settledAt || !call.stateSha256) return null;
+        const was = settleUnknown(call.stateSha256 as Sha256, back);
+        const open = was === 'ASK_AUTHOR';
+        // What the tool said at the time stays beside what was found later.
+        const { injectionRules: earlier = [], ...said } = (call.result ? JSON.parse(call.result) : {}) as { injectionRules?: string[] };
+        const result = resultForStorage({ ...said, readBack: back }, [...new Set([...earlier, ...rules])]);
+        const as = { status: open ? 'UNKNOWN' : was, errorCode: was === 'EXECUTED' ? null : call.errorCode, verdict: back.verdict } as const;
+        await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['UNKNOWN'], ...as, result, settledAt: open ? null : await clockOf(db, clock) });
+        if (!open) await writeTrail(db, scope, [settledEvent(call, run.bookId, as)], 'SYSTEM');
+        return was;
+    });
+}
+
+// ─── The end of a run, and the steps of a model ────────────────────
+
+/** Everything planned is done (no reason), or the host stops it. False: it was no longer this worker's. */
+export async function endAgentRun(held: HeldRun, end: { reason: RunStopReason | null }, clock: StepClock = {}): Promise<boolean> {
+    const { workspaceId } = held;
+    return inHostScope(held.workspaceId, async (db, scope) => {
+        const run = await holdRun(db, held);
+        if (!run) return false;
+        const at = await clockOf(db, clock);
+        if (end.reason === null) return AgentRunRepository.end(db, workspaceId, run.id, { from: ['RUNNING'], status: 'DONE', stopReason: null, claim: held.claim, at });
+        const trail: Trail = [];
+        const stopped = await stopRun(db, workspaceId, run, { reason: end.reason, at, claim: held.claim }, trail);
+        await writeTrail(db, scope, trail, 'SYSTEM');
+        return stopped;
+    });
+}
+
+/** One turn of a model (13.5's loop writes them). Kept whole, once, and never changed. */
+export async function recordAgentStep(held: HeldRun, step: { aiCallId: string | null; request: unknown; answer: unknown; stopReason: string | null }): Promise<string | null> {
+    const { workspaceId } = held;
+    const [request, answer] = [toolJsonForStorage(step.request), step.answer === null ? null : toolJsonForStorage(step.answer)];
+    return inHostScope(held.workspaceId, async (db) => {
+        const run = await holdRun(db, held);
+        if (!run) return null;
+        const position = (await AgentStepRepository.lastPosition(db, workspaceId, run.id)) + 1;
+        return (await AgentStepRepository.create(db, workspaceId, { bookId: run.bookId, runId: run.id, position, aiCallId: step.aiCallId, request, answer, stopReason: step.stopReason })).id;
+    });
+}

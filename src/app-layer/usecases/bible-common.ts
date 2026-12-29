@@ -60,6 +60,13 @@ export async function requireNovel(db: PrismaTx, ctx: WorkspaceRequestContext, b
     return book;
 }
 
+/** `requireBook` for what only a game has (13.2, D77: the engine folders and their runs). A novel answers the 404 a missing book gets. */
+export async function requireGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    const book = await requireBook(db, ctx, bookId);
+    if (mediumOf(book.medium) !== 'GAME') throw new NotFoundError('Book not found.');
+    return book;
+}
+
 /** Why a tool that reads a whole bible with a model is refused for a game (12.4): its prompt was only ever judged over a novel's kinds. */
 export const NOT_FOR_GAMES_YET = 'NOT_FOR_GAMES_YET';
 

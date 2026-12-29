@@ -16,6 +16,9 @@ export const OTHERS_WORDS = 'other people’s words about the book (a collaborat
 export const THIRD_PARTY = 'the source library: third-party text the author uploads to read from (published books, other people’s notes), not the author’s own words; kept out of the D9 index by the owner’s decision 3 (2026-12-22)';
 
 /** `Model.field` → INDEXED, or why a brief may carry it. */
+const MACHINE_PATH = 'a path on the author’s computer, not their writing';
+const TOOL_TEXT = 'what was sent to a tool or a model and what came back, not the author’s own words';
+
 export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'Book.logline': INDEXED,
     'Book.penName': 'the author’s name, not the book’s text: a brief may name its author',
@@ -103,6 +106,15 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'AuthorBioVersion.content': INDEXED,
     'Comment.body': OTHERS_WORDS,
     'EditorQuestion.text': OTHERS_WORDS,
+    'ToolConnection.executable': MACHINE_PATH,
+    'GameProjectLink.rootPath': MACHINE_PATH,
+    'GameDocument.body': 'a spec or a layout made by code from the bible, whose text is indexed where it is written',
+    'AgentRun.goal': INDEXED,
+    'AgentStep.request': TOOL_TEXT,
+    'AgentStep.answer': TOOL_TEXT,
+    'AgentToolCall.args': TOOL_TEXT,
+    'AgentToolCall.dryRun': TOOL_TEXT,
+    'AgentToolCall.result': TOOL_TEXT,
 };
 
 /**

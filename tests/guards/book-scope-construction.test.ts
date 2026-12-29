@@ -107,6 +107,8 @@ const JOB_SCOPE_CALLERS: Record<string, readonly string[]> = {
     'src/app-layer/usecases/scene-purge.ts': ['purgeLevel'],
     'src/app-layer/usecases/source-ingest.ts': ['executeSourceIngest'],
     'src/app-layer/usecases/stress-tests.ts': ['executeStressTest'],
+    // 13.2: every step of the tool host goes through the one function; none of them is reached from a route.
+    'src/app-layer/usecases/tool-call-steps.ts': ['inHostScope'],
 };
 
 const countOf = (code: string, re: RegExp): number => (code.match(re) ?? []).length;

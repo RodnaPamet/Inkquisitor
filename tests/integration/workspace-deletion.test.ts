@@ -11,6 +11,9 @@
  *   - the database refuses app_user's delete of a workspace row, whatever its state.
  */
 import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { prisma } from '@/lib/db';
 import { jobScope, runInWorkspaceContext, runWithoutRls } from '@/lib/db/rls-middleware';
 import { resolveWorkspaceMembership } from '@/app-layer/context';
@@ -28,6 +31,7 @@ import { recordNewSession, verifySession } from '@/lib/security/session-tracker'
 import { buildWorkspaceObjectKey, getStorageProvider } from '@/lib/storage';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 const queueName = `inkquisitor-wsdel-test-${process.pid}-${Date.now()}`;
@@ -70,9 +74,10 @@ async function populated() {
     await deleteScene(ctx, book.id, doomed);
     const map = await getStoryMap(ctx, book.id, 'plot');
     await saveStoryMap(ctx, book.id, 'plot', { expectedVersion: map.version, nodes: [{ elementId: beat.id, x: 0, y: 0, w: 200, h: 88, lane: null }], edges: [], freeform: [] });
+    await seedEngineRows(ctx, book.id, 'salt');
     const other = await createBook(ctx, { title: 'Draft two' });
     await deleteBook(ctx, other.id);
-    return { owner, ctx };
+    return { owner, ctx, bookIds: [book.id, other.id] };
 }
 
 async function backdate(workspaceId: string, days = 31) {
@@ -169,11 +174,11 @@ describe('restoring it', () => {
 
 describe('the purge, 30 days on', () => {
     it('leaves ZERO rows of the workspace in every workspace-scoped table — its audit trail included — nothing in storage, no job; one platform record', async () => {
-        const { owner, ctx } = await populated();
+        const { owner, ctx, bookIds } = await populated();
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
         // The fixture is not empty where it matters (a purge over nothing proves nothing).
-        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership']) expect(before[t]).toBeGreaterThan(0);
+        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval']) expect(before[t]).toBeGreaterThan(0);
         expect(SCOPED.length).toBeGreaterThanOrEqual(60);
 
         const storage = getStorageProvider();
@@ -181,12 +186,20 @@ describe('the purge, 30 days on', () => {
         await storage.write(key, Buffer.from('an object of the workspace'));
         const neighbourKey = buildWorkspaceObjectKey(neighbour.owner.workspaceId, 'exports', 'archive.zip');
         await storage.write(neighbourKey, Buffer.from('a neighbour’s object'));
+        // 13.2: what the app keeps on this computer for a game's engine work, a book in Recently deleted included.
+        const appData = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-wsdel-'));
+        const kept = (id: string) => path.join(appData, 'projects', id);
+        for (const id of [...bookIds, ...neighbour.bookIds]) {
+            await fs.mkdir(path.join(kept(id), 'checkpoints'), { recursive: true });
+            await fs.writeFile(path.join(kept(id), 'checkpoints', 'tower.blend'), 'a scene');
+        }
 
         const name = (await prisma.workspace.findUniqueOrThrow({ where: { id: owner.workspaceId } })).name;
         await requestWorkspaceDeletion(ctx, { confirmName: name, deleteAccount: true }, { removeJobs });
         // Not due yet: the purge leaves it.
-        await purgeDeletedWorkspaces({ removeJobs });
+        await purgeDeletedWorkspaces({ removeJobs, appData });
         expect((await rowsOf(owner.workspaceId)).Workspace).toBe(1);
+        expect((await fs.readdir(path.join(appData, 'projects'))).length).toBe(4);
 
         await enqueue('prose-check', { workspaceId: owner.workspaceId, sceneId: 'sc_late' }, { queueName, delay: 600_000 });
         // Its job cursors are global rows no cascade reaches (7.4 review): one for it, one for the neighbour.
@@ -195,7 +208,7 @@ describe('the purge, 30 days on', () => {
             for (const n of [...cursorNames(owner.workspaceId), ...cursorNames(neighbour.owner.workspaceId)]) await JobCursorRepository.save(db, n, 'abcdef01D');
         });
         await backdate(owner.workspaceId);
-        const result = await purgeDeletedWorkspaces({ removeJobs });
+        const result = await purgeDeletedWorkspaces({ removeJobs, appData });
         expect(result).toMatchObject({ failed: 0 });
         expect(result.purged).toBeGreaterThanOrEqual(1);
 
@@ -212,6 +225,9 @@ describe('the purge, 30 days on', () => {
         await expect(storage.head(key)).rejects.toThrow();
         await expect(storage.head(neighbourKey)).resolves.toMatchObject({ sizeBytes: expect.any(Number) });
         await storage.delete(neighbourKey);
+        // The computer's disk: neither book's folder; the neighbour's stand.
+        expect((await fs.readdir(path.join(appData, 'projects'))).sort()).toEqual([...neighbour.bookIds].sort());
+        await fs.rm(appData, { recursive: true });
         // Jobs: none names it.
         const named = (await getQueue(queueName).getJobs(['delayed', 'waiting', 'completed', 'failed'], 0, 500)).filter((j) => (j.data as { workspaceId?: string }).workspaceId === owner.workspaceId);
         expect(named).toEqual([]);

@@ -11,3 +11,11 @@
  * This module imports nothing, so any module may read it.
  */
 export const GAME_RELEASED: boolean = false;
+
+/**
+ * WHETHER THE TOOLS ARE RELEASED (Phase 13.2): the Engine, Tools and Assets pages, the Layout tab, their routes and the
+ * tool host. Apart from `GAME_RELEASED`, because the first release holds no tools and games may be released before
+ * them. While it is false all of those are a 404 (`toolsOffered`, `src/lib/game/tools-offered.ts`), and the host does
+ * not start, except on a test server. It turns true after 14.H, in a commit of its own, and never before `GAME_RELEASED`.
+ */
+export const TOOLS_RELEASED: boolean = false;

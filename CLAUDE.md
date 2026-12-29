@@ -1046,6 +1046,20 @@ src/lib/export/options.ts    → GAME_SPEC_JSON, GAME_SPEC_MARKDOWN; `exportRead
 tests/unit/game/{spec,spec-schema}.test.ts, tests/integration/game-spec-export.test.ts, tests/helpers/game-spec.ts (`EXAMPLE_GAME`)
 ```
 
+Phase 13.2, first half (the tables of a run, its usecases and the author's yes; D77; no tool host, job or page yet) added:
+
+```
+prisma/schema/tools.prisma   → ToolConnection, GameProjectLink, GameDocument, AgentRun, AgentStep, AgentToolCall, ToolApproval; RLS, CHECKs
+                               and triggers in 20261229210000_tool_projects and 20261229210100_agent_runs
+src/lib/game/                → release.ts (TOOLS_RELEASED), tools-offered.ts (whether the engine routes are there at all)
+src/lib/tools/               → run-vocabulary (states, reasons, bounds; client-safe), root-path (a folder as typed), storage (THE sanitisers and the
+                               folder's keyed hash), app-data (<app data>/projects/<bookId>/), checkpoint-slot (13.3 fills it), engine-check
+src/app-layer/usecases/      → game-projects, agent-runs (the author's side), tool-call-steps (the tool host's side, under the job's scope),
+                               agent-run-common, game-documents (the store); repositories/tools.repository.ts (ToolLocks)
+src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/**,runs/**}
+tests/integration/{tool-runs,tool-tables,tool-routes}.test.ts; tests/helpers/{tool-runs,engine-rows}.ts (seedEngineRows: one row of each table)
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4403,6 +4417,19 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   hold one exact version, one system, the bridge folder's hash and the contract's for that one command; an edit to
   `contract.ts` or `effects.ts` stales every one. A stale record closes writes by itself; the guard only asks that it is
   made again, removed or named in its `STALE` list in the same change. A recorded answer without its label fails.
+- **A run on an engine project (Phase 13.2; D77, Q24, Q31).** `game.run` is the OWNER's and an EDITOR's, never a
+  collaborator's, and every engine usecase asks `assertToolsOffered` first (a 404 while `TOOLS_RELEASED` is false, but on
+  a test server). NO ROUTE STARTS A RUN until the host that carries one out is in. A call is PROPOSED → APPROVED → INTENDED
+  → settled: INTENDED is COMMITTED BEFORE the tool is asked, in the commit that uses the yes; no transaction is open while
+  a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
+  (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
+  for one command hash and one state hash, fifteen minutes, once; it holds for a run only for exactly BUILD. A change
+  needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
+  (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-project:<linkId>`, `agent-run:<runId>`, the
+  call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
+  `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
+  `toolPathForStorage`, never a prose sanitiser; a new table of engine work gets a row in `seedEngineRows`, and its files
+  go with `removeProjectData`.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
