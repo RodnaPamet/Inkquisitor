@@ -40,7 +40,7 @@ function proposal(over: Partial<FactProposalView> = {}): FactProposalView {
     return { id: 'p_1', reason: 'CONTRADICTED', basis: 'DEEP', kind: 'WHEREABOUTS', timeDoubt: null, createdAt: '2026-12-24T02:30:00.000Z', older: fact(), newer: fact({ id: 'f_2', statement: 'Ada is in the capital.' }), ...over };
 }
 
-function mount(items: FactProposalView[], nightly: Partial<PageData['nightly']> = {}) {
+function mount(items: FactProposalView[], nightly: Partial<PageData['nightly']> = {}, medium: 'BOOK' | 'GAME' = 'BOOK') {
     const page: PageData = {
         assessed: true,
         liveFacts: 12,
@@ -82,7 +82,7 @@ function mount(items: FactProposalView[], nightly: Partial<PageData['nightly']> 
     };
     return render(
         <KeyboardShortcutProvider>
-            <ContinuityPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads' }} initial={page} canEdit />
+            <ContinuityPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads', medium }} initial={page} canEdit />
         </KeyboardShortcutProvider>,
     );
 }
@@ -148,4 +148,13 @@ it('names what the fixed rules and the draft’s bound left out, and never says 
     expect(screen.getByTestId('continuity-nightly-rule-cut')).toHaveTextContent('6 older facts were not compared by the fixed rules: an entry holds more facts than they compare in one night, so the check is not complete.');
     expect(screen.getByTestId('continuity-nightly-draft-subject-cut')).toHaveTextContent('1 older fact from your manuscript may not have been checked against the bible');
     expect(screen.getByTestId('continuity-nightly')).toHaveTextContent('the pass finished, but not every fact was checked');
+});
+
+it('a game has no draft read against its bible, and no setting for it (12.1): the rest of the page is a book\'s', () => {
+    const { unmount } = mount([proposal()], {}, 'GAME');
+    expect(screen.getByTestId('continuity-contradiction')).toBeInTheDocument();
+    expect([screen.queryByRole('checkbox', { name: /draft/i }), screen.queryByRole('heading', { name: /draft/i })]).toEqual([null, null]);
+    unmount();
+    mount([proposal()]);
+    expect([screen.queryByRole('checkbox', { name: /draft/i }), screen.queryAllByRole('heading', { name: /draft/i })[0]]).not.toContain(null);
 });

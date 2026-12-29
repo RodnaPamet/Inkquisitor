@@ -10,7 +10,7 @@
  * survivor to the rules.
  */
 import { z } from 'zod';
-import { BIBLE_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
+import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN } from '@/lib/bible/kinds';
 import { QUOTE_MAX_CHARS } from './sources';
 import { CONFIDENCES, RESEARCH_OPS } from './vocabulary';
 
@@ -47,7 +47,7 @@ export const SCENE_NOTE_PROPOSAL_MAX = 1_200;
 export const SOURCE_REF_PATTERN = /^(web|file)\.[1-9]\d{0,2}$/;
 
 /** Kinds the fit step may propose as a new element: every kind but CUSTOM, which needs a label of the author's. */
-export const RESEARCH_PROPOSABLE_KINDS = BIBLE_KINDS.filter((k) => k !== 'CUSTOM');
+export const RESEARCH_PROPOSABLE_KINDS = BOOK_KINDS.filter((k) => k !== 'CUSTOM');
 
 export const CitationOutputSchema = z.object({ ref: z.string().max(16), quote: z.string().max(QUOTE_MAX_CHARS) }).strict();
 
@@ -78,7 +78,7 @@ export const FitProposalOutputSchema = z
         elementId: z.string().max(64).nullable(),
         fieldKey: fieldKey.nullable(),
         value: z.union([z.string().max(VALUE_TEXT_RAW_MAX), z.array(z.string().max(VALUE_ITEM_RAW_MAX)).max(VALUE_ITEMS_MAX), z.number().int(), z.null()]),
-        newKind: z.enum(BIBLE_KINDS).nullable(),
+        newKind: z.enum(BOOK_KINDS).nullable(),
         newName: z.string().max(NEW_NAME_RAW_MAX).nullable(),
         newSummary: z.string().max(NEW_SUMMARY_RAW_MAX).nullable(),
         rationale: z.string().max(RATIONALE_RAW_MAX),

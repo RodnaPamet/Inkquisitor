@@ -15,8 +15,9 @@ jest.mock('@/app-layer/context', () => ({
     getWorkspacePageCtx: async () => ({ ctx: { workspaceSlug: 'ada', workspaceId: 'ws_1', userId: 'u_1' } }),
 }));
 jest.mock('@/app-layer/usecases/book-writability', () => ({ bookEditAccess: async () => ({ canEdit: true }) }));
+jest.mock('@/app-layer/usecases/source-pages', () => ({ requireBookForPage: async () => ({ id: 'book_1', medium: 'BOOK' }) }));
 jest.mock('@/app-layer/usecases/interview-pages', () => ({
-    loadNewInterviewPage: async () => ({ book: { id: 'book_1', title: 'A Book' }, elements: [] }),
+    loadNewInterviewPage: async () => ({ book: { id: 'book_1', title: 'A Book', medium: 'BOOK' }, elements: [] }),
 }));
 jest.mock('@/lib/i18n/client-messages', () => ({ ClientMessages: ({ children }: { children: unknown }) => children }));
 jest.mock('@/components/interview/InterviewSession', () => ({ InterviewSession: () => null }));

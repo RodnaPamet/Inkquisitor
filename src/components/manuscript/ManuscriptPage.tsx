@@ -39,13 +39,14 @@ import { VirtualizedList } from '@/components/ui/virtualized-list';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { MANUSCRIPT_API, type OutlineView } from '@/lib/manuscript/api-client';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { ImportManuscriptModal } from './ImportManuscriptModal';
 import { ProseCheckSettings } from './ProseCheckSettings';
 import { useManuscriptReason } from './messages';
 
 export interface ManuscriptPageProps {
     workspaceSlug: string;
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     initial: OutlineView;
     canEdit: boolean;
     /**
@@ -113,7 +114,10 @@ function InlineTitle({ id, value, placeholder, label, onSave }: { id: string; va
 
 export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelete = canEdit }: ManuscriptPageProps) {
     const t = useTranslations('manuscript.outline');
+    const tGame = useTranslations('game.project');
     const tAi = useTranslations('aiUse');
+    // A game has a script, never an imported novel, and no prose checks over it (12.1).
+    const game = book.medium === 'GAME';
     const reasonText = useManuscriptReason();
     const triggerUndo = useToastWithUndo();
     const [outline, setOutline] = useState<OutlineView>(initial);
@@ -257,7 +261,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelet
                         {canEdit ? (
                             <>
                                 <InlineTitle id={`chapter-${chapter.id}`} value={chapter.title} placeholder={t('chapterTitlePlaceholder')} label={chapterName} onSave={(v) => rename('chapter', chapter.id, v)} />
-                                {sceneCount > 0 ? (
+                                {sceneCount > 0 && !game ? (
                                     <Button
                                         variant="secondary"
                                         size="sm"
@@ -354,7 +358,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelet
         <div className="space-y-section" data-testid="manuscript-page">
             <div className="flex flex-wrap items-start justify-between gap-default">
                 <div className="space-y-tight">
-                    <h1 className="text-2xl font-semibold text-content-emphasis">{t('title')}</h1>
+                    <h1 className="text-2xl font-semibold text-content-emphasis">{game ? tGame('script') : t('title')}</h1>
                     <p className="text-sm text-content-muted" data-testid="manuscript-totals">
                         {outline.totals.scenes === 0 ? t('notStarted') : t('totals', { words: outline.totals.words, chapters: outline.totals.chapters, scenes: outline.totals.scenes })}
                     </p>
@@ -369,9 +373,11 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelet
                 </div>
                 {canEdit ? (
                     <div className="flex flex-wrap gap-tight">
-                        <Button variant="secondary" icon={<Upload className="size-4" aria-hidden="true" />} onClick={() => setImportOpen(true)} id="manuscript-import">
-                            {t('import')}
-                        </Button>
+                        {game ? null : (
+                            <Button variant="secondary" icon={<Upload className="size-4" aria-hidden="true" />} onClick={() => setImportOpen(true)} id="manuscript-import">
+                                {t('import')}
+                            </Button>
+                        )}
                         <Button variant="secondary" icon={<FolderPlus className="size-4" aria-hidden="true" />} onClick={() => void addPart()} disabled={busy} id="manuscript-add-part">
                             {t('addPart')}
                         </Button>
@@ -383,7 +389,7 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelet
             </div>
 
             {!hasChapters && parts.length === 0 ? (
-                <EmptyState title={t('emptyTitle')} description={canEdit ? t('emptyHelp') : t('emptyReader')} />
+                <EmptyState title={t('emptyTitle')} description={canEdit ? (game ? tGame('scriptEmptyHelp') : t('emptyHelp')) : t('emptyReader')} />
             ) : null}
 
             {virtual ? (
@@ -466,9 +472,9 @@ export function ManuscriptPage({ workspaceSlug, book, initial, canEdit, canDelet
                 </Modal>
             ) : null}
 
-            <ProseCheckSettings workspaceSlug={slug} bookId={book.id} canEdit={canEdit} />
+            {game ? null : <ProseCheckSettings workspaceSlug={slug} bookId={book.id} canEdit={canEdit} />}
 
-            {canEdit ? <ImportManuscriptModal open={importOpen} setOpen={setImportOpen} workspaceSlug={slug} bookId={book.id} onImported={() => void reload()} /> : null}
+            {canEdit && !game ? <ImportManuscriptModal open={importOpen} setOpen={setImportOpen} workspaceSlug={slug} bookId={book.id} onImported={() => void reload()} /> : null}
         </div>
     );
 }

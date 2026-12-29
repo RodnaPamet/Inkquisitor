@@ -19,6 +19,7 @@ import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, reasonOf, type BookView, type DeletedBookView } from '@/lib/bible/api-client';
 import { BOOK_RESTORE_DAYS } from '@/lib/bible/book-retention';
+import { GameBadge } from '@/components/game/GameBadge';
 import { useApiErrorMessage } from './error-messages';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 
@@ -48,7 +49,7 @@ export function DeletedBooksList({ workspaceSlug, books, truncated = false }: De
             }
         }
         return createColumns<DeletedBookView>([
-            { id: 'title', header: t('columns.title'), cell: ({ row }) => <span className="font-medium text-content-emphasis">{row.original.title}</span> },
+            { id: 'title', header: t('columns.title'), cell: ({ row }) => <span className="inline-flex flex-wrap items-center gap-tight font-medium text-content-emphasis">{row.original.title}<GameBadge medium={row.original.medium} /></span> },
             { id: 'deleted', header: t('columns.deleted'), cell: ({ row }) => formatDate(row.original.deletedAt) },
             { id: 'until', header: t('columns.until'), cell: ({ row }) => formatDate(row.original.restorableUntil) },
             {

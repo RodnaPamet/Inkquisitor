@@ -31,11 +31,15 @@
 //  and the clearing of `authorId` when that person is deleted.
 // ─────────────────────────────────────────────────────────────────
 
-/// One book in a workspace.
+/// One project in a workspace: a book, or a game (12.1, `medium`).
 model Book {
   id           String    @id @default(cuid())
   workspaceId  String
   title        String
+  /// 12.1 (D74): BOOK or GAME (CHECK `Book_medium_known`; TEXT, never an enum), chosen when the project is made and
+  /// fixed: the trigger `book_medium_fixed` refuses a change for every role. It decides which kinds of entry the
+  /// project holds (`kindsForMedium`) and which pages it has. A game counts against the plan's book limit as a book does.
+  medium       String    @default("BOOK")
   /// The working logline (encrypted).
   logline      String?
   /// Phase 6.2 (D39, owner decision 2026-12-04): the author's name as published, the byline every export prints

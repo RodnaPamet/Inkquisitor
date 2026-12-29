@@ -69,6 +69,9 @@ const CROSS_BROWSER_SPECS = [/apple-form-post-relay\.spec\.ts$/];
 // sets PROSE_REVIEW. The servers inherit this process's environment, so a shell's own value is dropped here, and
 // tests/e2e/prose-review-gate.spec.ts sees the default production deployment.
 delete process.env.PROSE_REVIEW;
+// Game projects (12.1): on for these loopback servers, whatever the shell holds. Production's own answer (off, and `on`
+// refused) is the unit test's and tests/e2e/production-refusal.spec.ts's.
+process.env.GAME = 'on';
 
 export default defineConfig({
     testDir: './tests/e2e',

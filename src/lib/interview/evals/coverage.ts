@@ -42,7 +42,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { z } from 'zod';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { DROP_REASONS } from '../candidates';
 import { DETAIL } from '../dials';
@@ -64,7 +64,7 @@ const VALUE = z.union([z.string().min(1).max(1_200), z.array(z.string().min(1).m
 
 const SessionSchema = z
     .object({
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(BOOK_KINDS),
         elementName: z.string().min(1).max(60),
         customLabel: z.string().min(1).max(40).optional(),
         dials: z.object({ depth: z.number().int().min(1).max(5), detail: z.number().int().min(1).max(5) }).strict(),

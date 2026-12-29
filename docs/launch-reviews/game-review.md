@@ -33,22 +33,25 @@ become short concept cards in our own neutral words, and a card becomes a questi
 content in it. A tool that reads program files (REA) may be used on the author's own game only (D81, D83).
 
 Every label and question is written by us in neutral words. None is taken from a published design method.
-`tests/unit/framework-names.test.ts` scans the wording for such names; 12.1 widens it to the files below.
+`tests/unit/framework-names.test.ts` scans the wording for such names in the files below as well.
 
 ## What counsel reviews
 
 The game wording has files of its own, so that it does not reopen the launch's trademark review and each sign-off covers
-its own wording. None of these exists yet. 12.1 writes the list into code (`GAME_REVIEWED_PATHS` in
-`src/lib/launch/repo-facts.ts`), and from then on that list is what counts:
+its own wording. The list is `GAME_REVIEWED_PATHS` in `src/lib/launch/repo-facts.ts`, and that list is what counts. Most
+of these files are still to be written; the subphase that writes each is named:
 
 - `messages/game/en.json`: every string a game page shows (made in 12.1, added to by each later subphase with a page);
-- `src/lib/bible/templates/game/`: the game kinds, their fields and their relations (12.4, 12.8);
-- `src/lib/interview/packs/game/`: the interview guidance and its example questions (12.5, 12.8);
-- `src/lib/game/`: its vocabulary files, meaning the files that hold words an author reads. The first are the headings
-  and wording (12.1), the readiness labels and the design document's headings (12.9), the study vocabulary and questions
-  (17.1, 17.2), the patterns we write (17.7) and the play-test questions (19.1);
+- `src/lib/bible/templates/game`: the game kinds, their fields and their relations (12.4, 12.8);
+- `src/lib/interview/packs/game`: the interview guidance and its example questions (12.5, 12.8);
+- `src/lib/game/readiness`: the labels of a game's own checklist (12.9);
+- `src/lib/game/document/headings.ts`: the headings of the design document (12.9);
+- `src/lib/game/wording.ts`: the game wording code gives itself (a later subphase of Phase 12);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
+
+Later subphases add their own files to the list and to this section: the study vocabulary and questions (17.1, 17.2), the
+patterns we write (17.7) and the play-test questions (19.1).
 
 Studying games also has a sign-off file of its own, `docs/launch-reviews/game-study-review.md`, whose skeleton 17.1
 writes: counsel's answers on what may be opened go there, cell by cell.
@@ -57,8 +60,8 @@ Counsel also reads the three letters in `docs/game/letters/` with group 4, and t
 
 ## The release waits for this sign-off
 
-Nothing here reads this file yet. 12.1 adds `GAME_RELEASED` (`src/lib/game/release.ts`, false) and the test that refuses
-to set it true unless, at that commit:
+`GAME_RELEASED` in `src/lib/game/release.ts` is false. A test, `tests/unit/game/release.test.ts`, refuses any commit
+that sets it true unless, at that commit (`gameReleaseRefusals` in `src/lib/launch/game-release.ts`):
 
 1. the newest row of the Sign-off table below names counsel, the date, the commit reviewed and the changes asked for,
    and, when changes were asked, the pull request that made them;
@@ -275,7 +278,7 @@ with our product and asks for "a verbatim copy of this License in any distributi
 
 ## Sign-off
 
-The game release test (12.1) will read the last row of this table AS COMMITTED (at HEAD, never an uncommitted edit),
+The game release test reads the last row of this table AS COMMITTED (at HEAD, never an uncommitted edit),
 with the launch checklist's rules for the trademark brief: counsel's name (never an email address), the date
 (`YYYY-MM-DD`), the commit reviewed (a git hash), the changes asked for (`none` when none) and, when changes were asked,
 the pull request that made them (an https URL). The commit must be in the history of what ships, and nothing counsel

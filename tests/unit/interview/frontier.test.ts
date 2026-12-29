@@ -10,7 +10,7 @@
  *   4. properties over generated templates, stored values and answer
  *      histories (design 11.3).
  */
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import {
     BIBLE_VALUES_CHECK,
@@ -42,7 +42,7 @@ function facts(answers: ReadonlyArray<{ status: AnswerStatus; targetsFieldKeys: 
 
 describe('every craft evaluation case', () => {
     const packs = getPacks();
-    const cases = BIBLE_KINDS.flatMap((kind) => packs.craftEvals[kind].map((c) => [c.id, kind, c] as const));
+    const cases = BOOK_KINDS.flatMap((kind) => packs.craftEvals[kind].map((c) => [c.id, kind, c] as const));
 
     it('reads them all (a set that found none would pass vacuously)', () => {
         expect(cases.length).toBeGreaterThanOrEqual(150);

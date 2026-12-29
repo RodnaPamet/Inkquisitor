@@ -13,11 +13,13 @@
  *
  * Pure. No imports of the database or the model layer.
  */
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { kindsForMedium, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { dependentsOf } from '@/lib/gap-hunt/candidates';
 
 export interface NextTopicInput {
+    /** The project's medium (12.1): the kinds asked about, in their order. */
+    readonly medium: ProjectMedium;
     /** Elements per kind. */
     readonly counts: ReadonlyMap<BibleKind, number>;
     /** Elements of a kind that store a value for a field key. */
@@ -35,7 +37,7 @@ export interface NextTopic {
 export function nextTopic(input: NextTopicInput): NextTopic | null {
     const filled = new Map(input.filled.map((f) => [`${f.kind}\u0000${f.key}`, f.n]));
     let best: (NextTopic & { score: number }) | null = null;
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of kindsForMedium(input.medium)) {
         const elements = input.counts.get(kind) ?? 0;
         if (elements <= 0) continue;
         const template = input.template(kind);

@@ -72,7 +72,7 @@ import {
 import { MapRestoreInput, MapSaveInput } from '@/app-layer/schemas/canvas';
 import { VersionNumberParam } from '@/app-layer/schemas/bible';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import { isOrderedKind } from '@/lib/bible/kinds';
+import { isOrderedKind, mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
 import { getFieldDef, getRelationType, getTemplate } from '@/lib/bible/templates';
 import { assertFreeformIdsFree, parseStoredFreeform, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import { MAX_MAP_EDGES, MAX_MAP_NODES, SNAPSHOT_PAGE_SIZE } from '@/lib/canvas/limits';
@@ -762,7 +762,7 @@ export async function recordMapsAfterBibleDeletion(db: PrismaTx, ctx: WorkspaceR
 // ─── The page ───────────────────────────────────────────────────────
 
 export interface StoryMapPageData {
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     kind: StoryMapKindValue;
     map: StoryMapView;
 }
@@ -773,6 +773,6 @@ export async function loadStoryMapPage(ctx: WorkspaceRequestContext, bookId: str
     const kind = kindOf(kindSlug);
     return runInWorkspaceContext(ctx, async (db) => {
         const book = await requireBook(db, ctx, bookId);
-        return { book: { id: book.id, title: book.title }, kind, map: await buildView(db, ctx, bookId, kind) };
+        return { book: { id: book.id, title: book.title, medium: mediumOf(book.medium) }, kind, map: await buildView(db, ctx, bookId, kind) };
     });
 }

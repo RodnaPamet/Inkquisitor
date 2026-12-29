@@ -41,7 +41,7 @@ describe('D3 in the product: "How Inkquisitor uses AI"', () => {
         render(
             <ManuscriptPage
                 workspaceSlug={SLUG}
-                book={{ id: 'book_1', title: 'The Salt Roads' }}
+                book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }}
                 initial={{ manuscriptId: null, singleDefaultPart: false, parts: [], totals: { parts: 0, chapters: 0, scenes: 0, words: 0, recentlyDeleted: 0 } }}
                 canEdit={false}
             />,
@@ -112,7 +112,7 @@ describe('Recently deleted (issue #71; the D36 addendum: parts and chapters too)
         render(
             <ManuscriptPage
                 workspaceSlug={SLUG}
-                book={{ id: 'book_1', title: 'The Salt Roads' }}
+                book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }}
                 initial={{ manuscriptId: 'm_1', singleDefaultPart: true, parts: [], totals: { parts: 1, chapters: 0, scenes: 0, words: 0, recentlyDeleted: 2 } }}
                 canEdit
             />,
@@ -123,7 +123,7 @@ describe('Recently deleted (issue #71; the D36 addendum: parts and chapters too)
 
     it('lists each scene with its chapter and dates, and restores one', async () => {
         const { requests: calls } = mockFetch({ [`POST /api/w/${SLUG}/books/book_1/manuscript/deleted-scenes/sc_1/restore`]: { json: { id: 'sc_1', placement: 'END_OF_CHAPTER' } } });
-        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[deleted]} canEdit />);
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} items={[deleted]} canEdit />);
         const table = screen.getByTestId('deleted-scenes-table');
         expect(table).toHaveTextContent('Low tide');
         expect(table).toHaveTextContent('The Harbour');
@@ -132,13 +132,13 @@ describe('Recently deleted (issue #71; the D36 addendum: parts and chapters too)
     });
 
     it('a reader sees the list with no Restore', () => {
-        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[deleted]} canEdit={false} />);
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} items={[deleted]} canEdit={false} />);
         expect(screen.queryByRole('button', { name: 'Restore Low tide' })).toBeNull();
     });
 
     it('lists a deleted chapter with what it brings back, and restores it through its own route', async () => {
         const { requests: calls } = mockFetch({ [`POST /api/w/${SLUG}/books/book_1/manuscript/deleted-chapters/ch_9/restore`]: { json: { id: 'ch_9', placement: 'ORIGINAL', sceneCount: 3 } } });
-        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} items={[chapter, deleted]} canEdit />);
+        render(<DeletedScenesList workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} items={[chapter, deleted]} canEdit />);
         const table = screen.getByTestId('deleted-scenes-table');
         expect(table).toHaveTextContent('The Wreck');
         expect(table).toHaveTextContent('Chapter');
@@ -167,7 +167,7 @@ describe('deleting a chapter or a part (the D36 addendum, decision D)', () => {
 
     it('a chapter holding scenes goes at once through the undo toast, with no confirmation (it is restorable)', () => {
         mockFetch({});
-        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} initial={outline} canEdit />);
+        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} initial={outline} canEdit />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete The Harbour' }));
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.queryByText('Low tide')).toBeNull();
@@ -175,7 +175,7 @@ describe('deleting a chapter or a part (the D36 addendum, decision D)', () => {
 
     it('a part holding scenes asks first, naming how many it hides', () => {
         mockFetch({});
-        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads' }} initial={outline} canEdit />);
+        render(<ManuscriptPage workspaceSlug={SLUG} book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} initial={outline} canEdit />);
         fireEvent.click(screen.getByRole('button', { name: 'Delete Part one' }));
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByText('Low tide')).toBeInTheDocument();

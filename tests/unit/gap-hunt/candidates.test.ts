@@ -24,8 +24,8 @@ it('counts dependents transitively from the template’s dependsOn', () => {
 
 it('scores by dependence × emptiness: a field no element leaves empty is never a candidate', () => {
     const all = new Set(getTemplate('THEME').fields.map((f) => f.key));
-    expect(computeGapCandidates({ elements: [{ id: 'e1', kind: 'THEME', filledKeys: all }], signals: NONE, template: getTemplate })).toEqual([]);
-    const one = computeGapCandidates({ elements: [{ id: 'e1', kind: 'THEME', filledKeys: new Set(['subject', 'thematic_question']) }], signals: NONE, template: getTemplate });
+    expect(computeGapCandidates({ medium: 'BOOK', elements: [{ id: 'e1', kind: 'THEME', filledKeys: all }], signals: NONE, template: getTemplate })).toEqual([]);
+    const one = computeGapCandidates({ medium: 'BOOK', elements: [{ id: 'e1', kind: 'THEME', filledKeys: new Set(['subject', 'thematic_question']) }], signals: NONE, template: getTemplate });
     expect(one[0]).toMatchObject({ n: 1, kind: 'THEME', fieldKey: 'stance', empty: 1, elements: 1 });
     expect(one.every((c) => c.fieldKey !== 'subject')).toBe(true);
 });
@@ -35,7 +35,7 @@ it('a field more of the book depends on outranks one fewer depend on, at the sam
     const fields = getTemplate('PREMISE').fields;
     const leaf = { key: 'known_weaknesses' };
     expect(dependentsOf(fields, leaf.key)).toBe(0);
-    const ranked = computeGapCandidates({ elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: NONE, template: getTemplate }, 50);
+    const ranked = computeGapCandidates({ medium: 'BOOK', elements: [{ id: 'p1', kind: 'PREMISE', filledKeys: new Set<string>() }], signals: NONE, template: getTemplate }, 50);
     const conflict = ranked.find((c) => c.fieldKey === 'central_conflict')!;
     const other = ranked.find((c) => c.fieldKey === leaf.key)!;
     expect(conflict.dependents).toBeGreaterThan(other.dependents);
@@ -49,11 +49,11 @@ it('a field half the elements fill scores half; relations, facts and citations w
         { id: 'c1', kind: 'CHARACTER' as const, filledKeys: new Set(['role', 'want']) },
         { id: 'c2', kind: 'CHARACTER' as const, filledKeys: new Set(['role']) },
     ];
-    const plain = computeGapCandidates({ elements, signals: NONE, template: getTemplate }, 50);
+    const plain = computeGapCandidates({ medium: 'BOOK', elements, signals: NONE, template: getTemplate }, 50);
     const want = plain.find((c) => c.fieldKey === 'want')!;
     expect(want).toMatchObject({ empty: 1, elements: 2, emptyElementIds: ['c2'] });
     expect(want.score).toBe(gapWeight(want) / 2);
-    const weighted = computeGapCandidates({ elements, signals: new Map([['CHARACTER', { relations: 4, facts: 2, citations: 3 }]]), template: getTemplate }, 50);
+    const weighted = computeGapCandidates({ medium: 'BOOK', elements, signals: new Map([['CHARACTER', { relations: 4, facts: 2, citations: 3 }]]), template: getTemplate }, 50);
     expect(weighted.find((c) => c.fieldKey === 'want')!.score).toBeGreaterThan(want.score);
 });
 
@@ -62,8 +62,8 @@ it('ranks by score, then the kind’s order, then the field’s, numbering the t
         { id: 'p1', kind: 'PREMISE' as const, filledKeys: new Set(['central_character']) },
         { id: 't1', kind: 'THEME' as const, filledKeys: new Set<string>() },
     ];
-    const a = computeGapCandidates({ elements, signals: NONE, template: getTemplate });
-    const b = computeGapCandidates({ elements: [...elements].reverse(), signals: NONE, template: getTemplate });
+    const a = computeGapCandidates({ medium: 'BOOK', elements, signals: NONE, template: getTemplate });
+    const b = computeGapCandidates({ medium: 'BOOK', elements: [...elements].reverse(), signals: NONE, template: getTemplate });
     expect(a).toEqual(b);
     expect(a.length).toBe(GAP_CANDIDATES_MAX);
     expect(a.map((c) => c.n)).toEqual(Array.from({ length: GAP_CANDIDATES_MAX }, (_, i) => i + 1));
@@ -71,5 +71,5 @@ it('ranks by score, then the kind’s order, then the field’s, numbering the t
 });
 
 it('a book with no element has no candidate (rule 6: nothing measured, never "no gaps")', () => {
-    expect(computeGapCandidates({ elements: [], signals: NONE, template: getTemplate })).toEqual([]);
+    expect(computeGapCandidates({ medium: 'BOOK', elements: [], signals: NONE, template: getTemplate })).toEqual([]);
 });

@@ -46,8 +46,8 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { z } from 'zod';
-import { BIBLE_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, type BibleKind } from '@/lib/bible/kinds';
-import { allRelationFieldKeys, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
+import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, SHIPPED_GAME_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { getRelationType, getTemplate, relationFieldDefs, relationFieldKeysFor } from '@/lib/bible/templates';
 import { scanPackFiles, type PackFilesScan } from './pack-text-scan';
 import { PERSONA_KEYS, QUESTION_KINDS, type PersonaKey, type QuestionKind } from './vocabulary';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
@@ -213,11 +213,11 @@ export type RelationsPack = Omit<CraftPack, 'kind'>;
 /**
  * Parse the relations pack: the craft format, with `name, version, coverage,
  * description` (no kind), the heading `# Relations`, and a coverage that is
- * every relation field key any type declares, each once (`allRelationFieldKeys`;
+ * every relation field key a story template's types declare, each once (`relationFieldKeysFor('BOOK')`;
  * in any order, since the keys come from several templates).
  */
 export function parseRelationsPack(raw: string): RelationsPack {
-    const { keys, required } = allRelationFieldKeys();
+    const { keys, required } = relationFieldKeysFor('BOOK');
     return parseQuestionPack(raw, {
         where: 'relations pack',
         frontmatter: ['name', 'version', 'coverage', 'description'],
@@ -431,7 +431,7 @@ export type CraftEvalCase = z.infer<typeof CraftEvalCaseSchema>;
 /** One fixed persona situation (formats Appendix B), or an inline one. */
 export const SituationSchema = z
     .object({
-        kind: z.enum(BIBLE_KINDS),
+        kind: z.enum(BOOK_KINDS),
         elementName: z.string().min(1).max(60),
         customLabel: z.string().min(1).max(40).optional(),
         bibleState: z.record(z.string(), CORE_VALUE),
@@ -487,7 +487,7 @@ export const RelationEvalCaseSchema = z
     .object({
         id: z.string().regex(/^relations-\d{2}$/),
         rationale: z.string().min(1).max(400),
-        fromKind: z.enum(BIBLE_KINDS),
+        fromKind: z.enum(BOOK_KINDS),
         relationType: z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN),
         fromName: z.string().min(1).max(60),
         toName: z.string().min(1).max(60),
@@ -641,14 +641,24 @@ function readRecord(dir: string): PackFile['record'] {
     }
 }
 
+/**
+ * Where each medium's craft packs are (12.1), in the registry's order: a story kind's in `craft/`, a game kind's in
+ * `game/`. One registry holds them all; which of them a session pins is its project's medium's to say
+ * (`kindsForMedium`, `usecases/interviews.ts`), so a refused game pack never stops a book's interview.
+ */
+const CRAFT_PACK_DIRECTORIES: ReadonlyArray<{ readonly dir: string; readonly kinds: readonly BibleKind[] }> = [
+    { dir: 'craft', kinds: BOOK_KINDS },
+    { dir: 'game', kinds: SHIPPED_GAME_KINDS },
+];
+
 /** Load and validate every pack and evaluation set under `dir`. Throws, naming the file, on the first problem of shape. */
 export function loadPacks(dir: string = PACKS_DIR): PackRegistry {
     const read = (...parts: string[]) => fs.readFileSync(path.join(dir, ...parts), 'utf8');
     const craft = {} as Record<BibleKind, CraftPack>;
     const craftEvals = {} as Record<BibleKind, CraftEvalCase[]>;
     const files: Record<string, PackFile> = {};
-    for (const kind of BIBLE_KINDS) {
-        const rel = path.join('craft', packDirOf(kind));
+    for (const { dir: under, kind } of CRAFT_PACK_DIRECTORIES.flatMap((d) => d.kinds.map((kind) => ({ dir: d.dir, kind })))) {
+        const rel = path.join(under, packDirOf(kind));
         const raw = read(rel, 'PACK.md');
         const evalsRaw = read(rel, 'evals.json');
         craft[kind] = parseCraftPack(raw, kind);

@@ -56,10 +56,10 @@ import { fileSha256, signImportToken, verifyImportToken } from '@/lib/manuscript
 import { ManuscriptTextTooLongError, sanitiseManuscriptTitle } from '@/lib/manuscript/storage';
 import { CHAPTERS_PER_MANUSCRIPT_MAX, IMPORT_HEADINGS_MAX, IMPORT_PLAN_HEADER_MAX, PARTS_PER_MANUSCRIPT_MAX, SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { assertUploadClean } from './bible-import';
-import { requireBook } from './bible-common';
+import { requireNovel } from './bible-common';
 import { appendRanks, byRank, ensureManuscript, lastRank, tooLong } from './manuscript-common';
 import { createImportedScenes } from './manuscript-text';
-import { assertBookWritable } from './book-writability';
+import { requireWritableNovel } from './book-writability';
 
 export interface ManuscriptImportDeps extends ParseDeps {
     /** The virus scanner (tests). */
@@ -117,7 +117,7 @@ const PROBLEM_HEADINGS_MAX = 50;
 
 async function existingCounts(ctx: WorkspaceRequestContext, bookId: string) {
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireNovel(db, ctx, bookId);
         return {
             parts: await ManuscriptPartRepository.count(db, ctx.workspaceId, bookId),
             chapters: await ManuscriptChapterRepository.count(db, ctx.workspaceId, bookId),
@@ -219,7 +219,7 @@ export async function confirmManuscriptImport(
     return runInWorkspaceContext(
         ctx,
         async (db) => {
-            await assertBookWritable(db, ctx, bookId);
+            await requireWritableNovel(db, ctx, bookId);
             await ManuscriptRepository.lockStructure(db, bookId);
             const manuscript = await ensureManuscript(db, ctx, bookId);
             const parts = byRank(await ManuscriptPartRepository.list(db, ctx.workspaceId, bookId, PARTS_PER_MANUSCRIPT_MAX + 1));

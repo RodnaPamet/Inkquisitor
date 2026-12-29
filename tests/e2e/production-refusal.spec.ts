@@ -100,3 +100,10 @@ test('with the test sign-in on a real host, it refuses the test sign-in by name'
     expect(code).toBe(1);
     expect(fatal(stderr)).toEqual([expect.stringContaining('AUTH_TEST_SIGN_IN=1 signs in anyone who names an address')]);
 });
+
+test('with game projects switched on while they are not released (12.1), it refuses the switch by name', async () => {
+    test.setTimeout(90_000);
+    const { code, stderr } = await startServer({ GAME: 'on' });
+    expect(code).toBe(1);
+    expect(fatal(stderr)).toEqual([expect.stringContaining('GAME=on turns on game projects, which are not released')]);
+});

@@ -6,7 +6,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { PACKS_DIR, PACK_MAX_BYTES, getPacks, packDirOf, parseCraftEvals, parseCraftPack, parseExampleLine, parsePersonaPack } from '@/lib/interview/packs';
 import { PERSONA_KEYS } from '@/lib/interview/vocabulary';
@@ -17,9 +17,9 @@ const socratic = read('personas', 'socratic', 'PACK.md');
 
 it('loads every pack and evaluation set: fifteen craft packs, six personas', () => {
     const packs = getPacks();
-    expect(Object.keys(packs.craft)).toEqual([...BIBLE_KINDS]);
+    expect(Object.keys(packs.craft)).toEqual([...BOOK_KINDS]);
     expect(Object.keys(packs.personas)).toEqual([...PERSONA_KEYS]);
-    for (const kind of BIBLE_KINDS) {
+    for (const kind of BOOK_KINDS) {
         const core = getTemplate(kind).fields.filter((f) => f.required).map((f) => f.key);
         expect(packs.craft[kind].coverage).toEqual(expect.arrayContaining(core));
         expect(packs.craft[kind].examples.length).toBeGreaterThanOrEqual(10);
@@ -29,7 +29,7 @@ it('loads every pack and evaluation set: fifteen craft packs, six personas', () 
 });
 
 it('every file stays within the 8,192-byte bound', () => {
-    for (const kind of BIBLE_KINDS) expect(Buffer.byteLength(read('craft', packDirOf(kind), 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
+    for (const kind of BOOK_KINDS) expect(Buffer.byteLength(read('craft', packDirOf(kind), 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
     for (const key of PERSONA_KEYS) expect(Buffer.byteLength(read('personas', key, 'PACK.md'))).toBeLessThanOrEqual(PACK_MAX_BYTES);
 });
 

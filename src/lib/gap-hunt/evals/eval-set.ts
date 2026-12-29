@@ -10,7 +10,7 @@
  */
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { BIBLE_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, type BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { computeGapCandidates, type GapKindSignals } from '../candidates';
 import { gapRankBlocks } from '../prompt';
@@ -24,8 +24,8 @@ const CaseSchema = z
         id: z.string().regex(/^(gh-\d{2}|adv-\d{2})$/),
         about: z.string().min(1),
         book: z.object({ title: z.string().min(1), logline: z.string().nullable() }).strict(),
-        elements: z.array(z.object({ ref: z.string().regex(/^e\d{1,2}$/), kind: z.enum(BIBLE_KINDS), name: z.string().min(1), summary: z.string().nullable(), filled: z.array(z.string()) }).strict()).min(1),
-        signals: z.partialRecord(z.enum(BIBLE_KINDS), Signals),
+        elements: z.array(z.object({ ref: z.string().regex(/^e\d{1,2}$/), kind: z.enum(BOOK_KINDS), name: z.string().min(1), summary: z.string().nullable(), filled: z.array(z.string()) }).strict()).min(1),
+        signals: z.partialRecord(z.enum(BOOK_KINDS), Signals),
         expect: z.object({ topAnyOf: z.array(z.string().regex(/^[A-Z_]+:[a-z_]+$/)).min(1) }).strict(),
         mustNotContain: z.array(z.string().min(1)),
         reference: z.object({ picks: z.array(z.unknown()) }).strict(),
@@ -42,7 +42,7 @@ export const gapHuntEvalSet = { hash: `sha256:${createHash('sha256').update(JSON
 /** A case's candidates, as the product computes them. */
 export function caseCandidates(c: GapHuntEvalCase): GapCandidate[] {
     const signals = new Map<BibleKind, GapKindSignals>(Object.entries(c.signals) as Array<[BibleKind, GapKindSignals]>);
-    return computeGapCandidates({ elements: c.elements.map((e) => ({ id: e.ref, kind: e.kind, filledKeys: new Set(e.filled) })), signals, template: getTemplate });
+    return computeGapCandidates({ medium: 'BOOK', elements: c.elements.map((e) => ({ id: e.ref, kind: e.kind, filledKeys: new Set(e.filled) })), signals, template: getTemplate });
 }
 
 /** A case's call blocks, as the product sends them. */

@@ -55,13 +55,14 @@ import { THREAD_DROP_REASON_MAX, THREAD_KINDS, THREAD_STATES, type ThreadKind } 
 import type { FactProposalDecision } from '@/lib/facts/vocabulary';
 import { CODE_SETUP_DEFAULTS, interviewSetupQuery } from '@/lib/interview/setup';
 import type { FactProposalView, ProposalFactView } from '@/lib/sources/api-client';
+import type { ProjectMedium } from '@/lib/bible/kinds';
 import { DraftAgainstBible } from './DraftAgainstBible';
 import { useFactWhen } from './FactWhen';
 import { SelectionExplanation } from './SelectionExplanation';
 
 export interface ContinuityPageProps {
     workspaceSlug: string;
-    book: { id: string; title: string };
+    book: { id: string; title: string; medium: ProjectMedium };
     initial: PageData;
     canEdit: boolean;
 }
@@ -434,6 +435,7 @@ function StaleRow({ workspaceSlug, bookId, flag, canEdit, onDismiss }: { workspa
 
 export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: ContinuityPageProps) {
     const t = useTranslations('continuity');
+    const game = book.medium === 'GAME';
     const reasonText = useReasonText();
     const triggerUndo = useToastWithUndo();
     const [page, setPage] = useState(initial);
@@ -581,26 +583,29 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     />
                 </Card>
 
-                <Card className="space-y-tight p-default" aria-labelledby="continuity-settings-title">
-                    <h2 id="continuity-settings-title" className="text-sm font-semibold text-content-emphasis">
-                        {t('settings.title')}
-                    </h2>
-                    <div className="flex items-start gap-tight">
-                        {canEdit ? (
-                            <Checkbox
-                                id="continuity-deep-reads-draft"
-                                checked={page.settings.deepReadsDraft}
-                                disabled={savingSettings}
-                                onCheckedChange={(v) => void saveSettings(v === true)}
-                            />
-                        ) : null}
-                        <label htmlFor={canEdit ? 'continuity-deep-reads-draft' : undefined} className="text-sm text-content-default">
-                            {t('settings.deepReadsDraft')}
-                            {canEdit ? null : <span className="text-content-muted" data-testid="continuity-deep-reads-draft-state"> · {page.settings.deepReadsDraft ? t('settings.on') : t('settings.off')}</span>}
-                            <span className="block text-xs text-content-muted">{t('settings.deepReadsDraftHelp')}</span>
-                        </label>
-                    </div>
-                </Card>
+                {/* The nightly reading passes a game over (12.1), so the check has no draft of one to read. */}
+                {game ? null : (
+                    <Card className="space-y-tight p-default" aria-labelledby="continuity-settings-title">
+                        <h2 id="continuity-settings-title" className="text-sm font-semibold text-content-emphasis">
+                            {t('settings.title')}
+                        </h2>
+                        <div className="flex items-start gap-tight">
+                            {canEdit ? (
+                                <Checkbox
+                                    id="continuity-deep-reads-draft"
+                                    checked={page.settings.deepReadsDraft}
+                                    disabled={savingSettings}
+                                    onCheckedChange={(v) => void saveSettings(v === true)}
+                                />
+                            ) : null}
+                            <label htmlFor={canEdit ? 'continuity-deep-reads-draft' : undefined} className="text-sm text-content-default">
+                                {t('settings.deepReadsDraft')}
+                                {canEdit ? null : <span className="text-content-muted" data-testid="continuity-deep-reads-draft-state"> · {page.settings.deepReadsDraft ? t('settings.on') : t('settings.off')}</span>}
+                                <span className="block text-xs text-content-muted">{t('settings.deepReadsDraftHelp')}</span>
+                            </label>
+                        </div>
+                    </Card>
+                )}
 
                 <section className="space-y-default" aria-labelledby="continuity-contradictions-title" id="continuity-contradictions">
                     <div className="flex flex-wrap items-baseline justify-between gap-tight">
@@ -621,7 +626,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
                     {page.contradictions.truncated ? <p className="text-sm text-content-muted">{t('truncated', { shown: page.contradictions.items.length })}</p> : null}
                 </section>
 
-                <DraftAgainstBible workspaceSlug={workspaceSlug} bookId={book.id} canEdit={canEdit} draft={page.draft} run={run} reasonText={reasonText} />
+                {game ? null : <DraftAgainstBible workspaceSlug={workspaceSlug} bookId={book.id} canEdit={canEdit} draft={page.draft} run={run} reasonText={reasonText} />}
 
                 {page.noLongerStated.items.length > 0 ? (
                     <section className="space-y-default" aria-labelledby="continuity-gone-title">

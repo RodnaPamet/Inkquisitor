@@ -103,8 +103,9 @@ import {
     materialOfPath,
     parseYamlFrontmatter,
     sortElements,
+    bundleMedium,
 } from '@/lib/bible/bundle-format';
-import { isOrderedKind, ORDERED_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { isOrderedKind, kindInMedium, mediumOf, ORDERED_KINDS, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { isRank } from '@/lib/bible/story-order';
 import { SLUG_PATTERN, slugify } from '@/lib/bible/slug';
 import { coerceImportedFieldValue } from '@/lib/bible/field-coercion';
@@ -371,7 +372,7 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
  * the process for one file's parse at most (`BUNDLE_ZIP_LIMITS.maxEntryBytes`),
  * never for the whole bundle.
  */
-async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: boolean, problems: Problems): Promise<ParsedBundle> {
+async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: boolean, medium: ProjectMedium, problems: Problems): Promise<ParsedBundle> {
     let book: BundleBookFrontmatter | null = null;
     let templateFields: BundleManifest['templateFields'];
     let exportOnly: ReadonlySet<string> = new Set();
@@ -388,7 +389,11 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
         const parsed = BundleManifest.safeParse(value);
         if (!parsed.success) problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_INVALID' });
         else if (parsed.data.version !== BUNDLE_VERSION) problems.add({ path: MANIFEST_FILE, reason: 'FORMAT_VERSION_UNSUPPORTED' });
-        else {
+        else if (bundleMedium(parsed.data) !== medium) {
+            // The other medium's whole bible (12.1): said once, not again for each file in it.
+            problems.add({ path: MANIFEST_FILE, reason: 'BUNDLE_MEDIUM_MISMATCH', key: 'medium' });
+            return { book: null, elements: [] };
+        } else {
             templateFields = parsed.data.templateFields;
             exportOnly = new Set(parsed.data.exportOnly ?? []);
         }
@@ -410,7 +415,11 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
             if (value === undefined) continue;
             const parsed = BundleBookFrontmatter.safeParse(value);
             if (!parsed.success) schemaProblems(path, 'BOOK_INVALID', parsed.error.issues, problems);
-            else book = parsed.data;
+            else {
+                book = parsed.data;
+                // A game has neither (12.1): refused as its PATCH refuses them, never dropped unsaid.
+                if (medium === 'GAME') for (const key of ['penName', 'targetLength'] as const) if (book[key] !== undefined) problems.add({ path, reason: 'BOOK_INVALID', key });
+            }
             continue;
         }
         // 6.H-a (#91): a material the manifest declares export-only is skipped by its exact name; anything else in that
@@ -418,7 +427,8 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
         if (exportOnly.has(`${MATERIALS_DIRECTORY}/`) && materialOfPath(path) !== null) continue;
         const segments = path.split('/');
         const kind = segments.length === 2 ? kindOfDirectory(segments[0]) : null;
-        if (!kind || !segments[1].endsWith('.md')) {
+        // A kind the project's medium does not hold is no directory of its bible (12.1).
+        if (!kind || !kindInMedium(medium, kind) || !segments[1].endsWith('.md')) {
             problems.add({ path, reason: 'UNEXPECTED_ENTRY' });
             continue;
         }
@@ -625,7 +635,8 @@ export async function importBibleBundle(
 ): Promise<BundleImportReport> {
     await assertPermission(ctx, 'bible.edit');
     // A book that is not there (or deleted) is a 404 before the upload is read or scanned.
-    await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, bookId));
+    // Its medium is fixed for good (12.1), so what is read here is what the write below finds.
+    const medium = mediumOf((await runInWorkspaceContext(ctx, (db) => requireWritableBook(db, ctx, bookId))).medium);
     const opts = BundleImportOptions.parse(options);
     if (bytes.byteLength === 0) throw new ValidationError('A bundle is required.', { reason: 'BODY_REQUIRED' });
     await assertUploadClean(ctx, bytes, deps, 'bundle');
@@ -640,7 +651,7 @@ export async function importBibleBundle(
         throw problems.refusal();
     }
     const wantBook = opts.bookDetails === 'apply';
-    const bundle = await parseBundle(entries, wantBook, problems);
+    const bundle = await parseBundle(entries, wantBook, medium, problems);
     if (problems.any) throw problems.refusal();
 
     try {
@@ -817,7 +828,7 @@ export const BUNDLE_IMPORT_TX_TIMEOUT_MS = IMPORT_TX_TIMEOUT_MS;
  */
 export async function parseBuiltInBundle(bytes: Uint8Array): Promise<{ apply: (db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) => Promise<BundleImportReport> }> {
     const problems = new Problems();
-    const bundle = await parseBundle(unwrapBundleFolder(readZip(bytes, BUNDLE_ZIP_LIMITS)), false, problems);
+    const bundle = await parseBundle(unwrapBundleFolder(readZip(bytes, BUNDLE_ZIP_LIMITS)), false, 'BOOK', problems);
     if (problems.any) throw problems.refusal();
     return { apply: (db, ctx, bookId) => applyBundleInTx(db, ctx, bookId, bundle, { wantBook: false, bytes: bytes.byteLength, problems }) };
 }

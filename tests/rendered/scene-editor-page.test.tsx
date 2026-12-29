@@ -93,7 +93,7 @@ afterEach(() => {
 });
 
 function mount(initial: SceneView = BASE) {
-    return render(<SceneEditorPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads' }} initial={initial} canEdit kindLabels={{}} />);
+    return render(<SceneEditorPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' }} initial={initial} canEdit kindLabels={{}} />);
 }
 
 const type = (html: string, words: number) => act(() => mockEditor!.onChange(html, words));
@@ -326,5 +326,26 @@ describe('an unsaved card or note (A-81)', () => {
         const unload = new Event('beforeunload', { cancelable: true });
         window.dispatchEvent(unload);
         expect(unload.defaultPrevented).toBe(true);
+    });
+});
+
+describe('a game\'s script (12.1, D74)', () => {
+    it('is written in the same editor, with no prose notes, no draft notes, and neither asked for', async () => {
+        const { requests } = mockFetch({ [`GET ${SCENE}`]: { json: { scene: BASE } }, [`GET ${SCENE}/versions`]: { json: VERSIONS }, [`GET ${SCENE}/card`]: { json: CARD } });
+        const page = (medium: 'BOOK' | 'GAME') => <SceneEditorPage workspaceSlug="ada" book={{ id: 'book_1', title: 'The Salt Roads', medium }} initial={BASE} canEdit kindLabels={{}} initialPanel="draft" />;
+        const { unmount } = render(page('GAME'));
+        await elapse(5_000);
+        expect(mockEditor).not.toBeNull();
+        expect(screen.queryByRole('radio', { name: 'Draft vs bible' })).toBeNull();
+        expect(screen.getByRole('radio', { name: 'Card' })).toBeInTheDocument();
+        expect(screen.queryByTestId('prose-notes-margin')).toBeNull();
+        expect(screen.getAllByText('Script').length).toBeGreaterThan(0);
+        expect(requests.filter((r) => /prose-checks|draft-notes/.test(r.url))).toEqual([]);
+        unmount();
+        // A book's asks for both, as ever.
+        render(page('BOOK'));
+        await elapse(5_000);
+        expect(screen.getByRole('radio', { name: 'Draft vs bible' })).toBeInTheDocument();
+        expect(requests.filter((r) => /prose-checks|draft-notes/.test(r.url)).length).toBeGreaterThanOrEqual(2);
     });
 });

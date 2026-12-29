@@ -51,6 +51,7 @@ import { completeness, type Completeness } from '@/lib/bible/completeness';
 import { STORY_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
 import type { BibleKind } from '@/lib/bible/kinds';
 import type { KindSummary } from '@/lib/bible/ui-model';
+import { GameBadge } from '@/components/game/GameBadge';
 import { CompletenessMeter } from './CompletenessMeter';
 import { CreateElementModal } from './CreateElementModal';
 import { DeleteBookModal } from './DeleteBookModal';
@@ -98,6 +99,9 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
     const tCanvas = useTranslations('canvas.kinds');
     const tSample = useTranslations('onboarding.sample');
     const tCollab = useTranslations('collaboration.nav');
+    const tGame = useTranslations('game.project');
+    /** 12.1 (D74): a game has no Readiness page and no materials, and its manuscript is its script. */
+    const game = book.medium === 'GAME';
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -115,6 +119,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
                 meta: (
                     <span className="inline-flex flex-wrap items-center gap-tight">
                         <StatusBadge variant="neutral">{tStage(book.stage)}</StatusBadge>
+                        <GameBadge medium={book.medium} />
                         {book.sample ? (
                             <StatusBadge variant="info" data-testid="sample-book-badge">
                                 {tSample('badge')}
@@ -124,14 +129,18 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
                 ),
                 actions: (
                     <div className="flex flex-wrap items-center gap-tight">
-                        <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
-                            <ClipboardCheck className="size-4" aria-hidden="true" />
-                            {areaLabels.readiness}
-                        </Link>
-                        <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
-                            <Megaphone className="size-4" aria-hidden="true" />
-                            {areaLabels.materials}
-                        </Link>
+                        {game ? null : (
+                            <>
+                                <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
+                                    <ClipboardCheck className="size-4" aria-hidden="true" />
+                                    {areaLabels.readiness}
+                                </Link>
+                                <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
+                                    <Megaphone className="size-4" aria-hidden="true" />
+                                    {areaLabels.materials}
+                                </Link>
+                            </>
+                        )}
                         {canExport ? (
                             <Link href={APP_ROUTES.exports(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-exports">
                                 <FileDown className="size-4" aria-hidden="true" />
@@ -152,7 +161,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, canEd
                         ) : null}
                         <Link href={APP_ROUTES.manuscript(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-manuscript">
                             <BookText className="size-4" aria-hidden="true" />
-                            {tManuscript('title')}
+                            {game ? tGame('script') : tManuscript('title')}
                         </Link>
                         <Link href={APP_ROUTES.interviews(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-interviews">
                             <MessagesSquare className="size-4" aria-hidden="true" />

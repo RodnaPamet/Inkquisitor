@@ -70,7 +70,7 @@ async function workspace() {
     const gone = (await createScene(ctx, book.id, { chapterId: chapter.id, title: 'Cut scene' })).id;
     await saveSceneText(ctx, book.id, gone, { html: '<p>A scene the author cut.</p>', baseRevision: 0 }, { enqueueProseCheck: async () => undefined });
     await deleteScene(ctx, book.id, gone);
-    const second = await createBook(ctx, { title: 'Second book' });
+    const second = await createBook(ctx, { title: 'Second book', medium: 'GAME' });
     return { owner, ctx, bookId: book.id, secondId: second.id, gone };
 }
 
@@ -103,6 +103,8 @@ describe('the archive', () => {
         const manifest = JSON.parse(files.get(ROOT_FILES.manifest.path)!.toString('utf8'));
         expect(manifest.books).toEqual([expect.objectContaining({ folder: 'books/001/', title: 'The Salt Roads' }), expect.objectContaining({ folder: 'books/002/', title: 'Second book' })]);
         expect(files.get(ROOT_FILES.readme.path)!.toString('utf8')).toContain('- `books/001/` — The Salt Roads');
+        // Which is a book and which a game (12.1), as the README says the file tells.
+        expect(['001', '002'].map((n) => (JSON.parse(files.get(`books/${n}/${BOOK_FILES.book.path}`)!.toString('utf8')) as { medium: string }).medium)).toEqual(['BOOK', 'GAME']);
     });
 
     it('describes every file it holds, and holds every file it describes', () => {

@@ -15,7 +15,7 @@ const C = { id: 'tam', kind: 'CHARACTER' };
 
 describe('relationPickerChoices', () => {
     it('a character towards a faction: what CHARACTER declares towards FACTION, stored from the character, and related to', () => {
-        const choices = relationPickerChoices({ a: A, b: B }, relationOptionsFor('CHARACTER'), []);
+        const choices = relationPickerChoices({ a: A, b: B }, relationOptionsFor('CHARACTER', 'BOOK'), []);
         expect(choices.map((c) => c.type).sort()).toEqual(['allied_with', 'answers_to', 'member_of', 'opposes', 'related_to'].sort());
         for (const c of choices) expect([c.fromElementId, c.toElementId]).toEqual(['mara', 'guild']);
         expect(choices.find((c) => c.type === 'member_of')!.label).toBe('member of');
@@ -24,7 +24,7 @@ describe('relationPickerChoices', () => {
     });
 
     it('drawn the other way, the same relations are offered read from the faction, and still stored from the character (the declaring end)', () => {
-        const choices = relationPickerChoices({ a: B, b: A }, relationOptionsFor('FACTION'), []);
+        const choices = relationPickerChoices({ a: B, b: A }, relationOptionsFor('FACTION', 'BOOK'), []);
         const member = choices.find((c) => c.type === 'member_of')!;
         expect(member).toMatchObject({ label: 'has member', fromElementId: 'mara', toElementId: 'guild', symmetric: false });
         // FACTION's own types target FACTION or OBJECT only: none is offered towards a character.
@@ -33,7 +33,7 @@ describe('relationPickerChoices', () => {
     });
 
     it('two characters: a directed type both ways round, a symmetric one once', () => {
-        const choices = relationPickerChoices({ a: A, b: C }, relationOptionsFor('CHARACTER'), []);
+        const choices = relationPickerChoices({ a: A, b: C }, relationOptionsFor('CHARACTER', 'BOOK'), []);
         const mentor = choices.filter((c) => c.type === 'mentor_of');
         expect(mentor.map((c) => [c.label, c.fromElementId, c.toElementId])).toEqual([
             ['mentor of', 'mara', 'tam'],
@@ -47,13 +47,13 @@ describe('relationPickerChoices', () => {
             { type: 'mentor_of', sourceElementId: 'mara', targetElementId: 'tam' },
             { type: 'sibling_of', sourceElementId: 'tam', targetElementId: 'mara' },
         ];
-        const choices = relationPickerChoices({ a: A, b: C }, relationOptionsFor('CHARACTER'), held);
+        const choices = relationPickerChoices({ a: A, b: C }, relationOptionsFor('CHARACTER', 'BOOK'), held);
         expect(choices.filter((c) => c.type === 'mentor_of').map((c) => c.label)).toEqual(['mentored by']);
         expect(choices.some((c) => c.type === 'sibling_of')).toBe(false);
     });
 
     it('plot beats offer their causal types', () => {
-        const choices = relationPickerChoices({ a: { id: 'b1', kind: 'PLOT_BEAT' }, b: { id: 'b2', kind: 'PLOT_BEAT' } }, relationOptionsFor('PLOT_BEAT'), []);
+        const choices = relationPickerChoices({ a: { id: 'b1', kind: 'PLOT_BEAT' }, b: { id: 'b2', kind: 'PLOT_BEAT' } }, relationOptionsFor('PLOT_BEAT', 'BOOK'), []);
         expect(choices.filter((c) => c.fromElementId === 'b1').map((c) => c.type)).toEqual(expect.arrayContaining(['causes', 'enables', 'sets_up', 'undoes', 'related_to']));
         expect(choices.find((c) => c.type === 'causes' && c.fromElementId === 'b2')!.label).toBe('caused by');
     });

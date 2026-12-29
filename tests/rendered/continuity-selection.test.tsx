@@ -22,7 +22,7 @@ import { ContinuityPage } from '@/components/continuity/ContinuityPage';
 import { KeyboardShortcutProvider } from '@/lib/hooks/use-keyboard-shortcut';
 import type { ContinuityPage as PageData, SelectionFactView, SelectionSubjectView } from '@/lib/continuity/api-client';
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 /** A fact that says nothing about when it holds. */
 const NEVER = { storyTimeFrom: null, storyTimeTo: null, at: null };
 

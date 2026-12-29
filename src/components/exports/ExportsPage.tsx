@@ -28,7 +28,8 @@ import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
-import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, EXPORT_KINDS, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import type { ProjectMedium } from '@/lib/bible/kinds';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { AiUseRecordCard } from './AiUseRecordCard';
@@ -40,7 +41,7 @@ import type { PlanAccess } from '@/lib/billing/view';
 export const EXPORTS_POLL_MS = 3000;
 
 /** Refusal codes the page words (anything else reads as the generic sentence). */
-const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
+const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORT_KIND_NOT_FOR_GAME', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
 
 export interface ExportsPageProps {
     workspaceSlug: string;
@@ -223,33 +224,36 @@ function ExportsWorkbench({
                 <p className="text-sm text-content-muted" id="exports-holds">
                     {t('holds', { words: view.holds.words, scenes: view.holds.scenes, elements: view.holds.elements })}
                 </p>
-                <Card className="space-y-tight p-default" aria-labelledby="exports-cover-title" id="exports-cover">
-                    <h2 id="exports-cover-title" className="text-base font-semibold text-content-emphasis">
-                        {t('cover.title')}
-                    </h2>
-                    <p className="text-sm text-content-muted">{t('cover.help', { width: view.coverMinimums.recommended.width, height: view.coverMinimums.recommended.height, asOf: view.coverMinimums.asOf })}</p>
-                    {view.cover ? (
-                        <p className="text-sm text-content-default" id="exports-cover-current">
-                            {t('cover.current', { width: view.cover.width, height: view.cover.height, type: view.cover.mediaType === 'image/png' ? 'PNG' : 'JPEG' })}
-                            {view.cover.belowStores.length > 0 ? ` ${t('cover.below', { stores: view.cover.belowStores.map((s) => t(`stores.${s}`)).join(', ') })}` : ` ${t('cover.meetsAll')}`}
-                        </p>
-                    ) : (
-                        <p className="text-sm text-content-muted" id="exports-cover-none">
-                            {t('cover.none')}
-                        </p>
-                    )}
-                    <div className="flex flex-wrap gap-tight">
-                        <input ref={fileInput} type="file" accept="image/jpeg,image/png" className="sr-only" id="exports-cover-file" aria-label={t('cover.choose')} onChange={(e) => void uploadCover(e.target.files?.[0])} />
-                        <Button variant="secondary" icon={<Upload className="size-4" aria-hidden="true" />} loading={busy === 'cover'} onClick={() => fileInput.current?.click()} id="exports-cover-upload">
-                            {view.cover ? t('cover.replace') : t('cover.upload')}
-                        </Button>
+                {/* A cover is an EPUB's, which a game does not have (12.1). */}
+                {view.book.medium === 'GAME' ? null : (
+                    <Card className="space-y-tight p-default" aria-labelledby="exports-cover-title" id="exports-cover">
+                        <h2 id="exports-cover-title" className="text-base font-semibold text-content-emphasis">
+                            {t('cover.title')}
+                        </h2>
+                        <p className="text-sm text-content-muted">{t('cover.help', { width: view.coverMinimums.recommended.width, height: view.coverMinimums.recommended.height, asOf: view.coverMinimums.asOf })}</p>
                         {view.cover ? (
-                            <Button variant="secondary" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={removeCover} id="exports-cover-remove">
-                                {t('cover.remove')}
+                            <p className="text-sm text-content-default" id="exports-cover-current">
+                                {t('cover.current', { width: view.cover.width, height: view.cover.height, type: view.cover.mediaType === 'image/png' ? 'PNG' : 'JPEG' })}
+                                {view.cover.belowStores.length > 0 ? ` ${t('cover.below', { stores: view.cover.belowStores.map((s) => t(`stores.${s}`)).join(', ') })}` : ` ${t('cover.meetsAll')}`}
+                            </p>
+                        ) : (
+                            <p className="text-sm text-content-muted" id="exports-cover-none">
+                                {t('cover.none')}
+                            </p>
+                        )}
+                        <div className="flex flex-wrap gap-tight">
+                            <input ref={fileInput} type="file" accept="image/jpeg,image/png" className="sr-only" id="exports-cover-file" aria-label={t('cover.choose')} onChange={(e) => void uploadCover(e.target.files?.[0])} />
+                            <Button variant="secondary" icon={<Upload className="size-4" aria-hidden="true" />} loading={busy === 'cover'} onClick={() => fileInput.current?.click()} id="exports-cover-upload">
+                                {view.cover ? t('cover.replace') : t('cover.upload')}
                             </Button>
-                        ) : null}
-                    </div>
-                </Card>
+                            {view.cover ? (
+                                <Button variant="secondary" icon={<Trash2 className="size-4" aria-hidden="true" />} onClick={removeCover} id="exports-cover-remove">
+                                    {t('cover.remove')}
+                                </Button>
+                            ) : null}
+                        </div>
+                    </Card>
+                )}
                 <section aria-labelledby="exports-list-title" className="space-y-default">
                     <h2 id="exports-list-title" className="text-base font-semibold text-content-emphasis">
                         {t('list')}
@@ -271,6 +275,7 @@ function ExportsWorkbench({
                 open={requesting}
                 setOpen={setRequesting}
                 hasCover={view.cover !== null}
+                medium={view.book.medium}
                 onRequest={async (req) => {
                     try {
                         await exportsApi.request(workspaceSlug, book.id, req);
@@ -408,6 +413,7 @@ function RequestModal({
     open,
     setOpen,
     hasCover,
+    medium,
     onRequest,
 }: {
     workspaceSlug: string;
@@ -415,6 +421,8 @@ function RequestModal({
     open: boolean;
     setOpen: (open: boolean) => void;
     hasCover: boolean;
+    /** 12.1: which kinds the project may export. */
+    medium: ProjectMedium;
     onRequest: (req: ExportRequest) => Promise<void>;
 }) {
     const t = useTranslations('exports');
@@ -451,7 +459,7 @@ function RequestModal({
             >
                 <Modal.Body>
                     <div className="space-y-default">
-                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={EXPORT_KINDS.map((k) => ({ value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
+                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={exportKindsForMedium(medium).map((k) => ({ value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
                         {(() => {
                             // Phase 7.1 (D43 item 3): every kind stays offered; one the plan does not include names the plan that does.
                             const feature = exportKindFeature(kind);

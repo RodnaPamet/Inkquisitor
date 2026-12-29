@@ -37,6 +37,7 @@ import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { ManuscriptRepository } from '@/app-layer/repositories/manuscript.repository';
 import { ProseBaselineRepository, ProseCheckRepository, ProseFindingRepository, type NewFinding } from '@/app-layer/repositories/prose-check.repository';
+import { mediumOf } from '@/lib/bible/kinds';
 import { runInWorkspaceContext, jobScope, type WorkspaceScope } from '@/lib/db/rls-middleware';
 import { logger } from '@/lib/observability/logger';
 import { buildBaseline, parseBaseline, serialiseBaseline } from '@/lib/prose-checks/baseline';
@@ -52,7 +53,7 @@ import { SCENES_PER_MANUSCRIPT_MAX } from '@/lib/manuscript/vocabulary';
 import { readBookCheckSetup } from './prose-check-setup';
 import { defaultEnqueueProseCheck, scheduleProseCheck, type EnqueueProseCheck } from './prose-check-schedule';
 
-export type ProseCheckOutcome = 'CHECKED' | 'SUPERSEDED' | 'SCENE_GONE' | 'RATE_LIMITED' | 'FAILED';
+export type ProseCheckOutcome = 'CHECKED' | 'SUPERSEDED' | 'SCENE_GONE' | 'RATE_LIMITED' | 'FAILED' | 'NOT_A_BOOK';
 
 export interface ProseCheckDeps {
     /** The clock the baseline's age is judged by (tests). */
@@ -115,7 +116,10 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
         // 1. READ.
         const read = await runInWorkspaceContext(scope, async (db) => {
             const scene = await ProseCheckRepository.sceneForCheck(db, workspaceId, sceneId);
-            if (!scene || !(await BookRepository.find(db, workspaceId, scene.bookId))) return null;
+            const book = scene ? await BookRepository.find(db, workspaceId, scene.bookId) : null;
+            if (!scene || !book) return 'SCENE_GONE' as const;
+            // 12.1 (D74): a game's script takes no prose checks. Its saves queue none; a job queued all the same ends here.
+            if (mediumOf(book.medium) !== 'BOOK') return 'NOT_A_BOOK' as const;
             const setup = await readBookCheckSetup(db, workspaceId, scene.bookId);
             // The scene's own sheet: its part's, when a part sheet covers it, else the whole-book sheet (the D37 addendum A).
             const sheet = setup.sheetFor(scene.partId);
@@ -131,7 +135,7 @@ export async function executeProseCheck(payload: { workspaceId: string; sceneId:
             }
             return { scene, setup, sheet, textKey, configKey, start };
         });
-        if (!read) return { outcome: 'SCENE_GONE' as const, findings: 0 };
+        if (typeof read === 'string') return { outcome: read, findings: 0 };
         const { scene, setup, sheet, textKey, configKey } = read;
         const baseline = scene.text === '' ? null : await bookBaseline(scope, scene.bookId, now);
 

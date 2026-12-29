@@ -67,6 +67,8 @@ export const DRAFT_READ_OUTCOMES = [
     'INTERNAL',
     /** The 7.1 review (#97): the book is read-only on the workspace's plan: nothing is read or written (never a failure). */
     'BOOK_READ_ONLY',
+    /** 12.1: the project is a game, whose script is not read against its bible: nothing is read (never a failure). */
+    'NOT_A_BOOK',
 ] as const;
 export type DraftReadOutcome = (typeof DRAFT_READ_OUTCOMES)[number];
 

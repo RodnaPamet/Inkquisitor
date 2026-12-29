@@ -103,6 +103,8 @@ export const REASON_TEXT = {
     EXPORT_SANDBOX_OFF: 'EXPORT_SANDBOX is off: EPUBCheck and Chromium must run under bubblewrap (D42).',
     PROSE_REVIEW_ON: 'PROSE_REVIEW is on: the prose-check review page is the owner\'s tool, off in production (D37).',
     PROSE_REVIEW_INVALID: 'PROSE_REVIEW holds a value other than on or off.',
+    GAME_ON: 'GAME is on: game projects are not part of this launch (D68, D74). Unset it.',
+    GAME_INVALID: 'GAME holds a value other than on or off.',
     NO_SIGN_IN_PROVIDER: 'No sign-in provider is fully configured: nobody could sign in (D44).',
     SIGN_IN_PROVIDER_PARTIAL: 'A sign-in provider is configured in part; set all of its variables or none.',
     APPLE_KEY_INVALID: 'APPLE_PRIVATE_KEY is not an EC P-256 private key.',
@@ -764,6 +766,20 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             const v = env.PROSE_REVIEW?.trim();
             if (!present(v) || v === 'off') return { reasons: [] };
             return { reasons: [{ code: v === 'on' ? 'PROSE_REVIEW_ON' : 'PROSE_REVIEW_INVALID' }] };
+        },
+    },
+    {
+        id: 'game-off',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'Game projects are off',
+        source: 'D68, D74',
+        whatYouDo: 'Leave GAME unset (or off): the launch is of books. Games have a release of their own.',
+        evidence: 'The production env file.',
+        judge: (env) => {
+            const v = env.GAME?.trim();
+            if (!present(v) || v === 'off') return { reasons: [] };
+            return { reasons: [{ code: v === 'on' ? 'GAME_ON' : 'GAME_INVALID' }] };
         },
     },
     {

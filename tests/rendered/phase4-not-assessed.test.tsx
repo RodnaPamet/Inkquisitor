@@ -20,7 +20,7 @@ import type { ContinuityPage as PageData } from '@/lib/continuity/api-client';
 import type { FactsPage } from '@/lib/sources/api-client';
 import { mockFetch } from '../helpers/bible-ui';
 
-const BOOK = { id: 'book_1', title: 'The Salt Roads' };
+const BOOK = { id: 'book_1', title: 'The Salt Roads', medium: 'BOOK' as const };
 
 function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nightly']> = {}): PageData {
     return {

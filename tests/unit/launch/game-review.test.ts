@@ -5,6 +5,7 @@
  * repository, so they are held to carry no address, number or price. Every rule is also shown a planted text it must
  * refuse. No verdict depends on today's date.
  */
+import { GAME_REVIEWED_PATHS } from '@/lib/launch/repo-facts';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isIsoDate } from '@/lib/launch/dates';
@@ -75,7 +76,12 @@ describe('counsel\'s brief', () => {
 
     it('names every place game wording will live', () => {
         const section = read(BRIEF).split('## What counsel reviews')[1].split('\n## ')[0];
-        for (const place of ['messages/game/en.json', 'src/lib/bible/templates/game/', 'src/lib/interview/packs/game/', 'src/lib/game/', 'docs/user/how-to/', 'game-<topic>.md']) {
+        // The code's own list (12.1), a glob entry spelt as the brief spells it: a directory and `game-<topic>.md`.
+        const places = GAME_REVIEWED_PATHS.flatMap((entry) =>
+            entry.includes('*') ? [entry.slice(0, entry.lastIndexOf('/') + 1), entry.slice(entry.lastIndexOf('/') + 1).split('*').join('<topic>')] : [entry],
+        );
+        expect(places).toEqual(expect.arrayContaining(['messages/game/en.json', 'docs/user/how-to/', 'game-<topic>.md']));
+        for (const place of places) {
             expect(section).toContain(`\`${place}\``);
         }
     });

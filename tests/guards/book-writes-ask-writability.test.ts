@@ -7,7 +7,7 @@
  * The population is every mutating handler (POST, PUT, PATCH, DELETE) of a route that writes a book: under
  * `src/app/api/w/[workspaceSlug]/books/[bookId]/`, and the workspace-level source and fact routes (a book library's
  * source, a book's facts). It comes from git (`routeHandlerFiles`), so a new route is walked the day it lands. Each
- * usecase function such a handler calls must reach the seam (`assertBookWritable`, `requireWritableBook`,
+ * usecase function such a handler calls must reach the seam (`assertBookWritable`, `requireWritableBook`, `requireWritableNovel`,
  * `runInWritableBook`, `assertSourceWritable`, or `requireBookUnderWritabilityLock` for an interview's next round, which
  * pauses the session rather than refusing: owner decision 2026-12-05) in its own body or in a function it calls (same module or another
  * usecase module), within three hops. A handler that writes nothing of the book's content is EXEMPT, by method and
@@ -23,7 +23,7 @@ import * as ts from 'typescript';
 import { exportsOf, readRoute, routeHandlerFiles } from '../helpers/api-routes';
 import { REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
-const SEAM = ['assertBookWritable', 'requireWritableBook', 'runInWritableBook', 'assertSourceWritable', 'requireBookUnderWritabilityLock'] as const;
+const SEAM = ['assertBookWritable', 'requireWritableBook', 'requireWritableNovel', 'runInWritableBook', 'assertSourceWritable', 'requireBookUnderWritabilityLock'] as const;
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const W = 'src/app/api/w/[workspaceSlug]/';
 
@@ -189,7 +189,7 @@ it('THE SAMPLE BOOK: every seam refuses it, and the writes exempt for a plan-rea
     // The seams: each asks the sample question (in its own body or through `assertNotSampleBook` / `book.sample`).
     const seam = fs.readFileSync(path.join(REPO_ROOT, 'src/app-layer/usecases/book-writability.ts'), 'utf8');
     const sf = ts.createSourceFile('book-writability.ts', seam, ts.ScriptTarget.Latest, true);
-    for (const name of ['assertBookWritable', 'requireWritableBook', 'requireBookUnderWritabilityLock', 'bookIsWritable']) {
+    for (const name of ['assertBookWritable', 'requireWritableBook', 'requireWritableNovel', 'requireBookUnderWritabilityLock', 'bookIsWritable']) {
         const fn = functionNamed(sf, name);
         expect([name, fn !== null && /assertNotSampleBook\(|book\.sample|BookRepository\.isSample\(/.test(fn.getText())]).toEqual([name, true]);
     }

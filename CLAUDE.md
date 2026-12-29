@@ -943,7 +943,7 @@ tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
-docs/launch-reviews/game-review.md → counsel's brief for Phases 10–19 and its Sign-off table (12.1 adds the code that reads it)
+docs/launch-reviews/game-review.md → counsel's brief for Phases 10–19 and its Sign-off table (read by game-release.ts, 12.1)
 docs/game/letters/           → the letters to Unity, Autodesk and Epic, and README.md's table: each outcome is exactly NOT_SENT,
                                SENT, ALLOWED, ALLOWED_WITH_CONDITIONS, REFUSED or WITHDRAWN, because later subphases read the word
                                by code (and 15.1's src/lib/tools/vendor-standing.ts is held to it)
@@ -963,6 +963,17 @@ tests/helpers/bridge-folders.ts, bridge-source.ts → BRIDGE_FOLDERS (each bridg
 tests/guards/{code-roots,bridge-folders,bridges-run-typed-commands,desktop-imports}.test.ts → the rules, before any such code exists
 scripts/compare-checkout.js, .github/workflows/windows-checkout.yml → a checkout against git's own blobs, asked of Windows
 tests/unit/{line-endings,checked-locks,windows-checkout-workflow}.test.ts
+```
+
+Phase 12.1 (a project is a book or a game; D74) added:
+
+```
+prisma/migrations/…_book_medium, …_draft_read_not_a_book → Book.medium (TEXT, CHECK, the trigger book_medium_fixed); DraftReadRun's NOT_A_BOOK
+src/lib/bible/kinds.ts       → BOOK_KINDS (frozen), SHIPPED_GAME_KINDS (empty), kindsForMedium, kindInMedium (no BIBLE_KINDS)
+src/lib/edition.ts           → isTestServer (10.3 teaches it the editions); src/lib/game/{release,switch}.ts → GAME_RELEASED, the GAME switch
+src/lib/launch/              → dark-release.ts (one release judgement), pattern-release.ts and game-release.ts over it; GAME_REVIEWED_PATHS
+messages/game/en.json, src/components/game/GameBadge.tsx
+tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
 ```
 
 ## Rules every change obeys
@@ -4227,6 +4238,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
+- **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
+  `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
+  choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it
+  pass. `Book.medium` (`BOOK` | `GAME`) is chosen at creation and fixed by trigger for every role. THERE IS NO LIST OF
+  "THE BIBLE'S KINDS": a book feature's model schema, evaluation set or grader takes `BOOK_KINDS` (one more kind there
+  stales a real-model record and turns the feature off in production); what serves one project takes
+  `kindsForMedium(medium)`; the template registry, the packs and a request's shape read before its project take
+  `SHIPPED_KINDS`. A game kind joins `SHIPPED_GAME_KINDS` with its template and pack, never `BOOK_KINDS`. A new
+  usecase of a feature a game does not have asks `requireNovel` / `requireWritableNovel` (the same 404 as a missing
+  book), and `project-medium.test.ts` finds its routes by path. THE `GAME` SWITCH gates MAKING one and nothing else
+  (403 `GAME_NOT_AVAILABLE`): on by default where `isTestServer()`, a start-up refusal elsewhere while `GAME_RELEASED`
+  is false; a game that exists always opens, exports and deletes. A bundle never crosses mediums
+  (`BUNDLE_MEDIUM_MISMATCH`; no `medium` in a manifest means BOOK). A game's wording lives in `GAME_REVIEWED_PATHS`,
+  outside the launch's trademark diff, and `GAME_RELEASED` turns true only where `gameReleaseRefusals` is empty
+  (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
+  is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
+  client chunk as the value and every read of the variable as before.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

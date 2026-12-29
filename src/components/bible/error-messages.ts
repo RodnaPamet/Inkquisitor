@@ -28,6 +28,9 @@ export const WORDED_REASONS = [
     'ORDER_SELF',
     // A relation's fields (Phase 3.3): saved against the relation's version.
     'VERSION_CONFLICT',
+    // A project's medium (12.1).
+    'GAME_NOT_AVAILABLE',
+    'GAME_DETAIL_NOT_AVAILABLE',
 ] as const;
 
 export function useApiErrorMessage(): (reason: string | null) => string {

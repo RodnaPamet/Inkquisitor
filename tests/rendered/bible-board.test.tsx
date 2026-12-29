@@ -25,7 +25,7 @@ const BOOK: BookView = {
     id: 'book_1',
     title: 'The Salt Roads',
     logline: 'A ferrywoman crosses a drowned country.',
-    penName: null,
+    penName: null, medium: 'BOOK',
     genre: null,
     audience: null,
     targetLength: null,
@@ -48,7 +48,7 @@ const entry = (id: string, kind: ElementListItemView['kind'], name: string, fill
     filledFieldCount,
 });
 
-const KINDS = kindSummaries();
+const KINDS = kindSummaries('BOOK');
 beforeEach(() => push.mockClear());
 const card = (kind: string) => document.querySelector(`[data-kind="${kind}"]`) as HTMLElement;
 

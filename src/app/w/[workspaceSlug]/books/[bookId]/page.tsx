@@ -46,6 +46,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 'billing',
                 'canvas.kinds',
                 'collaboration.nav',
+                'game.project',
                 'interview.launch',
                 'interview.personas',
                 'interview.setup',
@@ -60,7 +61,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 areaLabels={await bookAreaLabels()}
                 workspaceSlug={ctx.workspaceSlug}
                 book={book}
-                kinds={kindSummaries()}
+                kinds={kindSummaries(book.medium)}
                 board={board}
                 canEdit={canEdit}
                 canDeleteBook={ctx.permissions.books.delete}

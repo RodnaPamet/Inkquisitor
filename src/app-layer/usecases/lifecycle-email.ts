@@ -54,6 +54,7 @@ import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/reposi
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { JobCursorRepository, fromCursor, lifecycleMembersCursorName } from '@/app-layer/repositories/job-cursor.repository';
 import { LifecycleDiscoveryRepository, LifecycleEmailRepository, lifecycleBookScope } from '@/app-layer/repositories/lifecycle-email.repository';
+import { mediumOf } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { runInWorkspaceContext, runWithoutRls, type PrismaTx, jobScope } from '@/lib/db/rls-middleware';
 import { unsubscribeLinks } from '@/lib/email/links';
@@ -301,6 +302,7 @@ async function topicOf(db: PrismaTx, workspaceId: string, bookScope: readonly st
     const book = (await BookRepository.list(db, workspaceId, bookScope === null ? 2 : bookScope.length + 1, bookScope)).find((b) => !b.sample);
     if (!book) return null;
     const topic = nextTopic({
+        medium: mediumOf(book.medium),
         counts: await BibleElementRepository.countByKind(db, workspaceId, book.id),
         filled: await BibleFieldRepository.filledKeysByKind(db, workspaceId, book.id),
         template: getTemplate,

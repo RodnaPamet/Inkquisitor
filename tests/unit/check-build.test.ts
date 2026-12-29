@@ -16,6 +16,7 @@ const check = require('../../scripts/check-build.js') as {
     findProxyNodeOnlyModules(bundle: string): string[];
     findServerEnvNames(chunk: string, keys: string[]): string[];
     serverEnvKeys(envSource: string): string[];
+    CLIENT_VALUES: Record<string, string>;
     checkBuild(output: string, nextDir: string, budget?: unknown): string[];
     findOnDemandInFirstLoad(nextDir: string): string[];
     firstLoadSizes(nextDir: string): Map<string, number>;
@@ -70,6 +71,18 @@ it('reads the server env keys from src/env.ts and finds them in a chunk', () => 
     expect(check.findServerEnvNames('{DATABASE_URL:a.string(),AUTH_SECRET:b}', keys)).toEqual(['DATABASE_URL', 'AUTH_SECRET']);
     expect(check.findServerEnvNames('i.env.NEXTAUTH_URL', keys)).toEqual([]);
     expect(check.findServerEnvNames('MY_DATABASE_URLS', keys)).toEqual([]);
+});
+
+it('a name that is also a product value (12.1: a medium) is found in every form of the variable, and never as the value alone', () => {
+    const keys = check.serverEnvKeys(fs.readFileSync(path.join(__dirname, '../../src/env.ts'), 'utf8'));
+    expect(keys).toContain('GAME');
+    expect(Object.keys(check.CLIENT_VALUES)).toEqual(['GAME']);
+    for (const value of ['return"GAME"!==e?1:2', "'GAME'===t", 'en:["BOOK","GAME"].map(f)', 'u(["GAME"])', 'return["GAME","BOOK"]', '`GAME`===e', 'e?"GAME":"BOOK"']) {
+        expect([value, check.findServerEnvNames(value, keys)]).toEqual([value, []]);
+    }
+    for (const read of ['process.env.GAME', 'e.GAME', 'e?.GAME', 'process.env["GAME"]', "e?.['GAME']", '{GAME:e}=process.env', '{"GAME":t.enum(["on","off"])}', '"GAME=on is refused"', '"GAME"===e&&n.GAME']) {
+        expect([read, check.findServerEnvNames(read, keys)]).toEqual([read, ['GAME']]);
+    }
 });
 
 describe('checkBuild over a build folder', () => {

@@ -28,6 +28,7 @@ export default async function BookManuscriptPage({ params }: { params: Promise<{
         <ClientMessages
             namespaces={[
                 'aiUse',
+                'game.project',
                 'manuscript.import',
                 'manuscript.outline',
                 'manuscript.proseChecks',
@@ -35,7 +36,7 @@ export default async function BookManuscriptPage({ params }: { params: Promise<{
                 'ui.combobox',
             ]}
         >
-            <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title }} initial={data.outline} canEdit={canEdit} canDelete={canDeleteParts} />
+            <ManuscriptPage workspaceSlug={ctx.workspaceSlug} book={{ id: data.book.id, title: data.book.title, medium: data.book.medium }} initial={data.outline} canEdit={canEdit} canDelete={canDeleteParts} />
         </ClientMessages>
     );
 }

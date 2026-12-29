@@ -46,9 +46,9 @@ import {
     type PublishingPath,
     type SubmissionMaterialKind,
 } from '@/lib/readiness/vocabulary';
-import { requireBook } from './bible-common';
+import { requireNovel } from './bible-common';
 import { readBookCheckSetup } from './prose-check-setup';
-import { requireWritableBook } from './book-writability';
+import { requireWritableNovel } from './book-writability';
 
 /** The kinds whose required fields the Concept and Outline items read (D38: the premise; characters, settings, beats). */
 export const CONCEPT_KINDS: readonly BibleKind[] = ['PREMISE'];
@@ -125,7 +125,7 @@ function sceneOrder(a: SceneFactRow, b: SceneFactRow): number {
 export async function getBookReadiness(ctx: WorkspaceRequestContext, bookId: string): Promise<BookReadinessView> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        const live = await requireBook(db, ctx, bookId);
+        const live = await requireNovel(db, ctx, bookId);
         const book = await ReadinessRepository.book(db, ctx.workspaceId, bookId);
         if (!book) throw new NotFoundError('Book not found.');
 
@@ -229,7 +229,7 @@ export async function setPublishingPath(ctx: WorkspaceRequestContext, bookId: st
     await assertPermission(ctx, 'bible.edit');
     return runInWorkspaceContext(ctx, async (db) => {
         // The book first: a deleted book answers 404 whatever the body says.
-        await requireWritableBook(db, ctx, bookId);
+        await requireWritableNovel(db, ctx, bookId);
         const parsed = PublishingPathInput.safeParse(input);
         if (!parsed.success) throw new ValidationError('That is not a publishing path.', { reason: 'PATH_INVALID' });
         const before = await ReadinessRepository.book(db, ctx.workspaceId, bookId);

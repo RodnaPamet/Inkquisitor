@@ -5,15 +5,15 @@
  * the same list rules as an element's fields; and a relation's version
  * snapshot reads back what it stored.
  */
-import { BIBLE_KINDS } from '@/lib/bible/kinds';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { buildRelationSnapshot, parseRelationSnapshot, serialiseRelationSnapshot } from '@/lib/bible/relation-snapshot';
 import { RELATION_FIELD_TYPES, RELATION_FIELDS_MAX, templateSchema } from '@/lib/bible/template-schema';
-import { allRelationFieldKeys, BUILT_IN_RELATION, getRelationFieldDef, getTemplate, RAW_TEMPLATES, relationFieldDefs } from '@/lib/bible/templates';
+import { relationFieldKeysFor, BUILT_IN_RELATION, getRelationFieldDef, getTemplate, RAW_TEMPLATES, relationFieldDefs } from '@/lib/bible/templates';
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 describe('every relation type holds a modest set of prose fields', () => {
-    const types = BIBLE_KINDS.flatMap((kind) => getTemplate(kind).relationTypes.map((r) => [kind, r] as const));
+    const types = BOOK_KINDS.flatMap((kind) => getTemplate(kind).relationTypes.map((r) => [kind, r] as const));
 
     it.each(types.map(([kind, r]) => [`${kind}.${r.key}`, kind, r.key] as const))('%s', (_name, kind, key) => {
         const fields = relationFieldDefs(kind, key);
@@ -25,14 +25,14 @@ describe('every relation type holds a modest set of prose fields', () => {
 
     it('related_to, the built-in type, has its own minimal generic set for every kind', () => {
         expect(BUILT_IN_RELATION.fields.map((f) => f.key)).toEqual(['nature', 'significance']);
-        for (const kind of BIBLE_KINDS) expect(relationFieldDefs(kind, 'related_to').map((f) => f.key)).toEqual(['nature', 'significance']);
+        for (const kind of BOOK_KINDS) expect(relationFieldDefs(kind, 'related_to').map((f) => f.key)).toEqual(['nature', 'significance']);
     });
 
     it('a field is found by its type and its declaring kind, and not by another type', () => {
         expect(getRelationFieldDef('CHARACTER', 'member_of', 'terms')?.label).toBeTruthy();
         expect(getRelationFieldDef('CHARACTER', 'member_of', 'history')).toBeUndefined();
         expect(getRelationFieldDef('FACTION', 'member_of', 'terms')).toBeUndefined();
-        expect(allRelationFieldKeys().keys).toEqual(expect.arrayContaining(['nature', 'significance', 'terms', 'history', 'mechanism']));
+        expect(relationFieldKeysFor('BOOK').keys).toEqual(expect.arrayContaining(['nature', 'significance', 'terms', 'history', 'mechanism']));
     });
 });
 

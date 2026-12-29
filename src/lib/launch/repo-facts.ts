@@ -39,7 +39,8 @@ export const TRADEMARK_REVIEW_PATH = 'docs/launch-reviews/trademark-review.md';
  * asks counsel to read again; `tests/unit/launch/repo-gates.test.ts` fails if one of them gains a sentence), the message
  * catalogue and the help site. A change to any of them after the sign-off's commit means the sign-off no longer covers
  * what ships. The pattern wording inside `messages` and `docs/user` is not among them: it is `PATTERN_REVIEWED_PATHS`,
- * which counsel signs off in a brief of its own (Phase 8, D51).
+ * which counsel signs off in a brief of its own (Phase 8, D51); nor is a game project's, inside `messages`, the bible
+ * templates, the packs and `docs/user`: `GAME_REVIEWED_PATHS` (Phase 12, D74).
  */
 export const TRADEMARK_REVIEWED_PATHS: readonly string[] = [
     'tests/helpers/banned-framework-terms.ts',
@@ -103,15 +104,50 @@ export function isPatternReviewedPath(file: string): boolean {
     return PATTERN_REVIEWED_PATHS.some((entry) => reviewedPathCovers(entry, file));
 }
 
+/** Counsel's brief for a game project's wording (D74): the pattern brief's shape, signed off apart from both others. */
+export const GAME_REVIEW_PATH = 'docs/launch-reviews/game-review.md';
+
+/**
+ * What counsel reviews in a game project's wording (12.1, D74; `docs/launch-reviews/game-review.md`): the game message
+ * catalogue, the game kinds' templates and craft packs, the game's own checklist, the headings of its document, the
+ * wording code gives, and the help guide with the game how-tos (named `game-<topic>.md`, the pattern how-tos'
+ * convention). An entry is a file, a directory (every file under it) or that one glob. Several sit INSIDE the launch's
+ * own reviewed directories (`src/lib/bible/templates`, `src/lib/interview/packs`, `messages`, `docs/user`), so they are
+ * EXCLUDED from `TRADEMARK_REVIEWED_PATHS` as the pattern paths are: a game template never reopens the launch's
+ * sign-off, and a changed STORY template still does. Most are built by later subphases of Phase 12:
+ * `tests/unit/framework-names.test.ts` scans each the day it lands (it reads `isGameReviewedPath`), and
+ * `tests/unit/launch/repo-gates.test.ts` lists which are built yet.
+ */
+export const GAME_REVIEWED_PATHS: readonly string[] = [
+    'messages/game/en.json',
+    'src/lib/bible/templates/game',
+    'src/lib/interview/packs/game',
+    'src/lib/game/readiness',
+    'src/lib/game/document/headings.ts',
+    'src/lib/game/wording.ts',
+    'docs/user/game.md',
+    'docs/user/how-to/game-*.md',
+];
+
+/** Whether a repository path is game wording counsel reviews apart from the launch's (`GAME_REVIEWED_PATHS`). */
+export function isGameReviewedPath(file: string): boolean {
+    return GAME_REVIEWED_PATHS.some((entry) => reviewedPathCovers(entry, file));
+}
+
 /**
  * The pathspecs git is asked with for the pattern wording. Git is asked with LITERAL pathspecs (`git.ts`), which turn
  * globs and pathspec magic off, so a glob entry is asked as the directory that holds it and the answer is narrowed to
  * `isPatternReviewedPath`; for the same reason the trademark diff's exclusion is made on git's answer, not in its
  * arguments (an `:(exclude)` would be read as a file name).
  */
-export const PATTERN_REVIEWED_PATHSPECS: readonly string[] = PATTERN_REVIEWED_PATHS.map((entry) =>
-    entry.includes('*') ? entry.slice(0, entry.lastIndexOf('/', entry.indexOf('*'))) : entry,
-);
+export const PATTERN_REVIEWED_PATHSPECS: readonly string[] = PATTERN_REVIEWED_PATHS.map(literalPathspec);
+
+/** The game wording's pathspecs, by the same rule. */
+export const GAME_REVIEWED_PATHSPECS: readonly string[] = GAME_REVIEWED_PATHS.map(literalPathspec);
+
+function literalPathspec(entry: string): string {
+    return entry.includes('*') ? entry.slice(0, entry.lastIndexOf('/', entry.indexOf('*'))) : entry;
+}
 
 /** The deploy set (7.4): the files a release puts on the VM, one path a line. */
 export const DEPLOY_SET_PATH = 'deploy/deploy-set.txt';
@@ -248,14 +284,19 @@ function reviewedCommitStanding(root: string, sha: string, pathspecs: readonly s
     return changed.length ? { standing: 'REVIEWED_PATHS_CHANGED', changed } : { standing: 'COVERS' };
 }
 
-/** What git says of the commit the trademark sign-off names: the pattern wording is not the launch's (D51). */
+/** What git says of the commit the trademark sign-off names: neither the pattern wording (D51) nor a game's (D74) is the launch's. */
 export function trademarkCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
-    return reviewedCommitStanding(root, sha, TRADEMARK_REVIEWED_PATHS, (file) => !isPatternReviewedPath(file), git);
+    return reviewedCommitStanding(root, sha, TRADEMARK_REVIEWED_PATHS, (file) => !isPatternReviewedPath(file) && !isGameReviewedPath(file), git);
 }
 
 /** What git says of the commit counsel's pattern sign-off names (`PATTERN_REVIEWED_PATHS`, D51, D65): the same rules. */
 export function patternCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
     return reviewedCommitStanding(root, sha, PATTERN_REVIEWED_PATHSPECS, isPatternReviewedPath, git);
+}
+
+/** What git says of the commit counsel's game sign-off names (`GAME_REVIEWED_PATHS`, D74): the same rules. */
+export function gameCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+    return reviewedCommitStanding(root, sha, GAME_REVIEWED_PATHSPECS, isGameReviewedPath, git);
 }
 
 /** The trademark brief as committed at HEAD, and what git says of the commit its newest sign-off names. */

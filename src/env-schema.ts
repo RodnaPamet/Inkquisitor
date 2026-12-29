@@ -118,6 +118,11 @@ export function serverEnvSchema(runtime: EnvView) {
         // sample. A quality tool for the product's owner, not an author feature:
         // on outside production unless set; in production only when set `on`.
         PROSE_REVIEW: z.enum(['on', 'off']).optional(),
+        // Game projects (12.1, D74): whether a person may make one here. On
+        // by default on a test server (`isTestServer`, src/lib/edition.ts), off
+        // everywhere else, where `on` is refused at start until they are
+        // released (src/lib/game/switch.ts). It never closes a game that exists.
+        GAME: z.enum(['on', 'off']).optional(),
         // Email (Phase 7.2, D44): `off` queues and sends no email at all — the
         // welcome email, session reminders and weekly progress notes (there is
         // no verification or reset email: sign-in is social only). For an install with no mail

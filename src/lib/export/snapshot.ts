@@ -31,10 +31,12 @@ type StoredRelation = Omit<BundleRelation, 'fields'> & { fields: Array<[string, 
 type StoredElement = Omit<BundleElement, 'fields' | 'relations'> & { fields: Array<[string, FieldValue]>; relations: StoredRelation[] };
 
 /** The bundle with its maps as entry lists (JSON has no map). */
-type StoredBundle = { book: BibleBundle['book']; elements: StoredElement[]; materials?: BibleBundle['materials'] };
+/** `medium` only for a game (12.1), so a book's payload, its content key and its reuse are what they were. */
+type StoredBundle = { medium?: 'GAME'; book: BibleBundle['book']; elements: StoredElement[]; materials?: BibleBundle['materials'] };
 
 function storedBundle(b: BibleBundle): StoredBundle {
     return {
+        ...(b.medium ? { medium: b.medium } : {}),
         book: b.book,
         elements: b.elements.map((e) => ({
             ...e,
@@ -48,6 +50,7 @@ function storedBundle(b: BibleBundle): StoredBundle {
 
 function bundleOf(stored: StoredBundle): BibleBundle {
     return {
+        ...(stored.medium === 'GAME' ? { medium: stored.medium } : {}),
         book: stored.book,
         ...(Array.isArray(stored.materials) && stored.materials.length > 0 ? { materials: stored.materials } : {}),
         elements: stored.elements.map((e) => ({

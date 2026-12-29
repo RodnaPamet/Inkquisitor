@@ -114,7 +114,7 @@ describe('betweenSlots', () => {
 
 describe('the setup seam carries a canvas target', () => {
     const setup = { ...CODE_SETUP_DEFAULTS, personaKeys: [] };
-    const roundTrip = (q: string) => setupFromQuery(Object.fromEntries(new URLSearchParams(q)));
+    const roundTrip = (q: string) => setupFromQuery(Object.fromEntries(new URLSearchParams(q)), 'BOOK');
 
     it('a selection and a slot survive the query and become the start body', () => {
         const selection = { scope: 'SELECTION' as const, elementIds: ['e1', 'e2'], relationIds: ['r1'] };

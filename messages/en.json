@@ -537,7 +537,9 @@
             "ORDER_STALE": "The order changed since this was shown. Reload, then move it again.",
             "ORDER_RANK_EXHAUSTED": "There is no more room at that place in the order.",
             "ORDER_NOT_ALLOWED": "Only plot beats and timeline events have a place in the story order.",
-            "ORDER_SELF": "An element cannot be placed beside itself."
+            "ORDER_SELF": "An element cannot be placed beside itself.",
+            "GAME_NOT_AVAILABLE": "A game cannot be made here yet.",
+            "GAME_DETAIL_NOT_AVAILABLE": "A game has no pen name and no target length."
         },
         "transfer": {
             "exportBundle": "Export Markdown",
@@ -614,6 +616,7 @@
                 "MANIFEST_MISSING": "manifest.json is missing: this is not an exported bundle.",
                 "MANIFEST_INVALID": "manifest.json is not a bundle manifest.",
                 "FORMAT_VERSION_UNSUPPORTED": "This bundle's format version is not supported.",
+                "BUNDLE_MEDIUM_MISMATCH": "This bundle was exported from the other kind of project. A game's bible imports into a game, and a book's into a book.",
                 "BOOK_INVALID": "book.md's details are not valid.",
                 "BOOK_FILE_MISSING": "book.md is missing, so the book's details cannot be applied.",
                 "UNEXPECTED_ENTRY": "This file is not part of a bundle.",
@@ -2193,6 +2196,7 @@
                 "BOOK_DELETED": "the book was deleted.",
                 "NO_ACTOR": "nobody may edit this bible, so nothing was read.",
                 "BOOK_READ_ONLY": "skipped: this book is read-only on your plan.",
+                "NOT_A_BOOK": "skipped: a game's script is not read against its bible.",
                 "CEILING": "paused at this month's spending limit.",
                 "NIGHTLY_CAP": "paused at tonight's share of the spending limit.",
                 "KILL_SWITCH": "the model is switched off.",
@@ -3236,6 +3240,7 @@
             "REQUESTER_NOT_PERMITTED": "The person who asked for this export may no longer export from this workspace.",
             "INTERNAL_ERROR": "Something went wrong while building the file.",
             "EXPORT_REQUEST_INVALID": "That export choice is not one this page offers.",
+            "EXPORT_KIND_NOT_FOR_GAME": "A game has no store edition or print interior to export.",
             "EXPORTS_IN_FLIGHT": "This book already has several exports being built. Wait for one to finish.",
             "EXPORTS_IN_FLIGHT_WORKSPACE": "This workspace already has several exports being built across its books. Wait for one to finish.",
             "NOT_REBUILDABLE": "This export cannot be built again: its version is gone or it is still being built.",
