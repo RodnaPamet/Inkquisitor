@@ -115,6 +115,19 @@ describe('its end', () => {
         expect([startOf(tool.mark.pid), startOf(child), lock.busy()]).toEqual([null, null, false]);
     });
 
+    it.each([
+        ['in its own group', '', 0],
+        ['in a group of its own, once it was seen', ", detached: true", 400],
+    ])('it ends by itself and leaves another running, %s: that goes too, before the place is free', async (_which, how, forMs) => {
+        const leaves = `const c = require('child_process').spawn('/bin/sleep', ['600'], { stdio: 'ignore'${how} }); c.unref(); console.log('child ' + c.pid); setTimeout(() => process.exit(3), ${forMs})`;
+        // No job folder among the arguments: nothing on a command line leads to it.
+        const tool = await launchTool(profile(['-e', leaves]), place, { lock, signal: never });
+        const result = await tool.over;
+        const child = Number(/child (\d+)/.exec(tool.printed().text)![1]);
+        expect([startOf(child), lock.busy()]).toEqual([null, false]);
+        expect(result).toEqual({ end: 'EXITED', exitCode: 3, gone: true });
+    });
+
     it('the host goes down', async () => {
         const host = new AbortController();
         const tool = await launchTool(program(FAMILY), place, { lock, signal: host.signal });

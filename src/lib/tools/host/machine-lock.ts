@@ -7,7 +7,7 @@
  *
  * WHO MAY TAKE IT. The file is made whole and given its name with a hard link, which fails when the name is taken. A
  * live host keeps it, and a second one does not start. A host that is gone is replaced; FIRST what it had started is
- * ended, if that very process is still there. An editor the author opened is not in the file and is never touched.
+ * ended, if that very process, or on Linux the group it led, is still there. An editor the author opened is not in the file and is never touched.
  *
  * WHAT IT CANNOT DO. A host killed in the instant between starting a program and writing it down leaves a program
  * nobody knows. The two are one step of one turn (`launchTool`), so that is a matter of microseconds.
@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { closeSync, constants, fsyncSync, linkSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
-import { endTree, isAlive, markOf, type ProcessMark } from './processes';
+import { anythingLeftOf, endTree, isAlive, markOf, type ProcessMark } from './processes';
 
 const markSchema = z.strictObject({ pid: z.int().positive(), startedAt: z.string().min(1).max(200) });
 const lockSchema = z.strictObject({ host: markSchema, child: markSchema.nullable() });
@@ -76,6 +76,7 @@ export interface MachineLock {
     ended(child: ProcessMark): void;
     /** Whether a program of ours is running. */
     busy(): boolean;
+    /** Give the place back. Kept while a program of ours still runs: this host is gone in a moment, and the next one ends it. */
     release(): void;
 }
 
@@ -104,8 +105,8 @@ export async function takeMachineLock(appData: string): Promise<MachineLock> {
         const held = read(file);
         if (held === 'NONE') continue;
         if (held && isAlive(held.host)) throw new HostAlreadyRunningError();
-        if (held?.child && isAlive(held.child)) {
-            if (!(await endTree(held.child.pid))) throw new Error('a program an earlier tool host started cannot be ended');
+        if (held?.child && anythingLeftOf(held.child)) {
+            if (!(await endTree(held.child))) throw new Error('a program an earlier tool host started cannot be ended');
             endedChild = true;
         }
         // Moved aside, and looked at again: two hosts that start together may both have read the old one, and the second
@@ -136,7 +137,7 @@ export async function takeMachineLock(appData: string): Promise<MachineLock> {
         renameSync(now, file);
         child = next;
     };
-    const busy = (): boolean => child !== null && isAlive(child);
+    const busy = (): boolean => child !== null && anythingLeftOf(child);
     return {
         endedChild,
         busy,
@@ -148,6 +149,8 @@ export async function takeMachineLock(appData: string): Promise<MachineLock> {
             if (child?.pid === gone.pid && child.startedAt === gone.startedAt) write(null);
         },
         release() {
+            // A program that could not be ended stays written down, for the next host to end.
+            if (busy()) return;
             const held = read(file);
             if (held && held !== 'NONE' && held.host.pid === me.pid && held.host.startedAt === me.startedAt) forget(file);
         },

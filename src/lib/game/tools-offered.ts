@@ -7,9 +7,9 @@
  * switch is on. The switch alone never closes a game that was made; it does close the tools, which only a game has.
  */
 import { capabilities, isTestServer, type EditionEnvRecord } from '@/lib/edition';
-import { TOOLS_RELEASED } from './release';
+import { GAME_RELEASED, TOOLS_RELEASED } from './release';
 import { gameSwitchOn } from './switch';
 
-export function toolsOffered(gameSwitch: string | undefined, e: EditionEnvRecord = process.env, released: boolean = TOOLS_RELEASED): boolean {
-    return capabilities(e).tools && (released || isTestServer(e)) && gameSwitchOn(gameSwitch, e);
+export function toolsOffered(gameSwitch: string | undefined, e: EditionEnvRecord = process.env, released: boolean = TOOLS_RELEASED, gamesReleased: boolean = GAME_RELEASED): boolean {
+    return capabilities(e).tools && (released || isTestServer(e)) && gameSwitchOn(gameSwitch, e, gamesReleased);
 }

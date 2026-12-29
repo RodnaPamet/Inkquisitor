@@ -21,6 +21,11 @@ it.each([
     expect(toolsOffered(game, e, false)).toBe(answer);
 });
 
+it('games released first, as they may be, open no tools with them', () => {
+    const own = { ...LOOPBACK, ...LOCAL };
+    expect([false, true].map((released) => toolsOffered('on', own, released, true))).toEqual([false, true]);
+});
+
 it('released, they still need games to be on', () => {
     expect([undefined, 'off', 'on'].map((v) => toolsOffered(v, { ...LOOPBACK, ...LOCAL }, true))).toEqual([false, false, GAME_RELEASED]);
 });

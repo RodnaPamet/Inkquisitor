@@ -10,8 +10,9 @@
  *   THE ENVIRONMENT is made new, from a list of names (`launchEnvironment`). A provider's key, a launch secret, a
  *   database address and everything else this process holds are not on it. The search path is the system's own.
  *   ONE AT A TIME on this computer, written down before anything else happens (`MachineLock`).
- *   IT ENDS, WHATEVER HAPPENS: when it is told to, at its time limit, over its memory limit, with the host. The whole
- *   tree goes, and it is waited for.
+ *   IT ENDS, WHATEVER HAPPENS: when it is told to, at its time limit, over its memory limit, with the host. All that it
+ *   started goes too, also when the program itself ended first, and is waited for (`processes.ts` says how it is found,
+ *   and what is not).
  *
  * WHAT IT IS NOT: a sandbox. An editor can read and write whatever the author can. On Linux memory is watched ten times
  * a second. On Windows and macOS it is asked for every few seconds, and a hard limit on Windows would need a Job Object,
@@ -23,7 +24,7 @@ import { spawn } from 'node:child_process';
 import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { ToolSlotTakenError, type MachineLock } from './host/machine-lock';
-import { endTree, hostPlatform, markOf, memoryOf, type HostPlatform, type ProcessMark } from './host/processes';
+import { endTree, hostPlatform, markOf, memoryOf, remember, type HostPlatform, type KnownProcesses, type ProcessMark } from './host/processes';
 import { caseRuleOf, liesInside } from './paths';
 
 /** An argument: a constant, or one of the two folders, whole. */
@@ -120,10 +121,21 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
     const folders = { PROJECT: place.projectRoot, JOB: place.jobFolder };
     const args = profile.args.map((a) => (typeof a === 'string' ? a : folders[a.folder]));
 
-    const child = spawn(program, args, { cwd: place.jobFolder, env: launchEnvironment(o.environment, platform) as NodeJS.ProcessEnv, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const windows = platform === 'win32';
+    // It leads a group of its own: what it leaves behind is known by it.
+    const child = spawn(program, args, { cwd: place.jobFolder, env: launchEnvironment(o.environment, platform) as NodeJS.ProcessEnv, shell: false, detached: !windows, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     // The same turn: nothing else runs between the start and the note of it.
     const mark = child.pid === undefined ? null : markOf(child.pid, platform);
     if (mark) o.lock.started(mark);
+    // It has ended already, or the system does not say when it started. One that cannot be written down does not run on;
+    // in this same turn nobody has been told of its end, so the id is still its own.
+    else if (child.pid !== undefined) {
+        try {
+            process.kill(windows ? child.pid : -child.pid, 'SIGKILL');
+        } catch {
+            // Nothing is left of it.
+        }
+    }
 
     let text = '';
     let cut = false;
@@ -144,14 +156,15 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
         });
         child.once('exit', (code) => {
             exitCode = code;
-            end ??= 'EXITED';
+            end ??= mark || code !== null ? 'EXITED' : 'NOT_STARTED';
             resolve();
         });
     });
     const marker = profile.args.some((a) => typeof a !== 'string' && a.folder === 'JOB') ? place.jobFolder : undefined;
+    const known: KnownProcesses = new Map();
     const endIt = async (why: LaunchEnd): Promise<boolean> => {
         end ??= why;
-        return mark ? endTree(mark.pid, { marker, platform }) : true;
+        return mark ? endTree(mark, { marker, platform, known }) : true;
     };
     const timer = setTimeout(() => void endIt('TOO_LONG'), profile.timeMaxMs);
     const onAbort = () => void endIt('STOPPED');
@@ -160,7 +173,8 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
     const memory = setInterval(() => {
         if (asking || !mark || end) return;
         asking = true;
-        void memoryOf(mark.pid, platform)
+        void remember(mark, known, platform)
+            .then(() => memoryOf(mark.pid, platform))
             .then((bytes) => (bytes > profile.memoryMaxBytes ? endIt('TOO_MUCH_MEMORY') : true))
             .catch(() => undefined)
             .finally(() => (asking = false));
@@ -177,7 +191,7 @@ export async function launchTool(profile: LaunchProfile, place: LaunchPlace, o: 
         return { end: end ?? 'EXITED', exitCode, gone };
     });
     if (!mark) {
-        // It ended before it could be asked who it is, or never started. There is nothing to write down.
+        // There is nothing to write down.
         await over;
     }
     return {
