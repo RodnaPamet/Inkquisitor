@@ -17,10 +17,15 @@
  * WHAT IS SAID: a ring, where what a way or a quest needs lies past that very way or quest (`closedKnots`). Something that
  * is shut for another reason (a condition that can never hold, a room nothing leads to, another ring) is not said here: the
  * finding that names the reason is.
+ *
+ * WHOSE RING IT IS. In a knot where rooms lead back and forth, everything waits for everything, and only some of it is
+ * wrong. So a way is asked about with the player standing before it, in the level it starts in: a key within reach from
+ * there is not behind the way, whatever keeps the player from getting that far. And quests are asked about with every level
+ * reached: what they still wait for then is each other, and no door.
  */
 import { conditionList, isAtom, type Condition } from '@/lib/bible/condition';
 import type { StructureEntry } from './game';
-import { ALL, ANY, addGate, closedKnots, hold, newGates, shortestRing, type Gates, type Work } from './gates';
+import { ALL, ANY, addGate, closedKnots, hold, knotOf, newGates, opensWith, shortestRing, type Gates, type Knot, type Work } from './gates';
 import { neverHolds, type Lock, type Locked, type StructureGraph } from './graph';
 import type { RingLink, StructureLinkType } from './vocabulary';
 
@@ -29,7 +34,7 @@ type Reading = 'ANY' | 'ALL';
 
 export interface LockModel {
     several: Reading;
-    /** Every level is taken as reached (no start is marked, or it is only asked where things come from). */
+    /** Every level is taken as reached (it is asked what quests keep shut among themselves, or only where things come from). */
     levelsReached: boolean;
     /** Every quest is taken as done. */
     questsDone: boolean;
@@ -136,8 +141,6 @@ export interface Ring {
     parts: RingPart[];
     /** Every entry on it, sorted: two rings over the same entries are one finding. */
     entries: string[];
-    /** It goes through a way: LOCKED_BEHIND_ITSELF. One that does not goes through a quest: QUEST_RING. */
-    throughWay: boolean;
 }
 
 function waitsFor(graph: StructureGraph, built: Built, at: number, next: number): RingLink {
@@ -161,34 +164,39 @@ function ringsOf(graph: StructureGraph, model: LockModel, work: Work): Map<strin
     const knots = closedKnots(gates, hold(gates), work);
     if (knots === null) return null;
     const out = new Map<string, Ring>();
-    const holders = [...graph.ways.map((w) => ({ key: lockKey(w), node: built.way.get(w.way!.id)! })), ...graph.quests.map((q) => ({ key: lockKey(q), node: built.entry.get(q.opened)! }))];
-    const knotOf = new Map<number, ReadonlySet<number>>();
-    for (const knot of knots) {
-        const set = new Set(knot);
-        for (const node of knot) knotOf.set(node, set);
+    // With every level reached no way waits for anything that matters: that reading is asked about the quests.
+    const holders = model.levelsReached
+        ? graph.quests.map((q) => ({ key: lockKey(q), node: built.entry.get(q.opened)!, asks: gates.children[built.entry.get(q.opened)!]!, before: null }))
+        : graph.ways.flatMap((w) => {
+              const asked = built.lock.get(lockKey(w));
+              return asked === null || asked === undefined ? [] : [{ key: lockKey(w), node: built.way.get(w.way!.id)!, asks: [asked], before: { level: built.entry.get(w.way!.fromId)!, asked } }];
+          });
+    const inKnot = new Map<number, Knot>();
+    for (const group of knots) {
+        const knot = knotOf(gates, group, work);
+        for (const node of group) inKnot.set(node, knot);
     }
+    const nothing: ReadonlySet<number> = new Set();
     for (const holder of holders) {
-        const knot = knotOf.get(holder.node);
+        const knot = inKnot.get(holder.node);
         if (!knot) continue;
+        const { before } = holder;
+        // What of its knot opens with the player standing before the way. The way's own lock among it: nothing is behind it.
+        const opened = before !== null && knot.members.has(before.level) ? opensWith(gates, knot, before.level, before.asked, work) : nothing;
+        const shut = (node: number) => knot.members.has(node) && !opened.has(node);
         // What it needs, through the lists of its condition, in the author's order; never the level a way starts in.
         const needed: number[] = [];
         const look = (node: number) => {
-            for (const child of gates.children[node]!) {
-                work.steps += 1;
-                if (!knot.has(child) || needed.includes(child)) continue;
-                if (built.is.has(child)) needed.push(child);
-                else look(child);
-            }
+            work.steps += 1;
+            if (!shut(node)) return;
+            if (!built.is.has(node)) gates.children[node]!.forEach(look);
+            else if (!needed.includes(node)) needed.push(node);
         };
-        const asked = built.lock.get(holder.key);
-        if (built.way.get(holder.key) === undefined) look(holder.node);
-        else if (asked !== null && asked !== undefined && knot.has(asked)) {
-            if (built.is.has(asked)) needed.push(asked);
-            else look(asked);
-        }
+        holder.asks.forEach(look);
         for (const thing of needed) {
-            const round = shortestRing(gates, knot, thing, holder.node, work);
+            const round = shortestRing(gates, shut, thing, holder.node, work);
             if (work.steps > work.max) return null;
+            // It waits for something else that keeps itself shut, and not for this.
             if (round === null) continue;
             const nodes = [holder.node, ...round.slice(0, -1)].filter((n) => built.is.has(n));
             const parts = nodes.map((n, i): RingPart => {
@@ -196,34 +204,41 @@ function ringsOf(graph: StructureGraph, model: LockModel, work: Work): Map<strin
                 return { entry: 'entry' in is ? is.entry : null, way: 'way' in is ? is.way : null, waits: waitsFor(graph, built, n, nodes[(i + 1) % nodes.length]!) };
             });
             const thingIs = built.is.get(thing)!;
-            out.set(`${holder.key} ${'entry' in thingIs ? thingIs.entry : ''}`, {
-                parts,
-                entries: [...new Set(parts.flatMap((p) => (p.entry === null ? [] : [p.entry])))].sort(),
-                throughWay: parts.some((p) => p.way !== null),
-            });
+            out.set(`${holder.key} ${'entry' in thingIs ? thingIs.entry : ''}`, { parts, entries: [...new Set(parts.flatMap((p) => (p.entry === null ? [] : [p.entry])))].sort() });
         }
+        if (work.steps > work.max) return null;
     }
     return out;
 }
 
 export interface LockResult {
-    rings: Ring[];
+    /** The rings that go through a way: LOCKED_BEHIND_ITSELF. */
+    ways: Ring[];
+    /** The rings that go through quests and no way: QUEST_RING. */
+    quests: Ring[];
     /** The work ran out: the rings are not known. */
     stopped: boolean;
 }
 
-/** Every ring found in both readings, one for each set of entries. */
-export function lockRings(graph: StructureGraph, assume: { levelsReached: boolean; onlyQuests: boolean }, maxSteps: number): LockResult {
+/**
+ * Every ring found in both readings, one for each set of entries. `askWays` false (no start is marked, or not every link
+ * was read): only the quests are asked about. `onlyQuests`: everything but a quest counts as had.
+ */
+export function lockRings(graph: StructureGraph, { askWays, onlyQuests }: { askWays: boolean; onlyQuests: boolean }, maxSteps: number): LockResult {
     const work: Work = { steps: 0, max: maxSteps };
-    const model = (several: Reading): LockModel => ({ several, ...assume, questsDone: false, sourceless: true, impossible: false });
-    const any = ringsOf(graph, model('ANY'), work);
-    if (any === null) return { rings: [], stopped: true };
     const several = [...graph.ways, ...graph.quests].some((l) => l.lock.by === 'OPENERS' && l.lock.openers.length > 1);
-    const all = several ? ringsOf(graph, model('ALL'), work) : any;
-    if (all === null) return { rings: [], stopped: true };
-    const said = new Map<string, Ring>();
-    for (const [key, ring] of any) if (all.has(key) && !said.has(ring.entries.join(' '))) said.set(ring.entries.join(' '), ring);
-    return { rings: [...said.values()], stopped: false };
+    const inBoth = (levelsReached: boolean): Ring[] | null => {
+        const model = (reading: Reading): LockModel => ({ several: reading, levelsReached, onlyQuests, questsDone: false, sourceless: true, impossible: false });
+        const any = ringsOf(graph, model('ANY'), work);
+        const all = several && any !== null ? ringsOf(graph, model('ALL'), work) : any;
+        if (any === null || all === null) return null;
+        const said = new Map<string, Ring>();
+        for (const [key, ring] of any) if (all.has(key) && !said.has(ring.entries.join(' '))) said.set(ring.entries.join(' '), ring);
+        return [...said.values()];
+    };
+    const quests = inBoth(true);
+    const ways = quests !== null && askWays ? inBoth(false) : [];
+    return quests === null || ways === null ? { ways: [], quests: [], stopped: true } : { ways, quests, stopped: false };
 }
 
 /**

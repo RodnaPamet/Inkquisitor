@@ -1206,7 +1206,7 @@ tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, 
 Phase 12.7, first part (a game's structure checks and their page; D74; the economy is the second part) added:
 
 ```
-src/lib/game/structure/      → evals/ (THE set, 131 games), vocabulary (codes, bounds; client-safe), game (what is read), graph, walk (the two
+src/lib/game/structure/      → evals/ (THE set, 136 games), vocabulary (codes, bounds; client-safe), game (what is read), graph, walk (the two
                                walks), gates + locks (what keeps itself shut), checks (THE findings and what each check was made over), view: pure
 src/app-layer/usecases/game-structure.ts → getGameStructure (`bible.view`, a game alone, writes nothing)
 src/app/w/[workspaceSlug]/books/[bookId]/structure → src/components/game/structure/StructurePage (drawn on the server); docs/user/how-to/game-structure.md
@@ -4687,11 +4687,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   cases in `structure-cases.json` first, in a commit of its own, and no case is edited so that a check passes; precision and
   recall are 0.9 for each finding alone. Nothing is stored: the page is worked out from the rows it just read. Only the two
   walks are CERTAIN; what comes of the locks is "possible", in words. WHAT IS NOT WRITTEN IS NEVER HELD AGAINST THE GAME: a
-  thing with no source counts as had, several openers with no condition are read both ways and only what holds in both is
-  said, and a cut read makes no finding that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged
-  there). A check over nothing, with no start or with no ending is NOT_ASSESSED with its reason, never "found nothing". A new
-  link type between two of its kinds is added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine
-  is its test's oracle and no more: never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
+  thing with no source counts as had, a way is asked about with the player standing before it (one wrong door is one finding),
+  several openers with no condition are read both ways and only what holds in both is said, and a cut read makes no finding
+  that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged there). A check over nothing, with no
+  start or with no ending is NOT_ASSESSED with its reason, never "found nothing". A new link type between two of its kinds is
+  added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine is its test's oracle and no more:
+  never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

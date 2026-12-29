@@ -129,7 +129,9 @@ function tangledGame(next: Rng, openers: boolean): StructureGame {
         if (depth > 0 && r < 0.4) return { [r < 0.2 ? 'all' : 'any']: Array.from({ length: 2 }, () => condition(depth - 1)) } as unknown as Condition;
         return r < 0.7 ? has(pick(items)) : r < 0.85 ? done(pick(quests)) : reached(pick(levels));
     };
+    // Every level has a way in, and some have a way back out: a place that leads back makes everything in it wait for everything.
     const links: LinkSpec[] = levels.slice(1).map((l, i) => [levels[Math.floor(next() * (i + 1))]!, 'leads_to', l, ...(next() < 0.7 ? [condition(2)] : [])] as unknown as LinkSpec);
+    for (const l of [...links]) if (next() < 0.4) links.push([l[2], 'leads_to', l[0]]);
     for (const i of items) for (let k = 0; k < 1 + Math.floor(next() * 2); k += 1) links.push(next() < 0.7 ? [i, 'found_in', pick(levels)] : [i, 'earned_from', pick(quests)]);
     for (const q of quests) if (next() < 0.4 && quests.length > 1) links.push([q, 'requires', pick(quests.filter((x) => x !== q))]);
     if (openers) for (const i of items) if (next() < 0.5) links.push([i, 'opens', pick([...levels, ...quests])]);
@@ -143,10 +145,19 @@ it('over 2,000 seeded games: a ring is said exactly where something stays shut, 
         const game = tangledGame(rng(seed), false);
         const had = everythingHad(game, 'any');
         const shut = game.entries.filter((e) => !had.has(e.id)).map((e) => e.id);
-        const { rings, stopped } = lockRings(structureGraph(game), { levelsReached: false, onlyQuests: false }, STRUCTURE_LOCK_STEPS_MAX);
+        const { ways, quests, stopped } = lockRings(structureGraph(game), { askWays: true, onlyQuests: false }, STRUCTURE_LOCK_STEPS_MAX);
+        const rings = [...ways, ...quests];
         expect(stopped).toBe(false);
         expect([seed, rings.length > 0]).toEqual([seed, shut.length > 0]);
         for (const ring of rings) expect([seed, ring.entries.filter((id) => had.has(id))]).toEqual([seed, []]);
+        // And it is that way's, or those quests': standing before the way, or with every level reached, it is still shut.
+        const hadFrom = (at: (id: string) => boolean) => everythingHad({ ...game, entries: game.entries.map((e) => (e.kind === 'LEVEL' && at(e.id) ? { ...e, flowRole: 'start' as const } : e)) }, 'any');
+        for (const ring of ways) {
+            const door = game.links.find((l) => l.id === ring.parts[0]!.way)!;
+            const near = hadFrom((id) => id === door.fromId);
+            expect([seed, door.id, near.has(ring.parts[1]!.entry!)]).toEqual([seed, door.id, false]);
+        }
+        for (const ring of quests) expect([seed, ring.entries.filter((id) => hadFrom(() => true).has(id))]).toEqual([seed, []]);
         if (shut.length > 0) shutGames += 1;
         else openGames += 1;
     }
@@ -158,7 +169,8 @@ it('over 2,000 seeded games with openers not decided: everything on a ring is sh
     for (let seed = 1; seed <= 2_000; seed += 1) {
         const game = tangledGame(rng(seed), true);
         const either = new Set([...everythingHad(game, 'any'), ...everythingHad(game, 'all')]);
-        for (const ring of lockRings(structureGraph(game), { levelsReached: false, onlyQuests: false }, STRUCTURE_LOCK_STEPS_MAX).rings) {
+        const found = lockRings(structureGraph(game), { askWays: true, onlyQuests: false }, STRUCTURE_LOCK_STEPS_MAX);
+        for (const ring of [...found.ways, ...found.quests]) {
             rings += 1;
             expect([seed, ring.entries.filter((id) => either.has(id))]).toEqual([seed, []]);
         }

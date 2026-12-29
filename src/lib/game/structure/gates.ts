@@ -7,7 +7,9 @@
  *   closedKnots  among what does not hold, the sets that keep THEMSELVES shut: each stays shut even if everything outside
  *                it held. A thing that waits for such a set, or that waits for something else too, is in none; so what is
  *                named is where the trouble is, not all that suffers from it.
- *   shortestRing from a thing round to where it began, inside one such set.
+ *   opensWith    what of such a set would open if one thing in it held after all: what is left is shut for another reason
+ *                than that one.
+ *   shortestRing from a thing round to where it began, inside one such set, or what is left of it.
  *
  * There is no NOT, so a gate only ever opens, and the first of these always ends.
  */
@@ -152,14 +154,63 @@ export function closedKnots(gates: Gates, held: ReadonlySet<number>, work: Work)
     return out;
 }
 
-/** The shortest way from `start` round to `end` along children inside `knot`, both included; null when there is none, or the work ran out. */
-export function shortestRing(gates: Gates, knot: ReadonlySet<number>, start: number, end: number, work: Work): number[] | null {
+/** One such set, ready to be asked what one thing in it would open. */
+export interface Knot {
+    members: ReadonlySet<number>;
+    /** Who in the set waits for each, and how many of the set each `ALL` waits for (never, where it waits for what never holds). */
+    parents: ReadonlyMap<number, readonly number[]>;
+    waiting: ReadonlyMap<number, number>;
+}
+
+export function knotOf(gates: Gates, group: readonly number[], work: Work): Knot {
+    const members = new Set(group);
+    const parents = new Map<number, number[]>();
+    const waiting = new Map<number, number>();
+    for (const node of group) {
+        let left = 0;
+        for (const child of gates.children[node]!) {
+            work.steps += 1;
+            if (gates.never[child]) left = Infinity;
+            if (!members.has(child)) continue;
+            left += 1;
+            const list = parents.get(child);
+            if (list) list.push(node);
+            else parents.set(child, [node]);
+        }
+        waiting.set(node, left);
+    }
+    return { members, parents, waiting };
+}
+
+/** What of the set would open if `node`, one of it, held, with everything outside the set open too; `node` among them. It stops as soon as `until` opens. */
+export function opensWith(gates: Gates, knot: Knot, node: number, until: number, work: Work): Set<number> {
+    const opened = new Set([node]);
+    const left = new Map<number, number>();
+    const queue = [node];
+    for (let i = 0; i < queue.length && !opened.has(until); i += 1) {
+        for (const parent of knot.parents.get(queue[i]!) ?? []) {
+            work.steps += 1;
+            if (opened.has(parent)) continue;
+            if (gates.kind[parent] === ALL) {
+                const now = (left.get(parent) ?? knot.waiting.get(parent)!) - 1;
+                left.set(parent, now);
+                if (now > 0) continue;
+            }
+            opened.add(parent);
+            queue.push(parent);
+        }
+    }
+    return opened;
+}
+
+/** The shortest way from `start` round to `end` along children that are `within`, both included; null when there is none, or the work ran out. */
+export function shortestRing(gates: Gates, within: (node: number) => boolean, start: number, end: number, work: Work): number[] | null {
     const cameFrom = new Map<number, number>([[start, start]]);
     const queue = [start];
     for (let i = 0; i < queue.length && !cameFrom.has(end); i += 1) {
         for (const child of gates.children[queue[i]!]!) {
             work.steps += 1;
-            if (!knot.has(child) || cameFrom.has(child)) continue;
+            if (!within(child) || cameFrom.has(child)) continue;
             cameFrom.set(child, queue[i]!);
             queue.push(child);
         }

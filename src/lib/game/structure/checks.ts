@@ -12,7 +12,7 @@
 import { conditionAtoms, unlinkedAtoms, type Condition } from '@/lib/bible/condition';
 import type { StructureGame } from './game';
 import { openersFor, structureGraph, type Locked, type StructureGraph } from './graph';
-import { lockRings, restsOnNoSource, type RingPart } from './locks';
+import { lockRings, restsOnNoSource, type Ring, type RingPart } from './locks';
 import { pathTo, walk, walkFindings } from './walk';
 import { STRUCTURE_FINDINGS, STRUCTURE_LOCK_STEPS_MAX, type StructureCheckView, type StructureDetail, type StructureFindingId, type StructureKind, type StructureReason } from './vocabulary';
 
@@ -37,12 +37,13 @@ export interface StructureReport {
     graph: StructureGraph;
 }
 
-/** The checks that say something is missing: none is made over a cut read. */
+/** The checks that say something is missing, a link or the condition that says how several openers combine: none is made over a cut read. */
 const RESTS_ON_A_MISSING_LINK: ReadonlySet<StructureFindingId> = new Set([
     'UNREACHABLE',
     'DEAD_END',
     'TRAP',
     'LOCKED_BEHIND_ITSELF',
+    'NOT_DECIDED',
     'SOURCE_NOT_SAID',
     'CONDITION_WITHOUT_LINK',
     'USED_NOWHERE',
@@ -117,11 +118,12 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
     // ─── The locks ───────────────────────────────────────────────────────────────────────────────────────────────
     // With no start marked, or a cut read, only what quests keep shut among themselves can still be said.
     if (made('QUEST_RING') || made('LOCKED_BEHIND_ITSELF')) {
-        const { rings, stopped } = lockRings(graph, { levelsReached: !made('LOCKED_BEHIND_ITSELF'), onlyQuests: game.cut }, maxLockSteps);
-        for (const ring of rings) {
-            const id = ring.throughWay ? 'LOCKED_BEHIND_ITSELF' : 'QUEST_RING';
-            add(finding(id, ring.parts.find((p) => p.entry !== null)!.entry!, { ring: ring.parts }));
-        }
+        const { ways, quests, stopped } = lockRings(graph, { askWays: made('LOCKED_BEHIND_ITSELF'), onlyQuests: game.cut }, maxLockSteps);
+        const say = (id: StructureFindingId, rings: readonly Ring[]) => {
+            for (const ring of rings) add(finding(id, ring.parts.find((p) => p.entry !== null)!.entry!, { ring: ring.parts }));
+        };
+        say('LOCKED_BEHIND_ITSELF', ways);
+        say('QUEST_RING', quests);
         if (stopped) for (const id of ['LOCKED_BEHIND_ITSELF', 'QUEST_RING'] as const) if (made(id)) reasons.set(id, 'STOPPED');
     }
 
@@ -132,7 +134,7 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
         undecided.add(l.opened);
         add(finding('NOT_DECIDED', l.opened, { detail: 'SEVERAL_OPEN_IT', others: [...l.lock.openers] }));
     }
-    if (!game.cut && made('NOT_DECIDED')) {
+    if (made('NOT_DECIDED')) {
         for (const { locked: l, things } of restsOnNoSource(graph)) {
             // What one link opens is said of the level, once, whichever way is taken to it; a condition is said of its way.
             if (l.lock.by === 'OPENERS') {

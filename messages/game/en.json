@@ -1356,7 +1356,7 @@
             },
             "NOT_DECIDED": {
                 "title": "Not decided how it opens",
-                "help": "Whether this opens cannot be worked out from what is written, so nothing past it is called locked."
+                "help": "Whether this opens cannot be worked out from what is written. That alone never makes it, or what lies past it, count as locked."
             },
             "SOURCE_NOT_SAID": {
                 "title": "Nothing says where this comes from",

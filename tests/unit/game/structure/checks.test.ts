@@ -55,7 +55,7 @@ it('one link past what may be read: nothing that rests on a missing link is said
         LOCKED_BEHIND_ITSELF: 'NOT_ASSESSED CUT',
         QUEST_RING: 'PARTLY CUT',
         BROKEN_CONDITION: 'PARTLY CUT',
-        NOT_DECIDED: 'PARTLY CUT',
+        NOT_DECIDED: 'NOT_ASSESSED CUT',
         SOURCE_NOT_SAID: 'NOT_ASSESSED CUT',
         CONDITION_WITHOUT_LINK: 'NOT_ASSESSED CUT',
         ABOVE_CAP: 'PARTLY CUT',
@@ -63,6 +63,13 @@ it('one link past what may be read: nothing that rests on a missing link is said
         SPENT_NEVER_MADE: 'NOT_ASSESSED CUT',
         MADE_NEVER_SPENT: 'NOT_ASSESSED CUT',
     });
+});
+
+it('a cut read that lost the condition of a way does not say that nothing says how its openers combine', () => {
+    const entries: EntrySpec[] = [['hall', 'LEVEL', START], ['vault', 'LEVEL', ENDING], ['key', 'ITEM'], ['pick', 'ITEM']];
+    const links: LinkSpec[] = [['hall', 'leads_to', 'vault'], ['key', 'opens', 'vault'], ['pick', 'opens', 'vault'], ['key', 'found_in', 'hall'], ['pick', 'found_in', 'hall']];
+    expect(said(checkGame(entries, links), 'NOT_DECIDED')).toHaveLength(1);
+    expect(said(checkStructure(gameOf(entries, links, { cut: true })), 'NOT_DECIDED')).toEqual([]);
 });
 
 it('a cut read never says what the whole one does not, over the whole set', () => {
