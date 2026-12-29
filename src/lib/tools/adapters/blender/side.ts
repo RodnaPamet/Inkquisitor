@@ -22,6 +22,7 @@ import { prefilterGlb } from '@/lib/game/asset/prefilter';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { answerText, notWritten, planStillHolds, refuse, ToolGone, type ToolRequest } from '../../channel';
 import { COMMANDS, type CatalogueEntry } from '../../catalogue';
+import { isVersionControl } from '../../checkpoint/caches';
 import { realDisk } from '../../checkpoint/files';
 import { takeManifest, type Manifest } from '../../checkpoint/manifest';
 import { capabilityExceeded, sha256Of } from '../../command';
@@ -172,7 +173,7 @@ export class BlenderSide {
 
     // --- Looking ---
 
-    /** Over every file of the project but our own notes; and those of ours among them. */
+    /** Over every file of the project but our own notes, and nothing of version control, not even that it is there; and those of ours among them. */
     private async state(asked: Asked): Promise<{ stateSha256: Sha256; objects: State['objects'] }> {
         const { ledger, caseRule } = this.ground!;
         const taken = await takeManifest({ root: this.root!, tool: 'BLENDER', caseRule, disk: realDisk, signal: asked.gaveUp, previous: this.last });
@@ -183,7 +184,7 @@ export class BlenderSide {
         }
         const { manifest } = taken.value;
         this.last = manifest;
-        const entries = [...manifest.values()].map((e) => `${e.kind} ${e.path} ${e.kind === 'FILE' ? e.sha256 : e.kind === 'LINK' ? e.target : ''}`);
+        const entries = [...manifest.values()].filter((e) => !isVersionControl(e.path, caseRule)).map((e) => `${e.kind} ${e.path} ${e.kind === 'FILE' ? e.sha256 : e.kind === 'LINK' ? e.target : ''}`);
         const objects: State['objects'][number][] = [];
         for (const file of await ledger.paths()) {
             const there = manifest.get(file);
