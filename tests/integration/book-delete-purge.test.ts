@@ -227,6 +227,7 @@ describe('a deleted book', () => {
                 'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
                 'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },
                 'POST elements/[elementId]/layout/pins/route.ts': { baseNumber: 0, id: 'afterdeletion', decision: 'REJECT' },
+                'POST elements/[elementId]/layout/builds/route.ts': { projectLinkId: engine.projectLinkId, documentId: 'afterdeletion', buildPartly: false, handEdits: [] },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
                 'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },
