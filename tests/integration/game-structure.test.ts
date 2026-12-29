@@ -6,16 +6,18 @@
  *   - a book is the 404 a missing one is, and so is a game outside a collaborator's grant; a reader may look;
  *   - looking writes nothing: no row in any table that belongs to the workspace, and no audit row;
  *   - one link past what may be read: nothing that rests on a missing link is said, and the cut is named;
+ *   - the economy is read from the amounts and chances as they are stored, for the times a round that were asked for;
  *   - the statements it sends are the same for a small game and for one of hundreds of entries.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createElement, deleteElement } from '@/app-layer/usecases/bible-elements';
 import { addRelation, removeRelation, saveRelationFields } from '@/app-layer/usecases/bible-relations';
 import { createBook } from '@/app-layer/usecases/books';
-import { getGameStructure } from '@/app-layer/usecases/game-structure';
+import { getGameEconomy, getGameStructure } from '@/app-layer/usecases/game-structure';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { memberContext } from '@/app-layer/member-context';
+import type { EconomyView } from '@/lib/game/economy/vocabulary';
 import { STRUCTURE_LINKS_MAX, type StructureFindingId, type StructureView } from '@/lib/game/structure/vocabulary';
 import { seedGame, type SeededGame } from '../helpers/game-bible';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
@@ -43,6 +45,13 @@ const make = async (gameId: string, kind: string, name: string, fields: Record<s
 const link = async (gameId: string, fromElementId: string, type: string, toElementId: string, needs?: unknown) => {
     const id = (await addRelation(ctx, gameId, { fromElementId, toElementId, type })).id;
     if (needs !== undefined) await saveRelationFields(ctx, gameId, id, { baseVersion: 1, fields: [{ key: 'needs', value: needs }] });
+    return id;
+};
+/** A link that moves a resource, with its amount and its chance in percent as the author types them. */
+const flow = async (gameId: string, fromElementId: string, type: string, toElementId: string, values: { amount?: number; chance?: number } = {}) => {
+    const id = await link(gameId, fromElementId, type, toElementId);
+    const fields = Object.entries(values).map(([key, value]) => ({ key, value }));
+    if (fields.length > 0) await saveRelationFields(ctx, gameId, id, { baseVersion: 1, fields });
     return id;
 };
 const newGame = async (title: string) => (await createBook(ctx, { title, medium: 'GAME' })).id;
@@ -104,15 +113,66 @@ it('reads a quest’s condition, a resource’s figures and an empty figure as n
     expect(said(view, 'NOT_DECIDED')[0]).toMatchObject({ detail: 'NEEDS_NO_SOURCE', others: { shown: [{ id: wood }] } });
 });
 
+describe('the economy', () => {
+    const last = (view: EconomyView, id: string) => view.resources.shown.find((r) => r.entry.id === id)?.points.at(-1);
+    const findings = (view: EconomyView) => view.findings.map((f) => `${f.finding} ${f.entry.name}`);
+
+    it('is played from the amounts, chances and limits as they are stored, for the times a round that were asked for', async () => {
+        const id = await newGame('The long shift');
+        const round = await make(id, 'CORE_LOOP', 'Dig, sell, rest');
+        const dig = await make(id, 'MECHANIC', 'Dig');
+        const rat = await make(id, 'ENEMY', 'Rat');
+        const lamp = await make(id, 'ITEM', 'Lamp');
+        const coin = await make(id, 'RESOURCE', 'Coin', { start_amount: 5, cap: 9_000 });
+        const bread = await make(id, 'RESOURCE', 'Bread', { start_amount: 2, lost_on_failure: 'some' });
+        const tail = await make(id, 'RESOURCE', 'Tail');
+        await link(id, round, 'runs_through', dig);
+        await flow(id, dig, 'consumes', bread, { amount: 1 });
+        await flow(id, dig, 'produces', coin, { amount: 3 });
+        await flow(id, round, 'pays_out', bread, { amount: 1 });
+        await flow(id, tail, 'earned_from', rat, { amount: 1, chance: 100 });
+        await flow(id, lamp, 'earned_from', rat, { amount: 1, chance: 1.5 });
+        const price = await flow(id, coin, 'pays_for', lamp, { amount: 2_000 });
+
+        const { economy } = await getGameStructure(ctx, id);
+        expect(economy).toMatchObject({ state: 'RAN', times: 1, rounds: 300, runs: 200, chanceNotSaid: 0 });
+        // Three coins a round, and five to begin with; bread is lost on failure, so it is not said to pile up.
+        expect(last(economy, coin)).toMatchObject({ round: 300, low: 905, middle: 905, high: 905 });
+        expect(findings(economy)).toEqual(['NO_DRAIN Tail', 'PRICE_NEVER_PAID Lamp']);
+        expect(economy.findings[1]).toMatchObject({ figures: { price: 2_000, most: 905 }, others: { shown: [{ id: coin, kind: 'RESOURCE', name: 'Coin' }] } });
+        expect(economy.drops.shown).toMatchObject([{ thing: { id: lamp }, from: { id: rat }, chance: 15 }]);
+
+        // Another number of times a round is another answer, and the page's own is what it was: nothing was kept.
+        const thrice = await getGameEconomy(ctx, id, { times: 3 });
+        expect([last(thrice, tail)!.middle, last(economy, tail)!.middle]).toEqual([900, 300]);
+        expect((await getGameStructure(ctx, id)).economy).toEqual(economy);
+        expect(await getGameEconomy(ctx, id, { times: 1 })).toEqual(economy);
+
+        // Without its amount, the price is no longer judged, and the link is named as left out.
+        await saveRelationFields(ctx, id, price, { baseVersion: 2, fields: [{ key: 'amount', value: null }] });
+        const after = await getGameEconomy(ctx, id, { times: 1 });
+        expect(findings(after)).toEqual(['NO_DRAIN Tail']);
+        expect(after.noAmount.shown).toMatchObject([{ from: { id: coin }, type: 'pays_for', to: { id: lamp } }]);
+    });
+
+    it('takes a whole number from 1 to 20 and nothing else', async () => {
+        for (const raw of [{}, { times: 0 }, { times: 21 }, { times: 1.5 }, { times: '3' }, { times: 3, seed: 9 }, null]) await expect(getGameEconomy(ctx, game.gameId, raw)).rejects.toMatchObject({ name: 'ZodError' });
+    });
+});
+
 it('is a game’s alone: a book, another workspace’s game and a game outside a grant are the 404 a missing one is', async () => {
     const book = (await createBook(ctx, { title: 'A novel' })).id;
     const refusal = async (as: WorkspaceRequestContext, id: string) =>
-        getGameStructure(as, id).then(
-            () => null,
-            (e: { status?: number; message: string }) => [e.status, e.message],
+        Promise.all(
+            [getGameStructure(as, id), getGameEconomy(as, id, { times: 2 })].map((look) =>
+                look.then(
+                    () => null,
+                    (e: { status?: number; message: string }) => [e.status, e.message],
+                ),
+            ),
         );
     const missing = await refusal(ctx, 'cmissingmissingmissingmis');
-    expect(missing).toEqual([404, expect.any(String)]);
+    expect(missing).toEqual([[404, expect.any(String)], [404, expect.any(String)]]);
     expect(await refusal(ctx, book)).toEqual(missing);
     expect(await refusal(workspaceCtx(await createAccount()), game.gameId)).toEqual(missing);
     const reviewer = await createBareUser();
@@ -139,6 +199,7 @@ it('a reader may look, and looking writes nothing', async () => {
     const held = await rows();
     expect(held.AuditLog).not.toContain('"n":0,');
     expect(shortly(await getGameStructure(as, game.gameId))).toEqual(['SOURCE_NOT_SAID Deep Breath']);
+    expect((await getGameEconomy(as, game.gameId, { times: 2 })).times).toBe(2);
     expect(await rows()).toEqual(held);
 });
 

@@ -12,10 +12,12 @@ import { checkStructure } from '@/lib/game/structure/checks';
 import type { StructureGame } from '@/lib/game/structure/game';
 import { structureView } from '@/lib/game/structure/view';
 import { STRUCTURE_FINDINGS, STRUCTURE_KINDS, STRUCTURE_SHOWN_MAX, type StructureKind } from '@/lib/game/structure/vocabulary';
+import { economyShown } from '../helpers/economy-games';
+import { flowLabels } from '../helpers/flow-labels';
 import { ENDING, gameOf, has, START, type EntrySpec, type LinkSpec } from '../helpers/structure-games';
 
 const kindLabels = Object.fromEntries(STRUCTURE_KINDS.map((k) => [k, getTemplate(k).label])) as Record<StructureKind, string>;
-const draw = (game: StructureGame, unknown = 0) => render(<StructurePage workspaceSlug="ada" book={{ id: 'game_1', title: 'The Drowned Bell' }} view={structureView(checkStructure(game), unknown)} kindLabels={kindLabels} />);
+const draw = (game: StructureGame, unknown = 0) => render(<StructurePage workspaceSlug="ada" book={{ id: 'game_1', title: 'The Drowned Bell' }} view={{ ...structureView(checkStructure(game), unknown), economy: economyShown(game) }} kindLabels={kindLabels} flowLabels={flowLabels} />);
 const group = (title: string) => screen.getByRole('group', { name: title });
 const text = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim();
 
@@ -82,7 +84,7 @@ it('words every game of the set: each finding under its own heading, no key left
         const view = structureView(checkStructure(game), 0);
         const { container, unmount } = draw(game);
         expect([c.id, screen.queryAllByTestId('structure-finding').length]).toEqual([c.id, view.findings.length]);
-        expect([c.id, container.textContent!.match(/game\.structure|undefined|\{[a-z]+\}/)]).toEqual([c.id, null]);
+        expect([c.id, container.textContent!.match(/game\.structure|game\.economy|undefined|\{[a-z]+\}/)]).toEqual([c.id, null]);
         const linked = new Set([...container.querySelectorAll('a[href*="/elements/"]')].map((a) => a.getAttribute('href')!.split('/').pop()));
         for (const f of view.findings) for (const e of [...(f.ring ? [] : [f.entry]), ...f.others.shown]) expect([c.id, e.id, linked.has(e.id)]).toEqual([c.id, e.id, true]);
         unmount();

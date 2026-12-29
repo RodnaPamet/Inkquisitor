@@ -1434,5 +1434,142 @@
             "CUT": "The game has more than is read at once, and what was not read may be the very link this check would miss.",
             "STOPPED": "The locks are too tangled to tell apart in the steps one look may take."
         }
+    },
+    "economy": {
+        "title": "Does the money add up",
+        "intro": "The core loop is played {rounds} rounds over, {runs} times, each time with other luck. What is said here is what those runs showed, not what your players will do.",
+        "stopped": "Stopped early after {rounds} rounds of {asked}: so many links give and take that there is no room for more. Every run was played for the same rounds.",
+        "notPlayed": "Not one round could be played: so many links give and take that there is no room for it.",
+        "entry": "{name} ({kind})",
+        "price": "{thing}, for {resource}",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "notAssessed": "The rounds were not played",
+        "why": {
+            "CUT": "Not fully checked. The game has more levels, entries or links than are read at once, and what was not read may be what gives or takes a resource.",
+            "NO_FLOWS": "No link says that anything gives or takes a resource.",
+            "NO_NUMBERS": "Links say what gives and takes your resources, and none says how many. Write “How many” on them.",
+            "NO_LOOP": "The game has no core loop, so there is no round to count in. Add one, and link it to the mechanics it runs through."
+        },
+        "taken": {
+            "title": "What is taken for granted",
+            "round": "In a round, the mechanics of the core loop first take what they use up, all of it or none, then those that could pay give what they make, and then the loop pays out. What is earned comes after that.",
+            "times": "{times, plural, one {Every enemy, level, encounter and quest that pays something pays it once a round.} other {Every enemy, level, encounter and quest that pays something pays it # times a round.}}",
+            "chance": "{count, plural, one {# reward has no chance written, and pays each time.} other {# rewards have no chance written, and pay each time.}}",
+            "buys": "The player turns into something else what they can, and buys one of each thing they can pay for, every round. Where the page says never, a player who saves everything could not do it either.",
+            "fails": "The player never fails, and nothing you have not linked gives or takes anything."
+        },
+        "times": {
+            "label": "Times a round a reward is paid",
+            "help": "A whole number from 1 to {max}. It is only for looking, and is not kept.",
+            "refused": "Write a whole number from 1 to {max}.",
+            "play": "Play the rounds again",
+            "playing": "Playing the rounds…",
+            "played": "{times, plural, one {Played again, with each reward paid once a round.} other {Played again, with each reward paid # times a round.}}",
+            "failed": "The rounds could not be played. What is shown is from before. Try again."
+        },
+        "found": {
+            "title": "What the rounds showed",
+            "nothing": "The checks of the rounds found nothing",
+            "nothingHelp": "That is all it says. A check looks for one thing, over the rounds that were played.",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "WRITTEN": "As it is written",
+            "RUNS": "In these runs"
+        },
+        "certaintyHelp": {
+            "WRITTEN": "This is what the links say, or do not say.",
+            "RUNS": "It rests on what is taken for granted above."
+        },
+        "finding": {
+            "NO_SOURCE": {
+                "title": "Nothing gives any more of it",
+                "help": "Something takes it, and no link gives it, so it only runs out."
+            },
+            "NO_DRAIN": {
+                "title": "It piles up for ever",
+                "help": "Rounds give it, nothing takes any, and there is no limit to how much the player can hold."
+            },
+            "NEVER_RUNS": {
+                "title": "The player can never afford to do this",
+                "help": "It is part of the round, and in no run was there enough of what it takes."
+            },
+            "PRICE_NEVER_PAID": {
+                "title": "No run can pay this price",
+                "help": "In every run the player held less than it costs, to the last round."
+            },
+            "HITS_CAP": {
+                "title": "The player is full, and more is given",
+                "help": "In more than half the runs some of what was given was lost, because the player could hold no more."
+            }
+        },
+        "says": {
+            "NO_SOURCE": "The player begins with {start}, and it is taken by:",
+            "NO_DRAIN": "It is given by:",
+            "NEVER_RUNS": "There was never enough of:",
+            "PRICE_NEVER_PAID": "It costs {price}, and no run ever held more than {most}, of:",
+            "PRICE_ABOVE_CAP": "It costs {price}, and the player can hold {cap} at the most, of:",
+            "HITS_CAP": "The player can hold {cap}. More was given than that in {runs} of {all} runs."
+        },
+        "figures": {
+            "title": "How much the player holds",
+            "help": "Three runs out of {runs}, after each round: the middle one, and the ones a twentieth from the bottom and from the top.",
+            "caption": "What the player holds at the start and after {rounds} rounds",
+            "resource": "Resource",
+            "start": "At the start",
+            "low": "Low run",
+            "middle": "Middle run",
+            "high": "High run",
+            "cap": "Most it can be",
+            "noCap": "No limit written",
+            "partly": "Only partly known. Some of what gives or takes it is left out.",
+            "none": "Not assessed.",
+            "noneWhy": {
+                "NO_NUMBERS": "No link says how many are given or taken.",
+                "NOT_IN_A_ROUND": "No round gives or takes any of it."
+            },
+            "more": "{count, plural, one {# more resource is not listed} other {# more resources are not listed}}",
+            "choose": "Show the rounds of",
+            "chosen": "Show the rounds of: {name}",
+            "legend": "The line is the middle run. The band goes from the low run to the high one.",
+            "table": "The same figures as a table",
+            "tableCaption": "{name}, round by round",
+            "round": "Round"
+        },
+        "drops": {
+            "title": "The chance of a reward",
+            "help": "Worked out exactly, not played: how likely the player is to have had it at least once within so many tries. Rounded down.",
+            "caption": "The chance of each reward within a number of tries",
+            "thing": "Reward",
+            "from": "Earned from",
+            "tries": "{count, plural, one {# try} other {# tries}}",
+            "percent": "{value} %"
+        },
+        "left": {
+            "title": "What the rounds leave out",
+            "noAmount": "These links do not say how many, so nothing is given or taken by them:",
+            "link": "{from} {label} {to}",
+            "notInARound": "No core loop runs through these, so they are never done:"
+        },
+        "checks": {
+            "title": "What the rounds were checked for",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "resources": "{count, plural, one {# resource} other {# resources}}",
+            "mechanics": "{count, plural, one {# mechanic that takes something} other {# mechanics that take something}}",
+            "prices": "{count, plural, one {# price} other {# prices}}"
+        },
+        "reason": {
+            "CUT": "The game has more than is read at once.",
+            "NO_FLOWS": "No link gives or takes a resource.",
+            "NO_NUMBERS": "No link says how many.",
+            "NO_LOOP": "The game has no core loop.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NUMBERS_MISSING": "The rest hangs on a number that is not written, or on a mechanic no core loop runs through.",
+            "STOPPED": "The rounds stopped early."
+        }
     }
 }

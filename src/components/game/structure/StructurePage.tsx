@@ -1,6 +1,7 @@
 /**
  * "Does it hang together" (12.7, D74): what the structure checks found in a game, and what each was made over. Drawn on the
- * server: there is nothing here to press but links, so the browser is sent no code for it.
+ * server: there is nothing here to press but links, so the browser is sent no code for it. The economy, which has a box to
+ * change, is a part of its own (`EconomySection`).
  *
  * WHAT IT NEVER SAYS: that the game is well, or that a check nobody could make found nothing. With nothing found it says
  * those very words, and the list below names each check that was made, over how many, and each that was not, and why. How
@@ -10,18 +11,21 @@ import { Fragment, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
+import { EconomySection } from '@/components/game/economy/EconomySection';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import { APP_ROUTES } from '@/lib/app-routes';
+import type { EconomyFlowType, EconomyView } from '@/lib/game/economy/vocabulary';
 import { CERTAIN_FINDINGS, type EntryRef, type RingNode, type StructureCheckView, type StructureFindingId, type StructureFindingView, type StructureKind, type StructureView, type Trail, type WayRef } from '@/lib/game/structure/vocabulary';
 
 export interface StructurePageProps {
     workspaceSlug: string;
     book: { id: string; title: string };
-    view: StructureView;
+    view: StructureView & { economy: EconomyView };
     kindLabels: Record<StructureKind, string>;
+    flowLabels: Record<EconomyFlowType, string>;
 }
 
 /** What each check counts (`game.structure.over`). */
@@ -44,7 +48,7 @@ const OVER: Record<StructureFindingId, 'levels' | 'ways' | 'quests' | 'condition
 type Certainty = 'CERTAIN' | 'POSSIBLE' | 'WRITTEN';
 const certaintyOf = (id: StructureFindingId): Certainty => (CERTAIN_FINDINGS.includes(id) ? 'CERTAIN' : id === 'LOCKED_BEHIND_ITSELF' || id === 'QUEST_RING' ? 'POSSIBLE' : 'WRITTEN');
 
-export function StructurePage({ workspaceSlug, book, view, kindLabels }: StructurePageProps) {
+export function StructurePage({ workspaceSlug, book, view, kindLabels, flowLabels }: StructurePageProps) {
     const t = useTranslations('game.structure');
     const entryLink = (e: EntryRef) => (
         <Link href={APP_ROUTES.bibleElement(workspaceSlug, book.id, e.id)} className="text-content-default underline">
@@ -165,6 +169,8 @@ export function StructurePage({ workspaceSlug, book, view, kindLabels }: Structu
                     </Heading>
                     <ul className="divide-y divide-border-subtle">{[...checks.values()].map(checkLine)}</ul>
                 </section>
+
+                <EconomySection workspaceSlug={workspaceSlug} bookId={book.id} economy={view.economy} kindLabels={kindLabels} flowLabels={flowLabels} />
             </div>
         </EntityDetailLayout>
     );

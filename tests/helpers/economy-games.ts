@@ -1,8 +1,9 @@
 /** Small economies for the tests of 12.7's rounds: one core loop, and the rest written as `structure-games.ts` writes it. */
 import { checkEconomy, type EconomyReport } from '@/lib/game/economy/checks';
 import { economyFlows, type Economy } from '@/lib/game/economy/flows';
-import { playedAtOnce, type Played, type PlayOptions } from '@/lib/game/economy/simulate';
-import type { EconomyFindingId } from '@/lib/game/economy/vocabulary';
+import { playedAtOnce, type PlayOptions } from '@/lib/game/economy/simulate';
+import { economyView } from '@/lib/game/economy/view';
+import { ECONOMY_TIMES_DEFAULT, type EconomyFindingId, type EconomyView } from '@/lib/game/economy/vocabulary';
 import type { StructureEntry, StructureGame } from '@/lib/game/structure/game';
 import { structureGraph } from '@/lib/game/structure/graph';
 import { gameOf, type EntrySpec, type LinkSpec } from './structure-games';
@@ -26,8 +27,9 @@ export const judge = (entries: readonly EntrySpec[], links: readonly LinkSpec[],
     const game = gameOf(entries, links, more);
     return playedAtOnce(checkEconomy(game, structureGraph(game), options));
 };
+/** What the page is handed about a game's rounds. */
+export const economyShown = (game: StructureGame, times = ECONOMY_TIMES_DEFAULT): EconomyView => economyView(playedAtOnce(checkEconomy(game, structureGraph(game), { times })), times);
 export const money = (r: EconomyReport, finding: EconomyFindingId) => r.findings.filter((f) => f.finding === finding);
 export const moneyCheck = (r: EconomyReport, id: EconomyFindingId) => r.checks.find((c) => c.id === id)!;
 /** The figures of one resource, by its id. */
 export const pointsOf = (r: EconomyReport, id: string) => r.played!.points.get(r.flows.economy.resources.findIndex((x) => x.id === id));
-export type { Played };
