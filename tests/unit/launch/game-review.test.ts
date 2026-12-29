@@ -78,7 +78,7 @@ describe('counsel\'s brief', () => {
         const section = read(BRIEF).split('## What counsel reviews')[1].split('\n## ')[0];
         // The code's own list (12.1), a glob entry spelt as the brief spells it: a directory and `game-<topic>.md`.
         const places = GAME_REVIEWED_PATHS.flatMap((entry) =>
-            entry.includes('*') ? [entry.slice(0, entry.lastIndexOf('/') + 1), entry.slice(entry.lastIndexOf('/') + 1).replace('*', '<topic>')] : [entry],
+            entry.includes('*') ? [entry.slice(0, entry.lastIndexOf('/') + 1), entry.slice(entry.lastIndexOf('/') + 1).split('*').join('<topic>')] : [entry],
         );
         expect(places).toEqual(expect.arrayContaining(['messages/game/en.json', 'docs/user/how-to/', 'game-<topic>.md']));
         for (const place of places) {
