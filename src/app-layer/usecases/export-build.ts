@@ -63,6 +63,8 @@ import {
     readsManuscript,
     storedOptions,
     type ExportFailureReason,
+    isShippedExportKind,
+    type ExportKindCode,
     type ExportOptions,
     type ExportWarning,
     type StoreReadyReason,
@@ -196,13 +198,16 @@ async function readBiblePayload(ctx: WorkspaceRequestContext, bookId: string, bo
     );
 }
 
+/** The claimed row, once its kind is one this exporter builds (12.2). */
+type KnownRow = ExportRow & { kind: ExportKindCode };
+
 type RecordedVersion = { kind: 'MANUSCRIPT'; payload: ManuscriptPayload; id: string; at: Date } | { kind: 'BIBLE'; payload: BiblePayload; id: string; at: Date };
 
 /** Read the book as it stands and record it (or find the identical recording); refuses an empty book (rule 6). */
 /** The book as the build read it when it claimed the row (its title and pen name). */
 type BookIdentity = { title: string; penName: string | null };
 
-async function recordVersion(ctx: WorkspaceRequestContext, row: ExportRow, book: BookIdentity): Promise<RecordedVersion> {
+async function recordVersion(ctx: WorkspaceRequestContext, row: KnownRow, book: BookIdentity): Promise<RecordedVersion> {
     if (readsManuscript(row.kind)) {
         const { payload, sceneIds, structureIds } = await readManuscriptPayload(ctx, row.bookId, book);
         if (payload.words === 0 || payload.scenes === 0) throw new BuildFailure('EMPTY_MANUSCRIPT');
@@ -395,12 +400,15 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
         return { row, ctx, book };
     });
     if (!claimed) return { ran: false, status: null };
-    const { row, book } = claimed;
+    const { row: stored, book } = claimed;
     // The requester's own context when it still has one (the refusal is attributed to them, under their own book
     // scope); the job's, naming no person, when it has none. Never the job's every-book scope with a person in it.
     const actor: WorkspaceScope = claimed.ctx ?? scope;
-    if (effectiveExportState(row, now().getTime()).status === 'FAILED') return fail(actor, row, 'INTERRUPTED', null, now());
-    if (!book) return fail(actor, row, 'BOOK_GONE', null, now());
+    if (effectiveExportState(stored, now().getTime()).status === 'FAILED') return fail(actor, stored, 'INTERRUPTED', null, now());
+    if (!book) return fail(actor, stored, 'BOOK_GONE', null, now());
+    // 12.2: a kind a later release queued. This exporter cannot build it, and says so rather than leaving it to go stale.
+    if (!isShippedExportKind(stored.kind)) return fail(actor, stored, 'KIND_NOT_KNOWN', null, now());
+    const row: KnownRow = { ...stored, kind: stored.kind };
     const ctx = claimed.ctx;
     if (!ctx || !ctx.permissions.books.export) return fail(actor, row, 'REQUESTER_NOT_PERMITTED', null, now());
     const won = await runInWorkspaceContext(ctx, (db) => ExportFileRepository.claim(db, ctx.workspaceId, row.id, now()));

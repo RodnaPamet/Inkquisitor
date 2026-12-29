@@ -31,7 +31,7 @@ import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue, encodeFieldValue, normaliseFieldValue, sameFieldValue, type FieldValue, type FieldValueRefusal } from '@/lib/bible/field-values';
 import type { BibleVersionSource } from '@/lib/bible/kinds';
-import { mediumOf } from '@/lib/bible/kinds';
+import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
 import { buildSnapshot, serialiseSnapshot } from '@/lib/bible/snapshot';
 import { getFieldDef, getTemplate } from '@/lib/bible/templates';
 import { slugCandidates } from '@/lib/bible/slug';
@@ -62,8 +62,56 @@ export async function requireNovel(db: PrismaTx, ctx: WorkspaceRequestContext, b
 export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
     assertBookInScope(ctx, bookId);
     const element = await BibleElementRepository.find(db, ctx.workspaceId, bookId, elementId);
-    if (!element) throw new NotFoundError('Element not found.');
+    if (!element) {
+        // 12.2: the entry is there, of a kind this version has no template for: the same 404 with the reason named, so a
+        // page can say what it left out (`loadElementPage`).
+        const unknown = await BibleElementRepository.isOfUnknownKind(db, ctx.workspaceId, bookId, elementId);
+        throw unknown ? new NotFoundError('Element not found.', KIND_NOT_KNOWN) : new NotFoundError('Element not found.');
+    }
     return element;
+}
+
+/** An entry (or a link to one) of a kind this version does not know (12.2, D74). */
+export const KIND_NOT_KNOWN = { reason: 'KIND_NOT_KNOWN' } as const;
+
+export function isKindNotKnown(err: unknown): boolean {
+    return err instanceof NotFoundError && (err.details as { reason?: string } | undefined)?.reason === KIND_NOT_KNOWN.reason;
+}
+
+/**
+ * How many of a project's entries a reader left out because this version does not know their kind (12.2), for the one
+ * line every reader shows. A novel holds none (the trigger `bible_element_kind_in_medium` refuses one from every
+ * role), so nothing is asked for it and a novel's pages send the statements they sent before.
+ */
+export async function unknownKindEntries(db: PrismaTx, workspaceId: string, book: { id: string; medium: string }): Promise<number> {
+    return mediumOf(book.medium) === 'GAME' ? BibleElementRepository.countUnknownKinds(db, workspaceId, book.id) : 0;
+}
+
+/**
+ * The elements a bounded read holds (12.2). A NOVEL's read is `listForInterview` as it always was, to the character. A
+ * game's is a fair share per kind (`listFairByKind`), over the `kinds` the caller can read: one long list, a game's
+ * assets, must not fill the bound before a character is reached. `cut` says how many of each kind a game's read left
+ * out; a novel's read never counted them, and answers none.
+ */
+export async function readElementsUnderCap(
+    db: PrismaTx,
+    workspaceId: string,
+    book: { id: string; medium: string },
+    /** `askOneMore` false: the caller's novel read never asked for one past its bound, so a cut of it is not known (`truncated` false). */
+    options: { kind?: BibleElementKind; kinds: readonly BibleElementKind[]; cap: number; askOneMore?: boolean },
+): Promise<{ rows: Awaited<ReturnType<typeof BibleElementRepository.listForInterview>>; truncated: boolean; cut: Array<{ kind: BibleElementKind; left: number }> }> {
+    if (mediumOf(book.medium) === 'GAME') {
+        const kinds = options.kind ? options.kinds.filter((k) => k === options.kind) : options.kinds;
+        return BibleElementRepository.listFairByKind(db, workspaceId, book.id, kinds, options.cap);
+    }
+    const rows = await BibleElementRepository.listForInterview(db, workspaceId, book.id, { kind: options.kind, take: options.askOneMore === false ? options.cap : options.cap + 1 });
+    return { rows: rows.slice(0, options.cap), truncated: rows.length > options.cap, cut: [] };
+}
+
+/** `readElementsUnderCap` for the names a fact is linked by (`listNamesForLinking`): at most `take`, one of them past the caller's bound when it was cut. */
+export async function readNamesUnderCap(db: PrismaTx, workspaceId: string, book: { id: string; medium: string }, take: number): Promise<Array<{ id: string; name: string }>> {
+    const medium = mediumOf(book.medium);
+    return medium === 'GAME' ? BibleElementRepository.listFairNames(db, workspaceId, book.id, kindsForMedium(medium), take) : BibleElementRepository.listNamesForLinking(db, workspaceId, book.id, take);
 }
 
 /** A Prisma unique-constraint violation (P2002), told apart without importing the runtime. */

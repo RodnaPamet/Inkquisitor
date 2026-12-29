@@ -81,7 +81,7 @@ function view(packs: PackRegistry, name: string, verdict: MountVerdict | undefin
         description: (persona ?? craft)!.description,
         contentHash: file.contentHash,
         coverage: craft ? [...craft.coverage] : null,
-        evaluationCases: persona ? packs.personaEvals[persona.persona].length : file.group === 'relations' ? packs.relationEvals.length : file.group === 'scene' ? packs.sceneEvals.length : packs.craftEvals[file.key as BibleKind].length,
+        evaluationCases: persona ? packs.personaEvals[persona.persona].length : file.group === 'relations' ? packs.relationEvals.length : file.group === 'scene' ? packs.sceneEvals.length : (packs.craftEvals[file.key as BibleKind] ?? []).length,
         mountable: verdict?.ok === true,
         refusal: !verdict ? { reason: 'NO_RECORD', detail: 'not checked' } : verdict.ok ? null : { reason: verdict.reason, detail: verdict.detail },
         recordKind: verdict?.ok ? verdict.pin.recordKind : null,

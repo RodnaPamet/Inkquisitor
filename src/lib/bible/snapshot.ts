@@ -18,7 +18,7 @@
  * reorder is a save of the element, so its version records where it went.
  */
 import { z } from 'zod';
-import { BIBLE_ELEMENT_STATUSES, SHIPPED_KINDS } from './kinds';
+import { BIBLE_ELEMENT_STATUSES, STORED_KINDS } from './kinds';
 import type { FieldValue } from './field-values';
 
 export const SNAPSHOT_FORMAT = 1;
@@ -30,7 +30,7 @@ export const snapshotSchema = z
         format: z.literal(SNAPSHOT_FORMAT),
         element: z
             .object({
-                kind: z.enum(SHIPPED_KINDS),
+                kind: z.enum(STORED_KINDS),
                 name: z.string(),
                 slug: z.string(),
                 status: z.enum(BIBLE_ELEMENT_STATUSES),

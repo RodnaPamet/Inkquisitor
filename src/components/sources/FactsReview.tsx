@@ -23,6 +23,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Check, CheckCheck, X } from 'lucide-react';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -251,6 +252,7 @@ export function FactsReview({ workspaceSlug, book, initial, canEdit, pendingCont
                     </p>
                 ) : null}
                 <p className="text-sm text-content-muted">{t('help')}</p>
+                <UnknownKindsNotice count={page.unknownKindEntries} />
                 <div className="flex flex-wrap items-center justify-between gap-tight">
                     <ToggleGroup
                         ariaLabel={t('filterLabel')}

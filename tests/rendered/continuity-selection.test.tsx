@@ -30,6 +30,7 @@ function page(selection: PageData['selection']): PageData {
     return {
         assessed: true,
         liveFacts: 12,
+        unknownKindEntries: 0,
         contradictions: { items: [], pending: 0, truncated: false },
         noLongerStated: { items: [], pending: 0, truncated: false },
         threads: { items: [], truncated: false, linksCut: false },

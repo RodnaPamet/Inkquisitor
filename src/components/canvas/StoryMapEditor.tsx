@@ -52,7 +52,7 @@ import type { RelationOption } from '@/lib/bible/ui-model';
 import { MAP_API, type MapRestoreResult, type StoryMapSaveResult, type StoryMapView } from '@/lib/canvas/api-client';
 import { buildMapDisplay, nodeDetailFor, nodeDisplayFor, type BadgeWords } from '@/lib/canvas/display';
 import { deriveLaneLayout, dropTarget, participantsByEvent, stepMove, type DropMove } from '@/lib/canvas/lanes';
-import { MAP_ELEMENT_KINDS, mapLayoutMode, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { MAP_ELEMENT_KINDS, mapLayoutMode, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { MapState } from '@/lib/canvas/map-state';
 import { MapConflictError } from '@/lib/canvas/map-save';
 import { relationPickerChoices, type PickerChoice } from '@/lib/canvas/relation-picker';
@@ -89,7 +89,7 @@ export interface StoryMapEditorProps {
     bookId: string;
     bookTitle: string;
     /** The map's kind, and its URL segment (`relationship`, `plot`, `timeline`). */
-    mapKind: StoryMapKindValue;
+    mapKind: ShippedMapKind;
     kindSlug: string;
     mapLabel: string;
     initialMap: StoryMapView;

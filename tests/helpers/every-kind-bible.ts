@@ -30,7 +30,8 @@ function valueOf(f: FieldDef): FieldValue {
 export function everyKindBible(): BibleBundle {
     const elements: BundleElement[] = STORY_KINDS_BEFORE_12_1.map((kind, i) => {
         const relations: BundleRelation[] = relationTypesFrom(kind).flatMap((type) => {
-            const target = type.targetKinds.find((k) => k !== kind);
+            // `related_to` names every stored kind since 12.2, a game's first: the target is the first STORY kind, as it always was.
+            const target = STORY_KINDS_BEFORE_12_1.find((k) => k !== kind && type.targetKinds.includes(k));
             return target ? [{ type: type.key, to: slugOf(target), note: `By ${type.label}`, fields: new Map(type.fields.map((f) => [f.key, valueOf(f as FieldDef)] as const)) }] : [];
         });
         return {

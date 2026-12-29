@@ -5,7 +5,7 @@
 import { billingConfigProblems, billingMode, planOfPriceId, planWithoutAccount, priceIdFor } from '@/lib/billing/billing-config';
 import { planFeatureDetails, planLimitDetails, planRefusalOf } from '@/lib/billing/plan-refusal';
 import { exportKindFeature, FREE_EXPORT_KINDS, planAllowing, planAllows, planCeilingMicroUsd, planLimit, planUnlocking, PLAN_FEATURES, PLANS } from '@/lib/billing/plans';
-import { EXPORT_KINDS } from '@/lib/export/options';
+import { SHIPPED_EXPORT_KINDS } from '@/lib/export/options';
 import { TEST_BILLING_ENV, TEST_PRICE_AUTHOR, TEST_PRICE_PRO } from '../../helpers/fake-stripe';
 
 describe('the plan table (D43 item 1, item 2)', () => {
@@ -38,7 +38,7 @@ describe('the plan table (D43 item 1, item 2)', () => {
 
     it('every plan exports the Markdown manuscript and the bible’s Markdown bundle; every other kind needs EXPORTS_ALL', () => {
         expect([...FREE_EXPORT_KINDS].sort()).toEqual(['BIBLE_MARKDOWN', 'MANUSCRIPT_MARKDOWN']);
-        for (const kind of EXPORT_KINDS) expect(exportKindFeature(kind)).toBe(FREE_EXPORT_KINDS.includes(kind) ? null : 'EXPORTS_ALL');
+        for (const kind of SHIPPED_EXPORT_KINDS) expect(exportKindFeature(kind)).toBe(FREE_EXPORT_KINDS.includes(kind) ? null : 'EXPORTS_ALL');
     });
 });
 

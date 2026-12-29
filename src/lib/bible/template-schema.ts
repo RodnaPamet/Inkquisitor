@@ -28,7 +28,7 @@
  * sentences about two elements, and 4.3 deepens them (D23).
  */
 import { z } from 'zod';
-import { SHIPPED_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, kindRank, type BibleKind } from './kinds';
+import { STORED_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, kindRank, type BibleKind } from './kinds';
 
 export const FIELD_TYPES = ['text', 'richtext', 'list', 'choice', 'scale'] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -40,7 +40,8 @@ export const RESERVED_FIELD_KEYS: readonly string[] = ['name', 'slug', 'status',
 export const BUILT_IN_RELATION_KEY = 'related_to';
 
 const identifier = z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN);
-const kind = z.enum(SHIPPED_KINDS);
+/** Any stored kind (12.2): a template may name a kind that ships after it. */
+const kind = z.enum(STORED_KINDS);
 const label = z.string().min(1).max(40);
 const help = z.string().min(1).max(200);
 

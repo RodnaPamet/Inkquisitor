@@ -15,6 +15,7 @@ import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { ZodError } from 'zod';
 import { prisma } from '@/lib/db';
+import { BOOK_KINDS } from '@/lib/bible/kinds';
 import { tokenBudgetFor } from '@/lib/interview/session-length';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { createBook, deleteBook } from '@/app-layer/usecases/books';
@@ -235,7 +236,7 @@ describe('pack pins', () => {
     // book's source set too: 4.5–4.8 s on a loaded runner, so Jest's 5 s default decided this test by the clock.
     it('a book session pins the craft pack of every kind', async () => {
         const view = await startInterview(ctx, bookId, { scope: 'BOOK', depth: 1, detail: 1 }, { generator: fakeGenerator(), embedder });
-        expect(view.session.packs!.filter((p) => p.name.startsWith('craft-'))).toHaveLength(16);
+        expect(view.session.packs!.filter((p) => p.name.startsWith('craft-'))).toHaveLength(BOOK_KINDS.length);
     }, 30_000);
 
     it('a session refuses a pack whose file changed after it started (PACK_CHANGED), and resumes when the file is restored', async () => {
@@ -322,7 +323,7 @@ describe('the routes', () => {
         // Phase 4.3 (D29): the book-level panel's three packs are listed with their mount status too, by their own keys
         // (the setup sheet offers them only through its Panel preset, never in the persona picker).
         expect(body.personas.slice(6).map((p) => p.key)).toEqual(['panel-target-reader', 'panel-ruthless-editor', 'panel-genre-specialist']);
-        expect(body.craft).toHaveLength(16);
+        expect(body.craft).toHaveLength(BOOK_KINDS.length);
         // Phase 3.3 (D24): one relations pack beside them, its own list; Phase 5.3: the scene pack ("Grill me on this scene") beside it.
         expect(body.relations.map((p) => p.name)).toEqual(['relations', 'scene']);
         expect(body).toMatchObject({ mountable: 27, total: 27 });

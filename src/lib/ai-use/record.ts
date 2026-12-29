@@ -21,6 +21,7 @@
  * Pure and client-safe; the usecase (`src/app-layer/usecases/ai-use-record.ts`) reads the counts.
  */
 import type { BookMaterialKind } from '@/lib/materials/vocabulary';
+import { unknownKindsLine } from '@/lib/bible/unknown-kinds';
 
 export const AI_USE_RECORD_FORMAT = 1;
 
@@ -68,6 +69,8 @@ export interface AiUseRecordData {
     relationVersions: Array<DatedCount & { source: VersionSource }>;
     /** Per kind: its live entries and how many of them carry at least one version of each source. */
     kinds: Array<{ kind: string; label: string; entries: number; withSource: Partial<Record<VersionSource, number>> }>;
+    /** 12.2: entries of a kind this version does not know, in no row of the table by kind; said when there are some. */
+    unknownKindEntries?: number;
     liveScenes: number;
     sceneVersions: Array<DatedCount & { source: SceneSource }>;
     materials: Array<{ kind: string; label: string; drafts: number; edits: number; newestOrigin: 'DRAFT' | 'EDIT' | null; last: Date | null }>;
@@ -193,6 +196,7 @@ export function renderAiUseRecord(d: AiUseRecordData): string {
             );
             out.push('');
         }
+        if (d.unknownKindEntries) out.push(unknownKindsLine(d.unknownKindEntries), '');
     }
 
     out.push('## Submission materials', '');

@@ -265,6 +265,11 @@ function ExportsWorkbench({
                     ) : (
                         <DataTable data={view.exports} columns={columns} getRowId={(r) => r.id} data-testid="exports-table" />
                     )}
+                    {view.unknownKindExports > 0 ? (
+                        <p className="text-sm text-content-muted" data-testid="unknown-export-kinds">
+                            {t('unknownKinds', { count: view.unknownKindExports })}
+                        </p>
+                    ) : null}
                     {view.truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
                 </section>
                 <AiUseRecordCard workspaceSlug={workspaceSlug} bookId={book.id} />

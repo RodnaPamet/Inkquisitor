@@ -22,6 +22,7 @@ import {
 import { checkPackRecord, evalCasesOf, evaluatePack, gradeCase, PACK_CASES_ALLOWED_TO_MISS, replayGenerator, runEvalCase, situationFrontier, type PackEvaluationRecord } from '@/lib/interview/pack-evaluation';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
+import type { InterviewableKind } from '@/lib/bible/kinds';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
 import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
 
@@ -95,7 +96,7 @@ describe('the shipped packs (D11)', () => {
     });
 
     it('each craft pack declares coverage of every core key of its template, and only template keys', () => {
-        for (const kind of Object.keys(packs.craft) as Array<keyof typeof packs.craft>) {
+        for (const kind of Object.keys(packs.craft) as InterviewableKind[]) {
             const p = packs.craft[kind];
             expect(packs.files[p.name].group).toBe('craft');
             expect(p.coverage.length).toBeGreaterThan(0);

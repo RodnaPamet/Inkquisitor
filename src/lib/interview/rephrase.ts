@@ -32,7 +32,7 @@ import { refKey } from './frontier';
 import { candidateFrom, GeneratedQuestionsSchema, parseGeneratedQuestions, validateCandidate, type Candidate, type ValidationContext, type ValidationElement } from './candidates';
 import { dedupe, type AskedQuestion, type DedupeTextContext } from './dedupe';
 import { GenerationStop, type GenerationFailureKind, type GenerationRequest, type GenerationResult, type QuestionGenerator } from './generator';
-import type { CraftPack, PersonaPack, RelationsPack } from './packs';
+import type { PackRegistry, PersonaPack, RelationsPack } from './packs';
 import { ENGINE_INSTRUCTIONS, packsVersionOf, questionDataBlocks, roundGuidance, type PromptAnswer, type PromptElement } from './prompt';
 import { disclosesCandidate, fillGapsFromPack, packForSubject, TOKENS_PER_CALL_REPORT_MAX, type RoundElement } from './round';
 import { promptRuns } from '@/lib/text/prompt-disclosure';
@@ -100,7 +100,7 @@ export interface RephraseInput {
     offerRecommended: boolean;
     preferChoice: boolean;
     persona: PersonaPack | null;
-    craft: Readonly<Record<BibleKind, CraftPack>>;
+    craft: PackRegistry['craft'];
     /** Phase 3.3: the pack a relation's question is asked with. */
     relations?: RelationsPack;
     /** Phase 5.3: the scene pack, for a question about a scene's card. */
