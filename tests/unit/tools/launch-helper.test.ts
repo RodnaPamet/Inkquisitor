@@ -1,4 +1,11 @@
 /** THE SECOND FORM OF THE LAUNCH POLICY (Phase 13.6): a small program of a step's own, such as Git, on real programs. */
+/** While true, the watch over a running program sees nothing: what leaves its tree is not found again. */
+let blind = false;
+jest.mock('@/lib/tools/host/processes', () => {
+    const real = jest.requireActual<typeof import('@/lib/tools/host/processes')>('@/lib/tools/host/processes');
+    return { ...real, remember: (async (...of) => (blind ? undefined : real.remember(...of))) as typeof real.remember };
+});
+
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -14,7 +21,10 @@ beforeEach(() => {
     mkdirSync(path.join(top, 'Project'));
     place = { executable: process.execPath, folder: top, projectRoot: path.join(top, 'Project') };
 });
-afterEach(() => rmSync(top, { recursive: true, force: true }));
+afterEach(() => {
+    blind = false;
+    rmSync(top, { recursive: true, force: true });
+});
 const node = (code: string, over: Partial<HelperProfile> = {}): HelperProfile => ({ id: 'test', args: ['-e', code], memoryMaxBytes: 1_024 ** 3, timeMaxMs: 60_000, ...over });
 
 it('is given its arguments whole, our constants and nothing of ours, and both of its outputs come back', async () => {
@@ -74,7 +84,9 @@ it('one that ends by itself after printing more than it may is not taken for one
 });
 
 it('one whose output was still open when we stopped reading is not taken for one that said it all', async () => {
-    // Another program, out of the first one's group, holds the pipe for longer than we wait.
+    // Another program, out of the first one's group, holds the pipe for longer than we wait. The watch would find it in time
+    // or not, by chance, and one that is found is ended, and its output whole.
+    blind = true;
     const code = 'const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"] }); c.unref(); process.stdout.write(String(c.pid), () => process.exit(0))';
     const h = await startHelper(node(code), place, { signal: never });
     const over = await h.over;
@@ -95,6 +107,7 @@ it('a question whose answer was still open when we stopped reading is a cut one,
         const ask = (code: string) => askTool({ args: ['-e', code], timeMaxMs: 20_000 }, { executable: process.execPath, apart: [place.projectRoot!], jobFolder: path.join(top, 'job') }, { lock, signal: never });
         expect(await ask('process.stdout.write("5.2.6")')).toEqual({ end: 'EXITED', exitCode: 0, text: '5.2.6', cut: false });
         // Another program, out of the first one's group, holds the pipe for longer than we wait.
+        blind = true;
         const held = await ask('const c = require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: ["ignore", "inherit", "ignore"] }); c.unref(); process.stdout.write(String(c.pid), () => process.exit(0))');
         try {
             process.kill(Number(held.text));
