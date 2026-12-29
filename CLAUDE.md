@@ -976,6 +976,17 @@ messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
 ```
 
+Phase 12.2 (readers for every new kind, map and export; D74, D84) added:
+
+```
+prisma/migrations/20261229110000…110300 → the 16 game kinds (before PREMISE), 5 maps, 6 export kinds; bible_kind_is_a_games, the trigger
+                               bible_element_kind_in_medium, the two fact outbox functions without a game kind, ShareLink_map_kind
+src/lib/bible/kinds.ts       → GAME_KINDS, STORED_KINDS, UNKNOWN_KINDS, INTERVIEWABLE_KINDS; unknown-kinds.ts (the one line)
+src/lib/canvas/map-kinds.ts, src/lib/export/options.ts → STORED_ and SHIPPED_ maps and export kinds
+src/components/bible/{UnknownKindsNotice,UnknownElement}.tsx
+tests/integration/game-kinds.test.ts, tests/unit/medium/stored-and-shipped-kinds.test.ts, tests/rendered/unknown-kinds.test.tsx
+```
+
 Phase 12.3 (two field types, `number` and `condition`; D74) added:
 
 ```
@@ -4266,6 +4277,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
   client chunk as the value and every read of the variable as before.
+- **A kind this version does not know (Phase 12.2; D74).** READERS SHIP BEFORE WRITERS: a stored kind, map or export kind with no
+  template here (`UNKNOWN_KINDS`) is left out of what is shown AND COUNTED, in the one line `unknownKindsLine` /
+  `<UnknownKindsNotice>`; never a failed page, never silence. The element reads of `bible.repository.ts` leave them out
+  (`KNOWN_KIND`), so a new element read there does too, and a new reader of a game's bible shows `unknownKindEntries`;
+  the reads that must see every row (names, slugs, embeddings, the research egress index) say why. `getTemplate`
+  throws for one; `templateOrNull` does not. THE ENUM'S ORDER IS FINAL (a relation is declared on the earlier kind). A
+  bounded element read goes through `readElementsUnderCap`: a book's query as it was, a game's a FAIR SHARE PER KIND
+  (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
+  written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
+  leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as

@@ -34,6 +34,7 @@ const BIBLE: SharedView = {
     expiresAt: '2026-12-17T10:00:00.000Z',
     truncated: false,
     relationsTruncated: false,
+    unknownKindEntries: 0,
     relationNotes: true,
     elements: [
         {
@@ -66,6 +67,13 @@ describe('the shared page', () => {
         expect(screen.getAllByTestId('shared-element')).toHaveLength(2);
         expect(screen.getByRole('heading', { name: 'Characters' })).toBeInTheDocument();
         expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('says how many entries it left out because their kind is one this version does not know, also when it shows none (12.2)', async () => {
+        setHash(`#t=${TOKEN}`);
+        mockFetch({ 'POST /api/share': { json: { ...BIBLE, elements: [], unknownKindEntries: 2 } } });
+        render(<SharedBook />);
+        expect(await screen.findByTestId('unknown-kinds')).toHaveTextContent('Entries of a kind this version does not know: 2');
     });
 
     it('without a token asks for the whole link and sends nothing', async () => {

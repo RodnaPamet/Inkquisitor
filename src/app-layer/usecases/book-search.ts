@@ -49,7 +49,7 @@ import { BookSearchRequest } from '@/app-layer/schemas/search';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ValidationError } from '@/lib/errors/types';
 import { decodeFieldValue } from '@/lib/bible/field-values';
-import { kindsForMedium, mediumOf, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
+import { isShippedKind, kindsForMedium, mediumOf, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { RELATION_FIELDS_MAX } from '@/lib/bible/template-schema';
 import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templates';
 import { createAnalyzer, SEARCH_ANALYZER_VERSION, type Analyzer, type SearchLanguage } from '@/lib/search/analyse';
@@ -192,7 +192,11 @@ export async function readSearchDocuments(
     const documents: SearchDocument[] = [{ kind: 'book', elementId: null, elementKind: null, name: book.title, customLabel: null, sources: bookSources }];
 
     const counts = await BibleElementRepository.countByKind(db, ctx.workspaceId, book.id);
-    const elementCount = [...counts.values()].reduce((n, c) => n + c, 0);
+    // 12.2: an entry of a kind this version does not know is not searched, and is counted apart.
+    const unknownKindEntries = [...counts].reduce((n, [kind, c]) => (isShippedKind(kind) ? n : n + c), 0);
+    const elementCount = [...counts.values()].reduce((n, c) => n + c, 0) - unknownKindEntries;
+    const unknownIds = unknownKindEntries > 0 ? await BibleElementRepository.idsOfUnknownKinds(db, ctx.workspaceId, book.id, unknownKindEntries) : new Set<string>();
+    const readable = (r: { fromElementId: string; toElementId: string }) => !unknownIds.has(r.fromElementId) && !unknownIds.has(r.toElementId);
     const rows = await BibleElementRepository.listForSearch(db, ctx.workspaceId, book.id, limits.elements + 1);
     if (rows.length > limits.elements) cut = 'ELEMENTS_CAP';
     const elements = rows.slice(0, limits.elements);
@@ -205,14 +209,14 @@ export async function readSearchDocuments(
     const notes = await BibleRelationRepository.noteBytesForBook(db, ctx.workspaceId, book.id, limits.relations + 1);
     if (notes.length > limits.relations) cut ??= 'RELATIONS_CAP';
     for (const n of notes.slice(0, limits.relations)) {
-        if (names.has(n.fromElementId) || names.has(n.toElementId)) relationRefs.push({ ref: `note:${n.id}`, kind: 'relationNote', relationId: n.id, key: null, bytes: n.bytes, fromElementId: n.fromElementId, toElementId: n.toElementId, type: null, fromKind: null });
+        if (readable(n) && (names.has(n.fromElementId) || names.has(n.toElementId))) relationRefs.push({ ref: `note:${n.id}`, kind: 'relationNote', relationId: n.id, key: null, bytes: n.bytes, fromElementId: n.fromElementId, toElementId: n.toElementId, type: null, fromKind: null });
     }
     // Phase 3.3: the relations' fields (D24), read like the notes — from both ends, the relation cap applying to them too.
     const fieldCap = limits.relations * RELATION_FIELDS_MAX;
     const relationFields = await BibleRelationFieldRepository.bytesForBookSearch(db, ctx.workspaceId, book.id, fieldCap + 1);
     if (relationFields.length > fieldCap) cut ??= 'RELATIONS_CAP';
     for (const f of relationFields.slice(0, fieldCap)) {
-        if (names.has(f.fromElementId) || names.has(f.toElementId)) {
+        if (readable(f) && (names.has(f.fromElementId) || names.has(f.toElementId))) {
             relationRefs.push({ ref: `field:${f.relationId}:${f.key}`, kind: 'relationField', relationId: f.relationId, key: f.key, bytes: f.bytes, fromElementId: f.fromElementId, toElementId: f.toElementId, type: f.type, fromKind: f.fromKind as BibleKind });
         }
     }
@@ -315,7 +319,8 @@ export async function readSearchDocuments(
             searchedElements: searched,
             scenes: scenes.count,
             searchedScenes: scenes.searched,
-            complete: cut === null && searched === elementCount && scenes.searched === scenes.count,
+            ...(unknownKindEntries > 0 ? { unknownKindEntries } : {}),
+            complete: cut === null && unknownKindEntries === 0 && searched === elementCount && scenes.searched === scenes.count,
             cut,
         },
     };

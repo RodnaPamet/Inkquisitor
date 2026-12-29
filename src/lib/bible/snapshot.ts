@@ -21,7 +21,7 @@
  * byte as before, and a format 2 snapshot that holds no condition is one nothing wrote, so it is refused. A value neither can hold is an error when the snapshot is built.
  */
 import { z } from 'zod';
-import { BIBLE_ELEMENT_STATUSES, SHIPPED_KINDS } from './kinds';
+import { BIBLE_ELEMENT_STATUSES, STORED_KINDS } from './kinds';
 import { isCondition, type Condition } from './condition';
 import type { FieldValue } from './field-values';
 import { isStoredFieldValue } from './value-shape';
@@ -35,7 +35,7 @@ const anyValue = z.union([plainValue, z.custom<Condition>(isCondition)]);
 
 const elementShape = z
     .object({
-        kind: z.enum(SHIPPED_KINDS),
+        kind: z.enum(STORED_KINDS),
         name: z.string(),
         slug: z.string(),
         status: z.enum(BIBLE_ELEMENT_STATUSES),

@@ -43,7 +43,7 @@ import type { BibleKind } from '@/lib/bible/kinds';
 import { kindLabels } from '@/lib/interview/page-model';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { freeformNoteTexts } from '@/lib/canvas/freeform-text';
-import { STORY_MAP_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { isShippedMapKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import {
     SAMPLE_BOOK_SHAREABLE,
     SHARE_ELEMENTS_MAX,
@@ -66,7 +66,7 @@ import { ConflictError, GoneError, NotFoundError, ValidationError } from '@/lib/
 import { getPermissionsForRole, type PermissionSet } from '@/lib/permissions';
 import { HtmlTextReader } from '@/lib/search/plain-text';
 import { storedValuePlainText } from '@/lib/search/value-plain-text';
-import { requireBook } from './bible-common';
+import { requireBook, unknownKindEntries } from './bible-common';
 import { assertFeature, featureAllowed } from './entitlements';
 import { readSharedMapInTx, type StoryMapView } from './story-maps';
 import { conditionNames } from './condition-names';
@@ -84,7 +84,7 @@ export type ShareLinkStatus = 'LIVE' | 'REVOKED' | 'EXPIRED';
 export interface ShareLinkView {
     id: string;
     subject: ShareSubject;
-    mapKind: StoryMapKindValue | null;
+    mapKind: ShippedMapKind | null;
     status: ShareLinkStatus;
     includeRelationNotes: boolean;
     includeStickyNotes: boolean;
@@ -118,7 +118,7 @@ function toView(r: ShareRow, now: Date): ShareLinkView {
     return {
         id: r.id,
         subject: r.subject === 'MAP' ? 'MAP' : 'BIBLE',
-        mapKind: (STORY_MAP_KINDS as readonly string[]).includes(r.mapKind ?? '') ? (r.mapKind as StoryMapKindValue) : null,
+        mapKind: isShippedMapKind(r.mapKind ?? '') ? (r.mapKind as ShippedMapKind) : null,
         status: r.revokedAt ? 'REVOKED' : r.expiresAt.getTime() <= now.getTime() ? 'EXPIRED' : 'LIVE',
         includeRelationNotes: r.includeRelationNotes,
         includeStickyNotes: r.includeStickyNotes,
@@ -153,7 +153,7 @@ export async function createShareLink(ctx: WorkspaceRequestContext, bookId: stri
     const subject = input.subject;
     if (subject !== 'BIBLE' && subject !== 'MAP') throw new ValidationError('Choose what to share.', { reason: 'SHARE_SUBJECT_INVALID' });
     const mapKind = subject === 'MAP' ? input.mapKind : undefined;
-    if (subject === 'MAP' && !(STORY_MAP_KINDS as readonly string[]).includes(mapKind ?? '')) throw new ValidationError('Choose a map.', { reason: 'MAP_KIND_INVALID' });
+    if (subject === 'MAP' && !isShippedMapKind(mapKind ?? '')) throw new ValidationError('Choose a map.', { reason: 'MAP_KIND_INVALID' });
     if (subject === 'BIBLE' && input.mapKind !== undefined) throw new ValidationError('A bible link names no map.', { reason: 'MAP_KIND_INVALID' });
     const days = input.days ?? SHARE_LINK_TTL_DAYS_DEFAULT;
     if (!Number.isInteger(days) || days < 1 || days > SHARE_LINK_TTL_DAYS_MAX) throw new ValidationError('Choose how long the link lasts.', { reason: 'DAYS_INVALID', max: SHARE_LINK_TTL_DAYS_MAX });
@@ -239,12 +239,12 @@ export interface SharedMapRelationNote {
 }
 
 export type SharedView =
-    | { subject: 'BIBLE'; title: string; expiresAt: string; elements: SharedElement[]; truncated: boolean; relationsTruncated: boolean; relationNotes: boolean }
+    | { subject: 'BIBLE'; title: string; expiresAt: string; elements: SharedElement[]; /** 12.2: entries of a kind this version does not know, left out of `elements`. */ unknownKindEntries: number; truncated: boolean; relationsTruncated: boolean; relationNotes: boolean }
     | {
           subject: 'MAP';
           title: string;
           expiresAt: string;
-          mapKind: StoryMapKindValue;
+          mapKind: ShippedMapKind;
           map: StoryMapView;
           kindLabels: Record<string, string>;
           /** Null unless the link was made with relation notes. */
@@ -343,7 +343,7 @@ async function sharedMap(
     db: PrismaTx,
     ctx: WorkspaceRequestContext,
     bookId: string,
-    mapKind: StoryMapKindValue,
+    mapKind: ShippedMapKind,
     link: { includeRelationNotes: boolean; includeStickyNotes: boolean },
 ): Promise<Pick<Extract<SharedView, { subject: 'MAP' }>, 'map' | 'relationNotes' | 'relationNotesTruncated' | 'stickyNotes' | 'stickyNotesTruncated'>> {
     const read = await readSharedMapInTx(db, ctx, bookId, mapKind);
@@ -386,11 +386,13 @@ export async function openShareLink(requestId: string, token: string): Promise<S
     return runInWorkspaceContext(ctx, async (db) => {
         if (!(await featureAllowed(db, link.workspaceId, SHARE_LINKS_FEATURE))) gone('SHARE_GONE');
         const book = await requireBook(db, ctx, link.bookId);
+        // 12.2: a map of a kind this version does not know. Named, and never the whole bible in the map's place.
+        if (link.subject === 'MAP' && !isShippedMapKind(link.mapKind ?? '')) gone('SHARE_MAP_NOT_KNOWN');
         // The view is counted only while the link still opens by the database's clock (a revoke or expiry since the read: gone).
         if (SHARE_VIEWS_COUNTED && (await ShareLinkRepository.countView(db, link.workspaceId, link.id)) === 0) gone('SHARE_EXPIRED');
         const expiresAt = link.expiresAt.toISOString();
-        if (link.subject === 'MAP' && (STORY_MAP_KINDS as readonly string[]).includes(link.mapKind ?? '')) {
-            const mapKind = link.mapKind as StoryMapKindValue;
+        if (link.subject === 'MAP') {
+            const mapKind = link.mapKind as ShippedMapKind;
             return { subject: 'MAP' as const, title: book.title, expiresAt, mapKind, kindLabels: kindLabels(), ...(await sharedMap(db, ctx, link.bookId, mapKind, link)) };
         }
         const rows = await BibleElementRepository.listForShare(db, link.workspaceId, link.bookId, SHARE_HIDDEN_KINDS, SHARE_ELEMENTS_MAX + 1);
@@ -450,6 +452,7 @@ export async function openShareLink(requestId: string, token: string): Promise<S
             title: book.title,
             expiresAt,
             elements,
+            unknownKindEntries: await unknownKindEntries(db, link.workspaceId, book),
             truncated: rows.length > SHARE_ELEMENTS_MAX || listed.length < read.length,
             relationsTruncated: relations.length > SHARE_RELATIONS_MAX || shownRelations.length < listedRelations.length,
             relationNotes: link.includeRelationNotes,

@@ -29,7 +29,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const { canEdit } = await bookEditAccess(ctx, bookId);
-    const { book, board } = await orNotFound(loadBookPage(ctx, bookId));
+    const { book, board, unknownKindEntries } = await orNotFound(loadBookPage(ctx, bookId));
     const planAccess = ctx.permissions.books.export ? await getPlanAccess(ctx) : null;
     // Phase 7.2 (D44): the guided tour, for a member who has one left to see.
     const tour = await getBookTour(ctx, book.id);
@@ -63,6 +63,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 book={book}
                 kinds={kindSummaries(book.medium)}
                 board={board}
+                unknownKindEntries={unknownKindEntries}
                 canEdit={canEdit}
                 canDeleteBook={ctx.permissions.books.delete}
                 canExport={ctx.permissions.books.export}

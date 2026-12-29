@@ -11,6 +11,7 @@
  */
 import { Prisma, type PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
+import { GAME_KINDS } from '@/lib/bible/kinds';
 import type { FactExtractionOrigin, FactExtractionOutcome, FactExtractionStatus, FactProposalStatus } from '@/lib/facts/vocabulary';
 import { fromCursor, roundRobin } from './job-cursor.repository';
 
@@ -505,7 +506,9 @@ export interface BackfillEntry {
  * one version and no extraction row at all: since 4.1 every version's own transaction writes one (the outbox
  * trigger), so such an entry was last saved before 4.1. The backfill gives the NEWEST version of each one row, of
  * origin BACKFILL — never every historical version — and the extraction reads it whole (no baseline). Idempotent: an
- * entry with a row is never found again.
+ * entry with a row is never found again. An entry of a game's own kind, and a relation with one at either end, is never
+ * found at all (12.2): the prompt that would read it was written for a story, and the outbox triggers leave the same rows
+ * out. 12.10 takes the exclusion away in both places.
  */
 export const FactBackfillRepository = {
     /**
@@ -521,11 +524,13 @@ export const FactBackfillRepository = {
                 JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE EXISTS (SELECT 1 FROM "BibleEntryVersion" v WHERE v."elementId" = e."id")
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id")
+                  AND NOT (b."medium" = 'GAME' AND e."kind"::text = ANY(${[...GAME_KINDS]}::text[]))
                 UNION
                 SELECT r."workspaceId" FROM "BibleRelation" r
                 JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE EXISTS (SELECT 1 FROM "BibleRelationVersion" v WHERE v."relationId" = r."id")
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")
+                  AND NOT (b."medium" = 'GAME' AND EXISTS (SELECT 1 FROM "BibleElement" g WHERE g."id" IN (r."fromElementId", r."toElementId") AND g."kind"::text = ANY(${[...GAME_KINDS]}::text[])))
                 UNION
                 SELECT x."workspaceId" FROM "BibleFactExtraction" x
                 WHERE x."origin" = 'BACKFILL'
@@ -547,6 +552,7 @@ export const FactBackfillRepository = {
                 JOIN "Book" b ON b."workspaceId" = e."workspaceId" AND b."id" = e."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE e."workspaceId" = ${workspaceId}
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id")
+                  AND NOT (b."medium" = 'GAME' AND e."kind"::text = ANY(${[...GAME_KINDS]}::text[]))
                 UNION ALL
                 SELECT 'RELATION_VERSION', r."bookId", r."id",
                        (SELECT v."id" FROM "BibleRelationVersion" v WHERE v."relationId" = r."id" ORDER BY v."versionNumber" DESC LIMIT 1)
@@ -554,6 +560,7 @@ export const FactBackfillRepository = {
                 JOIN "Book" b ON b."workspaceId" = r."workspaceId" AND b."id" = r."bookId" AND b."deletedAt" IS NULL AND NOT b."sample"
                 WHERE r."workspaceId" = ${workspaceId}
                   AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")
+                  AND NOT (b."medium" = 'GAME' AND EXISTS (SELECT 1 FROM "BibleElement" g WHERE g."id" IN (r."fromElementId", r."toElementId") AND g."kind"::text = ANY(${[...GAME_KINDS]}::text[])))
             ) n
             WHERE "versionId" IS NOT NULL
             ORDER BY "bookId", "kind", "subjectId"
@@ -589,10 +596,13 @@ export const FactBackfillRepository = {
             SELECT
               (SELECT count(*) FROM "BibleElement" e WHERE e."workspaceId" = ${workspaceId} AND e."bookId" = ${bookId}
                  AND EXISTS (SELECT 1 FROM "BibleEntryVersion" v WHERE v."elementId" = e."id")
-                 AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id"))
+                 AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = e."workspaceId" AND x."elementId" = e."id")
+                 AND NOT ((SELECT b."medium" FROM "Book" b WHERE b."id" = ${bookId}) = 'GAME' AND e."kind"::text = ANY(${[...GAME_KINDS]}::text[])))
               + (SELECT count(*) FROM "BibleRelation" r WHERE r."workspaceId" = ${workspaceId} AND r."bookId" = ${bookId}
                  AND EXISTS (SELECT 1 FROM "BibleRelationVersion" v WHERE v."relationId" = r."id")
-                 AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")) AS "waiting",
+                 AND NOT EXISTS (SELECT 1 FROM "BibleFactExtraction" x WHERE x."workspaceId" = r."workspaceId" AND x."relationId" = r."id")
+                 AND NOT ((SELECT b."medium" FROM "Book" b WHERE b."id" = ${bookId}) = 'GAME'
+                      AND EXISTS (SELECT 1 FROM "BibleElement" g WHERE g."id" IN (r."fromElementId", r."toElementId") AND g."kind"::text = ANY(${[...GAME_KINDS]}::text[])))) AS "waiting",
               count(*) FILTER (WHERE x."status" = 'DONE' OR (x."status" = 'SKIPPED' AND x."outcome" IN ('SUPERSEDED', 'SUBJECT_GONE', 'BOOK_DELETED'))) AS "read",
               count(*) FILTER (WHERE x."status" = 'FAILED' OR (x."status" = 'SKIPPED' AND x."outcome" NOT IN ('SUPERSEDED', 'SUBJECT_GONE', 'BOOK_DELETED'))) AS "notRead",
               count(*) AS "queued"

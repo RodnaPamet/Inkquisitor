@@ -92,6 +92,7 @@ import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templ
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { EntryNames } from '@/lib/bible/condition';
 import { typedValueText } from '@/lib/bible/value-text';
+import { isShippedKind } from '@/lib/bible/kinds';
 import { valueAsText } from '@/lib/enrichment/validate';
 import { buildBookTextIndexYielding, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
 import type { ScopeElementInput } from '@/lib/research/run';
@@ -163,7 +164,7 @@ export interface BookTextRead {
 export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BookTextRead> {
     const book = await BookRepository.find(db, ctx.workspaceId, bookId);
     if (!book) throw new NotFoundError('Book not found.');
-    const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BOOK_INDEX_ELEMENTS_MAX + 1);
+    const rows = await BibleElementRepository.listForExport(db, ctx.workspaceId, bookId, BOOK_INDEX_ELEMENTS_MAX + 1, { everyKind: true });
     const kept = rows.slice(0, BOOK_INDEX_ELEMENTS_MAX);
     const elements = new Map<string, { id: string; kind: ScopeElementInput['kind']; name: string; summary: string | null; stored: Map<string, FieldValue> }>();
     for (const r of kept) elements.set(r.id, { id: r.id, kind: r.kind, name: r.name, summary: r.summary, stored: new Map() });
@@ -236,7 +237,9 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         chapters.length > BOOK_INDEX_CHAPTERS_MAX ||
         scenes.length > MANUSCRIPT_INDEX_SCENES_MAX ||
         cards.length > MANUSCRIPT_INDEX_SCENES_MAX;
-    return { index: cut ? { ...index, incomplete: true } : index, elements, names: kept.map((r) => r.name), entryNames };
+    // 12.2: an entry of a kind this version does not know was indexed, and is no scope, no related entry and no name it can use.
+    const known = new Map([...elements].filter(([, e]) => isShippedKind(e.kind)));
+    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind)).map((r) => r.name), entryNames };
 }
 
 /**

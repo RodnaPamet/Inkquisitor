@@ -26,6 +26,7 @@ function continuity(over: Partial<PageData> = {}, nightly: Partial<PageData['nig
     return {
         assessed: true,
         liveFacts: 12,
+        unknownKindEntries: 0,
         contradictions: { items: [], pending: 0, truncated: false },
         noLongerStated: { items: [], pending: 0, truncated: false },
         threads: { items: [], truncated: false, linksCut: false },
@@ -163,7 +164,7 @@ describe('the Continuity page', () => {
 
 describe('the Facts page', () => {
     it('an empty fact set reads "not assessed"', () => {
-        const page: FactsPage = { facts: [], counts: { PENDING: 0, CONFIRMED: 0, REJECTED: 0 }, offered: { ids: [], issuedAt: 0, token: '' }, nextCursor: null, sources: [] };
+        const page: FactsPage = { facts: [], counts: { PENDING: 0, CONFIRMED: 0, REJECTED: 0 }, offered: { ids: [], issuedAt: 0, token: '' }, nextCursor: null, sources: [], unknownKindEntries: 0 };
         render(
             <KeyboardShortcutProvider>
                 <FactsReview workspaceSlug="ada" book={BOOK} initial={page} canEdit />
@@ -201,5 +202,25 @@ describe('the Continuity page’s settings (D35 addendum A)', () => {
         );
         expect(screen.queryByRole('checkbox', { name: /reads the draft too/ })).toBeNull();
         expect(screen.getByTestId('continuity-deep-reads-draft-state')).toHaveTextContent('on');
+    });
+});
+
+describe('entries of a kind this version does not know (12.2)', () => {
+    const LINE = 'Entries of a kind this version does not know: 4';
+
+    it('the Continuity page says how many it left out', () => {
+        mountContinuity(continuity({ unknownKindEntries: 4 }));
+        expect(screen.getByTestId('unknown-kinds')).toHaveTextContent(LINE);
+    });
+
+    it('the Facts page says how many it left out', () => {
+        const page: FactsPage = { facts: [], counts: { PENDING: 0, CONFIRMED: 0, REJECTED: 0 }, offered: { ids: [], issuedAt: 0, token: '' }, nextCursor: null, sources: [], unknownKindEntries: 4 };
+        render(
+            <KeyboardShortcutProvider>
+                <FactsReview workspaceSlug="ada" book={BOOK} initial={page} canEdit />
+                <Toaster />
+            </KeyboardShortcutProvider>,
+        );
+        expect(screen.getByTestId('unknown-kinds')).toHaveTextContent(LINE);
     });
 });

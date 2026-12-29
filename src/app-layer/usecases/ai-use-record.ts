@@ -30,7 +30,7 @@ import {
     type SceneSource,
     type VersionSource,
 } from '@/lib/ai-use/record';
-import { kindInMedium, mediumOf } from '@/lib/bible/kinds';
+import { isShippedKind, kindInMedium, mediumOf } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { BOOK_MATERIAL_KINDS } from '@/lib/materials/vocabulary';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
@@ -87,6 +87,7 @@ export async function readAiUseRecord(ctx: WorkspaceRequestContext, bookId: stri
             elementVersions,
             relationVersions,
             kinds: kinds.entries.flatMap((k) => (kindInMedium(medium, k.kind) ? [{ kind: k.kind, label: getTemplate(k.kind).label, entries: k.entries, withSource: withSource.get(k.kind) ?? {} }] : [])),
+            unknownKindEntries: kinds.entries.reduce((n, k) => (isShippedKind(k.kind) ? n : n + k.entries), 0),
             liveScenes: manuscript.liveScenes,
             sceneVersions: manuscript.versions.filter((v): v is typeof v & { source: SceneSource } => isSceneSource(v.source)),
             materials,

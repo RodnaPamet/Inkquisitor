@@ -29,10 +29,9 @@ import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { bookVersionMark, existingRefs, gapSignals, GapHuntRepository, type GapHuntRow } from '@/app-layer/repositories/interrogation.repository';
 import type { AuthorDataBlock } from '@/lib/ai/prompt';
-import { mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { isShippedKind, kindsForMedium, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, RateLimitedError } from '@/lib/errors/types';
@@ -48,7 +47,7 @@ import { GAP_ELEMENTS_READ_MAX, GAP_HUNTS_LISTED_MAX, type GapCandidate, type Ga
 import { CODE_DEFAULT_DIALS } from '@/lib/interview/dial-settings';
 import type { PackRecordMode } from '@/lib/interview/pack-records-config';
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
-import { requireBook } from './bible-common';
+import { readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { storedTextOf } from './interview-state';
 import { modelBudgetState, modelUnavailableReason } from './model-calls';
@@ -71,6 +70,8 @@ interface GapInput {
     elements: Array<{ id: string; kind: string; name: string; summary: string | null }>;
     elementCount: number;
     elementsCut: boolean;
+    /** 12.2: entries of a kind this version does not know: no candidate reads them. */
+    unknownKindEntries: number;
     mark: number;
 }
 
@@ -79,22 +80,23 @@ const VIEW_FIRST: readonly string[] = ['PREMISE', 'THEME', 'CHARACTER', 'PLOT'];
 
 async function readGapInput(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<GapInput> {
     const book = await requireBook(db, ctx, bookId);
-    const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: GAP_ELEMENTS_READ_MAX + 1 });
-    const elements = rows.slice(0, GAP_ELEMENTS_READ_MAX);
+    const medium = mediumOf(book.medium);
+    const { rows: elements, truncated: elementsCut } = await readElementsUnderCap(db, ctx.workspaceId, book, { kinds: kindsForMedium(medium), cap: GAP_ELEMENTS_READ_MAX });
     const stored = await storedTextOf(db, ctx, bookId, elements);
     const scope = elements.map((e) => ({ elementId: e.id, kind: e.kind, name: e.name }));
     const answered = [...(await bibleFactRefs(db, ctx, bookId, scope)), ...(await sourceFactRefs(db, ctx, bookId, scope))];
     const filled = new Map<string, Set<string>>(elements.map((e) => [e.id, new Set(stored.get(e.id)?.keys() ?? [])]));
     for (const r of answered) filled.get(r.elementId)?.add(r.fieldKey);
     const signals = new Map<BibleKind, GapKindSignals>((await gapSignals(db, ctx.workspaceId, bookId)).map((s) => [s.kind as BibleKind, { relations: s.relations, facts: s.facts, citations: s.citations }]));
-    const candidates = computeGapCandidates({ medium: mediumOf(book.medium), elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: filled.get(e.id) ?? new Set() })), signals, template: getTemplate });
+    const candidates = computeGapCandidates({ medium, elements: elements.map((e) => ({ id: e.id, kind: e.kind, filledKeys: filled.get(e.id) ?? new Set() })), signals, template: getTemplate });
     const view = [...elements].sort((a, b) => rank(a.kind) - rank(b.kind));
     return {
         candidates,
         book: { title: book.title, logline: book.logline ?? null },
         elements: view.map((e) => ({ id: e.id, kind: e.kind, name: e.name, summary: e.summary })),
         elementCount: elements.length,
-        elementsCut: rows.length > GAP_ELEMENTS_READ_MAX,
+        elementsCut,
+        unknownKindEntries: await unknownKindEntries(db, ctx.workspaceId, book),
         mark: await bookVersionMark(db, ctx.workspaceId, bookId),
     };
 }
@@ -148,6 +150,8 @@ export interface GapHuntPage {
     hunt: GapHuntView;
     /** Can the model rank now, and at most for how much; or why not (a code). */
     ranking: { available: true; worstMicroUsd: number } | { available: false; reason: GapUnrankedReason };
+    /** 12.2: entries of a kind this version does not know, left out of the hunt and of the stress test. */
+    unknownKindEntries: number;
     canEdit: boolean;
 }
 
@@ -164,8 +168,9 @@ function namesFor(sessions: readonly ProposedSession[], input: GapInput): Record
  */
 async function viewOfRow(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, row: GapHuntRow, input: GapInput): Promise<GapHuntView> {
     const mark = input.mark;
-    const candidates = (Array.isArray(row.candidates) ? row.candidates : []) as unknown as GapCandidate[];
-    const picks = decodeGapPicks(row.picks);
+    const candidates = ((Array.isArray(row.candidates) ? row.candidates : []) as unknown as GapCandidate[]).filter((c) => isShippedKind(c.kind));
+    // 12.2: a hunt a later version stored may rank a kind this one does not know: its candidates, and the picks naming them, are left out.
+    const picks = decodeGapPicks(row.picks).filter((p) => candidates.some((c) => c.n === p.n));
     const proposed = proposedSessions(picks, candidates, CODE_DEFAULT_DIALS.depth);
     const onElements = proposed.flatMap((s) => (s.target.scope === 'ELEMENT' ? [{ type: 'ELEMENT', id: s.target.elementId }] : []));
     const live = onElements.length > 0 ? await existingRefs(db, ctx.workspaceId, bookId, onElements, []) : new Set<string>();
@@ -203,6 +208,7 @@ export async function getGapHuntPage(ctx: WorkspaceRequestContext, bookId: strin
             assessed: input.elementCount > 0,
             hunt: latest ? await viewOfRow(db, ctx, bookId, latest, input) : previewOf(input, reason ?? 'NO_VALID_PICK'),
             ranking: reason ? { available: false, reason } : fitted ? { available: true, worstMicroUsd: fitted.worstMicroUsd } : { available: false, reason: 'CALL_OVER_BUDGET' },
+            unknownKindEntries: input.unknownKindEntries,
             canEdit: ctx.permissions.bible.edit,
         };
     });

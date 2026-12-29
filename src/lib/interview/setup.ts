@@ -42,7 +42,7 @@
  */
 import type { DefaultsView } from '@/app-layer/usecases/interview-defaults';
 import type { PacksView } from '@/app-layer/usecases/interview-packs';
-import { isBibleKind, kindInMedium, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
+import { isShippedKind, kindInMedium, type BibleKind, type ProjectMedium } from '@/lib/bible/kinds';
 import { bibleFetch } from '@/lib/bible/api-client';
 import { CODE_DEFAULT_DIALS, PERSONAS_PER_SESSION_MAX, dialEffects, isGeneratorList, type DialEffects } from './dial-settings';
 import { DETAIL, DIAL_MAX, DIAL_MIN, isDial } from './dials';
@@ -267,7 +267,7 @@ export function packOfName(name: string): { group: 'persona'; key: PersonaKey } 
     if (name.startsWith('craft-')) {
         const kind = name.slice('craft-'.length).toUpperCase();
         // A name, whichever medium's pack it is: the 503 names only packs the server asked for.
-        return isBibleKind(kind) ? { group: 'craft', kind } : null;
+        return isShippedKind(kind) ? { group: 'craft', kind } : null;
     }
     return null;
 }

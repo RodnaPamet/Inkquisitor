@@ -11,7 +11,8 @@
  * (`encrypted-field-sanitiser-coverage`). Facts are written in
  * `source.repository.ts`; proposals to invalidate one in `fact-layer.repository.ts`.
  */
-import { Prisma, type PrismaClient } from '@prisma/client';
+import { Prisma, type BibleElementKind, type PrismaClient } from '@prisma/client';
+import { UNKNOWN_KINDS } from '@/lib/bible/kinds';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { ContinuityOutcome, ContinuityRunStatus, SelectionReason } from '@/lib/continuity/vocabulary';
 
@@ -595,7 +596,8 @@ export const ContinuityFactRepository = {
 /** The book's placed elements of the ordered kinds (D25), for the story clock. Bounded; one more is asked. */
 export async function placedElementsOf(db: Db, workspaceId: string, bookId: string, take: number) {
     return db.bibleElement.findMany({
-        where: { workspaceId, bookId, orderRank: { not: null } },
+        // 12.2: an entry of a kind this version does not know is on no order it can name.
+        where: { workspaceId, bookId, orderRank: { not: null }, kind: { notIn: [...UNKNOWN_KINDS] } },
         orderBy: [{ kind: 'asc' }, { orderRank: 'asc' }, { id: 'asc' }],
         take,
         select: { id: true, kind: true, name: true, orderRank: true },
@@ -807,8 +809,10 @@ export type StaleFlagRow = Prisma.StaleFlagGetPayload<{ select: typeof STALE_SEL
 
 export const StaleFlagRepository = {
     /** A book's flags still OPEN, newest first (the caller drops those their entry's save has cleared). One more is asked. */
-    async listOpen(db: Db, workspaceId: string, bookId: string, take: number): Promise<StaleFlagRow[]> {
-        return db.staleFlag.findMany({ where: { workspaceId, bookId, status: 'OPEN' }, orderBy: [{ raisedAt: 'desc' }, { id: 'asc' }], take, select: STALE_SELECT });
+    async listOpen(db: Db, workspaceId: string, bookId: string, take: number, leaveOutKinds: readonly BibleElementKind[] = []): Promise<StaleFlagRow[]> {
+        // 12.2: a flag whose entry, or whose change, is of a kind this version does not know cannot be shown.
+        const known = leaveOutKinds.length > 0 ? { element: { kind: { notIn: [...leaveOutKinds] } }, upstreamElement: { kind: { notIn: [...leaveOutKinds] } } } : {};
+        return db.staleFlag.findMany({ where: { workspaceId, bookId, status: 'OPEN', ...known }, orderBy: [{ raisedAt: 'desc' }, { id: 'asc' }], take, select: STALE_SELECT });
     },
     async find(db: Db, workspaceId: string, bookId: string, id: string): Promise<StaleFlagRow | null> {
         return db.staleFlag.findFirst({ where: { workspaceId, bookId, id }, select: STALE_SELECT });

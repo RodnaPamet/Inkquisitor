@@ -48,6 +48,7 @@ import { drawableText, PDF_FONT } from '@/lib/pdf/fonts';
 import { BIBLE_PDF_MAX_LAID_OUT_CHARS, BIBLE_PDF_MAX_PAGES } from './transfer-limits';
 import { kindsForMedium, SHIPPED_KINDS } from './kinds';
 import { getTemplate } from './templates';
+import { unknownKindsLine } from './unknown-kinds';
 import { bundleMedium, namesBySlug, readingOrder, relationLinesBySlugPaced, sortElements, STATUS_WORDS, valueLines, type BibleBundle, type BundleElement, type RelationLine } from './bundle-format';
 
 const STAGE_WORDS: Readonly<Record<string, string>> = {
@@ -304,6 +305,7 @@ export async function renderBiblePdf(bundle: BibleBundle, meta: BiblePdfMeta, bo
     if (book.audience !== null) details.push(`Audience: ${book.audience}`);
     if (book.targetLength !== null) details.push(`Target length: ${book.targetLength.toLocaleString('en-GB')} words`);
     details.push(elements.length === 0 ? 'No entries yet' : elements.length === 1 ? '1 entry' : `${elements.length} entries`);
+    if (bundle.unknownKindEntries) details.push(unknownKindsLine(bundle.unknownKindEntries));
     doc.fontSize(9).fillColor(PALETTE.muted);
     for (const d of details) write(d);
 

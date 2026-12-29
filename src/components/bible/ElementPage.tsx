@@ -56,7 +56,7 @@ import { useElementAutosave, type AutosaveState } from './use-element-autosave';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import { BeatScenesList } from '@/components/manuscript/BeatScenesList';
 import type { StoryMapView } from '@/lib/canvas/api-client';
-import type { StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import type { ShippedMapKind } from '@/lib/canvas/map-kinds';
 
 export interface ElementPageProps {
     workspaceSlug: string;
@@ -69,7 +69,7 @@ export interface ElementPageProps {
     /** The page size the versions were read with (a full page means older ones may exist). */
     versionPageSize: number;
     /** The story maps that draw this element's kind (Phase 3.2), shown read-only in the rail. */
-    mapPreviews?: Array<{ kind: StoryMapKindValue; map: StoryMapView }>;
+    mapPreviews?: Array<{ kind: ShippedMapKind; map: StoryMapView }>;
     canEdit: boolean;
     /**
      * Deleting the element or removing a relation: as `canEdit`, and also in a book read-only on the plan, which may

@@ -181,6 +181,7 @@ const EXPORTS: ExportsPageView = {
     truncated: false,
     cover: null,
     coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
+    unknownKindExports: 0,
     holds: { words: 82_000, scenes: 40, elements: 12 },
 };
 

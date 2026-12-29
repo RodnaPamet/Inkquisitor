@@ -15,6 +15,7 @@
         }
     },
     "common": {
+        "unknownKinds": "Entries of a kind this version does not know: {count}",
         "ui": {
             "breadcrumb": "Breadcrumb",
             "moreInfoAbout": "More info about {title}",
@@ -538,6 +539,8 @@
             "ORDER_RANK_EXHAUSTED": "There is no more room at that place in the order.",
             "ORDER_NOT_ALLOWED": "Only plot beats and timeline events have a place in the story order.",
             "ORDER_SELF": "An element cannot be placed beside itself.",
+            "KIND_NOT_KNOWN": "This entry is of a kind this version does not know.",
+            "KIND_NOT_IN_MEDIUM": "That kind of entry does not belong to this project.",
             "GAME_NOT_AVAILABLE": "A game cannot be made here yet.",
             "GAME_DETAIL_NOT_AVAILABLE": "A game has no pen name and no target length."
         },
@@ -1041,6 +1044,7 @@
         "errors": {
             "AI_UNAVAILABLE": "AI questions are not available on this server right now.",
             "SCOPE_EMPTY": "There is nothing of this kind in the book to ask about yet.",
+            "KIND_NOT_INTERVIEWABLE": "This kind of entry cannot be asked about yet.",
             "SCOPE_TOO_LARGE": "That selection links more relations than one interview can ask about. Select fewer entries.",
             "SLOT_INVALID": "Those two beats no longer sit side by side in one act, so there is no empty place between them. Reopen the plot board and try again.",
             "ROUND_OPEN": "A round is already open. Finish it first.",
@@ -3110,6 +3114,7 @@
         "list": "Your exports",
         "empty": "No exports yet.",
         "truncated": "Only the newest exports are listed.",
+        "unknownKinds": "Exports of a kind this version does not know: {count}",
         "queued": "Export requested. It is being built.",
         "rebuildQueued": "Rebuild requested.",
         "download": "Download",
@@ -3230,6 +3235,8 @@
             "BIBLE_TOO_LARGE": "The bible is larger than an export can hold.",
             "VERSION_GONE": "The version this export was built from has been deleted with a scene it held, so it cannot be built again.",
             "COVER_GONE": "The cover this EPUB was built with is no longer stored (a book keeps its {max} newest covers, and a removed cover goes once its exports can no longer be rebuilt), so it cannot be built again exactly. Build a new export instead.",
+            "KIND_NOT_KNOWN": "This export is of a kind this version does not build.",
+            "EXPORT_KIND_NOT_KNOWN": "This export is of a kind this version does not build.",
             "SCAN_INFECTED": "The virus scan flagged the built file, so it was not kept.",
             "SCAN_UNAVAILABLE": "The virus scan could not run. Try again later.",
             "RENDER_FAILED": "The print interior could not be laid out.",
@@ -3981,6 +3988,7 @@
                 "SHARE_EXPIRED": "This link has expired.",
                 "SHARE_REVOKED": "This link was withdrawn by its author.",
                 "SHARE_GONE": "What this link shared is no longer there.",
+                "SHARE_MAP_NOT_KNOWN": "This link shares a map of a kind this version does not know.",
                 "unknown": "Something went wrong. Try again."
             }
         },

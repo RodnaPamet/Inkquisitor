@@ -43,6 +43,7 @@ const STOP_MESSAGE_KEYS: Readonly<Record<StopReason, StopReason>> = {
 export const INTERVIEW_WORDED_REASONS = [
     'AI_UNAVAILABLE',
     'SCOPE_EMPTY',
+    'KIND_NOT_INTERVIEWABLE',
     'ROUND_OPEN',
     'ROUND_GENERATING',
     'ROUND_NOT_OPEN',

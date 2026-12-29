@@ -96,7 +96,7 @@
  * Client-safe: pure functions over plain data; it imports the vocabulary, the bible's kinds and ranks, and the engine's
  * types and constants, nothing server-only.
  */
-import { isBibleKind, isOrderedKind } from '@/lib/bible/kinds';
+import { isShippedKind, isOrderedKind } from '@/lib/bible/kinds';
 import { compareRanks, isRank } from '@/lib/bible/story-order';
 import type { BodyItem, Coverage, EvaluationInput, InnerItem, InputDecl, Program, RankData, RelationData, Rule, Term, UnitState } from '@/lib/tensor-logic';
 import { TL_HEAD_ARITY_MAX } from '@/lib/tensor-logic/constants';
@@ -778,7 +778,7 @@ function buildBook(b: BookStructure): { problems: ShapeProblem[]; input: Evaluat
     const beatRanks: { key: string; rank: string; i: number }[] = [];
     b.elements.forEach((e, i) => {
         const path = `elements[${i}]`;
-        if (!isBibleKind(e.kind)) {
+        if (!isShippedKind(e.kind)) {
             problems.push({ code: 'UNKNOWN_KIND', path: `${path}.kind` });
             return;
         }

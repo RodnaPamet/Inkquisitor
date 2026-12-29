@@ -26,6 +26,7 @@ import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Play, Users } from 'lucide-react';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -261,6 +262,7 @@ export function InterrogatePage({ workspaceSlug, book, stress: initialStress, ga
             }
         >
             <div className="space-y-section">
+                <UnknownKindsNotice count={gaps.unknownKindEntries} />
                 <section className="space-y-default" aria-labelledby="stress-title" id="stress-test">
                     <h2 id="stress-title" className="text-base font-semibold text-content-emphasis">
                         {t('stress.title')}

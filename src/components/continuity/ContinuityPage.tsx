@@ -35,6 +35,7 @@ import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { toast } from 'sonner';
 import { Plus } from 'lucide-react';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -519,6 +520,7 @@ export function ContinuityPage({ workspaceSlug, book, initial, canEdit }: Contin
             }
         >
             <div className="space-y-section">
+                <UnknownKindsNotice count={page.unknownKindEntries} />
                 <Card className="space-y-tight p-default" aria-labelledby="continuity-nightly-title">
                     <h2 id="continuity-nightly-title" className="text-sm font-semibold text-content-emphasis">
                         {t('nightly.title')}

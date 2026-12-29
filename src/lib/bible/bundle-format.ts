@@ -92,6 +92,7 @@ import { numberText } from './units';
 import { kindRank, kindsForMedium, SHIPPED_KINDS, type BibleElementStatus, type BibleKind, type BookStage, type ProjectMedium } from './kinds';
 import { MATERIAL_KINDS, materialSlug, type MaterialKind } from '@/lib/materials/vocabulary';
 import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from './templates';
+import { unknownKindsLine } from './unknown-kinds';
 
 export const BUNDLE_FORMAT = 'inkquisitor-bible';
 export const BUNDLE_VERSION = 1;
@@ -176,6 +177,11 @@ export interface BibleBundle {
     medium?: 'GAME';
     book: BundleBook;
     elements: readonly BundleElement[];
+    /**
+     * 12.2: how many entries were left out because this version does not know their kind, present only when there are
+     * some, so every other bundle (and recorded bible version) is unchanged. Said in `book.md`'s body and in the PDF.
+     */
+    unknownKindEntries?: number;
     /** Export-only: present only when the book has a material version or the workspace an author bio, so a bundle (and a recorded bible version) without one is unchanged. */
     materials?: readonly BundleMaterial[];
 }
@@ -582,6 +588,7 @@ export function* bundleBuildSteps(bundle: BibleBundle): Generator<BundleBuildSte
     if (bundle.book.penName != null) bookBody.push(`By ${markdownText(bundle.book.penName)}`, '');
     if (bundle.book.logline !== null) bookBody.push(markdownText(bundle.book.logline), '');
     bookBody.push('## Contents', '', ...(contents.length > 0 ? contents : ['No entries yet.']), '');
+    if (bundle.unknownKindEntries) bookBody.push(unknownKindsLine(bundle.unknownKindEntries), '');
     yield [BOOK_FILE, withFrontmatter(bookFrontmatter(bundle.book), bookBody.join('\n'))];
     for (const m of bundle.materials ?? []) yield [materialPath(m.kind), materialMarkdown(m)];
 }

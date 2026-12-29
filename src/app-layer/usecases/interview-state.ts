@@ -25,7 +25,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
+import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository, relationEndsKnown } from '@/app-layer/repositories/bible.repository';
 import {
     AnswerRepository,
     InterviewRoundRepository,
@@ -39,7 +39,9 @@ import {
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import type { BibleKind } from '@/lib/bible/kinds';
+import { interviewableKindsFor, mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { BookRepository } from '@/app-layer/repositories/book.repository';
+import { readElementsUnderCap } from './bible-common';
 import { getFieldDef, getRelationFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { plainBlock } from '@/lib/bible/text';
 import type { AskedQuestion } from '@/lib/interview/dedupe';
@@ -221,11 +223,14 @@ async function scopeElements(db: PrismaTx, ctx: WorkspaceRequestContext, session
         return { rows: await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, session.scopeElementIds.slice(0, SCOPE_ELEMENTS_MAX)), truncated: false };
     }
     if (session.scope === 'BETWEEN' || session.scope === 'SCENE') return { rows: [], truncated: false };
-    const rows = await BibleElementRepository.listForInterview(db, ctx.workspaceId, session.bookId, {
+    const book = await BookRepository.withMedium(db, ctx.workspaceId, session.bookId);
+    if (!book) throw new NotFoundError('Book not found.');
+    return readElementsUnderCap(db, ctx.workspaceId, book, {
         kind: session.scope === 'KIND' ? session.targetKind! : undefined,
-        take: SCOPE_ELEMENTS_MAX + 1,
+        // 12.2: a game's kinds that can be asked about, and a fair share of each.
+        kinds: interviewableKindsFor(mediumOf(book.medium)),
+        cap: SCOPE_ELEMENTS_MAX,
     });
-    return { rows: rows.slice(0, SCOPE_ELEMENTS_MAX), truncated: rows.length > SCOPE_ELEMENTS_MAX };
 }
 
 /** These relations' stored fields as text, by relation then key (filled fields only). */
@@ -464,7 +469,7 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
 
     let related: InterviewState['related'] = [];
     if (session.scope === 'ELEMENT') {
-        const relations = await BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX);
+        const relations = (await BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX)).filter(relationEndsKnown);
         const otherIds = [...new Set(relations.map((r) => (r.fromElementId === session.targetElementId ? r.toElementId : r.fromElementId)))];
         const others = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, otherIds);
         related = others.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));

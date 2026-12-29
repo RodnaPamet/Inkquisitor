@@ -112,7 +112,7 @@ import { getFieldDef, getRelationFieldDef } from '@/lib/bible/templates';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { RateLimitedError, ValidationError } from '@/lib/errors/types';
 import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS } from '@/lib/http/stream-capacity';
-import { requireBook } from './bible-common';
+import { requireBook, unknownKindEntries } from './bible-common';
 import { assertFeature } from './entitlements';
 
 /** Stored field rows read per element (a template has at most a few dozen fields). */
@@ -196,10 +196,12 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         }
     }
 
-    const relations = await BibleRelationRepository.listForBook(db, ctx.workspaceId, bookId, BUNDLE_MAX_RELATIONS + 1);
-    if (relations.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
+    const readRelations = await BibleRelationRepository.listForBook(db, ctx.workspaceId, bookId, BUNDLE_MAX_RELATIONS + 1);
+    if (readRelations.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
     // Counted above; read again, since a relation may have been added in between.
-    if (read.ungated && relations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+    if (read.ungated && readRelations.length > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+    // A relation goes with its ends: one to an entry this version does not know (12.2) names a file the bundle has not.
+    const relations = readRelations.filter((r) => kindById.has(r.fromElementId) && kindById.has(r.toElementId));
     // Phase 3.3 (D24): each relation's fields, read in batches like the elements' (a key its template no longer has is left out).
     const relationFields = new Map<string, Map<string, BundleFieldValue>>(relations.map((r) => [r.id, new Map()]));
     const relationById = new Map(relations.map((r) => [r.id, r] as const));
@@ -235,6 +237,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
         relations: relationsById.get(r.id) ?? [],
     }));
     const materials = await readBundleMaterials(db, ctx, bookId, read.authorBio !== false);
+    const unknown = await unknownKindEntries(db, ctx.workspaceId, book);
     return {
         ...(mediumOf(book.medium) === 'GAME' ? { medium: 'GAME' as const } : {}),
         book: {
@@ -248,6 +251,7 @@ export async function readBibleBundle(db: PrismaTx, ctx: WorkspaceRequestContext
             stage: book.stage as BookStage,
         },
         elements,
+        ...(unknown > 0 ? { unknownKindEntries: unknown } : {}),
         ...(materials.length > 0 ? { materials } : {}),
     };
 }
