@@ -62,7 +62,7 @@ it('runs by hand and when what it judges changes: each path it names is a file o
     expect(Object.keys(wf.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
     expect(wf.on.push.branches).toEqual(['main']);
     expect(wf.on.push.paths).toEqual(wf.on.pull_request.paths);
-    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'tests/local/**']));
+    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'src/lib/ai/model-stub.ts', 'src/lib/auth/social-providers.ts', 'src/lib/interview/pack-records-config.ts', 'tests/local/**']));
     const files = repoRelativeFiles();
     expect(wf.on.push.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
 });

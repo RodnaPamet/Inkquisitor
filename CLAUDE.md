@@ -4279,7 +4279,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   stubbed model, the test sign-in, structural records, an unreleased switch) asks `isTestServer`, which in the local
   edition is its test lane (`INKQUISITOR_LOCAL_TEST_LANE=1`, never with `INKQUISITOR_PACKAGED`) and nothing else. A
   record of the environment built by hand spreads `...editionVariables(env)` (required members, so `tsc` asks); left
-  out, the local edition reads as online. `editionConfigProblems` holds each edition to its rules WHATEVER NODE_ENV SAYS,
+  out, the local edition reads as online. `wholeEnvironment()` only changes a type, for `process.env` or `env` itself,
+  never for a record written in place (the same guard). `editionConfigProblems` holds each edition to its rules WHATEVER NODE_ENV SAYS,
   in the web server, the worker and the exporter: local refuses a sign-in provider, Stripe, SMTP, Upstash, a trusted
   proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
   fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
@@ -4653,6 +4654,9 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   `afterAll`s: close what a file opens (`closeRedisClient`, `$disconnect`). `DATABASE_URL` from the shell wins; otherwise `jest.setup.js` uses
   `postgresql://postgres:postgres@localhost:5432/inkquisitor_test`. An
   integration test never skips because the database is missing: it fails.
+- **Local** (`tests/local`, `npm run test:local`): the local edition's production build, started as the desktop
+  application will start it (`tests/helpers/local-server.ts`), on a real PostgreSQL and Redis; build first. Not part of
+  `npm test`; the **Local** workflow runs it.
 - **Integration fixtures**: `tests/helpers/workspaces.ts` creates accounts
   through the real provisioning path, with unique emails; never clean
   `AuditLog` (it is append-only by trigger).

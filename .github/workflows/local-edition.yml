@@ -25,7 +25,13 @@ on:
     branches: [main]
     paths:
       - src/lib/edition.ts
+      - src/lib/http/loopback.ts
       - src/lib/startup-checks.ts
+      - src/lib/ai/config.ts
+      - src/lib/ai/model-stub.ts
+      - src/lib/auth/social-providers.ts
+      - src/lib/interview/pack-records-config.ts
+      - src/lib/redis.ts
       - src/env-schema.ts
       - src/env.ts
       - src/proxy.ts
@@ -40,7 +46,13 @@ on:
   pull_request:
     paths:
       - src/lib/edition.ts
+      - src/lib/http/loopback.ts
       - src/lib/startup-checks.ts
+      - src/lib/ai/config.ts
+      - src/lib/ai/model-stub.ts
+      - src/lib/auth/social-providers.ts
+      - src/lib/interview/pack-records-config.ts
+      - src/lib/redis.ts
       - src/env-schema.ts
       - src/env.ts
       - src/proxy.ts

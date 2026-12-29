@@ -6,7 +6,13 @@
  * variables out would read as online and open all of them again.
  */
 jest.mock('next-auth/jwt', () => ({ getToken: jest.fn(async () => null) }));
+// The one way a store reaches Redis: it answers no client, so a store that asks for one is seen asking.
+const mockDial = jest.fn((name: string): never => {
+    throw new Error(`asked Redis for ${name}`);
+});
+jest.mock('@/lib/redis', () => ({ ...jest.requireActual<typeof import('@/lib/redis')>('@/lib/redis'), createRedisClientWithBoundedCommands: (name: string) => mockDial(name) }));
 
+import nodemailer from 'nodemailer';
 import { NextRequest } from 'next/server';
 import { authEnv, signInOptions } from '@/auth';
 import { deploymentPackRecordMode } from '@/app-layer/usecases/interview-packs';
@@ -17,15 +23,17 @@ import { resolveEmbeddingConfig } from '@/lib/ai/embeddings/config';
 import { getEmbeddingProvider } from '@/lib/ai/embeddings/select';
 import { loopbackStubMode, stubModelProblems } from '@/lib/ai/model-stub';
 import { socialProviderConfigProblems, testSignInEnabled } from '@/lib/auth/social-providers';
-import { presenceStoreKind } from '@/lib/collaboration/presence-store';
+import { closePresenceStore, heartbeat, presenceStoreKind } from '@/lib/collaboration/presence-store';
 import type { EditionVariables } from '@/lib/edition';
 import { gameSwitchOn } from '@/lib/game/switch';
 import { packRecordModeOf } from '@/lib/interview/pack-records-config';
-import { switchLockStoreKind } from '@/lib/operations/switch-lock';
+import { _resetMailerForTesting, initMailerFromEnv, sendEmail } from '@/lib/mailer';
+import { closeSwitchLockStore, switchLockStoreKind, withSwitchLock } from '@/lib/operations/switch-lock';
 import { usesUpstash } from '@/lib/rate-limit/window-store';
 import { resolveRedisUrl } from '@/lib/redis';
 import { applySecurityHeaders, buildCspHeader } from '@/lib/security/csp';
-import { proseBudgetStoreKind, sharedWindowStoreKind } from '@/lib/security/prose-check-rate-limit';
+import { chargeProseCheckRun, closeProseCheckBudget, proseBudgetStoreKind, sharedWindowStoreKind } from '@/lib/security/prose-check-rate-limit';
+import { closeSignUpBudget, reserveSignUp } from '@/lib/security/sign-up-rate-limit';
 import { proxy } from '@/proxy';
 import { LOCAL, LOCAL_LANE, ONLINE } from '../../helpers/edition';
 
@@ -33,7 +41,7 @@ const LOOPBACK = { APP_URL: 'http://localhost:4100', NEXTAUTH_URL: 'http://local
 const PRODUCTION_LOOPBACK = { NODE_ENV: 'production', ...LOOPBACK, AI_MODEL_STUB: '1', AUTH_TEST_SIGN_IN: '1' };
 
 /** Run `work` with the process's environment holding exactly `over` of these variables. */
-const TOUCHED = ['NODE_ENV', 'INKQUISITOR_EDITION', 'INKQUISITOR_LOCAL_TEST_LANE', 'INKQUISITOR_PACKAGED', 'APP_URL', 'NEXTAUTH_URL', 'AI_MODEL_STUB', 'AUTH_TEST_SIGN_IN', 'ANTHROPIC_API_KEY', 'AI_RETENTION_MODE', 'REDIS_URL', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'EMAILS', 'EMBEDDING_PROVIDER', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'RATE_LIMIT_MODE'];
+const TOUCHED = ['NODE_ENV', 'INKQUISITOR_EDITION', 'INKQUISITOR_LOCAL_TEST_LANE', 'INKQUISITOR_PACKAGED', 'APP_URL', 'NEXTAUTH_URL', 'AI_MODEL_STUB', 'AUTH_TEST_SIGN_IN', 'ANTHROPIC_API_KEY', 'AI_RETENTION_MODE', 'REDIS_URL', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'EMAILS', 'SMTP_HOST', 'EMBEDDING_PROVIDER', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'RATE_LIMIT_MODE'];
 const processEnv = process.env as Record<string, string | undefined>;
 const saved = Object.fromEntries(TOUCHED.map((n) => [n, processEnv[n]]));
 function setEnv(over: Record<string, string | undefined>): void {
@@ -142,6 +150,34 @@ describe('counts and locks', () => {
         expect(kinds()).toEqual({ presence: 'memory', signUps: 'memory', prose: 'memory', operations: 'memory' });
     });
 
+    it('and the stores themselves are those: local production counts, locks and sees who is here with no Redis asked for', async () => {
+        const bypass = () => false;
+        const asks: Record<string, () => Promise<unknown>> = {
+            presence: () => heartbeat('w:b:element', 'someone'),
+            prose: () => chargeProseCheckRun('w', { bypass }),
+            'sign-ups': () => reserveSignUp('client', { bypass }),
+            operations: () => withSwitchLock(async () => 'held'),
+        };
+        const forget = () => Promise.all([closePresenceStore(), closeProseCheckBudget(), closeSignUpBudget(), closeSwitchLockStore()]);
+        try {
+            await forget();
+            mockDial.mockClear();
+            setEnv({ ...LOCAL, NODE_ENV: 'production', REDIS_URL: 'redis://:x@localhost:6390' });
+            expect(await asks.presence()).toEqual({ others: [], more: false });
+            expect(await heartbeat('w:b:element', 'another')).toEqual({ others: ['someone'], more: false });
+            expect(await asks.prose()).toBe(0);
+            await asks['sign-ups']();
+            expect(await asks.operations()).toBe('held');
+            expect(mockDial).not.toHaveBeenCalled();
+            await forget();
+            setEnv({ NODE_ENV: 'production', REDIS_URL: 'redis://:x@localhost:6390' });
+            for (const ask of Object.values(asks)) await expect(ask()).rejects.toThrow(/asked Redis for/);
+            expect(mockDial).toHaveBeenCalledTimes(4);
+        } finally {
+            await forget();
+        }
+    });
+
     it('never use Upstash in the local edition, though both variables are set', () => {
         const upstash = { NODE_ENV: 'production', UPSTASH_REDIS_REST_URL: 'https://x.upstash.example', UPSTASH_REDIS_REST_TOKEN: 't' };
         setEnv(upstash);
@@ -162,13 +198,33 @@ describe('counts and locks', () => {
     });
 });
 
-it('the local edition sends no email, whatever EMAILS says', () => {
-    setEnv({ EMAILS: 'on' });
-    expect(emailsOn()).toBe(true);
-    setEnv({ ...LOCAL, EMAILS: 'on' });
-    expect(emailsOn()).toBe(false);
-    setEnv({ EMAILS: 'off' });
-    expect(emailsOn()).toBe(false);
+describe('email', () => {
+    it('the local edition sends none, whatever EMAILS says', () => {
+        setEnv({ EMAILS: 'on' });
+        expect(emailsOn()).toBe(true);
+        setEnv({ ...LOCAL, EMAILS: 'on' });
+        expect(emailsOn()).toBe(false);
+        setEnv({ EMAILS: 'off' });
+        expect(emailsOn()).toBe(false);
+    });
+
+    it('and chooses no mail server, though one is named: a send reaches nobody and says so', async () => {
+        const transport = jest.spyOn(nodemailer, 'createTransport');
+        const message = { to: 'someone@example.test', subject: 'x', text: 'x' };
+        try {
+            _resetMailerForTesting();
+            setEnv({ ...LOCAL, NODE_ENV: 'production', SMTP_HOST: 'mail.example' });
+            initMailerFromEnv();
+            expect(await sendEmail(message)).toEqual({ delivered: false });
+            expect(transport).not.toHaveBeenCalled();
+            setEnv({ NODE_ENV: 'production', SMTP_HOST: 'mail.example' });
+            initMailerFromEnv();
+            expect(transport).toHaveBeenCalledTimes(1);
+        } finally {
+            transport.mockRestore();
+            _resetMailerForTesting();
+        }
+    });
 });
 
 describe('transport', () => {
