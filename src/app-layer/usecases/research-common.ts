@@ -239,7 +239,7 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         cards.length > MANUSCRIPT_INDEX_SCENES_MAX;
     // 12.2: an entry of a kind this version does not know was indexed, and is no scope, no related entry and no name it can use.
     const known = new Map([...elements].filter(([, e]) => isShippedKind(e.kind)));
-    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind)).map((r) => r.name), entryNames };
+    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind) && !isGameKind(r.kind)).map((r) => r.name), entryNames };
 }
 
 /**

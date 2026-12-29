@@ -25,7 +25,7 @@
  */
 import type { Prisma } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository, relationEndsKnown } from '@/app-layer/repositories/bible.repository';
+import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
 import {
     AnswerRepository,
     InterviewRoundRepository,
@@ -39,7 +39,7 @@ import {
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError } from '@/lib/errors/types';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import { interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
+import { INTERVIEWABLE_KINDS, interviewableKindsFor, isInterviewableKind, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { readElementsUnderCap } from './bible-common';
 import { getFieldDef, getRelationFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
@@ -469,11 +469,16 @@ export async function loadInterviewState(db: PrismaTx, ctx: WorkspaceRequestCont
 
     let related: InterviewState['related'] = [];
     if (session.scope === 'ELEMENT') {
-        const relations = (await BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX)).filter(relationEndsKnown);
+        // 12.4: an entry of a kind with no craft pack is not shown to the question call either: its prompt was judged over none.
+        // They are left out in the read when the element has such a link, so a setting's levels never fill the bound before
+        // a character is reached (12.2's fair share); a novel has none and sends the one read it always sent.
+        const askable = (r: { from: { kind: BibleKind }; to: { kind: BibleKind } }) => isInterviewableKind(r.from.kind) && isInterviewableKind(r.to.kind);
+        const relationsOf = (endKinds?: readonly BibleKind[]) => BibleRelationRepository.listForElement(db, ctx.workspaceId, session.bookId, session.targetElementId!, RELATED_MAX, { endKinds });
+        let relations = await relationsOf();
+        if (!relations.every(askable)) relations = await relationsOf(INTERVIEWABLE_KINDS);
         const otherIds = [...new Set(relations.map((r) => (r.fromElementId === session.targetElementId ? r.toElementId : r.fromElementId)))];
         const others = await BibleElementRepository.listByIds(db, ctx.workspaceId, session.bookId, otherIds);
-        // 12.4: an entry of a kind with no craft pack is not shown to the question call either: its prompt was judged over none.
-        related = others.filter((o) => isInterviewableKind(o.kind)).map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
+        related = others.map((o) => ({ kind: o.kind, name: o.name, summary: o.summary }));
     } else if (session.scope === 'SELECTION') {
         // A selected relation's ends that are not themselves selected: the link's context (Phase 3.3).
         const inScope = new Set(ids);

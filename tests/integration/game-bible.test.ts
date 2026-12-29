@@ -22,6 +22,8 @@ import { addRelation, getRelation } from '@/app-layer/usecases/bible-relations';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { createBook } from '@/app-layer/usecases/books';
 import { getGapHuntPage, runGapHunt } from '@/app-layer/usecases/gap-hunts';
+import { loadRoundInput } from '@/app-layer/usecases/enrichment-reconcile';
+import { RELATED_MAX } from '@/app-layer/usecases/interview-state';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { createChapter, createScene } from '@/app-layer/usecases/manuscript';
 import { updateSceneMeta } from '@/app-layer/usecases/manuscript-scenes';
@@ -251,6 +253,39 @@ describe('the demonstration game', () => {
         // Her link to Oren is her context; her link to the vault is not.
         expect(asked).toContain('The last ringer');
         expect(asked).not.toContain('Drowned Vault');
+    });
+
+    it('a whole-game session asks about the story alone, and reconcile and research are given the names of the story’s entries alone', async () => {
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        const view = await startInterview(ctx, seeded.gameId, { scope: 'BOOK', depth: 1, detail: 1 }, deps);
+        const stored = await prisma.interviewSession.findUniqueOrThrow({ where: { id: view.session.id }, include: { rounds: true, questions: { select: { element: { select: { kind: true } } } } } });
+        expect(stored.questions.length).toBeGreaterThan(0);
+        expect(stored.questions.filter((q) => isGameKind(q.element.kind))).toEqual([]);
+        expect(JSON.stringify(deps.generator.calls.map((c) => c.data))).not.toMatch(/Drowned Vault|Bell Gallery|Bell Key|Deep Breath/);
+
+        const story = ['Mara Quell', 'Oren', 'The flooded chapel'];
+        const round = await runInWorkspaceContext(ctx, (db) => loadRoundInput(db, ctx, stored as never, stored.rounds[0] as never));
+        expect(round.bookElements.map((e) => e.name).sort()).toEqual(story);
+        const read = await runInWorkspaceContext(ctx, (db) => readBookText(db, ctx, seeded.gameId));
+        expect([...read.names].sort()).toEqual(story);
+        // The egress index still holds a brief to the game's words (12.2).
+        expect(read.elements.has(seeded.levelId)).toBe(true);
+    });
+
+    it('a setting many levels are set in still shows the question call the character linked to it last', async () => {
+        const { id: gameId } = await createBook(ctx, { title: 'Crowded', medium: 'GAME' });
+        const { id: harbour } = await createElement(ctx, gameId, { kind: 'SETTING', name: 'The harbour' });
+        for (let n = 1; n <= RELATED_MAX; n++) {
+            const { id: pier } = await createElement(ctx, gameId, { kind: 'LEVEL', name: `Pier ${n}` });
+            await addRelation(ctx, gameId, { fromElementId: pier, toElementId: harbour, type: 'set_in' });
+        }
+        const { id: ringer } = await createElement(ctx, gameId, { kind: 'CHARACTER', name: 'Ilse', summary: 'She keeps the harbour light.' });
+        await addRelation(ctx, gameId, { fromElementId: ringer, toElementId: harbour, type: 'related_to' });
+        const deps = { generator: fakeGenerator(), embedder: stubQuestionEmbedder };
+        await startInterview(ctx, gameId, { scope: 'ELEMENT', elementId: harbour }, deps);
+        const asked = JSON.stringify(deps.generator.calls.map((c) => c.data));
+        expect(asked).toContain('She keeps the harbour light.');
+        expect(asked).not.toContain('Pier ');
     });
 
     it('a scene whose only link is an item can still be asked about: its own card is the subject', async () => {

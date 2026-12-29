@@ -715,10 +715,12 @@ export const BibleRelationRepository = {
     /**
      * Relations touching the element, from either end, oldest first; `take` bounds it. One whose other end is of an
      * unknown kind is among them (12.2): the element page counts it (`relationEndsKnown`), every other caller drops it.
+     * `endKinds`: only relations with both ends of these kinds, so what the caller cannot use never fills the bound (12.4).
      */
-    listForElement(db: Db, workspaceId: string, bookId: string, elementId: string, take: number) {
+    listForElement(db: Db, workspaceId: string, bookId: string, elementId: string, take: number, options: { endKinds?: readonly BibleElementKind[] } = {}) {
+        const ends = options.endKinds ? { kind: { in: [...options.endKinds] } } : null;
         return db.bibleRelation.findMany({
-            where: { workspaceId, bookId, OR: [{ fromElementId: elementId }, { toElementId: elementId }] },
+            where: { workspaceId, bookId, OR: [{ fromElementId: elementId }, { toElementId: elementId }], ...(ends ? { from: ends, to: ends } : {}) },
             orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
             take,
             select: {

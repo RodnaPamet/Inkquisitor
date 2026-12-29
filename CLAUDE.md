@@ -4330,9 +4330,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   fifth key. A link goes to its own kind or a later one, so no story template gains one, and `relationTypesInto(kind)`
   answers for a BOOK unless the medium is named. `playerText` is on `shown_name` and `shown_text` alone (D75). NOT FOR
   GAMES YET: the stress test, the gap hunt and a brief naming a game's own entry are refused 409 `NOT_FOR_GAMES_YET`
-  before the plan, a price, a charge or a row, and a game kind linked to a story entry is left out of the question and
-  research calls; 12.10 judges each and takes its refusal away, never sooner. A page offers no interview about a kind
-  with no pack (`isInterviewableKind`).
+  before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
+  also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
+  names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
