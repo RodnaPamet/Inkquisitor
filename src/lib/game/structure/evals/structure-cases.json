@@ -1190,6 +1190,83 @@
             "nearMiss": ["LOCKED_BEHIND_ITSELF"]
         },
         {
+            "id": "lock-28",
+            "name": "A room locked behind itself, and a door inside it whose key lies in front of that door. The way back out does not make the second one locked.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cell", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "pin", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "cell", "needs": {"is": "HAS", "id": "pin", "atLeast": 1}},
+                {"from": "cell", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "vault"},
+                {"from": "pin", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "pin", "type": "opens", "to": "cell"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["key", "vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-29",
+            "name": "The same with the outer key one door further in: the outer door is locked behind itself, the inner one is not.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cell", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "pin", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "cell", "needs": {"is": "HAS", "id": "pin", "atLeast": 1}},
+                {"from": "cell", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "key", "type": "found_in", "to": "cell"},
+                {"from": "pin", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "pin", "type": "opens", "to": "cell"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["cell", "key", "vault"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "lock-30",
+            "name": "Two rooms no way leads to, with a door between them whose key lies in front of it: they are out of reach, and nothing is locked behind itself.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "isle", "kind": "LEVEL"},
+                {"id": "reef", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "isle", "type": "leads_to", "to": "reef", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "reef", "type": "leads_to", "to": "isle"},
+                {"from": "key", "type": "found_in", "to": "isle"},
+                {"from": "key", "type": "opens", "to": "reef"}
+            ],
+            "expect": [
+                {"finding": "UNREACHABLE", "about": ["isle"]},
+                {"finding": "UNREACHABLE", "about": ["reef"]}
+            ],
+            "nearMiss": ["LOCKED_BEHIND_ITSELF"]
+        },
+        {
             "id": "quest-01",
             "name": "Two quests, each waiting for the other.",
             "entries": [
@@ -1404,6 +1481,67 @@
             ],
             "expect": [],
             "nearMiss": ["QUEST_RING", "MADE_NEVER_SPENT", "ABOVE_CAP", "CONDITION_WITHOUT_LINK"]
+        },
+        {
+            "id": "quest-12",
+            "name": "A quest past a locked door asks for a thing that lies past the same door, before anything the quest opens. The door is what is wrong.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cell", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "letter", "kind": "ITEM"},
+                {"id": "visit", "kind": "QUEST", "needs": {"is": "HAS", "id": "letter", "atLeast": 1}}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "cell", "needs": {"is": "DONE", "id": "visit", "atLeast": 1}},
+                {"from": "cell", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "cell", "type": "opened_by", "to": "visit"},
+                {"from": "key", "type": "found_in", "to": "cell"},
+                {"from": "letter", "type": "found_in", "to": "vault"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "letter", "type": "opens", "to": "visit"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["cell", "key", "vault"]}
+            ],
+            "nearMiss": ["QUEST_RING"]
+        },
+        {
+            "id": "quest-13",
+            "name": "A quest asks for a letter that a later quest pays out, and that also lies past a door locked behind itself: once the door is mended, neither quest waits for the other.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "vault", "kind": "LEVEL"},
+                {"id": "cell", "kind": "LEVEL"},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "letter", "kind": "ITEM"},
+                {"id": "visit", "kind": "QUEST", "needs": {"is": "HAS", "id": "letter", "atLeast": 1}},
+                {"id": "reply", "kind": "QUEST"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "leads_to", "to": "vault", "needs": {"is": "HAS", "id": "key", "atLeast": 1}},
+                {"from": "vault", "type": "leads_to", "to": "cell", "needs": {"is": "DONE", "id": "visit", "atLeast": 1}},
+                {"from": "cell", "type": "leads_to", "to": "vault"},
+                {"from": "vault", "type": "leads_to", "to": "yard"},
+                {"from": "cell", "type": "opened_by", "to": "visit"},
+                {"from": "key", "type": "found_in", "to": "cell"},
+                {"from": "letter", "type": "found_in", "to": "vault"},
+                {"from": "letter", "type": "earned_from", "to": "reply"},
+                {"from": "reply", "type": "requires", "to": "visit"},
+                {"from": "key", "type": "opens", "to": "vault"},
+                {"from": "letter", "type": "opens", "to": "visit"}
+            ],
+            "expect": [
+                {"finding": "LOCKED_BEHIND_ITSELF", "about": ["cell", "key", "vault"]}
+            ],
+            "nearMiss": ["QUEST_RING"]
         },
         {
             "id": "cond-01",
