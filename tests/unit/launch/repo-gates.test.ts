@@ -136,6 +136,8 @@ const misnamedPatternPages = (files: readonly string[]): string[] => files.filte
  */
 const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/switch.ts': 'The GAME switch: its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
+    'src/lib/game/schemas.ts': 'The published JSON Schemas (12.4): its one sentence is an error `npm run game:schemas` stops with, for whoever runs it here.',
+    'src/lib/game/spec/schema.ts': 'The shape of the game spec (12.4): the title of a published JSON Schema, read by whoever writes a tool against it, and why a built spec is refused, which no page shows.',
 };
 
 /**

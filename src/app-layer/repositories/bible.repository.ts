@@ -593,6 +593,20 @@ export const BibleFieldRepository = {
     },
 
     /**
+     * The stored values of these keys over the book's entries of these kinds (12.4: every condition a game's entries hold),
+     * each with its entry's name. In id order; `take` bounds it. No key, no query.
+     */
+    async listOfKeys(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], keys: readonly string[], take: number) {
+        if (keys.length === 0 || kinds.length === 0) return [];
+        return db.bibleField.findMany({
+            where: { workspaceId, key: { in: [...keys] }, element: { workspaceId, bookId, kind: { in: [...kinds] } } },
+            orderBy: [{ elementId: 'asc' }, { key: 'asc' }],
+            take,
+            select: { elementId: true, key: true, value: true, element: { select: { name: true, kind: true } } },
+        });
+    },
+
+    /**
      * Which keys each element has a stored value for (no values: nothing is
      * decrypted). Bounded by the elements asked for times `perElement`.
      */
@@ -908,6 +922,17 @@ export const BibleRelationFieldRepository = {
         });
     },
 
+    /** `BibleFieldRepository.listOfKeys` for the book's links of these types (12.4), each with its two ends' names. */
+    async listOfKeys(db: Db, workspaceId: string, bookId: string, types: readonly string[], keys: readonly string[], take: number) {
+        if (keys.length === 0 || types.length === 0) return [];
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, key: { in: [...keys] }, relation: { workspaceId, bookId, type: { in: [...types] } } },
+            orderBy: [{ relationId: 'asc' }, { key: 'asc' }],
+            take,
+            select: { relationId: true, key: true, value: true, relation: { select: { type: true, fromElementId: true, from: { select: { name: true, kind: true } }, to: { select: { name: true } } } } },
+        });
+    },
+
     /** The stored fields of every relation asked for. Bounded by the relations asked for times `perRelation`. */
     listForRelations(db: Db, workspaceId: string, relationIds: readonly string[], perRelation: number) {
         if (relationIds.length === 0) return Promise.resolve([]);
@@ -1090,6 +1115,19 @@ export const BibleVersionRepository = {
             select: { versionNumber: true },
         });
         return row?.versionNumber ?? 0;
+    },
+
+    /** The latest version number of each element asked for (12.4); one with none is absent. Bounded by the elements asked for. */
+    async latestNumbers(db: Db, workspaceId: string, elementIds: readonly string[]): Promise<Map<string, number>> {
+        if (elementIds.length === 0) return new Map();
+        const rows = await db.bibleEntryVersion.groupBy({
+            by: ['elementId'],
+            where: { workspaceId, elementId: { in: [...elementIds] } },
+            _max: { versionNumber: true },
+            orderBy: { elementId: 'asc' },
+            take: elementIds.length,
+        });
+        return new Map(rows.map((r) => [r.elementId, r._max.versionNumber ?? 0]));
     },
 
     create(

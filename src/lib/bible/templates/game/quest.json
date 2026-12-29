@@ -70,6 +70,7 @@
       "label": "Role",
       "help": "What it is to the whole game.",
       "type": "choice",
+      "tagKey": "role",
       "options": [
         {
           "value": "main",

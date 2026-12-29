@@ -65,6 +65,7 @@
       "label": "Type",
       "help": "What the player mostly does in it.",
       "type": "choice",
+      "tagKey": "type",
       "options": [
         {
           "value": "combat",

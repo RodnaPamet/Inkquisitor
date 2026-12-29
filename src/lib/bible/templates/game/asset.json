@@ -17,6 +17,7 @@
       "label": "Type",
       "help": "What has to be made.",
       "type": "choice",
+      "tagKey": "type",
       "options": [
         {
           "value": "character",

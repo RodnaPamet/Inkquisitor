@@ -109,6 +109,7 @@
       "label": "Type of space",
       "help": "Whether the player is under a roof, under the sky, or both.",
       "type": "choice",
+      "tagKey": "type",
       "options": [
         {
           "value": "indoor",

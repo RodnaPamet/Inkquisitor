@@ -71,6 +71,41 @@ A figure you have not decided stays empty. Empty means not decided; it is never 
 **Name shown** and **Text shown** are the words a player reads on the screen. They are yours: nothing writes them for
 you. An encounter's choices and a quest's steps are your notes, not words the player reads.
 
+## The game spec, for the tools you build in
+
+A game's **Exports** page has two exports a book has not, on the same plans as the EPUB and the print interior:
+
+| Export | What you get |
+|---|---|
+| **Game spec (JSON)** | One file a tool can read: every entry of the game with its figures and choices, the words the player reads, the links between entries, and what each door or quest needs. |
+| **Game spec (Markdown)** | The same spec as tables, for reading. A tool reads the JSON file, never this one. |
+
+This is a **draft format**. It may still change, and nothing reads it yet.
+
+When you choose one, you also choose:
+
+- **Language of the words players read**, as a short code such as `en`, `de` or `pt-BR`. It says what language you
+  wrote them in. Nothing is translated.
+- **Design notes**: leave them out, which is what the page starts with, or put them in. They are the text you wrote for
+  yourself, such as how an enemy behaves or why a door matters.
+
+**This file holds your names and the words players read. In a public repository, everyone can read them.** The page says
+so, and asks you once for each game to say you have read it.
+
+What the file does with what you have not written, and with what it leaves out:
+
+- An empty field is in the file as `null`. It means not decided. It never means zero, and never means open.
+- Summaries, links that only say **related to**, entries of your own kind and story entries that no game entry points at
+  are left out. So are design notes, unless you put them in. The file counts each.
+- Your script, interviews, comments, sources and people's names are never in it.
+
+If a door, a quest or an exit needs an entry you deleted, no spec is made. The page names each one, with a link to where
+you change it.
+
+Exporting the same game twice, with the same choices, gives the same file. The file's name carries the start of its
+fingerprint, so two files with the same name are the same spec. If you rename an entry, its id in the file stays, so a
+tool can tell it is the same thing.
+
 ## What does not work for a game yet
 
 - **Interviews** ask about the story's entries only. An entry of the game has no **Enrich**, and its card no

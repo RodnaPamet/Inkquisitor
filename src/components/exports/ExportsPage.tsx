@@ -11,14 +11,21 @@
  * `initial` is null for a viewer without `books.export` (a READER): the page says so and offers nothing. Every
  * refusal and failure is worded from its code (`exports.reasons`), never the server's sentence; validation messages are
  * EPUBCheck's own words about the file and render as text.
+ *
+ * A GAME'S SPEC (12.4) has words of its own (`game.exports`): the form says what the file holds and asks once, by a tick,
+ * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { Download, Plus, RotateCcw, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import { EntityDetailLayout } from '@/components/layout/EntityDetailLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { FormField } from '@/components/ui/form-field';
+import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -26,10 +33,11 @@ import { DataTable, createColumns } from '@/components/ui/table';
 import { useToastWithUndo } from '@/components/ui/hooks';
 import { formatDate, formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { APP_ROUTES } from '@/lib/app-routes';
-import { reasonOf } from '@/lib/bible/api-client';
-import { exportsApi, type ExportsPageView, type ExportView } from '@/lib/export/api-client';
+import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
+import { exportsApi, type ExportsPageView, type ExportView, type SpecProblems } from '@/lib/export/api-client';
 import type { ProjectMedium } from '@/lib/bible/kinds';
-import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from '@/lib/game/spec/vocabulary';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { AiUseRecordCard } from './AiUseRecordCard';
@@ -42,6 +50,16 @@ export const EXPORTS_POLL_MS = 3000;
 
 /** Refusal codes the page words (anything else reads as the generic sentence). */
 const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORT_KIND_NOT_FOR_GAME', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
+
+/** The ones about a game's spec, worded with the game's other words (12.4). */
+const GAME_REFUSALS: readonly string[] = ['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID', 'SPEC_NOTICE_NOT_SEEN', 'EXPORT_KIND_NOT_FOR_BOOK'];
+
+/** What a refused spec needs settled, from the refusal's details; null for any other error. */
+function specProblemsOf(err: unknown): SpecProblems | null {
+    if (!(err instanceof BibleApiError) || err.reason !== 'SPEC_NOT_READY') return null;
+    const details = err.details as Partial<SpecProblems> | null;
+    return Array.isArray(details?.problems) && typeof details.total === 'number' ? { problems: details.problems, total: details.total } : null;
+}
 
 export interface ExportsPageProps {
     workspaceSlug: string;
@@ -82,8 +100,10 @@ function ExportsWorkbench({
     planAccess: PlanAccess | null;
 }) {
     const t = useTranslations('exports');
+    const tGame = useTranslations('game.exports');
     const [view, setView] = useState(initial);
     const [requesting, setRequesting] = useState(false);
+    const [problems, setProblems] = useState<SpecProblems | null>(null);
     const [details, setDetails] = useState<ExportView | null>(null);
     const [busy, setBusy] = useState<string | null>(null);
     const fileInput = useRef<HTMLInputElement>(null);
@@ -91,7 +111,15 @@ function ExportsWorkbench({
 
     // Phase 7.1 (D43): an export the plan does not include is worded with the plan that unlocks it.
     const plan = usePlanRefusalText();
-    const say = useCallback((reason: string | null) => ((WORDED_REFUSALS as readonly string[]).includes(reason ?? '') ? t(`reasons.${reason}`, { max: COVERS_KEPT_PER_BOOK_MAX }) : t('reasons.generic')), [t]);
+    const say = useCallback(
+        (reason: string | null) => {
+            if (GAME_REFUSALS.includes(reason ?? '')) return tGame(`reasons.${reason}`);
+            // The read a spec's request makes is refused past the bible's own bounds, in the import's word for it.
+            const worded = reason === 'EXPORT_TOO_LARGE' ? 'BIBLE_TOO_LARGE' : reason;
+            return (WORDED_REFUSALS as readonly string[]).includes(worded ?? '') ? t(`reasons.${worded}`, { max: COVERS_KEPT_PER_BOOK_MAX }) : t('reasons.generic');
+        },
+        [t, tGame],
+    );
 
     const reload = useCallback(async () => {
         try {
@@ -142,7 +170,7 @@ function ExportsWorkbench({
     const columns = useMemo(
         () =>
             createColumns<ExportView>([
-                { id: 'kind', header: t('columns.kind'), cell: ({ row }) => <span className="font-medium">{t(`kinds.${row.original.kind}`)}</span> },
+                { id: 'kind', header: t('columns.kind'), cell: ({ row }) => <KindCell e={row.original} /> },
                 { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} /> },
                 { id: 'storeReady', header: t('columns.storeReady'), cell: ({ row }) => <StoreReady e={row.original} /> },
                 { id: 'file', header: t('columns.file'), cell: ({ row }) => <FileFacts e={row.original} /> },
@@ -214,13 +242,13 @@ function ExportsWorkbench({
             breadcrumbs={breadcrumbs}
             title={t('title')}
             actions={
-                <Button variant="primary" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => setRequesting(true)} id="exports-new">
+                <Button variant="primary" icon={<Plus className="size-4" aria-hidden="true" />} onClick={() => { setProblems(null); setRequesting(true); }} id="exports-new">
                     {t('new')}
                 </Button>
             }
         >
             <div className="space-y-section">
-                <p className="text-sm text-content-muted">{t('intro')}</p>
+                <p className="text-sm text-content-muted">{view.book.medium === 'GAME' ? tGame('intro') : t('intro')}</p>
                 <p className="text-sm text-content-muted" id="exports-holds">
                     {t('holds', { words: view.holds.words, scenes: view.holds.scenes, elements: view.holds.elements })}
                 </p>
@@ -281,12 +309,17 @@ function ExportsWorkbench({
                 setOpen={setRequesting}
                 hasCover={view.cover !== null}
                 medium={view.book.medium}
+                bookId={book.id}
+                specNoticeSeen={view.game?.specNoticeSeen ?? false}
+                problems={problems}
                 onRequest={async (req) => {
+                    setProblems(null);
                     try {
                         await exportsApi.request(workspaceSlug, book.id, req);
                         toast.success(t('queued'));
                         setRequesting(false);
                     } catch (err) {
+                        setProblems(specProblemsOf(err));
                         toast.error(plan(err) ?? say(reasonOf(err)));
                     } finally {
                         void reload();
@@ -348,6 +381,21 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
                     {t('versionKeptUntil', { date: formatDate(e.versionKeptUntil) })}
                 </p>
             ) : null}
+        </div>
+    );
+}
+
+/** An export's kind and, for a game's spec, what it was asked to hold (12.4). */
+function KindCell({ e }: { e: ExportView }) {
+    const t = useTranslations('exports');
+    const tGame = useTranslations('game.exports');
+    if (!isSpecKind(e.kind)) return <span className="font-medium">{t(`kinds.${e.kind}`)}</span>;
+    return (
+        <div className="space-y-tight">
+            <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>
+            <p className="text-xs text-content-muted" data-testid={`export-made-with-${e.id}`}>
+                {tGame(`madeWith.${e.options.detail ?? 'DATA_ONLY'}`, { language: e.options.language ?? 'en' })}
+            </p>
         </div>
     );
 }
@@ -419,6 +467,9 @@ function RequestModal({
     setOpen,
     hasCover,
     medium,
+    bookId,
+    specNoticeSeen,
+    problems,
     onRequest,
 }: {
     workspaceSlug: string;
@@ -428,10 +479,20 @@ function RequestModal({
     hasCover: boolean;
     /** 12.1: which kinds the project may export. */
     medium: ProjectMedium;
+    bookId: string;
+    /** 12.4: someone has said they read what a spec file of this game holds, so it is not asked again. */
+    specNoticeSeen: boolean;
+    /** What the last refused spec needs settled. */
+    problems: SpecProblems | null;
     onRequest: (req: ExportRequest) => Promise<void>;
 }) {
     const t = useTranslations('exports');
+    const tGame = useTranslations('game.exports');
     const [kind, setKind] = useState<ExportKindCode>('MANUSCRIPT_DOCX');
+    const [language, setLanguage] = useState('en');
+    const [detail, setDetail] = useState<SpecDetail>('DATA_ONLY');
+    const [noticeSeen, setNoticeSeen] = useState(false);
+    const languageRight = language.trim().length <= SPEC_LANGUAGE_MAX && SPEC_LANGUAGE.test(language.trim());
     const [docxFont, setDocxFont] = useState<DocxFont>('TIMES_NEW_ROMAN');
     const [bookFont, setBookFont] = useState<BookFont>('EB_GARAMOND');
     const [trim, setTrim] = useState<TrimSizeId>(DEFAULT_TRIM_SIZE);
@@ -449,6 +510,9 @@ function RequestModal({
             case 'BIBLE_PDF':
             case 'BIBLE_MARKDOWN':
                 return { kind };
+            case 'GAME_SPEC_JSON':
+            case 'GAME_SPEC_MARKDOWN':
+                return { kind, language: language.trim(), detail, noticeSeen };
         }
     };
 
@@ -458,13 +522,14 @@ function RequestModal({
             <form
                 onSubmit={(e) => {
                     e.preventDefault();
+                    if (isSpecKind(kind) && !languageRight) return;
                     setSending(true);
                     void onRequest(request()).finally(() => setSending(false));
                 }}
             >
                 <Modal.Body>
                     <div className="space-y-default">
-                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={exportKindsForMedium(medium).map((k) => ({ value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
+                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={exportKindsForMedium(medium).map((k) => (isSpecKind(k) ? { value: k, label: tGame(`kinds.${k}`), help: tGame(`kindHelp.${k}`) } : { value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
                         {(() => {
                             // Phase 7.1 (D43 item 3): every kind stays offered; one the plan does not include names the plan that does.
                             const feature = exportKindFeature(kind);
@@ -480,6 +545,28 @@ function RequestModal({
                         ) : null}
                         {kind === 'PRINT_PDF' ? <Choice legend={t('form.trim')} name="export-trim" value={trim} onChange={(v) => setTrim(v as TrimSizeId)} options={TRIM_SIZE_IDS.map((s) => ({ value: s, label: t(`trims.${s}`) }))} /> : null}
                         {kind === 'EPUB' ? <p className="text-xs text-content-muted">{hasCover ? t('form.withCover') : t('form.noCover')}</p> : null}
+                        {isSpecKind(kind) ? (
+                            <>
+                                <FormField label={tGame('language')} description={tGame('languageHelp')} error={languageRight ? undefined : tGame('languageInvalid')}>
+                                    <Input id="export-spec-language" value={language} onChange={(e) => setLanguage(e.target.value)} autoComplete="off" spellCheck={false} />
+                                </FormField>
+                                <Choice legend={tGame('detail')} name="export-spec-detail" value={detail} onChange={(v) => setDetail(v as SpecDetail)} options={SPEC_DETAILS.map((d) => ({ value: d, label: tGame(`details.${d}`), help: tGame(`detailHelp.${d}`) }))} />
+                                <div className="space-y-tight rounded-md border border-border-subtle p-default">
+                                    <p className="text-sm text-content-default" id="export-spec-notice">
+                                        {tGame('notice')}
+                                    </p>
+                                    {specNoticeSeen ? null : (
+                                        <div className="flex items-center gap-tight">
+                                            <Checkbox id="export-spec-notice-seen" checked={noticeSeen} onCheckedChange={(v) => setNoticeSeen(v === true)} aria-describedby="export-spec-notice" />
+                                            <label htmlFor="export-spec-notice-seen" className="text-sm font-medium text-content-emphasis">
+                                                {tGame('noticeSeen')}
+                                            </label>
+                                        </div>
+                                    )}
+                                </div>
+                                {problems ? <SpecProblemList problems={problems} workspaceSlug={workspaceSlug} bookId={bookId} /> : null}
+                            </>
+                        ) : null}
                     </div>
                 </Modal.Body>
                 <Modal.Footer>
@@ -489,6 +576,28 @@ function RequestModal({
                 </Modal.Footer>
             </form>
         </Modal>
+    );
+}
+
+/** What a spec needs settled first (12.4): each entry by name, a link to where it is changed. */
+function SpecProblemList({ problems, workspaceSlug, bookId }: { problems: SpecProblems; workspaceSlug: string; bookId: string }) {
+    const t = useTranslations('game.exports.problems');
+    const more = problems.total - problems.problems.length;
+    return (
+        <div className="space-y-tight" role="alert" id="export-spec-problems">
+            <p className="text-sm font-semibold text-content-emphasis">{t('title')}</p>
+            <p className="text-sm text-content-muted">{t('help')}</p>
+            <ul className="list-disc space-y-tight pl-5 text-sm">
+                {problems.problems.map((p) => (
+                    <li key={`${p.linkId ?? p.entryId}.${p.field}`}>
+                        <Link href={APP_ROUTES.bibleElement(workspaceSlug, bookId, p.entryId)} className="underline">
+                            {p.to === null ? t('entry', { entry: p.entry, field: p.label }) : t('link', { entry: p.entry, to: p.to, field: p.label })}
+                        </Link>
+                    </li>
+                ))}
+            </ul>
+            {more > 0 ? <p className="text-sm text-content-muted">{t('more', { count: more })}</p> : null}
+        </div>
     );
 }
 
