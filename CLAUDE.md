@@ -57,7 +57,7 @@ npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
-npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/ (the draft game spec, 12.4) from the templates
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/: the draft game spec (12.4) from the templates, and an asset's file (14.1)
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
@@ -1129,6 +1129,17 @@ src/app-layer/usecases/      → checkpoint-steps (the host's side), run-rollbac
 src/lib/tools/               → checkpoint-view (what the page is handed; client-safe), checkpoint/version-control-slot (13.6 fills it)
 src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/[projectLinkId]/checkpoints,runs/[runId]/rollback}
 src/components/engine/{CopyCard,WhyRefused}.tsx; tests/integration/tool-checkpoints.test.ts
+```
+
+Phase 14.1, first part (an asset's contract, the transforms, the licences and the two asset tables; D77, D85, D87) added:
+
+```
+src/lib/game/                → transform (OUR_FRAME and each tool's), marker-model (the chiral block and the normal-map plate, as GLB bytes)
+src/lib/game/asset/          → schema (`inkquisitor-asset` v1), vocabulary, names, hash (what an approval is for), states (moves, refusals,
+                               engineVerdicts), licences.json + licences (THE dated rows), storage; docs/game/schemas/asset.schema.json (generated)
+prisma/schema/assets.prisma  → GameAsset, GameAssetVersion (manifest encrypted, append-only but for its checks and its one decision)
+src/app-layer/{usecases/game-assets,repositories/game-asset.repository,schemas/assets}.ts → no route, job or page yet (the second part)
+tests/fixtures/game/marker-places.json; tests/unit/game/asset/; tests/integration/game-assets.test.ts; tests/helpers/game-assets.ts
 ```
 
 ## Rules every change obeys
@@ -4543,6 +4554,20 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
   purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
   alone: no log, audit row or job holds one.
+- **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
+  only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
+  hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above
+  zero is refused. THE FILE holds ids, hashes and figures and no sentence of the bible (`asset/schema.ts`; an edit runs
+  `npm run game:schemas`, and a reader in another language has the published file alone). A VERSION IS WHAT IT IS MADE OF:
+  its files, origin and parent never change (trigger), other bytes are another version, and an approval names
+  `versionSha256`, which leaves out only what the checks found and what the author decided (`JUDGED`). Only a person
+  decides, only on CHECKED, once; nothing NOT_ASSESSED counts as passed, and a version is approved for ALL the asset's
+  engines or not at all: every file of an engine looked at, by the budget the asset has NOW (`engineVerdicts`; an APPROVED
+  row alone is not an answer, since the author may pick another engine or budget later). A measurement and a check name the
+  FILE they are about. Five repairs in a row are the ASSET's, whichever broken version each began from. A licence is a dated row of `licences.json`: none, one that leaves the EU out or one for no money
+  stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
+  "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
+  (`states.test.ts` holds them equal).
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

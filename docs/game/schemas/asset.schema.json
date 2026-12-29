@@ -1,0 +1,774 @@
+{
+  "$id": "urn:inkquisitor:asset:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "approval": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "at": {
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "type": "string"
+            },
+            "role": {
+              "enum": [
+                "OWNER",
+                "EDITOR"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "role",
+            "at"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "assetId": {
+      "pattern": "^[a-z0-9]{8,40}$",
+      "type": "string"
+    },
+    "author": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "bibleElementId": {
+      "pattern": "^[a-z0-9]{8,40}$",
+      "type": "string"
+    },
+    "bibleVersionId": {
+      "pattern": "^[a-z0-9]{8,40}$",
+      "type": "string"
+    },
+    "briefSha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "budgetClass": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "checkSetVersion": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "collision": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "closed": {
+            "type": "boolean"
+          },
+          "convex": {
+            "type": "boolean"
+          },
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "vertices": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "name",
+          "vertices",
+          "closed",
+          "convex"
+        ],
+        "type": "object"
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "dependsOn": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "assetId": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 2147483647,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "assetId",
+          "version",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "maxItems": 50,
+      "type": "array"
+    },
+    "format": {
+      "const": "inkquisitor-asset",
+      "type": "string"
+    },
+    "formatVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "frame": {
+      "const": "GLTF_METRE_RH_Y_UP_FRONT_Z",
+      "type": "string"
+    },
+    "key": {
+      "maxLength": 48,
+      "pattern": "^[a-z][a-z0-9]*(_[a-z0-9]+)*$",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "STATIC_MESH",
+        "SKINNED_MESH",
+        "TEXTURE_SET",
+        "MATERIAL",
+        "CLIP",
+        "AUDIO"
+      ],
+      "type": "string"
+    },
+    "licence": {
+      "anyOf": [
+        {
+          "maxLength": 64,
+          "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lods": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "level": {
+            "maximum": 15,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "meshes": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 500,
+            "type": "array"
+          },
+          "triangles": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "level",
+          "triangles",
+          "meshes"
+        ],
+        "type": "object"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
+    "materials": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "textures": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          }
+        },
+        "required": [
+          "file",
+          "name",
+          "textures"
+        ],
+        "type": "object"
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "meshes": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "placed": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "size": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "minimum": 0,
+                "type": "number"
+              },
+              "y": {
+                "minimum": 0,
+                "type": "number"
+              },
+              "z": {
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "x",
+              "y",
+              "z"
+            ],
+            "type": "object"
+          },
+          "triangles": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "vertices": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "name",
+          "triangles",
+          "vertices",
+          "placed",
+          "size"
+        ],
+        "type": "object"
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "metresPerUnit": {
+      "const": 1,
+      "type": "number"
+    },
+    "obtainedAt": {
+      "format": "date",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$",
+      "type": "string"
+    },
+    "origin": {
+      "enum": [
+        "IMPORTED",
+        "LIBRARY",
+        "GENERATED",
+        "EDITED"
+      ],
+      "type": "string"
+    },
+    "parentVersion": {
+      "anyOf": [
+        {
+          "maximum": 2147483647,
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "recipe": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "commands": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "argsSha256": {
+                    "pattern": "^[0-9a-f]{64}$",
+                    "type": "string"
+                  },
+                  "id": {
+                    "maxLength": 64,
+                    "pattern": "^[a-z]+(\\.[a-z_]+)+$",
+                    "type": "string"
+                  },
+                  "version": {
+                    "maximum": 2147483647,
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version",
+                  "argsSha256"
+                ],
+                "type": "object"
+              },
+              "maxItems": 200,
+              "minItems": 1,
+              "type": "array"
+            },
+            "inputs": {
+              "items": {
+                "pattern": "^[0-9a-f]{64}$",
+                "type": "string"
+              },
+              "maxItems": 500,
+              "type": "array"
+            },
+            "sha256": {
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            },
+            "tool": {
+              "enum": [
+                "BLENDER",
+                "MAYA",
+                "UNITY",
+                "UNREAL"
+              ],
+              "type": "string"
+            },
+            "toolVersion": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "tool",
+            "toolVersion",
+            "commands",
+            "inputs",
+            "sha256"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "representations": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "bytes": {
+            "maximum": 536870912,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "format": {
+            "enum": [
+              "glb",
+              "blend",
+              "fbx",
+              "png",
+              "jpg",
+              "wav"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "source",
+              "master",
+              "engine-unity",
+              "engine-unreal",
+              "preview",
+              "sheet"
+            ],
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "format",
+          "sha256",
+          "bytes",
+          "path"
+        ],
+        "type": "object"
+      },
+      "maxItems": 32,
+      "minItems": 1,
+      "type": "array"
+    },
+    "results": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "allowed": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "blocks": {
+            "type": "boolean"
+          },
+          "check": {
+            "maxLength": 64,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string"
+          },
+          "file": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "found": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "maxLength": 200,
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile": {
+            "anyOf": [
+              {
+                "enum": [
+                  "unreal-desktop-nanite",
+                  "unreal-desktop",
+                  "unity-desktop-urp"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stage": {
+            "enum": [
+              "SOURCE",
+              "READY",
+              "TOOL"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "PASS",
+              "FAIL",
+              "NOT_ASSESSED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "check",
+          "stage",
+          "blocks",
+          "profile",
+          "file",
+          "verdict",
+          "reason",
+          "found",
+          "allowed",
+          "unit",
+          "about"
+        ],
+        "type": "object"
+      },
+      "maxItems": 1000,
+      "type": "array"
+    },
+    "sourceSha256": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sourceUrl": {
+      "anyOf": [
+        {
+          "maxLength": 2000,
+          "pattern": "^https:\\/\\/[^\\s/@\\\\]+(\\/[^\\s\\\\]*)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "targetProfiles": {
+      "items": {
+        "enum": [
+          "unreal-desktop-nanite",
+          "unreal-desktop",
+          "unity-desktop-urp"
+        ],
+        "type": "string"
+      },
+      "maxItems": 2,
+      "type": "array"
+    },
+    "textures": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "colourSpace": {
+            "enum": [
+              "SRGB",
+              "LINEAR"
+            ],
+            "type": "string"
+          },
+          "file": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "height": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "use": {
+            "enum": [
+              "BASE_COLOUR",
+              "NORMAL",
+              "METAL_ROUGH",
+              "OCCLUSION",
+              "EMISSIVE",
+              "OTHER"
+            ],
+            "type": "string"
+          },
+          "width": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "name",
+          "use",
+          "colourSpace",
+          "width",
+          "height",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "maxItems": 500,
+      "type": "array"
+    },
+    "version": {
+      "maximum": 2147483647,
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "assetId",
+    "key",
+    "kind",
+    "bibleElementId",
+    "bibleVersionId",
+    "briefSha256",
+    "targetProfiles",
+    "budgetClass",
+    "version",
+    "parentVersion",
+    "frame",
+    "metresPerUnit",
+    "representations",
+    "meshes",
+    "lods",
+    "collision",
+    "materials",
+    "textures",
+    "dependsOn",
+    "recipe",
+    "origin",
+    "licence",
+    "author",
+    "sourceUrl",
+    "sourceSha256",
+    "obtainedAt",
+    "checkSetVersion",
+    "results",
+    "approval"
+  ],
+  "title": "Inkquisitor asset",
+  "type": "object"
+}

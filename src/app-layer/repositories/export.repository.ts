@@ -108,6 +108,10 @@ export const BookExportReaders = {
         db.engineReceipt.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     toolApprovals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.toolApproval.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 14.1: a game's assets, and every version's record of its files. */
+    gameAssets: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.gameAsset.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    gameAssetVersions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameAssetVersion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;
 
 export type BookExportTable = keyof typeof BookExportReaders;

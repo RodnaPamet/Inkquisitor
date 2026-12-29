@@ -1,0 +1,44 @@
+/**
+ * AN ASSET'S WORDS (Phase 14.1, D77): what a file here can be, what it can be for, and what was found of it. Pure and
+ * client-safe. The states are `states.ts`, the file is `schema.ts`.
+ */
+
+/** What the author asked for: the bible template's own list (`templates/game/asset.json`), held equal by a test. */
+export const ASSET_TYPES = ['character', 'creature', 'prop', 'building_piece', 'material', 'effect', 'audio', 'interface_art'] as const;
+export type AssetType = (typeof ASSET_TYPES)[number];
+
+/** What the files are. */
+export const ASSET_FILE_KINDS = ['STATIC_MESH', 'SKINNED_MESH', 'TEXTURE_SET', 'MATERIAL', 'CLIP', 'AUDIO'] as const;
+export type AssetFileKind = (typeof ASSET_FILE_KINDS)[number];
+
+export const ENGINES = ['unity', 'unreal'] as const;
+export type Engine = (typeof ENGINES)[number];
+
+/** What a file is judged against, and for which engine. At most one an engine on one asset. */
+export const TARGET_PROFILES = { 'unreal-desktop-nanite': 'unreal', 'unreal-desktop': 'unreal', 'unity-desktop-urp': 'unity' } as const satisfies Readonly<Record<string, Engine>>;
+export type TargetProfile = keyof typeof TARGET_PROFILES;
+export const TARGET_PROFILE_IDS = Object.freeze(Object.keys(TARGET_PROFILES)) as readonly TargetProfile[] as readonly [TargetProfile, ...TargetProfile[]];
+/** Each once, and one an engine: a file cannot be held to two sets of limits. The database holds it too (`GameAsset_target_profiles`). */
+export const oneProfileAnEngine = (profiles: readonly TargetProfile[]): boolean => new Set(profiles.map((p) => TARGET_PROFILES[p])).size === profiles.length;
+
+/** What each file of a version is for. `source` is what a person edits; `master` is what everything else is made from. */
+export const REPRESENTATION_ROLES = ['source', 'master', 'engine-unity', 'engine-unreal', 'preview', 'sheet'] as const;
+export type RepresentationRole = (typeof REPRESENTATION_ROLES)[number];
+export const ENGINE_ROLES: Readonly<Record<Engine, RepresentationRole>> = { unity: 'engine-unity', unreal: 'engine-unreal' };
+export const FILE_FORMATS = ['glb', 'blend', 'fbx', 'png', 'jpg', 'wav'] as const;
+
+/** Where a version came from. GENERATED is made by a model; nothing here makes one yet (D87). */
+export const ASSET_ORIGINS = ['IMPORTED', 'LIBRARY', 'GENERATED', 'EDITED'] as const;
+export type AssetOrigin = (typeof ASSET_ORIGINS)[number];
+
+/**
+ * When a check has to hold. SOURCE: before a version is CHECKED. READY: before it is APPROVED, for each file an engine
+ * takes. TOOL: only Blender or an engine can make it, so it is shown and never holds a version back.
+ */
+export const CHECK_STAGES = ['SOURCE', 'READY', 'TOOL'] as const;
+export type CheckStage = (typeof CHECK_STAGES)[number];
+export const CHECK_VERDICTS = ['PASS', 'FAIL', 'NOT_ASSESSED'] as const;
+export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
+
+export const VERSIONS_PER_ASSET_LISTED_MAX = 50;
+export const ASSETS_PER_GAME_LISTED_MAX = 200;

@@ -1,0 +1,147 @@
+{
+  "$comment": "The licences an asset may come under (14.1, D85, D87), each as its own text was read on the day it names. A plain summary for the author, not legal advice. euAllowed and commercialUse decide whether an asset can be approved; the rest is shown. A licence that is not here is unknown, and an asset under it is not approved: add a row after reading the text, never from a badge or a web page about it. reviewedAt and reviewedBy are the owner's, both or neither: a row without them is used, and says it was not reviewed.",
+  "version": 1,
+  "licences": [
+    {
+      "code": "own-work",
+      "name": "Your own work",
+      "spdxId": null,
+      "sourceUrl": null,
+      "readOn": null,
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "You made it yourself, so no licence stands between you and your game. If a tool or a library helped, its own terms still apply.",
+      "attribution": {
+        "required": false,
+        "how": null
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "cc0-1.0",
+      "name": "Creative Commons Zero 1.0",
+      "spdxId": "CC0-1.0",
+      "sourceUrl": "https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "Its maker gave up the rights they could. Trade marks and patents are not given up with them, nor other people's rights in what is shown.",
+      "attribution": {
+        "required": false,
+        "how": null
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "cc-by-4.0",
+      "name": "Creative Commons Attribution 4.0",
+      "spdxId": "CC-BY-4.0",
+      "sourceUrl": "https://creativecommons.org/licenses/by/4.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "You may change it and sell the game. You may not lock the asset itself away from the people who receive it, by terms or by technical means.",
+      "attribution": {
+        "required": true,
+        "how": "Name the maker, link to the licence and to where it came from, and say whether you changed it."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "cc-by-3.0",
+      "name": "Creative Commons Attribution 3.0",
+      "spdxId": "CC-BY-3.0",
+      "sourceUrl": "https://creativecommons.org/licenses/by/3.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "You may change it and sell the game. You may not lock the asset itself away from the people who receive it, by terms or by technical means.",
+      "attribution": {
+        "required": true,
+        "how": "Name the maker and the title of the work, link to the licence, and say how you changed it."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "mit",
+      "name": "MIT License",
+      "spdxId": "MIT",
+      "sourceUrl": "https://opensource.org/license/mit",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "Written for software and used for some asset packs. You may change it and sell the game.",
+      "attribution": {
+        "required": true,
+        "how": "Put the copyright line and the licence text in the game's credits or beside its files."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "apache-2.0",
+      "name": "Apache License 2.0",
+      "spdxId": "Apache-2.0",
+      "sourceUrl": "https://www.apache.org/licenses/LICENSE-2.0.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "usageLimit": null,
+      "outputTerms": "Written for software and used for some asset packs. You may change it and sell the game.",
+      "attribution": {
+        "required": true,
+        "how": "Give a copy of the licence, keep its notices, and say which files you changed."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "cc-by-nc-4.0",
+      "name": "Creative Commons Attribution-NonCommercial 4.0",
+      "spdxId": "CC-BY-NC-4.0",
+      "sourceUrl": "https://creativecommons.org/licenses/by-nc/4.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": false,
+      "usageLimit": null,
+      "outputTerms": "Not for anything meant to earn money, and a game that is sold is.",
+      "attribution": {
+        "required": true,
+        "how": "Name the maker, link to the licence and to where it came from, and say whether you changed it."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "tencent-hunyuan3d-2.1",
+      "name": "Tencent Hunyuan 3D 2.1 Community License",
+      "spdxId": null,
+      "sourceUrl": "https://raw.githubusercontent.com/Tencent-Hunyuan/Hunyuan3D-2.1/main/LICENSE",
+      "readOn": "2026-12-29",
+      "euAllowed": false,
+      "commercialUse": true,
+      "usageLimit": {
+        "measure": "MONTHLY_USERS",
+        "limit": 1000000,
+        "currency": null,
+        "note": "Counted when that version of the model came out: above it, a licence of its own has to be asked for."
+      },
+      "outputTerms": "The agreement does not apply in the European Union, the United Kingdom or South Korea, and what the model makes may not be used outside the places it does apply.",
+      "attribution": {
+        "required": false,
+        "how": null
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    }
+  ]
+}
