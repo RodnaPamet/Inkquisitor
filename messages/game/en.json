@@ -18,6 +18,62 @@
         "story": "The story",
         "storyHelp": "Who is in it, where it happens and what happens."
     },
+    "maps": {
+        "kinds": {
+            "LOOP": "Loops and systems",
+            "PROGRESSION": "What opens what",
+            "LEVEL_FLOW": "Ways through",
+            "QUEST_FLOW": "Quests"
+        },
+        "about": {
+            "LOOP": "What the player does over and over, the systems behind it, and what is gained and spent. Draw an arrow between two to link them; deleting an edge removes the link from the bible.",
+            "PROGRESSION": "Which ability, item, level or quest opens which. Draw an arrow between two to link them; deleting an edge removes the link from the bible.",
+            "LEVEL_FLOW": "The levels and their encounters, and every way from one level to the next. A way that needs something says so; deleting an edge removes the link from the bible.",
+            "QUEST_FLOW": "The quests, what each one needs first, and the encounters in them. Draw an arrow between two to link them; deleting an edge removes the link from the bible."
+        },
+        "emptyOf": {
+            "LOOP": "This map is empty. Add a core loop, a system, a mechanic or a resource to start.",
+            "PROGRESSION": "This map is empty. Add an ability, an item, a level or a quest to start.",
+            "LEVEL_FLOW": "This map is empty. Add a level or an encounter to start.",
+            "QUEST_FLOW": "This map is empty. Add a quest or an encounter to start."
+        },
+        "preview": {
+            "title": "On the map “{map}”",
+            "open": "Open “{map}”",
+            "notOnMap": "Not on “{map}” yet.",
+            "empty": "“{map}” is empty.",
+            "label": "The map “{map}”, with {name} marked"
+        },
+        "edge": {
+            "needs": "needs {what}",
+            "broken": "broken"
+        },
+        "arrange": "Arrange",
+        "andBack": "And back again",
+        "andBackHelp": "This also makes: {sentence}. Each way can need something of its own.",
+        "grillWaits": "These entries cannot be asked about yet. Interviews about the game’s own entries are still to come.",
+        "MAP_NOT_IN_MEDIUM": "This project does not have this map.",
+        "full": "Nothing was added: a map holds at most {max} entries, and this one has {count}.",
+        "fullEdges": "Nothing was drawn: a map holds at most {max} links, and this one has {count}.",
+        "neighbours": {
+            "button": "Add everything one step away",
+            "buttonFor": "Add one step away: {name}",
+            "short": "Add one step away",
+            "selectOne": "Select one card on the map first.",
+            "title": "One step away from {name}",
+            "looking": "Looking for what is linked to it…",
+            "failed": "What is linked to it could not be read. Try again.",
+            "unsaved": "This map could not be saved, so nothing was looked up. Save or reload it first.",
+            "none": "Nothing is linked to {name} that this map draws and does not already show.",
+            "count": "{count, plural, one {# entry linked to it is not on this map yet.} other {# entries linked to it are not on this map yet.}}",
+            "first": "At most {max} are added at a time. These are the first {max} by name.",
+            "tooMany": "{adding, plural, one {This one does} other {These # do}} not fit: a map holds at most {max} entries, and this one has {count}. Take some off it first.",
+            "tooManyLinks": "The links that come with them do not fit: a map holds at most {max} links, and this one has {count}. Take some off it first.",
+            "add": "{count, plural, one {Add # entry} other {Add # entries}}",
+            "cancel": "Cancel",
+            "close": "Close"
+        }
+    },
     "exports": {
         "intro": "Export the game's spec for the tools it is made in, its script, or its bible. Each export records the version it was built from, so it can be built again exactly. Ready files are kept for 30 days, and only the newest of each kind.",
         "kinds": {

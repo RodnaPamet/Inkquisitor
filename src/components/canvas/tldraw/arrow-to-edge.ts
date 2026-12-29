@@ -35,7 +35,7 @@
 import type { Editor, TLShapeId } from 'tldraw';
 
 import { STORY_EDGE_BINDING_TYPE, bindingIdForRelation, edgeEndpointIds, type StoryEdgeBinding } from './story-edge-binding';
-import { STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation } from './story-edge-shape';
+import { PLAIN_EDGE, STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation, type StoryEdgeShapeProps } from './story-edge-shape';
 import { STORY_NODE_SHAPE_TYPE } from './story-node-shape';
 import { validateEdge, type EdgeRefusal, type KnownRelation } from './edge-validation';
 
@@ -118,6 +118,8 @@ interface InstallOptions {
     onConverted?: (relationId: string) => void;
     /** The label an edge of this relation shows; injected (the host has the bible's words). */
     resolveLabel?: (relationId: string) => string;
+    /** 12.6: every edge of this map is drawn one way (a game's maps). */
+    directed?: boolean;
 }
 
 /** Every story node on the current page: shape id → element id. */
@@ -153,6 +155,7 @@ export function drawRelationEdge(
     relation: { relationId: string; sourceElementId: string; targetElementId: string },
     label: string,
     arrowId?: string,
+    look: Partial<Pick<StoryEdgeShapeProps, 'note' | 'broken' | 'directed'>> = {},
 ): boolean {
     const nodes = nodesOnPage(editor);
     const shapeIdOf = (elementId: string) => [...nodes.entries()].find(([, el]) => el === elementId)?.[0];
@@ -178,14 +181,14 @@ export function drawRelationEdge(
             const from = editor.getShapePageBounds(fromId as TLShapeId);
             const to = editor.getShapePageBounds(toId as TLShapeId);
             if (from && to) {
-                const g = edgeLineGeometry(from, to);
+                const g = edgeLineGeometry(from, to, look.directed);
                 editor.createShapes([
                     {
                         id: shapeIdForRelation(relation.relationId),
                         type: STORY_EDGE_SHAPE_TYPE,
                         x: g.x,
                         y: g.y,
-                        props: { relationId: relation.relationId, label, dx: g.dx, dy: g.dy },
+                        props: { relationId: relation.relationId, label, dx: g.dx, dy: g.dy, ...PLAIN_EDGE, ...look },
                     },
                 ] as never);
             }
@@ -228,7 +231,7 @@ export function installArrowToEdgeConversion(editor: Editor, opts: InstallOption
             opts.onRefuse?.(verdict);
             return;
         }
-        if (drawRelationEdge(editor, verdict, opts.resolveLabel?.(verdict.relationId) ?? '', arrowId)) opts.onConverted?.(verdict.relationId);
+        if (drawRelationEdge(editor, verdict, opts.resolveLabel?.(verdict.relationId) ?? '', arrowId, { directed: opts.directed ?? false })) opts.onConverted?.(verdict.relationId);
     };
 
     const offCreate = editor.sideEffects.registerAfterCreateHandler('binding', (binding) => {

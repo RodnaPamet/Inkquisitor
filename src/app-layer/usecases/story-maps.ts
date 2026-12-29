@@ -43,6 +43,16 @@
  * opinion about an order the bible keeps. Moving a card is an order move
  * (`bible-order.ts`), not a map save.
  *
+ * A PROJECT HAS THE MAPS OF ITS MEDIUM (12.6, D74): a book its three, a game
+ * those three and four of its own (`mapsForMedium`). Another medium's map is a
+ * map that is not there: a read answers the 404 an unknown kind gets, a save
+ * and a restore are refused 400 `MAP_NOT_IN_MEDIUM`. The game's maps are all
+ * FREE (the author places every node), and their edges say what the bible
+ * keeps on the relation: what a way needs, how many are paid out
+ * (`MapRelationView`'s `needs`, `amount`, `broken`). That is read beside the
+ * rows on every view and never saved, so changing a condition changes the
+ * label and writes no version and no snapshot of any map.
+ *
  * LOCK ORDER (Phase 3.H, issue #50 item 2). A save and a restore take the
  * map's lock, then the story-order lock of every ordered kind the map draws
  * (`lockMapOrders`), before they write a node. A node's foreign key takes a
@@ -61,7 +71,7 @@ import type { BibleElementKind } from '@prisma/client';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
-import { BibleElementRepository, BibleFieldRepository } from '@/app-layer/repositories/bible.repository';
+import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository } from '@/app-layer/repositories/bible.repository';
 import {
     MapBibleReads,
     MapEdgeRepository,
@@ -71,19 +81,23 @@ import {
 } from '@/app-layer/repositories/story-map.repository';
 import { MapRestoreInput, MapSaveInput } from '@/app-layer/schemas/canvas';
 import { VersionNumberParam } from '@/app-layer/schemas/bible';
+import { brokenAtoms } from '@/lib/bible/condition';
 import { decodeFieldValue } from '@/lib/bible/field-values';
 import { isOrderedKind, mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
-import { getFieldDef, getRelationType, getTemplate } from '@/lib/bible/templates';
+import { getFieldDef, getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
+import { isConditionValue } from '@/lib/bible/value-shape';
+import { typedValueText } from '@/lib/bible/value-text';
 import { assertFreeformIdsFree, parseStoredFreeform, sanitiseFreeformForStorage } from '@/lib/canvas/freeform';
 import { MAX_MAP_EDGES, MAX_MAP_NODES, SNAPSHOT_PAGE_SIZE } from '@/lib/canvas/limits';
 import { deriveLaneLayout, participantsByEvent, type ActOption, type LaneNodeInput } from '@/lib/canvas/lanes';
-import { MAP_ELEMENT_KINDS, STORED_MAP_KINDS, mapKindFromSlug, mapLayoutMode, mapTakesKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { MAP_ELEMENT_KINDS, STORED_MAP_KINDS, isGameMap, mapInMedium, mapKindFromSlug, mapLayoutMode, mapTakesKind, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import { parseMapState, serialiseMapState, type MapEdgeRow, type MapNodeRow, type MapState } from '@/lib/canvas/map-state';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { requireBook } from './bible-common';
 import { boardBeatScenesInTx, type BoardBeatScenes } from './manuscript-board';
 import { requireWritableBook } from './book-writability';
+import { conditionNames } from './condition-names';
 
 // ─── Views ──────────────────────────────────────────────────────────
 
@@ -113,6 +127,12 @@ export interface MapRelationView extends MapEdgeRow {
     type: string;
     /** The relation type's label, read from its source element's template. */
     label: string;
+    /** 12.6, on a game's map: what this way needs, as one sentence with the entries' names as they stand; absent when nothing is written. */
+    needs?: string;
+    /** 12.6: the condition names an entry that was deleted, so it is never met; absent when it stands. */
+    broken?: true;
+    /** 12.6, on a game's map: how many, as the relation holds it ("3"); absent when nothing is written. */
+    amount?: string;
 }
 
 export interface StoryMapView {
@@ -188,6 +208,20 @@ function kindOf(slug: string): ShippedMapKind {
     const kind = mapKindFromSlug(slug);
     if (!kind) throw new NotFoundError('Map not found.');
     return kind;
+}
+
+/** The book, for a READ of one of its maps: a map its medium does not have is one that is not there (12.6). */
+async function requireBookWithMap(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind) {
+    const book = await requireBook(db, ctx, bookId);
+    if (!mapInMedium(kind, mediumOf(book.medium))) throw new NotFoundError('Map not found.');
+    return book;
+}
+
+/** The same for a SAVE and a restore, which name what is wrong (12.6). The writability seam stays the transaction's first statement. */
+async function requireWritableBookWithMap(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind) {
+    const book = await requireWritableBook(db, ctx, bookId);
+    if (!mapInMedium(kind, mediumOf(book.medium))) throw new ValidationError('This project has no such map.', { reason: 'MAP_NOT_IN_MEDIUM' });
+    return book;
 }
 
 function isForeignKeyViolation(err: unknown): boolean {
@@ -300,7 +334,42 @@ async function drawnNodes(
     };
 }
 
-async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind, options: { forShare?: boolean } = {}): Promise<StoryMapView> {
+/** The relation fields a game map's edge shows (12.6): what the way needs, and how many. */
+const NEEDS_FIELD = 'needs';
+const AMOUNT_FIELD = 'amount';
+type EdgeDetail = Pick<MapRelationView, 'needs' | 'broken' | 'amount'>;
+
+/**
+ * What a game's edges show beside their label (12.6), by relation id: read from the bible as it stands, worded with the
+ * names as they stand, and never stored with the map. Only the relations DRAWN are read, two fields of each at most.
+ */
+async function edgeDetails(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, relations: ReadonlyArray<{ id: string; type: string; from: { kind: BibleElementKind } }>): Promise<Map<string, EdgeDetail>> {
+    const byId = new Map(relations.map((r) => [r.id, r] as const));
+    const defOf = (relationId: string, key: string) => {
+        const r = byId.get(relationId);
+        return r ? relationFieldDefs(r.from.kind, r.type).find((f) => f.key === key) : undefined;
+    };
+    const rows = (await BibleRelationFieldRepository.listOfKeysForRelations(db, ctx.workspaceId, [...byId.keys()], [NEEDS_FIELD, AMOUNT_FIELD]))
+        .filter((r) => defOf(r.relationId, r.key) !== undefined)
+        .map((r) => ({ ...r, value: decodeFieldValue(r.value) }));
+    const names = await conditionNames(db, ctx, bookId, rows.map((r) => r.value));
+    const out = new Map<string, EdgeDetail>();
+    for (const r of rows) {
+        const words = typedValueText(defOf(r.relationId, r.key), r.value, names);
+        if (words === null) continue;
+        const detail = out.get(r.relationId) ?? {};
+        if (r.key === AMOUNT_FIELD) detail.amount = words;
+        else {
+            detail.needs = words;
+            if (isConditionValue(r.value) && brokenAtoms(r.value, names).length > 0) detail.broken = true;
+        }
+        out.set(r.relationId, detail);
+    }
+    return out;
+}
+
+async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, kind: ShippedMapKind, options: { forShare?: boolean; forPreview?: boolean } = {}): Promise<StoryMapView> {
+    const ofGame = isGameMap(kind);
     const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
     const stored: MapState = map ? await readState(db, ctx, bookId, map) : { nodes: [], edges: [], freeform: [] };
 
@@ -322,7 +391,12 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
     }
     const versions = await MapBibleReads.latestVersions(db, ctx.workspaceId, elementIds);
 
-    const candidates = await MapBibleReads.relationsOfBook(db, ctx.workspaceId, bookId, MAP_RELATION_CANDIDATES_MAX + 1);
+    // A game's map (12.6) can only ever draw a relation between the kinds it takes, so only those are candidates; a
+    // picture of one on an entry's page draws none, so it asks for none. A story's maps read what they always have.
+    const candidates =
+        ofGame && options.forPreview
+            ? []
+            : await MapBibleReads.relationsOfBook(db, ctx.workspaceId, bookId, MAP_RELATION_CANDIDATES_MAX + 1, ofGame ? MAP_ELEMENT_KINDS[kind] : undefined);
     const relationView = (r: (typeof candidates)[number]): MapRelationView => ({
         relationId: r.id,
         sourceElementId: r.fromElementId,
@@ -336,7 +410,9 @@ async function buildView(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: str
         bookId,
         state.edges.map((e) => e.relationId),
     );
-    const drawnById = new Map(drawnRelations.map((r) => [r.id, relationView(r)]));
+    // Never on a share link: a relation's fields are its notes, shown only on a link made with them (D46).
+    const details = ofGame && !options.forShare ? await edgeDetails(db, ctx, bookId, drawnRelations) : null;
+    const drawnById = new Map(drawnRelations.map((r) => [r.id, details ? { ...relationView(r), ...details.get(r.id) } : relationView(r)]));
 
     return {
         kind,
@@ -386,12 +462,12 @@ export async function readSharedMapInTx(db: PrismaTx, ctx: WorkspaceRequestConte
     return { map: { ...view, version: 0, freeform: [], relations: [], relationsTruncated: false, beatScenes: [] }, freeform: view.freeform };
 }
 
-export async function getStoryMap(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string): Promise<StoryMapView> {
+export async function getStoryMap(ctx: WorkspaceRequestContext, bookId: string, kindSlug: string, options: { forPreview?: boolean } = {}): Promise<StoryMapView> {
     await assertPermission(ctx, 'bible.view');
     const kind = kindOf(kindSlug);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
-        return buildView(db, ctx, bookId, kind);
+        await requireBookWithMap(db, ctx, bookId, kind);
+        return buildView(db, ctx, bookId, kind, { forPreview: options.forPreview });
     });
 }
 
@@ -554,7 +630,7 @@ export async function saveStoryMap(ctx: WorkspaceRequestContext, bookId: string,
     assertStructure(state);
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireWritableBook(db, ctx, bookId);
+            await requireWritableBookWithMap(db, ctx, bookId, kind);
             await StoryMapRepository.lock(db, bookId, kind);
             await lockMapOrders(db, bookId, kind);
             const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
@@ -599,7 +675,7 @@ export async function listMapSnapshots(ctx: WorkspaceRequestContext, bookId: str
     const kind = kindOf(kindSlug);
     const before = beforeParam === undefined || beforeParam === null || beforeParam === '' ? undefined : VersionNumberParam.parse(beforeParam);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireBookWithMap(db, ctx, bookId, kind);
         const map = await StoryMapRepository.find(db, ctx.workspaceId, bookId, kind);
         // A map nobody has saved has no history: an empty list, not a 404.
         if (!map) return { snapshots: [], truncated: false, nextBefore: null };
@@ -627,7 +703,7 @@ export async function getMapSnapshot(ctx: WorkspaceRequestContext, bookId: strin
     const kind = kindOf(kindSlug);
     const version = VersionNumberParam.parse(versionParam);
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        await requireBookWithMap(db, ctx, bookId, kind);
         const map = await requireMap(db, ctx, bookId, kind);
         const row = await MapSnapshotRepository.find(db, ctx.workspaceId, map.id, version);
         if (!row) throw new NotFoundError('Snapshot not found.');
@@ -664,7 +740,7 @@ export async function restoreMapSnapshot(
     const { expectedVersion } = MapRestoreInput.parse(input);
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
-            await requireWritableBook(db, ctx, bookId);
+            await requireWritableBookWithMap(db, ctx, bookId, kind);
             await StoryMapRepository.lock(db, bookId, kind);
             await lockMapOrders(db, bookId, kind);
             const map = await requireMap(db, ctx, bookId, kind);
@@ -707,6 +783,14 @@ export async function restoreMapSnapshot(
 export type BookMapVersions = ReadonlyMap<string, number>;
 
 /**
+ * Every map lock of the book, in their one fixed order, before anything of the bible is locked. Every STORED kind (12.2):
+ * a cascade moves a map this version does not draw as it moves any other.
+ */
+export async function lockMapsOfBook(db: PrismaTx, bookId: string): Promise<void> {
+    await StoryMapRepository.lockAll(db, bookId, STORED_MAP_KINDS);
+}
+
+/**
  * Take every map lock of the book (the same locks a save takes, in one fixed
  * order) and read the maps' versions. A usecase that deletes a bible element
  * or relation calls this BEFORE the delete, inside its transaction, and
@@ -717,8 +801,7 @@ export type BookMapVersions = ReadonlyMap<string, number>;
  * deadlock).
  */
 export async function lockMapsForBibleDeletion(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<BookMapVersions> {
-    // Every STORED kind (12.2): the cascade moves a map this version does not draw as it moves any other.
-    await StoryMapRepository.lockAll(db, bookId, STORED_MAP_KINDS);
+    await lockMapsOfBook(db, bookId);
     const maps = await StoryMapRepository.listForBook(db, ctx.workspaceId, bookId);
     return new Map(maps.map((m) => [m.id, m.version] as const));
 }
@@ -773,7 +856,7 @@ export async function loadStoryMapPage(ctx: WorkspaceRequestContext, bookId: str
     await assertPermission(ctx, 'bible.view');
     const kind = kindOf(kindSlug);
     return runInWorkspaceContext(ctx, async (db) => {
-        const book = await requireBook(db, ctx, bookId);
+        const book = await requireBookWithMap(db, ctx, bookId, kind);
         return { book: { id: book.id, title: book.title, medium: mediumOf(book.medium) }, kind, map: await buildView(db, ctx, bookId, kind) };
     });
 }

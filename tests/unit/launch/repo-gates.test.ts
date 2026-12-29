@@ -157,7 +157,6 @@ const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/interview/packs/game': '12.5',
     'src/lib/game/readiness': '12.9',
     'src/lib/game/document/headings.ts': '12.9',
-    'docs/user/how-to/game-*.md': '12.H',
 };
 
 /** Help pages that are game wording but escape `GAME_REVIEWED_PATHS`: a guide is `game.md`, a how-to `game-<topic>.md`. */

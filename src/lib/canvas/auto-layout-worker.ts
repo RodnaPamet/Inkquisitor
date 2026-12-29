@@ -31,8 +31,8 @@ const optionalSize = (v: unknown) => v === undefined || finite(v);
  */
 export function jobOf(data: unknown): (AutoLayoutJob & { id: number }) | null {
     if (typeof data !== 'object' || data === null) return null;
-    const d = data as { id?: unknown; nodes?: unknown; edges?: unknown; direction?: unknown; nodeIds?: unknown };
-    if (!finite(d.id) || (d.direction !== 'LR' && d.direction !== 'TB') || !Array.isArray(d.nodes) || !Array.isArray(d.edges)) return null;
+    const d = data as { id?: unknown; nodes?: unknown; edges?: unknown; direction?: unknown; nodeIds?: unknown; rankGap?: unknown };
+    if (!finite(d.id) || (d.direction !== 'LR' && d.direction !== 'TB') || !Array.isArray(d.nodes) || !Array.isArray(d.edges) || !optionalSize(d.rankGap)) return null;
     for (const n of d.nodes as unknown[]) {
         if (typeof n !== 'object' || n === null) return null;
         const node = n as { id?: unknown; position?: { x?: unknown; y?: unknown } | null; width?: unknown; height?: unknown };
@@ -56,7 +56,7 @@ export function installLayoutWorker(scope: WorkerScope): void {
             return;
         }
         try {
-            const { positions } = computeAutoLayout(job.nodes, job.edges, job.direction, job.nodeIds ? new Set(job.nodeIds) : undefined);
+            const { positions } = computeAutoLayout(job.nodes, job.edges, job.direction, job.nodeIds ? new Set(job.nodeIds) : undefined, job.rankGap);
             scope.postMessage({ id: job.id, positions, worker: LAYOUT_WORKER_MARKER });
         } catch {
             scope.postMessage({ id: job.id, failed: true, worker: LAYOUT_WORKER_MARKER });

@@ -30,6 +30,13 @@
  * and the cards are put back where the bible then places them
  * (`placeCards`, a remote change that is neither an edit nor an undo step).
  *
+ * A GAME'S MAPS (12.6) are the same surface, all free: their edges say what the
+ * bible keeps on the relation (`showEdges`, put back after every read, never
+ * saved), "Arrange" has the one direction the map reads in
+ * (`GAME_MAP_DIRECTION`), a card can bring everything one step away with it
+ * (`AddNeighboursDialog`), and what cannot be asked about yet says so instead
+ * of opening an interview. A story's maps have none of it.
+ *
  * Carved in part from inflect-compliance's `TldrawProcessWorkspace.tsx`
  * (docs/carve-manifest.md): its wiring of autosave, the history, the diff and
  * export around the canvas, without the palette, inspector, run mode, drill
@@ -47,12 +54,14 @@ import { useToast, useToastWithUndo } from '@/components/ui/hooks';
 import { WorkspaceShell } from '@/components/layout/WorkspaceShell';
 import { BIBLE_API, BibleApiError, bibleFetch, reasonOf, type CreatedRelationView, type ElementListItemView, type OrderMoveResult } from '@/lib/bible/api-client';
 import { APP_ROUTES } from '@/lib/app-routes';
+import { isInterviewableKind } from '@/lib/bible/kinds';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { RelationOption } from '@/lib/bible/ui-model';
-import { MAP_API, type MapRestoreResult, type StoryMapSaveResult, type StoryMapView } from '@/lib/canvas/api-client';
-import { buildMapDisplay, nodeDetailFor, nodeDisplayFor, type BadgeWords } from '@/lib/canvas/display';
+import { MAP_API, type MapNeighbours, type MapNeighbourView, type MapRestoreResult, type StoryMapSaveResult, type StoryMapView } from '@/lib/canvas/api-client';
+import { buildMapDisplay, nodeDetailFor, nodeDisplayFor, type BadgeWords, type EdgeWords } from '@/lib/canvas/display';
 import { deriveLaneLayout, dropTarget, participantsByEvent, stepMove, type DropMove } from '@/lib/canvas/lanes';
-import { MAP_ELEMENT_KINDS, mapLayoutMode, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { MAX_MAP_EDGES, MAX_MAP_NODES } from '@/lib/canvas/limits';
+import { GAME_MAP_DIRECTION, GAME_MAP_RANK_GAP, MAP_ELEMENT_KINDS, isGameMap, mapLayoutMode, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { MapState } from '@/lib/canvas/map-state';
 import { MapConflictError } from '@/lib/canvas/map-save';
 import { relationPickerChoices, type PickerChoice } from '@/lib/canvas/relation-picker';
@@ -62,6 +71,7 @@ import type { PendingStructureView } from '@/lib/enrichment/api-client';
 import type { InterviewTarget } from '@/lib/interview/setup';
 import { InterviewSetupSheet } from '@/components/interview/InterviewSetupSheet';
 import { AddElementPicker } from './AddElementPicker';
+import { AddNeighboursDialog } from './AddNeighboursDialog';
 import { CanvasDiffOverlay } from './CanvasDiffOverlay';
 import { CanvasExportMenu } from './CanvasExportMenu';
 import { CanvasHistorySidebar } from './CanvasHistorySidebar';
@@ -74,9 +84,11 @@ import { StoryMapCanvas } from './StoryMapCanvas';
 import type { SceneCardsValue } from './SceneCardLayer';
 import { StoryMapListView, type ListEdge, type ListGroup, type ListNode } from './StoryMapListView';
 import { addElementNode } from './tldraw/add-element-node';
+import { addNeighbourNodes } from './tldraw/add-neighbours';
 import { drawRelationEdge, type RelationRequest } from './tldraw/arrow-to-edge';
 import { runAutoLayout } from './tldraw/auto-layout-host';
 import { serializeEditorCanvas } from './tldraw/editor-canvas';
+import { showEdges } from './tldraw/edge-looks';
 import type { KnownRelation } from './tldraw/edge-validation';
 import { placeCards, showNodes } from './tldraw/lane-host';
 import type { FreeformRecord } from './tldraw/serializer';
@@ -88,7 +100,7 @@ export interface StoryMapEditorProps {
     workspaceSlug: string;
     bookId: string;
     bookTitle: string;
-    /** The map's kind, and its URL segment (`relationship`, `plot`, `timeline`). */
+    /** The map's kind, and its URL segment (`relationship`, `plot`, `timeline`, `level-flow` …). */
     mapKind: ShippedMapKind;
     kindSlug: string;
     mapLabel: string;
@@ -122,6 +134,8 @@ const SAVE_REFUSALS: ReadonlySet<string> = new Set([
     'SELF_LOOP',
     'KIND_NOT_ON_MAP',
 ]);
+/** The one worded in the game's catalogue (12.6). */
+const NOT_IN_MEDIUM = 'MAP_NOT_IN_MEDIUM';
 
 /** The order refusals worded in `canvas.order`; any other is its generic sentence. */
 const ORDER_REFUSALS: ReadonlySet<string> = new Set(['ORDER_STALE', 'VERSION_CONFLICT', 'ORDER_RANK_EXHAUSTED', 'FIELD_VALUES_REFUSED']);
@@ -152,6 +166,8 @@ export default function StoryMapEditor({
     onRegisterAccepted,
 }: StoryMapEditorProps) {
     const t = useTranslations('canvas');
+    const tMaps = useTranslations('game.maps');
+    const gameMap = isGameMap(mapKind) ? mapKind : null;
     const toast = useToast();
     const triggerUndo = useToastWithUndo();
     const layoutMode = mapLayoutMode(mapKind);
@@ -179,7 +195,9 @@ export default function StoryMapEditor({
         () => ({ notAssessed: t('badge.notAssessed'), percent: (percent) => t('badge.percent', { percent }), unplaced: t('lanes.unplaced') }),
         [t],
     );
-    const display = useMemo(() => buildMapDisplay(seed.nodes, [...seed.relations, ...seed.edges], kindLabels, words), [seed, kindLabels, words]);
+    // 12.6: a game's edges carry a look; a story's have none, so nothing about them is ever rewritten.
+    const edgeWords: EdgeWords | undefined = useMemo(() => (gameMap ? { needs: (what) => tMaps('edge.needs', { what }), broken: tMaps('edge.broken') } : undefined), [gameMap, tMaps]);
+    const display = useMemo(() => buildMapDisplay(seed.nodes, [...seed.relations, ...seed.edges], kindLabels, words, edgeWords), [seed, kindLabels, words, edgeWords]);
     const rows = useMemo(() => ({ nodes: seed.nodes.map((n) => ({ elementId: n.elementId, x: n.x, y: n.y, w: n.w, h: n.h, lane: n.lane })), edges: seed.edges.map((e) => ({ relationId: e.relationId, sourceElementId: e.sourceElementId, targetElementId: e.targetElementId })) }), [seed]);
     const freeform = useMemo(() => seed.freeform as FreeformRecord[], [seed]);
 
@@ -197,8 +215,9 @@ export default function StoryMapEditor({
     useEffect(() => {
         if (!editor) return;
         showNodes(editor, buildMapDisplay(map.nodes, [], kindLabels, words).nodes);
+        if (edgeWords) showEdges(editor, buildMapDisplay([], map.edges, kindLabels, words, edgeWords));
         if (lanes) placeCards(editor, lanes.positions);
-    }, [editor, map, lanes, kindLabels, words]);
+    }, [editor, map, lanes, kindLabels, words, edgeWords]);
 
     // The book's relations as the arrow converter reads them (the latest view's, and any made here since).
     const madeHere = useRef<KnownRelation[]>([]);
@@ -293,6 +312,30 @@ export default function StoryMapEditor({
         void saveNow();
     }, [conflict, saveNow]);
 
+    /** What the canvas holds now, saved or not (12.6: a map's bounds are asked of this, before the server refuses). */
+    const drawnNow = useCallback(() => {
+        const elementIds = new Set<string>();
+        for (const s of editor?.getCurrentPageShapes() ?? []) if (s.type === STORY_NODE_SHAPE_TYPE) elementIds.add((s.props as { elementId: string }).elementId);
+        const edges = editor?.store.allRecords().filter((r) => r.typeName === 'binding' && (r as { type?: string }).type === STORY_EDGE_BINDING_TYPE).length ?? 0;
+        return { elementIds, edges };
+    }, [editor]);
+
+    /** Draw one relation; on a game's map only while the map has room for it, and otherwise it says why (the relation itself is the bible's). */
+    const drawEdge = useCallback(
+        (relation: KnownRelation, label: string, arrowId?: string): boolean => {
+            if (!editor) return false;
+            if (!gameMap) return drawRelationEdge(editor, relation, label, arrowId);
+            const { edges } = drawnNow();
+            if (edges >= MAX_MAP_EDGES) {
+                toast.error(tMaps('fullEdges', { max: MAX_MAP_EDGES, count: edges }));
+                if (arrowId && editor.getShape(arrowId as TLShapeId)) editor.deleteShapes([arrowId as TLShapeId]);
+                return false;
+            }
+            return drawRelationEdge(editor, relation, label, arrowId, { directed: true });
+        },
+        [editor, gameMap, drawnNow, toast, tMaps],
+    );
+
     const addElement = useCallback(
         (element: Pick<ElementListItemView, 'id' | 'name' | 'kind' | 'customLabel' | 'filledFieldCount' | 'orderRank'>) => {
             if (!editor) return;
@@ -302,12 +345,19 @@ export default function StoryMapEditor({
                 words,
                 nodeDetailFor({ kind: element.kind, orderRank: element.orderRank }, words),
             );
+            if (gameMap) {
+                const { elementIds } = drawnNow();
+                if (elementIds.size >= MAX_MAP_NODES && !elementIds.has(element.id)) {
+                    toast.error(tMaps('full', { max: MAX_MAP_NODES, count: elementIds.size }));
+                    return;
+                }
+            }
             addedKinds.current.set(element.id, element.kind);
             const { added } = addElementNode(editor, element.id, shown);
             // A derived map's new card goes where the bible puts it: its save answers with that place.
             if (added && layoutMode === 'derived') void saveNow();
         },
-        [editor, fieldCounts, kindLabels, words, layoutMode, saveNow],
+        [editor, fieldCounts, kindLabels, words, layoutMode, saveNow, gameMap, drawnNow, toast, tMaps],
     );
 
     // ─── Order moves (the plot board, the timeline) ─────────────────
@@ -402,16 +452,19 @@ export default function StoryMapEditor({
     );
 
     const onRelationCreated = useCallback(
-        (relation: CreatedRelationView) => {
+        (relation: CreatedRelationView, back?: CreatedRelationView) => {
             const arrowId = pending?.request.arrowId;
             setPending(null);
-            const known = { relationId: relation.id, sourceElementId: relation.fromElementId, targetElementId: relation.toElementId };
-            madeHere.current = [...madeHere.current, known];
-            relationsRef.current = [...relationsRef.current, known];
-            if (editor && drawRelationEdge(editor, known, relation.label, arrowId)) markDirty();
+            // 12.6: the way back too, when it was made with it.
+            for (const made of back ? [relation, back] : [relation]) {
+                const known = { relationId: made.id, sourceElementId: made.fromElementId, targetElementId: made.toElementId };
+                madeHere.current = [...madeHere.current, known];
+                relationsRef.current = [...relationsRef.current, known];
+                if (drawEdge(known, made.label, made === relation ? arrowId : undefined)) markDirty();
+            }
             void refresh();
         },
-        [pending, editor, markDirty, refresh],
+        [pending, drawEdge, markDirty, refresh],
     );
 
     // ─── Canvas interviews and the structural preview (Phase 3.3) ──
@@ -429,12 +482,12 @@ export default function StoryMapEditor({
                     const known = { relationId: accepted.relationId, sourceElementId: accepted.sourceElementId, targetElementId: accepted.targetElementId };
                     madeHere.current = [...madeHere.current, known];
                     relationsRef.current = [...relationsRef.current, known];
-                    if (drawRelationEdge(editor, known, accepted.label)) markDirty();
+                    if (drawEdge(known, accepted.label)) markDirty();
                 }
             }
             void refresh();
         },
-        [editor, canEdit, drawnKinds, addElement, markDirty, refresh],
+        [editor, canEdit, drawnKinds, addElement, drawEdge, markDirty, refresh],
     );
     useEffect(() => {
         if (!onRegisterAccepted) return;
@@ -454,6 +507,48 @@ export default function StoryMapEditor({
         [t],
     );
     const slots = useMemo(() => betweenSlots(lanes), [lanes]);
+
+    /**
+     * 12.6: what is chosen can be asked about, or the words for why not. A kind is asked about once it has a craft pack
+     * (`isInterviewableKind`); a session over any other is refused, so the button says so before it is pressed. A card
+     * added a moment ago and not saved yet is judged by every kind the map draws.
+     */
+    const cannotAsk = useCallback(
+        (chosen: CanvasSelection): string | null => {
+            if (!gameMap) return null;
+            const every = MAP_ELEMENT_KINDS[gameMap].every(isInterviewableKind);
+            const asked = (elementId: string) => {
+                const kind = map.nodes.find((n) => n.elementId === elementId)?.element.kind;
+                return kind ? isInterviewableKind(kind) : every;
+            };
+            const ends = chosen.relationIds.flatMap((id) => {
+                const e = map.edges.find((x) => x.relationId === id);
+                return e ? [e.sourceElementId, e.targetElementId] : [''];
+            });
+            const ids = [...chosen.elementIds, ...ends];
+            const can = ids.length === 0 ? MAP_ELEMENT_KINDS[gameMap].some(isInterviewableKind) : ids.every(asked);
+            return can ? null : tMaps('grillWaits');
+        },
+        [gameMap, map, tMaps],
+    );
+
+    // ─── Everything one step away (12.6, a game's maps) ─────────────
+    const [stepFrom, setStepFrom] = useState<{ elementId: string; name: string } | null>(null);
+    const onlyCard = selection.elementIds.length === 1 && selection.relationIds.length === 0 ? selection.elementIds[0] : null;
+    const lookAround = useCallback((elementId: string) => setStepFrom({ elementId, name: nameOf(elementId) }), [nameOf]);
+    const beforeLook = useCallback(async () => (await saveNow()).ok, [saveNow]);
+    const addFound = useCallback(
+        (found: MapNeighbours) => {
+            const from = stepFrom;
+            setStepFrom(null);
+            if (!editor || !from) return;
+            const shown = (e: MapNeighbourView) => nodeDisplayFor({ name: e.name, kind: e.kind, customLabel: e.customLabel, filledFieldCount: e.filledFieldCount, fieldCount: fieldCounts[e.kind] ?? 0 }, kindLabels, words);
+            for (const e of found.entries) addedKinds.current.set(e.id, e.kind);
+            addNeighbourNodes(editor, from.elementId, found.entries.map((e) => ({ elementId: e.id, display: shown(e) })), found.relations);
+            markDirty();
+        },
+        [stepFrom, editor, fieldCounts, kindLabels, words, markDirty],
+    );
 
     // ─── The plot board's scene cards (Phase 5.1, D33 B): display data from the map view, never records ──
     const router = useRouter();
@@ -495,7 +590,9 @@ export default function StoryMapEditor({
             if (!editor) return;
             const label = relationLabels.get(edge.relationId) ?? '';
             const redraw = () => {
-                if (mounted.current && editor) drawRelationEdge(editor, edge, label);
+                if (!mounted.current || !editor) return;
+                drawRelationEdge(editor, edge, label);
+                if (edgeWords) showEdges(editor, buildMapDisplay([], map.edges, kindLabels, words, edgeWords));
             };
             const drawnAgain = () =>
                 editor.store.allRecords().some((r) => r.typeName === 'binding' && (r as { props?: { relationId?: string } }).props?.relationId === edge.relationId);
@@ -519,7 +616,7 @@ export default function StoryMapEditor({
                 },
             });
         },
-        [editor, relationLabels, triggerUndo, t, nameOf, workspaceSlug, bookId, refresh, toast],
+        [editor, relationLabels, triggerUndo, t, nameOf, workspaceSlug, bookId, refresh, toast, edgeWords, map, kindLabels, words],
     );
 
     const openDiff = useCallback(
@@ -575,13 +672,13 @@ export default function StoryMapEditor({
             if (!editor) return;
             setArranging(true);
             try {
-                const { thread } = await runAutoLayout(editor, direction);
+                const { thread } = await runAutoLayout(editor, direction, 'all', gameMap ? { rankGap: GAME_MAP_RANK_GAP[direction] } : {});
                 if (mounted.current && thread) setLayoutThread(thread);
             } finally {
                 if (mounted.current) setArranging(false);
             }
         },
-        [editor],
+        [editor, gameMap],
     );
 
     // ─── The list view (3.H): every canvas action by keyboard and screen reader ──
@@ -607,8 +704,9 @@ export default function StoryMapEditor({
             .map((r) => {
                 const props = (r as unknown as StoryEdgeBinding).props;
                 const line = editor.getShape(shapeIdForRelation(props.relationId));
-                const label = (line?.props as { label?: string } | undefined)?.label ?? relationLabels.get(props.relationId) ?? '';
-                return { relationId: props.relationId, sourceElementId: props.sourceElementId, targetElementId: props.targetElementId, label };
+                const shown = line?.props as { label?: string; note?: string } | undefined;
+                const label = shown?.label ?? relationLabels.get(props.relationId) ?? '';
+                return { relationId: props.relationId, sourceElementId: props.sourceElementId, targetElementId: props.targetElementId, label, note: shown?.note ?? '' };
             });
         return { nodes, edges };
         // `storeTick` re-reads the store after each change.
@@ -646,12 +744,12 @@ export default function StoryMapEditor({
             );
             // A relation the book holds and the map does not draw yet is drawn; otherwise the type picker creates one.
             if (existing) {
-                if (drawRelationEdge(editor, existing, relationLabels.get(existing.relationId) ?? '')) markDirty();
+                if (drawEdge(existing, relationLabels.get(existing.relationId) ?? '')) markDirty();
                 return;
             }
             onNeedsRelation({ arrowId: '', fromElementId, toElementId });
         },
-        [editor, listGraph, relationLabels, markDirty, onNeedsRelation],
+        [editor, listGraph, relationLabels, drawEdge, markDirty, onNeedsRelation],
     );
     const canMoveInList = useCallback((elementId: string, direction: 'earlier' | 'later') => (lanes ? stepMove(lanes, elementId, direction) !== null : false), [lanes]);
     const moveInList = useCallback(
@@ -704,9 +802,28 @@ export default function StoryMapEditor({
                         searchPlaceholder={t('toolbar.openSearch')}
                         emptyState={t('toolbar.openNone')}
                     />
-                    {canEdit ? <GrillThisButton selection={selection} onGrill={grill} /> : null}
+                    {canEdit && gameMap ? (
+                        <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={!onlyCard}
+                            disabledTooltip={onlyCard ? undefined : tMaps('neighbours.selectOne')}
+                            onClick={() => {
+                                if (onlyCard) lookAround(onlyCard);
+                            }}
+                            data-testid="map-add-neighbours"
+                        >
+                            {tMaps('neighbours.button')}
+                        </Button>
+                    ) : null}
+                    {canEdit ? <GrillThisButton selection={selection} onGrill={grill} waits={cannotAsk(selection)} /> : null}
                     {canEdit && mapKind === 'PLOT' ? <BetweenPicker slots={slots} onPick={askBetween} /> : null}
-                    {canEdit && layoutMode === 'free' ? (
+                    {canEdit && gameMap ? (
+                        <Button variant="secondary" size="sm" disabled={!editor || arranging} onClick={() => void arrange(GAME_MAP_DIRECTION[gameMap])} data-testid="map-arrange">
+                            {tMaps('arrange')}
+                        </Button>
+                    ) : null}
+                    {canEdit && layoutMode === 'free' && !gameMap ? (
                         <>
                             <Button variant="secondary" size="sm" disabled={!editor || arranging} onClick={() => void arrange('LR')} data-testid="map-arrange-lr">
                                 {t('toolbar.arrangeLR')}
@@ -727,7 +844,7 @@ export default function StoryMapEditor({
                             </span>
                             {autosave.status === 'error' && !conflict ? (
                                 <span className="text-xs text-content-error" role="alert">
-                                    {saveErrorReason && SAVE_REFUSALS.has(saveErrorReason) ? t(`errors.${saveErrorReason}`) : t('errors.generic')}
+                                    {saveErrorReason === NOT_IN_MEDIUM ? tMaps(NOT_IN_MEDIUM) : saveErrorReason && SAVE_REFUSALS.has(saveErrorReason) ? t(`errors.${saveErrorReason}`) : t('errors.generic')}
                                 </span>
                             ) : null}
                             <Button variant="primary" size="sm" disabled={!editor || conflict !== null} onClick={() => void saveNow()} data-testid="map-save">
@@ -752,12 +869,13 @@ export default function StoryMapEditor({
                         onGrill={grill}
                         {...(layoutMode === 'derived' ? { canMove: canMoveInList, onMove: moveInList } : {})}
                         {...(sceneCards ? { scenes: { beats: beatScenes, href: sceneHref } } : {})}
+                        {...(gameMap ? { onNeighbours: lookAround, cannotAsk } : {})}
                     />
                 ) : null}
                 {/* In the list view the canvas stays mounted (it IS the map the list acts on), out of sight and out of the tab order. */}
                 <div className={`relative isolate h-[70vh] min-h-96 w-full overflow-hidden rounded-md border border-border-default md:h-full${view === 'list' ? ' hidden' : ''}`} data-testid="story-map-surface" data-map-version={version} data-map-kind={mapKind} data-layout-thread={layoutThread ?? undefined}>
                     {seed.nodes.length === 0 && seed.freeform.length === 0 && map.nodes.length === 0 ? (
-                        <p className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 text-sm text-content-muted">{t(`page.emptyOf.${mapKind}`)}</p>
+                        <p className="pointer-events-none absolute left-1/2 top-4 z-10 -translate-x-1/2 text-sm text-content-muted">{gameMap ? tMaps(`emptyOf.${gameMap}`) : t(`page.emptyOf.${mapKind}`)}</p>
                     ) : null}
                     <StoryMapCanvas
                         key={canvasKey}
@@ -806,6 +924,18 @@ export default function StoryMapEditor({
                         dropArrow(pending.request.arrowId);
                         setPending(null);
                     }}
+                />
+            ) : null}
+            {stepFrom ? (
+                <AddNeighboursDialog
+                    workspaceSlug={workspaceSlug}
+                    bookId={bookId}
+                    kindSlug={kindSlug}
+                    from={stepFrom}
+                    beforeLook={beforeLook}
+                    drawn={drawnNow}
+                    onAdd={addFound}
+                    onClose={() => setStepFrom(null)}
                 />
             ) : null}
             {interview ? (

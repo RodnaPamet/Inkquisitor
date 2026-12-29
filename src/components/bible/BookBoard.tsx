@@ -52,9 +52,10 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, type BoardKindView, type BookView, type ElementListItemView, type ElementPageView } from '@/lib/bible/api-client';
 import { completeness, type Completeness } from '@/lib/bible/completeness';
-import { SHIPPED_MAP_KINDS, mapKindSlug } from '@/lib/canvas/map-kinds';
+import { mapKindSlug, mapsForMedium } from '@/lib/canvas/map-kinds';
 import { isGameKind, isInterviewableKind, type BibleKind } from '@/lib/bible/kinds';
 import type { KindSummary } from '@/lib/bible/ui-model';
+import { useMapLabel } from '@/components/canvas/use-map-label';
 import { GameBadge } from '@/components/game/GameBadge';
 import { CompletenessMeter } from './CompletenessMeter';
 import { CreateElementModal } from './CreateElementModal';
@@ -107,7 +108,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const tInterview = useTranslations('interview.launch');
     const tSetup = useTranslations('interview.setup');
     const tManuscript = useTranslations('manuscript.outline');
-    const tCanvas = useTranslations('canvas.kinds');
+    const mapLabel = useMapLabel();
     const tSample = useTranslations('onboarding.sample');
     const tCollab = useTranslations('collaboration.nav');
     const tGame = useTranslations('game.project');
@@ -231,7 +232,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                             <Crosshair className="size-4" aria-hidden="true" />
                             {areaLabels.interrogate}
                         </Link>
-                        {SHIPPED_MAP_KINDS.map((kind) => (
+                        {mapsForMedium(book.medium).map((kind) => (
                             <Link
                                 key={kind}
                                 href={APP_ROUTES.storyMap(workspaceSlug, book.id, mapKindSlug(kind))}
@@ -239,7 +240,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                                 id={`book-map-${mapKindSlug(kind)}`}
                             >
                                 <Waypoints className="size-4" aria-hidden="true" />
-                                {tCanvas(kind)}
+                                {mapLabel(kind)}
                             </Link>
                         ))}
                         {canEdit ? (

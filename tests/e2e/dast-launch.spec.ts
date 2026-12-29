@@ -16,7 +16,7 @@ import { serverEnv } from './server-env';
  * `/api/entry` without the header the proxy alone sets, and a signed-in `/` answered 404. This suite's own server is
  * started with no `-H` and never saw it.
  *
- * So the launch is READ from the workflow (its `next start` flags and `NODE_OPTIONS`, only the port moved), and the
+ * So the launch is READ from the workflow (its `next start` flags, `NODE_OPTIONS` and `GAME`, only the port moved), and the
  * workflow's sign-in step itself is run against it: it must get the 307 to its workspace and seed the scan.
  */
 
@@ -26,6 +26,7 @@ interface Launch {
     readonly base: string;
     readonly args: readonly string[];
     readonly nodeOptions: string | undefined;
+    readonly game: string | undefined;
 }
 
 function dastLaunch(): Launch {
@@ -46,7 +47,7 @@ function dastLaunch(): Launch {
     args[p + 1] = String(DAST_PORT);
     const base = new URL(wf.env.DAST_BASE_URL);
     base.port = String(DAST_PORT);
-    return { base: base.origin, args, nodeOptions: /\bNODE_OPTIONS=(\S+)/.exec(run)?.[1] };
+    return { base: base.origin, args, nodeOptions: /\bNODE_OPTIONS=(\S+)/.exec(run)?.[1], game: /\bGAME=(\S+)/.exec(run)?.[1] };
 }
 
 async function waitForHealth(base: string, child: ChildProcess, log: () => string): Promise<void> {
@@ -65,7 +66,7 @@ async function waitForHealth(base: string, child: ChildProcess, log: () => strin
 
 test('the DAST scan’s sign-in step gets its workspace from a server started as the workflow starts it', async () => {
     test.setTimeout(180_000);
-    const { base, args, nodeOptions } = dastLaunch();
+    const { base, args, nodeOptions, game } = dastLaunch();
     const env: NodeJS.ProcessEnv = {
         NODE_ENV: 'production',
         PATH: process.env.PATH,
@@ -77,6 +78,7 @@ test('the DAST scan’s sign-in step gets its workspace from a server started as
         AI_DISABLED: '0',
         LOG_LEVEL: 'warn',
         ...(nodeOptions ? { NODE_OPTIONS: nodeOptions } : {}),
+        ...(game ? { GAME: game } : {}),
     };
     const server = spawn(process.execPath, [require.resolve('next/dist/bin/next'), 'start', ...args], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';

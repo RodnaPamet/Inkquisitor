@@ -332,9 +332,9 @@ describe('nothing takes one yet', () => {
             { params: Promise.resolve({ workspaceSlug: ctx.workspaceSlug!, bookId: game.id }) },
         );
         expect(res.status).toBe(400);
-        for (const slug of ['loop', 'progression', 'level_flow', 'level-flow', 'quest-flow', 'asset-use']) expect((await refusal(getStoryMap(ctx, game.id, slug))).status).toBe(404);
+        for (const slug of ['asset-use', 'asset_use', 'level_flow', 'quest-flow', 'LOOP']) expect((await refusal(getStoryMap(ctx, game.id, slug))).status).toBe(404);
         for (const kind of ['GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE']) expect((await refusal(requestExport(ctx, game.id, { kind }))).status).toBe(400);
-        expect((await refusal(createShareLink(ctx, game.id, { subject: 'MAP', mapKind: 'LOOP' } as never))).status).toBeGreaterThanOrEqual(400);
+        expect((await refusal(createShareLink(ctx, game.id, { subject: 'MAP', mapKind: 'ASSET_USE' } as never))).status).toBeGreaterThanOrEqual(400);
         expect(await prisma.bibleElement.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
         expect(await prisma.export.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
         expect(await prisma.shareLink.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);

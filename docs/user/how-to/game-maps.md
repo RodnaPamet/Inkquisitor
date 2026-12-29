@@ -1,0 +1,53 @@
+# Use a game's maps
+
+A game has the three maps of its story, the **Relationship map**, the **Plot board** and the **Timeline**, and four of
+its own. Open one from the game's page.
+
+| Map | Draws | Good for |
+|---|---|---|
+| **Loops and systems** | Core loops, systems, mechanics and resources | What the player repeats, and what it gains and spends |
+| **What opens what** | Abilities, items, levels and quests | What the player must have before a place or a quest opens |
+| **Ways through** | Levels and encounters | Every way from one level to the next, and what each way needs |
+| **Quests** | Quests and encounters | Which quest needs which, and what happens in each |
+
+A card stays where you put it. The maps work like the [story maps](../story-maps.md), with a few things of their own.
+
+## Draw a way from one level to the next
+
+1. Open **Ways through** and add both levels with **Add an element**.
+2. Draw an arrow from the first level to the second.
+3. Keep **leads to**. Tick **And back again** if the player can also walk back. That makes a second link, because each way
+   can need something of its own.
+4. Choose **Relate them**.
+
+What a way needs is written on the link itself, on either level's page. The map then shows it beside the arrow, such as
+*needs Bell Key*. A link that holds a number shows the number.
+
+If you delete an entry that a way needs, the arrow is drawn as a dashed line with the word **broken**. A broken way is
+never treated as open. Change what it needs, and the word goes.
+
+Between a level and a quest there are two links to choose from: the level opens the quest, or the quest opens the level.
+Read the sentence before you choose.
+
+## Add everything one step away
+
+1. Select one card.
+2. Choose **Add everything one step away**. You are told how many entries are linked to it and not on the map yet.
+3. Choose **Add**. They are placed round the card, with their links.
+
+At most 50 are added at a time. A map holds at most 500 entries and 1,500 links; past that nothing is added, and the page
+says so.
+
+**Arrange** lays the map out for you.
+
+## Without a mouse
+
+**Show the map as → List** holds the same cards and links, with a button for everything above. It says *needs* and
+*broken* in the same words.
+
+## What does not work yet
+
+**Grill this** waits on these four maps: a game's own entries cannot be asked about yet, and the button says so. On the
+three maps of the story it works as in a book.
+
+More: [Planning a game](../game.md), [Story maps](../story-maps.md).

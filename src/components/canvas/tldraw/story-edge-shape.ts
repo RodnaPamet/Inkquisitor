@@ -17,7 +17,9 @@
  *
  * `dx` / `dy` (the offset to the far endpoint) and `label` are derived too,
  * which is why resize is refused: a capability whose result cannot be saved
- * reports success and discards.
+ * reports success and discards. So are the three a game's maps set (12.6):
+ * `note` and `broken`, what the bible keeps on the relation, and `directed`.
+ * A story's edge has none of them ('' and false) and is drawn as it always was.
  */
 import { T, type RecordProps, type TLBaseShape, type TLShapeId } from 'tldraw';
 
@@ -33,6 +35,12 @@ export type StoryEdgeShapeProps = {
     /** Offset from this shape's origin to the far endpoint. Derived. */
     dx: number;
     dy: number;
+    /** 12.6: a second line under the label (what the way needs, how many). `''` for none. Derived. */
+    note: string;
+    /** 12.6: the condition names a deleted entry: a dashed line. Derived. */
+    broken: boolean;
+    /** 12.6: drawn one way, with a head, beside the edge that comes back. Derived. */
+    directed: boolean;
 };
 
 export type StoryEdgeShape = TLBaseShape<typeof STORY_EDGE_SHAPE_TYPE, StoryEdgeShapeProps>;
@@ -42,7 +50,50 @@ export const storyEdgeShapeProps: RecordProps<StoryEdgeShape> = {
     label: T.string,
     dx: T.number,
     dy: T.number,
+    note: T.string,
+    broken: T.boolean,
+    directed: T.boolean,
 };
+
+/** What an edge shows on a map without the game's three: exactly what every edge showed before them. */
+export const PLAIN_EDGE = { note: '', broken: false, directed: false } as const;
+
+/** How far a one-way line stands to the right of the straight line between its two cards, in page units. */
+const LANE_OFFSET = 5;
+/** Half the width of its head, which is twice as long as that. */
+const HEAD = 7;
+
+export interface EdgeDrawing {
+    start: { x: number; y: number };
+    end: { x: number; y: number };
+    /** Where the label is held. */
+    label: { x: number; y: number };
+    /** Which way the label lies from there: (0, 0) is centred on it, and a unit vector puts the whole of it on that side. */
+    side: { x: number; y: number };
+    /** The head's three points, or null on a line with no direction. */
+    head: Array<{ x: number; y: number }> | null;
+}
+
+/**
+ * Where an edge's line, label and head go. A plain line runs from centre to centre with its label in the middle. A
+ * DIRECTED one (12.6) runs from one card's border to the other's (`edgeLineGeometry`) on its own right-hand side, with
+ * its head at its end and its label beside it, nearer its start, so a way there and the way back are two lines, each of which can be
+ * read and pointed at.
+ */
+export function edgeDrawing({ dx, dy, directed }: Pick<StoryEdgeShapeProps, 'dx' | 'dy' | 'directed'>): EdgeDrawing {
+    const length = Math.hypot(dx, dy);
+    if (!directed || length === 0) return { start: { x: 0, y: 0 }, end: { x: dx, y: dy }, label: { x: dx / 2, y: dy / 2 }, side: { x: 0, y: 0 }, head: null };
+    const along = { x: dx / length, y: dy / length };
+    const aside = { x: -along.y, y: along.x };
+    const at = (part: number, off: number, on = 0) => ({ x: dx * part + aside.x * off + along.x * on, y: dy * part + aside.y * off + along.y * on });
+    return {
+        start: at(0, LANE_OFFSET),
+        end: at(1, LANE_OFFSET),
+        label: at(0.38, LANE_OFFSET + 3),
+        side: aside,
+        head: [at(1, LANE_OFFSET), at(1, LANE_OFFSET + HEAD, -2 * HEAD), at(1, LANE_OFFSET - HEAD, -2 * HEAD)],
+    };
+}
 
 const EDGE_SHAPE_PREFIX = 'shape:edge-';
 
@@ -59,12 +110,29 @@ export function relationIdFromShapeId(id: string): string | null {
 /** The minimum of tldraw's `Box` this module needs. */
 export interface CentredBounds {
     center: { x: number; y: number };
+    w?: number;
+    h?: number;
 }
+
+/** How far a line leaving a box's centre along (`ux`, `uy`) runs before it is outside the box. */
+const wayOut = (b: CentredBounds, ux: number, uy: number) => Math.min(ux === 0 ? Infinity : (b.w ?? 0) / 2 / Math.abs(ux), uy === 0 ? Infinity : (b.h ?? 0) / 2 / Math.abs(uy));
 
 /**
  * Where an edge line sits, given its two endpoints' bounds. Shared by the
  * seed on load and the reposition when a node moves, so the two agree.
+ *
+ * Centre to centre; a DIRECTED line (12.6) border to border, so that it crosses neither card's words, its head stands
+ * where it arrives, and a card taken by its middle is the card and not the line. Cards that overlap keep the centres.
  */
-export function edgeLineGeometry(from: CentredBounds, to: CentredBounds): { x: number; y: number; dx: number; dy: number } {
+export function edgeLineGeometry(from: CentredBounds, to: CentredBounds, directed = false): { x: number; y: number; dx: number; dy: number } {
+    const dx = to.center.x - from.center.x;
+    const dy = to.center.y - from.center.y;
+    const length = Math.hypot(dx, dy);
+    if (directed && length > 0) {
+        const [ux, uy] = [dx / length, dy / length];
+        const [out, into] = [wayOut(from, ux, uy), wayOut(to, ux, uy)];
+        const between = length - out - into;
+        if (between > 0) return { x: from.center.x + ux * out, y: from.center.y + uy * out, dx: ux * between, dy: uy * between };
+    }
     return { x: from.center.x, y: from.center.y, dx: to.center.x - from.center.x, dy: to.center.y - from.center.y };
 }

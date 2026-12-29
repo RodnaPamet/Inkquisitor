@@ -22,6 +22,8 @@
  *   select an edge, "Question this…"    "Question this relation" on its row
  *   the gap between two beats           the toolbar's "What happens between…" picker
  *   a beat's scene card (5.1, D33 B)    the beat's "Scenes": each a link to its editor, "+N more" opens the beat
+ *   a way's needs, a broken way (12.6)  the same words on the relation's row
+ *   "Add everything one step away"      a button on each element's row (12.6, a game's maps)
  *   accept a ghost                      the pending list beside the map (the record)
  *   restore a snapshot, export          History and Export in the toolbar
  *
@@ -55,6 +57,8 @@ export interface ListEdge {
     sourceElementId: string;
     targetElementId: string;
     label: string;
+    /** 12.6: what the canvas shows under the label ("needs Bell Key", "broken"); '' or absent for none. */
+    note?: string;
 }
 
 /** A derived map's lane, its cards in the order shown (an act, the axis, "not placed yet"). */
@@ -80,10 +84,14 @@ export interface StoryMapListViewProps {
     onMove?: (elementId: string, direction: 'earlier' | 'later') => void;
     /** The plot board's scene cards (Phase 5.1, D33 B): each beat's scenes, as links; absent on the other maps. */
     scenes?: { beats: ReadonlyMap<string, BoardBeatScenes>; href: (sceneId: string) => string };
+    /** 12.6, a game's maps: add everything one step from this element; and why what is chosen cannot be asked about yet, in words, or null. */
+    onNeighbours?: (elementId: string) => void;
+    cannotAsk?: (selection: CanvasSelection) => string | null;
 }
 
-export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemoveNode, onRemoveEdge, onRelate, onGrill, canMove, onMove, scenes }: StoryMapListViewProps) {
+export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemoveNode, onRemoveEdge, onRelate, onGrill, canMove, onMove, scenes, onNeighbours, cannotAsk }: StoryMapListViewProps) {
     const t = useTranslations('canvas.list');
+    const tSteps = useTranslations('game.maps.neighbours');
     const tScenes = useTranslations('canvas.scenes');
     const tInterview = useTranslations('canvas.interview');
     const byId = useMemo(() => new Map(nodes.map((n) => [n.elementId, n])), [nodes]);
@@ -116,6 +124,7 @@ export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemo
     }, [groups, nodes, byId]);
 
     const nameOf = (id: string) => byId.get(id)?.name ?? '';
+    const waits = cannotAsk?.(selection) ?? null;
 
     return (
         <div className="flex flex-col gap-section p-default" data-testid="map-list-view">
@@ -163,6 +172,11 @@ export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemo
                                                     </Button>
                                                 </>
                                             ) : null}
+                                            {onNeighbours ? (
+                                                <Button variant="secondary" size="xs" onClick={() => onNeighbours(n.elementId)} aria-label={tSteps('buttonFor', { name: n.name })} data-testid="map-list-neighbours">
+                                                    {tSteps('short')}
+                                                </Button>
+                                            ) : null}
                                             <Button variant="secondary" size="xs" onClick={() => onRemoveNode(n.elementId)} aria-label={t('removeNode', { name: n.name })} data-testid="map-list-remove-node">
                                                 {t('removeNodeShort')}
                                             </Button>
@@ -183,6 +197,7 @@ export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemo
                 {edges.length === 0 ? <p className="text-sm text-content-muted">{t('noRelations')}</p> : null}
                 <ul className="flex flex-col gap-tight" aria-labelledby="map-list-relations">
                     {edges.map((e) => {
+                        const unasked = cannotAsk?.({ elementIds: [], relationIds: [e.relationId] }) ?? null;
                         const sentence = t('relation', { a: nameOf(e.sourceElementId), label: e.label, b: nameOf(e.targetElementId) });
                         return (
                             <li key={e.relationId} className="flex flex-wrap items-center gap-tight rounded-md border border-border-subtle p-compact" data-testid="map-list-relation" data-relation-id={e.relationId}>
@@ -190,9 +205,14 @@ export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemo
                                     <Checkbox checked={picked.relations.has(e.relationId)} onCheckedChange={(v) => toggle('relations', e.relationId, v === true)} aria-label={t('pickRelation', { relation: sentence })} />
                                 ) : null}
                                 <span className="text-sm text-content-default">{sentence}</span>
+                                {e.note ? (
+                                    <span className="text-xs text-content-muted" data-testid="map-list-relation-note">
+                                        {e.note}
+                                    </span>
+                                ) : null}
                                 {canEdit ? (
                                     <span className="ml-auto flex items-center gap-tight">
-                                        <Button variant="secondary" size="xs" onClick={() => onGrill({ elementIds: [], relationIds: [e.relationId] })} aria-label={t('question', { relation: sentence })} data-testid="map-list-question">
+                                        <Button variant="secondary" size="xs" {...(unasked ? { disabled: true, disabledTooltip: unasked } : {})} onClick={() => onGrill({ elementIds: [], relationIds: [e.relationId] })} aria-label={t('question', { relation: sentence })} data-testid="map-list-question">
                                             {tInterview('questionRelation')}
                                         </Button>
                                         <Button variant="secondary" size="xs" onClick={() => onRemoveEdge(e)} aria-label={t('removeEdge', { relation: sentence })} data-testid="map-list-remove-edge">
@@ -231,13 +251,14 @@ export function StoryMapListView({ nodes, edges, groups, canEdit, onOpen, onRemo
                         <Button
                             variant="secondary"
                             size="sm"
-                            disabled={count === 0 || tooLarge}
-                            disabledTooltip={count === 0 ? t('pickFirst') : tooLarge ? tInterview('tooMany', { max: SELECTION_QUERY_MAX }) : undefined}
+                            disabled={count === 0 || tooLarge || waits !== null}
+                            disabledTooltip={waits !== null ? waits : count === 0 ? t('pickFirst') : tooLarge ? tInterview('tooMany', { max: SELECTION_QUERY_MAX }) : undefined}
                             onClick={() => onGrill(selection)}
                             data-testid="map-list-grill"
                         >
                             {t('grillSelected', { count })}
                         </Button>
+                        {waits !== null ? <p className="pt-tight text-xs text-content-muted">{waits}</p> : null}
                     </div>
                 </section>
             ) : null}

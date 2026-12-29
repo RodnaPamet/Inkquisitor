@@ -10,7 +10,7 @@
  * the field-encryption extension; this module reads and writes plaintext and
  * never filters on them.
  */
-import type { Prisma, StoryMapKind } from '@prisma/client';
+import type { BibleElementKind, Prisma, StoryMapKind } from '@prisma/client';
 import { STORED_MAP_KINDS } from '@/lib/canvas/map-kinds';
 
 type Db = Prisma.TransactionClient;
@@ -226,10 +226,48 @@ export const MapBibleReads = {
         });
     },
 
-    /** The book's relations, the arrow converter's candidates; `take` bounds it, one past the cap. */
-    relationsOfBook(db: Db, workspaceId: string, bookId: string, take: number) {
+    /** The book's relations, the arrow converter's candidates; `take` bounds it, one past the cap. With `kinds` (12.6), only those whose two ends are of them. */
+    relationsOfBook(db: Db, workspaceId: string, bookId: string, take: number, kinds?: readonly BibleElementKind[]) {
+        const among = kinds ? { kind: { in: [...kinds] } } : undefined;
         return db.bibleRelation.findMany({
-            where: { workspaceId, bookId },
+            where: { workspaceId, bookId, ...(among ? { from: among, to: among } : {}) },
+            select: { id: true, fromElementId: true, toElementId: true, type: true, from: { select: { kind: true } } },
+            orderBy: { id: 'asc' },
+            take,
+        });
+    },
+
+    /**
+     * The entries one relation away from `elementId` that this map draws and does not hold yet (12.6): how many there are
+     * in all, and the first `take` by name (the id breaking a tie). A count and one bounded page, so a hub with thousands
+     * of links costs the page it shows.
+     */
+    async neighbours(db: Db, workspaceId: string, bookId: string, map: StoryMapKind, elementId: string, kinds: readonly BibleElementKind[], take: number) {
+        const where: Prisma.BibleElementWhereInput = {
+            workspaceId,
+            bookId,
+            kind: { in: [...kinds] },
+            id: { not: elementId },
+            OR: [{ relationsTo: { some: { workspaceId, bookId, fromElementId: elementId } } }, { relationsFrom: { some: { workspaceId, bookId, toElementId: elementId } } }],
+            mapNodes: { none: { workspaceId, bookId, map: { kind: map } } },
+        };
+        const total = await db.bibleElement.count({ where });
+        const rows = await db.bibleElement.findMany({ where, select: { id: true, kind: true, name: true, customLabel: true }, orderBy: [{ name: 'asc' }, { id: 'asc' }], take });
+        return { total, rows };
+    },
+
+    /** The relations between `elementId` and each of `others`, either way; `take` bounds them, in id order (12.6). */
+    relationsBetween(db: Db, workspaceId: string, bookId: string, elementId: string, others: readonly string[], take: number) {
+        if (others.length === 0) return Promise.resolve([]);
+        return db.bibleRelation.findMany({
+            where: {
+                workspaceId,
+                bookId,
+                OR: [
+                    { fromElementId: elementId, toElementId: { in: [...others] } },
+                    { toElementId: elementId, fromElementId: { in: [...others] } },
+                ],
+            },
             select: { id: true, fromElementId: true, toElementId: true, type: true, from: { select: { kind: true } } },
             orderBy: { id: 'asc' },
             take,

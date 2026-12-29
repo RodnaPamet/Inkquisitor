@@ -55,6 +55,8 @@ You need both entries only when there is something to say on both sides.
 
 If an entry a door needs is deleted, the door says so. It is never treated as open.
 
+Four maps draw all of this: [Use a game's maps](how-to/game-maps.md).
+
 ## Finding, earning and paying
 
 - **found in** is for things that lie in a level or an encounter.

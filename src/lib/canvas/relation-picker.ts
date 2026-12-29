@@ -33,6 +33,18 @@ export interface PickerChoice {
     symmetric: boolean;
 }
 
+/**
+ * The relation types an arrow may be drawn "and back again" with (12.6): a way through between two levels, where walking
+ * back is so often the other half. One relation goes one way (the bible keeps a door used both ways as two), so the box
+ * makes the second in the same act. Never offered for a type that would only be odd the other way round.
+ */
+export const WAY_BACK_TYPES: readonly string[] = ['leads_to'];
+
+/** May this choice be made both ways at once: its type goes back, and the way back is not already there? */
+export function offersWayBack(choice: PickerChoice, choices: readonly PickerChoice[]): boolean {
+    return WAY_BACK_TYPES.includes(choice.type) && choices.some((c) => c.type === choice.type && c.fromElementId === choice.toElementId && c.toElementId === choice.fromElementId);
+}
+
 export interface PickerEnds {
     /** The element the arrow starts at, and its kind. */
     a: { id: string; kind: string };

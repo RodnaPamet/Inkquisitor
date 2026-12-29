@@ -233,7 +233,7 @@ describe('.zap/seeds.txt', () => {
     const seeds = read('.zap/seeds.txt')
         .split('\n')
         .filter((l) => l.trim() && !l.startsWith('#'));
-    const fill = (p: string) => p.replace(/\{(slug|book|element|chapter|scene)\}/g, '[x]');
+    const fill = (p: string) => p.replace(/\{(slug|book|element|chapter|scene|game|level)\}/g, '[x]');
 
     /** The route file that answers `p`, matching a `[param]` segment by any value. */
     function routeFor(p: string, kind: 'page' | 'route'): string | null {
@@ -268,7 +268,7 @@ describe('.zap/seeds.txt', () => {
         expect(seeds.length).toBeGreaterThan(30);
         for (const s of seeds) {
             expect(s).toMatch(/^\/[a-z0-9\-/{}]*$/);
-            for (const m of s.match(/\{[^}]*\}/g) ?? []) expect(['{slug}', '{book}', '{element}', '{chapter}', '{scene}']).toContain(m);
+            for (const m of s.match(/\{[^}]*\}/g) ?? []) expect(['{slug}', '{book}', '{element}', '{chapter}', '{scene}', '{game}', '{level}']).toContain(m);
         }
     });
 

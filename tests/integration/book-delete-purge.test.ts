@@ -135,6 +135,8 @@ describe('a deleted book', () => {
         const engine = await seedEngineRows(ctx, game.id, 'routes');
         const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
         const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
+        // What is one step from an entry (12.6) is asked of a game's maps alone, and in every edition.
+        const isGameMapRoute = (f: string) => f.includes('/maps/[kind]/neighbours/');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -166,7 +168,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                isToolRoute(file) ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                isToolRoute(file) ? engineValue(p) : isGameMapRoute(file) ? (p === 'kind' ? 'level-flow' : engineValue(p)) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');

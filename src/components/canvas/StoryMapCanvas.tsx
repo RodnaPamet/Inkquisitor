@@ -105,6 +105,7 @@ import type { KnownRelation } from './tldraw/edge-validation';
 import { restoreFreeform } from './tldraw/restore-freeform';
 import { STORY_TEXT_OPTIONS } from './tldraw/rich-text-extensions';
 import { rowsToTldraw, type FreeformRecord, type GraphRows, type MapDisplay } from './tldraw/serializer';
+import { edgeLookFor } from './tldraw/edge-looks';
 import { STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation } from './tldraw/story-edge-shape';
 import { StoryEdgeBindingUtil } from './tldraw/StoryEdgeBindingUtil';
 import { StoryEdgeShapeUtil } from './tldraw/StoryEdgeShapeUtil';
@@ -218,14 +219,15 @@ export function seedEditor(editor: Editor, rows: GraphRows, display: MapDisplay,
             const from = editor.getShapePageBounds(asShapeId(b.fromId));
             const to = editor.getShapePageBounds(asShapeId(b.toId));
             if (!from || !to) return [];
-            const g = edgeLineGeometry(from, to);
+            const look = edgeLookFor(display, b.props.relationId);
+            const g = edgeLineGeometry(from, to, look.directed);
             return [
                 {
                     id: shapeIdForRelation(b.props.relationId),
                     type: STORY_EDGE_SHAPE_TYPE,
                     x: g.x,
                     y: g.y,
-                    props: { relationId: b.props.relationId, label: display.edgeLabels.get(b.props.relationId) ?? '', dx: g.dx, dy: g.dy },
+                    props: { relationId: b.props.relationId, label: display.edgeLabels.get(b.props.relationId) ?? '', dx: g.dx, dy: g.dy, ...look },
                 },
             ];
         });
@@ -322,6 +324,7 @@ export function StoryMapCanvas({
                         },
                         onConverted: () => onDirtyRef.current?.(),
                         resolveLabel: (relationId) => displayRef.current.edgeLabels.get(relationId) ?? '',
+                        directed: displayRef.current.edgeLooks !== undefined,
                     }),
                     ...(layout === 'derived' ? [installCardDrop(editor, (drops) => onCardsDroppedRef.current?.(drops))] : []),
                 ];

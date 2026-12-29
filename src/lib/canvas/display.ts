@@ -10,7 +10,7 @@
  *
  * Client-safe.
  */
-import type { MapDisplay, NodeDisplay } from '@/components/canvas/tldraw/serializer';
+import type { EdgeLook, MapDisplay, NodeDisplay } from '@/components/canvas/tldraw/serializer';
 import { completeness, completenessPercent } from '@/lib/bible/completeness';
 import type { BibleKind } from '@/lib/bible/kinds';
 
@@ -35,6 +35,24 @@ export function nodeDisplayFor(element: DisplayElement, kindLabels: Readonly<Rec
     return { name: element.name, kindLabel, badgeLabel: words.percent(percent), badgeTone: percent === 100 ? 'complete' : percent === 0 ? 'none' : 'partial', detail };
 }
 
+/** What a game map's relation holds beside its label (12.6: `MapRelationView`), and the words round it. */
+export interface EdgeFacts {
+    needs?: string;
+    amount?: string;
+    broken?: true;
+}
+export interface EdgeWords {
+    needs: (what: string) => string;
+    /** The one word a broken condition is called by, on the canvas and in the list alike. */
+    broken: string;
+}
+
+/** "broken · needs Bell Key or something that was deleted", "3", or '' for a relation with nothing written. */
+export function edgeLookOf(facts: EdgeFacts, words: EdgeWords): EdgeLook {
+    const parts = [...(facts.broken ? [words.broken] : []), ...(facts.needs ? [words.needs(facts.needs)] : []), ...(facts.amount ? [facts.amount] : [])];
+    return { note: parts.join(' · '), broken: facts.broken ?? false };
+}
+
 /** A derived map's facts about an element (Phase 3.2), for its card's second line. */
 export interface OrderFacts {
     kind: string;
@@ -56,13 +74,16 @@ export function nodeDetailFor(element: OrderFacts, words: { unplaced: string }):
 
 export function buildMapDisplay(
     nodes: ReadonlyArray<{ elementId: string; element: DisplayElement & Partial<OrderFacts> }>,
-    relations: ReadonlyArray<{ relationId: string; label: string }>,
+    relations: ReadonlyArray<{ relationId: string; label: string } & EdgeFacts>,
     kindLabels: Readonly<Record<string, string>>,
     words: BadgeWords & { unplaced?: string },
+    /** 12.6: given on a game's map, whose edges then have a look each. */
+    edgeWords?: EdgeWords,
 ): MapDisplay {
     const unplaced = words.unplaced ?? '';
     return {
         nodes: new Map(nodes.map((n) => [n.elementId, nodeDisplayFor(n.element, kindLabels, words, nodeDetailFor({ kind: n.element.kind, orderRank: n.element.orderRank, storyTime: n.element.storyTime }, { unplaced }))])),
         edgeLabels: new Map(relations.map((r) => [r.relationId, r.label])),
+        ...(edgeWords ? { edgeLooks: new Map(relations.map((r) => [r.relationId, edgeLookOf(r, edgeWords)] as const)) } : {}),
     };
 }
