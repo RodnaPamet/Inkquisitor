@@ -261,7 +261,7 @@ export function normaliseFieldEntries(kind: BibleElementKind, entries: readonly 
 }
 
 /** The element's stored fields, decoded, by key. */
-export async function readFieldValues(db: PrismaTx, ctx: WorkspaceRequestContext, elementId: string): Promise<Map<string, FieldValue>> {
+export async function readFieldValues(db: PrismaTx, ctx: Pick<WorkspaceRequestContext, 'workspaceId'>, elementId: string): Promise<Map<string, FieldValue>> {
     const rows = await BibleFieldRepository.listForElement(db, ctx.workspaceId, elementId);
     return new Map(rows.map((r) => [r.key, decodeFieldValue(r.value)]));
 }

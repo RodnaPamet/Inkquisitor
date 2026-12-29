@@ -90,7 +90,8 @@ deleted workspace is simply missing from every page but the restore list, and th
 keep working. One of its OWNERs may restore it within 30 days from the page a signed-in person with no
 workspace lands on. Then the daily `workspace-purge` job deletes, in this order: every object under
 `workspaces/<id>/` in storage, what the app keeps on its own disk for each game's engine work
-(`<FILE_STORAGE_ROOT>/projects/<bookId>/`, 13.2; the purge of one book deletes its own the same way; the engine project
+(`<FILE_STORAGE_ROOT>/projects/<bookId>/`, 13.2: the copies of asset files the author added among them, 14.1, which are not
+encrypted, and the Assets page says so; the purge of one book deletes its own the same way; the engine project
 itself is the author's and is never touched), the copies of those projects in a folder the author chose (13.3: exactly
 `<chosen>/Inkquisitor checkpoints/<project link id>/`; when that disk is not connected they stay, a log line counts
 them, and the Engine page says beforehand that the author deletes them by hand then; no copy is encrypted), every queued or retained job naming it, and the workspace row, whose cascade takes every

@@ -295,7 +295,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
         model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion' ||
-        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'ProjectCheckpoint' || model === 'EngineReceipt' || model === 'GameAssetVersion';
+        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt';
     const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
@@ -424,13 +424,14 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'AgentToolCall.args',
             'AgentToolCall.dryRun',
             'AgentToolCall.result',
+            // An asset version's file (Phase 14.1): who made it, where it came from, and the names inside it.
+            'GameAsset.ask',
+            'GameAssetVersion.manifest',
             // 13.3: where a copy of the project is, what changed in it, what a rollback did, and where a made thing stands.
             'ProjectCheckpoint.storeRoot',
             'ProjectCheckpoint.manifest',
             'ProjectCheckpoint.rollback',
             'EngineReceipt.enginePath',
-            // An asset version's file (Phase 14.1): who made it, where it came from, and the names inside it.
-            'GameAssetVersion.manifest',
         ].sort(),
     );
 });

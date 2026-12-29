@@ -131,6 +131,7 @@ export function placed(times: number): Buffer {
 /** A million triangles' worth of points and as many moments, with no data; `over` names them again and again. */
 const reusing = (over: Json): Buffer =>
     packGlb({ asset: { version: '2.0' }, nodes: [{ mesh: 0 }], accessors: [{ componentType: 5126, count: 2_999_997, type: 'VEC3' }, { componentType: 5126, count: 2_999_997, type: 'SCALAR' }], ...over });
+const unused = (accessors: Json[]): Buffer => packGlb({ asset: { version: '2.0' }, buffers: [{ byteLength: 64 }], bufferViews: [{ buffer: 0, byteLength: 64 }], accessors }, Buffer.alloc(64));
 const oneMesh = (primitive: Json, times = 1): Json[] => [{ primitives: Array.from({ length: times }, () => ({ attributes: { POSITION: 0 }, ...primitive })) }];
 export function packedList(extension: string, about: Json): Buffer {
     const g = new Glb();
@@ -160,6 +161,10 @@ export const HOSTILE_GLBS: ReadonlyArray<readonly [string, () => Buffer, string]
     ['one list of points under 2,000 shapes', () => reusing({ meshes: oneMesh({ targets: Array.from({ length: 2_000 }, () => ({ POSITION: 0 })) }) }), 'TOO_MUCH_TO_HOLD'],
     ['one list of points in 2,000 sets of lines', () => reusing({ meshes: oneMesh({ mode: 1 }, 2_000) }), 'TOO_MUCH_TO_HOLD'],
     ['one list of moments in 80 movements', () => reusing({ meshes: oneMesh({}), animations: Array.from({ length: 80 }, () => MOVEMENT) }), 'TOO_MUCH_TO_HOLD'],
+    // A reader makes an array of every list, used or not, and of every one that names the same bytes.
+    ['forty lists of the same bytes, that nothing uses', () => unused(Array.from({ length: 40 }, () => ({ componentType: 5126, count: 1_000_000, type: 'MAT4', bufferView: 0 }))), 'TOO_MUCH_TO_HOLD'],
+    ['a list whose type is a word every object knows', () => unused([{ componentType: 5126, count: 1_000, type: 'constructor' }, ...Array.from({ length: 40 }, () => ({ componentType: 5126, count: 1_000_000, type: 'MAT4' }))]), 'SHAPE_WRONG'],
+    ['a list that puts more in place than it has', () => unused([{ componentType: 5126, count: 3, type: 'VEC3', sparse: { count: 2 ** 40, indices: { bufferView: 0, componentType: 5125 }, values: { bufferView: 0 } } }]), 'SHAPE_WRONG'],
     ['a packed list of eight gigabytes', () => packedList('EXT_meshopt_compression', { count: 2 ** 25, byteStride: 256 }), 'TOO_MUCH_TO_HOLD'],
     ['a packed list below nothing', () => packedList('KHR_meshopt_compression', { count: -1, byteStride: -(2 ** 40) }), 'SHAPE_WRONG'],
     ['a mesh whose size is inside its packing', () => reusing({ meshes: oneMesh({ extensions: { KHR_draco_mesh_compression: {} } }) }), 'PACKED_WITH_DRACO'],
@@ -181,6 +186,8 @@ export const HOSTILE_GLBS: ReadonlyArray<readonly [string, () => Buffer, string]
     }, 'NOT_GLB'],
     ['a node that is its own ancestor', () => packGlb({ asset: { version: '2.0' }, nodes: [{ children: [1] }, { children: [0] }] }), 'NODES_NOT_A_TREE'],
     ['a branch that hangs from two places', () => packGlb({ asset: { version: '2.0' }, nodes: [{ children: [2] }, { children: [2] }, {}] }), 'NODES_NOT_A_TREE'],
+    ['a scene that names one node a thousand times', () => oneBox({ scenes: [{ nodes: Array.from({ length: 1_000 }, () => 0) }] }), 'NODES_NOT_A_TREE'],
+    ['a scene that names a node which hangs from another', () => packGlb({ asset: { version: '2.0' }, scenes: [{ nodes: [0, 1] }], nodes: [{ children: [1] }, {}] }), 'NODES_NOT_A_TREE'],
     ['a small picture that says it is a hundred thousand wide', () => {
         const g = new Glb();
         g.node('Box', g.mesh());
@@ -192,6 +199,12 @@ export const HOSTILE_GLBS: ReadonlyArray<readonly [string, () => Buffer, string]
         g.node('Box', g.mesh());
         const view = g.view(pngClaiming(16_384, 16_384));
         return g.bytes({ images: Array.from({ length: 2 }, () => ({ bufferView: view, mimeType: 'image/png' })) });
+    }, 'PICTURE_TOO_LARGE'],
+    ['a thousand small pictures, each of the same two megabytes', () => {
+        const g = new Glb();
+        g.node('Box', g.mesh());
+        const view = g.view(Buffer.concat([pngClaiming(4, 4), Buffer.alloc(2 * 1024 * 1024)]));
+        return g.bytes({ images: Array.from({ length: 1_000 }, () => ({ bufferView: view, mimeType: 'image/png' })) });
     }, 'PICTURE_TOO_LARGE'],
     ['a picture that is none', () => oneBox({ images: [{ uri: 'data:image/png;base64,AAAA' }] }), 'PICTURE_UNREADABLE'],
 ];

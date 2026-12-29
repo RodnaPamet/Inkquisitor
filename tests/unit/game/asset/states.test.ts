@@ -64,7 +64,7 @@ describe('what the checks make of a version', () => {
     });
 });
 
-const ALLOWED: LicenceStanding = { standing: 'ALLOWED', code: 'cc0-1.0', name: 'CC0', reviewed: false };
+const ALLOWED: LicenceStanding = { standing: 'ALLOWED', code: 'cc0-1.0', name: 'CC0', reviewed: false, shareAlike: false };
 const HASH = 'a'.repeat(64);
 const asked = (over: Partial<DecisionFacts> = {}): DecisionFacts => ({
     decision: 'APPROVED',
@@ -74,6 +74,7 @@ const asked = (over: Partial<DecisionFacts> = {}): DecisionFacts => ({
     plan: { targetProfiles: ['unity-desktop-urp'], budgetClass: 'prop.medium' },
     manifest: { budgetClass: 'prop.medium', representations: [file('master'), file('engine-unity')], results: [sourceCheck(), readyCheck('unity-desktop-urp')] },
     licence: ALLOWED,
+    shareAlikeSeen: false,
     ...over,
 });
 
@@ -139,6 +140,14 @@ describe('an approval', () => {
         expect(decisionRefusal(asked({ shownSha256: 'b'.repeat(64) }))?.reason).toBe('ASSET_CHANGED');
         expect(decisionRefusal(asked({ licence: { standing: 'UNKNOWN', code: null } }))).toEqual({ reason: 'LICENCE_UNKNOWN', details: { licence: null } });
         expect(decisionRefusal(asked({ licence: { standing: 'REFUSED', code: 'x', name: 'The X Licence', reviewed: false, because: 'NOT_COMMERCIAL' } }))).toEqual({ reason: 'LICENCE_NOT_ALLOWED', details: { licence: 'x', name: 'The X Licence', because: 'NOT_COMMERCIAL' } });
+    });
+
+    it('under a share-alike licence waits for a yes to what it asks, after every wall and never instead of one', () => {
+        const licence: LicenceStanding = { ...ALLOWED, code: 'sa', name: 'SA', shareAlike: true };
+        expect(decisionRefusal(asked({ licence }))).toEqual({ reason: 'SHARE_ALIKE_NOT_SEEN', details: { licence: 'sa', name: 'SA' } });
+        expect(decisionRefusal(asked({ licence, shareAlikeSeen: true }))).toBeNull();
+        expect(decisionRefusal(asked({ licence, plan: { targetProfiles: [], budgetClass: null } }))?.reason).toBe('NOT_ENGINE_READY');
+        for (const decision of ['RETAKE', 'REJECTED'] as const) expect(decisionRefusal(asked({ licence, decision }))).toBeNull();
     });
 
     it('a retake and a rejection ask for the version that was shown, and nothing of its licence or its engines', () => {

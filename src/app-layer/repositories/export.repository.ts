@@ -108,8 +108,9 @@ export const BookExportReaders = {
         db.engineReceipt.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
     toolApprovals: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.toolApproval.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
-    /** 14.1: a game's assets, and every version's record of its files. */
-    gameAssets: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) => db.gameAsset.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
+    /** 14.1: a game's assets, and every version's record of its files. Never what was asked to be added: that is where files are on this computer. */
+    gameAssets: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
+        db.gameAsset.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take, omit: { ask: true, askState: true, askedAt: true, askedById: true, askReason: true, askFile: true } }),
     gameAssetVersions: (db: Db, workspaceId: string, bookId: string, a: string | null, take: number) =>
         db.gameAssetVersion.findMany({ where: { workspaceId, bookId, ...after(a) }, orderBy: ID_ORDER, take }),
 } as const;

@@ -91,6 +91,7 @@ export const ASSET_REFUSALS = [
     'ASSET_CHANGED',
     'LICENCE_UNKNOWN',
     'LICENCE_NOT_ALLOWED',
+    'SHARE_ALIKE_NOT_SEEN',
     'NOT_ENGINE_READY',
     'ASSET_RETIRED',
     'ASSET_LOCKED',
@@ -107,11 +108,14 @@ export interface DecisionFacts {
     readonly plan: AssetPlan;
     readonly manifest: Pick<AssetManifest, 'representations' | 'results' | 'budgetClass'>;
     readonly licence: LicenceStanding;
+    /** The author said yes to what a share-alike licence asks of a changed copy. */
+    readonly shareAlikeSeen: boolean;
 }
 
 /**
  * Why a decision cannot be taken, or null. A retake and a rejection ask only that the version was checked and is the one that
- * was shown; an approval also asks where it came from and whether every engine it is for can take it.
+ * was shown; an approval also asks where it came from, whether every engine it is for can take it, and, where the licence is
+ * a share-alike one, that the author read what it asks. That comes last: it is a question, and the others are walls.
  */
 export function decisionRefusal(f: DecisionFacts): { reason: AssetRefusal; details: Record<string, unknown> } | null {
     if (f.state !== 'CHECKED') return { reason: 'ASSET_NOT_CHECKED', details: { state: f.state } };
@@ -122,6 +126,7 @@ export function decisionRefusal(f: DecisionFacts): { reason: AssetRefusal; detai
     const verdicts = engineVerdicts(f.plan, f.manifest);
     const lacking = verdicts.filter((v) => !v.ready);
     if (verdicts.length === 0 || lacking.length > 0) return { reason: 'NOT_ENGINE_READY', details: { engines: lacking.map(({ engine, profile, reason }) => ({ engine, profile, reason })) } };
+    if (f.licence.shareAlike && !f.shareAlikeSeen) return { reason: 'SHARE_ALIKE_NOT_SEEN', details: { licence: f.licence.code, name: f.licence.name } };
     return null;
 }
 

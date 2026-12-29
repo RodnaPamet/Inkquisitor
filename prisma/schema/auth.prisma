@@ -115,6 +115,7 @@ model User {
   /// Phase 13.2 (D77): runs asked for, and calls decided; each link is cleared when the person is deleted.
   agentRunsRequested      AgentRun[]             @relation("AgentRunRequestedBy")
   assetVersionsDecided    GameAssetVersion[]     @relation("AssetVersionDecidedBy")
+  assetFilesAsked         GameAsset[]            @relation("GameAssetAskedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
   rollbacksAsked ProjectCheckpoint[] @relation("ProjectCheckpointRollbackBy")
 }

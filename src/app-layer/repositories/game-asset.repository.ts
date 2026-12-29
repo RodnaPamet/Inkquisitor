@@ -6,8 +6,9 @@
  * A state is changed only from the state it may be changed from, in the statement itself: each such method answers whether
  * it did. LOCK ORDER: the asset's own lock after every lock of the bible, and before the audit trail's.
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
+import type { AskReason, AskState } from '@/lib/game/asset/ask';
 import type { AssetDecision, AssetState, Made, VersionState } from '@/lib/game/asset/states';
 import type { AssetOrigin, AssetType, TargetProfile } from '@/lib/game/asset/vocabulary';
 
@@ -15,6 +16,8 @@ type Db = PrismaTx;
 
 const ASSET_SELECT = { id: true, bookId: true, elementId: true, key: true, assetType: true, budgetClass: true, targetProfiles: true, state: true, version: true, createdAt: true, updatedAt: true } as const;
 export type GameAssetRow = Prisma.GameAssetGetPayload<{ select: typeof ASSET_SELECT }>;
+const ASK_SELECT = { id: true, bookId: true, key: true, ask: true, askState: true, askReason: true, askFile: true, askedById: true } as const;
+export type GameAssetAskRow = Prisma.GameAssetGetPayload<{ select: typeof ASK_SELECT }>;
 
 export const GameAssetRepository = {
     /** Everything that numbers, approves or changes one asset waits here. */
@@ -45,6 +48,41 @@ export const GameAssetRepository = {
     async update(db: Db, workspaceId: string, id: string, baseVersion: number, data: { state: AssetState; budgetClass: string | null; targetProfiles: readonly TargetProfile[] }): Promise<boolean> {
         const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, version: baseVersion }, data: { state: data.state, budgetClass: data.budgetClass, targetProfiles: [...data.targetProfiles], version: baseVersion + 1 } });
         return count === 1;
+    },
+
+    // ─── Files the author asked to add ─────────────────────────────
+
+    async findAsk(db: Db, workspaceId: string, id: string): Promise<GameAssetAskRow | null> {
+        return db.gameAsset.findFirst({ where: { workspaceId, id, askState: { not: null } }, select: ASK_SELECT });
+    },
+    /** In the place of whatever was asked before, unless the host is reading that. */
+    async askFor(db: Db, workspaceId: string, id: string, data: { ask: string; askedById: string; askedAt: Date }): Promise<boolean> {
+        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, OR: [{ askState: null }, { askState: { not: 'READING' } }] }, data: { askState: 'WAITING', ask: data.ask, askedById: data.askedById, askedAt: data.askedAt, askReason: null, askFile: null } });
+        return count === 1;
+    },
+    /** WAITING → READING. */
+    async claimAsk(db: Db, workspaceId: string, id: string): Promise<boolean> {
+        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, askState: 'WAITING' }, data: { askState: 'READING' } });
+        return count === 1;
+    },
+    /** The files are a version now. */
+    async clearAsk(db: Db, workspaceId: string, id: string): Promise<void> {
+        await db.gameAsset.updateMany({ where: { workspaceId, id, askState: 'READING' }, data: { askState: null, ask: null, askedById: null, askedAt: null } });
+    },
+    async refuseAsk(db: Db, workspaceId: string, id: string, from: AskState, data: { reason: AskReason; file: number | null }): Promise<boolean> {
+        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, askState: from }, data: { askState: 'REFUSED', askReason: data.reason, askFile: data.file } });
+        return count === 1;
+    },
+    /** What a host that died was reading, in this workspace. */
+    async refuseLostAsks(db: Db, workspaceId: string): Promise<number> {
+        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, askState: 'READING' }, data: { askState: 'REFUSED', askReason: 'HOST_STOPPED', askFile: null } });
+        return count;
+    },
+    /** Workspaces in which a host was reading or checking an asset's files, for the tool host as it starts (outside row-level security: ids only). */
+    async workspacesWithHeldAssets(db: PrismaClient, take: number): Promise<string[]> {
+        const asks = await db.gameAsset.groupBy({ by: ['workspaceId'], where: { askState: 'READING' }, orderBy: { workspaceId: 'asc' }, take });
+        const checks = await db.gameAssetVersion.groupBy({ by: ['workspaceId'], where: { state: 'CHECKING' }, orderBy: { workspaceId: 'asc' }, take });
+        return [...new Set([...asks, ...checks].map((r) => r.workspaceId))];
     },
 };
 
@@ -103,6 +141,11 @@ export const GameAssetVersionRepository = {
     /** CHECKING → CHECKED or CHECK_FAILED, with what was found; only while the version is still this worker's. */
     async settleCheck(db: Db, workspaceId: string, id: string, claim: Date, data: { state: Extract<VersionState, 'CHECKED' | 'CHECK_FAILED'>; checkSetVersion: number; manifest: string }): Promise<boolean> {
         const { count } = await db.gameAssetVersion.updateMany({ where: { workspaceId, id, state: 'CHECKING', updatedAt: claim }, data: { state: data.state, checkSetVersion: data.checkSetVersion, manifest: data.manifest } });
+        return count === 1;
+    },
+    /** CHECKING → REGISTERED, by the worker that has it. */
+    async giveBackCheck(db: Db, workspaceId: string, id: string, claim: Date): Promise<boolean> {
+        const { count } = await db.gameAssetVersion.updateMany({ where: { workspaceId, id, state: 'CHECKING', updatedAt: claim }, data: { state: 'REGISTERED' } });
         return count === 1;
     },
     /** CHECKING → REGISTERED for every version whose worker has said nothing since `silentSince`: it is checked again from the start. */

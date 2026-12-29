@@ -20,17 +20,18 @@
 import type { AuditEventPayload } from '@/app-layer/events/audit';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
-import { GameAssetRepository, GameAssetVersionRepository, type GameAssetRow, type GameAssetVersionMeta, type GameAssetVersionRow } from '@/app-layer/repositories/game-asset.repository';
+import { GameAssetRepository, GameAssetVersionRepository, type GameAssetAskRow, type GameAssetRow, type GameAssetVersionMeta, type GameAssetVersionRow } from '@/app-layer/repositories/game-asset.repository';
 import { AssetDecisionInput, AssetVersionInput, GameAssetChange, GameAssetInput } from '@/app-layer/schemas/assets';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import type { AskReason, AskState, AssetAsk } from '@/lib/game/asset/ask';
 import { BRIEF_FIELDS, briefSha256, recipeSha256, versionSha256, type AssetBrief } from '@/lib/game/asset/hash';
 import { LICENCES, type LicenceStanding, type LicenceTable } from '@/lib/game/asset/licences';
 import { assetKeyCandidates } from '@/lib/game/asset/names';
 import { ASSET_FORMAT, ASSET_FORMAT_VERSION, NO_CONTENT, type AssetContent, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
 import { checkOutcome, decisionRefusal, engineVerdicts, isOutOfDate, REPAIRS_IN_A_ROW_MAX, repairsSpent, VERSION_STATES, type AssetPlan, type AssetRefusal, type AssetState, type EngineVerdict, type VersionState } from '@/lib/game/asset/states';
-import { assetManifestForStorage, cleanAuthor, storedManifest } from '@/lib/game/asset/storage';
+import { assetManifestForStorage, cleanAuthor, storedAsk, storedManifest } from '@/lib/game/asset/storage';
 import { ASSET_TYPES, ASSETS_PER_GAME_LISTED_MAX, VERSIONS_PER_ASSET_LISTED_MAX, type AssetOrigin, type AssetType, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import { OUR_FRAME, OUR_METRES_PER_UNIT } from '@/lib/game/transform';
 import { assertToolsOffered, writeTrail } from './agent-run-common';
@@ -42,12 +43,13 @@ const REFUSAL_WORDS: Readonly<Record<AssetRefusal, string>> = {
     ASSET_CHANGED: 'This is not the version that was shown.',
     LICENCE_UNKNOWN: 'Nothing is known here about the licence of this version.',
     LICENCE_NOT_ALLOWED: 'The licence of this version does not allow it.',
+    SHARE_ALIKE_NOT_SEEN: 'Its licence asks something of a changed copy, and nobody said yes to that.',
     NOT_ENGINE_READY: 'An engine this asset is for cannot take this version.',
     ASSET_RETIRED: 'This asset was put away.',
     ASSET_LOCKED: 'This asset is settled. Open it again to change it.',
     REPAIRS_SPENT: 'Too many repairs in a row have failed.',
 };
-const refusal = (reason: AssetRefusal, details: Record<string, unknown> = {}): ConflictError => new ConflictError(REFUSAL_WORDS[reason], { ...details, reason });
+export const refusal = (reason: AssetRefusal, details: Record<string, unknown> = {}): ConflictError => new ConflictError(REFUSAL_WORDS[reason], { ...details, reason });
 
 // ─── What a reader is handed ───────────────────────────────────────
 
@@ -86,8 +88,18 @@ export interface VersionView extends VersionMetaView {
     /** The bible entry was saved since; null when the entry is gone, or the file cannot be read. */
     readonly outOfDate: boolean | null;
 }
+/** What the author asked to add, while it is not a version. */
+export interface AskView {
+    readonly state: AskState;
+    readonly reason: AskReason | null;
+    /** Which of the files is to blame, from 0. */
+    readonly file: number | null;
+    /** As they were typed, for whoever may add files; null for everybody else, and for one that cannot be read. */
+    readonly asked: AssetAsk | null;
+}
 export interface AssetDetail {
     readonly asset: AssetView;
+    readonly ask: AskView | null;
     /** Newest first. */
     readonly versions: readonly VersionMetaView[];
     readonly truncated: boolean;
@@ -126,9 +138,10 @@ function versionView(v: GameAssetVersionRow, asset: GameAssetRow, newestEntryVer
         outOfDate: manifest && isOutOfDate(manifest, newestEntryVersion),
     };
 }
+const askView = (a: GameAssetAskRow, mayAsk: boolean): AskView => ({ state: a.askState as AskState, reason: a.askReason as AskReason | null, file: a.askFile, asked: mayAsk && a.ask ? storedAsk(a.ask) : null });
 const entryVersionNow = async (db: PrismaTx, workspaceId: string, asset: GameAssetRow): Promise<string | null> => (asset.elementId ? BibleVersionRepository.latestId(db, workspaceId, asset.elementId) : null);
 
-async function requireAsset(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, assetId: string): Promise<GameAssetRow> {
+export async function requireAsset(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, assetId: string): Promise<GameAssetRow> {
     const asset = await GameAssetRepository.find(db, ctx.workspaceId, bookId, assetId);
     if (!asset) throw new NotFoundError('Asset not found.');
     return asset;
@@ -167,7 +180,8 @@ export async function getGameAsset(ctx: WorkspaceRequestContext, bookId: string,
         const newest = shown[0] ? await GameAssetVersionRepository.find(db, ctx.workspaceId, bookId, shown[0].id) : null;
         const approved = newest?.state === 'APPROVED' ? newest : await GameAssetVersionRepository.findApproved(db, ctx.workspaceId, assetId);
         const view = (v: GameAssetVersionRow | null): VersionView | null => v && versionView(v, asset, entryVersion, licences);
-        return { asset: assetView(asset), versions: shown.map((v) => metaView(v, licences)), truncated: rows.length > shown.length, newest: view(newest), approved: view(approved) };
+        const ask = await GameAssetRepository.findAsk(db, ctx.workspaceId, assetId);
+        return { asset: assetView(asset), ask: ask && askView(ask, ctx.permissions.game.run), versions: shown.map((v) => metaView(v, licences)), truncated: rows.length > shown.length, newest: view(newest), approved: view(approved) };
     });
 }
 
@@ -194,8 +208,8 @@ async function requireVersion(db: PrismaTx, ctx: WorkspaceRequestContext, asset:
 const KEYS_TRIED = 50;
 
 /** What an entry asks for in figures and choices. Its type is one of ours by the template. */
-async function briefOf(db: PrismaTx, ctx: WorkspaceRequestContext, elementId: string): Promise<AssetBrief> {
-    const values = await readFieldValues(db, ctx, elementId);
+async function briefOf(db: PrismaTx, workspaceId: string, elementId: string | null): Promise<AssetBrief> {
+    const values = elementId ? await readFieldValues(db, { workspaceId }, elementId) : new Map<string, unknown>();
     const plain = (key: string): string | number | null => {
         const value = values.get(key);
         return typeof value === 'string' || typeof value === 'number' ? value : null;
@@ -212,7 +226,7 @@ export async function createGameAsset(ctx: WorkspaceRequestContext, bookId: stri
             await requireWritableGame(db, ctx, bookId);
             const entry = await requireElement(db, ctx, bookId, said.elementId);
             if (entry.kind !== 'ASSET') throw new NotFoundError('Element not found.');
-            const { asset_type } = await briefOf(db, ctx, entry.id);
+            const { asset_type } = await briefOf(db, ctx.workspaceId, entry.id);
             const assetType = ASSET_TYPES.find((t) => t === asset_type);
             if (!assetType) throw new ValidationError('The entry does not say what type of asset it is.', { reason: 'ASSET_TYPE_MISSING' });
             const keys = said.key ? [said.key] : assetKeyCandidates(entry.slug, KEYS_TRIED);
@@ -297,7 +311,7 @@ export async function registerAssetVersionInTx(db: PrismaTx, ctx: WorkspaceReque
         kind: said.kind,
         bibleElementId: asset.elementId,
         bibleVersionId,
-        briefSha256: briefSha256(await briefOf(db, ctx, asset.elementId)),
+        briefSha256: briefSha256(await briefOf(db, ctx.workspaceId, asset.elementId)),
         targetProfiles: asset.targetProfiles as TargetProfile[],
         budgetClass: asset.budgetClass,
         version: number,
@@ -343,6 +357,9 @@ export interface AssetCheckClaim {
     /** What the READY checks judge by: the asset's own, as they are now. */
     readonly targetProfiles: readonly TargetProfile[];
     readonly budgetClass: string | null;
+    readonly assetType: AssetType;
+    /** What the entry asks for now, in figures; nothing where it was deleted. */
+    readonly brief: AssetBrief;
 }
 
 /** Take a version to check. Null when it is not waiting for it: checked already, taken by another, or gone. */
@@ -354,7 +371,7 @@ export async function claimAssetCheckInTx(db: PrismaTx, workspaceId: string, boo
     const manifest = version && storedManifest(version.manifest);
     // Thrown, so that the claim goes back with the transaction.
     if (!asset || !manifest) throw new Error('an asset version that was claimed cannot be read');
-    return { versionId, at, manifest, targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass };
+    return { versionId, at, manifest, targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, assetType: asset.assetType as AssetType, brief: await briefOf(db, workspaceId, asset.elementId) };
 }
 
 /**
@@ -371,6 +388,9 @@ export async function settleAssetCheckInTx(
     const manifest = assetManifestForStorage({ ...claim.manifest, ...found.content, targetProfiles: [...claim.targetProfiles], budgetClass: claim.budgetClass, checkSetVersion: found.checkSetVersion, results: [...found.results] });
     return (await GameAssetVersionRepository.settleCheck(db, workspaceId, claim.versionId, claim.at, { state, checkSetVersion: found.checkSetVersion, manifest })) ? state : null;
 }
+
+/** Give a version back unchecked: the host is going down. */
+export const giveBackAssetCheckInTx = (db: PrismaTx, workspaceId: string, claim: AssetCheckClaim): Promise<boolean> => GameAssetVersionRepository.giveBackCheck(db, workspaceId, claim.versionId, claim.at);
 
 /** Whatever was being checked by a worker that has said nothing since then waits to be checked again. */
 export const releaseLostAssetChecksInTx = (db: PrismaTx, workspaceId: string, silentSince: Date): Promise<number> => GameAssetVersionRepository.releaseLostChecks(db, workspaceId, silentSince);
@@ -394,7 +414,8 @@ export async function decideAssetVersion(ctx: WorkspaceRequestContext, bookId: s
         const manifest = storedManifest(version.manifest);
         if (!manifest) throw refusal('ASSET_CHANGED');
         const sha256 = versionSha256(manifest);
-        const no = decisionRefusal({ decision: said.decision, shownSha256: said.sha256, versionSha256: sha256, state: version.state as VersionState, plan: planOf(asset), manifest, licence: licences.standing(version.licenceCode) });
+        const licence = licences.standing(version.licenceCode);
+        const no = decisionRefusal({ decision: said.decision, shownSha256: said.sha256, versionSha256: sha256, state: version.state as VersionState, plan: planOf(asset), manifest, licence, shareAlikeSeen: said.shareAlikeSeen === true });
         if (no) throw refusal(no.reason, no.details);
 
         const at = await GameAssetRepository.now(db);
@@ -403,7 +424,7 @@ export async function decideAssetVersion(ctx: WorkspaceRequestContext, bookId: s
         const decided: AssetManifest = approval ? { ...manifest, targetProfiles: asset.targetProfiles as TargetProfile[], approval } : manifest;
         const superseded = said.decision === 'APPROVED' ? await GameAssetVersionRepository.supersedeApproved(db, ctx.workspaceId, assetId) : null;
         if (!(await GameAssetVersionRepository.decide(db, ctx.workspaceId, versionId, { state: said.decision, manifest: assetManifestForStorage(decided), decidedById: ctx.userId, decidedAt: at, decidedSha256: sha256 }))) throw refusal('ASSET_NOT_CHECKED');
-        await writeTrail(db, ctx, [{ action: 'GAME_ASSET_VERSION_DECIDED', entityType: 'GameAssetVersion', entityId: versionId, details: { bookId, assetId, number: version.number, decision: said.decision, sha256, ...(superseded ? { superseded } : {}) } }]);
+        await writeTrail(db, ctx, [{ action: 'GAME_ASSET_VERSION_DECIDED', entityType: 'GameAssetVersion', entityId: versionId, details: { bookId, assetId, number: version.number, decision: said.decision, sha256, ...(superseded ? { superseded } : {}), ...(approval && licence.standing === 'ALLOWED' && licence.shareAlike ? { shareAlike: 'SEEN' } : {}) } }]);
         const now = await requireVersion(db, ctx, asset, versionId);
         return versionView(now, asset, await entryVersionNow(db, ctx.workspaceId, asset), licences);
     });
