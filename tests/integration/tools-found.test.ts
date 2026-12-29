@@ -28,7 +28,7 @@ import { askForLook, chooseTool, getTools, setToolUse, type FoundProgramView, ty
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
 import { LOOK_STALE_MS } from '@/lib/tools/found-vocabulary';
-import type { Tool } from '@/lib/tools/contract';
+import type { Sha256, Tool } from '@/lib/tools/contract';
 import { ONLINE, runInLocalLane } from '../helpers/edition';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { madeUpMachine, type MadeUp, type MadeUpMachine } from '../helpers/made-up-machine';
@@ -64,6 +64,8 @@ const look = async (m: MadeUp): Promise<ToolsView> => {
     return getTools(ctx);
 };
 const of = (view: ToolsView, tool: Tool): FoundProgramView[] => view.tools.find((t) => t.tool === tool)!.programs;
+/** What an add-on offers, as its hash. */
+const LIST = 'a'.repeat(64) as Sha256;
 const MAYA = (year: number) => `/usr/autodesk/maya${year}/bin/maya`;
 const linux = (...files: string[]): MadeUp => ({ platform: 'linux', files: Object.fromEntries(files.map((f) => [f, ''])) });
 const trail = async () => (await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, entityType: 'ToolConnection' }, orderBy: { createdAt: 'asc' } })).map((a) => a.action);
@@ -95,7 +97,7 @@ it('what the add-on said of the version stands when a look knows less; another v
     const at = '/usr/bin/blender';
     const blender = (said: string): MadeUp => ({ ...linux(at), path: ['/usr/bin'], answers: { [at]: { exitCode: 0, text: said } } });
     const [found] = of(await look(blender('Blender 4.5.1 LTS')), 'BLENDER');
-    await recordToolConnection(ctx.workspaceId, { tool: 'BLENDER', executable: at, toolVersion: '4.5.1', adapterVersion: '1', toolListSha256: 'a'.repeat(64), supported: true, trusted: true });
+    await recordToolConnection(ctx.workspaceId, { tool: 'BLENDER', executable: at, toolVersion: '4.5.1', adapterVersion: '1', toolListSha256: LIST, supported: true, trusted: true });
     const after = async (said: string) => of(await look(blender(said)), 'BLENDER').map((p) => [p.id === found.id, p.toolVersion, p.state, p.problem]);
     expect(await after('')).toEqual([[true, '4.5.1', 'READY', 'NO_ANSWER']]);
     expect(await after('Blender 4.5')).toEqual([[true, '4.5.1', 'READY', null]]);
@@ -160,7 +162,7 @@ describe('"Choose it myself"', () => {
         const [row] = of(await getTools(ctx), 'MAYA');
         expect(row).toMatchObject({ executable: mine, state: 'FOUND', chosenByAuthor: true });
         const [installed] = await findInstalled(on(machine), ctx.workspaceId, 'MAYA', never);
-        await recordToolConnection(ctx.workspaceId, { tool: 'MAYA', executable: installed.executable, toolVersion: '2027.3', adapterVersion: '1', toolListSha256: 'a'.repeat(64), supported: true, trusted: true });
+        await recordToolConnection(ctx.workspaceId, { tool: 'MAYA', executable: installed.executable, toolVersion: '2027.3', adapterVersion: '1', toolListSha256: LIST, supported: true, trusted: true });
         expect(of(await getTools(ctx), 'MAYA')).toMatchObject([{ id: row.id, state: 'READY', bridge: '1' }]);
         await setToolUse(ctx, row.id, { use: false });
         expect(await findInstalled(on(machine), ctx.workspaceId, 'MAYA', never)).toEqual([]);
