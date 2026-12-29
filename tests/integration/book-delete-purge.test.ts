@@ -19,13 +19,15 @@ jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
 
+import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { executorRegistry } from '@/app-layer/jobs/executor-registry';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
 import { getBookBoard, getElement } from '@/app-layer/usecases/bible-elements';
-import { deleteBook, getBook, listBooks, listDeletedBooks, restoreBook } from '@/app-layer/usecases/books';
+import { createBook, deleteBook, getBook, listBooks, listDeletedBooks, restoreBook } from '@/app-layer/usecases/books';
 import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { createChapter, createScene, getManuscriptOutline } from '@/app-layer/usecases/manuscript';
 import { saveSceneText } from '@/app-layer/usecases/manuscript-scenes';
@@ -33,6 +35,7 @@ import { runStressTest, scriptedTester } from '../helpers/interrogation';
 import { exportsOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
 import { seedInterview } from '../helpers/interview';
 import { seedBible } from '../helpers/bible';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
 import { REPO_ROOT } from '../helpers/repo-files';
@@ -125,6 +128,10 @@ describe('a deleted book', () => {
         const signed = new URL((await issueExportDownload(ctx, seeded.bookId, exportId, 'http://localhost')).url).search;
         // Materials (Phase 6.3): a query letter's version 1 and an agent's variant, so their routes have rows to read.
         const { variantId } = await seedMaterials(ctx, seeded.bookId, 'routes');
+        // The engine routes (Phase 13.2) are a game's alone, so a game of its own answers for them.
+        const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
+        const engine = await seedEngineRows(ctx, game.id, 'routes');
+        const engineValue = (p: string) => ({ bookId: game.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId })[p] ?? value(p);
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -156,7 +163,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                file.includes('/engine/') ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
@@ -209,6 +216,8 @@ describe('a deleted book', () => {
                 'POST interviews/[sessionId]/editor-questions/route.ts': { elementId: seeded.characterId, fieldKey: 'wound', text: 'After deletion?' },
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
+                'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
+                'POST engine/runs/[runId]/calls/[callId]/decision/route.ts': { decision: 'APPROVED', commandSha256: '0'.repeat(64), stateSha256: '0'.repeat(64) },
             };
             const upload = tail === 'research/briefs/[briefId]/sources/route.ts';
             const body = ['GET', 'DELETE'].includes(method)
@@ -233,6 +242,7 @@ describe('a deleted book', () => {
         // Live, its GETs answer (so a 404 below is about the deletion, not a probe that never resolved).
         for (const c of cases.filter((x) => x.method === 'GET')) expect([c.file, (await call(c.file, c.method)).status]).toEqual([c.file, 200]);
         await deleteBook(ctx, seeded.bookId);
+        await deleteBook(ctx, game.id);
         for (const c of cases) expect([`${c.method} ${c.file}`, (await call(c.file, c.method)).status]).toEqual([`${c.method} ${c.file}`, 404]);
         session.userId = null;
         // A harness bound, not a verdict: it loads every route module under a book and seeds a manuscript, a draft
@@ -336,6 +346,39 @@ describe('the purge', () => {
         expect(row.detailsJson).toEqual({ elements: dueBefore.elements, relations: dueBefore.relations, versions: dueBefore.versions, exportObjects: 0 });
         // Idempotent: purged once, never found again.
         expect((await purgeDeletedBooks()).due).toBe(0);
+    });
+
+    it('takes a game’s engine work with it: every row, and its folder under the app data, and no other book’s', async () => {
+        const appData = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-purge-'));
+        const games = [await createBook(ctx, { title: 'Due', medium: 'GAME' }), await createBook(ctx, { title: 'Kept', medium: 'GAME' })];
+        const rows = async (bookId: string) => [
+            await prisma.gameProjectLink.count({ where: { bookId } }),
+            await prisma.gameDocument.count({ where: { bookId } }),
+            await prisma.agentRun.count({ where: { bookId } }),
+            await prisma.agentStep.count({ where: { bookId } }),
+            await prisma.agentToolCall.count({ where: { bookId } }),
+            await prisma.toolApproval.count({ where: { bookId } }),
+        ];
+        for (const g of games) {
+            await seedEngineRows(ctx, g.id, 'purge');
+            await fs.mkdir(path.join(appData, 'projects', g.id, 'checkpoints'), { recursive: true });
+            await fs.writeFile(path.join(appData, 'projects', g.id, 'checkpoints', 'tower.blend'), 'a scene');
+        }
+        const [due, kept] = games;
+        await deleteBook(ctx, due.id);
+        await purgeDeletedBooks({ appData });
+        expect((await fs.readdir(path.join(appData, 'projects'))).length).toBe(2);
+        await deletedDaysAgo(due.id, 31);
+        // A folder that cannot be removed keeps the book for tomorrow: a purge never leaves files it says are gone.
+        const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
+        expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
+        rm.mockRestore();
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
+        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(await fs.readdir(path.join(appData, 'projects'))).toEqual([kept.id]);
+        await fs.rm(appData, { recursive: true });
     });
 
     it('skips a book restored after it was found due, and purges a second book of the same run', async () => {

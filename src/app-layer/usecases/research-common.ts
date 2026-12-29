@@ -77,6 +77,7 @@ import {
     MaterialVersionRepository,
     QueryLetterVariantRepository,
 } from '@/app-layer/repositories/materials.repository';
+import { AgentRunRepository } from '@/app-layer/repositories/tools.repository';
 import { StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import { ResearchBriefRepository } from '@/app-layer/repositories/research.repository';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
@@ -143,6 +144,8 @@ export const BOOK_INDEX_ANSWERS_MAX = 50_000;
 export const BOOK_INDEX_ANSWER_PAGE = 1_000;
 /** Query letter variants indexed at most: every one a book can hold, twice over (a concurrent add may pass the hold by a few). */
 export const BOOK_INDEX_VARIANTS_MAX = 2 * QUERY_VARIANTS_MAX;
+/** A game's runs whose goal (the author's own words, 13.2) is indexed at most; past it the index is incomplete. */
+export const BOOK_INDEX_GOALS_MAX = 10_000;
 
 export async function requireBrief(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, briefId: string) {
     await requireBook(db, ctx, bookId);
@@ -276,6 +279,11 @@ async function readAuthorWords(db: PrismaTx, ctx: WorkspaceRequestContext, bookI
     const variants = await QueryLetterVariantRepository.list(db, ctx.workspaceId, bookId, BOOK_INDEX_VARIANTS_MAX + 1);
     for (const v of variants.slice(0, BOOK_INDEX_VARIANTS_MAX)) add(v.personalLine);
     if (variants.length > BOOK_INDEX_VARIANTS_MAX) return { cut: true };
+    // 13.2: what the author asked of the runs on a game's engine project.
+    if (full()) return { cut: false };
+    const goals = await AgentRunRepository.goalsForIndex(db, ctx.workspaceId, bookId, BOOK_INDEX_GOALS_MAX + 1);
+    if (goals.length > BOOK_INDEX_GOALS_MAX) return { cut: true };
+    for (const r of goals) add(r.goal);
     // The workspace's author bio, a submission material too: its latest answers and newest version. Read only for a
     // full member (`workspace.shared`): a collaborator is never shown the bio, nor told by a refusal that one exists.
     if (full() || !ctx.permissions.workspace.shared) return { cut: false };

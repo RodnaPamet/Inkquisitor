@@ -1,0 +1,60 @@
+/**
+ * The words of a run (13.2) are the database's: every list of `run-vocabulary.ts` and of the contract is the CHECK that
+ * holds it, word for word, so neither can gain a state the other refuses.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { TOOLS } from '@/lib/tools/contract';
+import { EFFECT_IDS } from '@/lib/tools/effects';
+import { CALL_STATUSES, CONNECTION_STATES, DOCUMENT_KINDS, ENGINE_REFUSALS, HELD_RUN_STATUSES, isDone, isHeldRun, isLiveRun, isUnsettled, LINK_STATES, LIVE_RUN_STATUSES, mayHoldForRun, RUN_HEARTBEAT_MS, RUN_STATUSES, RUN_STOP_REASONS, STALE_RUN_MS, VERDICTS } from '@/lib/tools/run-vocabulary';
+import { REPO_ROOT } from '../../helpers/repo-files';
+
+const sql = ['20261229210000_tool_projects', '20261229210100_agent_runs'].map((m) => fs.readFileSync(path.join(REPO_ROOT, 'prisma/migrations', m, 'migration.sql'), 'utf8')).join('\n');
+/** The quoted words of one statement. */
+const wordsOf = (name: string): string[] => {
+    const at = sql.indexOf(`"${name}"`);
+    if (at < 0) throw new Error(`no ${name}`);
+    return [...sql.slice(at, sql.indexOf(';', at)).matchAll(/'([A-Z_]+)'/g)].map((m) => m[1]);
+};
+
+it.each([
+    ['ToolConnection_tool_known', TOOLS],
+    ['GameProjectLink_tool_known', TOOLS],
+    ['ToolConnection_state_known', CONNECTION_STATES],
+    ['GameProjectLink_state_known', LINK_STATES],
+    ['GameDocument_kind_known', DOCUMENT_KINDS],
+    ['AgentRun_status_known', RUN_STATUSES],
+    ['AgentRun_one_live_a_project', LIVE_RUN_STATUSES],
+    ['AgentToolCall_status_known', CALL_STATUSES],
+    ['AgentToolCall_effects_known', EFFECT_IDS],
+    ['ToolApproval_effects_known', EFFECT_IDS],
+    ['AgentToolCall_verdict_known', VERDICTS],
+] as Array<[string, readonly string[]]>)('%s', (name, list) => {
+    expect(wordsOf(name).sort()).toEqual([...list].sort());
+});
+
+it('every reason a run stops for, and every refusal, has the shape the database takes', () => {
+    for (const code of [...RUN_STOP_REASONS, ...ENGINE_REFUSALS]) expect(code).toMatch(/^[A-Z][A-Z0-9_]{1,63}$/);
+});
+
+it('done is executed and matched, and nothing else', () => {
+    const done = CALL_STATUSES.flatMap((status) => [...VERDICTS, null].map((verdict) => ({ status, verdict }))).filter(isDone);
+    expect(done).toEqual([{ status: 'EXECUTED', verdict: 'MATCHED' }]);
+});
+
+it('unsettled is intended, or unknown and not yet closed', () => {
+    const at = new Date();
+    const open = CALL_STATUSES.flatMap((status) => [at, null].map((settledAt) => ({ status, settledAt }))).filter(isUnsettled);
+    expect(open).toEqual([{ status: 'INTENDED', settledAt: at }, { status: 'INTENDED', settledAt: null }, { status: 'UNKNOWN', settledAt: null }]);
+});
+
+it('a yes for the rest of a run is for a build alone', () => {
+    expect(EFFECT_IDS.filter((e) => mayHoldForRun([e]))).toEqual(['BUILD']);
+    expect([mayHoldForRun(['BUILD', 'READ']), mayHoldForRun([])]).toEqual([false, false]);
+});
+
+it('a held run is a live one, one that waits for the author is not held, and a worker beats well inside the limit', () => {
+    expect(HELD_RUN_STATUSES.every(isLiveRun)).toBe(true);
+    expect([isHeldRun('WAITING_APPROVAL'), isHeldRun('QUEUED'), isLiveRun('DONE')]).toEqual([false, false, false]);
+    expect(RUN_HEARTBEAT_MS * 3).toBeLessThanOrEqual(STALE_RUN_MS);
+});

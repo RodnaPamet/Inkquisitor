@@ -78,6 +78,8 @@ model Workspace {
   notificationPreferences NotificationPreference[]
   /// collab-1 (A-118): the name-derived slug this workspace had before migration 20261226050000 gave it a neutral one.
   slugAlias         WorkspaceSlugAlias?
+  /// Phase 13.2 (D77): the tools found on this computer.
+  toolConnections   ToolConnection[]
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])

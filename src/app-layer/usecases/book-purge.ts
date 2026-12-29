@@ -20,7 +20,8 @@
  *      admits those deletes because the book row is already gone — and a
  *      `BOOK_PURGED` audit row (ids and counts) commits with it. Since 6.2 the
  *      book's export files and covers are deleted from the object store in the
- *      same transaction, before the audit row (`exportObjects` counts them).
+ *      same transaction, before the audit row (`exportObjects` counts them), and since 13.2 so is what the app keeps on
+ *      this computer for a game's engine work (`<app data>/projects/<bookId>/`, which no cascade takes).
  *
  * One book's failure is logged and counted, never thrown: the others still
  * go, and the failed one is due again tomorrow. Idempotent: a book purged
@@ -34,6 +35,7 @@ import { restoreCutoff } from '@/lib/bible/book-retention';
 import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { bookExportPrefix } from '@/lib/export/storage';
 import { getStorageProvider } from '@/lib/storage';
+import { appDataRoot, removeProjectData } from '@/lib/tools/app-data';
 import type { StorageProvider } from '@/lib/storage/types';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
@@ -66,6 +68,8 @@ export interface PurgeOptions {
     beforePurge?: (book: { id: string; workspaceId: string }) => Promise<void>;
     /** Tests: the object store the book's export files are deleted from (default the configured provider). */
     storage?: StorageProvider;
+    /** Tests: the app data the book's engine files are removed from (default the configured one; null: there is none). */
+    appData?: string | null;
 }
 
 export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<PurgeResult> {
@@ -74,6 +78,7 @@ export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<Pur
     const cutoff = restoreCutoff(now);
     const cursorName = options.cursorName ?? BOOK_PURGE_CURSOR;
     const storage = options.storage ?? getStorageProvider();
+    const appData = options.appData === undefined ? appDataRoot() : options.appData;
     const { due, order } = await runWithoutRls({ reason: 'book-purge-discovery' }, async (db) => {
         const found = await fromCursor(
             await JobCursorRepository.read(db, cursorName),
@@ -102,6 +107,8 @@ export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<Pur
                     // 6.2: the book's export files and covers (`workspaces/<id>/exports/<bookId>/…`) go with it, inside
                     // the transaction, so a store that will not delete rolls the purge back and it is due again tomorrow.
                     const exportObjects = await storage.deletePrefix(bookExportPrefix(book.workspaceId, book.id));
+                    // 13.2: and what is kept for its engine work, by the same rule.
+                    await removeProjectData(book.id, appData);
                     await logEvent(ctx, { action: 'BOOK_PURGED', entityType: 'Book', entityId: book.id, details: { ...contents, exportObjects } }, { db, actorType: 'SYSTEM' });
                     return true;
                 },

@@ -60,6 +60,13 @@ export async function requireNovel(db: PrismaTx, ctx: WorkspaceRequestContext, b
     return book;
 }
 
+/** `requireBook` for what only a game has (13.2, D77: the engine folders and their runs). A novel answers the 404 a missing book gets. */
+export async function requireGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string) {
+    const book = await requireBook(db, ctx, bookId);
+    if (mediumOf(book.medium) !== 'GAME') throw new NotFoundError('Book not found.');
+    return book;
+}
+
 export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, elementId: string) {
     assertBookInScope(ctx, bookId);
     const element = await BibleElementRepository.find(db, ctx.workspaceId, bookId, elementId);
