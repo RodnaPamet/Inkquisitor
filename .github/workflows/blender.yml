@@ -1,0 +1,101 @@
+# Blender — the runner of bridges/blender in a real Blender (14.2).
+#
+# Two jobs, because Blender comes in two forms:
+#   - `wheel`, when the bridge changes: Blender as the Python module `bpy`. It
+#     runs the same commands over the same models, and it is quick to install.
+#   - `program`, nightly and by hand: Blender itself, in bubblewrap, started as
+#     Inkquisitor starts it on Linux. Only this one shows what the arguments do,
+#     what the sandbox holds back, and what a killed job leaves.
+#
+#   - NOT a required check. ONE Blender on ONE system: nothing here says that
+#     macOS or Windows works.
+#   - READ ONLY. `contents: read`, no secret, nothing uploaded.
+#   - Each download is pinned by version and SHA-256 in its script, checked
+#     before it is used, and is all that is kept in a cache. An update moves the
+#     two scripts together.
+#   - Third-party actions by COMMIT (a tag can be moved), each with its release.
+#   - A Blender that is missing or cannot start fails the job: no test here is
+#     ever skipped.
+#
+# Pinned by tests/unit/blender-workflow.test.ts.
+name: Blender
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '41 3 * * *'
+  pull_request:
+    paths:
+      - bridges/blender/**
+      - scripts/fetch-bpy.sh
+      - scripts/fetch-blender.sh
+      - .github/workflows/blender.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wheel:
+    name: Blender as a module (bpy)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/bpy
+          key: bpy-${{ hashFiles('scripts/fetch-bpy.sh') }}
+      - name: Fetch the bpy wheel (pinned, checksum verified)
+        run: bash scripts/fetch-bpy.sh .tools/bpy
+      - name: Install what it needs (pinned, checksum verified), then the wheel
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r bridges/blender/requirements.lock
+          python -m pip install --no-deps --no-index .tools/bpy/bpy-*.whl
+      - name: Does this machine have the libraries Blender starts with
+        run: bash bridges/blender/check-libs.sh "$(python -c 'import importlib.util; print(importlib.util.find_spec("bpy").origin)')"
+      - name: The commands, in Blender
+        run: cd bridges/blender && pytest tests/unit tests/blender
+
+  program:
+    name: Blender in its sandbox
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .tools/downloads
+          key: blender-${{ hashFiles('scripts/fetch-blender.sh') }}
+      - name: Fetch Blender (pinned, checksum verified)
+        run: bash scripts/fetch-blender.sh .tools/blender .tools/downloads
+      - name: Fetch bubblewrap (pinned, checksum verified)
+        run: bash scripts/fetch-bubblewrap.sh .tools/bubblewrap
+      # As ci.yml's Test job does, on this throwaway runner (docs/exporter-sandbox.md).
+      - name: Allow unprivileged user namespaces (bubblewrap)
+        run: if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0; fi
+      - name: Install the tests' own needs (pinned, checksum verified)
+        run: |
+          python -m pip install --require-hashes --only-binary :all: -r bridges/checks.lock
+      - name: Does this machine have the libraries Blender starts with
+        run: bash bridges/blender/check-libs.sh .tools/blender/blender
+      - name: The commands and the program, in the sandbox
+        run: cd bridges/blender && pytest tests/blender tests/program
+        env:
+          INK_BLENDER: ${{ github.workspace }}/.tools/blender/blender
+          INK_BWRAP: ${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap

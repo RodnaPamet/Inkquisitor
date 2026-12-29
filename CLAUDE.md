@@ -59,6 +59,7 @@ bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the
 npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
+(cd bridges/blender && ruff check . && ruff format --check . && mypy && pytest)   # the Blender runner with no Blender (the Bridges workflow; its tools from bridges/checks.lock; the real Blender: bridges/blender/README.md)
 node scripts/compare-checkout.js   # does this checkout hold every migration and LICENSE byte for byte as git stored them (the Windows checkout workflow's)
 npm run packs:evaluate    # re-run the interview packs' evaluation sets, structural records beside the packs (2.3)
 npm run packs:evaluate -- --no-packs --reconcile   # the reconcile step's sets (2.5): its structural record beside them
@@ -109,7 +110,7 @@ against Postgres with pgvector, built in the job from `deploy/postgres/Dockerfil
 and Redis; a JRE, the pinned EPUBCheck, a headless Chromium and the pinned bubblewrap with `EXPORT_TOOLS=1`, the tools sandboxed) and **Build** (app through `npm run build:check`,
 and the worker bundle), plus
 **Security** (`npm audit --omit=dev --audit-level=moderate` and the secret
-scan), **CodeQL** (javascript-typescript; the SARIF is kept as an artifact and
+scan), **CodeQL** (javascript-typescript and python; the SARIF is kept as an artifact and
 `scripts/sarif-gate.js` fails the check on a high-severity security result)
 **Docker** (the app image, the Postgres image and the exporter image: build, Trivy
 CRITICAL,HIGH, ignore-unfixed; the Postgres image is smoke-tested too) and **E2E** (Playwright against the production
@@ -160,7 +161,9 @@ dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
-compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `local-edition.yml` (**Local**, when the
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `bridges.yml` (**Bridges**, when `bridges/`
+changes, not a check; 14.2) runs ruff, mypy and pytest over each bridge folder with no tool started, and `blender.yml` (**Blender**, not a check)
+runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
 edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
 depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
@@ -1024,6 +1027,16 @@ src/lib/tools/fake/          → the fake tool: its program (faults, one a call)
 scripts/engine-record.ts, docs/engine-records/, tests/fakes/engines/ → the by-hand records; recorded answers, each with its label
 tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts → THE suite every adapter runs, and what feeds it
 tests/unit/tools/, tests/guards/engine-records-current.test.ts
+```
+
+Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
+
+```
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-1.schema.json,
+                               glb (the pre-read), names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
+bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
+scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
+.github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
 ## Rules every change obeys
@@ -4360,6 +4373,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   hold one exact version, one system, the bridge folder's hash and the contract's for that one command; an edit to
   `contract.ts` or `effects.ts` stales every one. A stale record closes writes by itself; the guard only asks that it is
   made again, removed or named in its `STALE` list in the same change. A recorded answer without its label fails.
+- **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
+  `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
+  Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims
+  (`glb.py`: triangles times placings, objects, no `uri` outside the file). A command is a module in `commands/`, a definition in
+  the schema and a README row; it calls operators only through `ops.call` (FINISHED is needed, never enough), looks at what
+  came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
+  alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
+  BLENDER and never skip; an edit to the folder moves the hash an engine record holds.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

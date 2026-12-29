@@ -1,0 +1,102 @@
+# Inkquisitor's Blender runner
+
+A small program that runs inside [Blender](https://www.blender.org) 5.2, with no window. It takes a folder with a job in
+it and leaves a result there. It imports a 3D model, describes it, checks it, draws a picture of it and writes it out as
+a GLB file.
+
+It runs only the five commands below. It takes no code, reads and writes nothing outside the job's folder, and uses no
+network. Inkquisitor starts it on the author's own computer, in the Blender installed there.
+
+## Licence
+
+GPL-3.0-or-later, in `LICENSE`: a program that imports Blender's `bpy` module has to be. This folder is a program of its
+own. The rest of the repository is under another licence, and neither side imports the other. They exchange files.
+`runner/ink/measure.py` holds work under the MIT licence, whose notice is in that file.
+
+## Starting it
+
+```text
+blender --background --factory-startup --disable-autoexec --offline-mode --python-use-system-env \
+        --python-exit-code 3 --python runner/runner.py -- --job <folder>
+```
+
+The order matters: Blender reads its arguments one by one, and `--python-exit-code` after `--python` comes too late, so
+that a Python error ends with 0. `--python-use-system-env` lets in the caller's Python settings. Empty the environment
+first, and give only `PATH`, a private `HOME` and `TMPDIR`, `LANG=C.UTF-8`, `TZ=UTC` and `PYTHONHASHSEED=0`.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Done |
+| 2 | Not started: the arguments are wrong |
+| 3 | A Python error outside the job, from Blender itself |
+| 4 | Refused: nothing of the job was run |
+| 5 | A command failed |
+
+An exit code alone proves nothing. Trust `result.json`, which is written last, when its `jobId` is yours and the hash of
+every output is right.
+
+## A job
+
+A new folder for each try. One that already holds a `result.json` or an `out/` is refused.
+
+```text
+<folder>/job.json       what to do
+<folder>/in/a.glb       its input files, each one listed in job.json
+<folder>/out/…          what the job writes
+<folder>/result.json    what became of it
+```
+
+```json
+{
+  "schema": "blender-job/1",
+  "jobId": "job-1",
+  "budget": { "seconds": 120, "inputBytes": 100000000, "triangles": 1000000 },
+  "inputs": [{ "file": "in/a.glb", "sha256": "…", "bytes": 1234 }],
+  "commands": [
+    { "id": "load", "name": "asset.import", "version": 1, "params": { "file": "in/a.glb" } },
+    { "id": "sheet", "name": "render.sheet", "version": 1, "params": { "file": "out/sheet.png" } }
+  ]
+}
+```
+
+| Command | What it does | Parameters |
+|---|---|---|
+| `asset.import` | Brings a GLB in. Its metrics say which name each object's id stands for. | `file` |
+| `scene.describe` | Every object: its place, size, triangles and parent. | |
+| `asset.validate` | Loose points, leftover rotation and scale, a mirror, the pivot, floating parts. | `limits`, `objects` |
+| `render.sheet` | Five views in one PNG. | `file`, `objects`, `cellPixels`, `samples` |
+| `export.gltf` | One GLB. | `file`, `objects` |
+
+`objects` takes ids from an import. Without it a command works on everything the job brought in. The whole of a job and
+of a result, with every bound and every error code, is `runner/ink/blender-job-1.schema.json`. `seconds` is for the
+program that starts Blender: the runner cannot stop itself inside an import, so the caller ends it.
+
+Lengths are metres and angles are degrees. Axes are Blender's: Z is up, and the front of a model looks along -Y. `RIGHT`
+in a sheet is the view from +X, the right hand of somebody who stands before the model and looks at its front. In the
+`FACES` view a face that looks outward is blue and one that looks inward is red.
+
+## Changing it
+
+The Python is Blender's own, 3.13. Two sets of checks, from this folder:
+
+```bash
+pip install --require-hashes -r ../checks.lock      # no Blender
+ruff check . && ruff format --check . && mypy && pytest
+
+pip install --require-hashes -r requirements.lock   # Blender as a Python module
+bash ../../scripts/fetch-bpy.sh ../../.tools/bpy && pip install --no-deps --no-index ../../.tools/bpy/bpy-*.whl
+pytest tests/unit tests/blender
+```
+
+The tests in `tests/program` need the program itself and [bubblewrap](https://github.com/containers/bubblewrap), on
+Linux. `INK_BLENDER` and `INK_BWRAP` name them, and `tests/blender` then runs in them too:
+
+```bash
+bash ../../scripts/fetch-blender.sh ../../.tools/blender
+INK_BLENDER=../../.tools/blender/blender INK_BWRAP=$(which bwrap) pytest tests/blender tests/program
+```
+
+If Blender ends before its first line on a Linux without a desktop, `check-libs.sh` names the libraries it misses.
+
+A new command is a module in `runner/ink/commands`, a definition in the schema, and a row above. Three rules hold for
+each: call an operator through `ops.call`, look at what came of it, and give back ids, names and figures, never a path.
