@@ -6,6 +6,7 @@
  * process at once; and the image copies every worker script, from the path
  * the code reads it at.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -107,57 +108,21 @@ describe('the memory watchdog of a worker held in a native call (4.H-a, #57 item
     });
     afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-    /** Blocks this thread for `ms`, as a busy event loop does: nothing queued on it runs meanwhile. */
-    function holdThisThread(ms: number): void {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-    }
-
-    /** Ends the child the fixture started (a terminated worker stays in its native call until the call ends). */
-    function endChild(pidFile: string): void {
-        const pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
-        if (Number.isInteger(pid) && pid > 0) {
-            try {
-                process.kill(pid, 'SIGKILL');
-            } catch {
-                // already gone
-            }
-        }
-    }
-
-    // It runs first: the worker the next test stops stays in its native call until the call ends, and the output that
-    // call then copies would count against a worker measured after it.
     it('a worker that only waits in a native call (no memory) is not stopped by the stall alone', async () => {
         const pidFile = path.join(dir, 'wait.pid');
         const outcome = await runParseWorker(script, { bytes: 1, holdSeconds: 1, pidFile }, { timeoutMs: 45_000, heapMb: 64, memoryMb: 160 });
         expect(outcome).toEqual({ kind: 'message', message: { ok: true, length: 1 } });
     }, 60_000);
 
-    // The only test here whose worker is left in its native call (its memory is freed after it), so it runs last.
-    it('is stopped by its memory while its heap read cannot be answered, long before its deadline, whatever this thread does meanwhile (A-96)', async () => {
-        const pidFile = path.join(dir, 'spike.pid');
-        // This thread holds 256 MB of its own, touched.
-        const own = new ArrayBuffer(256 * 1024 * 1024);
-        new Uint8Array(own).fill(1);
-        // 256 MB collected inside one blocking spawn, then held there: the worker never answers a heap read.
-        // The deadline is loose on purpose. This failed once in a full unit run on a loaded machine (a load average of
-        // about ten) and passed alone: a deadline reached before the worker's 256 MB are resident answers TIMEOUT, and a
-        // loaded machine can take long to produce them. The watchdog's answer does not depend on the deadline (it stops
-        // the worker within a poll of the memory being resident, however long that takes), so the deadline sits far past
-        // it, and the child sleeps past the deadline so the worker is still in its native call when it is measured.
-        const running = runParseWorker(script, { bytes: 256 * 1024 * 1024, holdSeconds: 120, pidFile }, { timeoutMs: 90_000, heapMb: 64, memoryMb: 64 });
-        // The worker is created in the microtasks above. Then, while it runs ahead on its own thread, this thread lets its
-        // own memory go (the process's resident memory falls by as much as the worker's spike adds, as when the web
-        // process collects its garbage) and is held for two seconds (a GC pause, another request's work) before it hears
-        // the worker come online. Measured from 'online', or as the whole process's resident memory, the worker's 256 MB
-        // were hidden and it ran to its deadline.
-        setImmediate(() => {
-            own.transfer(0);
-            holdThisThread(2_000);
+    // In a process of its own: what the watchdog reads is how far the process grew, and memory freed by the tests that
+    // ran before in this Jest worker would be filled again unseen (tests/helpers/parse-worker-spike.ts has the case).
+    it('is stopped by its memory while its heap read cannot be answered, long before its deadline, whatever this thread does meanwhile (A-96)', () => {
+        const child = spawnSync(process.execPath, ['--import', 'tsx', path.join(REPO_ROOT, 'tests/helpers/parse-worker-spike.ts'), script, path.join(dir, 'spike.pid'), String(256 * 1024 * 1024)], {
+            cwd: REPO_ROOT,
+            encoding: 'utf8',
+            timeout: 110_000,
         });
-        const outcome = await running;
-        endChild(pidFile);
         // Before 4.H-a the parent was blind until the deadline: TIMEOUT, never MEMORY.
-        expect(outcome).toEqual({ kind: 'MEMORY' });
-        expect(_parseWorkerSlots()).toEqual({ running: 0, waiting: 0 });
+        expect({ status: child.status, stdout: child.stdout }).toEqual({ status: 0, stdout: JSON.stringify({ kind: 'MEMORY', slots: { running: 0, waiting: 0 } }) });
     }, 120_000);
 });

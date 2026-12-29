@@ -14,7 +14,10 @@
  * And `bpy` (with the modules Blender ships beside it) is imported only under `bridges/blender`: importing it makes a
  * file GPL (tests/guards/bridge-folders.test.ts).
  *
- * The folders are empty until Phase 14, so each rule is proved on planted files, beside the ordinary code it must let
+ * And no code there names `use_nodes`: every material and world of Blender 5 has its nodes already, the property does
+ * nothing, and Blender 6.0 takes it away (14.2).
+ *
+ * Only bridges/blender holds code yet, so each rule is proved on planted files, beside the ordinary code it must let
  * pass (`re.compile`, a method named `exec`). WHAT THIS GUARD DEFENDS AGAINST (owner decision 14): honest mistakes, the
  * quick `eval` somebody writes to try a thing; never a deliberate author, whom review catches.
  */
@@ -116,8 +119,15 @@ const blenderImportsElsewhere = (p: Population): string[] =>
         .filter((f) => PYTHON.test(f) && !f.startsWith('bridges/blender/'))
         .flatMap((f) => pythonImports(p.textOf(f)).filter((i) => i.level === 0 && BLENDER_MODULES.has(i.module.split('.')[0])).map((i) => `${f}:${i.line}: imports ${i.module}, which only bridges/blender may`));
 
+/** Where Blender code still asks for a material's nodes, which Blender 5 always has and Blender 6.0 has no switch for. */
+const nodeSwitches = (p: Population): string[] =>
+    p.files
+        .filter((f) => PYTHON.test(f) && f.startsWith('bridges/blender/'))
+        .flatMap((f) => matches(p.textOf(f), maskPython(p.textOf(f)).code, [{ refused: 'use_nodes, which Blender 6.0 removes', pattern: /\buse_nodes\b/g }]).map((line) => `${f}:${line}`));
+
 it('holds over the repository as it stands', () => {
     expect(typedCommandProblems(GIT_POPULATION)).toEqual([]);
+    expect(nodeSwitches(GIT_POPULATION)).toEqual([]);
     expect(blenderImportsElsewhere(GIT_POPULATION)).toEqual([]);
 });
 
@@ -136,6 +146,14 @@ it('bpy is imported only under bridges/blender', () => {
         'scripts/render.py:1: imports bpy, which only bridges/blender may',
         'tests/fakes/scene.py:2: imports mathutils, which only bridges/blender may',
     ]);
+});
+
+it('no Blender code asks for nodes that are always there', () => {
+    const planted = withPlants({
+        'bridges/blender/runner/ink/grey.py': 'm = bpy.data.materials.new("grey")\nm.use_nodes = True',
+        'bridges/blender/runner/ink/fine.py': '# m.use_nodes = True\nm.node_tree.nodes.clear()',
+    });
+    expect(nodeSwitches(planted)).toEqual(['bridges/blender/runner/ink/grey.py:2: use_nodes, which Blender 6.0 removes']);
 });
 
 /** Each line of `lines` planted in a file of its own at `<stem><n><ext>`, and which of them the guard refuses. */

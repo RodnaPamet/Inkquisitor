@@ -1,0 +1,8 @@
+# What the bpy wheel needs (scripts/fetch-bpy.sh fetches the wheel itself), and pytest. The lock beside it is made from this:
+#   uv pip compile --python-version 3.13 --universal --generate-hashes bridges/blender/requirements.in -o bridges/blender/requirements.lock
+cattrs
+cython
+numpy==2.3.4 # the version inside Blender 5.2.6
+pytest
+requests
+zstandard

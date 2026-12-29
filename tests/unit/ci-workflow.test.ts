@@ -553,8 +553,8 @@ const STEP_INPUTS: Record<string, ReadonlyArray<Inputs | null>> = {
     security: [null, NODE, null, null, null, null],
     codeql: [
         null,
-        { languages: 'javascript-typescript', queries: 'security-and-quality' },
-        { category: '/language:javascript-typescript', output: 'codeql-results', upload: "${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}" },
+        { languages: 'javascript-typescript,python', queries: 'security-and-quality' },
+        { category: '/language:all', output: 'codeql-results', upload: "${{ vars.CODE_SCANNING_ENABLED == 'true' && 'always' || 'never' }}" },
         { name: 'codeql-sarif', path: 'codeql-results', 'if-no-files-found': 'error', 'retention-days': 30 },
         { 'node-version': '${{ env.NODE_VERSION }}' },
         null,
@@ -1495,9 +1495,9 @@ describe('.github/workflows/ci.yml', () => {
         expect(all.security).toMatch(/run: bash scripts\/detect-secrets\.sh --all$/m);
     });
 
-    it('CodeQL analyses javascript-typescript with github/codeql-action', () => {
+    it('CodeQL analyses javascript-typescript and python with github/codeql-action', () => {
         expect(all.codeql).toMatch(/uses: github\/codeql-action\/init@v\d+/);
-        expect(all.codeql).toMatch(/languages: javascript-typescript/);
+        expect(all.codeql).toMatch(/languages: javascript-typescript,python\n/);
         expect(all.codeql).toMatch(/uses: github\/codeql-action\/analyze@v\d+/);
     });
 
