@@ -80,6 +80,7 @@ npm run packs:evaluate -- --judge                  # also the judge's report ove
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
 npm run prose:usefulness  # the prose checks' usefulness over the public-domain corpus: per rule, before (the frozen sample), after, and HELD OUT (the pinned figures; 5.H-b)
 npm run launch:check -- --env-file <path>   # the launch checklist: every public-launch gate PASS / FAIL / NOT RECORDED / NOT CHECKED; exits 1 until all pass (never a required check); -- --no-config judges REPO and RECORD only (the Launch check workflow); -- --write-doc regenerates docs/launch-reviews/launch-checklist.md
+npm run engine:record -- --tool <blender|maya|unity|unreal> --role <role>   # THE BY-HAND RECORD (13.1), on a computer that has the tool: drives our adapter in a throwaway project it makes, writes docs/engine-records/; no recorder exists yet
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/apply.sh   # ON THE MAC MINI: preflight HEAD's commit; CONFIRM=1 applies; ACTION=rollback (docs/deployment.md)
 DEPLOY_TARGET=mac ENVIRONMENT=production deploy/check-drift.sh   # is the Mac Mini running its commit's files? (exit 1: drift)
 ENVIRONMENT=staging VM_SSH_TARGET=<user@vm> deploy/apply.sh   # the VM (later): preflight main's HEAD over SSH; CONFIRM=1 applies
@@ -974,6 +975,19 @@ src/lib/edition.ts           → isTestServer (10.3 teaches it the editions); sr
 src/lib/launch/              → dark-release.ts (one release judgement), pattern-release.ts and game-release.ts over it; GAME_REVIEWED_PATHS
 messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
+```
+
+Phase 13.1 (the adapter contract, the effect classes and the fake tool; D77, D80) added:
+
+```
+src/lib/tools/               → contract.ts (THE types and rules of a tool adapter, its 24 refusals), effects.ts (the eight classes, mildest
+                               first), catalogue.ts (the fourteen commands) and catalogue-version.ts, path-text.ts, ink-id.ts: pure;
+                               command.ts (checkCommand, commandSha256, capabilityProblem), paths.ts (resolveProjectPath, writeProjectFile),
+                               plan-file.ts, records.ts (recordStateFor), record-run.ts (RECORDERS): Node only
+src/lib/tools/fake/          → the fake tool: its program (faults, one a call), its adapter (offerFakeTool), its own four commands
+scripts/engine-record.ts, docs/engine-records/, tests/fakes/engines/ → the by-hand records; recorded answers, each with its label
+tests/helpers/{adapter-contract,fake-tool,engine-records,recorded-answers}.ts → THE suite every adapter runs, and what feeds it
+tests/unit/tools/, tests/guards/engine-records-current.test.ts
 ```
 
 ## Rules every change obeys
@@ -4255,6 +4269,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
   client chunk as the value and every read of the variable as before.
+- **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** NOTHING STARTS A REAL TOOL YET. An adapter
+  implements `EditorAdapter` and adds nothing to it: the rules are the header of `src/lib/tools/contract.ts`, and it runs
+  `describeAdapterContract` (`tests/helpers/adapter-contract.ts`) before anything else. `apply` never throws and never
+  tries again; FAILED promises that nothing changed, anything less certain is UNKNOWN, and only `readBack` settles that
+  (`settleUnknown`); a truncated look blocks every write; a read-back of nothing is NOT_ASSESSED. A tool's answer is
+  read through the contract's schemas (`readAnswer`), and its own verdict, retry rule or label is never believed.
+  EFFECTS are worked out for the tool and the arguments (`effectsOf`), a dry run may add one and never drops one, no
+  command carries EXEC_CODE or PUBLISH, and starting Unity, Unreal or Maya on a project is BUILD too. THE CATALOGUE: a
+  command is typed values, never code, a shell line, an address or an absolute path; `args: 'LATER'` is refused
+  UNSUPPORTED_COMMAND until its subphase writes the schema and the `writes` list; an edit to `catalogue.ts`,
+  `path-text.ts` or `ink-id.ts` moves `COMMAND_CATALOGUE_VERSION` and records the new hash in
+  `tests/unit/tools/catalogue-version.test.ts`. FILES: every project path goes through `resolveProjectPath`, every write
+  of ours through `writeProjectFile`; never `path.join` a command's path and open it. THE FAKE is offered only for
+  `allowFake: true` (a test, or `isTestServer()` from 13.2), and a new kind of fault goes into it first. ENGINE RECORDS
+  hold one exact version, one system, the bridge folder's hash and the contract's for that one command; an edit to
+  `contract.ts` or `effects.ts` stales every one. A stale record closes writes by itself; the guard only asks that it is
+  made again, removed or named in its `STALE` list in the same change. A recorded answer without its label fails.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

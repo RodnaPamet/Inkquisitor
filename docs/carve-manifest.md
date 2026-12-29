@@ -709,6 +709,7 @@ text was copied; they are listed so the lineage is findable.
 | `.github/workflows/app-images.yml` | `.github/workflows/ghcr-publish.yml` | Subphase 7.4: images published from `main` only, scanned before they are pushed. Written new: the app and exporter images tagged by commit (`sha-<40 hex>`), no moving tag. #128: no layer cache on the publishing builds (the package layer always fresh), EPUBCheck downloads kept in the Actions cache; #119: the push retried on `unknown blob`, the first-write-wins check before every attempt. |
 | `deploy/backup/backup.sh` | `docs/backup-restore.md` (Inkquisitor's own, 5.H-a) | Subphase 7.4: written new; listed so the 5.H-a procedure they automate is findable. |
 | `deploy/backup/restore-drill.sh` | `docs/backup-restore.md` (Inkquisitor's own, 5.H-a) | Subphase 7.4: written new; listed so the 5.H-a procedure they automate is findable. |
+| `src/lib/tools/paths.ts` | dcc-mcp-unity 0.19.0, not inflect (https://github.com/dcc-mcp/dcc-mcp-unity, commit `61037922aea3b19c7796d6fe7dda89cec51be731`, MIT): `src/dcc_mcp_unity/unity_package/Editor/DccMcpJobs.cs` and `skills/unity-project/scripts/upsert_text_asset.py` | Phase 13.1. The write rules alone (endings, 256 KiB of clean text, compare-and-swap by hash asked twice, links and reparse points refused, a new file renamed into place and read back, nothing deleted), in new TypeScript; credited in `NOTICE`. The endings come from each command, not from its fixed list. |
 
 ## Third-party assets (not from inflect-compliance)
 
