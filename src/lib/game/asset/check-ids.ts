@@ -24,6 +24,8 @@ export const CHECKS = {
     lod_levels: 9,
     lod_triangles: 9,
     lod_bounds: 9,
+    lod_drift: 9,
+    lod_smallest: 9,
     materials: 10,
     open_edges: 11,
     reversed_faces: 12,
@@ -31,6 +33,8 @@ export const CHECKS = {
     tangents: 13,
     uvs: 14,
     uv_range: 14,
+    uv_overlap: 14,
+    lod_uv_overlap: 14,
     lightmap_overlap: 15,
     lightmap_gutter: 15,
     texel_density: 16,
@@ -53,7 +57,7 @@ export const CHECKS = {
 export type CheckId = keyof typeof CHECKS;
 export const CHECK_IDS = Object.freeze(Object.keys(CHECKS)) as readonly string[] as readonly [CheckId, ...CheckId[]];
 /** What the figure of a check is to the one that was found, where it is not the most there may be. */
-export const ALLOWED_IS: Readonly<Partial<Record<CheckId, 'AT_LEAST' | 'ASKED'>>> = Object.freeze({ has_triangles: 'AT_LEAST', lod_levels: 'AT_LEAST', lightmap_gutter: 'AT_LEAST', height: 'ASKED', texel_density: 'ASKED' });
+export const ALLOWED_IS: Readonly<Partial<Record<CheckId, 'AT_LEAST' | 'ASKED'>>> = Object.freeze({ has_triangles: 'AT_LEAST', lod_levels: 'AT_LEAST', lod_smallest: 'AT_LEAST', lightmap_gutter: 'AT_LEAST', height: 'ASKED', texel_density: 'ASKED' });
 export const isCheckId = (text: string): text is CheckId => Object.hasOwn(CHECKS, text);
 
 /** Why a file was refused by its header, its JSON and the first bytes of its pictures alone. */
@@ -89,6 +93,16 @@ export const CHECK_REASONS = [
     'NO_SECOND_UVS',
     'NO_TEXTURE',
     'TOO_MANY_TO_COMPARE',
+    /** The model a level of detail was made from is not beside it. */
+    'NOT_COMPARED',
+    /** Worked out from points taken here and there: a small fault may have been passed by. */
+    'SAMPLED',
+    /** Nobody said it is one solid thing: a flag may have open edges. */
+    'NOT_MARKED_SOLID',
+    /** A version with fewer triangles would have next to none. */
+    'TOO_SMALL_TO_REDUCE',
+    /** The UVs came with the file, and parts may share a place on purpose. */
+    'UVS_NOT_MADE_HERE',
     'FORMAT_NOT_READ',
     'PACKED_NOT_READ',
     'NOT_READABLE',

@@ -43,7 +43,7 @@ describe('an asset', () => {
     it('is made for an asset entry: its type is the entry’s, its key the entry’s name, and the next one of that name another', async () => {
         const entry = await assetEntry(ctx, game, 'Water wheel');
         const first = await createGameAsset(ctx, game, { elementId: entry });
-        expect(first).toEqual({ id: expect.any(String), elementId: entry, key: 'water_wheel', assetType: 'building_piece', budgetClass: null, targetProfiles: [], state: 'DRAFT', version: 1 });
+        expect(first).toEqual({ id: expect.any(String), elementId: entry, key: 'water_wheel', assetType: 'building_piece', budgetClass: null, solid: false, targetProfiles: [], state: 'DRAFT', version: 1 });
         expect((await createGameAsset(ctx, game, { elementId: entry })).key).toBe('water_wheel_2');
         expect(await refusal(createGameAsset(ctx, game, { elementId: entry, key: 'water_wheel' }))).toEqual({ status: 409, reason: 'KEY_TAKEN' });
         expect(await trailOf(first.id)).toEqual([{ action: 'GAME_ASSET_CREATED', detailsJson: { bookId: game, assetType: 'building_piece', targetProfiles: [] } }]);

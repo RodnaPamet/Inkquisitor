@@ -13,7 +13,7 @@ import { LICENCES } from '@/lib/game/asset/licences';
 import { markerModelGlb } from '@/lib/game/marker-model';
 import { encodePng } from '@/lib/png';
 import { crateGlb, hardBox, judged, NO_BRIEF, OWN_WORK, type CrateOver } from '../../../helpers/asset-files';
-import { box, Glb, oneBox, packedList } from '../../../helpers/glb';
+import { box, Glb, oneBox, packedList, type Shape } from '../../../helpers/glb';
 
 const picture = (width: number, height = width): Buffer => encodePng(width, height, 3, () => [120, 80, 40]);
 const of = async (bytes: Buffer, over: Partial<JudgeInput> = {}) => {
@@ -25,7 +25,7 @@ const of = async (bytes: Buffer, over: Partial<JudgeInput> = {}) => {
 };
 const crate = (over: CrateOver = {}, judge: Partial<JudgeInput> = {}) => of(crateGlb(over), judge);
 const verdictOf = (results: Awaited<ReturnType<typeof of>>['results'], profile: 'unreal-desktop-nanite' | 'unity-desktop-urp' = 'unreal-desktop-nanite') =>
-    engineVerdicts({ targetProfiles: [profile], budgetClass: null }, { representations: [{ role: profile === 'unity-desktop-urp' ? 'engine-unity' : 'engine-unreal', format: 'glb', path: 'engine/crate.glb', bytes: 1, sha256: '0'.repeat(64) }], results, budgetClass: null })[0];
+    engineVerdicts({ targetProfiles: [profile], budgetClass: null, solid: false }, { solid: false, representations: [{ role: profile === 'unity-desktop-urp' ? 'engine-unity' : 'engine-unreal', format: 'glb', path: 'engine/crate.glb', bytes: 1, sha256: '0'.repeat(64) }], results, budgetClass: null })[0];
 
 describe('a sound model', () => {
     it('passes what holds of any file, is ready for its engine, and is described as it was measured', async () => {
@@ -153,7 +153,7 @@ describe('what must hold before an approval', () => {
             ],
         });
         const said = (check: string) => results.filter((r) => r.check === check).map((r) => [r.profile, r.file, r.verdict]);
-        expect(said('lod_levels')).toEqual([['unity-desktop-urp', 'engine/crate-unity.glb', 'FAIL']]);
+        expect(said('lod_levels')).toEqual([['unity-desktop-urp', 'engine/crate-unity.glb', 'PASS']]);
         expect(said('normals')).toEqual([['unreal-desktop-nanite', 'engine/crate.glb', 'PASS'], ['unity-desktop-urp', 'engine/crate-unity.glb', 'PASS']]);
     });
 
@@ -170,11 +170,53 @@ describe('what must hold before an approval', () => {
         expect(one(apart, 'lod_bounds')).toMatchObject({ verdict: 'FAIL', found: 50 });
     });
 
+    it('a level that lost a limb: every figure but the way back would pass it', async () => {
+        const ball = (n: number, limb: boolean): Shape => {
+            const at = (a: number, b: number): readonly [number, number, number] => [Math.sin((Math.PI * a) / n) * Math.cos((2 * Math.PI * b) / n) / 2, 0.5 - Math.cos((Math.PI * a) / n) / 2, Math.sin((Math.PI * a) / n) * Math.sin((2 * Math.PI * b) / n) / 2];
+            const points = Array.from({ length: (n + 1) * n }, (_, i) => at(Math.floor(i / n), i % n));
+            const triangles = Array.from({ length: n * n }, (_, i) => i).flatMap((i) => { const e = Math.floor(i / n) * n + ((i + 1) % n); return [[i, e, e + n], [i, e + n, i + n]] as Array<[number, number, number]>; });
+            const horn = box([-0.05, 0.4, -0.05], [0.05, 0.6, 0.05]);
+            // Inside the box of the whole, so that its bounds say nothing.
+            const arm = { points: horn.points.map(([x, y, z]) => [x + 0.44, y + 0.2, z + 0.44] as const), triangles: horn.triangles };
+            return limb ? { points: [...points, ...arm.points], triangles: [...triangles, ...arm.triangles.map((t) => t.map((k) => k + points.length) as unknown as readonly [number, number, number])] } : { points, triangles };
+        };
+        const attributes = (s: Shape) => ({ NORMAL: { type: 'VEC3', of: s.points.map(() => [0, 1, 0]).flat() }, TEXCOORD_0: { type: 'VEC2', of: s.points.flatMap(([x, y]) => [x + 0.5, y / 2]) } }) as const;
+        const file = (s: Shape, name: string) => { const g = new Glb(); g.node(name, g.mesh(s, name, { attributes: attributes(s) })); return g.bytes(); };
+        const whole = file(ball(24, true), 'Idol');
+        const judge = async (level: Shape, against: Buffer | null = whole) => {
+            const files = [
+                { file: { path: 'engine-unity/idol.glb', role: 'engine-unity' as const, format: 'glb' as const }, measured: await measureGlb(whole) },
+                { file: { path: 'engine-unity/idol_LOD1.glb', role: 'engine-unity' as const, format: 'glb' as const }, measured: await measureGlb(file(level, 'Idol_LOD1'), against) },
+            ];
+            const { results } = judged(files[0]!.measured, { targetProfiles: ['unity-desktop-urp'], files });
+            results.forEach((x) => checkResultSchema.parse(x));
+            return (check: string) => results.find((x) => x.check === check);
+        };
+        const kept = await judge(ball(16, true));
+        expect(['lod_levels', 'lod_triangles', 'lod_bounds', 'lod_smallest', 'lod_drift'].map((c) => kept(c)?.verdict)).toEqual(['PASS', 'PASS', 'PASS', 'PASS', 'PASS']);
+        const lost = await judge(ball(16, false));
+        expect(['lod_levels', 'lod_triangles', 'lod_bounds', 'lod_smallest'].map((c) => lost(c)?.verdict)).toEqual(['PASS', 'PASS', 'PASS', 'PASS']);
+        expect(lost('lod_drift')).toMatchObject({ verdict: 'FAIL', allowed: 1, unit: 'percent', about: 'Idol_LOD1', blocks: true });
+        // With no model beside it nobody compared anything, which is not the same as nothing being wrong.
+        expect((await judge(ball(16, true), null))('lod_drift')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOT_COMPARED', blocks: true });
+    });
+
+    it('a model too small to take triangles from needs no other level, and that is said; a level next to nothing is warned about', async () => {
+        const unity = async (over: CrateOver) => {
+            const measured = await measureGlb(crateGlb(over));
+            const { results } = judged(measured, { targetProfiles: ['unity-desktop-urp'], files: [{ file: { path: 'crate.glb', role: 'engine-unity', format: 'glb' }, measured }] });
+            return (check: string) => results.find((x) => x.check === check);
+        };
+        expect((await unity({}))('lod_levels')).toMatchObject({ verdict: 'PASS', reason: 'TOO_SMALL_TO_REDUCE', found: 1, allowed: 2 });
+        const nine = (g: Glb) => { for (let i = 0; i < 9; i++) g.node(`Box${i}`, g.mesh(box(), `Box${i}`)); };
+        expect((await unity({ also: nine }))('lod_levels')).toMatchObject({ verdict: 'FAIL', reason: null, found: 1, allowed: 2 });
+        expect((await unity({ levels: [0, 1] }))('lod_smallest')).toMatchObject({ verdict: 'FAIL', found: 4, allowed: 64, about: 'Crate_LOD1', blocks: false });
+    });
+
     it.each<[string, CrateOver, string, Record<string, unknown>]>([
         ['normals', { also: (g) => void g.node('Bare', g.mesh(box(), 'Bare')) }, 'normals', { found: 1, about: 'Bare', blocks: true }],
         ['UVs', { also: (g) => void g.node('Bare', g.mesh(box(), 'Bare')) }, 'uvs', { about: 'Bare', blocks: true }],
         ['tangents under a normal map', { material: { normalTexture: { index: 0 } } }, 'tangents', { about: 'Crate_LOD0', blocks: true }],
-        ['a side', { also: (g) => void g.node('Open', g.mesh({ ...box(), triangles: box().triangles.slice(2) }, 'Open')) }, 'open_edges', { found: 4, about: 'Open', blocks: false }],
         ['its outside: it is inside out', { also: (g) => void g.node('Out', g.mesh({ ...box(), triangles: box().triangles.map(([a, b, c]) => [a, c, b] as const) }, 'Out')) }, 'reversed_faces', { found: 1, about: 'Out', blocks: true }],
         ['one face the right way round', { also: (g) => void g.node('Turned', g.mesh({ ...box(), triangles: box().triangles.map(([a, b, c], i) => (i === 5 ? [a, c, b] : [a, b, c]) as [number, number, number]) }, 'Turned')) }, 'reversed_faces', { found: 1, about: 'Turned' }],
         ['a side of its picture that is a power of two', { picture: picture(500, 512) }, 'texture_power_of_two', { about: 'Crate_colour', blocks: true }],
@@ -195,7 +237,7 @@ describe('what must hold before an approval', () => {
             g.node('Wide', g.mesh(b.shape, 'Wide', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: b.uvs.map((n) => n * 4) } }, primitive: { material: 0 } }));
         };
         expect((await crate({ also: wide })).one('uv_range')).toMatchObject({ verdict: 'PASS' });
-        expect((await crate({ also: wide, document: { samplers: [{ wrapS: 33071, wrapT: 33071 }], textures: [{ source: 0, sampler: 0 }] } })).one('uv_range')).toMatchObject({ verdict: 'FAIL', about: 'Wide' });
+        expect((await crate({ also: wide, document: { samplers: [{ wrapS: 33071, wrapT: 33071 }], textures: [{ source: 0, sampler: 0 }] } })).one('uv_range')).toMatchObject({ verdict: 'FAIL', about: 'Wide', blocks: false });
     });
 
     it('lightmap UVs are held to no overlap and a margin of two pixels, warn, and say when there are none', async () => {
@@ -206,8 +248,40 @@ describe('what must hold before an approval', () => {
         const good = await crate({ also: second((u) => u) });
         expect([good.one('lightmap_overlap')?.verdict, good.one('lightmap_gutter')?.verdict]).toEqual(['PASS', 'PASS']);
         const piled = await crate({ also: second((u) => u.map((_, i) => u[i % 8]!)) });
-        expect(piled.one('lightmap_overlap')).toMatchObject({ verdict: 'FAIL', found: 12, about: 'Lit', blocks: false });
+        expect(piled.one('lightmap_overlap')).toMatchObject({ verdict: 'FAIL', found: 100, allowed: 0.2, unit: 'percent', about: 'Lit', blocks: false });
         expect((await crate()).one('lightmap_overlap')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NO_SECOND_UVS' });
+    });
+
+    it('only what is marked as solid has to be closed: a half-open box fails, and a flag of cloth is not assessed', async () => {
+        const b = hardBox();
+        const open = (g: Glb) => void g.node('Open', g.mesh({ ...b.shape, triangles: b.shape.triangles.slice(2) }, 'Open', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: b.uvs } } }));
+        const solid = await crate({ also: open }, { solid: true });
+        expect(solid.one('open_edges')).toMatchObject({ verdict: 'FAIL', found: 4, allowed: 0, about: 'Open', blocks: true });
+        expect(verdictOf(solid.results)).toMatchObject({ ready: false, reason: 'CHECK_FAILED' });
+        const cloth = await crate({ also: open });
+        expect(cloth.one('open_edges')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOT_MARKED_SOLID', found: 4, blocks: false });
+        expect(verdictOf(cloth.results)?.ready).toBe(true);
+        expect((await crate({}, { solid: true })).one('open_edges')).toMatchObject({ verdict: 'PASS', found: 0 });
+        // Closed, and with nothing between its two sides: a card is a card, and no solid thing.
+        const card = (g: Glb) => void g.node('Card', g.mesh({ points: [[0, 0, 0], [1, 0, 0], [0.3, 1, 0]], triangles: [[0, 1, 2], [2, 1, 0]] }, 'Card'));
+        expect((await crate({ also: card })).one('reversed_faces')).toMatchObject({ verdict: 'PASS' });
+        expect((await crate({ also: card }, { solid: true })).one('reversed_faces')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Card' });
+    });
+
+    it('an unwrap that made nothing is no map; one that lies on itself fails where it was made here, and an artist’s own does not', async () => {
+        const mapped = (uvs: (own: number[]) => number[]) => (g: Glb) => {
+            const b = hardBox();
+            g.node('Mapped', g.mesh(b.shape, 'Mapped', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: uvs(b.uvs) } }, primitive: { material: 0 } }));
+        };
+        expect((await crate({ also: mapped((u) => u.map(() => 0)) })).one('uvs')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Mapped', blocks: true });
+        const piled = mapped((u) => u.map((_, i) => u[i % 8]!));
+        const made = await crate({ also: piled }, { unwrapped: true });
+        expect(made.one('uv_overlap')).toMatchObject({ verdict: 'FAIL', found: 100, allowed: 0.2, about: 'Mapped', blocks: true });
+        expect(verdictOf(made.results)?.ready).toBe(false);
+        const came = await crate({ also: piled });
+        expect(came.one('uv_overlap')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'UVS_NOT_MADE_HERE', blocks: false });
+        expect(verdictOf(came.results)?.ready).toBe(true);
+        expect((await crate({}, { unwrapped: true })).one('uv_overlap')).toMatchObject({ verdict: 'PASS', found: 0 });
     });
 
     it('collision: at most eight parts of sixty-four points, each one closed and with no hollow in it', async () => {

@@ -67,6 +67,36 @@ export const projectFileSchema = (extensions: readonly string[]): z.ZodType<Proj
         .refine((text) => extensions.includes(extensionOf(text)), { message: 'not a file ending this command takes' })
         .meta({ format: 'project-file', endings: [...extensions] }) as unknown as z.ZodType<ProjectPath, string>;
 
+/** Points closer than this may be made one, at most: a hand's breadth would melt a small thing. In metres. */
+export const MERGE_METRES_MAX = 0.01;
+export const LEVELS_MADE_MAX = 4;
+const fileHash = z.string().regex(/^[0-9a-f]{64}$/);
+/** What is done to a model to make it ready, each step with a version of its own (14.4). */
+const prepareStep = z.discriminatedUnion('id', [
+    /** The model onto its origin, with its sizes and turns worked into it. BASE_CENTRE: under the middle of it, on the ground. */
+    z.strictObject({ id: z.literal('transform.normalise'), version: z.literal(1), pivot: z.enum(['KEEP', 'BASE_CENTRE']) }),
+    z.strictObject({ id: z.literal('mesh.clean'), version: z.literal(1), mergeMetres: z.number().min(0).max(MERGE_METRES_MAX), normals: z.enum(['KEEP', 'OUTWARD']) }),
+    /** MISSING lays out only the parts that have no UVs. */
+    z.strictObject({ id: z.literal('uv.auto'), version: z.literal(1), angleDegrees: z.number().min(1).max(89), margin: z.number().min(0).max(0.1), where: z.enum(['MISSING', 'ALL']) }),
+    /** Pictures of the same version, by their hashes. `packed`: occlusion in red, roughness in green, metal in blue. */
+    z
+        .strictObject({ id: z.literal('material.assign_maps'), version: z.literal(1), baseColour: fileHash.nullable(), normal: fileHash.nullable(), packed: fileHash.nullable() })
+        .refine((s) => s.baseColour !== null || s.normal !== null || s.packed !== null, { message: 'no picture' }),
+    /** How much of the model each smaller version keeps, the largest first. */
+    z.strictObject({
+        id: z.literal('mesh.lods'),
+        version: z.literal(1),
+        ratios: z
+            .array(z.number().min(0.01).max(0.95))
+            .min(1)
+            .max(LEVELS_MADE_MAX)
+            .refine((r) => r.every((n, i) => i === 0 || n < r[i - 1]!), { message: 'each smaller than the one before' }),
+    }),
+]);
+export type PrepareStep = z.infer<typeof prepareStep>;
+/** The order they are done in, whatever is left out. */
+export const PREPARE_STEPS = ['transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods'] as const satisfies ReadonlyArray<PrepareStep['id']>;
+
 /** The scene to look at: null for the one that is open, or a model file, which a tool with no window opens by itself. */
 const subject = projectFileSchema(MODEL_EXTENSIONS).nullable();
 
@@ -132,7 +162,18 @@ export const COMMANDS = {
     'asset.prepare': {
         version: 1,
         does: 'Cleans a mesh and makes its smaller versions, in the job folder.',
-        args: 'LATER',
+        args: z.strictObject({
+            assetVersionId: inkIdSchema,
+            /** The version as it was shown (`versionSha256`): another one stops it. */
+            sha256: fileHash,
+            steps: z
+                .array(prepareStep)
+                .min(1)
+                .max(PREPARE_STEPS.length)
+                .refine((s) => s.every((step, i) => i === 0 || PREPARE_STEPS.indexOf(step.id) > PREPARE_STEPS.indexOf(s[i - 1]!.id)), { message: 'each step once, in its order' })
+                // A GLB holds one point once for each face with another normal: thinned like that, the surface comes apart.
+                .refine((s) => !s.some((step) => step.id === 'mesh.lods') || s.some((step) => step.id === 'mesh.clean'), { message: 'smaller versions of a mesh nobody cleaned' }),
+        }),
         effectsOf: reads,
         timeLimitMs: 30 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,

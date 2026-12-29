@@ -5,34 +5,51 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { JOB_LIMITS, readJob, readResult, RUNNER_CODES, type BlenderJob } from '@/lib/tools/adapters/blender/job';
+import { COMMANDS, LEVELS_MADE_MAX, MERGE_METRES_MAX } from '@/lib/tools/catalogue';
 import { sha256Of } from '@/lib/tools/command';
 import { REPO_ROOT } from '../../../helpers/repo-files';
 
 const HASH = sha256Of('x');
 const job = (over: object = {}) => ({
-    schema: 'blender-job/2',
+    schema: 'blender-job/3',
     jobId: 'call-1',
     budget: { seconds: 60, inputBytes: 1_000, triangles: 1_000 },
     inputs: [{ file: 'in/model.glb', sha256: HASH, bytes: 10 }],
     commands: [
         { id: 'import', name: 'asset.import', version: 1, params: { file: 'in/model.glb' } },
-        { id: 'export', name: 'export.gltf', version: 1, params: { file: 'out/model.glb' } },
+        { id: 'export', name: 'export.gltf', version: 2, params: { file: 'out/model.glb' } },
     ],
     ...over,
 });
 const read = (value: unknown) => readJob(Buffer.from(typeof value === 'string' ? value : JSON.stringify(value)));
-const command = (name: string, params: object, id = 'one') => ({ id, name, version: name === 'scene.describe' || name === 'blockout.build' ? 2 : 1, params });
+const command = (name: string, params: object, id = 'one') => ({ id, name, version: ['scene.describe', 'blockout.build', 'export.gltf'].includes(name) ? 2 : 1, params });
 const place = (over: object = {}) => ({ inkId: 'crate0001', kind: 'BOX', name: 'BOX_e0001', tone: 'THING', position: [1, 2, 0], rotation: { x: 0, y: 0, z: 0, w: 1 }, size: [1, 1, 1], keep: false, ...over });
 const build = (over: object = {}) => command('blockout.build', { layoutSha256: HASH, places: [place()], release: [], blend: 'out/level.blend', glb: 'out/level.glb', sheet: 'out/sheet.png', ...over }, 'build');
+const PICTURE = { file: 'in/wood.png', sha256: HASH, bytes: 1 };
+const lods = (ratios: number[] = [0.5, 0.25], id = 'lods') => command('mesh.lods', { ratios }, id);
+const level = (n: number, over: object = {}) => command('export.gltf', { level: n, file: `out/${n}.glb`, ...over }, `level-${n}`);
+/** A model made ready, whole: every step there is. */
+const ready = () => [
+    job().commands[0]!,
+    command('transform.normalise', { pivot: 'BASE_CENTRE' }, 'a'),
+    command('mesh.clean', { mergeMetres: 0.0001, normals: 'OUTWARD' }, 'b'),
+    command('uv.auto', { angleDegrees: 66, margin: 0.01, where: 'MISSING' }, 'c'),
+    command('material.assign_maps', { baseColour: PICTURE.file }, 'd'),
+    lods(),
+    level(0),
+    level(1),
+    level(2),
+];
 const SCENE = { file: 'in/level.blend', sha256: HASH, bytes: 1 };
 
 it('takes a job, and gives it back', () => expect(read(job())).toEqual({ ok: true, job: job() }));
 
-it('takes a grey level, new and over an earlier one, and a scene to look at', () => {
+it('takes a grey level, new and over an earlier one, a scene to look at, and a model to make ready', () => {
     for (const one of [
         job({ inputs: [], commands: [build({ places: [place(), place({ inkId: 'spawn0001', kind: 'SPAWN', size: null })] })] }),
         job({ inputs: [SCENE], commands: [build({ earlier: SCENE.file, places: [place({ keep: true })], release: ['other0001'] })] }),
         job({ inputs: [SCENE], commands: [command('scene.describe', { file: SCENE.file })] }),
+        job({ inputs: [...job().inputs, PICTURE], commands: ready() }),
     ]) expect(read(one)).toEqual({ ok: true, job: one });
 });
 
@@ -67,13 +84,24 @@ it.each<[string, unknown, string]>([
     ['a shape without one', job({ commands: [build({ places: [place({ size: null })] })] }), 'JOB_INVALID'],
     ['a thing to keep, and nothing to keep it in', job({ commands: [build({ places: [place({ keep: true })] })] }), 'JOB_INVALID'],
     ['a level saved as a model', job({ commands: [build({ blend: 'out/level.glb', glb: 'out/two.glb' })] }), 'JOB_INVALID'],
+    ['a level nothing makes', job({ commands: [job().commands[0], level(1)] }), 'JOB_INVALID'],
+    ['a level before it is made', job({ commands: [job().commands[0], level(1), lods()] }), 'JOB_INVALID'],
+    ['a level past the last one', job({ commands: [job().commands[0], lods(), level(3)] }), 'JOB_INVALID'],
+    ['a level, and objects of its own', job({ commands: [job().commands[0], lods(), level(1, { objects: ['crate0001'] })] }), 'JOB_INVALID'],
+    ['levels made twice', job({ commands: [job().commands[0], lods(), lods([0.2], 'more')] }), 'JOB_INVALID'],
+    ['a level as large as the one before', job({ commands: [job().commands[0], lods([0.5, 0.5])] }), 'JOB_INVALID'],
+    ['five levels', job({ commands: [job().commands[0], lods([0.9, 0.5, 0.3, 0.2, 0.1])] }), 'JOB_INVALID'],
+    ['points merged a hand’s breadth apart', job({ commands: [job().commands[0], command('mesh.clean', { mergeMetres: 0.1, normals: 'KEEP' })] }), 'JOB_INVALID'],
+    ['maps, and none of them', job({ commands: [job().commands[0], command('material.assign_maps', {})] }), 'JOB_INVALID'],
+    ['a model where a picture is read', job({ commands: [job().commands[0], command('material.assign_maps', { normal: 'in/model.glb' })] }), 'JOB_INVALID'],
+    ['a picture out of the folder', job({ commands: [job().commands[0], command('material.assign_maps', { packed: '../wood.png' })] }), 'PATH_REFUSED'],
     ['a name with a way out in it', job({ commands: [build({ places: [place({ name: '../x' })] })] }), 'JOB_INVALID'],
 ])('refuses %s', (_, value, code) => expect(read(value)).toEqual({ ok: false, code }));
 
 describe('a result', () => {
     const asked = job() as BlenderJob;
     const result = (over: object = {}) => ({
-        schema: 'blender-result/2',
+        schema: 'blender-result/3',
         jobId: 'call-1',
         status: 'SUCCEEDED',
         blender: '5.2.6',
@@ -92,6 +120,16 @@ describe('a result', () => {
         expect(judged(result())).toBe('SUCCEEDED');
         expect(judged(result({ status: 'REFUSED', error, commands: [], outputs: [] }), 4)).toBe('REFUSED');
         expect(judged(result({ status: 'FAILED', error, commands: [], outputs: [] }), 5)).toBe('FAILED');
+    });
+    it('may leave out a smaller version it says it did not make, and never the model or one it says it made', () => {
+        const levels = { ...job({ commands: [job().commands[0], lods([0.5]), level(0), level(1)] }) } as BlenderJob;
+        const said = (outs: number[], metrics: object) =>
+            readResult(
+                Buffer.from(JSON.stringify(result({ commands: levels.commands.map(({ id, name }) => ({ id, name, status: 'DONE', seconds: 1, ...(id === 'level-1' ? { metrics } : {}) })), outputs: outs.map((n) => ({ file: `out/${n}.glb`, sha256: HASH, bytes: 1 })) }))),
+                levels,
+                0,
+            ).ok;
+        expect([said([0, 1], { written: true }), said([0], { written: false }), said([0], { written: true }), said([0], {}), said([1], { written: false }), said([0, 1], { written: false })]).toEqual([true, true, false, false, false, false]);
     });
     it.each<[string, unknown, number | null, string]>([
         ['is cut off', JSON.stringify(result()).slice(0, 90), 0, 'RESULT_UNREADABLE'],
@@ -116,7 +154,7 @@ describe('beside the runner', () => {
         enum?: string[];
         maximum: number;
     }
-    const schema = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'bridges/blender/runner/ink/blender-job-2.schema.json'), 'utf8')) as Schema;
+    const schema = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'bridges/blender/runner/ink/blender-job-3.schema.json'), 'utf8')) as Schema;
     const all = JSON.stringify(schema);
 
     it('the bounds are the published ones', () => {
@@ -127,10 +165,30 @@ describe('beside the runner', () => {
         const { params } = schema.$defs['blockout.build']!.properties as { params: Schema };
         expect((params.properties.places as unknown as { maxItems: number }).maxItems).toBe(JOB_LIMITS.places);
     });
+    it('and so are the bounds of what a model is made ready with, on both sides and in the catalogue', () => {
+        type Bounded = Schema & { minimum: number; maximum: number; maxItems: number; items: Bounded; properties: Record<string, Bounded> };
+        const of = (name: string) => (schema.$defs[name]!.properties.params as Bounded).properties;
+        const merge = of('mesh.clean').mergeMetres!;
+        const { ratios } = of('mesh.lods');
+        const uv = of('uv.auto');
+        expect([merge.minimum, merge.maximum, ratios!.maxItems, ratios!.items.minimum, ratios!.items.maximum, uv.angleDegrees!.minimum, uv.angleDegrees!.maximum, uv.margin!.minimum, uv.margin!.maximum]).toEqual([0, MERGE_METRES_MAX, LEVELS_MADE_MAX, 0.01, 0.95, 1, 89, 0, 0.1]);
+        const step = (o: object) => COMMANDS['asset.prepare'].args.safeParse({ assetVersionId: 'version000001', sha256: HASH, steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }, o] }).success;
+        const both = (name: string, params: object) => [read(job({ commands: [job().commands[0], command(name, params)] })).ok, step({ id: name, version: 1, ...params })];
+        for (const [ok, name, params] of [
+            [true, 'uv.auto', { angleDegrees: 89, margin: 0.1, where: 'ALL' }],
+            [false, 'uv.auto', { angleDegrees: 90, margin: 0.1, where: 'ALL' }],
+            [false, 'uv.auto', { angleDegrees: 1, margin: 0.11, where: 'ALL' }],
+            [true, 'mesh.lods', { ratios: [0.95, 0.01] }],
+            [false, 'mesh.lods', { ratios: [0.96] }],
+            [false, 'mesh.lods', { ratios: [0.009] }],
+            [false, 'mesh.lods', { ratios: [0.2, 0.3] }],
+        ] as const)
+            expect([name, params, both(name, params)]).toEqual([name, params, [ok, ok]]);
+    });
     it('every code the runner has is known here, and every command of ours is one of its', () => {
         for (const code of RUNNER_CODES) expect(all).toContain(`"${code}"`);
         const enums = (at: unknown): string[][] => (at !== null && typeof at === 'object' ? [...(Array.isArray((at as Schema).enum) ? [(at as Schema).enum!] : []), ...Object.values(at).flatMap(enums)] : []);
         expect(enums(schema).filter((e) => e.includes('JOB_INVALID'))).toEqual([[...RUNNER_CODES]]);
-        for (const name of ['scene.describe', 'asset.import', 'asset.validate', 'render.sheet', 'export.gltf', 'blockout.build']) expect(all).toContain(`"${name}"`);
+        for (const name of ['scene.describe', 'asset.import', 'asset.validate', 'render.sheet', 'export.gltf', 'blockout.build', 'transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods']) expect(all).toContain(`"${name}"`);
     });
 });

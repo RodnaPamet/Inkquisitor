@@ -22,6 +22,7 @@ import path from 'node:path';
 import type { GameRunPayload, ToolCallCheckPayload } from '@/app-layer/jobs/types';
 import type { AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
 import { storedCommand, type Landing } from '@/app-layer/usecases/agent-run-common';
+import { assetDeskOf, type HostAssetDesk } from '@/app-layer/usecases/asset-prepare-steps';
 import { landLevel, levelDeskOf, type HostLevelDesk } from '@/app-layer/usecases/level-build-steps';
 import {
     beatAgentRun,
@@ -58,6 +59,7 @@ import { readOnlyFiles, type ReadOnlyReason } from '@/lib/tools/vcs/perforce';
 import type { ToolHostDeps } from './deps';
 import { findInstalled, mayStartHere } from './discover';
 import { openFolder } from './folder';
+import { keepPrepared } from './prepare';
 
 export interface RunOutcome {
     ran: boolean;
@@ -97,6 +99,8 @@ export interface Desk {
     readonly options: (callId?: string) => CallOptions;
     /** What a level's read-back found, for its receipt (14.3). */
     readonly levels: HostLevelDesk;
+    /** What was made of an asset, for its next version (14.4). */
+    readonly assets: HostAssetDesk;
 }
 /** What the last read-back leaves behind; null: nothing beside the call. */
 function landingOf({ levels }: Desk): Landing | null {
@@ -113,6 +117,7 @@ export async function sitDown(deps: ToolHostDeps, at: { workspaceId: string; too
     const jobsRoot = path.join(dataFolder, 'jobs');
     await mkdir(jobsRoot, { recursive: true });
     const levels = levelDeskOf(at);
+    const assets = assetDeskOf({ workspaceId, bookId: at.bookId, appData: deps.appData });
     const offered = deps.offer({
         tool,
         projectRoot: at.root,
@@ -123,6 +128,7 @@ export async function sitDown(deps: ToolHostDeps, at: { workspaceId: string; too
         find: (s) => findInstalled(deps, workspaceId, tool, s),
         mayStart: (executable, s) => mayStartHere(deps, workspaceId, tool, executable, s),
         levels,
+        assets,
     });
     if (!offered) return { error: 'NOT_INSTALLED' };
     const { adapter, fake, ours } = offered;
@@ -136,7 +142,7 @@ export async function sitDown(deps: ToolHostDeps, at: { workspaceId: string; too
     }
     const options = (callId = newCallId()): CallOptions => ({ callId, deadlineMs: CALL_MAX_MS, signal });
     const connected = await adapter.connect({ installation, projectRoot: at.root }, options());
-    return connected.ok ? { desk: { root: at.root, adapter, fake, ours, jobsRoot, installation, session: connected.value, options, levels } } : { error: connected.error.code };
+    return connected.ok ? { desk: { root: at.root, adapter, fake, ours, jobsRoot, installation, session: connected.value, options, levels, assets } } : { error: connected.error.code };
 }
 
 /** A call's own folder is of no use once it is settled: what came of it is in its row. The stand-in's stay, for a test to look at. */
@@ -241,7 +247,11 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
     if (proposed.next === 'WAIT') throw new JobIsOver('WAITING_APPROVAL');
     if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);
     const looked = await d.adapter.observe(d.session, command, d.options(proposed.call.id));
-    const settled = await settleReadCall(held, proposed.call.id, looked);
+    const made = d.assets.takeMade();
+    const settled =
+        looked.ok && made
+            ? await keepPrepared(deps, held, { id: proposed.call.id, jobFolder: path.join(d.jobsRoot, proposed.call.id), looked: looked.value }, made, signal)
+            : await settleReadCall(held, proposed.call.id, looked);
     await callIsOver(d, proposed.call.id);
     if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
     if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');

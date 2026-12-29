@@ -51,7 +51,7 @@ const version = (over: Partial<VersionView> = {}, manifest: Record<string, unkno
     manifest: { origin: 'IMPORTED', parentVersion: null, author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-28', representations: [{ role: 'engine-unreal', format: 'glb', sha256: SHA, bytes: 3_400_000, path: 'engine-unreal/crate.glb' }], results: [result('normals', { found: 0, allowed: 0, unit: 'mesh' })], ...manifest } as VersionView['manifest'],
     ...over,
 });
-const asset = (over: Partial<AssetListItem> = {}): AssetListItem => ({ id: 'as_1', elementId: 'el_1', key: 'crate', assetType: 'prop', budgetClass: null, targetProfiles: ['unreal-desktop'], state: 'DRAFT', version: 1, versions: { CHECKED: 1 }, ...over });
+const asset = (over: Partial<AssetListItem> = {}): AssetListItem => ({ id: 'as_1', elementId: 'el_1', key: 'crate', assetType: 'prop', budgetClass: null, solid: false, targetProfiles: ['unreal-desktop'], state: 'DRAFT', version: 1, versions: { CHECKED: 1 }, ...over });
 const detail = (newest: VersionView | null, over: Partial<AssetDetail> = {}): AssetDetail => ({ asset: asset(), ask: null, versions: newest ? [newest] : [], truncated: false, newest, approved: null, ...over });
 const pageOf = (open: AssetDetail | null, over: Partial<AssetsPageData> = {}): AssetsPageData => ({
     book: { id: 'game_1', title: 'The Drowned Tower' },

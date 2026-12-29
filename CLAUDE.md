@@ -1094,7 +1094,7 @@ tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts �
 Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
 
 ```
-bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-2.schema.json,
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-3.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
@@ -1201,6 +1201,18 @@ prisma/migrations/20261230190000_agent_run_asked → AgentRun.asked (`src/lib/to
 src/app-layer/usecases/      → level-builds (the author's side), level-build-steps (the host's: the desk, the receipt, the proposed pins)
 src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds; src/components/game/layout/BuildPanel.tsx
 tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
+```
+
+Phase 14.4, first part (a model made ready: normalised, cleaned, laid out, smaller versions, maps; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{transform_normalise,mesh_clean,uv_auto,mesh_lods,material_assign_maps}.py (two of them ports: NOTICE), flesh.py
+prisma/migrations/20261230230000_asset_solid → GameAsset.solid (the author's word)
+src/lib/tools/               → catalogue's `asset.prepare` and its steps; adapters/blender/assets (AssetDesk: the steps as a job, what came of it)
+src/lib/game/asset/          → prepare (what may be made ready, and why not), checks/drift (THE two-way distance), the manifest's `prepared`
+src/app-layer/               → usecases/{asset-prepare,asset-prepare-steps (the host's side)}, tool-host/prepare (files kept, and the version)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/[assetId]/versions/[versionId]/prepare; src/components/assets/PreparePanel.tsx
+tests/blender/prepare.test.ts; tests/integration/asset-prepare.test.ts; tests/unit/{game/asset/drift,tools/blender/prepare}.test.ts
 ```
 
 ## Rules every change obeys
@@ -4649,6 +4661,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
   (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
   host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
+  MADE READY (14.4): `asset.prepare` is a list of steps, a LOOK that writes nothing in a project; its files become ONE new
+  version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
+  the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
+  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the

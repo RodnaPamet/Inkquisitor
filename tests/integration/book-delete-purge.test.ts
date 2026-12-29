@@ -223,6 +223,7 @@ describe('a deleted book', () => {
                 'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
                 'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
                 'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
+                'POST assets/[assetId]/versions/[versionId]/prepare/route.ts': { projectLinkId: 'anywhere', sha256: '0'.repeat(64), steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }] },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
                 'PUT elements/[elementId]/layout/route.ts': { baseNumber: 0, seed: 1, pieces: [], markers: [], rules: [] },
                 'POST elements/[elementId]/layout/start/route.ts': { baseNumber: 0, size: { width: 20, length: 20, height: 4 } },

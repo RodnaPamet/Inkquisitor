@@ -5,4 +5,4 @@
  * `tests/unit/tools/catalogue-version.test.ts` hashes those files and fails when they change and this number does not:
  * bump it by one and record the new hash there, in the same change.
  */
-export const COMMAND_CATALOGUE_VERSION = 3;
+export const COMMAND_CATALOGUE_VERSION = 4;

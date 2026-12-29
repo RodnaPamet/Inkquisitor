@@ -105,6 +105,14 @@ test('name a file, see it checked, and approve it by keyboard once its licence w
     await expect(state).toHaveText('Approved');
     await expectNoAxeViolations(page, 'approved');
 
+    // Made ready for its engine (14.4): opened by keyboard, and with no Blender folder linked it says what is needed.
+    const ready = main.getByTestId('asset-prepare');
+    await tabTo(page, ready.getByRole('button', { name: 'Choose what to do' }));
+    await page.keyboard.press('Enter');
+    await expect(ready).toContainText('no Blender folder is linked');
+    await expect(ready.getByRole('link', { name: 'Open the Engine page' })).toBeVisible();
+    await expectNoAxeViolations(page, 'what making it ready needs');
+
     // One that claims two thousand million triangles in a few bytes: refused by its claims, and nothing of it is kept.
     const bomb = path.join(folder, 'bomb.glb');
     writeFileSync(bomb, claiming(2_000_000_000));

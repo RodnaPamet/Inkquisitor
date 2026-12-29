@@ -294,6 +294,10 @@ export const AgentRunRepository = {
     async newestForLevel(db: Db, workspaceId: string, bookId: string, projectLinkId: string, levelId: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, bookId, projectLinkId, asked: { path: ['levelId'], equals: levelId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: RUN_SELECT });
     },
+    /** The newest run on this project that was asked to make a version of this asset ready. */
+    async newestForAsset(db: Db, workspaceId: string, bookId: string, projectLinkId: string, assetId: string): Promise<AgentRunRow | null> {
+        return db.agentRun.findFirst({ where: { workspaceId, bookId, projectLinkId, asked: { path: ['assetId'], equals: assetId } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: RUN_SELECT });
+    },
     async findInBook(db: Db, workspaceId: string, bookId: string, id: string): Promise<AgentRunRow | null> {
         return db.agentRun.findFirst({ where: { workspaceId, bookId, id }, select: RUN_SELECT });
     },

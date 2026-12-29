@@ -10,6 +10,9 @@ be or that asks for a file outside itself. The rules a schema cannot say:
   - every file a command reads is one of the inputs, and every file in `in/` is one too;
   - a file's ending fits the command that reads or writes it;
   - a command that opens a `.blend` comes first, because opening one puts the whole scene in place of what was there;
+  - `mesh.lods` stands once in a job, each of its shares smaller than the one before, and an `export.gltf` that names a level
+    comes after it and names one it was asked for; it names a level or objects, never both;
+  - `material.assign_maps` brings at least one picture;
   - a place has a size exactly when it is a shape, and stands in the list once.
 """
 
@@ -19,9 +22,10 @@ import re
 import stat
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any, Final
 
-from . import blend, glb, schema, strict_json
+from . import blend, glb, pictures, schema, strict_json
 from .stop import Stop
 
 JOB_BYTES_MAX: Final = 4 * 1024 * 1024
@@ -32,6 +36,7 @@ READS: Final[Mapping[str, Mapping[str, str]]] = {
     "asset.import": {"file": ".glb"},
     "scene.describe": {"file": ".blend"},
     "blockout.build": {"earlier": ".blend"},
+    "material.assign_maps": {"baseColour": ".png", "normal": ".png", "packed": ".png"},
 }
 WRITES: Final[Mapping[str, Mapping[str, str]]] = {
     "render.sheet": {"file": ".png"},
@@ -158,7 +163,22 @@ def parse(document: Any, rules: schema.Schema) -> Job:
             raise Stop("JOB_INVALID", f"commands/{place} opens a scene, so it has to come first")
         if command.name == "blockout.build":
             _check_places(place, command.params)
+        if command.name == "material.assign_maps" and not reads:
+            raise Stop("JOB_INVALID", f"commands/{place} brings no picture")
+    _check_levels(job.commands)
     return job
+
+
+def _check_levels(commands: Sequence[Command]) -> None:
+    levels: int | None = None
+    for place, command in enumerate(commands):
+        if command.name == "mesh.lods":
+            ratios = command.params["ratios"]
+            if levels is not None or any(b >= a for a, b in pairwise(ratios)):
+                raise Stop("JOB_INVALID", f"commands/{place}: levels are made once, each smaller than the one before")
+            levels = len(ratios)
+        elif command.name == "export.gltf" and "level" in command.params and (command.params["level"] > (levels or 0) or "objects" in command.params):
+            raise Stop("JOB_INVALID", f"commands/{place} names a level nothing makes")
 
 
 def _check_places(place: int, params: Mapping[str, Any]) -> None:
@@ -176,8 +196,20 @@ def _sha256(path: str) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def _admit_picture(path: str) -> int:
+    """Its size is read before anything unpacks it. `scene.Place` adds up what all of them unpack to."""
+    with open(path, "rb") as f:
+        head = f.read(pictures.HEAD_BYTES)
+    size = pictures.size_of(head)
+    if head[:4] != b"\x89PNG" or size is None or 0 in size:
+        raise Stop("INPUT_MISMATCH", "an input is not a PNG we can read")
+    if max(size) > pictures.SIDE_MAX or size[0] * size[1] * 4 > pictures.BYTES_MAX:
+        raise Stop("BUDGET_EXCEEDED", "a picture says it is larger than Blender has room for")
+    return os.path.getsize(path) * 2
+
+
 def check_inputs(folder: str, job: Job) -> int:
-    """`in/` holds the job's inputs, whole, and nothing else. A GLB or a `.blend` among them is read for what it claims to be. Answers
+    """`in/` holds the job's inputs, whole, and nothing else. A GLB, a `.blend` or a picture among them is read for what it claims to be. Answers
     about how many bytes Blender will make of them, each as often as the job brings it in."""
     held = 0
     if sum(i.bytes for i in job.inputs) > job.input_bytes:
@@ -200,6 +232,8 @@ def check_inputs(folder: str, job: Job) -> int:
                 held += glb.admit(path, job.triangles) * times
             elif one.file.endswith(".blend"):
                 held += blend.admit(path)
+            elif one.file.endswith(".png"):
+                held += _admit_picture(path)
     except OSError:
         raise Stop("INPUT_MISMATCH", "an input cannot be read") from None
     if held > glb.HELD_BYTES_MAX:

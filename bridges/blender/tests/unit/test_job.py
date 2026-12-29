@@ -3,6 +3,7 @@
 reading would end INTERNAL, for want of one.
 """
 
+import base64
 import json
 import os
 import struct
@@ -96,6 +97,7 @@ def packed(name: str, about: Mapping[str, object]) -> bytes:
     return glb.bytes(extensionsUsed=[name], extensionsRequired=[name])
 
 
+LODS = command("mesh.lods", ratios=[0.5, 0.25])
 HOSTILE_JOBS: list[tuple[str, Callable[[], bytes | Mapping[str, object]], str]] = [
     ("not JSON", lambda: b"{ jobId: 1 }", "JOB_UNREADABLE"),
     ("not UTF-8", lambda: b'{"jobId": "\xff"}', "JOB_UNREADABLE"),
@@ -121,6 +123,14 @@ HOSTILE_JOBS: list[tuple[str, Callable[[], bytes | Mapping[str, object]], str]] 
     ("one output twice, but for its case", lambda: twice("out/a.glb", "out/A.glb"), "JOB_INVALID"),
     ("one id twice", lambda: document(CUBE, load(), load()), "JOB_INVALID"),
     ("an ending that is not the export's", lambda: document(CUBE, load(), command("export.gltf", file="out/a.png")), "JOB_INVALID"),
+    ("a level nothing makes", lambda: document(CUBE, load(), command("export.gltf", file="out/a.glb", level=1)), "JOB_INVALID"),
+    ("a level past the last", lambda: document(CUBE, load(), LODS, command("export.gltf", file="out/a.glb", level=3)), "JOB_INVALID"),
+    ("a level and objects", lambda: document(CUBE, load(), LODS, command("export.gltf", file="out/a.glb", level=1, objects=["x"])), "JOB_INVALID"),
+    ("levels made twice", lambda: document(CUBE, load(), LODS, {**LODS, "id": "again"}), "JOB_INVALID"),
+    ("a level no smaller than the one before", lambda: document(CUBE, load(), command("mesh.lods", ratios=[0.5, 0.5])), "JOB_INVALID"),
+    ("more to weld than a centimetre", lambda: document(CUBE, load(), command("mesh.clean", mergeMetres=0.011, normals="KEEP")), "JOB_INVALID"),
+    ("a material of no picture", lambda: document(CUBE, load(), command("material.assign_maps")), "JOB_INVALID"),
+    ("a picture that is a model", lambda: document(CUBE, load(), command("material.assign_maps", normal="in/a.glb")), "JOB_INVALID"),
     ("no command", lambda: document(CUBE), "JOB_INVALID"),
     ("a list for a job", lambda: b"[]", "JOB_INVALID"),
 ]
@@ -134,6 +144,43 @@ def test_a_hostile_job_is_refused_with_its_code(tmp_path: Path, job: Callable[[]
 def test_there_are_at_least_the_seventeen_the_proof_had() -> None:
     assert len(HOSTILE_JOBS) >= 17
 
+
+def many_lists(*accessors: Mapping[str, object]) -> bytes:
+    """Lists over the same 64 bytes, that nothing in the file uses."""
+    views = [{"buffer": 0, "byteLength": 64}]
+    return models.pack({"asset": {"version": "2.0"}, "buffers": [{"byteLength": 64}], "bufferViews": views, "accessors": list(accessors)}, bytes(64))
+
+
+def pictured(picture: bytes, times: int = 1) -> bytes:
+    """A cube, and one picture's bytes under `times` pictures."""
+    glb = models.Glb()
+    glb.node("n", glb.add(models.CUBE))
+    glb._accessor(picture, 5121, len(picture), "SCALAR")
+    glb.accessors.pop()
+    return glb.bytes(images=[{"bufferView": len(glb.views) - 1, "mimeType": "image/png"}] * times)
+
+
+def hanging(*nodes: Mapping[str, object], scene: Sequence[int] = ()) -> bytes:
+    return models.pack({"asset": {"version": "2.0"}, "scenes": [{"nodes": list(scene)}], "nodes": list(nodes)})
+
+
+def standing_for(times: int) -> bytes:
+    glb = models.Glb()
+    mesh = glb.add(models.CUBE)
+    glb.accessors.append({"componentType": 5126, "count": times, "type": "VEC3"})
+    glb.node("many", mesh, extensions={"EXT_mesh_gpu_instancing": {"attributes": {"TRANSLATION": len(glb.accessors) - 1}}})
+    return glb.bytes(extensionsUsed=["EXT_mesh_gpu_instancing"])
+
+
+def bringing(**changes: object) -> bytes:
+    glb = models.Glb()
+    glb.node("n", glb.add(models.CUBE))
+    return glb.bytes(**changes)
+
+
+MEDIA = {"MPEG_media": {"media": [{"alternatives": [{"uri": "file:///etc/passwd"}]}]}}
+MATRICES = {"componentType": 5126, "count": 1_000_000, "type": "MAT4"}
+CHANGES = {"count": 2**40, "indices": {"bufferView": 0, "componentType": 5125}, "values": {"bufferView": 0}}
 
 DRACO = "KHR_draco_mesh_compression"
 MOVEMENT = {"samplers": [{"input": 1, "output": 0}], "channels": [{"sampler": 0, "target": {"node": 0, "path": "scale"}}]}
@@ -154,6 +201,26 @@ HOSTILE_MODELS: list[tuple[str, Callable[[], bytes], str]] = [
     ("a packed list of eight gigabytes", lambda: packed("EXT_meshopt_compression", {"count": 2**25, "byteStride": 256}), "BUDGET_EXCEEDED"),
     ("a packed list below nothing", lambda: packed("KHR_meshopt_compression", {"count": -1, "byteStride": -(2**40)}), "INPUT_MISMATCH"),
     ("a mesh whose size is inside its packing", lambda: reusing(meshes=one_mesh({"extensions": {DRACO: {}}})), "BUDGET_EXCEEDED"),
+    ("one small mesh said to stand for a million", lambda: standing_for(1_000_000), "BUDGET_EXCEEDED"),
+    ("an address an extension brings", lambda: bringing(extensions=MEDIA), "PATH_REFUSED"),
+    ("forty lists of the same bytes, that nothing uses", lambda: many_lists(*[{**MATRICES, "bufferView": 0}] * 40), "BUDGET_EXCEEDED"),
+    ("a list of a kind nobody knows", lambda: many_lists({**MATRICES, "type": "constructor"}), "INPUT_MISMATCH"),
+    ("a list that changes more than it holds", lambda: many_lists({**MATRICES, "count": 3, "sparse": CHANGES}), "INPUT_MISMATCH"),
+    ("a list that changes less than nothing", lambda: many_lists({**MATRICES, "count": 3, "sparse": {**CHANGES, "count": -(2**40)}}), "INPUT_MISMATCH"),
+    ("a node that is its own ancestor", lambda: hanging({"children": [1]}, {"children": [0]}), "INPUT_MISMATCH"),
+    ("a branch that hangs from two places", lambda: hanging({"children": [2]}, {"children": [2]}, {}, scene=[0, 1]), "INPUT_MISMATCH"),
+    ("a node that names a child from the end", lambda: hanging({"children": [-1]}, {}, scene=[0]), "INPUT_MISMATCH"),
+    ("a scene that names one node a thousand times", lambda: bringing(scenes=[{"nodes": [0] * 1_000}]), "INPUT_MISMATCH"),
+    ("a scene that names what hangs from another", lambda: hanging({"children": [1]}, {}, scene=[0, 1]), "INPUT_MISMATCH"),
+    ("a small picture that says it is a hundred thousand wide", lambda: pictured(models.png(100_000, 4)), "BUDGET_EXCEEDED"),
+    ("pictures that are small alone and too much together", lambda: pictured(models.png(16_384, 16_384), 2), "BUDGET_EXCEEDED"),
+    ("a thousand small pictures of the same two megabytes", lambda: pictured(models.png(4, 4) + bytes(2 * 1024 * 1024), 1_000), "BUDGET_EXCEEDED"),
+    ("a picture that is none", lambda: bringing(images=[{"uri": "data:image/png;base64,AAAA"}]), "INPUT_MISMATCH"),
+    ("a picture whose data is no base64", lambda: bringing(images=[{"uri": "data:image/png;base64,!!!!"}]), "INPUT_MISMATCH"),
+    ("a picture past the end of the file", lambda: bringing(images=[{"bufferView": 0}], bufferViews=[{"buffer": 0, "byteLength": 2**33}]), "INPUT_MISMATCH"),
+    ("a key twice, once spelt with an escape", lambda: models.pack(TWO_IMAGES.replace(b'"images":[{', b'"im\\u0061ges":[{')), "INPUT_MISMATCH"),
+    ("a number past every float", lambda: models.pack(b'{"asset":{"version":"2.0"},"nodes":[{"translation":[1e999,0,0]}]}'), "INPUT_MISMATCH"),
+    ("text that is no UTF-8", lambda: models.pack(b'{"asset":{"version":"2.0","copyright":"\xff\xff"}}'), "INPUT_MISMATCH"),
     ("cut in the middle", lambda: CUBE["a.glb"][:200], "INPUT_MISMATCH"),
     ("empty", lambda: b"", "INPUT_MISMATCH"),
     ("plain glTF under a GLB's name", lambda: b'{"asset": {"version": "2.0"}, "buffers": [{"uri": "../secret"}]}', "INPUT_MISMATCH"),
@@ -172,13 +239,34 @@ def test_a_hostile_model_is_refused_before_blender_reads_it(tmp_path: Path, mode
     assert refused(tmp_path, document(inputs, load()), inputs)[:3] == (EXIT_REFUSED, "REFUSED", code)
 
 
+PICTURE = "data:image/png;base64," + base64.b64encode(models.png(4_096, 4_096)).decode()
+
+
+def test_an_address_in_the_author_s_own_notes_is_nobody_s_to_follow(tmp_path: Path) -> None:
+    path = tmp_path / "a.glb"
+    path.write_bytes(bringing(extras={"uri": "https://example.com/where-i-got-it"}))
+    admit(str(path), 1_000_000)
+
+
+@pytest.mark.parametrize(
+    ("picture", "code"),
+    [(b"no picture at all, but long enough to look at", "INPUT_MISMATCH"), (models.png(16_385, 1), "BUDGET_EXCEEDED"), (models.png(0, 5), "INPUT_MISMATCH")],
+    ids=["no picture", "one too wide", "one of no size"],
+)
+def test_a_picture_is_looked_at_before_blender_opens_it(tmp_path: Path, picture: bytes, code: str) -> None:
+    inputs = {**CUBE, "a.png": picture}
+    assert refused(tmp_path, document(inputs, load(), command("material.assign_maps", baseColour="in/a.png")), inputs)[2] == code
+
+
 def test_a_model_within_every_bound_is_let_in(tmp_path: Path) -> None:
     # the largest a job may bring by default, no two triangles sharing a point, with everything a point can carry
-    lists: Lists = [{"componentType": 5126, "count": 2_999_997, "type": kind, "bufferView": 0} for kind in ("VEC3", "VEC3", "VEC4", "VEC2", "VEC2", "VEC4")]
-    names = ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0")
+    lists: Lists = [
+        {"componentType": 5126, "count": 2_999_997, "type": kind, "bufferView": 0} for kind in ("VEC3", "VEC3", "VEC4", "VEC2", "VEC2", "VEC4", "VEC2", "VEC4")
+    ]
+    names = ("POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "TEXCOORD_2", "COLOR_1")
     meshes = [{"primitives": [{"attributes": {name: i for i, name in enumerate(names)}}]}]
     path = tmp_path / "a.glb"
-    path.write_bytes(models.pack({"nodes": [{"mesh": 0}], "meshes": meshes, "accessors": lists, "images": [{"uri": "data:image/png;base64,AAAA"}]}))
+    path.write_bytes(models.pack({"nodes": [{"mesh": 0}], "meshes": meshes, "accessors": lists, "images": [{"uri": PICTURE}] * 3}))
     admit(str(path), 1_000_000)
 
 

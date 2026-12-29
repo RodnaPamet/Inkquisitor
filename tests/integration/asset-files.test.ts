@@ -21,6 +21,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
 import { AppError } from '@/lib/errors/types';
 import { blobPath, takeIn } from '@/lib/game/asset/blobs';
+import { CHECK_LIMITS } from '@/lib/game/asset/check-limits';
 import { removeProjectData } from '@/lib/tools/app-data';
 import { sha256Of } from '@/lib/tools/command';
 import { encodePng } from '@/lib/png';
@@ -94,7 +95,7 @@ it('a file the author names is copied under its own hash, checked, and stands re
     expect(await hostWorks()).toEqual(['asset-file:REGISTERED', 'asset-check:CHECKED']);
     const { newest, ask: left } = await getGameAsset(ctx, game, asset.id);
     expect(left).toBeNull();
-    expect(newest).toMatchObject({ number: 1, state: 'CHECKED', checkSetVersion: 1, engines: [{ ready: true }] });
+    expect(newest).toMatchObject({ number: 1, state: 'CHECKED', checkSetVersion: CHECK_LIMITS.version, engines: [{ ready: true }] });
     expect(newest!.manifest).toMatchObject({ kind: 'STATIC_MESH', sourceSha256: sha256Of(bytes), representations: [{ role: 'engine-unreal', path: `engine-unreal/${asset.key}.glb`, sha256: sha256Of(bytes), bytes: bytes.length }], meshes: [{ name: 'Crate_LOD0', triangles: 12 }] });
     expect(newest!.manifest!.results.find((r) => r.check === 'height')).toMatchObject({ verdict: 'PASS', allowed: 1 });
     expect(readFileSync(blobPath(appData, game, sha256Of(bytes)))).toEqual(bytes);

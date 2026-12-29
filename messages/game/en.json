@@ -728,6 +728,10 @@
                 "building_piece": "Building piece",
                 "character": "Character"
             },
+            "solid": "It is one solid thing",
+            "solidHelp": "A crate, a stone, a statue. Then its surface has to be closed, with an inside. Leave it empty for cloth, leaves or a card with a picture on it.",
+            "isSolid": "One solid thing",
+            "isNotSolid": "Not marked as one solid thing",
             "changeHelp": "A version that was checked already was not checked for this. Ask for another version of it, and add its file again.",
             "save": "Save",
             "lock": "Settle it",
@@ -817,6 +821,63 @@
                 "SUPERSEDED": "Replaced by a newer one"
             }
         },
+        "prepared": {
+            "uvs": {
+                "MADE": "Prepared here. Its texture coordinates were made here.",
+                "PARTLY": "Prepared here. The parts that had no texture coordinates got new ones; the others kept theirs.",
+                "KEPT": "Prepared here. Its texture coordinates are the ones it came with."
+            },
+            "notMade": {
+                "TOO_SMALL": "Smaller version {level} was not made: the model has too few triangles to take any away.",
+                "DID_NOT_REDUCE": "Smaller version {level} was not made: not enough triangles could be taken away without spoiling the shape.",
+                "HAS_LEVELS": "Smaller version {level} was not made: the model brought smaller versions of its own."
+            }
+        },
+        "prepare": {
+            "title": "Make it ready for its engines",
+            "help": "Blender opens a copy of this version, tidies it and writes the files its engines take. Your files and your Blender folder are not changed. What comes of it is a new version, which is checked, and which you approve or not.",
+            "open": "Choose what to do",
+            "close": "Close",
+            "loadFailed": "Whether this version can be made ready could not be read.",
+            "tryAgain": "Try again",
+            "noFolder": "This needs Blender, and no Blender folder is linked to this game.",
+            "toEngine": "Open the Engine page",
+            "folderMissing": "This folder is not where it was.",
+            "start": "Make it ready here",
+            "working": "Blender is working on it.",
+            "stopped": "The last time, it stopped. {why}",
+            "done": "The last one is done: it is among the versions.",
+            "pivot": {
+                "title": "Where its origin goes",
+                "BASE_CENTRE": "Under its middle, on the ground",
+                "KEEP": "Where it is"
+            },
+            "unwrap": {
+                "title": "Texture coordinates",
+                "MISSING": "Make them for parts that have none",
+                "ALL": "Make new ones for every part",
+                "NONE": "Leave them as they are"
+            },
+            "outward": "Turn every face outward",
+            "outwardHelp": "For a closed thing. On cloth or leaves it can turn the wrong side out.",
+            "levels": "Make smaller versions",
+            "levelsHelp": "One with half of the triangles and one with a quarter, for when it is far away. A small model gets none.",
+            "noLevels": "No engine it is for asks for smaller versions of it.",
+            "why": {
+                "VERSION_UNKNOWN": "That version is not there any more.",
+                "VERSION_CHANGED": "This is not the version that was shown. Read it again.",
+                "NOT_CHECKED": "Only a version that passed the checks every file must pass can be made ready.",
+                "ASSET_RETIRED": "This asset was put away.",
+                "NO_ENGINE": "Choose which engines it is for first.",
+                "RIGGED_MODEL": "It has bones, and a model with bones cannot be made ready here yet.",
+                "NO_MODEL": "This version holds no model that could be made ready.",
+                "LEVELS_NOT_ASKED": "No engine it is for asks for smaller versions of it.",
+                "PICTURE_UNKNOWN": "A picture that was named is not one of this version.",
+                "FILE_TOO_LARGE": "Its files are larger than can be worked on here.",
+                "FILE_GONE": "Its file is no longer in this app’s folder, or it was damaged. Add it again.",
+                "BUDGET_EXCEEDED": "The model, with its smaller versions, holds more than can be worked on here."
+            }
+        },
         "engines": {
             "title": "For each engine",
             "none": "No engine was chosen for it, so nothing can be approved yet.",
@@ -901,6 +962,8 @@
                 "lod_levels": "Levels of detail",
                 "lod_triangles": "Each level has fewer triangles",
                 "lod_bounds": "Each level keeps its size",
+                "lod_drift": "Each level keeps its shape",
+                "lod_smallest": "No level is too small to be of use",
                 "materials": "Materials",
                 "open_edges": "Open edges",
                 "reversed_faces": "Faces turned inside out",
@@ -908,6 +971,8 @@
                 "tangents": "Parts without tangents",
                 "uvs": "Parts without texture coordinates",
                 "uv_range": "Texture coordinates out of range",
+                "uv_overlap": "Overlaps in texture coordinates made here",
+                "lod_uv_overlap": "Overlaps in the texture coordinates of a smaller version",
                 "lightmap_overlap": "Overlaps in the light map",
                 "lightmap_gutter": "Room between pieces of the light map",
                 "texel_density": "Sharpness of the textures",
@@ -989,6 +1054,11 @@
             "NO_SECOND_UVS": "It has no second set of texture coordinates.",
             "NO_TEXTURE": "It has no texture.",
             "TOO_MANY_TO_COMPARE": "There are too many pieces to compare.",
+            "NOT_COMPARED": "There was no full model beside it to compare it with.",
+            "SAMPLED": "It is too large to look at all of it, so this is from many places on it and not from every one.",
+            "NOT_MARKED_SOLID": "It is not marked as one solid thing, so it may be open.",
+            "TOO_SMALL_TO_REDUCE": "It has so few triangles that a smaller version would be of no use.",
+            "UVS_NOT_MADE_HERE": "Its texture coordinates came with it, and may share a place on purpose.",
             "FORMAT_NOT_READ": "This kind of file cannot be read here yet.",
             "PACKED_NOT_READ": "It is packed in a way that cannot be read here yet.",
             "NOT_READABLE": "It could not be read.",

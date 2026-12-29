@@ -65,7 +65,7 @@ afterAll(() => prisma.$disconnect());
 
 const files = { files: [{ role: 'engine-unity', path: '/home/ada/mill.glb' }], origin: 'EDITED', parentVersion: 1 };
 const bodyOf = (tail: string): unknown =>
-    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 } })[tail] ?? {};
+    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 }, 'POST [assetId]/versions/[versionId]/prepare': { projectLinkId: 'nowhere', sha256: version.sha256, steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }] } })[tail] ?? {};
 async function call(r: (typeof routes)[number], bookId: string): Promise<{ status: number; body: Record<string, unknown> }> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const handler = (require(path.join(REPO_ROOT, r.file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[r.method];
@@ -77,7 +77,7 @@ const at = (tail: string) => call(routes.find((r) => r.tail === tail)!, game);
 const written = async () => [await prisma.gameAsset.count({ where: { bookId: game } }), await prisma.gameAsset.findUniqueOrThrow({ where: { id: assetId } }), await prisma.gameAssetVersion.findUniqueOrThrow({ where: { id: version.id } })];
 
 it('these are all of them, and none takes a file', () => {
-    expect(routes.map((r) => r.tail).sort()).toEqual(['GET', 'GET [assetId]', 'GET [assetId]/versions/[versionId]', 'PATCH [assetId]', 'POST', 'POST [assetId]/files', 'POST [assetId]/versions/[versionId]/check', 'POST [assetId]/versions/[versionId]/decision']);
+    expect(routes.map((r) => r.tail).sort()).toEqual(['GET', 'GET [assetId]', 'GET [assetId]/versions/[versionId]', 'GET [assetId]/versions/[versionId]/prepare', 'PATCH [assetId]', 'POST', 'POST [assetId]/files', 'POST [assetId]/versions/[versionId]/check', 'POST [assetId]/versions/[versionId]/decision', 'POST [assetId]/versions/[versionId]/prepare']);
 });
 
 it.each([
@@ -104,6 +104,9 @@ it('in the test lane each answers for a game, and what is sent to the tool host 
     expect(sent).toEqual([['asset-file', { workspaceId: owner.workspaceId, assetId, userId: owner.userId }]]);
     expect(await at('GET [assetId]')).toMatchObject({ status: 200, body: { asset: { key: 'old_mill' }, ask: { state: 'WAITING', asked: files }, newest: { id: version.id, state: 'CHECKED' } } });
     expect(await at('POST [assetId]/versions/[versionId]/check')).toMatchObject({ status: 409, body: { error: { details: { reason: 'NOT_WAITING' } } } });
+    // Whether it can be made ready is answered with no Blender folder linked; a run needs one.
+    expect(await at('GET [assetId]/versions/[versionId]/prepare')).toMatchObject({ status: 200, body: { no: null, places: [] } });
+    expect(await at('POST [assetId]/versions/[versionId]/prepare')).toMatchObject({ status: 404 });
     expect(await at('POST [assetId]/versions/[versionId]/decision')).toMatchObject({ status: 200, body: { version: { state: 'APPROVED' } } });
     expect(await at('GET [assetId]/versions/[versionId]')).toMatchObject({ status: 200, body: { version: { number: 1, state: 'APPROVED' } } });
     expect(await at('PATCH [assetId]')).toMatchObject({ status: 200, body: { asset: { budgetClass: 'prop.large', version: 2 } } });
@@ -113,6 +116,8 @@ it('in the test lane each answers for a game, and what is sent to the tool host 
 it('a reader reads all of it but where the files are, and changes none of it', async () => {
     session.userId = reader;
     expect(await at('GET [assetId]')).toMatchObject({ status: 200, body: { ask: { state: 'WAITING', asked: null } } });
+    // The page offers it to nobody who may not start it, and neither does the route.
+    expect((await at('GET [assetId]/versions/[versionId]/prepare')).status).toBe(403);
     expect(JSON.stringify((await at('GET [assetId]')).body)).not.toContain('/home/ada');
     for (const r of routes.filter((x) => x.method !== 'GET')) expect([r.tail, (await call(r, game)).status]).toEqual([r.tail, 403]);
     const ctx = workspaceCtx({ ...owner, userId: reader }, 'READER');

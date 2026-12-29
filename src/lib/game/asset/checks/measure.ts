@@ -12,8 +12,9 @@ import validator from 'gltf-validator';
 import { sha256Of } from '@/lib/tools/command';
 import { pictureSize, type PictureType } from '../picture-size';
 import { MANIFEST_ITEMS_MAX, PART_NAME_MAX } from '../schema';
+import { driftBetween, type Soup } from './drift';
 import type { FileFacts, Measured, Some } from './facts';
-import { edgesOf, marginOf, overlaps, weld } from './surface';
+import { edgesOf, marginOf, overlapOf, weldPoints, type Share } from './surface';
 
 /** An engine-ready GLB is not packed: neither engine takes these from one without more (asset-pipeline.md, section 4). */
 const NOT_TAKEN = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_meshopt_compression', 'KHR_texture_basisu', 'EXT_texture_webp', 'EXT_texture_avif', 'EXT_mesh_gpu_instancing'];
@@ -30,6 +31,8 @@ const MARGIN_ASKED = 2;
 /** UVs a rounding away from the edge are at the edge. */
 const UV_SLACK = 1e-3;
 const ISSUES_MAX = 100;
+/** A closed surface with less than this in it, as a part of the cube on its diagonal, holds nothing: a sheet with two sides. */
+const NO_VOLUME = 1e-7;
 
 type Point = [number, number, number];
 interface Placed {
@@ -317,7 +320,45 @@ function skinOf(meshes: ReadonlyMap<Mesh, string>, skinned: ReadonlySet<Mesh>): 
     return { influences, influencesAbout: influencesAbout ?? null, offBy, offByAbout: offByAbout ?? null };
 }
 
-async function factsOf(document: Document, extensionsUsed: readonly string[]): Promise<FileFacts> {
+/** The triangles of a level where they stand. */
+function soupOf(placed: readonly Placed[], geometryFor: (mesh: Mesh) => Geometry): Soup {
+    const shapes = placed.map((p) => ({ g: geometryFor(p.mesh), where: standsAt(p.node) }));
+    const soup = new Float64Array(shapes.reduce((n, { g }) => n + g.corners.length * 3, 0));
+    let at = 0;
+    for (const { g, where } of shapes) for (let i = 0; i < g.corners.length; i++, at += 3) soup.set(pointAt(g, i, where), at);
+    return soup;
+}
+/** From one corner of the box round these numbers, three a point, to the other. */
+const reachOf = (soup: ArrayLike<number>): number => {
+    const [low, high] = [[Infinity, Infinity, Infinity], [-Infinity, -Infinity, -Infinity]];
+    for (let i = 0; i < soup.length; i++) {
+        const n = soup[i]!;
+        if (!Number.isFinite(n)) continue;
+        low[i % 3] = Math.min(low[i % 3]!, n);
+        high[i % 3] = Math.max(high[i % 3]!, n);
+    }
+    return Math.hypot(...high.map((n, k) => Math.max(n - low[k]!, 0)));
+};
+type Level = FileFacts['levels'][number];
+/** A level against the model it was made from. */
+function comparedWith(model: Soup | null, level: Soup): Pick<Level, 'drift' | 'notCompared'> {
+    const found = model && driftBetween(model, level);
+    if (!model || !found) return { drift: null, notCompared: 'NOT_COMPARED' };
+    if ('tooMany' in found.worse) return { drift: null, notCompared: 'TOO_MANY_TO_COMPARE' };
+    return { drift: { percent: (100 * found.worse.metres) / (reachOf(model) || 1), sampled: found.worse.sampled }, notCompared: null };
+}
+/** The worse of two shares of a UV map; one that could not be worked out is the worst. */
+const worse = (a: { percent: number | null; sampled: boolean; about: string | null } | null, b: Share, name: string): { percent: number | null; sampled: boolean; about: string | null } => {
+    if (a?.percent === null) return a;
+    if ('tooMany' in b) return { percent: null, sampled: false, about: name };
+    return a && a.percent! >= b.percent ? { ...a, sampled: a.sampled || b.sampled } : { percent: b.percent, sampled: (a?.sampled ?? false) || b.sampled, about: b.percent > 0 ? name : null };
+};
+
+/**
+ * `against`: the model a file of one level of detail was made from (14.4); null when it is not there or could not be read,
+ * and left out for a file that is no such level.
+ */
+async function factsOf(document: Document, extensionsUsed: readonly string[], against?: Document | null): Promise<FileFacts> {
     const root = document.getRoot();
     const placed = placedIn(document);
     const shown = placed.filter((p) => !p.collision);
@@ -331,24 +372,27 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     const geometry = new Map<Mesh, Geometry>();
     const geometryFor = (mesh: Mesh): Geometry => geometry.get(mesh) ?? geometry.set(mesh, geometryOf(mesh)).get(mesh)!;
     const [noNormals, noTangents, noUvs, uvsOut] = [new Tally(), new Tally(), new Tally(), new Tally()];
-    const edges = { open: 0, crowded: 0, about: null as string | null };
+    const edges = { open: 0, about: null as string | null };
+    const hollow = new Tally();
     const reversed = { closed: 0, count: 0, about: null as string | null };
     let normalMapped = 0;
-    let lightmap: { overlapping: number | null; margin: number | null; about: string | null } | null = null;
+    let uvOverlap: FileFacts['uvOverlap'] = null;
+    let lightmap: { overlap: ReturnType<typeof worse>; margin: number | null; about: string | null } | null = null;
     for (const [mesh, name] of meshes) {
         const g = geometryFor(mesh);
         if (g.corners.length === 0) continue;
-        const first = weld(g.points, 3);
+        // A copy is welded: the points of the file stay as they are written.
+        const first = weldPoints(g.points);
         const e = edgesOf(g.corners.map((c) => first[c]!));
-        edges.open += e.open;
-        edges.crowded += e.crowded;
-        if (e.open + e.crowded > 0) edges.about ??= name;
+        edges.open += e.open + e.uneven;
+        if (e.open + e.uneven > 0) edges.about ??= name;
         if (e.open === 0) {
+            const [volume, nothing] = [volumeOf(g), NO_VOLUME * reachOf(g.points) ** 3];
             reversed.closed++;
-            if (e.turned > 0 || volumeOf(g) < 0) {
+            if (e.turned > 0 || volume < -nothing) {
                 reversed.count++;
                 reversed.about ??= name;
-            }
+            } else if (volume <= nothing) hollow.add(name);
         }
         let [lacksNormals, lacksTangents, lacksUvs, out] = [false, false, false, false];
         for (const p of mesh.listPrimitives()) {
@@ -357,7 +401,10 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
             const slots = material ? slotsOf(material).filter(([, texture]) => texture) : [];
             lacksNormals ||= !p.getAttribute('NORMAL');
             const uv = p.getAttribute('TEXCOORD_0');
-            lacksUvs ||= !uv;
+            // An unwrap that made nothing leaves every corner in one place: that is a map nothing can be drawn on.
+            const own = uvTriangles(p, 'TEXCOORD_0');
+            lacksUvs ||= !own || uvAreaOf(own) < 1e-12;
+            if (own) uvOverlap = worse(uvOverlap, overlapOf(own), name);
             if (slots.some(([use]) => use === 'NORMAL')) {
                 normalMapped++;
                 lacksTangents ||= !p.getAttribute('TANGENT');
@@ -367,11 +414,9 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
             if (uv && held) out ||= numbers(uv, 2).some((n) => n < -UV_SLACK || n > 1 + UV_SLACK);
             const second = uvTriangles(p, 'TEXCOORD_1');
             if (second) {
-                const lying = overlaps(second);
                 const margin = marginOf(second, LIGHTMAP_SIDE, MARGIN_ASKED);
-                lightmap ??= { overlapping: 0, margin: MARGIN_ASKED, about: null };
-                if ('tooMany' in lying || (lying.count > 0 && lightmap.overlapping === 0)) lightmap.about = name;
-                lightmap.overlapping = 'tooMany' in lying || lightmap.overlapping === null ? null : lightmap.overlapping + lying.count;
+                lightmap ??= { overlap: { percent: 0, sampled: false, about: null }, margin: MARGIN_ASKED, about: null };
+                lightmap.overlap = worse(lightmap.overlap, overlapOf(second), name);
                 if (!('tooMany' in margin) && lightmap.margin !== null && margin.count < lightmap.margin) lightmap.about ??= name;
                 lightmap.margin = 'tooMany' in margin || lightmap.margin === null ? null : Math.min(lightmap.margin, margin.count);
             }
@@ -422,7 +467,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     const solids = new Map(placed.filter((p) => p.collision).map((p) => [p.mesh, p] as const));
     const collision = [...solids].map(([mesh, p], i) => {
         const g = geometryOf(mesh);
-        const first = weld(g.points, 3);
+        const first = weldPoints(g.points);
         const e = edgesOf(g.corners.map((c) => first[c]!));
         const closed = g.corners.length > 0 && e.open === 0 && e.crowded === 0;
         return { name: orUnnamed(p.node.getName() || mesh.getName(), 'collision', i), vertices: new Set(g.corners.map((c) => first[c]!)).size, closed, convex: closed && isConvex(g, first) };
@@ -430,7 +475,13 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
     const used = new Set([...meshes.keys()].flatMap((m) => m.listPrimitives().flatMap((p) => p.getMaterial() ?? [])));
     const materials = [...used].map((m, i) => ({ name: orUnnamed(m.getName(), 'material', i), textures: [...new Set(slotsOf(m).flatMap(([, texture]) => (texture ? [pictures.names.get(texture)!] : [])))] }));
     const skinned = new Set(shown.filter((p) => p.node.getSkin()).map((p) => p.mesh));
-    const levelRows = [...levels].sort(([a], [b]) => a - b).map(([level, l]) => ({ level, triangles: l.triangles, meshes: [...l.meshes].slice(0, MANIFEST_ITEMS_MAX), bounds: l.bounds }));
+    const soup = (level: number): Soup => soupOf(shown.filter((p) => p.level === level), geometryFor);
+    const lowest = Math.min(...levels.keys());
+    // The model a level is held against: the first level of its own file, or, of a file that is one level, another file's.
+    const model = against ? soupIn(against) : against === undefined && levels.size > 1 ? soup(lowest) : null;
+    const levelRows = [...levels]
+        .sort(([a], [b]) => a - b)
+        .map(([level, l]): Level => ({ level, triangles: l.triangles, meshes: [...l.meshes].slice(0, MANIFEST_ITEMS_MAX), bounds: l.bounds, ...(against === undefined && level === lowest ? { drift: null, notCompared: null } : comparedWith(model, soup(level))) }));
     const lists = [[...rows.values()], collision, materials, pictures.textures];
     return {
         notFinite: bad.some,
@@ -446,18 +497,28 @@ async function factsOf(document: Document, extensionsUsed: readonly string[]): P
         twoUses: pictures.twoUses.some,
         edges,
         reversed,
+        hollow: hollow.some,
         noNormals: noNormals.some,
         normalMapped,
         noTangents: noTangents.some,
         noUvs: noUvs.some,
         uvsOut: uvsOut.some,
-        lightmap,
+        uvOverlap,
+        lightmap: lightmap && { overlap: lightmap.overlap.percent, sampled: lightmap.overlap.sampled, margin: lightmap.margin, about: lightmap.overlap.about ?? lightmap.about },
         density: density.high > 0 ? density : null,
         skin: skinOf(meshes, skinned),
         clips: root.listAnimations().length,
         extensions: NOT_TAKEN.filter((n) => extensionsUsed.includes(n)),
         parts: Math.max(...lists.map((l) => l.length)),
     };
+}
+
+/** The first level of detail of another file. */
+function soupIn(document: Document): Soup {
+    const shown = placedIn(document).filter((p) => !p.collision);
+    const first = Math.min(...shown.map((p) => p.level));
+    const geometry = new Map<Mesh, Geometry>();
+    return soupOf(shown.filter((p) => p.level === first), (mesh) => geometry.get(mesh) ?? geometry.set(mesh, geometryOf(mesh)).get(mesh)!);
 }
 
 /** Null when some corner of it is past what a float holds. */
@@ -485,8 +546,14 @@ function extensionsIn(bytes: Uint8Array): { used: string[]; required: string[] }
     return { used: [...names(said.extensionsUsed), ...names(said.extensionsRequired)], required: names(said.extensionsRequired) };
 }
 
-/** `bytes` has passed `prefilterGlb`: nothing here holds a file to a size again. */
-export async function measureGlb(bytes: Uint8Array): Promise<Measured> {
+// The reader that has no way to the disk: the file is in memory, and it names no other (`prefilter.ts`).
+const documentOf = (bytes: Uint8Array): Promise<Document> => new WebIO().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
+
+/**
+ * `bytes` has passed `prefilterGlb`: nothing here holds a file to a size again. `against`, of a file that is one level of
+ * detail, is the model it was made from, which has passed it too; null when that one is not to be had.
+ */
+export async function measureGlb(bytes: Uint8Array, against?: Uint8Array | null): Promise<Measured> {
     let said: { errors: number; code: string | null } | null = null;
     let packed = false;
     try {
@@ -494,9 +561,8 @@ export async function measureGlb(bytes: Uint8Array): Promise<Measured> {
         said = { errors: issues.numErrors, code: issues.messages.find((m) => m.severity === 0)?.code.slice(0, 64) ?? null };
         const { used, required } = extensionsIn(bytes);
         packed = required.some((name) => PACKINGS.includes(name));
-        // The reader that has no way to the disk: the file is in memory, and it names no other (`prefilter.ts`).
-        const document = await new WebIO().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
-        return { ok: true, validator: said, facts: await factsOf(document, used) };
+        const model = against && (await documentOf(against).catch(() => null));
+        return { ok: true, validator: said, facts: await factsOf(await documentOf(bytes), used, model) };
     } catch {
         return { ok: false, reason: packed ? 'PACKED_NOT_READ' : 'NOT_READABLE', found: null, about: null, validator: said };
     }

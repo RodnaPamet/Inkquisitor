@@ -42,9 +42,9 @@ describe('the effect classes', () => {
 });
 
 describe('the catalogue', () => {
-    it('lists the fourteen commands, and the four that read, the export and the grey level have their arguments', () => {
+    it('lists the fourteen commands, and those that read, the preparing, the export and the grey level have their arguments', () => {
         expect(entries.map(([id]) => id)).toEqual([...READING, 'asset.import', 'asset.prepare', 'asset.export', 'rig.build', 'data.apply', 'level.greybox', 'level.assemble', 'nav.bake', 'verify.run', 'project.package']);
-        expect(entries.filter(([, e]) => e.args !== 'LATER').map(([id]) => id)).toEqual([...READING, 'asset.export', 'level.greybox']);
+        expect(entries.filter(([, e]) => e.args !== 'LATER').map(([id]) => id)).toEqual([...READING, 'asset.prepare', 'asset.export', 'level.greybox']);
     });
     it.each(entries)('%s has effects in every tool, limits and a read-back, and none that is switched off', (id, e) => {
         for (const tool of TOOLS) {
@@ -79,8 +79,8 @@ describe('the catalogue', () => {
             if (Array.isArray(node)) return node.forEach(walk);
             if (node === null || typeof node !== 'object') return;
             const n = node as Record<string, unknown>;
-            // every text is one of a list, one of our ids, or a file of the project
-            if (n.type === 'string' && !n.enum && n.format !== 'project-file' && !n.pattern) texts.push(n);
+            // every text is one of a list, a word of ours, one of our ids, or a file of the project
+            if (n.type === 'string' && !n.enum && n.const === undefined && n.format !== 'project-file' && !n.pattern) texts.push(n);
             if (n.type === 'object') expect(n.additionalProperties).toBe(false);
             Object.values(n).forEach(walk);
         };

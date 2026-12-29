@@ -38,6 +38,8 @@ model GameAsset {
   budgetClass    String?
   /// `TARGET_PROFILES`: which engines it is for, at most one profile an engine (CHECK).
   targetProfiles String[]
+  /// The author says it is one solid thing, so its surface has to be closed (14.4). Nothing guesses it.
+  solid          Boolean   @default(false)
   /// DRAFT | LOCKED | RETIRED (CHECK).
   state          String    @default("DRAFT")
   /// The version lock of the asset's own row: every change names the one it was made from.

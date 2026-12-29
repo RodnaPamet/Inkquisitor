@@ -28,7 +28,18 @@ export const fileFactsSchema = z.strictObject({
     /** Of what stands in the scene, the shapes for collision left out. */
     triangles: count,
     zeroSize: count,
-    levels: z.array(z.strictObject({ level: z.int().min(0).max(15), triangles: count, meshes: z.array(name), bounds: bounds.nullable() })),
+    levels: z.array(
+        z.strictObject({
+            level: z.int().min(0).max(15),
+            triangles: count,
+            meshes: z.array(name),
+            bounds: bounds.nullable(),
+            /** How far it is from the first level, both ways, in hundredths of that one's diagonal. Null for the first one, and where nothing was compared. */
+            drift: z.strictObject({ percent: z.number().min(0), sampled: z.boolean() }).nullable(),
+            /** Why it was not compared, for a level that should have been. */
+            notCompared: z.enum(['TOO_MANY_TO_COMPARE', 'NOT_COMPARED']).nullable(),
+        }),
+    ),
     meshes: z.array(z.strictObject({ name, triangles: count, vertices: count, placed: count, size: point })),
     collision: z.array(z.strictObject({ name, vertices: count, closed: z.boolean(), convex: z.boolean() })),
     materials: z.array(z.strictObject({ name, textures: z.array(name) })),
@@ -46,15 +57,20 @@ export const fileFactsSchema = z.strictObject({
     ),
     /** Pictures used both as a colour and as figures. */
     twoUses: some,
-    edges: z.strictObject({ open: count, crowded: count, about: name.nullable() }),
+    /** Where a surface ends: with one triangle, or with an uneven number of more. */
+    edges: z.strictObject({ open: count, about: name.nullable() }),
     reversed: z.strictObject({ closed: count, count, about: name.nullable() }),
+    /** Closed, and with nothing inside: a sheet with two sides. */
+    hollow: some,
     noNormals: some,
     normalMapped: count,
     noTangents: some,
     noUvs: some,
     uvsOut: some,
+    /** Of the first set of UVs, of the mesh where it is most: how much of the map lies on itself. Null: too many to compare, or none. */
+    uvOverlap: z.strictObject({ percent: z.number().min(0).nullable(), sampled: z.boolean(), about: name.nullable() }).nullable(),
     /** Null where no mesh has a second set of UVs. */
-    lightmap: z.strictObject({ overlapping: count.nullable(), margin: count.nullable(), about: name.nullable() }).nullable(),
+    lightmap: z.strictObject({ overlap: z.number().min(0).nullable(), sampled: z.boolean(), margin: count.nullable(), about: name.nullable() }).nullable(),
     /** Pixels a metre, of the coarsest mesh and of the finest. Null where no picture lies on a mesh. */
     density: z.strictObject({ low: z.number().min(0), lowAbout: name.nullable(), high: z.number().min(0), highAbout: name.nullable() }).nullable(),
     skin: z.strictObject({ influences: count, influencesAbout: name.nullable(), offBy: z.number().min(0), offByAbout: name.nullable() }).nullable(),

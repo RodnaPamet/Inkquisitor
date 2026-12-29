@@ -20,6 +20,7 @@ CODES: Final = frozenset(
         "NOTHING_IMPORTED",
         "OUTPUT_MISSING",
         "OPENS_OTHER_FILES",
+        "RIGGED_MODEL",
         "INTERNAL",
     }
 )

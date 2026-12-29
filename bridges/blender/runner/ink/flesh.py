@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""What the commands that change a mesh share: which meshes they work on, and how a mesh keeps its corners' normals.
+
+A mesh from a GLB carries a normal of its own at every corner of every face. Blender holds them in a form that turns with
+the face, so that a face that is welded, flipped or thinned out would bend them. So they are written down as plain
+directions first, travel with the corners through the change, and are set again afterwards.
+"""
+
+import re
+from collections.abc import Mapping
+from typing import Any, Final
+
+import bpy
+import numpy as np
+
+from . import scene
+from .stop import Stop
+
+_KEPT: Final = "ink_kept_normals"
+_COLLISION: Final = re.compile(r"(?:UCX|UBX|UCP|USP)_", re.IGNORECASE)
+"""How a shape is named that is bumped into and never seen."""
+LEVEL_NAME: Final = re.compile(r"_LOD([0-9]{1,2})$", re.IGNORECASE)
+
+
+def is_collision(o: Any) -> bool:
+    return _COLLISION.match(o.name) is not None
+
+
+def still_meshes(place: scene.Place) -> dict[str, Any]:
+    """Every mesh the job brought in, each with a mesh of its own. A model that moves by bones or by shapes is refused: what
+    these commands do to its points would tear it from them."""
+    found = scene.meshes(place.chosen({}))
+    rigged = any(o.type == "ARMATURE" for o in place.objects.values()) or any(
+        o.data.shape_keys is not None or o.vertex_groups or any(m.type == "ARMATURE" for m in o.modifiers) for o in found.values()
+    )
+    if rigged:
+        raise Stop("RIGGED_MODEL", "the model has bones or moving shapes, and only a still one can be prepared")
+    for o in found.values():
+        if o.data.users > 1:
+            o.data = o.data.copy()
+    return found
+
+
+def shown(objects: Mapping[str, Any]) -> dict[str, Any]:
+    """Those that are seen."""
+    return {one: o for one, o in objects.items() if not is_collision(o)}
+
+
+def write_down_normals(mesh: Any, turned: scene.Floats | None = None) -> None:
+    """Puts each corner's normal beside it, turned by a 3 x 3 matrix where one is given."""
+    if not mesh.has_custom_normals:
+        return
+    normals = np.empty(len(mesh.loops) * 3, dtype=np.float32)
+    mesh.corner_normals.foreach_get("vector", normals)
+    directions = normals.reshape(-1, 3).astype(np.float64)
+    if turned is not None:
+        directions = directions @ turned.T
+    mesh.attributes.new(_KEPT, "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", _length_one(directions).astype(np.float32).ravel())
+
+
+def set_normals_again(mesh: Any, outward: bool = False) -> None:
+    """With `outward` a normal that looks into its own face is turned round: the face was."""
+    kept = mesh.attributes.get(_KEPT)
+    if kept is None:
+        return
+    flat = np.empty(len(mesh.loops) * 3, dtype=np.float32)
+    kept.data.foreach_get("vector", flat)
+    mesh.attributes.remove(kept)
+    if not len(mesh.loops):
+        return
+    directions = flat.reshape(-1, 3).astype(np.float64)
+    faces = np.empty(len(mesh.polygons) * 3, dtype=np.float32)
+    mesh.polygons.foreach_get("normal", faces)
+    corners = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", corners)
+    looks = np.repeat(faces.reshape(-1, 3).astype(np.float64), corners, axis=0)
+    if outward:
+        directions = np.where(np.sum(directions * looks, axis=1, keepdims=True) < 0, -directions, directions)
+    # what was thinned out to nothing takes its face's own direction
+    directions = np.where(np.linalg.norm(directions, axis=1, keepdims=True) < 1e-6, looks, directions)
+    mesh.normals_split_custom_set(_length_one(directions).tolist())
+
+
+def _length_one(directions: scene.Floats) -> scene.Floats:
+    length = np.linalg.norm(directions, axis=1, keepdims=True)
+    out: scene.Floats = np.divide(directions, length, out=np.zeros_like(directions), where=length > 1e-12)
+    return out
+
+
+def drop(o: Any) -> None:
+    """Takes an object away, and its mesh when nothing else wears it."""
+    mesh = o.data if o.type == "MESH" else None
+    bpy.data.objects.remove(o, do_unlink=True)
+    if mesh is not None and mesh.users == 0:
+        bpy.data.meshes.remove(mesh)
