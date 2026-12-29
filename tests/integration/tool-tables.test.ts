@@ -1,8 +1,11 @@
 /** What the engine tables hold whoever writes (Phase 13.2): triggers, CHECKs and grants, and the store of documents. */
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { deleteElement } from '@/app-layer/usecases/bible-elements';
+import { EngineReceiptRepository } from '@/app-layer/repositories/tools.repository';
 import { storeGameDocumentInTx, type GameDocumentWrite } from '@/app-layer/usecases/game-documents';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { assetEntry } from '../helpers/game-assets';
 import { makeGame } from '../helpers/tool-runs';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
@@ -14,7 +17,7 @@ beforeAll(async () => {
 });
 afterAll(() => prisma.$disconnect());
 
-const store = (doc: Partial<GameDocumentWrite>, book = bookId) => runInWorkspaceContext(ctx, (db) => storeGameDocumentInTx(db, ctx.workspaceId, book, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{"n":1}', ...doc }));
+const store = (doc: Partial<GameDocumentWrite>, book = bookId) => runInWorkspaceContext(ctx, (db) => storeGameDocumentInTx(db, ctx.workspaceId, book, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: '{"n":1}', baseNumber: null, ...doc }));
 
 describe('a document', () => {
     it('is numbered within its kind and its level; the same text again is the same document', async () => {
@@ -115,4 +118,35 @@ describe('a run, whoever writes', () => {
         expect(await prisma.agentRun.findUniqueOrThrow({ where: { id: theirs.runId }, select: { requestedById: true } })).toEqual({ requestedById: null });
         expect(await prisma.toolApproval.findFirstOrThrow({ where: { runId: theirs.runId }, select: { decidedById: true, decision: true } })).toEqual({ decidedById: null, decision: 'REFUSED' });
     });
+});
+
+describe('a receipt of an asset’s version (14.1), whoever writes', () => {
+    it('names one version of an asset of its own game, and no document; and it outlives the bible entry with it', async () => {
+        const game = await makeGame(ctx);
+        const rows = await seedEngineRows(ctx, game, 'gatehouse');
+        const entry = await assetEntry(ctx, game, 'Gatehouse');
+        await prisma.gameAsset.update({ where: { id: rows.assetId }, data: { elementId: entry, state: 'DRAFT' } });
+        const receipt = await prisma.engineReceipt.findFirstOrThrow({ where: { bookId: game, subject: 'ASSET_VERSION' } });
+        expect(receipt).toMatchObject({ assetVersionId: rows.versionId, documentId: null });
+        const set = (sql: string) => prisma.$executeRawUnsafe(`UPDATE "EngineReceipt" SET ${sql} WHERE "id" = '${receipt.id}'`);
+        await expect(set(`"documentId" = '${rows.documentId}'`)).rejects.toThrow();
+        await expect(set(`"assetVersionId" = NULL`)).rejects.toThrow();
+        const elsewhere = await seedEngineRows(ctx, await makeGame(ctx), 'elsewhere');
+        await expect(
+            runInWorkspaceContext(ctx, (db) => EngineReceiptRepository.create(db, ctx.workspaceId, { bookId: game, projectLinkId: rows.projectLinkId, toolCallId: rows.callId, subject: 'ASSET_VERSION', assetVersionId: elsewhere.versionId, enginePath: 'Assets/a.fbx', settingsSha256: null, measured: null, verdict: 'MATCHED', stateSha256: '0'.repeat(64) })),
+        ).rejects.toThrow(/EngineReceipt_.*assetVersionId/);
+
+        await deleteElement(ctx, game, entry);
+        expect(await prisma.gameAsset.findUniqueOrThrow({ where: { id: rows.assetId } })).toMatchObject({ elementId: null, state: 'RETIRED' });
+        expect(await prisma.gameAssetVersion.count({ where: { id: rows.versionId } })).toBe(1);
+        expect(await prisma.engineReceipt.findUniqueOrThrow({ where: { id: receipt.id } })).toEqual(receipt);
+    });
+});
+
+it('what was asked to be added is all there or not at all, and says why only once it was refused (14.1)', async () => {
+    const { assetId } = await seedEngineRows(ctx, await makeGame(ctx), 'asked');
+    const set = (sql: string) => prisma.$executeRawUnsafe(`UPDATE "GameAsset" SET ${sql} WHERE "id" = '${assetId}'`);
+    for (const wrong of [`"ask" = NULL`, `"askedAt" = NULL`, `"askReason" = 'FILE_MISSING'`, `"askState" = 'REFUSED'`, `"askState" = 'DONE'`, `"askState" = NULL`]) await expect([wrong, set(wrong)][1]).rejects.toThrow(/GameAsset_ask/);
+    await set(`"askState" = 'REFUSED', "askReason" = 'FILE_MISSING', "askFile" = 0`);
+    await set(`"askState" = NULL, "ask" = NULL, "askedAt" = NULL, "askedById" = NULL, "askReason" = NULL, "askFile" = NULL`);
 });

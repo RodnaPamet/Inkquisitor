@@ -215,6 +215,13 @@ export type AuditAction =
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'
     | 'AGENT_RUN_STOPPED'
+    // Phase 14.1 (D77): an asset made or changed, a version of it recorded, and the author's decision on one. Ids, codes,
+    // counts and the hash that was decided on: never a key, a maker's name or an address.
+    | 'GAME_ASSET_CREATED'
+    | 'GAME_ASSET_CHANGED'
+    | 'GAME_ASSET_FILES_ASKED'
+    | 'GAME_ASSET_VERSION_REGISTERED'
+    | 'GAME_ASSET_VERSION_DECIDED'
     // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.
     | 'PROJECT_CHECKPOINT_FOLDER_SET'
     | 'PROJECT_CHECKPOINT_TAKEN'
@@ -223,12 +230,8 @@ export type AuditAction =
     | 'PROJECT_ROLLBACK_APPROVED'
     | 'PROJECT_ROLLBACK_REFUSED'
     | 'PROJECT_ROLLED_BACK'
-    // Phase 14.1 (D77): an asset made or changed, a version of it recorded, and the author's decision on one. Ids, codes,
-    // counts and the hash that was decided on: never a key, a maker's name or an address.
-    | 'GAME_ASSET_CREATED'
-    | 'GAME_ASSET_CHANGED'
-    | 'GAME_ASSET_VERSION_REGISTERED'
-    | 'GAME_ASSET_VERSION_DECIDED';
+    // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
+    | 'GAME_LAYOUT_SAVED';
 
 export interface AuditEventPayload {
     action: AuditAction;

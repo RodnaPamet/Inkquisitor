@@ -1,5 +1,5 @@
 {
-  "$comment": "The licences an asset may come under (14.1, D85, D87), each as its own text was read on the day it names. A plain summary for the author, not legal advice. euAllowed and commercialUse decide whether an asset can be approved; the rest is shown. A licence that is not here is unknown, and an asset under it is not approved: add a row after reading the text, never from a badge or a web page about it. reviewedAt and reviewedBy are the owner's, both or neither: a row without them is used, and says it was not reviewed.",
+  "$comment": "The licences an asset may come under (14.1, D85, D87), each as its own text was read on the day it names. A plain summary for the author, not legal advice. euAllowed and commercialUse decide whether an asset can be approved; shareAlike asks the author one more question first; the rest is shown. A licence that is not here is unknown, and an asset under it is not approved: add a row after reading the text (never one that forbids changes: an engine changes every file it takes), never from a badge or a web page about it. reviewedAt and reviewedBy are the owner's, both or neither: a row without them is used, and says it was not reviewed.",
   "version": 1,
   "licences": [
     {
@@ -10,14 +10,15 @@
       "readOn": null,
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "You made it yourself, so no licence stands between you and your game. If a tool or a library helped, its own terms still apply.",
       "attribution": {
         "required": false,
         "how": null
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "cc0-1.0",
@@ -27,14 +28,15 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "Its maker gave up the rights they could. Trade marks and patents are not given up with them, nor other people's rights in what is shown.",
       "attribution": {
         "required": false,
         "how": null
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "cc-by-4.0",
@@ -44,14 +46,15 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "You may change it and sell the game. You may not lock the asset itself away from the people who receive it, by terms or by technical means.",
       "attribution": {
         "required": true,
         "how": "Name the maker, link to the licence and to where it came from, and say whether you changed it."
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "cc-by-3.0",
@@ -61,11 +64,48 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "You may change it and sell the game. You may not lock the asset itself away from the people who receive it, by terms or by technical means.",
       "attribution": {
         "required": true,
         "how": "Name the maker and the title of the work, link to the licence, and say how you changed it."
+      },
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
+    },
+    {
+      "code": "cc-by-sa-4.0",
+      "name": "Creative Commons Attribution-ShareAlike 4.0",
+      "spdxId": "CC-BY-SA-4.0",
+      "sourceUrl": "https://creativecommons.org/licenses/by-sa/4.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "shareAlike": true,
+      "usageLimit": null,
+      "outputTerms": "You may change it and sell the game. A changed copy you share comes under this licence, a later version of it, or one its makers call compatible, with no further terms and no technical lock on it.",
+      "attribution": {
+        "required": true,
+        "how": "Name the maker, link to the licence and to where it came from, and say whether you changed it."
+      },
+      "reviewedAt": null,
+      "reviewedBy": null
+    },
+    {
+      "code": "cc-by-sa-3.0",
+      "name": "Creative Commons Attribution-ShareAlike 3.0",
+      "spdxId": "CC-BY-SA-3.0",
+      "sourceUrl": "https://creativecommons.org/licenses/by-sa/3.0/legalcode.txt",
+      "readOn": "2026-12-29",
+      "euAllowed": true,
+      "commercialUse": true,
+      "shareAlike": true,
+      "usageLimit": null,
+      "outputTerms": "You may change it and sell the game. A changed copy you share comes under this licence, a later version of it, its form for another country, or one its makers call compatible, with no further terms and no technical lock on it.",
+      "attribution": {
+        "required": true,
+        "how": "Name the maker and the work, link to the licence and to where it came from, and say what you changed."
       },
       "reviewedAt": null,
       "reviewedBy": null
@@ -78,14 +118,15 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "Written for software and used for some asset packs. You may change it and sell the game.",
       "attribution": {
         "required": true,
         "how": "Put the copyright line and the licence text in the game's credits or beside its files."
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "apache-2.0",
@@ -95,14 +136,15 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "Written for software and used for some asset packs. You may change it and sell the game.",
       "attribution": {
         "required": true,
         "how": "Give a copy of the licence, keep its notices, and say which files you changed."
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "cc-by-nc-4.0",
@@ -112,14 +154,15 @@
       "readOn": "2026-12-29",
       "euAllowed": true,
       "commercialUse": false,
+      "shareAlike": false,
       "usageLimit": null,
       "outputTerms": "Not for anything meant to earn money, and a game that is sold is.",
       "attribution": {
         "required": true,
         "how": "Name the maker, link to the licence and to where it came from, and say whether you changed it."
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     },
     {
       "code": "tencent-hunyuan3d-2.1",
@@ -129,6 +172,7 @@
       "readOn": "2026-12-29",
       "euAllowed": false,
       "commercialUse": true,
+      "shareAlike": false,
       "usageLimit": {
         "measure": "MONTHLY_USERS",
         "limit": 1000000,
@@ -140,8 +184,8 @@
         "required": false,
         "how": null
       },
-      "reviewedAt": null,
-      "reviewedBy": null
+      "reviewedAt": "2026-12-29",
+      "reviewedBy": "The owner"
     }
   ]
 }

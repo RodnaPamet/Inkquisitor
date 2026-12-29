@@ -160,6 +160,18 @@ MIT License
   Inkquisitor; no code or text of the project is copied. The project is
   distributed under the MIT License, whose text is reproduced above.
 
+  donmccurdy/glTF-Transform (@gltf-transform/core and
+  @gltf-transform/extensions 4.5.1), with property-graph 4.1.0 and
+  ktx-parse 1.1.0
+  https://github.com/donmccurdy/glTF-Transform
+  Copyright (c) 2024 Don McCurdy
+
+  Reads a GLB file for the checks of a game's asset (Phase 14.1,
+  src/lib/game/asset/checks/measure.ts), in a worker of the desktop
+  application's tool host. Dependencies used unmodified from npm; no code of
+  them is copied into this repository. Each is distributed under the MIT
+  License, whose text is reproduced above.
+
 Apache License, Version 2.0
 
   aaif-goose/goose (Goose)
@@ -173,6 +185,44 @@ Apache License, Version 2.0
   this project's own launch code, and every failure is no answer. The project
   is distributed under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
+
+  KhronosGroup/gltf-asset-auditor (@khronosgroup/gltf-asset-auditor 1.0.6)
+  https://github.com/KhronosGroup/gltf-asset-auditor
+  Copyright The Khronos Group Inc.
+
+  How a mesh's points and edges are matched, and how overlaps and margins of
+  its UVs are found (Phase 14.1, src/lib/game/asset/checks/surface.ts):
+  ported from VertexXyz, VertexUv, EdgeXyz, TriangleUv, UvIsland, SquareUv
+  and UV, and CHANGED: written anew over plain arrays with hash tables and a
+  grid in place of comparing everything with everything, a bound on the work,
+  and a margin check that answers what it finds. It is not a dependency of
+  this project. The project is distributed under the Apache License, Version
+  2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+  KhronosGroup/glTF-Validator (gltf-validator 2.0.0-dev.3.10)
+  https://github.com/KhronosGroup/glTF-Validator
+  Copyright The Khronos Group Inc.
+
+  Holds a GLB file to the glTF 2.0 standard in the same worker (Phase 14.1).
+  A dependency used unmodified from npm; no code of it is copied into this
+  repository. The package carries its own LICENSE, and a NOTICES file for the
+  Dart libraries compiled into it. The project is distributed under the
+  Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+
+  lovell/sharp (sharp 0.35.5)
+  https://github.com/lovell/sharp
+  Copyright 2013 Lovell Fuller and others
+
+  Opens the pictures inside a GLB file in the same worker (Phase 14.1). A
+  dependency used unmodified from npm; no code of it is copied into this
+  repository. It is distributed under the Apache License, Version 2.0:
+  https://www.apache.org/licenses/LICENSE-2.0
+  Its prebuilt library packages (@img/sharp-libvips-*) hold libvips and the
+  libraries it uses, unmodified, as shared libraries under the GNU Lesser
+  General Public License, version 3 or later, and the licences each package
+  names in its own files.
 
   tianon/gosu (release 1.19, commit 6456aaa0f3c854d199d0f037f068eb97515b7513)
   https://github.com/tianon/gosu

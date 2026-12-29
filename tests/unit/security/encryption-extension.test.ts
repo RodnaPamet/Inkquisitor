@@ -224,9 +224,10 @@ describe('wiring', () => {
             AgentRun: ['goal'],
             AgentStep: ['request', 'answer'],
             AgentToolCall: ['args', 'dryRun', 'result'],
+            GameAsset: ['ask'],
+            GameAssetVersion: ['manifest'],
             ProjectCheckpoint: ['storeRoot', 'manifest', 'rollback'],
             EngineReceipt: ['enginePath'],
-            GameAssetVersion: ['manifest'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

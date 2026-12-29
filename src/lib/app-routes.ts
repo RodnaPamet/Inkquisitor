@@ -49,6 +49,8 @@ export const APP_ROUTES = {
     exports: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/exports`,
     /** A game's engine project: its linked folders and its runs (Phase 13.2, D77). The desktop application's alone. */
     engine: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/engine`,
+    /** A game's asset files, their checks and the decisions on them (Phase 14.1, D77). The desktop application's alone. */
+    assets: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/assets`,
     /** A book's submission and launch materials, each drafted from a short interview (Phase 6.3, D40). */
     materials: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/materials`,
     /** A book's book-level interrogation: the stress test, the gap hunt and the persona panel (Phase 4.3, D29). */

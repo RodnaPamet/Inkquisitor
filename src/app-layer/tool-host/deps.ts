@@ -4,6 +4,7 @@
  */
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
+import type { Measured } from '@/lib/game/asset/checks/facts';
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
 import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
 import type { ComputerDeps } from '@/lib/tools/discovery/host';
@@ -56,6 +57,8 @@ export interface ToolHostDeps {
     planner: Planner;
     /** The copies (13.3, `checkpoints.ts`). Null: a change that needs one is refused when it is planned. */
     checkpoints: CheckpointStore | null;
+    /** One file of an asset, measured in a worker of its own (14.1, `checks/run.ts`). */
+    measure: (file: { path: string; sha256: string }) => Promise<Measured>;
     /** The host is going down. */
     signal: AbortSignal;
     /** A test's made-up computer; in service this one (`thisComputer`). */

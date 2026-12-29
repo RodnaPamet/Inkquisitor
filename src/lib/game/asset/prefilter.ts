@@ -11,17 +11,21 @@
  *   - the length in the header is the file's own, and the JSON has one reading (`strict-json.ts`): no key twice, no NaN, no
  *     infinity, no deep nesting
  *   - triangles are summed over the meshes, each as often as it is placed, and once if it never is
- *   - points, corners and moments count once for each attribute, shape, primitive and movement that names their list, a list
- *     with no data counts as the zeros it stands for, and a list packed with meshopt counts unpacked
+ *   - every list counts once for itself, unpacked, whether it has data, names another's or gives none: a reader copies each
+ *     one, used or not. Points, corners and moments count again for each attribute, shape, primitive and movement that names
+ *     their list, and a list packed with meshopt counts unpacked
  *   - Draco is refused: only the packing itself says how much is in it
  *   - no address leads outside: it starts with `data:` AND holds `;base64,`. Blender takes any other `data:` for a path, and
  *     glTF-Transform does not stop `../`
- *   - a node stands in one place of one tree, so nothing that walks the scene walks it twice, or for ever
- *   - every picture says its size, and is no larger than the bound on a side
+ *   - a node stands in one place of one tree, and a scene names only the tops of its trees, each once, so nothing that walks
+ *     the scene walks it twice, or for ever
+ *   - every picture says its size, and is no larger than the bound on a side; its packed bytes count too, for each picture
+ *     that names them
  *
  * It answers codes and figures, and the file's own name for a part where one is to blame. Pure: the caller hands it bytes.
  */
 import type { PrefilterReason } from './check-ids';
+import { PART_NAME_MAX } from './schema';
 import { pictureSize, type PictureSize } from './picture-size';
 import { parseStrictJson } from './strict-json';
 
@@ -37,14 +41,12 @@ export interface PrefilterBounds {
     readonly pictureSide: number;
 }
 
-/** A name a file gives to one of its own parts, at its longest here. */
-const PART_NAME_MAX = 200;
 /** Room for the JSON of any real model: more than this describes no mesh. */
 export const JSON_BYTES_MAX = 16 * 1024 * 1024;
 export const OBJECTS_MAX = 4_096;
 /** About what a reader makes of a model's lists. */
 export const HELD_BYTES_MAX = 2 * 1024 * 1024 * 1024;
-/** All its pictures together, unpacked at four bytes a pixel. */
+/** All its pictures together, unpacked at four bytes a pixel, or as they are where that is more. */
 export const PICTURE_BYTES_MAX = 1024 * 1024 * 1024;
 
 export interface PrefilterFacts {
@@ -110,7 +112,8 @@ const MESHOPT = ['EXT_meshopt_compression', 'KHR_meshopt_compression'];
 const INSTANCING = 'EXT_mesh_gpu_instancing';
 const TRIANGLES = 4;
 const STRIPS_AND_FANS: readonly unknown[] = [5, 6];
-const NUMBERS: Readonly<Record<string, number>> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
+/** A map and no object: a type called `constructor` is no type, and what it would find there is no number. */
+const NUMBERS: ReadonlyMap<unknown, number> = new Map([['SCALAR', 1], ['VEC2', 2], ['VEC3', 3], ['VEC4', 4], ['MAT2', 4], ['MAT3', 9], ['MAT4', 16]]);
 /** What a reader keeps for each point of each attribute, and for each moment of a movement. */
 const ENTRY_BYTES = 16;
 const MOMENT_BYTES = 256;
@@ -139,14 +142,16 @@ function meshTriangles(l: Lists, mesh: Json): number {
 function placings(l: Lists, node: Json): number {
     const many = optional(node.extensions)[INSTANCING];
     if (many === undefined) return 1;
-    return Math.max(1, ...Object.values(object(object(many).attributes)).map((a) => countOf(l, a)));
+    return Object.values(object(object(many).attributes)).reduce((most: number, a) => Math.max(most, countOf(l, a)), 1);
 }
 
 function heldBytes(l: Lists, document: Json): number {
     let total = 0;
     for (const a of l.accessors) {
         const count = whole(a.count);
-        if (a.bufferView === undefined) total += count * 4 * (NUMBERS[String(a.type)] ?? 16);
+        // The points a sparse list puts in place of its own are never more than it has.
+        if (a.sparse !== undefined && whole(object(a.sparse).count) > count) wrong();
+        total += count * 4 * (NUMBERS.get(a.type) ?? wrong());
     }
     for (const view of objects(document.bufferViews)) {
         for (const name of MESHOPT) {
@@ -177,8 +182,8 @@ function heldBytes(l: Lists, document: Json): number {
     return total;
 }
 
-/** Every node has at most one parent, and none is its own ancestor. */
-function assertTree(nodes: readonly Json[]): void {
+/** Every node has at most one parent, none is its own ancestor, and a scene names tops alone, each once. */
+function assertTree(nodes: readonly Json[], scenes: readonly Json[]): void {
     const parent = new Int32Array(nodes.length).fill(-1);
     for (const [i, n] of nodes.entries()) {
         for (const child of list(n.children)) {
@@ -191,6 +196,14 @@ function assertTree(nodes: readonly Json[]): void {
     const walk = [...parent.keys()].filter((i) => parent[i] === -1);
     for (let i = 0; i < walk.length; i++) for (const child of list(nodes[walk[i]!]!.children)) walk.push(child as number);
     if (walk.length !== nodes.length) throw new Refused('NODES_NOT_A_TREE');
+    for (const scene of scenes) {
+        const tops = new Set<unknown>();
+        for (const top of list(scene.nodes)) {
+            at(nodes, top);
+            if (parent[top as number] !== -1 || tops.has(top)) throw new Refused('NODES_NOT_A_TREE');
+            tops.add(top);
+        }
+    }
 }
 
 const isPackedAddress = (uri: unknown): uri is string => typeof uri === 'string' && uri.startsWith('data:') && uri.includes(';base64,');
@@ -216,23 +229,24 @@ function pictures(file: ByteSource, document: Json, binary: { at: number; length
     return objects(document.images).map((image, i) => {
         const about = nameOf(image, 'picture', i);
         const inMemory = (from: Uint8Array, start: number, end: number) => (a: number, n: number) => from.subarray(start + a, Math.min(start + a + n, end));
-        const open = (): ((a: number, n: number) => Uint8Array) => {
+        const open = (): { read: (a: number, n: number) => Uint8Array; packed: number } => {
             if (image.uri !== undefined) {
                 const all = packedBytes(image.uri as string);
-                return inMemory(all, 0, all.length);
+                return { read: inMemory(all, 0, all.length), packed: all.length };
             }
             const view = at(views, image.bufferView);
             const start = whole(view.byteOffset ?? 0);
             const length = whole(view.byteLength);
             const { uri } = at(buffers, view.buffer);
-            if (uri !== undefined) return inMemory(unpack(uri as string), start, start + length);
+            if (uri !== undefined) return { read: inMemory(unpack(uri as string), start, start + length), packed: length };
             if (whole(view.buffer) !== 0 || !binary || start + length > binary.length) throw new Refused('PICTURE_UNREADABLE', null, about);
-            return (a, n) => (a >= length ? new Uint8Array() : file.read(binary.at + start + a, Math.min(n, length - a)));
+            return { read: (a, n) => (a >= length ? new Uint8Array() : file.read(binary.at + start + a, Math.min(n, length - a))), packed: length };
         };
-        const size = pictureSize(open());
+        const { read, packed } = open();
+        const size = pictureSize(read);
         if (!size || size.width === 0 || size.height === 0) throw new Refused('PICTURE_UNREADABLE', null, about);
         const longest = Math.max(size.width, size.height);
-        bytes += size.width * size.height * 4;
+        bytes += Math.max(size.width * size.height * 4, packed);
         if (longest > side || bytes > PICTURE_BYTES_MAX) throw new Refused('PICTURE_TOO_LARGE', longest, about);
         return size;
     });
@@ -261,7 +275,7 @@ export function prefilterGlb(file: ByteSource, bounds: PrefilterBounds): Prefilt
         const longest = l.accessors.reduce((most, a) => Math.max(most, whole(a.count)), 0);
         if (triangles > bounds.triangles || longest > 3 * bounds.triangles) throw new Refused('TOO_MANY_TRIANGLES', Math.max(triangles, Math.ceil(longest / 3)));
         if (standing > OBJECTS_MAX) throw new Refused('TOO_MANY_OBJECTS', standing);
-        assertTree(l.nodes);
+        assertTree(l.nodes, objects(document.scenes));
         const held = heldBytes(l, document);
         if (held > HELD_BYTES_MAX) throw new Refused('TOO_MUCH_TO_HOLD', held);
         return { ok: true, facts: { triangles, objects: standing, pictures: pictures(file, document, binary, bounds.pictureSide), skinned: l.nodes.some((n) => n.skin !== undefined) } };

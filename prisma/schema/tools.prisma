@@ -378,9 +378,10 @@ model EngineReceipt {
   bookId         String
   projectLinkId  String
   toolCallId     String
-  /// SPEC | LAYOUT (CHECK; 14.1 adds ASSET_VERSION). Exactly one subject id, the one of its kind (CHECK).
+  /// SPEC | LAYOUT | ASSET_VERSION (CHECK). Exactly one subject id, the one of its kind (CHECK).
   subject        String
   documentId     String?
+  assetVersionId String?
   /// Where it is in the project (encrypted).
   enginePath     String
   settingsSha256 String?
@@ -393,12 +394,14 @@ model EngineReceipt {
   /// Once, from null (trigger): the batch it came from was taken back.
   rolledBackAt   DateTime?
 
-  projectLink GameProjectLink @relation(fields: [workspaceId, bookId, projectLinkId], references: [workspaceId, bookId, id], onDelete: Cascade)
-  toolCall    AgentToolCall   @relation(fields: [workspaceId, bookId, toolCallId], references: [workspaceId, bookId, id], onDelete: Cascade)
-  document    GameDocument?   @relation(fields: [workspaceId, bookId, documentId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  projectLink  GameProjectLink   @relation(fields: [workspaceId, bookId, projectLinkId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  toolCall     AgentToolCall     @relation(fields: [workspaceId, bookId, toolCallId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  document     GameDocument?     @relation(fields: [workspaceId, bookId, documentId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  assetVersion GameAssetVersion? @relation(fields: [workspaceId, bookId, assetVersionId], references: [workspaceId, bookId, id], onDelete: Cascade)
 
   @@unique([workspaceId, id])
   @@index([workspaceId, bookId, projectLinkId, createdAt])
   @@index([workspaceId, bookId, toolCallId])
   @@index([workspaceId, bookId, documentId])
+  @@index([workspaceId, bookId, assetVersionId])
 }

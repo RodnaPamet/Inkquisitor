@@ -3,7 +3,7 @@
  */
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: async () => undefined }));
 import raw from '@/lib/game/asset/licences.json';
-import { claimAssetCheckInTx, createGameAsset, decideAssetVersion, getGameAsset, getGameAssetVersion, listGameAssets, registerAssetVersion, releaseLostAssetChecksInTx, settleAssetCheckInTx, updateGameAsset, type VersionView } from '@/app-layer/usecases/game-assets';
+import { claimAssetCheckInTx, createGameAsset, decideAssetVersion, getGameAsset, getGameAssetVersion, listGameAssets, registerAssetVersion, releaseLostAssetChecksInTx, settleAssetCheckInTx, updateGameAsset, type AssetDeps, type VersionView } from '@/app-layer/usecases/game-assets';
 import { deleteElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { createBook } from '@/app-layer/usecases/books';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
@@ -35,7 +35,8 @@ async function refusal(work: Promise<unknown>): Promise<{ status: number } & Rec
     if (!(err instanceof AppError)) throw err ?? new Error('it was not refused');
     return { status: err.status, ...(err.details as Record<string, unknown> | undefined) };
 }
-const approve = (assetId: string, v: Pick<VersionView, 'id' | 'sha256'>, deps = {}) => decideAssetVersion(ctx, game, assetId, v.id, { decision: 'APPROVED', sha256: v.sha256 }, deps);
+const approve = (assetId: string, v: Pick<VersionView, 'id' | 'sha256'>, { shareAlikeSeen, ...deps }: AssetDeps & { shareAlikeSeen?: boolean } = {}) =>
+    decideAssetVersion(ctx, game, assetId, v.id, { decision: 'APPROVED', sha256: v.sha256, shareAlikeSeen }, deps);
 const trailOf = async (id: string) => (await prisma.auditLog.findMany({ where: { entityId: id }, orderBy: { createdAt: 'asc' }, select: { action: true, detailsJson: true } }));
 
 describe('an asset', () => {
@@ -225,6 +226,25 @@ describe('the author’s decision', () => {
         expect(await ask(null)).toEqual({ status: 409, reason: 'LICENCE_UNKNOWN', licence: null });
         // The page is told the same before anybody asks.
         expect((await getGameAsset(ctx, game, asset.id, { licences })).versions.map((v) => v.licence.standing)).toEqual(['UNKNOWN', 'UNKNOWN', 'REFUSED', 'REFUSED']);
+    });
+
+    it('under a share-alike licence needs a yes to what it asks, and one that also takes no money stays refused', async () => {
+        const row = raw.licences.find((l) => l.code === 'cc-by-sa-4.0')!;
+        const licences = licenceTable({ ...raw, licences: [...raw.licences, { ...row, code: 'cc-by-nc-sa-4.0', name: 'Planted NC-SA', spdxId: null, commercialUse: false }] });
+        const asset = await makeAsset(ctx, game);
+        const version = await readyVersion(ctx, game, asset.id, { licence: 'cc-by-sa-4.0' });
+        const no = { status: 409, reason: 'SHARE_ALIKE_NOT_SEEN', licence: 'cc-by-sa-4.0', name: 'Creative Commons Attribution-ShareAlike 4.0' };
+        expect(await refusal(approve(asset.id, version))).toEqual(no);
+        expect(await refusal(approve(asset.id, version, { shareAlikeSeen: false }))).toEqual(no);
+        expect((await getGameAsset(ctx, game, asset.id)).newest).toMatchObject({ state: 'CHECKED', decidedAt: null });
+        expect(await approve(asset.id, version, { shareAlikeSeen: true })).toMatchObject({ state: 'APPROVED' });
+        expect((await trailOf(version.id)).at(-1)!.detailsJson).toMatchObject({ decision: 'APPROVED', shareAlike: 'SEEN' });
+
+        // A yes is no key to a licence that is refused, and an approval under another licence is not marked with it.
+        const nc = await readyVersion(ctx, game, asset.id, { licence: 'cc-by-nc-sa-4.0' });
+        expect(await refusal(approve(asset.id, nc, { licences, shareAlikeSeen: true }))).toMatchObject({ reason: 'LICENCE_NOT_ALLOWED', because: 'NOT_COMMERCIAL' });
+        const nd = await readyVersion(ctx, game, asset.id, { licence: 'cc-by-nd-4.0' });
+        expect(await refusal(approve(asset.id, nd, { shareAlikeSeen: true }))).toMatchObject({ reason: 'LICENCE_UNKNOWN' });
     });
 
     it('is not carried to an edited file: that one starts again, under its parent’s licence', async () => {
