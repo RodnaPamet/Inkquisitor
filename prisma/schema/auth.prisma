@@ -114,6 +114,7 @@ model User {
   notificationPreferences NotificationPreference[] @relation("NotificationPreferenceOwner")
   /// Phase 13.2 (D77): runs asked for, and calls decided; each link is cleared when the person is deleted.
   agentRunsRequested      AgentRun[]             @relation("AgentRunRequestedBy")
+  assetVersionsDecided    GameAssetVersion[]     @relation("AssetVersionDecidedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
 }
 

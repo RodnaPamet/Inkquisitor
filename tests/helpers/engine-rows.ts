@@ -1,6 +1,7 @@
 /**
- * One row of every engine table (Phase 13.2) for a book, written through their repositories: for the suites that ask
- * about every table (isolation, book scope, deletion, the full export). What a run may do is `tool-runs.test.ts`'s.
+ * One row of every engine table (Phase 13.2), written through their repositories, and of the assets' two (14.1), for a
+ * book: for the suites that ask about every table (isolation, book scope, deletion, the full export). What a run may do is
+ * `tool-runs.test.ts`'s.
  */
 import {
     AgentRunRepository,
@@ -15,12 +16,15 @@ import { storeGameDocumentInTx } from '@/app-layer/usecases/game-documents';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { sha256Of } from '@/lib/tools/command';
 import { projectRootKey } from '@/lib/tools/storage';
+import { seedAssetRows } from './game-assets';
 
 export interface EngineRows {
     projectLinkId: string;
     runId: string;
     callId: string;
     documentId: string;
+    assetId: string;
+    versionId: string;
 }
 
 /** `tag` is in every author text and every tool text of the rows. */
@@ -28,6 +32,7 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
     const { workspaceId } = ctx;
     const hash = sha256Of(tag);
     const now = new Date();
+    const assets = await seedAssetRows(ctx, bookId, tag);
     return runInWorkspaceContext(ctx, async (db) => {
         const rootPath = `/projects/${tag}/${bookId}`;
         const connection = await ToolConnectionRepository.create(db, workspaceId, { tool: 'BLENDER', toolVersion: '4.5.1', executable: `/opt/${tag}/blender`, adapterVersion: '1', toolListSha256: hash, state: 'READY', lastSeenAt: now });
@@ -52,6 +57,6 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
             settledAt: null,
         });
         await ToolApprovalRepository.createForCall(db, workspaceId, { bookId, runId: run.id, toolCallId: call.id, decision: 'REFUSED', commandSha256: hash, stateSha256: hash, effects: ['WRITE_SCENE'], decidedById: ctx.userId, decidedAt: now, expiresAt: null });
-        return { projectLinkId: link.id, runId: run.id, callId: call.id, documentId: document.id };
+        return { projectLinkId: link.id, runId: run.id, callId: call.id, documentId: document.id, ...assets };
     });
 }

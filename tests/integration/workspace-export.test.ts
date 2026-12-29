@@ -168,6 +168,9 @@ describe('the archive', () => {
         expect(lines('books/002/engine/runs.jsonl')[0]).toMatchObject({ goal: 'Raise the gate of gatehouse.', status: 'QUEUED' });
         expect(JSON.parse(lines('books/002/engine/documents.jsonl')[0].body)).toEqual({ title: 'gatehouse' });
         expect(JSON.stringify(lines('books/002/engine/tool-calls.jsonl'))).not.toContain('v2:');
+        // A game's assets (14.1): the asset, and its version's file, readable.
+        expect(['assets', 'versions'].map((t) => [lines(`books/002/assets/${t}.jsonl`).length, lines(`books/001/assets/${t}.jsonl`).length])).toEqual([[1, 0], [1, 0]]);
+        expect(JSON.parse(lines('books/002/assets/versions.jsonl')[0].manifest)).toMatchObject({ format: 'inkquisitor-asset', author: 'Ana of gatehouse', licence: 'cc-by-4.0' });
         // Never where the engine and its project are on this computer.
         for (const file of files.values()) for (const p of ['/projects/gatehouse', '/opt/gatehouse']) expect(file.includes(p)).toBe(false);
         const audit = lines(ROOT_FILES.audit.path);

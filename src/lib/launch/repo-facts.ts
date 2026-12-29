@@ -125,6 +125,7 @@ export const GAME_REVIEWED_PATHS: readonly string[] = [
     'src/lib/game/readiness',
     'src/lib/game/document/headings.ts',
     'src/lib/game/wording.ts',
+    'src/lib/game/asset/licences.json',
     'docs/user/game.md',
     'docs/user/how-to/game-*.md',
 ];

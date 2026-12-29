@@ -1117,6 +1117,12 @@ export const BibleVersionRepository = {
         return row?.versionNumber ?? 0;
     },
 
+    /** The newest version's id (14.1: what an asset was made for, and whether the entry has moved since); null for an entry that is gone. */
+    async latestId(db: Db, workspaceId: string, elementId: string): Promise<string | null> {
+        const row = await db.bibleEntryVersion.findFirst({ where: { workspaceId, elementId }, orderBy: { versionNumber: 'desc' }, select: { id: true } });
+        return row?.id ?? null;
+    },
+
     /** The latest version number of each element asked for (12.4); one with none is absent. Bounded by the elements asked for. */
     async latestNumbers(db: Db, workspaceId: string, elementIds: readonly string[]): Promise<Map<string, number>> {
         if (elementIds.length === 0) return new Map();

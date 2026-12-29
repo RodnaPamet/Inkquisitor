@@ -114,6 +114,8 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     AgentRun: Object.freeze(['goal']),
     AgentStep: Object.freeze(['request', 'answer']),
     AgentToolCall: Object.freeze(['args', 'dryRun', 'result']),
+    // Phase 14.1 (D77): an asset version's file: the names inside other people's files, who made them, where they came from.
+    GameAssetVersion: Object.freeze(['manifest']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */

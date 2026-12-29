@@ -211,6 +211,9 @@ const CLASSIFIED: Record<string, Classification> = {
     AgentStep: { read: ['book.agentSteps'] },
     AgentToolCall: { read: ['book.agentToolCalls'] },
     ToolApproval: { read: ['book.toolApprovals'] },
+    // A game's assets (14.1).
+    GameAsset: { read: ['book.gameAssets'] },
+    GameAssetVersion: { read: ['book.gameAssetVersions'] },
 
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },

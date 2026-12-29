@@ -363,6 +363,8 @@ describe('the purge', () => {
             await prisma.agentStep.count({ where: { bookId } }),
             await prisma.agentToolCall.count({ where: { bookId } }),
             await prisma.toolApproval.count({ where: { bookId } }),
+            await prisma.gameAsset.count({ where: { bookId } }),
+            await prisma.gameAssetVersion.count({ where: { bookId } }),
         ];
         for (const g of games) {
             await seedEngineRows(ctx, g.id, 'purge');
@@ -378,10 +380,10 @@ describe('the purge', () => {
         const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
         expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
         rm.mockRestore();
-        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
-        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0]);
-        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
         expect(await fs.readdir(path.join(appData, 'projects'))).toEqual([kept.id]);
         await fs.rm(appData, { recursive: true });
     });

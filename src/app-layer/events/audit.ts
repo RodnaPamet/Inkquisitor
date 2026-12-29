@@ -208,7 +208,13 @@ export type AuditAction =
     | 'TOOL_CALL_APPROVED'
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'
-    | 'AGENT_RUN_STOPPED';
+    | 'AGENT_RUN_STOPPED'
+    // Phase 14.1 (D77): an asset made or changed, a version of it recorded, and the author's decision on one. Ids, codes,
+    // counts and the hash that was decided on: never a key, a maker's name or an address.
+    | 'GAME_ASSET_CREATED'
+    | 'GAME_ASSET_CHANGED'
+    | 'GAME_ASSET_VERSION_REGISTERED'
+    | 'GAME_ASSET_VERSION_DECIDED';
 
 export interface AuditEventPayload {
     action: AuditAction;

@@ -115,6 +115,7 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'AgentToolCall.args': TOOL_TEXT,
     'AgentToolCall.dryRun': TOOL_TEXT,
     'AgentToolCall.result': TOOL_TEXT,
+    'GameAssetVersion.manifest': 'ids, hashes and figures, with the names other people gave to the parts of their files and their own name: no sentence of the book',
 };
 
 /**

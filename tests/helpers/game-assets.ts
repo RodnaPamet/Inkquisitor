@@ -1,0 +1,104 @@
+/**
+ * Assets for the suites (Phase 14.1): a version's input, its checks, and one row of each table for the suites that ask about
+ * every table. What an asset may do is `game-assets.test.ts`'s.
+ */
+import { randomUUID } from 'node:crypto';
+import { claimAssetCheckInTx, createGameAsset, registerAssetVersion, settleAssetCheckInTx, type AssetView, type VersionView } from '@/app-layer/usecases/game-assets';
+import { createElement } from '@/app-layer/usecases/bible-elements';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { NO_CONTENT, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
+import { assetManifestForStorage } from '@/lib/game/asset/storage';
+import type { TargetProfile } from '@/lib/game/asset/vocabulary';
+import { OUR_FRAME } from '@/lib/game/transform';
+import { sha256Of } from '@/lib/tools/command';
+
+const passed = { verdict: 'PASS', reason: null, found: null, allowed: null, unit: null, about: null } as const;
+/** What must hold of any file. */
+export const sourceCheck = (over: Partial<CheckResult> = {}): CheckResult => ({ check: 'opens', stage: 'SOURCE', blocks: true, profile: null, ...passed, ...over });
+/** What must hold before one engine takes it. */
+export const readyCheck = (profile: TargetProfile, over: Partial<CheckResult> = {}): CheckResult => ({ check: 'collision', stage: 'READY', blocks: true, profile, ...passed, ...over });
+
+export const file = (role: AssetManifest['representations'][number]['role'], tag = 'mill'): AssetManifest['representations'][number] => ({ role, format: 'glb', sha256: sha256Of(`${tag}:${role}`), bytes: 5_796, path: `${tag}/${role}.glb` });
+
+export function manifestOf(over: Partial<AssetManifest> = {}): AssetManifest {
+    return {
+        format: 'inkquisitor-asset',
+        formatVersion: 1,
+        assetId: 'casset0000000000000000001',
+        key: 'old_mill',
+        kind: 'STATIC_MESH',
+        bibleElementId: 'celement00000000000000001',
+        bibleVersionId: 'cversion00000000000000001',
+        briefSha256: sha256Of('brief'),
+        targetProfiles: ['unity-desktop-urp'],
+        budgetClass: 'prop.medium',
+        version: 1,
+        parentVersion: null,
+        frame: OUR_FRAME,
+        metresPerUnit: 1,
+        representations: [file('master')],
+        ...NO_CONTENT,
+        dependsOn: [],
+        recipe: null,
+        origin: 'IMPORTED',
+        licence: 'cc-by-4.0',
+        author: 'Ana Petrova',
+        sourceUrl: 'https://models.example/old-mill',
+        sourceSha256: sha256Of('download'),
+        obtainedAt: '2026-12-29',
+        checkSetVersion: null,
+        results: [],
+        approval: null,
+        ...over,
+    };
+}
+
+/** What a caller says of a file somebody made. */
+export const imported = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+    kind: 'STATIC_MESH',
+    representations: [file('master')],
+    recipe: null,
+    origin: 'IMPORTED',
+    licence: 'cc-by-4.0',
+    author: 'Ana Petrova',
+    sourceUrl: 'https://models.example/old-mill',
+    sourceSha256: sha256Of('download'),
+    obtainedAt: '2026-12-29',
+    ...over,
+});
+
+/** An ASSET entry with what an asset needs of it. */
+export const assetEntry = async (ctx: WorkspaceRequestContext, bookId: string, name = 'Old mill', fields: Record<string, unknown> = {}): Promise<string> =>
+    (await createElement(ctx, bookId, { kind: 'ASSET', name, fields: Object.entries({ purpose: 'Where the player first meets the river.', asset_type: 'building_piece', height_metres: 9, triangle_limit: 20_000, ...fields }).map(([key, value]) => ({ key, value })) })).id;
+
+export const makeAsset = async (ctx: WorkspaceRequestContext, bookId: string, over: { targetProfiles?: TargetProfile[]; elementId?: string } = {}): Promise<AssetView> =>
+    createGameAsset(ctx, bookId, { elementId: over.elementId ?? (await assetEntry(ctx, bookId)), budgetClass: 'prop.medium', targetProfiles: over.targetProfiles ?? ['unity-desktop-urp'] });
+
+/** The checks a job would make: claimed and settled with these results. */
+export async function check(ctx: WorkspaceRequestContext, bookId: string, versionId: string, results: readonly CheckResult[]): Promise<'CHECKED' | 'CHECK_FAILED'> {
+    return runInWorkspaceContext(ctx, async (db) => {
+        const claim = await claimAssetCheckInTx(db, ctx.workspaceId, bookId, versionId);
+        const state = claim && (await settleAssetCheckInTx(db, ctx.workspaceId, claim, { checkSetVersion: 1, content: NO_CONTENT, results }));
+        if (!state) throw new Error('the version was not waiting to be checked');
+        return state;
+    });
+}
+
+/** A version an author could approve for Unity. */
+export async function readyVersion(ctx: WorkspaceRequestContext, bookId: string, assetId: string, over: Record<string, unknown> = {}): Promise<VersionView> {
+    const version = await registerAssetVersion(ctx, bookId, assetId, imported({ representations: [file('master'), file('engine-unity')], ...over }));
+    await check(ctx, bookId, version.id, [sourceCheck(), readyCheck('unity-desktop-urp')]);
+    return version;
+}
+
+/** One row of each table, for any book: an asset whose entry is gone, which is the one kind that needs no entry. */
+export async function seedAssetRows(ctx: WorkspaceRequestContext, bookId: string, tag: string): Promise<{ assetId: string; versionId: string }> {
+    const { workspaceId } = ctx;
+    return runInWorkspaceContext(ctx, async (db) => {
+        const asset = await db.gameAsset.create({ data: { workspaceId, bookId, key: `mill_${randomUUID().slice(0, 8)}`, assetType: 'prop', targetProfiles: [], state: 'RETIRED' } });
+        const manifest = assetManifestForStorage(manifestOf({ assetId: asset.id, author: `Ana of ${tag}`, targetProfiles: [] }));
+        const version = await db.gameAssetVersion.create({ data: { workspaceId, bookId, assetId: asset.id, number: 1, manifest, origin: 'IMPORTED', licenceCode: 'cc-by-4.0' } });
+        return { assetId: asset.id, versionId: version.id };
+    });
+}

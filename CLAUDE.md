@@ -1097,6 +1097,17 @@ scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and 
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
+Phase 14.1, first part (an asset's contract, the transforms, the licences and the two asset tables; D77, D85, D87) added:
+
+```
+src/lib/game/                → transform (OUR_FRAME and each tool's), marker-model (the chiral block and the normal-map plate, as GLB bytes)
+src/lib/game/asset/          → schema (`inkquisitor-asset` v1), vocabulary, names, hash (what an approval is for), states (moves, refusals,
+                               engineVerdicts), licences.json + licences (THE dated rows), storage; docs/game/schemas/asset.schema.json (generated)
+prisma/schema/assets.prisma  → GameAsset, GameAssetVersion (manifest encrypted, append-only but for its checks and its one decision)
+src/app-layer/{usecases/game-assets,repositories/game-asset.repository,schemas/assets}.ts → no route, job or page yet (the second part)
+tests/fixtures/game/marker-places.json; tests/unit/game/asset/; tests/integration/game-assets.test.ts; tests/helpers/game-assets.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4491,6 +4502,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
   back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
   `resumeRollbacks` runs before anything else at a start.
+- **Assets (Phase 14.1; D77, D85, D87).** ONE TRANSFORM: a place, a turn or a size goes to a tool's frame, or comes back,
+  only through `TRANSFORMS` (`src/lib/game/transform.ts`), whose rows are proved against a full matrix and against the
+  hand-entered places of `marker-places.json`; never a sign written in a bridge's own code, and a scale that is not above
+  zero is refused. THE FILE holds ids, hashes and figures and no sentence of the bible (`asset/schema.ts`; an edit runs
+  `npm run game:schemas`, and a reader in another language has the published file alone). A VERSION IS WHAT IT IS MADE OF:
+  its files, origin and parent never change (trigger), other bytes are another version, and an approval names
+  `versionSha256`, which leaves out only what the checks found and what the author decided (`JUDGED`). Only a person
+  decides, only on CHECKED, once; nothing NOT_ASSESSED counts as passed, and a version is approved for ALL the asset's
+  engines or not at all. A licence is a dated row of `licences.json`: none, one that leaves the EU out or one for no money
+  stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
+  "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
+  (`states.test.ts` holds them equal).
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

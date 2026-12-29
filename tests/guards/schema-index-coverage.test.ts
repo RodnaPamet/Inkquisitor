@@ -153,6 +153,8 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s runs, newest first (Phase 13.2)' },
     { model: 'AgentToolCall', fields: ['runId', 'position'], justification: 'a run’s calls in order, and its newest (its unique key, Phase 13.2)' },
     { model: 'ToolApproval', fields: ['workspaceId', 'bookId', 'runId'], justification: 'a run’s decisions (Phase 13.2)' },
+    { model: 'GameAsset', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s assets, oldest first (Phase 14.1)' },
+    { model: 'GameAssetVersion', fields: ['assetId', 'number'], justification: 'an asset’s versions, newest first (its unique key, Phase 14.1)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },

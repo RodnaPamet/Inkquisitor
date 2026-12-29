@@ -1,0 +1,100 @@
+// ─────────────────────────────────────────────────────────────────
+//  A game's assets (Phase 14.1, D77, D85, D87;
+//  docs/game/phases/14-blender-and-assets.md, "One asset, one identity").
+//
+//    GameAsset          one thing to be made, for one ASSET entry of the
+//                       bible: its key, its budget and what it is for.
+//    GameAssetVersion   one set of files for it, by their hashes: where
+//                       they came from, what the checks found and what the
+//                       author decided. Never edited in place.
+//
+//  AN ENTRY'S DELETION TAKES NEITHER: `elementId` is set NULL, that column
+//  alone, and the asset is RETIRED by the database. Its versions stay, and
+//  so will the record of what stands in an engine.
+//
+//  Both are workspace-scoped (FORCE RLS, `workspace_isolation`,
+//  `superuser_bypass`) and book-scoped (RESTRICTIVE `book_scope`), and go
+//  with their book or their workspace. The files themselves are in the app
+//  data, and the two purges remove them (`src/lib/tools/app-data.ts`).
+//
+//  The manifest is encrypted: it holds the names inside other people's files,
+//  their maker's name and where they came from. States are TEXT under a CHECK,
+//  mirrored in `src/lib/game/asset/`.
+// ─────────────────────────────────────────────────────────────────
+
+/// One thing to be made for a game.
+model GameAsset {
+  id             String   @id @default(cuid())
+  workspaceId    String
+  bookId         String
+  /// The ASSET entry it is for (a trigger holds the kind). SET NULL with the entry, that column alone; then RETIRED (trigger, CHECK).
+  elementId      String?
+  /// What its files are named after: small letters, digits, underscores (CHECK). Unique in the game.
+  key            String
+  /// `ASSET_TYPES`, from the entry when it was made (CHECK).
+  assetType      String
+  /// The row of limits it is held to; null until the author picks one.
+  budgetClass    String?
+  /// `TARGET_PROFILES`: which engines it is for, at most one profile an engine (CHECK).
+  targetProfiles String[]
+  /// DRAFT | LOCKED | RETIRED (CHECK).
+  state          String   @default("DRAFT")
+  /// The version lock of the asset's own row: every change names the one it was made from.
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  book     Book               @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
+  /// The database's own clause is SET NULL ("elementId"), which Prisma cannot spell.
+  element  BibleElement?      @relation(fields: [bookId, elementId], references: [bookId, id], onDelete: NoAction)
+  versions GameAssetVersion[]
+
+  @@unique([bookId, key])
+  @@unique([workspaceId, bookId, id])
+  @@index([workspaceId, bookId, createdAt])
+  @@index([bookId, elementId])
+}
+
+/// One version: these bytes, from there, checked so and decided so. One APPROVED an asset: `GameAssetVersion_one_approved` (migration only).
+model GameAssetVersion {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  bookId          String
+  assetId         String
+  /// 1, 2, … of its asset.
+  number          Int
+  /// The version it was made from, of the same asset.
+  parentId        String?
+  /// The whole `inkquisitor-asset` file (encrypted). Written by code when it is registered, checked and approved, and never after.
+  manifest        String
+  /// The same recipe is the same way of making it; null for files that came as they are.
+  recipeSha256    String?
+  /// IMPORTED | LIBRARY | GENERATED | EDITED (CHECK).
+  origin          String
+  /// A row of `licences.json`, or null: nobody said.
+  licenceCode     String?
+  /// The model call that made it: GENERATED alone (CHECK). No foreign key: the ledger's rows go before the asset does.
+  aiCallId        String?
+  /// `VERSION_STATES` (CHECK), moved only as `VERSION_MOVES` says (trigger).
+  state           String    @default("REGISTERED")
+  /// Which set of checks judged it; null until one did (CHECK).
+  checkSetVersion Int?
+  /// Who decided. SET NULL with the account, so no CHECK asks for it.
+  decidedById     String?
+  decidedAt       DateTime?
+  /// `versionSha256`, as the person who decided was shown it (CHECK: every decision has one, and its time).
+  decidedSha256   String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  asset     GameAsset          @relation(fields: [workspaceId, bookId, assetId], references: [workspaceId, bookId, id], onDelete: Cascade)
+  parent    GameAssetVersion?  @relation("AssetVersionParent", fields: [workspaceId, bookId, assetId, parentId], references: [workspaceId, bookId, assetId, id], onDelete: NoAction)
+  children  GameAssetVersion[] @relation("AssetVersionParent")
+  decidedBy User?              @relation("AssetVersionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([assetId, number])
+  @@unique([workspaceId, bookId, id])
+  @@unique([workspaceId, bookId, assetId, id])
+  @@index([workspaceId, bookId, assetId, parentId])
+  @@index([decidedById])
+}

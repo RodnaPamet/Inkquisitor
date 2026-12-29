@@ -1,0 +1,15 @@
+{
+    "about": "The marker (src/lib/game/marker-model.ts) at (2, 0, 3), turned +30 degrees about up: what each tool must read. Entered by hand from docs/game/phases/14-blender-and-assets.md, never written by the transform it judges. Quaternions have named members. A bridge in another language is held to the same rows.",
+    "ours": {
+        "frame": "GLTF_METRE_RH_Y_UP_FRONT_Z",
+        "position": { "x": 2, "y": 0, "z": 3 },
+        "rotation": { "qx": 0, "qy": 0.258819, "qz": 0, "qw": 0.965926 },
+        "size": { "x": 1, "y": 2, "z": 3 }
+    },
+    "tools": {
+        "BLENDER": { "position": { "x": 2, "y": -3, "z": 0 }, "rotation": { "qx": 0, "qy": 0, "qz": 0.258819, "qw": 0.965926 }, "size": { "x": 1, "y": 3, "z": 2 } },
+        "UNITY": { "position": { "x": -2, "y": 0, "z": 3 }, "rotation": { "qx": 0, "qy": -0.258819, "qz": 0, "qw": 0.965926 }, "size": { "x": 1, "y": 2, "z": 3 } },
+        "UNREAL": { "position": { "x": 300, "y": -200, "z": 0 }, "rotation": { "qx": 0, "qy": 0, "qz": -0.258819, "qw": 0.965926 }, "size": { "x": 300, "y": 100, "z": 200 } },
+        "MAYA": { "position": { "x": 200, "y": 0, "z": 300 }, "rotation": { "qx": 0, "qy": 0.258819, "qz": 0, "qw": 0.965926 }, "size": { "x": 100, "y": 200, "z": 300 } }
+    }
+}
