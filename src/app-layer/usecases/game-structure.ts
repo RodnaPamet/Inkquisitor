@@ -3,7 +3,8 @@
  * read. `bible.view`; a novel is the 404 a missing book is. It writes nothing, no audit row either: the answer is only
  * ever that of the rows it just read, so a change to the bible is in the next one.
  *
- * WHAT IS READ is ids, names, kinds, links, and four fields (`flow_role`, `start_amount`, `cap`, `needs`); no summary,
+ * WHAT IS READ is ids, names, kinds, links, and seven fields (`flow_role`, `start_amount`, `cap`, `lost_on_failure`,
+ * `needs`, and a link's `amount` and `chance`); no summary,
  * no other field and no other word of the author's is decrypted. Every read is bounded and asks for one more than it may
  * hold, so a cut is known, and the checks then say less (`src/lib/game/structure/checks.ts`). The number of statements is
  * the same for a small game and a large one, but for the entries conditions name, which are asked for a thousand at a time.
@@ -15,18 +16,24 @@ import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { isConditionValue } from '@/lib/bible/value-shape';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { checkStructure } from '@/lib/game/structure/checks';
-import type { StructureEntry, StructureGame } from '@/lib/game/structure/game';
+import { ECONOMY_FLOW_TYPES } from '@/lib/game/economy/vocabulary';
+import type { StructureEntry, StructureGame, StructureLink } from '@/lib/game/structure/game';
 import { structureView } from '@/lib/game/structure/view';
 import { STRUCTURE_KINDS, STRUCTURE_LINK_TYPES, STRUCTURE_LINKS_MAX, STRUCTURE_PLACES_MAX, STRUCTURE_THINGS_MAX, type StructureKind, type StructureLinkType, type StructureView } from '@/lib/game/structure/vocabulary';
 import { requireGame, unknownKindEntries } from './bible-common';
 import { conditionEntries } from './condition-names';
 
 const THING_KINDS = STRUCTURE_KINDS.filter((k) => k !== 'LEVEL');
-const FIELD_KEYS = ['flow_role', 'start_amount', 'cap', 'needs'];
-/** An entry holds two of them at the most (a resource: what the player starts with, and the most there can be). */
-const FIELDS_MAX = 2 * (STRUCTURE_PLACES_MAX + STRUCTURE_THINGS_MAX);
+const FIELD_KEYS = ['flow_role', 'start_amount', 'cap', 'lost_on_failure', 'needs'];
+/** An entry holds three of them at the most (a resource: what the player starts with, the most there can be, what failing takes). */
+const FIELDS_MAX = 3 * (STRUCTURE_PLACES_MAX + STRUCTURE_THINGS_MAX);
+
+const LINK_KEYS = ['needs', 'amount', 'chance'];
+/** A link holds two of them at the most (a reward: how many, and how often). */
+const LINK_FIELDS_MAX = 2 * STRUCTURE_LINKS_MAX;
 
 const FLOW_ROLES: ReadonlySet<unknown> = new Set(['start', 'between', 'ending']);
+const LOSSES: ReadonlySet<unknown> = new Set(['none', 'some', 'all']);
 const amount = (value: unknown): number | null => (typeof value === 'number' ? value : null);
 
 /** The game as the checks read it. The caller has asked for the game. */
@@ -36,18 +43,19 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     const things = await BibleElementRepository.refsOfKinds(db, ws, bookId, THING_KINDS, STRUCTURE_THINGS_MAX + 1);
     const links = await BibleRelationRepository.endsOfTypes(db, ws, bookId, STRUCTURE_LINK_TYPES, STRUCTURE_LINKS_MAX + 1);
     const fields = await BibleFieldRepository.listOfKeys(db, ws, bookId, ['LEVEL', 'RESOURCE', 'QUEST'], FIELD_KEYS, FIELDS_MAX + 1);
-    const asked = await BibleRelationFieldRepository.listOfKeys(db, ws, bookId, ['leads_to'], ['needs'], STRUCTURE_LINKS_MAX + 1);
+    const asked = await BibleRelationFieldRepository.listOfKeys(db, ws, bookId, ['leads_to', ...ECONOMY_FLOW_TYPES], LINK_KEYS, LINK_FIELDS_MAX + 1);
 
     const values = new Map<string, Map<string, FieldValue | null>>();
     for (const f of fields) {
         const held = values.get(f.elementId) ?? new Map<string, FieldValue | null>();
         values.set(f.elementId, held.set(f.key, decodeFieldValue(f.value)));
     }
-    const needsOf = new Map(asked.map((f) => [f.relationId, decodeFieldValue(f.value)] as const));
+    const said = new Map(asked.map((f) => [`${f.key} ${f.relationId}`, decodeFieldValue(f.value)] as const));
     const needs = (value: FieldValue | null | undefined) => (isConditionValue(value) ? value : null);
     const entries = [...places.slice(0, STRUCTURE_PLACES_MAX), ...things.slice(0, STRUCTURE_THINGS_MAX)].map((e): StructureEntry => {
         const field = (key: string) => values.get(e.id)?.get(key);
         const role = field('flow_role');
+        const loss = field('lost_on_failure');
         return {
             id: e.id,
             kind: e.kind as StructureKind,
@@ -55,16 +63,29 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
             flowRole: e.kind === 'LEVEL' && FLOW_ROLES.has(role) ? (role as StructureEntry['flowRole']) : null,
             startAmount: e.kind === 'RESOURCE' ? amount(field('start_amount')) : null,
             cap: e.kind === 'RESOURCE' ? amount(field('cap')) : null,
+            lostOnFailure: e.kind === 'RESOURCE' && LOSSES.has(loss) ? (loss as StructureEntry['lostOnFailure']) : null,
             needs: e.kind === 'QUEST' ? needs(field('needs')) : null,
         };
     });
-    const read = links.slice(0, STRUCTURE_LINKS_MAX).map((l) => ({ id: l.id, type: l.type as StructureLinkType, fromId: l.fromElementId, toId: l.toElementId, needs: l.type === 'leads_to' ? needs(needsOf.get(l.id)) : null }));
+    const read = links.slice(0, STRUCTURE_LINKS_MAX).map((l): StructureLink => {
+        const chance = amount(said.get(`chance ${l.id}`));
+        return {
+            id: l.id,
+            type: l.type as StructureLinkType,
+            fromId: l.fromElementId,
+            toId: l.toElementId,
+            needs: l.type === 'leads_to' ? needs(said.get(`needs ${l.id}`)) : null,
+            amount: amount(said.get(`amount ${l.id}`)),
+            // Stored with one figure after the point: whole tenths of a percent from here on.
+            chance: chance === null ? null : Math.round(chance * 10),
+        };
+    });
     const standing = await conditionEntries(db, ctx, bookId, [...entries.map((e) => e.needs), ...read.map((l) => l.needs)].filter((c) => c !== null));
     return {
         entries,
         links: read,
         standing: new Set(standing.map((e) => e.id)),
-        cut: places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX || fields.length > FIELDS_MAX || asked.length > STRUCTURE_LINKS_MAX,
+        cut: places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX || fields.length > FIELDS_MAX || asked.length > LINK_FIELDS_MAX,
     };
 }
 

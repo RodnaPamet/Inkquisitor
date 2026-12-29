@@ -23,7 +23,7 @@ interface Grade {
 const grades = new Map<StructureFindingId, Grade>(STRUCTURE_FINDINGS.map((id) => [id, { right: 0, falseAlarms: [], missed: [] }]));
 for (const c of structureCases) {
     const said = raised(c);
-    const expected = new Set(c.expect.map((e) => findingKey(e.finding, e.about)));
+    const expected = new Set(c.expect.filter((e) => grades.has(e.finding as StructureFindingId)).map((e) => findingKey(e.finding, e.about)));
     for (const key of said) {
         const g = grades.get(key.split(' ')[0] as StructureFindingId)!;
         if (expected.delete(key)) g.right += 1;

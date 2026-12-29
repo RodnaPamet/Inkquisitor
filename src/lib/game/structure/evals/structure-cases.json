@@ -1,6 +1,6 @@
 {
     "format": 1,
-    "about": "Small games, each with every finding a careful reader would name and no other (12.7). Written before the checks, and never edited to make one pass: a case found wrong is changed in a commit that says why. `about` names the entry a finding is about; a way between two levels is written `from>to`; a ring is every entry on it. `nearMiss` names the findings a hasty check would raise here and must not. The economy's cases (NO_SOURCE, NO_DRAIN, NEVER_RUNS, PRICE_NEVER_PAID, HITS_CAP) are added by the second part, before its checks.",
+    "about": "Small games, each with every finding a careful reader would name and no other (12.7). Written before the checks, and never edited to make one pass: a case found wrong is changed in a commit that says why. `about` names the entry a finding is about; a way between two levels is written `from>to`; a ring is every entry on it. `nearMiss` names the findings a hasty check would raise here and must not. The economy's cases (`money-…`; NO_SOURCE, NO_DRAIN, NEVER_RUNS, PRICE_NEVER_PAID, HITS_CAP) were added by the second part, before its checks: they are read over three hundred rounds of the core loop in which everything that is earned pays once, and a price is written `resource>thing`.",
     "cases": [
         {
             "id": "walk-01",
@@ -2753,7 +2753,8 @@
                 {"from": "round", "type": "pays_out", "to": "glory", "amount": 10}
             ],
             "expect": [
-                {"finding": "MADE_NEVER_SPENT", "about": ["glory"]}
+                {"finding": "MADE_NEVER_SPENT", "about": ["glory"]},
+                {"finding": "NO_DRAIN", "about": ["glory"]}
             ],
             "nearMiss": []
         },
@@ -2867,6 +2868,1030 @@
                 {"finding": "MADE_NEVER_SPENT", "about": ["shell"]}
             ],
             "nearMiss": ["SOURCE_NOT_SAID"]
+        },
+        {
+            "id": "money-01",
+            "name": "The round shoots an arrow each time, the player begins with forty, and nothing gives another.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "shoot", "kind": "MECHANIC"},
+                {"id": "arrow", "kind": "RESOURCE", "start_amount": 40}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "shoot"},
+                {"from": "shoot", "type": "consumes", "to": "arrow", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["arrow"]}
+            ],
+            "nearMiss": ["NEVER_RUNS", "SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "money-02",
+            "name": "The round burns a torch, and the player neither begins with one nor is ever given one.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "burn", "kind": "MECHANIC"},
+                {"id": "torch", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "burn"},
+                {"from": "burn", "type": "consumes", "to": "torch", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["torch"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["torch"]},
+                {"finding": "NEVER_RUNS", "about": ["burn"]}
+            ],
+            "nearMiss": []
+        },
+        {
+            "id": "money-03",
+            "name": "A ring costs five gems, the player begins with ten, and nothing gives a gem.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "gem", "kind": "RESOURCE", "start_amount": 10},
+                {"id": "ring", "kind": "ITEM"},
+                {"id": "toll", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "toll"},
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 3},
+                {"from": "toll", "type": "consumes", "to": "coin", "amount": 2},
+                {"from": "gem", "type": "pays_for", "to": "ring", "amount": 5}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["gem"]}
+            ],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-04",
+            "name": "Red dust turns into blue and blue into red, the round begins with neither, and nothing else gives them.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "red", "kind": "RESOURCE"},
+                {"id": "blue", "kind": "RESOURCE"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "toll", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "toll"},
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 2},
+                {"from": "toll", "type": "consumes", "to": "coin", "amount": 2},
+                {"from": "red", "type": "converts_to", "to": "blue", "amount": 2},
+                {"from": "blue", "type": "converts_to", "to": "red", "amount": 2}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["red"]},
+                {"finding": "NO_SOURCE", "about": ["blue"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["red"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["blue"]}
+            ],
+            "nearMiss": ["NO_DRAIN"]
+        },
+        {
+            "id": "money-05",
+            "name": "A crown costs a pearl, and the clam pays a pearl nought times in a hundred.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "clam", "kind": "ENCOUNTER"},
+                {"id": "pearl", "kind": "RESOURCE"},
+                {"id": "crown", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "clam"},
+                {"from": "pearl", "type": "earned_from", "to": "clam", "amount": 1, "chance": 0},
+                {"from": "pearl", "type": "pays_for", "to": "crown", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["pearl"]},
+                {"finding": "PRICE_NEVER_PAID", "about": ["pearl>crown"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "money-06",
+            "name": "Two mechanics of the round draw on one tank of fuel that is never filled again.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "drive", "kind": "MECHANIC"},
+                {"id": "light", "kind": "MECHANIC"},
+                {"id": "fuel", "kind": "RESOURCE", "start_amount": 100}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "drive"},
+                {"from": "round", "type": "runs_through", "to": "light"},
+                {"from": "drive", "type": "consumes", "to": "fuel", "amount": 3},
+                {"from": "light", "type": "consumes", "to": "fuel", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["fuel"]}
+            ],
+            "nearMiss": ["NEVER_RUNS"]
+        },
+        {
+            "id": "money-07",
+            "name": "The round chops the wood it burns.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "chop", "kind": "MECHANIC"},
+                {"id": "burn", "kind": "MECHANIC"},
+                {"id": "wood", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "chop"},
+                {"from": "round", "type": "runs_through", "to": "burn"},
+                {"from": "chop", "type": "produces", "to": "wood", "amount": 2},
+                {"from": "burn", "type": "consumes", "to": "wood", "amount": 2}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-08",
+            "name": "Bars come only from ore, and the round digs the ore.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "build", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "round", "type": "runs_through", "to": "build"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 4},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 4},
+                {"from": "build", "type": "consumes", "to": "bar", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NO_DRAIN", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-09",
+            "name": "Scrap is spent in the round and made by a mechanic that no round runs through yet.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "patch", "kind": "MECHANIC"},
+                {"id": "salvage", "kind": "MECHANIC"},
+                {"id": "scrap", "kind": "RESOURCE", "start_amount": 5}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "patch"},
+                {"from": "patch", "type": "consumes", "to": "scrap", "amount": 2},
+                {"from": "salvage", "type": "produces", "to": "scrap", "amount": 9}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-10",
+            "name": "Bait is used up in the round and is won once in a hundred times.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "fish", "kind": "MECHANIC"},
+                {"id": "heron", "kind": "ENCOUNTER"},
+                {"id": "bait", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "heron"},
+                {"from": "round", "type": "runs_through", "to": "fish"},
+                {"from": "bait", "type": "earned_from", "to": "heron", "amount": 1, "chance": 1},
+                {"from": "fish", "type": "consumes", "to": "bait", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-11",
+            "name": "Oil is burned in the round and pressed in the round, and nobody has written how much is pressed.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "press", "kind": "MECHANIC"},
+                {"id": "burn", "kind": "MECHANIC"},
+                {"id": "oil", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "press"},
+                {"from": "round", "type": "runs_through", "to": "burn"},
+                {"from": "press", "type": "produces", "to": "oil"},
+                {"from": "burn", "type": "consumes", "to": "oil", "amount": 50}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-12",
+            "name": "The player begins with a purse, nothing gives a coin and nothing takes one.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 20},
+                {"id": "dew", "kind": "RESOURCE"},
+                {"id": "sip", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "sip"},
+                {"from": "round", "type": "pays_out", "to": "dew", "amount": 1},
+                {"from": "sip", "type": "consumes", "to": "dew", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_SOURCE", "NO_DRAIN"]
+        },
+        {
+            "id": "money-13",
+            "name": "Every round pays out renown, a door asks for a hundred of it, and nothing takes any.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "renown", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard", "needs": {"is": "HAS", "id": "renown", "atLeast": 100}},
+                {"from": "renown", "type": "opens", "to": "yard"},
+                {"from": "round", "type": "pays_out", "to": "renown", "amount": 10}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["renown"]}
+            ],
+            "nearMiss": ["MADE_NEVER_SPENT", "HITS_CAP"]
+        },
+        {
+            "id": "money-14",
+            "name": "The round chops wood and nothing is made of it.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "chop", "kind": "MECHANIC"},
+                {"id": "wood", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "chop"},
+                {"from": "chop", "type": "produces", "to": "wood", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["wood"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["wood"]}
+            ],
+            "nearMiss": ["NO_SOURCE"]
+        },
+        {
+            "id": "money-15",
+            "name": "Ore is smelted into bars, and nothing takes a bar.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 3},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 3}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["bar"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["bar"]}
+            ],
+            "nearMiss": ["NO_SOURCE"]
+        },
+        {
+            "id": "money-16",
+            "name": "The gulls drop a feather one time in ten; a quest asks for thirty and takes none, and none is lost.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "gulls", "kind": "ENCOUNTER"},
+                {"id": "nest", "kind": "QUEST", "needs": {"is": "HAS", "id": "feather", "atLeast": 30}},
+                {"id": "feather", "kind": "RESOURCE", "lost_on_failure": "none"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "gulls"},
+                {"from": "feather", "type": "earned_from", "to": "gulls", "amount": 1, "chance": 10},
+                {"from": "feather", "type": "opens", "to": "nest"}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["feather"]}
+            ],
+            "nearMiss": ["MADE_NEVER_SPENT", "NO_SOURCE"]
+        },
+        {
+            "id": "money-17",
+            "name": "The player begins with stones, digs up more in the round, and never uses one.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "stone", "kind": "RESOURCE", "start_amount": 12},
+                {"id": "sweat", "kind": "RESOURCE", "start_amount": 5},
+                {"id": "rest", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "rest"},
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "rest", "type": "produces", "to": "sweat", "amount": 1},
+                {"from": "dig", "type": "consumes", "to": "sweat", "amount": 1},
+                {"from": "dig", "type": "produces", "to": "stone", "amount": 2}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["stone"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["stone"]}
+            ],
+            "nearMiss": ["NEVER_RUNS"]
+        },
+        {
+            "id": "money-18",
+            "name": "Fame is paid out each round, and there can be more of it than three hundred rounds give, but not without end.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "fame", "kind": "RESOURCE", "cap": 400}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard", "needs": {"is": "HAS", "id": "fame", "atLeast": 50}},
+                {"from": "fame", "type": "opens", "to": "yard"},
+                {"from": "round", "type": "pays_out", "to": "fame", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_DRAIN", "HITS_CAP", "ABOVE_CAP"]
+        },
+        {
+            "id": "money-19",
+            "name": "Souls are paid out each round, nothing spends them, a gate asks for them, and all are lost when the player fails.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "soul", "kind": "RESOURCE", "lost_on_failure": "all"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard", "needs": {"is": "HAS", "id": "soul", "atLeast": 20}},
+                {"from": "soul", "type": "opens", "to": "yard"},
+                {"from": "round", "type": "pays_out", "to": "soul", "amount": 4}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_DRAIN", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "money-20",
+            "name": "Coins are paid out each round and buy a hat whose price is not written.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "hat", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 5},
+                {"from": "coin", "type": "pays_for", "to": "hat"}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_DRAIN", "PRICE_NEVER_PAID", "MADE_NEVER_SPENT"]
+        },
+        {
+            "id": "money-21",
+            "name": "Flour is milled each round and taken by a bakery that no round runs through yet.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "mill", "kind": "MECHANIC"},
+                {"id": "bake", "kind": "MECHANIC"},
+                {"id": "flour", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "mill"},
+                {"from": "mill", "type": "produces", "to": "flour", "amount": 2},
+                {"from": "bake", "type": "consumes", "to": "flour", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NO_DRAIN", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-22",
+            "name": "Statues are carved from marble, nobody can get marble, and so no statue ever piles up.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "carve", "kind": "MECHANIC"},
+                {"id": "marble", "kind": "RESOURCE"},
+                {"id": "statue", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "carve"},
+                {"from": "carve", "type": "consumes", "to": "marble", "amount": 1},
+                {"from": "carve", "type": "produces", "to": "statue", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["marble"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["marble"]},
+                {"finding": "NEVER_RUNS", "about": ["carve"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["statue"]}
+            ],
+            "nearMiss": ["NO_DRAIN"]
+        },
+        {
+            "id": "money-23",
+            "name": "Casting takes ten mana, a round gives five, and there can be five at the most.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "cast", "kind": "MECHANIC"},
+                {"id": "mana", "kind": "RESOURCE", "cap": 5}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "cast"},
+                {"from": "cast", "type": "consumes", "to": "mana", "amount": 10},
+                {"from": "round", "type": "pays_out", "to": "mana", "amount": 5}
+            ],
+            "expect": [
+                {"finding": "NEVER_RUNS", "about": ["cast"]},
+                {"finding": "HITS_CAP", "about": ["mana"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NO_SOURCE"]
+        },
+        {
+            "id": "money-24",
+            "name": "Baking takes yeast that only brewing gives, and brewing takes bread that only baking gives.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "bake", "kind": "MECHANIC"},
+                {"id": "brew", "kind": "MECHANIC"},
+                {"id": "yeast", "kind": "RESOURCE"},
+                {"id": "bread", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "bake"},
+                {"from": "round", "type": "runs_through", "to": "brew"},
+                {"from": "bake", "type": "consumes", "to": "yeast", "amount": 1},
+                {"from": "bake", "type": "produces", "to": "bread", "amount": 1},
+                {"from": "brew", "type": "consumes", "to": "bread", "amount": 1},
+                {"from": "brew", "type": "produces", "to": "yeast", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NEVER_RUNS", "about": ["bake"]},
+                {"finding": "NEVER_RUNS", "about": ["brew"]}
+            ],
+            "nearMiss": ["NO_SOURCE", "SPENT_NEVER_MADE", "NO_DRAIN"]
+        },
+        {
+            "id": "money-25",
+            "name": "Forging takes coal, which the round gives, and starlight, which nothing gives.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "forge", "kind": "MECHANIC"},
+                {"id": "coal", "kind": "RESOURCE"},
+                {"id": "starlight", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "forge"},
+                {"from": "round", "type": "pays_out", "to": "coal", "amount": 1},
+                {"from": "forge", "type": "consumes", "to": "coal", "amount": 1},
+                {"from": "forge", "type": "consumes", "to": "starlight", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NEVER_RUNS", "about": ["forge"]},
+                {"finding": "NO_SOURCE", "about": ["starlight"]},
+                {"finding": "SPENT_NEVER_MADE", "about": ["starlight"]}
+            ],
+            "nearMiss": ["NO_DRAIN"]
+        },
+        {
+            "id": "money-26",
+            "name": "Raising the bell takes five thousand hours of work, and a round gives one.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "raise", "kind": "MECHANIC"},
+                {"id": "work", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "raise"},
+                {"from": "round", "type": "pays_out", "to": "work", "amount": 1},
+                {"from": "raise", "type": "consumes", "to": "work", "amount": 5000}
+            ],
+            "expect": [
+                {"finding": "NEVER_RUNS", "about": ["raise"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NO_SOURCE"]
+        },
+        {
+            "id": "money-27",
+            "name": "A leap takes three breaths, and the player begins with two and is given none.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "leap", "kind": "MECHANIC"},
+                {"id": "breath", "kind": "RESOURCE", "start_amount": 2}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "leap"},
+                {"from": "leap", "type": "consumes", "to": "breath", "amount": 3}
+            ],
+            "expect": [
+                {"finding": "NEVER_RUNS", "about": ["leap"]},
+                {"finding": "NO_SOURCE", "about": ["breath"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "money-28",
+            "name": "The round digs clay and then fires it, so the first round has nothing to fire and the second has.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "fire", "kind": "MECHANIC"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "clay", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "fire"},
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "dig", "type": "produces", "to": "clay", "amount": 2},
+                {"from": "fire", "type": "consumes", "to": "clay", "amount": 2}
+            ],
+            "expect": [],
+            "nearMiss": ["NEVER_RUNS", "NO_SOURCE"]
+        },
+        {
+            "id": "money-29",
+            "name": "The player begins with enough stone for one great blow, and is never given more.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "smash", "kind": "MECHANIC"},
+                {"id": "stone", "kind": "RESOURCE", "start_amount": 20}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "smash"},
+                {"from": "smash", "type": "consumes", "to": "stone", "amount": 20}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["stone"]}
+            ],
+            "nearMiss": ["NEVER_RUNS"]
+        },
+        {
+            "id": "money-30",
+            "name": "A blow takes twenty stones and a charm takes five: a player who buys no charm can strike.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "smash", "kind": "MECHANIC"},
+                {"id": "stone", "kind": "RESOURCE"},
+                {"id": "charm", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "smash"},
+                {"from": "round", "type": "pays_out", "to": "stone", "amount": 5},
+                {"from": "stone", "type": "pays_for", "to": "charm", "amount": 5},
+                {"from": "smash", "type": "consumes", "to": "stone", "amount": 20}
+            ],
+            "expect": [],
+            "nearMiss": ["NEVER_RUNS", "PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-31",
+            "name": "Sailing takes wind, and nobody has written how much of it.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "sail", "kind": "MECHANIC"},
+                {"id": "wind", "kind": "RESOURCE", "start_amount": 0}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "sail"},
+                {"from": "round", "type": "pays_out", "to": "wind", "amount": 1},
+                {"from": "sail", "type": "consumes", "to": "wind"}
+            ],
+            "expect": [],
+            "nearMiss": ["NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-32",
+            "name": "Digging asks for nothing and gives a stone, which the wall takes.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "wall", "kind": "MECHANIC"},
+                {"id": "stone", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "round", "type": "runs_through", "to": "wall"},
+                {"from": "dig", "type": "produces", "to": "stone", "amount": 1},
+                {"from": "wall", "type": "consumes", "to": "stone", "amount": 1}
+            ],
+            "expect": [],
+            "nearMiss": ["NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-33",
+            "name": "A sword costs five hundred, a round gives ten, and the purse holds two hundred.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 200},
+                {"id": "sword", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 10},
+                {"from": "coin", "type": "pays_for", "to": "sword", "amount": 500}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["coin>sword"]},
+                {"finding": "HITS_CAP", "about": ["coin"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NO_SOURCE"]
+        },
+        {
+            "id": "money-34",
+            "name": "A ship costs ten thousand, and a round gives one.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "ship", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 1},
+                {"from": "coin", "type": "pays_for", "to": "ship", "amount": 10000}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["coin>ship"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NO_SOURCE"]
+        },
+        {
+            "id": "money-35",
+            "name": "Begging gives two coins and the toll takes two before the next: a loaf at five is out of reach.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "beg", "kind": "MECHANIC"},
+                {"id": "toll", "kind": "MECHANIC"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "loaf", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "beg"},
+                {"from": "round", "type": "runs_through", "to": "toll"},
+                {"from": "beg", "type": "produces", "to": "coin", "amount": 2},
+                {"from": "toll", "type": "consumes", "to": "coin", "amount": 2},
+                {"from": "coin", "type": "pays_for", "to": "loaf", "amount": 5}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["coin>loaf"]}
+            ],
+            "nearMiss": ["NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-36",
+            "name": "A key costs four tokens, the player begins with three, and nothing gives a fourth.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "token", "kind": "RESOURCE", "start_amount": 3},
+                {"id": "key", "kind": "ITEM"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "toll", "kind": "MECHANIC"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "toll"},
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 1},
+                {"from": "toll", "type": "consumes", "to": "coin", "amount": 1},
+                {"from": "token", "type": "pays_for", "to": "key", "amount": 4}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["token>key"]},
+                {"finding": "NO_SOURCE", "about": ["token"]}
+            ],
+            "nearMiss": ["SPENT_NEVER_MADE"]
+        },
+        {
+            "id": "money-37",
+            "name": "A gem is made of a hundred coins, the purse holds fifty, and a wing costs a gem.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 50},
+                {"id": "gem", "kind": "RESOURCE"},
+                {"id": "wing", "kind": "ABILITY"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 7},
+                {"from": "coin", "type": "converts_to", "to": "gem", "amount": 100},
+                {"from": "gem", "type": "pays_for", "to": "wing", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["gem>wing"]},
+                {"finding": "HITS_CAP", "about": ["coin"]}
+            ],
+            "nearMiss": ["NO_SOURCE", "NO_DRAIN"]
+        },
+        {
+            "id": "money-38",
+            "name": "A crown costs a hundred and a pie costs ten: a player who eats no pie can have the crown.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "crown", "kind": "ITEM"},
+                {"id": "pie", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 10},
+                {"from": "coin", "type": "pays_for", "to": "pie", "amount": 10},
+                {"from": "coin", "type": "pays_for", "to": "crown", "amount": 100}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-39",
+            "name": "A harp costs ninety coins, and ten coins may also be turned into a gem: a player who turns none can have the harp.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "gem", "kind": "RESOURCE"},
+                {"id": "harp", "kind": "ITEM"},
+                {"id": "bead", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 10},
+                {"from": "coin", "type": "converts_to", "to": "gem", "amount": 10},
+                {"from": "gem", "type": "pays_for", "to": "bead", "amount": 1},
+                {"from": "coin", "type": "pays_for", "to": "harp", "amount": 90}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-40",
+            "name": "A map costs what the player begins with, and the round takes some of it before any is given.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "toll", "kind": "MECHANIC"},
+                {"id": "coin", "kind": "RESOURCE", "start_amount": 30},
+                {"id": "map", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "toll"},
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 1},
+                {"from": "toll", "type": "consumes", "to": "coin", "amount": 5},
+                {"from": "coin", "type": "pays_for", "to": "map", "amount": 30}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_SOURCE"]
+        },
+        {
+            "id": "money-41",
+            "name": "A lucky few win six pearls: the clam pays one time in a hundred, and the crown costs six.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "clam", "kind": "ENCOUNTER"},
+                {"id": "pearl", "kind": "RESOURCE"},
+                {"id": "crown", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "clam"},
+                {"from": "pearl", "type": "earned_from", "to": "clam", "amount": 1, "chance": 1},
+                {"from": "pearl", "type": "pays_for", "to": "crown", "amount": 6}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_SOURCE"]
+        },
+        {
+            "id": "money-42",
+            "name": "A purse holds a hundred, and a cloak costs a hundred.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 100},
+                {"id": "cloak", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 10},
+                {"from": "coin", "type": "pays_for", "to": "cloak", "amount": 100}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "HITS_CAP", "NO_DRAIN"]
+        },
+        {
+            "id": "money-43",
+            "name": "A boat costs nine hundred, and nobody has written how much the ferry pays.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "ferry", "kind": "ENCOUNTER"},
+                {"id": "coin", "kind": "RESOURCE"},
+                {"id": "boat", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "ferry"},
+                {"from": "coin", "type": "earned_from", "to": "ferry"},
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 1},
+                {"from": "coin", "type": "pays_for", "to": "boat", "amount": 900}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_SOURCE"]
+        },
+        {
+            "id": "money-44",
+            "name": "A purse holds a hundred, a round gives ten, and the coins buy nothing.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 100}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 10}
+            ],
+            "expect": [
+                {"finding": "HITS_CAP", "about": ["coin"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["coin"]}
+            ],
+            "nearMiss": ["NO_DRAIN"]
+        },
+        {
+            "id": "money-45",
+            "name": "A round gives sixty, a potion costs ten, and the purse holds two hundred: buying one each round does not empty it.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 200},
+                {"id": "potion", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 60},
+                {"from": "coin", "type": "pays_for", "to": "potion", "amount": 10}
+            ],
+            "expect": [
+                {"finding": "HITS_CAP", "about": ["coin"]}
+            ],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-46",
+            "name": "The player begins with full lungs and is given air each round, more than the dive takes.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dive", "kind": "MECHANIC"},
+                {"id": "air", "kind": "RESOURCE", "start_amount": 50, "cap": 50}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dive"},
+                {"from": "dive", "type": "consumes", "to": "air", "amount": 1},
+                {"from": "round", "type": "pays_out", "to": "air", "amount": 3}
+            ],
+            "expect": [
+                {"finding": "HITS_CAP", "about": ["air"]}
+            ],
+            "nearMiss": ["NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-47",
+            "name": "Every other round the crows drop ten feathers, the arrows take one, and the bag holds fifty.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "fletch", "kind": "MECHANIC"},
+                {"id": "crows", "kind": "ENCOUNTER"},
+                {"id": "feather", "kind": "RESOURCE", "cap": 50}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "crows"},
+                {"from": "round", "type": "runs_through", "to": "fletch"},
+                {"from": "feather", "type": "earned_from", "to": "crows", "amount": 10, "chance": 50},
+                {"from": "fletch", "type": "consumes", "to": "feather", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "HITS_CAP", "about": ["feather"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-48",
+            "name": "Six ore a round and five to a bar: the ore left over fills the cart.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "build", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE", "cap": 10},
+                {"id": "bar", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "round", "type": "runs_through", "to": "build"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 6},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 5},
+                {"from": "build", "type": "consumes", "to": "bar", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "HITS_CAP", "about": ["ore"]}
+            ],
+            "nearMiss": ["NO_SOURCE", "NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-49",
+            "name": "The player begins with full mana, casts for three and is given three.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "cast", "kind": "MECHANIC"},
+                {"id": "mana", "kind": "RESOURCE", "start_amount": 20, "cap": 20}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "cast"},
+                {"from": "cast", "type": "consumes", "to": "mana", "amount": 3},
+                {"from": "round", "type": "pays_out", "to": "mana", "amount": 3}
+            ],
+            "expect": [],
+            "nearMiss": ["HITS_CAP", "NO_DRAIN"]
+        },
+        {
+            "id": "money-50",
+            "name": "A jar holds three sparks, and a spark comes one time in a hundred: most players never fill it.",
+            "entries": [
+                {"id": "hall", "kind": "LEVEL", "flow_role": "start"},
+                {"id": "yard", "kind": "LEVEL", "flow_role": "ending"},
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "storm", "kind": "ENCOUNTER"},
+                {"id": "spark", "kind": "RESOURCE", "cap": 3}
+            ],
+            "links": [
+                {"from": "hall", "type": "leads_to", "to": "yard"},
+                {"from": "hall", "type": "holds", "to": "storm"},
+                {"from": "spark", "type": "earned_from", "to": "storm", "amount": 1, "chance": 1}
+            ],
+            "expect": [
+                {"finding": "MADE_NEVER_SPENT", "about": ["spark"]}
+            ],
+            "nearMiss": ["HITS_CAP", "NO_DRAIN"]
+        },
+        {
+            "id": "money-51",
+            "name": "The rack holds five bars and the ore waits when it is full.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE", "cap": 5},
+                {"id": "blade", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 2},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 2},
+                {"from": "bar", "type": "pays_for", "to": "blade", "amount": 5}
+            ],
+            "expect": [],
+            "nearMiss": ["HITS_CAP", "PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-52",
+            "name": "A purse holds ninety, a round gives thirty, and a lamp at thirty can be bought each round.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "coin", "kind": "RESOURCE", "cap": 90},
+                {"id": "lamp", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "pays_out", "to": "coin", "amount": 30},
+                {"from": "coin", "type": "pays_for", "to": "lamp", "amount": 30}
+            ],
+            "expect": [],
+            "nearMiss": ["HITS_CAP", "NO_DRAIN"]
+        },
+        {
+            "id": "money-53",
+            "name": "The well holds ten, a round gives five, and nobody has written how much watering takes.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "watering", "kind": "MECHANIC"},
+                {"id": "water", "kind": "RESOURCE", "cap": 10}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "watering"},
+                {"from": "round", "type": "pays_out", "to": "water", "amount": 5},
+                {"from": "watering", "type": "consumes", "to": "water"}
+            ],
+            "expect": [],
+            "nearMiss": ["HITS_CAP", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-54",
+            "name": "Two loops: one wins shells and one spends as many.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "night", "kind": "CORE_LOOP"},
+                {"id": "dredge", "kind": "MECHANIC"},
+                {"id": "trade", "kind": "MECHANIC"},
+                {"id": "shell", "kind": "RESOURCE", "cap": 12}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dredge"},
+                {"from": "night", "type": "runs_through", "to": "trade"},
+                {"from": "dredge", "type": "produces", "to": "shell", "amount": 4},
+                {"from": "trade", "type": "consumes", "to": "shell", "amount": 4}
+            ],
+            "expect": [],
+            "nearMiss": ["HITS_CAP", "NEVER_RUNS", "NO_DRAIN"]
         }
     ]
 }
