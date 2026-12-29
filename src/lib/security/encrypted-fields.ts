@@ -109,7 +109,7 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     // Phase 13.2 (D77): where a tool and a project are on this computer, an exported document, what the author asked of a
     // run, and what was sent to a tool or a model and came back.
     ToolConnection: Object.freeze(['executable']),
-    GameProjectLink: Object.freeze(['rootPath', 'checkpointRoot']),
+    GameProjectLink: Object.freeze(['rootPath', 'checkpointRoot', 'versionControl']),
     GameDocument: Object.freeze(['body']),
     AgentRun: Object.freeze(['goal']),
     AgentStep: Object.freeze(['request', 'answer']),

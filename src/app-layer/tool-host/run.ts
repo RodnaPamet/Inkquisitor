@@ -53,6 +53,7 @@ import type { EngineFacts } from '@/lib/tools/engine-check';
 import { writePlan } from '@/lib/tools/plan-file';
 import { findProjectFolder } from '@/lib/tools/project-folder';
 import { checkpointAtMost, RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
+import { readOnlyFiles, type ReadOnlyReason } from '@/lib/tools/vcs/perforce';
 import type { ToolHostDeps } from './deps';
 import { findInstalled } from './discover';
 import { openFolder } from './folder';
@@ -114,6 +115,8 @@ const dryRunOf = async (d: Desk, command: Command): Promise<DryRun> => {
     if (!r.ok) throw new RunStops('CALL_FAILED', r.error.code);
     return r.value;
 };
+/** Why a file it would write may not be written: nobody checked it out of Perforce, or it is read-only. A tool might not ask. */
+const readOnlyOf = async (d: Desk, dryRun: DryRun): Promise<ReadOnlyReason | null> => (await readOnlyFiles(d.root, dryRun.writes))?.why ?? null;
 /** What was read back, or null: it could not be. */
 const readBackOf = async (d: Desk, command: Command): Promise<ReadBack | null> => {
     const r = await d.adapter.readBack(d.session, command, d.options());
@@ -130,7 +133,10 @@ const noCopy = (held: HeldRun) => (err: unknown): { ok: false; refused: ReturnTy
 /** From the author's yes to the proof. */
 async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentToolCallRow, signal: AbortSignal): Promise<void> {
     const command = storedCommand(call);
-    const seen = async () => ({ dryRun: await dryRunOf(d, command), toolListSha256: d.session.toolListSha256 });
+    const seen = async () => {
+        const dryRun = await dryRunOf(d, command);
+        return { dryRun, toolListSha256: d.session.toolListSha256, readOnly: await readOnlyOf(d, dryRun) };
+    };
     const before = await seen();
     const still = await recheckApprovedCall(held, call.id, before);
     if (!still.ok) throw new JobIsOver(still.code);
@@ -187,12 +193,13 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
         command = planned.value;
         dryRun = await dryRunOf(d, command);
     }
+    const readOnly = dryRun && (await readOnlyOf(d, dryRun));
     // The size of the copy is part of what the author is asked, so it is measured before they are.
     const known = checkCommand(catalogueOf(engine), held.tool, command);
     const copies = known.ok && needsCheckpoint(mergeEffects(known.value.effects, dryRun?.effects ?? []));
-    const checkpoint: CheckpointMeasured | null = copies && deps.checkpoints ? await deps.checkpoints.measure(placeOfRun(held, d), signal).catch(noCopy(held)) : null;
+    const checkpoint: CheckpointMeasured | null = copies && !readOnly && deps.checkpoints ? await deps.checkpoints.measure(placeOfRun(held, d), signal).catch(noCopy(held)) : null;
     signal.throwIfAborted();
-    const proposed = await proposeToolCall(held, { command, dryRun, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoint });
+    const proposed = await proposeToolCall(held, { command, dryRun, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoint, readOnly });
     if (!proposed.ok) throw new JobIsOver(proposed.code);
     if (proposed.next === 'WAIT') throw new JobIsOver('WAITING_APPROVAL');
     if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);

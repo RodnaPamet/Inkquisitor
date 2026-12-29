@@ -146,7 +146,7 @@ export const ToolLookRepository = {
 
 // ─── Linked projects ───────────────────────────────────────────────
 
-const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, checkpointRoot: true, createdAt: true } as const;
+const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, checkpointRoot: true, filesTrusted: true, versionControl: true, versionControlReadAt: true, createdAt: true } as const;
 export type GameProjectLinkRow = Prisma.GameProjectLinkGetPayload<{ select: typeof LINK_SELECT }>;
 
 export const GameProjectLinkRepository = {
@@ -185,8 +185,9 @@ export const GameProjectLinkRepository = {
         return db.gameProjectLink.findMany({ where: { workspaceId, state: { not: 'UNLINKED' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: LINK_SELECT });
     },
     /** What the author allows in the project's own folder. */
-    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean }): Promise<boolean> {
-        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed: data.filesAllowed, bibleAllowed: data.bibleAllowed } });
+    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean; /** Left out: it stays as it is. */ filesTrusted?: boolean }): Promise<boolean> {
+        const { filesAllowed, bibleAllowed, filesTrusted } = data;
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed, bibleAllowed, filesTrusted } });
         return r.count === 1;
     },
     async bibleWritten(db: Db, workspaceId: string, id: string, at: Date): Promise<void> {
@@ -204,6 +205,11 @@ export const GameProjectLinkRepository = {
     /** The folders a book's links name for their copies, a page in id order: what a purge has to clear beside the app data. */
     async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; checkpointRoot: string | null }>> {
         return db.gameProjectLink.findMany({ where: { workspaceId, bookId, checkpointRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, checkpointRoot: true } });
+    },
+    /** What the host read of its version control. Only while the author's answer is the one it was read under. */
+    async versionControlRead(db: Db, workspaceId: string, id: string, data: { filesTrusted: boolean; versionControl: string; at: Date }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, id, state: { not: 'UNLINKED' }, filesTrusted: data.filesTrusted }, data: { versionControl: data.versionControl, versionControlReadAt: data.at } });
+        return r.count === 1;
     },
     async unlink(db: Db, workspaceId: string, bookId: string, id: string): Promise<boolean> {
         const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { state: 'UNLINKED' } });

@@ -10,14 +10,15 @@ import { useTranslations } from 'next-intl';
 import { formatDateTime } from '@inkquisitor/ui/lib/format-date';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Checkbox } from '@/components/ui/checkbox';
 import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import type { GameProjectView } from '@/lib/tools/api-client';
+import type { FolderAnswers, GameProjectView } from '@/lib/tools/api-client';
 import { ROOT_PATH_MAX_CHARS } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
+import { Question } from './Question';
+import { VersionControlPanel } from './VersionControlPanel';
 
 export interface ProjectCardProps {
     project: GameProjectView;
@@ -26,28 +27,11 @@ export interface ProjectCardProps {
     onStart: () => void;
     onLook: () => void;
     onUnlink: () => void;
-    onAllow: (answers: { filesAllowed: boolean; bibleAllowed: boolean }) => void;
+    onAllow: (answers: FolderAnswers) => void;
     onWriteBible: () => void;
     /** Null: the app's own data. True once it was taken. */
     onCopies: (folder: string | null) => Promise<boolean>;
     onShowRun: (runId: string) => void;
-}
-
-function Question({ label, help, checked, disabled, onChange }: { label: string; help: string; checked: boolean; disabled: boolean; onChange: (yes: boolean) => void }) {
-    const id = useId();
-    return (
-        <div className="flex items-start gap-tight">
-            <Checkbox id={id} aria-describedby={`${id}-help`} checked={checked} disabled={disabled} onCheckedChange={(v) => onChange(v === true)} />
-            <div className="min-w-0">
-                <label htmlFor={id} className="text-sm text-content-emphasis">
-                    {label}
-                </label>
-                <p id={`${id}-help`} className="text-xs text-content-muted">
-                    {help}
-                </p>
-            </div>
-        </div>
-    );
 }
 
 export function ProjectCard({ project: p, canRun, busy, onStart, onLook, onUnlink, onAllow, onWriteBible, onCopies, onShowRun }: ProjectCardProps) {
@@ -92,6 +76,9 @@ export function ProjectCard({ project: p, canRun, busy, onStart, onLook, onUnlin
                     {t('unlink')}
                 </Button>
             </div>
+            {p.versionControl && p.state === 'LINKED' ? (
+                <VersionControlPanel read={p.versionControl} trusted={p.filesTrusted} disabled={!quiet} onTrust={(yes) => onAllow({ filesAllowed: p.filesAllowed, bibleAllowed: p.bibleAllowed, filesTrusted: yes })} />
+            ) : null}
             <fieldset className="space-y-tight" disabled={!quiet}>
                 <legend className="text-sm font-medium text-content-emphasis">{t('folder.title')}</legend>
                 <Question label={t('folder.files')} help={t('folder.filesHelp')} checked={p.filesAllowed} disabled={!quiet} onChange={(yes) => onAllow({ filesAllowed: yes, bibleAllowed: yes && p.bibleAllowed })} />

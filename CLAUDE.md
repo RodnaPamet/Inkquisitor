@@ -1097,6 +1097,17 @@ scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and 
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
+Phase 13.6 (the MCP client and the version-control reader; D77, D78, Q25) added:
+
+```
+src/lib/tools/mcp-client.ts, local-fetch.ts → THE one importer of `@modelcontextprotocol/client`; the loopback-only, pinned, bounded fetch
+src/lib/tools/vcs/           → git (THE one place that starts Git, and its list), objects (blob ids and LFS pointers, ours), detect, lfs, perforce,
+                               read (`readVersionControl`: each file's standing, and where its bytes are kept), summary (types; client-safe)
+src/lib/tools/launch.ts      → `startHelper`: a small program we talk to (input, 256 KiB, no heavy place)
+prisma/migrations/20261230120000_project_version_control → GameProjectLink.filesTrusted, .versionControl (encrypted), .versionControlReadAt
+src/components/engine/VersionControlPanel.tsx; tests/unit/tools/vcs/ (git-trial: the planted programs), tests/unit/tools/mcp-client.test.ts, tests/fixtures/mcp/
+```
+
 Phase 13.4 (the programs of this computer, found and said in words; D77, D79) added:
 
 ```
@@ -4542,6 +4553,18 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
   alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
   BLENDER and never skip; an edit to the folder moves the hash an engine record holds.
+- **Outside servers and version control (Phase 13.6; D77, D78, Q25).** AN MCP SERVER is an `McpServer` constant in our
+  release and nothing else: its package's hash, its tool list's hash, the tools we may call, by name (empty allows none; a
+  tool that calls others is judged by the INNER name). Another list is NEEDS_REVIEW and nothing is called; the pin moves in
+  a reviewed change. One that opens an editor or binds a port names its protocol (never `AUTO`, which may start it twice).
+  A call that was SENT and went wrong is UNKNOWN, never FAILED, and nothing sends one twice (`toolDefinition` is passed so
+  that the library does not either). Its text reaches a model only through `forModel`; no address in it is opened. We
+  offer no server. GIT is started by `vcs/git.ts` alone (`git-is-started-in-one-place.test.ts`) with the lines of `ASKS`:
+  a new line is added with its case in `git-trial.test.ts`, which plants a program behind every setting that can name one,
+  and passes on the Git of the machine. `git status`, `diff`, `add`, `diff-files` and `hash-object` stay off it. Nothing is
+  read before the author's `filesTrusted`; what changed is worked out from our own manifest. A write to a READ-ONLY file is
+  refused (`NOT_CHECKED_OUT` in Perforce, else `READ_ONLY`) and the flag is never cleared. Whoever leans on a file's
+  `kept` reads those bytes back and hashes them.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

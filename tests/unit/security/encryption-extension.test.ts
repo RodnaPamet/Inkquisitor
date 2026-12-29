@@ -219,7 +219,7 @@ describe('wiring', () => {
             Comment: ['body'],
             EditorQuestion: ['text'],
             ToolConnection: ['executable'],
-            GameProjectLink: ['rootPath', 'checkpointRoot'],
+            GameProjectLink: ['rootPath', 'checkpointRoot', 'versionControl'],
             GameDocument: ['body'],
             AgentRun: ['goal'],
             AgentStep: ['request', 'answer'],
