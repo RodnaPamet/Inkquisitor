@@ -130,6 +130,10 @@ export const GameDocumentRepository = {
     async newest(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<GameDocumentMeta | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: DOCUMENT_SELECT });
     },
+    /** The same, with its text: decrypted, and up to `TOOL_JSON_MAX_CHARS` long, so only one is ever read. */
+    async newestWithBody(db: Db, workspaceId: string, bookId: string, kind: DocumentKind, levelElementId: string | null): Promise<(GameDocumentMeta & { body: string }) | null> {
+        return db.gameDocument.findFirst({ where: { workspaceId, bookId, kind, levelElementId }, orderBy: [{ number: 'desc' }], select: { ...DOCUMENT_SELECT, body: true } });
+    },
     async findMeta(db: Db, workspaceId: string, bookId: string, id: string): Promise<GameDocumentMeta | null> {
         return db.gameDocument.findFirst({ where: { workspaceId, bookId, id }, select: DOCUMENT_SELECT });
     },

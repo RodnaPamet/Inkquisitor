@@ -214,7 +214,9 @@ export type AuditAction =
     | 'GAME_ASSET_CREATED'
     | 'GAME_ASSET_CHANGED'
     | 'GAME_ASSET_VERSION_REGISTERED'
-    | 'GAME_ASSET_VERSION_DECIDED';
+    | 'GAME_ASSET_VERSION_DECIDED'
+    // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
+    | 'GAME_LAYOUT_SAVED';
 
 export interface AuditEventPayload {
     action: AuditAction;

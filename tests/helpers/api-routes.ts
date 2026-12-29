@@ -52,6 +52,9 @@ export const PUBLIC_ROUTES: Readonly<Record<string, string>> = Object.freeze({
         'tldraw’s own static files (fonts, icon sprite, embed icons, English translation) from the installed package: the same for every visitor, no data, an allowlist of paths (Phase 3.1).',
 });
 
+/** The routes that are there only where the tools are offered (13.2, and a level's layout, 14.3): anywhere else a 404, whatever is asked. */
+export const isToolRoute = (file: string): boolean => file.includes('/engine/') || file.includes('/elements/[elementId]/layout/');
+
 export const HTTP_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const;
 
 /** A route handler's file name, in every extension Next resolves. */

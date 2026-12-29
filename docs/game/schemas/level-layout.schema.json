@@ -1,0 +1,542 @@
+{
+  "$id": "urn:inkquisitor:level-layout:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "bookId": {
+      "pattern": "^[a-z0-9]{8,40}$",
+      "type": "string"
+    },
+    "format": {
+      "const": "inkquisitor-level-layout",
+      "type": "string"
+    },
+    "formatVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "frame": {
+      "const": "GLTF_METRE_RH_Y_UP_FRONT_Z",
+      "type": "string"
+    },
+    "layoutNumber": {
+      "maximum": 9007199254740991,
+      "minimum": 1,
+      "type": "integer"
+    },
+    "levelId": {
+      "pattern": "^[a-z0-9]{8,40}$",
+      "type": "string"
+    },
+    "markers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "elementId": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9]{8,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "items": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "scale"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposedPin": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "receiptId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "receiptId"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "radius": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "relationId": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z0-9]{8,40}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "solved": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "items": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "scale"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "enum": [
+              "PLAYER_START",
+              "EXIT",
+              "SPAWN",
+              "PICKUP",
+              "OBJECTIVE",
+              "TRIGGER",
+              "CHECKPOINT",
+              "PATROL_POINT",
+              "VIEWPOINT",
+              "SOUND"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "elementId",
+          "relationId",
+          "radius",
+          "pin",
+          "solved",
+          "proposedPin"
+        ],
+        "type": "object"
+      },
+      "maxItems": 2000,
+      "type": "array"
+    },
+    "pieces": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "pin": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "items": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "scale"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "proposedPin": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "receiptId": {
+                    "maxLength": 64,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "receiptId"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "size": {
+            "items": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "type": "array"
+          },
+          "solved": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "items": {
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  },
+                  "rotation": {
+                    "items": {
+                      "maximum": 1,
+                      "minimum": -1,
+                      "type": "number"
+                    },
+                    "maxItems": 4,
+                    "minItems": 4,
+                    "type": "array"
+                  },
+                  "scale": {
+                    "items": {
+                      "exclusiveMinimum": 0,
+                      "type": "number"
+                    },
+                    "maxItems": 3,
+                    "minItems": 3,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "position",
+                  "rotation",
+                  "scale"
+                ],
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "what": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "shape": {
+                    "enum": [
+                      "BOX",
+                      "RAMP",
+                      "CYLINDER",
+                      "STAIRS",
+                      "MARKER_MODEL"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "shape"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "assetId": {
+                    "pattern": "^[a-z0-9]{8,40}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "assetId"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "what",
+          "size",
+          "pin",
+          "solved",
+          "proposedPin"
+        ],
+        "type": "object"
+      },
+      "maxItems": 2000,
+      "type": "array"
+    },
+    "rules": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "b": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "must": {
+            "type": "boolean"
+          },
+          "rule": {
+            "enum": [
+              "NEAR",
+              "FAR_FROM",
+              "FACING",
+              "INSIDE",
+              "ON_TOP_OF",
+              "ALIGNED_WITH",
+              "NEXT_TO",
+              "REACHABLE_FROM",
+              "IN_VIEW_OF",
+              "HIDDEN_FROM"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "rule",
+          "a",
+          "b",
+          "value",
+          "must"
+        ],
+        "type": "object"
+      },
+      "maxItems": 4000,
+      "type": "array"
+    },
+    "solver": {
+      "additionalProperties": false,
+      "properties": {
+        "inputSha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "seed": {
+          "maximum": 2147483647,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "NOT_SOLVED",
+            "SOLVED",
+            "PARTLY_SOLVED"
+          ],
+          "type": "string"
+        },
+        "unmet": {
+          "items": {
+            "pattern": "^[a-z0-9]{8,40}$",
+            "type": "string"
+          },
+          "maxItems": 4000,
+          "type": "array"
+        },
+        "version": {
+          "maxLength": 32,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "seed",
+        "inputSha256",
+        "state",
+        "unmet"
+      ],
+      "type": "object"
+    },
+    "specSha256": {
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    }
+  },
+  "required": [
+    "format",
+    "formatVersion",
+    "bookId",
+    "levelId",
+    "layoutNumber",
+    "specSha256",
+    "frame",
+    "pieces",
+    "markers",
+    "rules",
+    "solver"
+  ],
+  "title": "Inkquisitor level layout",
+  "type": "object"
+}
