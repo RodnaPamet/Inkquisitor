@@ -44,6 +44,7 @@ function mount(items: FactProposalView[], nightly: Partial<PageData['nightly']> 
     const page: PageData = {
         assessed: true,
         liveFacts: 12,
+        unknownKindEntries: 0,
         contradictions: { items, pending: items.length, truncated: false },
         noLongerStated: { items: [], pending: 0, truncated: false },
         threads: { items: [], truncated: false, linksCut: false },

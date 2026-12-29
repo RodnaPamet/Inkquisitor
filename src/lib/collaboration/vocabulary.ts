@@ -156,7 +156,7 @@ export const SHARE_STICKY_NOTES_MAX = 200;
  * (5,000 and 2,000 characters) and are not counted.
  */
 export const SHARE_FIELD_BYTES_MAX = 4 * 1024 * 1024;
-export const SHARE_REFUSALS = ['SHARE_NOT_FOUND', 'SHARE_EXPIRED', 'SHARE_REVOKED', 'SHARE_GONE'] as const;
+export const SHARE_REFUSALS = ['SHARE_NOT_FOUND', 'SHARE_EXPIRED', 'SHARE_REVOKED', 'SHARE_GONE', 'SHARE_MAP_NOT_KNOWN'] as const;
 export type ShareRefusal = (typeof SHARE_REFUSALS)[number];
 
 // ─── Presence ──────────────────────────────────────────────────────────────

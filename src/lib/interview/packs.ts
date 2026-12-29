@@ -46,7 +46,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { z } from 'zod';
-import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, SHIPPED_GAME_KINDS, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, IDENTIFIER_MAX, IDENTIFIER_PATTERN, INTERVIEWABLE_GAME_KINDS, type BibleKind, type InterviewableKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs, relationFieldKeysFor } from '@/lib/bible/templates';
 import { scanPackFiles, type PackFilesScan } from './pack-text-scan';
 import { PERSONA_KEYS, QUESTION_KINDS, type PersonaKey, type QuestionKind } from './vocabulary';
@@ -600,15 +600,18 @@ export interface PackFile {
     record: { state: 'absent' } | { state: 'unreadable'; error: string } | { state: 'present'; raw: unknown; hash: string };
 }
 
+/** What the registry holds per kind: every interviewable kind has one, and any other kind (12.2: one with no pack yet) has none. */
+export type PerPackedKind<T> = Readonly<Record<InterviewableKind, T> & Partial<Record<BibleKind, T>>>;
+
 export interface PackRegistry {
-    craft: Readonly<Record<BibleKind, CraftPack>>;
+    craft: PerPackedKind<CraftPack>;
     /** Phase 3.3: the one pack for every relation's fields. */
     relations: RelationsPack;
     /** Phase 5.3: the pack for a manuscript scene's card. */
     scene: RelationsPack;
     sceneEvals: readonly SceneEvalCase[];
     personas: Readonly<Record<PersonaKey, PersonaPack>>;
-    craftEvals: Readonly<Record<BibleKind, CraftEvalCase[]>>;
+    craftEvals: PerPackedKind<CraftEvalCase[]>;
     relationEvals: readonly RelationEvalCase[];
     personaEvals: Readonly<Record<PersonaKey, PersonaEvalCase[]>>;
     situations: Readonly<Record<SituationId, Situation>>;
@@ -644,18 +647,19 @@ function readRecord(dir: string): PackFile['record'] {
 /**
  * Where each medium's craft packs are (12.1), in the registry's order: a story kind's in `craft/`, a game kind's in
  * `game/`. One registry holds them all; which of them a session pins is its project's medium's to say
- * (`kindsForMedium`, `usecases/interviews.ts`), so a refused game pack never stops a book's interview.
+ * (`interviewableKindsFor`, `usecases/interviews.ts`), so a refused game pack never stops a book's interview.
  */
-const CRAFT_PACK_DIRECTORIES: ReadonlyArray<{ readonly dir: string; readonly kinds: readonly BibleKind[] }> = [
+const CRAFT_PACK_DIRECTORIES: ReadonlyArray<{ readonly dir: string; readonly kinds: readonly InterviewableKind[] }> = [
     { dir: 'craft', kinds: BOOK_KINDS },
-    { dir: 'game', kinds: SHIPPED_GAME_KINDS },
+    // 12.2: the game kinds with a pack, never every shipped one: a kind has its template before its pack, and a load of a pack that is not there throws.
+    { dir: 'game', kinds: INTERVIEWABLE_GAME_KINDS },
 ];
 
 /** Load and validate every pack and evaluation set under `dir`. Throws, naming the file, on the first problem of shape. */
 export function loadPacks(dir: string = PACKS_DIR): PackRegistry {
     const read = (...parts: string[]) => fs.readFileSync(path.join(dir, ...parts), 'utf8');
-    const craft = {} as Record<BibleKind, CraftPack>;
-    const craftEvals = {} as Record<BibleKind, CraftEvalCase[]>;
+    const craft = {} as Record<InterviewableKind, CraftPack>;
+    const craftEvals = {} as Record<InterviewableKind, CraftEvalCase[]>;
     const files: Record<string, PackFile> = {};
     for (const { dir: under, kind } of CRAFT_PACK_DIRECTORIES.flatMap((d) => d.kinds.map((kind) => ({ dir: d.dir, kind })))) {
         const rel = path.join(under, packDirOf(kind));

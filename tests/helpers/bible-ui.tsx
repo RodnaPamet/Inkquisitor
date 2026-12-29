@@ -31,6 +31,7 @@ export function elementView(over: Partial<Omit<ElementView, 'fields'>> & { value
         updatedAt: '2026-11-19T10:00:00.000Z',
         relations: [],
         relationsTruncated: false,
+        unknownKindEntries: 0,
         versionNumber: 3,
         ...over,
         fields: fieldDefsFor(kind).map((f) => ({ key: f.key, label: f.label, type: f.type, required: f.required, order: f.order, value: values[f.key] ?? null })),

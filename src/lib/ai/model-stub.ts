@@ -22,6 +22,9 @@
  * address, and no `ANTHROPIC_API_KEY` beside it. A real deployment has a
  * public `APP_URL`, so it cannot run with the stub on; and a stub can never
  * stand in for a configured provider. Every start with it on logs a WARN.
+ * The LOCAL edition (10.3, D70) is always on loopback, so there the address
+ * proves nothing: it runs the stub only in its own test lane, whatever NODE_ENV
+ * says. Both rules are `isTestServer`'s (`src/lib/edition.ts`).
  *
  * ═══ HOW IT ANSWERS ═══
  *
@@ -48,6 +51,7 @@
  * scope element. The product's validation still judges every word.
  */
 import type { AiEnvRecord } from './config';
+import { isTestServer, testServerRule, type EditionVariables } from '@/lib/edition';
 import { isLoopbackUrl } from '@/lib/http/loopback';
 
 /** How long the stub takes to answer (ms): long enough for a stream to show its progress, short enough for a test. */
@@ -74,18 +78,20 @@ export function stubModelEnabled(e: Pick<AiEnvRecord, 'AI_MODEL_STUB'>): boolean
 export { isLoopbackUrl };
 
 /**
- * THE LOOPBACK-ONLY STUB (decision D13, 2026-11-20): the stubbed model is
- * switched on, no provider key sits beside it, and `APP_URL` and
- * `NEXTAUTH_URL` are BOTH loopback addresses — a local test server, never a
- * real deployment (whose public `APP_URL` every link is built from). It is the
+ * THE STUB, ON A TEST SERVER ONLY (decision D13, 2026-11-20; `isTestServer`):
+ * the stubbed model is switched on, no provider key sits beside it, and this
+ * is a test server. In an online production build that means `APP_URL` and
+ * `NEXTAUTH_URL` are BOTH loopback addresses, never a real deployment (whose
+ * public `APP_URL` every link is built from); in the local edition, its own
+ * test lane and nothing else. It is the
  * only production configuration the stub may run in (`stubModelProblems`
  * refuses every other), and the only one in which the pack mount gate also
  * accepts structural evaluation records (`packRecordModeOf`,
  * `src/lib/interview/pack-records-config.ts`), so the stub E2E server can run
  * interviews against the production build. Pure.
  */
-export function loopbackStubMode(e: Pick<AiEnvRecord, 'AI_MODEL_STUB' | 'ANTHROPIC_API_KEY' | 'APP_URL' | 'NEXTAUTH_URL'>): boolean {
-    return stubModelEnabled(e) && !present(e.ANTHROPIC_API_KEY) && isLoopbackUrl(e.APP_URL) && isLoopbackUrl(e.NEXTAUTH_URL);
+export function loopbackStubMode(e: Pick<AiEnvRecord, 'NODE_ENV' | 'AI_MODEL_STUB' | 'ANTHROPIC_API_KEY' | 'APP_URL' | 'NEXTAUTH_URL' | keyof EditionVariables>): boolean {
+    return stubModelEnabled(e) && !present(e.ANTHROPIC_API_KEY) && isTestServer(e);
 }
 
 /**
@@ -112,10 +118,10 @@ export function stubLatencyMs(e: Pick<AiEnvRecord, 'AI_MODEL_STUB_LATENCY_MS'>):
 
 /**
  * Why this environment may not run the stub. Empty when it may (or when it is
- * off). In production the stub needs a process that is plainly a local test
- * server; anywhere, it never sits beside a provider key.
+ * off). It needs a test server (`isTestServer`: in an online production, one
+ * that is plainly local); anywhere, it never sits beside a provider key.
  */
-export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; readonly NEXTAUTH_URL?: string }): string[] {
+export function stubModelProblems(e: AiEnvRecord): string[] {
     const raw = e.AI_MODEL_STUB;
     if (!present(raw) || raw.trim() === '0') return [];
     if (raw.trim() !== '1') return ['AI_MODEL_STUB must be 1 or unset.'];
@@ -127,11 +133,8 @@ export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; 
     if (present(e.ANTHROPIC_API_KEY)) {
         problems.push('AI_MODEL_STUB=1 is set beside ANTHROPIC_API_KEY: the stubbed model never stands in for a configured provider. Unset one.');
     }
-    if (e.NODE_ENV === 'production' && !(isLoopbackUrl(e.APP_URL) && isLoopbackUrl(e.NEXTAUTH_URL))) {
-        problems.push(
-            'AI_MODEL_STUB=1 answers every model call with canned questions, for a local test server only: in production it needs ' +
-                'APP_URL and NEXTAUTH_URL both set to a loopback address (localhost, 127.0.0.1, ::1). Unset AI_MODEL_STUB.',
-        );
+    if (!isTestServer(e)) {
+        problems.push(`AI_MODEL_STUB=1 answers every model call with canned questions, for a test server only: ${testServerRule(e)}. Unset AI_MODEL_STUB.`);
     }
     return problems;
 }
@@ -141,6 +144,8 @@ export function stubModelProblems(e: AiEnvRecord & { readonly APP_URL?: string; 
 interface Targets {
     elementId: string;
     allowed_targets: string[];
+    /** The targets that take an OPEN question only (12.3), by key. */
+    open_only?: Record<string, unknown>;
 }
 
 function textOf(content: unknown): string {
@@ -252,6 +257,7 @@ export function stubAnswer(body: Record<string, unknown>): { questions: Array<Re
         for (const key of Array.isArray(t.allowed_targets) ? t.allowed_targets : []) {
             let kind = kinds[spread(key) % kinds.length];
             if (previousKind !== null) kind = kinds.find((k) => k !== previousKind) ?? kind;
+            if (t.open_only && Object.hasOwn(t.open_only, key)) kind = 'OPEN';
             questions.push(question(t.elementId, key, kind, previousKind !== null, summaries.get(t.elementId) ?? null));
         }
     }
@@ -324,7 +330,8 @@ export function stubReconcileAnswer(body: Record<string, unknown>): { operations
             let value: string | string[] | number | null = null;
             if (type === 'scale') value = typeof reply === 'number' ? reply : null;
             else if (type === 'list') value = typeof reply === 'string' ? [reply] : null;
-            else if (type !== 'choice') value = typeof reply === 'string' ? reply : typeof reply === 'number' ? String(reply) : null;
+            // 12.3: reconcile proposes no figure and no condition, so the stub answers NO_CHANGE for one, as for a choice.
+            else if (type !== 'choice' && type !== 'number' && type !== 'condition') value = typeof reply === 'string' ? reply : typeof reply === 'number' ? String(reply) : null;
             if (stored === null && value !== null && source) operations.push({ elementId: e.elementId, fieldKey: key, op: 'ADD', value, cites: [source.answerId] });
             else operations.push({ elementId: e.elementId, fieldKey: key, op: 'NO_CHANGE', value: null, cites: [] });
         }

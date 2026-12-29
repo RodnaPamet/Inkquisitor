@@ -55,9 +55,9 @@ async function loadServices() {
     return {
         runEncryptionSentinel: sentinel.runEncryptionSentinel,
         loadQuestionPacks: packs.getPacks,
-        packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOf(process.env))),
+        packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env))),
         /** Every model feature's D11 gate (2.5's reconcile first; all of them since 4.H-a, #63), read the packs' way. */
-        recordGateReports: () => recordGates.recordGateReports(mount.packRecordModeOf(process.env)),
+        recordGateReports: () => recordGates.recordGateReports(mount.packRecordModeOfEnvironment(process.env)),
         initTelemetry: telemetry.initTelemetry,
         initSentry: sentry.initSentry,
         initMailerFromEnv: mailer.initMailerFromEnv,

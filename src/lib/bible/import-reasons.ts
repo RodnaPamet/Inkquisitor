@@ -82,4 +82,12 @@ export const IMPORT_REASONS = [
     'NOT_AN_OPTION',
     'NOT_A_WHOLE_NUMBER',
     'OUT_OF_RANGE',
+    // 12.3: a figure, and a condition with the entries it names by address.
+    'NOT_A_NUMBER',
+    'TOO_MANY_DECIMALS',
+    'CONDITION_SHAPE',
+    'CONDITION_TOO_DEEP',
+    'CONDITION_TOO_MANY',
+    'CONDITION_KIND',
+    'CONDITION_UNKNOWN_ELEMENT',
 ] as const;

@@ -11,5 +11,45 @@
         "game": "A game",
         "gameHelp": "Its story and its script. It has no manuscript import, prose checks, readiness checklist or submission materials.",
         "fixed": "This cannot be changed later."
+    },
+    "number": {
+        "range": "From {min} to {max}.",
+        "notSet": "Not set",
+        "refusal": {
+            "NOT_A_NUMBER": "This is not a number, so it is not saved. Write the figure alone, such as 12 or 1.5.",
+            "OUT_OF_RANGE": "This is outside {min} to {max}, so it is not saved.",
+            "TOO_MANY_DECIMALS": "{decimals, plural, =0 {This takes a whole number, so it is not saved.} one {This takes at most one decimal, so it is not saved.} other {This takes at most # decimals, so it is not saved.}}"
+        }
+    },
+    "condition": {
+        "none": "Nothing is needed.",
+        "notSet": "Not set.",
+        "oneOpens": "No condition is set. One link says what opens this, so that one entry is needed.",
+        "notDecided": "Not decided: more than one thing opens this, and nothing says how they combine.",
+        "broken": "This needs something that was deleted, so it cannot be met until you change it.",
+        "needsDeleted": "needs something that was deleted.",
+        "unlinked": "No link says these open it: {names}.",
+        "allOf": "All of",
+        "anyOf": "Any of",
+        "join": "How the rows of {name} combine",
+        "row": "{name}, row {index}",
+        "add": "Add an entry",
+        "addTo": "Add an entry to {name}",
+        "addList": "Add a list",
+        "remove": "Remove {name}",
+        "pick": "Choose an entry",
+        "pickFor": "Choose an entry for {name}",
+        "picked": "{name}: {entry}",
+        "search": "Search by name",
+        "searchFailed": "The entries could not be searched. Try again.",
+        "noneFound": "No entry that can be needed has this name.",
+        "deleted": "An entry that was deleted",
+        "is": {
+            "HAS": "in hand",
+            "DONE": "finished",
+            "REACHED": "reached"
+        },
+        "atLeast": "At least",
+        "atLeastFor": "How many are needed for {name}"
     }
 }

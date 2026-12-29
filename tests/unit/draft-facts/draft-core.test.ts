@@ -89,6 +89,13 @@ describe('"update the bible" prefills the field and saves nothing (D35 item 3)',
         expect(draftPrefill({ fieldType: 'choice', current: 'tall', bibleQuote: '', bibleObject: 'tall', draftObject: 'short', draftQuote: 'She was short.' })).toEqual({ value: 'tall', basis: 'UNCHANGED' });
     });
 
+    it('a figure or a condition is left as it stands, for the author to set (12.3): never read out of a sentence', () => {
+        const needs = { is: 'HAS' as const, id: 'lamp', atLeast: 1 };
+        for (const [fieldType, current] of [['number', 0], ['condition', needs]] as const) {
+            expect(draftPrefill({ fieldType, current, bibleQuote: 'x', bibleObject: '12', draftObject: '20', draftQuote: 'It took twenty minutes.' })).toEqual({ value: current, basis: 'UNCHANGED' });
+        }
+    });
+
     it('A-108: a character whose lower case is longer (İ) before the value never slides the swap', () => {
         expect(draftPrefill({ fieldType: 'text', current: 'Born in İzmir, she lives in Leeds.', bibleQuote: 'she lives in Leeds', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({ value: 'Born in İzmir, she lives in Bradford.', basis: 'REPLACED' });
         expect(draftPrefill({ fieldType: 'richtext', current: '<p>Born in İzmir and İstanbul, she lives in Leeds &amp; York.</p>', bibleQuote: '', bibleObject: 'Leeds', draftObject: 'Bradford', draftQuote: '' })).toEqual({

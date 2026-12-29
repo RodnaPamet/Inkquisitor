@@ -51,6 +51,7 @@ npm run build             # next build --webpack
 npm run build:check       # the build, failing on any warning, a Node-only proxy bundle or server env in a client chunk (CI's Build)
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
+npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -92,6 +93,7 @@ npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` import
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
+npm run test:local        # Jest, local project (tests/local): the local edition from its production build (build first), real PostgreSQL and Redis
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
@@ -158,7 +160,9 @@ dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
-compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `local-edition.yml` (**Local**, when the
+edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
+depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
 an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
 `app-images.yml` (**App images**, main only, not a check) builds the
@@ -975,6 +979,38 @@ src/lib/edition.ts           → isTestServer (10.3 teaches it the editions); sr
 src/lib/launch/              → dark-release.ts (one release judgement), pattern-release.ts and game-release.ts over it; GAME_REVIEWED_PATHS
 messages/game/en.json, src/components/game/GameBadge.tsx
 tests/fixtures/book-medium/, tests/unit/medium/, tests/unit/game/, tests/integration/project-medium.test.ts, tests/rendered/game-project.test.tsx
+```
+
+Phase 12.2 (readers for every new kind, map and export; D74, D84) added:
+
+```
+prisma/migrations/20261229110000…110300 → the 16 game kinds (before PREMISE), 5 maps, 6 export kinds; bible_kind_is_a_games, the trigger
+                               bible_element_kind_in_medium, the two fact outbox functions without a game kind, ShareLink_map_kind
+src/lib/bible/kinds.ts       → GAME_KINDS, STORED_KINDS, UNKNOWN_KINDS, INTERVIEWABLE_KINDS; unknown-kinds.ts (the one line)
+src/lib/canvas/map-kinds.ts, src/lib/export/options.ts → STORED_ and SHIPPED_ maps and export kinds
+src/components/bible/{UnknownKindsNotice,UnknownElement}.tsx
+tests/integration/game-kinds.test.ts, tests/unit/medium/stored-and-shipped-kinds.test.ts, tests/rendered/unknown-kinds.test.tsx
+```
+
+Phase 12.3 (two field types, `number` and `condition`; D74) added:
+
+```
+src/lib/bible/               → units (the closed list), number-field (THE figure rule), condition (tree, bounds, sentence, broken, links; client-safe),
+                               condition-kinds (what an atom may name), value-text (THE words of both types), value-shape, bundle-condition (slugs for ids)
+src/app-layer/usecases/condition-names.ts → the entries conditions name (no query without a condition), assertConditionEntries (the write's check)
+src/components/bible/        → NumberField, ConditionBuilder, ConditionNotes, condition-context; src/lib/game/wording.ts (the sentence's words)
+src/lib/search/value-plain-text.ts → a stored value as search and a share link read it; never in plain-text.ts, whose edit moves PROSE_RULES_VERSION
+tests/helpers/number-and-condition-templates.ts; tests/integration/number-and-condition-fields.test.ts; tests/unit/bible/story-templates-hold-no-game-types.test.ts
+```
+
+Subphase 10.3 (the edition seam; D69, D70) added:
+
+```
+src/lib/edition.ts           → THE reading of the edition: edition, isTestServer, EDITION_CAPABILITIES / capabilities, editionVariables, wholeEnvironment
+src/lib/startup-checks.ts    → editionConfigProblems (whatever NODE_ENV says), startupProblems (it, then production's rules)
+src/lib/workspace/edition-scope.tsx → what the edition offers a page (useEditionCapabilities), fed by the workspace layout
+scripts/{local,local-environment}.ts → npm run local; .github/workflows/local-edition.yml, tests/local/, tests/helpers/local-server.ts
+tests/guards/edition-single-reading.test.ts, tests/unit/edition/, tests/helpers/edition.ts (ONLINE, LOCAL, LOCAL_LANE)
 ```
 
 Phase 13.1 (the adapter contract, the effect classes and the fake tool; D77, D80) added:
@@ -4269,6 +4305,44 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a
   client chunk as the value and every read of the variable as before.
+- **A kind this version does not know (Phase 12.2; D74).** READERS SHIP BEFORE WRITERS: a stored kind, map or export kind with no
+  template here (`UNKNOWN_KINDS`) is left out of what is shown AND COUNTED, in the one line `unknownKindsLine` /
+  `<UnknownKindsNotice>`; never a failed page, never silence. The element reads of `bible.repository.ts` leave them out
+  (`KNOWN_KIND`), so a new element read there does too, and a new reader of a game's bible shows `unknownKindEntries`;
+  the reads that must see every row (names, slugs, embeddings, the research egress index) say why. `getTemplate`
+  throws for one; `templateOrNull` does not. THE ENUM'S ORDER IS FINAL (a relation is declared on the earlier kind). A
+  bounded element read goes through `readElementsUnderCap`: a book's query as it was, a game's a FAIR SHARE PER KIND
+  (`listFairByKind`). A kind without a pack is not asked about (409 `KIND_NOT_INTERVIEWABLE`, before anything is
+  written; `INTERVIEWABLE_GAME_KINDS`). No model reads a game kind until 12.10: the outbox triggers and the backfill
+  leave it out, the embedding stays. `tests/integration/game-kinds.test.ts` puts such a row before every reader.
+- **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
+  plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
+  `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
+  its `canonicalCondition` text. It holds IDS and is worded with names read NOW, so a rename changes no stored byte. An
+  atom whose entry was deleted makes it BROKEN: never met, never open; a restore and a save that already held it keep it,
+  a new one is `CONDITION_UNKNOWN_ELEMENT` (another project's entry too). Every place a value is read words both through
+  `typedValueText` with `conditionNames` for the names, never `String(value)`; a new reader does the same. A page takes
+  `isConditionValue` from `value-shape.ts`, never from `field-values.ts`, which brings the sanitiser. Snapshots: format 1
+  as before; an entry's is format 2 only with a condition, a relation's only with a value that is not text; a builder
+  THROWS on a value it cannot hold, never drops it. No model proposes either (`TYPE_NOT_SUPPORTED`), and a question about
+  one is OPEN (`questionKindFits`); the unit and bounds travel in the `targets` block, never the prompt. NO STORY
+  TEMPLATE holds either type or `playerText` (a test).
+- **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
+  hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
+  refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate), never the edition's name; a new
+  difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
+  new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
+  DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
+  stubbed model, the test sign-in, structural records, an unreleased switch) asks `isTestServer`, which in the local
+  edition is its test lane (`INKQUISITOR_LOCAL_TEST_LANE=1`, never with `INKQUISITOR_PACKAGED`) and nothing else. A
+  record of the environment built by hand spreads `...editionVariables(env)` (required members, so `tsc` asks); left
+  out, the local edition reads as online. `wholeEnvironment()` only changes a type, for `process.env` or `env` itself,
+  never for a record written in place (the same guard). `editionConfigProblems` holds each edition to its rules WHATEVER NODE_ENV SAYS,
+  in the web server, the worker and the exporter: local refuses a sign-in provider, Stripe, SMTP, Upstash, a trusted
+  proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
+  fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
+  variable: one build serves both editions.
 - **Tools: one contract, and a fake one first (Phase 13.1; D77, D80).** NOTHING STARTS A REAL TOOL YET. An adapter
   implements `EditorAdapter` and adds nothing to it: the rules are the header of `src/lib/tools/contract.ts`, and it runs
   `describeAdapterContract` (`tests/helpers/adapter-contract.ts`) before anything else. `apply` never throws and never
@@ -4655,6 +4729,9 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   `afterAll`s: close what a file opens (`closeRedisClient`, `$disconnect`). `DATABASE_URL` from the shell wins; otherwise `jest.setup.js` uses
   `postgresql://postgres:postgres@localhost:5432/inkquisitor_test`. An
   integration test never skips because the database is missing: it fails.
+- **Local** (`tests/local`, `npm run test:local`): the local edition's production build, started as the desktop
+  application will start it (`tests/helpers/local-server.ts`), on a real PostgreSQL and Redis; build first. Not part of
+  `npm test`; the **Local** workflow runs it.
 - **Integration fixtures**: `tests/helpers/workspaces.ts` creates accounts
   through the real provisioning path, with unique emails; never clean
   `AuditLog` (it is append-only by trigger).

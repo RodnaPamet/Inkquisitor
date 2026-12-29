@@ -4,7 +4,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { STORY_MAP_KINDS, mapKindFromSlug, mapKindSlug } from '@/lib/canvas/map-kinds';
+import { mapLayoutMode, SHIPPED_MAP_KINDS, STORED_MAP_KINDS, mapKindFromSlug, mapKindSlug } from '@/lib/canvas/map-kinds';
 import { canonicalMapState, parseMapState, serialiseMapState, type MapState } from '@/lib/canvas/map-state';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
@@ -36,8 +36,23 @@ it('a snapshot reads back to its state; garbage reads as null, never a throw', (
 it('the client’s map kinds mirror the StoryMapKind enum, and their URL segments round-trip', () => {
     const enums = fs.readFileSync(path.join(REPO_ROOT, 'prisma/schema/enums.prisma'), 'utf8');
     const block = /enum StoryMapKind \{([^}]*)\}/.exec(enums)?.[1] ?? '';
-    expect(block.split(/\s+/).filter(Boolean)).toEqual([...STORY_MAP_KINDS]);
-    for (const k of STORY_MAP_KINDS) expect(mapKindFromSlug(mapKindSlug(k))).toBe(k);
+    expect(block.replace(/\/\/.*/g, '').split(/\s+/).filter(Boolean)).toEqual([...STORED_MAP_KINDS]);
+    for (const k of SHIPPED_MAP_KINDS) expect(mapKindFromSlug(mapKindSlug(k))).toBe(k);
+    // 12.2: a map kind the database holds and this version does not draw is named by no URL.
+    for (const slug of ['loop', 'progression', 'level_flow', 'level-flow', 'quest_flow', 'asset_use']) expect(mapKindFromSlug(slug)).toBeNull();
     expect(mapKindFromSlug('RELATIONSHIP')).toBeNull();
     expect(mapKindFromSlug('scenes')).toBeNull();
+});
+
+it('only the plot board and the timeline take their layout from the story order; every other map is the author’s to arrange', () => {
+    expect(Object.fromEntries(STORED_MAP_KINDS.map((k) => [k, mapLayoutMode(k)]))).toEqual({
+        RELATIONSHIP: 'free',
+        PLOT: 'derived',
+        TIMELINE: 'derived',
+        LOOP: 'free',
+        PROGRESSION: 'free',
+        LEVEL_FLOW: 'free',
+        QUEST_FLOW: 'free',
+        ASSET_USE: 'free',
+    });
 });

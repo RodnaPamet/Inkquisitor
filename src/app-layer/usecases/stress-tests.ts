@@ -94,7 +94,8 @@ import {
 } from '@/lib/stress-test/vocabulary';
 import { decodeHeadingPath } from '@/lib/sources/storage';
 import { defaultSleep, waitForModelRate } from './bible-facts';
-import { requireBook } from './bible-common';
+import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
+import { readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { assertLongJobRoom } from './long-jobs';
 import { modelUnavailableReason } from './model-calls';
@@ -133,7 +134,7 @@ const ORDER_NAME: Readonly<Record<string, string>> = { PLOT_BEAT: 'plot beats', 
 /** What the book holds, in the input builder's terms (the header's ESTIMATE). */
 export async function readStressCanon(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<{ sources: StressInputSources; sourceIds: string[] }> {
     const book = await requireBook(db, ctx, bookId);
-    const elements = await BibleElementRepository.listForInterview(db, ctx.workspaceId, bookId, { take: STRESS_ELEMENTS_MAX });
+    const { rows: elements } = await readElementsUnderCap(db, ctx.workspaceId, book, { kinds: kindsForMedium(mediumOf(book.medium)), cap: STRESS_ELEMENTS_MAX, askOneMore: false });
     const placed = await placedElementsOf(db, ctx.workspaceId, bookId, ORDER_READ_MAX);
     const positions = new Map<string, { order: string; position: number }>();
     const orders = new Map<string, string[]>();
@@ -165,7 +166,8 @@ export async function readStressCanon(db: PrismaTx, ctx: WorkspaceRequestContext
             threads: threads.map((t) => ({ id: t.id, kind: t.kind, title: t.title })),
             passages: context.passages.map((p, i) => ({ id: passageIds[i], headings: p.headings, text: p.text, series: p.from === 'SERIES' })).filter((p) => p.id !== undefined),
             orders: [...orders].map(([order, elementIds]) => ({ order, elementIds })),
-            totals: { elements: totals.elements, facts: totals.facts, threads: totals.threads, passages: totals.passages },
+            // 12.2: an entry of a kind this version does not know is not among what the test could have read.
+            totals: { elements: totals.elements - (await unknownKindEntries(db, ctx.workspaceId, book)), facts: totals.facts, threads: totals.threads, passages: totals.passages },
         },
     };
 }

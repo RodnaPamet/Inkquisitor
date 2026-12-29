@@ -22,6 +22,7 @@ import { ReconcileOutputSchema } from '@/lib/enrichment/schema';
 import { fakeAnthropic, setFakeApiKey, type FakeTurn } from '../../helpers/fake-anthropic';
 import { memoryLedger, type MemoryLedger } from '../../helpers/memory-ai-ledger';
 import { fencedBlocks, systemOf } from '../../helpers/fake-question-model';
+import { ONLINE } from '../../helpers/edition';
 
 const byId = (id: string): ReconcileEvalCase => allReconcileCases().find((c) => c.id === id)!;
 
@@ -76,7 +77,7 @@ describe('2.1 outcome → the run (the table in model-seam.ts); a failed call pr
     }
 
     it('KILLED → KILL_SWITCH, nothing sent', async () => {
-        const { step, api } = await outcomeOf([], { env: { AI_DISABLED: '1' } });
+        const { step, api } = await outcomeOf([], { env: { ...ONLINE, AI_DISABLED: '1' } });
         expect(step).toMatchObject({ outcome: 'KILL_SWITCH', validation: null });
         expect(api.requests).toHaveLength(0);
     });

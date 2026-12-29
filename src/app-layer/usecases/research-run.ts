@@ -294,6 +294,7 @@ export async function executeResearchRun(payload: { workspaceId: string; runId: 
                 uploads: read.uploads.map((u) => ({ sourceId: u.id, filename: u.filename, text: u.text })),
                 elements: read.elements,
                 bookNames: read.book.names,
+                entryNames: read.book.entryNames,
                 bookIndex: read.book.index,
                 scenes: read.scenes.scenes,
             },

@@ -47,7 +47,7 @@ import { orderRoundTies, type QuestionOrderDeps, type QuestionOrderMetrics } fro
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError } from '@/lib/errors/types';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
-import { isVerbatimQuote } from '@/lib/interview/candidates';
+import { isVerbatimQuote, openOnlyKeysOf } from '@/lib/interview/candidates';
 import { dedupeTokens, exactKey, questionContentKey } from '@/lib/interview/dedupe';
 import { questionProbeKeys, type QuestionProbeKeys } from '@/lib/interview/dedupe-key';
 import type { FrontierResult } from '@/lib/interview/frontier';
@@ -336,7 +336,9 @@ export function questionsAsked(state: Pick<InterviewState, 'questions'>): number
  */
 export function planFromInputs(session: SessionRow, state: InterviewState, inputs: GeneratorInput, planQuestions: PlanQuestions | null = null): PlannedRound {
     const frontier = inputs.frontier;
-    const challengeable = challengeableOf(frontier, session.depth);
+    // 12.3: a figure or a condition is not challenged: a challenge quotes the author's own words back, and neither holds any.
+    const openOnly = new Map(state.elements.map((e) => [e.elementId, openOnlyKeysOf(e.fields)] as const));
+    const challengeable = challengeableOf(frontier, session.depth).filter((r) => !openOnly.get(r.elementId)?.has(r.fieldKey));
     // Phase 4.2 (D28): a grill on what changed challenges the stale entry's fields first, one a round, each once.
     // Phase 4.3 (D29): a session from a stress test challenges the fields its weak points bear on first, the same way.
     const focus = state.stale ? [{ elementId: state.stale.elementId, fieldKeys: state.stale.fieldKeys }] : (state.weakPoints?.focus ?? []);

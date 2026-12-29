@@ -16,6 +16,7 @@
  * @module lib/ai/embeddings/select
  */
 import { env } from '@/env';
+import { editionVariables } from '@/lib/edition';
 
 import { resolveEmbeddingConfig, type EmbeddingConfigRefusal } from './config';
 import { StubEmbeddingProvider } from './stub-provider';
@@ -29,6 +30,7 @@ export type EmbeddingProviderChoice =
 export function getEmbeddingProvider(): EmbeddingProviderChoice {
     const config = resolveEmbeddingConfig({
         NODE_ENV: env.NODE_ENV,
+        ...editionVariables(env),
         EMBEDDING_PROVIDER: env.EMBEDDING_PROVIDER,
         EMBEDDING_TEI_BASE_URL: env.EMBEDDING_TEI_BASE_URL,
         EMBEDDING_TEI_MODEL: env.EMBEDDING_TEI_MODEL,

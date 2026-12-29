@@ -23,7 +23,7 @@ import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { COLLAB_API, type ShareLinkView } from '@/lib/collaboration/api-client';
 import { SHARE_INCLUDE_RELATION_NOTES_DEFAULT, SHARE_INCLUDE_STICKY_NOTES_DEFAULT, SHARE_LINK_TTL_DAYS_DEFAULT, SHARE_LINK_TTL_DAYS_MAX } from '@/lib/collaboration/vocabulary';
-import { STORY_MAP_KINDS, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { SHIPPED_MAP_KINDS, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { Plan } from '@/lib/billing/plans';
 
 const KNOWN_REASONS = ['SAMPLE_BOOK_NOT_SHAREABLE', 'SHARE_LINKS_FULL', 'PLAN_FEATURE_REQUIRED', 'STICKY_NOTES_NOT_A_MAP'];
@@ -45,7 +45,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
     const planText = usePlanRefusalText();
     const triggerUndo = useToastWithUndo();
     const [links, setLinks] = useState(initial);
-    const [subject, setSubject] = useState<'BIBLE' | StoryMapKindValue>('BIBLE');
+    const [subject, setSubject] = useState<'BIBLE' | ShippedMapKind>('BIBLE');
     const [days, setDays] = useState(String(SHARE_LINK_TTL_DAYS_DEFAULT));
     const [relationNotes, setRelationNotes] = useState(SHARE_INCLUDE_RELATION_NOTES_DEFAULT);
     const [stickyNotes, setStickyNotes] = useState(SHARE_INCLUDE_STICKY_NOTES_DEFAULT);
@@ -56,7 +56,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
 
     const subjectOptions: ComboboxOption[] = [
         { value: 'BIBLE', label: t('subjects.BIBLE') },
-        ...STORY_MAP_KINDS.map((k) => ({ value: k, label: `${t('subjects.MAP')}: ${tCanvas(`kinds.${k}`)}` })),
+        ...SHIPPED_MAP_KINDS.map((k) => ({ value: k, label: `${t('subjects.MAP')}: ${tCanvas(`kinds.${k}`)}` })),
     ];
     const dayOptions: ComboboxOption[] = [1, SHARE_LINK_TTL_DAYS_DEFAULT, 14, SHARE_LINK_TTL_DAYS_MAX]
         .filter((d, i, all) => all.indexOf(d) === i && d <= SHARE_LINK_TTL_DAYS_MAX)
@@ -65,7 +65,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
         const reason = reasonOf(err);
         return planText(err) ?? (reason && KNOWN_REASONS.includes(reason) ? t(`reasons.${reason}`) : t('reasons.unknown'));
     };
-    const labelOf = (l: ShareLinkView) => (l.subject === 'MAP' && l.mapKind ? `${t('subjects.MAP')}: ${tCanvas(`kinds.${l.mapKind}`)}` : t('subjects.BIBLE'));
+    const labelOf = (l: ShareLinkView) => (l.subject === 'MAP' ? (l.mapKind ? `${t('subjects.MAP')}: ${tCanvas(`kinds.${l.mapKind}`)}` : t('subjects.MAP')) : t('subjects.BIBLE'));
 
     async function reload() {
         const r = await bibleFetch<{ links: ShareLinkView[] }>(COLLAB_API.shareLinks(workspaceSlug, bookId));
@@ -119,7 +119,7 @@ export function ShareLinksPanel({ workspaceSlug, bookId, sample, initial, allowe
                             id="share-subject"
                             options={subjectOptions}
                             selected={subjectOptions.find((o) => o.value === subject) ?? null}
-                            setSelected={(o: ComboboxOption | null) => o && setSubject(o.value as 'BIBLE' | StoryMapKindValue)}
+                            setSelected={(o: ComboboxOption | null) => o && setSubject(o.value as 'BIBLE' | ShippedMapKind)}
                             matchTriggerWidth
                         />
                     </FormField>

@@ -51,6 +51,7 @@ import {
     type SocialProviderId,
 } from '@/lib/auth/social-providers';
 import { recordUserAuthEvent } from '@/lib/audit/user-auth-events';
+import { capabilities, editionVariables } from '@/lib/edition';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { extractErrorMeta, logger } from '@/lib/observability/logger';
 import {
@@ -62,10 +63,11 @@ import {
 import { SIGN_UP_THROTTLED_SIGN_IN_ERROR, SignUpThrottledError } from '@/lib/security/sign-up-rate-limit';
 import { resolveSocialSignIn, resolveTestSignIn, UnvouchedEmailError } from '@/app-layer/usecases/sign-up';
 
-/** The sign-in configuration as the one reading of it (`social-providers.ts`) takes it. */
-function authEnv(): AuthEnvRecord {
+/** The sign-in configuration as the one reading of it (`social-providers.ts`) takes it; exported for its test. */
+export function authEnv(): AuthEnvRecord {
     return {
         NODE_ENV: env.NODE_ENV,
+        ...editionVariables(env),
         APP_URL: env.APP_URL,
         NEXTAUTH_URL: env.NEXTAUTH_URL,
         GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
@@ -90,7 +92,8 @@ export interface SignInOptions {
 /** What the sign-in page offers. */
 export function signInOptions(): SignInOptions {
     const e = authEnv();
-    return { providers: configuredSocialProviders(e), testSignIn: testSignInEnabled(e) };
+    // Where the way in is not a provider (the local edition, whose start-up refuses their variables too) there is none.
+    return { providers: capabilities(e).signIn === 'SOCIAL' ? configuredSocialProviders(e) : [], testSignIn: testSignInEnabled(e) };
 }
 
 /** The error a sign-in reports when its provider did not vouch for the address. */

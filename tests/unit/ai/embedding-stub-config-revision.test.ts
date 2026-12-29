@@ -16,6 +16,7 @@ import { EMBEDDING_REVISION_PATTERN, embeddingRevisionOf, InvalidEmbeddingRevisi
 import { getEmbeddingProvider } from '@/lib/ai/embeddings/select';
 import { STUB_DEFAULT_DIMENSIONS, StubEmbeddingProvider, stubVector } from '@/lib/ai/embeddings/stub-provider';
 import { _resetKeyCache } from '@/lib/security/encryption';
+import { ONLINE } from '../../helpers/edition';
 
 const cosine = (a: readonly number[], b: readonly number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
 
@@ -135,18 +136,18 @@ describe('resolveEmbeddingConfig — one reading of the EMBEDDING_* variables', 
     };
 
     it('development and test default to the stub; production defaults to nothing', () => {
-        expect(resolveEmbeddingConfig({ NODE_ENV: 'development' })).toEqual({ ok: true, provider: 'stub' });
-        expect(resolveEmbeddingConfig({ NODE_ENV: 'test', EMBEDDING_PROVIDER: '' })).toEqual({ ok: true, provider: 'stub' });
-        expect(resolveEmbeddingConfig({ NODE_ENV: 'production' })).toEqual({ ok: false, reason: 'EMBEDDING_NOT_CONFIGURED' });
+        expect(resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'development' })).toEqual({ ok: true, provider: 'stub' });
+        expect(resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'test', EMBEDDING_PROVIDER: '' })).toEqual({ ok: true, provider: 'stub' });
+        expect(resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'production' })).toEqual({ ok: false, reason: 'EMBEDDING_NOT_CONFIGURED' });
     });
 
     it('production refuses the stub, by name', () => {
-        expect(resolveEmbeddingConfig({ NODE_ENV: 'production', EMBEDDING_PROVIDER: 'stub' })).toEqual({ ok: false, reason: 'STUB_IN_PRODUCTION' });
-        expect(embeddingConfigProblems({ NODE_ENV: 'production', EMBEDDING_PROVIDER: 'stub' })).toHaveLength(1);
+        expect(resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'production', EMBEDDING_PROVIDER: 'stub' })).toEqual({ ok: false, reason: 'STUB_IN_PRODUCTION' });
+        expect(embeddingConfigProblems({ ...ONLINE, NODE_ENV: 'production', EMBEDDING_PROVIDER: 'stub' })).toHaveLength(1);
     });
 
     it('a whole TEI route carries its revision', () => {
-        const config = resolveEmbeddingConfig({ NODE_ENV: 'production', ...TEI, EMBEDDING_TEI_QUERY_PREFIX: 'query: ' });
+        const config = resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'production', ...TEI, EMBEDDING_TEI_QUERY_PREFIX: 'query: ' });
         expect(config).toEqual({
             ok: true,
             provider: 'tei',
@@ -172,9 +173,9 @@ describe('resolveEmbeddingConfig — one reading of the EMBEDDING_* variables', 
         ['credentials in the URL', { EMBEDDING_TEI_BASE_URL: 'http://user:pw@tei:80' }, 'TEI_ENDPOINT_OUTSIDE_PERIMETER'],
         ['an unknown provider', { EMBEDDING_PROVIDER: 'openai' }, 'EMBEDDING_PROVIDER_UNKNOWN'],
     ])('refuses %s', (_label, change, reason) => {
-        const config = resolveEmbeddingConfig({ NODE_ENV: 'production', ...TEI, ...change });
+        const config = resolveEmbeddingConfig({ ...ONLINE, NODE_ENV: 'production', ...TEI, ...change });
         expect(config).toMatchObject({ ok: false, reason });
-        expect(embeddingConfigProblems({ NODE_ENV: 'production', ...TEI, ...change })).toHaveLength(1);
+        expect(embeddingConfigProblems({ ...ONLINE, NODE_ENV: 'production', ...TEI, ...change })).toHaveLength(1);
     });
 });
 

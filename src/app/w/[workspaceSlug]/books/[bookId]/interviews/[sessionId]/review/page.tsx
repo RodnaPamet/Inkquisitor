@@ -35,6 +35,8 @@ export default async function InterviewReviewPage({ params }: { params: Promise<
                 'bible.fields',
                 'collaboration',
                 'enrichment',
+                'game.condition',
+                'game.number',
                 'interview.personas',
                 'richtext',
                 'ui.combobox',

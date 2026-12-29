@@ -14,6 +14,7 @@ import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { COLLAB_API, tokenFromHash, type SharedElement, type SharedField, type SharedMapRelationNote, type SharedView } from '@/lib/collaboration/api-client';
 import { SHARE_REFUSALS } from '@/lib/collaboration/vocabulary';
+import { UnknownKindsNotice } from '@/components/bible/UnknownKindsNotice';
 
 const NO_TOKEN = new Error('no token');
 
@@ -64,7 +65,7 @@ export function SharedBook() {
                     {view.stickyNotes ? <SharedStickyNotes notes={view.stickyNotes} truncated={view.stickyNotesTruncated} /> : null}
                 </>
             ) : (
-                <SharedBible elements={view.elements} truncated={view.truncated} relationsTruncated={view.relationsTruncated} />
+                <SharedBible elements={view.elements} unknownKindEntries={view.unknownKindEntries} truncated={view.truncated} relationsTruncated={view.relationsTruncated} />
             )}
         </div>
     );
@@ -129,14 +130,16 @@ function SharedStickyNotes({ notes, truncated }: { notes: string[]; truncated: b
     );
 }
 
-function SharedBible({ elements, truncated, relationsTruncated }: { elements: SharedElement[]; truncated: boolean; relationsTruncated: boolean }) {
+function SharedBible({ elements, unknownKindEntries, truncated, relationsTruncated }: { elements: SharedElement[]; unknownKindEntries: number; truncated: boolean; relationsTruncated: boolean }) {
     const t = useTranslations('collaboration.shared');
     const groups = useMemo(() => {
         const out = new Map<string, SharedElement[]>();
         for (const e of elements) out.set(e.kindLabel, [...(out.get(e.kindLabel) ?? []), e]);
         return [...out.entries()];
     }, [elements]);
-    if (elements.length === 0) return <p className="text-sm text-content-muted">{t('empty')}</p>;
+    if (elements.length === 0) {
+        return unknownKindEntries > 0 ? <UnknownKindsNotice count={unknownKindEntries} /> : <p className="text-sm text-content-muted">{t('empty')}</p>;
+    }
     return (
         <div className="space-y-section">
             {groups.map(([label, list], gi) => (
@@ -167,6 +170,7 @@ function SharedBible({ elements, truncated, relationsTruncated }: { elements: Sh
                     ))}
                 </section>
             ))}
+            <UnknownKindsNotice count={unknownKindEntries} />
             {truncated ? <p className="text-xs text-content-muted">{t('truncated')}</p> : null}
             {relationsTruncated ? <p className="text-xs text-content-muted">{t('relationsTruncated')}</p> : null}
         </div>

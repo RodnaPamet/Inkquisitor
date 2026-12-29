@@ -28,7 +28,7 @@
  * what the canvas shows is what a save stores.
  */
 import { compareRanks } from '@/lib/bible/story-order';
-import type { StoryMapKindValue } from './map-kinds';
+import type { DerivedMapKind, StoryMapKindValue } from './map-kinds';
 
 export const LANE_CARD_W = 200;
 export const LANE_CARD_H = 88;
@@ -129,7 +129,7 @@ export interface LaneMark {
 }
 
 export interface LaneLayout {
-    map: Exclude<StoryMapKindValue, 'RELATIONSHIP'>;
+    map: DerivedMapKind;
     positions: ReadonlyMap<string, NodePlacement>;
     /** Each card lane's cards, in the order shown (placed by rank, then unplaced by name). */
     sequences: ReadonlyMap<string, readonly LaneNodeInput[]>;
@@ -230,7 +230,7 @@ function timelineLayout(nodes: readonly LaneNodeInput[], options: LaneLayoutOpti
     return { map: 'TIMELINE', positions, sequences: new Map([[PLACED_LANE, placed], [UNPLACED_LANE, unplaced]]), bands, marks };
 }
 
-/** The layout of a derived map, or null for the relationship map (its nodes sit where the author put them). */
+/** The layout of a derived map, or null for a free map (its nodes sit where the author put them). */
 export function deriveLaneLayout(map: StoryMapKindValue, nodes: readonly LaneNodeInput[], options: LaneLayoutOptions = {}): LaneLayout | null {
     if (map === 'PLOT') return plotLayout(nodes, options);
     if (map === 'TIMELINE') return timelineLayout(nodes, options);

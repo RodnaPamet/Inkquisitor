@@ -1,5 +1,5 @@
 /**
- * Jest configuration — three projects.
+ * Jest configuration — four projects.
  *
  *   `unit`        tests/unit, tests/guards and eslint-rules/__tests__. Node
  *                 environment, no database, no network.
@@ -10,9 +10,13 @@
  *                 PostgreSQL named by DATABASE_URL, run in band. Its
  *                 environment fails a file that leaves an open handle
  *                 (tests/helpers/open-handle-environment.ts).
+ *   `local`       tests/local (10.3). The local edition's own tests: they
+ *                 start the PRODUCTION build (`npm run build` first) as the
+ *                 desktop app runs it, with a real PostgreSQL and Redis, and
+ *                 fail without them. Run by the `Local` workflow.
  *
  * `npm test` runs `unit` and `rendered`; `npm run test:integration` runs
- * `integration`.
+ * `integration`; `npm run test:local` runs `local`.
  *
  * `@/env` and `@/env-client` map to tests/mocks/env.ts in every project:
  * `@t3-oss/env-nextjs` ships ESM only, so a suite reaching either real module
@@ -170,6 +174,12 @@ module.exports = {
             // (tests/helpers/integration-test-timeout.ts says why it is a setup file).
             setupFilesAfterEnv: ['<rootDir>/tests/helpers/integration-test-timeout.ts'],
             testMatch: ['<rootDir>/tests/integration/**/*.test.ts?(x)'],
+        },
+        {
+            ...shared,
+            displayName: 'local',
+            testEnvironment: '<rootDir>/tests/helpers/open-handle-environment.ts',
+            testMatch: ['<rootDir>/tests/local/**/*.test.ts?(x)'],
         },
     ],
 };

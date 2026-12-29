@@ -148,7 +148,6 @@ const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/interview/packs/game': '12.5',
     'src/lib/game/readiness': '12.9',
     'src/lib/game/document/headings.ts': '12.9',
-    'src/lib/game/wording.ts': 'the first subphase of Phase 12 whose code words something itself',
     'docs/user/game.md': '12.H',
     'docs/user/how-to/game-*.md': '12.H',
 };

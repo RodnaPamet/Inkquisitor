@@ -1,0 +1,142 @@
+# Local — the local (desktop) edition, from its production build (Phase 10.3; D69, D70).
+#
+# One code base runs as two products. ci.yml runs everything as the hosted one;
+# this runs what differs in the other: the server a desktop application starts,
+# on this computer by name, with no sign-in provider and no model key, and the
+# integration files whose behaviour depends on the edition.
+#
+#   - NOT a required check, and no job of ci.yml depends on it. The desktop
+#     application is not released; Phase 11 widens this and its hardening
+#     decides whether it becomes one.
+#   - It runs when what it judges changes, and by hand.
+#   - NOTHING IS SKIPPED: a build, a database or a Redis that is missing fails
+#     tests/local, and so would a lane that is not one.
+#   - READ ONLY. `contents: read`, no secret, nothing uploaded. Everything it
+#     reaches is on the runner's loopback, and the servers' two secrets are
+#     fakes the tests assemble.
+#   - Third-party actions by COMMIT (a tag can be moved), each with its release.
+#
+# Pinned by tests/unit/local-edition-workflow.test.ts.
+name: Local
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - src/lib/edition.ts
+      - src/lib/http/loopback.ts
+      - src/lib/startup-checks.ts
+      - src/lib/ai/config.ts
+      - src/lib/ai/model-stub.ts
+      - src/lib/auth/social-providers.ts
+      - src/lib/interview/pack-records-config.ts
+      - src/lib/redis.ts
+      - src/env-schema.ts
+      - src/env.ts
+      - src/proxy.ts
+      - src/auth.ts
+      - src/instrumentation-node.ts
+      - src/lib/security/csp.ts
+      - next.config.mjs
+      - jest.config.js
+      - tests/local/**
+      - tests/helpers/local-server.ts
+      - .github/workflows/local-edition.yml
+  pull_request:
+    paths:
+      - src/lib/edition.ts
+      - src/lib/http/loopback.ts
+      - src/lib/startup-checks.ts
+      - src/lib/ai/config.ts
+      - src/lib/ai/model-stub.ts
+      - src/lib/auth/social-providers.ts
+      - src/lib/interview/pack-records-config.ts
+      - src/lib/redis.ts
+      - src/env-schema.ts
+      - src/env.ts
+      - src/proxy.ts
+      - src/auth.ts
+      - src/instrumentation-node.ts
+      - src/lib/security/csp.ts
+      - next.config.mjs
+      - jest.config.js
+      - tests/local/**
+      - tests/helpers/local-server.ts
+      - .github/workflows/local-edition.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-edition-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  NEXT_TELEMETRY_DISABLED: '1'
+  HUSKY: '0'
+
+jobs:
+  local-edition:
+    name: Local edition (production build, test lane)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_local?schema=public
+      DIRECT_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/inkquisitor_local?schema=public
+      REDIS_URL: redis://:local@localhost:6379
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Postgres with pgvector, from the Dockerfile in this checkout (as CI's Test and E2E jobs build it).
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          buildkitd-config-inline: |
+            [registry."docker.io"]
+              mirrors = ["mirror.gcr.io"]
+      - name: Build the inkquisitor-postgres image (no push)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: deploy/postgres
+          file: deploy/postgres/Dockerfile
+          push: false
+          load: true
+          tags: inkquisitor-postgres:local-${{ github.sha }}
+          cache-from: type=gha,scope=inkquisitor-postgres
+      - name: Start Postgres with pgvector
+        run: deploy/postgres/start.sh "inkquisitor-postgres:local-${{ github.sha }}" inkquisitor_local
+      - name: Start Redis with a password
+        run: |
+          docker run -d --name local-redis -p 127.0.0.1:6379:6379 mirror.gcr.io/library/redis:7.4.12-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe redis-server --requirepass local
+          for i in $(seq 1 30); do docker exec local-redis redis-cli -a local --no-auth-warning ping | grep -q PONG && exit 0; sleep 1; done
+          echo "Redis did not come up"; exit 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # What npm ci would run, before it runs (owner decision 15).
+      - run: node scripts/check-lock.js
+      - run: npm ci
+      - name: Apply migrations
+        run: npm run migrate:deploy
+      # The one build both editions run: the edition is read when the server starts, never when it is built.
+      - name: Build the production app
+        run: npm run build
+        env:
+          SKIP_ENV_VALIDATION: '1'
+      - name: The local edition, from its production build
+        run: npm run test:local
+      - name: The integration files that depend on the edition, in its test lane
+        run: >-
+          npm run test:integration --
+          tests/integration/readyz.test.ts
+          tests/integration/sign-up.test.ts
+          tests/integration/session-revocation.test.ts
+          tests/integration/interview-model-wiring.test.ts
+          tests/integration/interview-stream.test.ts
+          tests/integration/collaboration.test.ts
+          tests/integration/operations.test.ts
+        env:
+          INKQUISITOR_EDITION: local
+          INKQUISITOR_LOCAL_TEST_LANE: '1'

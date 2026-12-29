@@ -70,7 +70,8 @@ import { explanationContentKey } from '@/lib/continuity/explanation-key';
 import { pairWhy, storyMoments, type FactMoment, type PairWhy, type StoryMoments } from '@/lib/continuity/pair-view';
 import { sceneBeat } from '@/lib/draft-facts/compare';
 import { CLOCK_ELEMENTS_MAX, CONTINUITY_LIST_MAX, CONTINUITY_THREAD_LINKS_READ_MAX, EXPLANATION_DISMISSALS_PER_BOOK_MAX, SELECTION_PAIRS_PER_RUN_MAX, SELECTION_REASONS, threadStateAllowed, THREADS_PER_BOOK_MAX, type ContinuityOutcome, type SelectionReason, type ThreadKind } from '@/lib/continuity/vocabulary';
-import { requireBook } from './bible-common';
+import { UNKNOWN_KINDS } from '@/lib/bible/kinds';
+import { requireBook, unknownKindEntries } from './bible-common';
 import { isSeriesSourceQuestion, storedTextOf, withholdsSeriesSources } from './interview-state';
 import { views, type FactProposalView } from './fact-proposals';
 import { standingStaleFlags } from './stale-flags';
@@ -197,6 +198,8 @@ export interface ContinuityPage {
     /** Rule 6: false when the book holds no live fact — nothing was checked, so nothing is reported clean. */
     assessed: boolean;
     liveFacts: number;
+    /** 12.2: the book's entries of a kind this version does not know: their flags are not listed, and the page says how many. */
+    unknownKindEntries: number;
     contradictions: { items: FactProposalView[]; pending: number; truncated: boolean };
     noLongerStated: { items: FactProposalView[]; pending: number; truncated: boolean };
     /**
@@ -317,7 +320,8 @@ function threadView(t: StoryThreadRow, names: Map<string, string>, links: Pick<T
 export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: string): Promise<ContinuityPage> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
+        const unknownKinds = await unknownKindEntries(db, ctx.workspaceId, book);
         const liveFacts = await ContinuityFactRepository.countLiveBibleFacts(db, ctx.workspaceId, bookId);
         const counts = await FactProposalRepository.countPendingByReason(db, ctx.workspaceId, bookId);
         const contradicted = await FactProposalRepository.listPendingByReason(db, ctx.workspaceId, bookId, 'CONTRADICTED', CONTINUITY_LIST_MAX + 1);
@@ -327,7 +331,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const proposalRows = await StoryThreadProposalRepository.listPending(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
         const proposalsPending = await StoryThreadProposalRepository.countPending(db, ctx.workspaceId, bookId);
         const later = await decideLaterAnswersOf(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
-        const flagRows = await StaleFlagRepository.listOpen(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
+        const flagRows = await StaleFlagRepository.listOpen(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1, unknownKinds > 0 ? UNKNOWN_KINDS : []);
         const { standing } = await standingStaleFlags(db, ctx.workspaceId, flagRows.slice(0, CONTINUITY_LIST_MAX));
         // Reasoning roadmap I4: the latest explained run's subjects and pairs (one run's rows: its finish deleted the rest).
         const selectionRows = await ContinuitySelectionRepository.subjectsForBook(db, ctx.workspaceId, bookId, CONTINUITY_LIST_MAX + 1);
@@ -369,7 +373,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         const latest = new Map<string, number>();
         for (const r of later.revisions) latest.set(r.questionId, Math.max(latest.get(r.questionId) ?? 0, r.revision));
         const open = later.rows.slice(0, CONTINUITY_LIST_MAX).filter((r) => latest.get(r.questionId) === r.revision && !r.question.relationId);
-        const stored = await storedTextOf(db, ctx, [...new Set(open.filter((r) => !r.question.pairElementId).map((r) => r.question.elementId))]);
+        const stored = await storedTextOf(db, ctx, bookId, [...new Set(open.filter((r) => !r.question.pairElementId).map((r) => r.question.elementId))].map((id) => ({ id })));
         // A pair question (4.H-a, #66 item 5) is open while its two elements still hold no relation: its fields are the
         // relation's to come, never the first element's.
         const pairIds = [...new Set(open.flatMap((r) => (r.question.pairElementId ? [r.question.elementId, r.question.pairElementId] : [])))];
@@ -479,6 +483,7 @@ export async function getContinuityPage(ctx: WorkspaceRequestContext, bookId: st
         return {
             assessed: liveFacts > 0,
             liveFacts,
+            unknownKindEntries: unknownKinds,
             contradictions: { items: await views(db, ctx, bookId, contradicted.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.contradicted, truncated: contradicted.length > CONTINUITY_LIST_MAX },
             noLongerStated: { items: await views(db, ctx, bookId, gone.slice(0, CONTINUITY_LIST_MAX), moments), pending: counts.noLongerStated, truncated: gone.length > CONTINUITY_LIST_MAX },
             threads: { items: threadsShown.map((t) => threadView(t, names, linksOf(t.id, t))), truncated: threadRows.length > CONTINUITY_LIST_MAX, linksCut },

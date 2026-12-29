@@ -40,7 +40,7 @@ export async function warmEvaluationRecords(deps: WarmupDeps): Promise<WarmupRes
 /** The deployment's own deps (imported when called, so the warm-up costs nothing until the worker boots). */
 export async function defaultWarmupDeps(): Promise<WarmupDeps> {
     const [packs, mount, gates] = await Promise.all([import('@/lib/interview/packs'), import('@/lib/interview/pack-mount'), import('@/lib/evals/record-gate-reports')]);
-    const mode = mount.packRecordModeOf(process.env);
+    const mode = mount.packRecordModeOfEnvironment(process.env);
     return {
         loadPacks: () => packs.getPacks(),
         mounts: (registry) => mount.packMounts(registry as ReturnType<typeof packs.getPacks>, mode),

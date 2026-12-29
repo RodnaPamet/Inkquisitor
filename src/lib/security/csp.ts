@@ -90,8 +90,12 @@ function serialize(directives: Directives): string {
         .join('; ');
 }
 
-/** The policy for one request. */
-export function buildCspHeader(nonce: string, isDev = false): string {
+/**
+ * The policy for one request. `transportSecurity` is the edition's (`capabilities()`, 10.3): false leaves out
+ * `upgrade-insecure-requests` alone. The local edition is served from http://localhost, where the directive turns a
+ * redirected fetch into an https request that nothing answers.
+ */
+export function buildCspHeader(nonce: string, isDev = false, transportSecurity = true): string {
     const directives: Directives = {
         'default-src': ["'self'"],
         'script-src': ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(isDev ? ["'unsafe-eval'"] : [])],
@@ -107,7 +111,7 @@ export function buildCspHeader(nonce: string, isDev = false): string {
         'form-action': ["'self'"],
         'frame-ancestors': ["'none'"],
     };
-    if (!isDev) directives['upgrade-insecure-requests'] = true;
+    if (!isDev && transportSecurity) directives['upgrade-insecure-requests'] = true;
     return serialize(directives);
 }
 
@@ -161,14 +165,14 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 /**
- * HSTS, production only: development serves plain http on localhost, where a
- * cached max-age would break every other local port.
+ * HSTS, an https production only: development and the local edition serve plain
+ * http on localhost, where a cached max-age would break every other local port.
  */
 export const HSTS_HEADER = { name: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' } as const;
 
-/** Stamp the security headers and `csp` on `headers`. */
-export function applySecurityHeaders(headers: Headers, csp: string, isProduction: boolean): void {
+/** Stamp the security headers and `csp` on `headers`; HSTS only where `hsts` says the product is served over https. */
+export function applySecurityHeaders(headers: Headers, csp: string, hsts: boolean): void {
     headers.set(CSP_HEADER, csp);
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) headers.set(name, value);
-    if (isProduction) headers.set(HSTS_HEADER.name, HSTS_HEADER.value);
+    if (hsts) headers.set(HSTS_HEADER.name, HSTS_HEADER.value);
 }

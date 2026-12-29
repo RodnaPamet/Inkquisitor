@@ -18,7 +18,7 @@
 import { rowsToTldraw, tldrawToRows, type GraphRows, type MapDisplay } from '@/components/canvas/tldraw/serializer';
 import { COORDINATE_BOUND, NODE_MAX_SIZE, NODE_MIN_SIZE } from '@/lib/canvas/limits';
 import { deriveLaneLayout, participantsByEvent, NO_ACT_LANE, type LaneNodeInput } from '@/lib/canvas/lanes';
-import { STORY_MAP_KINDS, mapLayoutMode, type StoryMapKindValue } from '@/lib/canvas/map-kinds';
+import { SHIPPED_MAP_KINDS, mapLayoutMode, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import { canonicalMapState, parseMapState, serialiseMapState, type MapState } from '@/lib/canvas/map-state';
 import { randomGraph, randomLaneNodes, rng, type Rng } from '../../helpers/random-graph';
 
@@ -64,7 +64,7 @@ describe.each(SEEDS.slice(0, 30))('derived layouts, seed %i', (seed) => {
         { value: 'crisis', label: 'Crisis' },
     ];
 
-    it.each(STORY_MAP_KINDS.filter((k) => mapLayoutMode(k) === 'derived') as StoryMapKindValue[])('%s: derived rows round-trip, and deriving again moves nothing', (kind) => {
+    it.each(SHIPPED_MAP_KINDS.filter((k) => mapLayoutMode(k) === 'derived') as ShippedMapKind[])('%s: derived rows round-trip, and deriving again moves nothing', (kind) => {
         const nodes: LaneNodeInput[] = randomLaneNodes(next, acts.map((a) => a.value));
         const links = nodes.flatMap((n, i) => (i % 3 === 0 ? [{ eventId: n.elementId, characterId: `ch-${i % 5}`, characterName: `Character ${i % 5}` }] : []));
         const options = { acts, participants: participantsByEvent(links) };

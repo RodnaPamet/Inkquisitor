@@ -104,7 +104,7 @@ function huntOf(over: Partial<GapHuntView> = {}): GapHuntView {
 }
 
 function gapPage(over: Partial<GapHuntPage> = {}): GapHuntPage {
-    return { assessed: true, hunt: huntOf(), ranking: { available: true, worstMicroUsd: 20_000 }, canEdit: true, ...over };
+    return { assessed: true, hunt: huntOf(), ranking: { available: true, worstMicroUsd: 20_000 }, unknownKindEntries: 0, canEdit: true, ...over };
 }
 
 function mount({ stress = stressPage(), gaps = gapPage(), canEdit = true, planAccess = null }: { stress?: StressTestPage; gaps?: GapHuntPage; canEdit?: boolean; planAccess?: PlanAccess | null } = {}) {
@@ -534,4 +534,10 @@ describe('the Interrogate page: accessibility', () => {
         });
         expect(await axe(container)).toHaveNoViolations();
     });
+});
+
+it('says how many entries neither tool reads because their kind is one this version does not know (12.2)', () => {
+    mount({ gaps: gapPage({ unknownKindEntries: 4 }) });
+    expect(screen.getAllByTestId('unknown-kinds')).toHaveLength(1);
+    expect(screen.getByTestId('unknown-kinds')).toHaveTextContent('Entries of a kind this version does not know: 4');
 });

@@ -18,6 +18,7 @@
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
 
 export const DEFAULT_SENDER = 'Inkquisitor <no-reply@localhost>';
@@ -182,6 +183,8 @@ export async function sendEmail(msg: EmailMessage): Promise<EmailDelivery> {
 
 /** Select the SMTP transport when SMTP_HOST is configured. */
 export function initMailerFromEnv(): void {
+    // The local edition sends no email (its start-up refuses SMTP_HOST), so there is no transport to choose or to miss.
+    if (!capabilities().email) return;
     const host = env.SMTP_HOST;
     if (host) {
         const port = env.SMTP_PORT ?? 587;

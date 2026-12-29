@@ -18,6 +18,7 @@
  */
 import { z } from 'zod';
 import { isNextProductionBuild } from '@/lib/build-phase';
+import { defaultTrustedProxyHops, EDITIONS } from '@/lib/edition';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { ANTHROPIC_WORKSPACE_ID_PATTERN } from '@/lib/ai/anthropic-workspace';
@@ -67,6 +68,19 @@ function productionSecret(runtime: EnvView, name: string, min: number, forbidden
 export function serverEnvSchema(runtime: EnvView) {
     return {
         NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+
+        // ── The edition (10.3; D69, D70) ──
+        // `online` (the hosted service, when unset) or `local` (the desktop
+        // application). Read by src/lib/edition.ts and by nothing else: other
+        // code asks a capability. The next two belong to the local edition
+        // and are refused online: its own test lane, the one place there where
+        // the stubbed model, the test sign-in, structural pack records and
+        // unreleased switches may run, and the mark of a packaged build, which
+        // can never enter that lane.
+        INKQUISITOR_EDITION: z.enum(EDITIONS).optional(),
+        INKQUISITOR_LOCAL_TEST_LANE: z.enum(['0', '1']).optional(),
+        INKQUISITOR_PACKAGED: z.enum(['0', '1']).optional(),
+
         // The runtime connection (PgBouncer, transaction mode, in the compose
         // stack). Read by src/lib/db.ts. The Prisma CLI reads it, and
         // DIRECT_DATABASE_URL, through prisma.config.ts instead.
@@ -204,8 +218,9 @@ export function serverEnvSchema(runtime: EnvView) {
         // X-Forwarded-For (production: one, Caddy on our own VM). The client
         // address is the entry this many positions from the RIGHT; anything to
         // its left is whatever the client sent. 0 trusts no forwarded header.
-        // Read in one place: src/lib/http/client-ip.ts.
-        TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(1),
+        // Unset is one online and none in the local edition, where no proxy
+        // stands in front. Read in one place: src/lib/http/client-ip.ts.
+        TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(defaultTrustedProxyHops(runtime)),
 
         // ── File storage ──
         // `local` (the default) writes under FILE_STORAGE_ROOT; `s3` talks to

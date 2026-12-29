@@ -7,6 +7,7 @@
 import { staleWhere } from './question-rekey.repository';
 import { questionDedupeKey, questionDedupeKeyId, type QuestionProbeKeys } from '@/lib/interview/dedupe-key';
 import type { Prisma } from '@prisma/client';
+import { UNKNOWN_KINDS } from '@/lib/bible/kinds';
 import { INVITES_LIST_MAX } from '@/lib/collaboration/vocabulary';
 import { MEMBERSHIP_GRANTS_READ_MAX } from './membership.repository';
 
@@ -205,9 +206,10 @@ export const CommentRepository = {
     async subjectInBook(db: Db, workspaceId: string, bookId: string, column: CommentSubjectColumn, id: string): Promise<boolean> {
         switch (column) {
             case 'elementId':
-                return (await db.bibleElement.count({ where: { id, bookId, workspaceId } })) > 0;
+                // 12.2: an entry of a kind this version does not know has no page here, so nothing new is written on it.
+                return (await db.bibleElement.count({ where: { id, bookId, workspaceId, kind: { notIn: [...UNKNOWN_KINDS] } } })) > 0;
             case 'relationId':
-                return (await db.bibleRelation.count({ where: { id, bookId, workspaceId } })) > 0;
+                return (await db.bibleRelation.count({ where: { id, bookId, workspaceId, from: { kind: { notIn: [...UNKNOWN_KINDS] } }, to: { kind: { notIn: [...UNKNOWN_KINDS] } } } })) > 0;
             case 'sceneId':
                 return (await db.manuscriptScene.count({ where: { id, bookId, workspaceId, deletedAt: null } })) > 0;
             case 'proposalId':
