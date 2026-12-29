@@ -19,7 +19,9 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 /** The host's own modules. */
 const isTheHosts = (rel: string): boolean =>
     /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake)\//.test(rel) ||
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts'].includes(rel);
+    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts'].includes(rel) ||
+    // What starts `git` and what speaks to another tool's server (13.6). `detect.ts` and `perforce.ts` only look at files.
+    /^src\/lib\/tools\/(mcp-client|local-fetch|vcs\/(git|objects|lfs|read))\.ts$/.test(rel);
 
 /** The one process that may, what builds the by-hand records of a tool (13.1), and the desktop application, which starts the host as a process. */
 const MAY = ['scripts/tool-host.ts', 'scripts/engine-record.ts'];
@@ -73,6 +75,9 @@ it('the host itself does, so the names above are the ones that exist', () => {
     }
     // What starts a program waits for the first adapter that does (13.4); it is the host's already.
     expect([files.has('src/lib/tools/launch.ts'), isTheHosts('src/lib/tools/launch.ts')]).toEqual([true, true]);
+    // 13.6's: the reader is the host's now, the client is once the first server is (15.x).
+    for (const rel of ['src/lib/tools/vcs/git.ts', 'src/lib/tools/vcs/read.ts']) expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
+    for (const rel of ['src/lib/tools/mcp-client.ts', 'src/lib/tools/local-fetch.ts']) expect([rel, files.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
 });
 
 it.each([

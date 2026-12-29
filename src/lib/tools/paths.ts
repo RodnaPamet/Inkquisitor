@@ -15,6 +15,8 @@
  *     asset has its own bound, which its command passes;
  *   - no part of the path may be a link or a junction, even one that stays inside, because a write through it changes a
  *     place the plan did not show;
+ *   - a file that is read-only stays as it is, its flag too: in a Perforce project nobody checked it out (13.6,
+ *     `vcs/perforce.ts`). A rename would put ours in its place without asking;
  *   - the bytes go to a new file beside the target, which then takes its name in one step, and the result is read back;
  *   - nothing here deletes, but for what this very write made and could not finish: its own new file, and the folders it
  *     made for it that are still empty. A refusal leaves the project as it was. `removeProjectFile` (13.2) takes away one
@@ -36,6 +38,7 @@ import path from 'node:path';
 import { sha256Of } from './command';
 import { adapterError, isProjectPath, refused, type AdapterError, type ProjectPath, type Result, type Sha256 } from './contract';
 import { extensionOf, projectPathProblem } from './path-text';
+import { readOnlyReason } from './vcs/perforce';
 
 /** How a disk compares two names. */
 export type CaseRule = 'BLIND' | 'AWARE';
@@ -248,6 +251,8 @@ export async function writeProjectFile(
     if (now.value !== o.expected) return no(adapterError('STATE_CHANGED', 'FILE'));
     const wanted = sha256Of(bytes);
     if (now.value === wanted) return { ok: true, value: { sha256: wanted, changed: false } };
+    const locked = await readOnly(target.value);
+    if (locked) return no(locked);
 
     let temporary: string | null = null;
     let renamed = false;
@@ -276,6 +281,8 @@ export async function writeProjectFile(
         const last = await hashThere(root, relative, place.value, o);
         if (!last.ok) return no(last.error);
         if (last.value !== o.expected) return no(adapterError('STATE_CHANGED', 'FILE'));
+        const since = await readOnly(place.value);
+        if (since) return no(since);
         await handle.close();
         handle = null;
 
@@ -322,6 +329,8 @@ export async function removeProjectFile(root: string, relative: string, expected
     if (!now.ok) return now;
     if (now.value === null) return { ok: true, value: null };
     if (now.value !== expected) return refused('STATE_CHANGED', 'FILE');
+    const locked = await readOnly(target.value);
+    if (locked) return { ok: false, error: locked };
     try {
         await unlink(target.value.absolute);
         return { ok: true, value: null };
@@ -338,6 +347,11 @@ async function writablePlace(root: string, relative: string, o: { caseRule?: Cas
     if (found.value.kind === 'FOLDER') return refused('PATH_REFUSED', 'NOT_A_FILE');
     return found;
 }
+
+const readOnly = async (at: ResolvedPath): Promise<AdapterError | null> => {
+    const why = at.kind === 'FILE' ? await readOnlyReason(at.root, at.absolute) : null;
+    return why && adapterError('PATH_REFUSED', why);
+};
 
 /** The hash of what is there now, or null for nothing. A file past every bound of ours is not read. */
 const COMPARED_MAX_BYTES = 256 * 1_024 * 1_024;

@@ -76,6 +76,11 @@ model GameProjectLink {
   bibleAllowed   Boolean   @default(false)
   /// When the tool host last wrote it there.
   bibleWrittenAt DateTime?
+  /// The author's yes to trusting the project's files (13.6): until then Git is not started on it.
+  filesTrusted   Boolean   @default(false)
+  /// What the tool host read of its version control: counts and file names, JSON (encrypted). CHECK: with its moment.
+  versionControl       String?
+  versionControlReadAt DateTime?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

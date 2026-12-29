@@ -205,6 +205,8 @@ export type AuditAction =
     // stopped. Ids, codes, counts and effects only: never a path, a goal, a name or a tool's words.
     | 'GAME_PROJECT_LINKED'
     | 'GAME_PROJECT_UNLINKED'
+    // Phase 13.6: the author's answer to "do you trust this project's files" (`trusted`).
+    | 'GAME_PROJECT_TRUST_SET'
     | 'TOOL_CALL_APPROVED'
     | 'TOOL_CALL_REFUSED'
     | 'TOOL_CALL_SETTLED'

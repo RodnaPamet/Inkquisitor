@@ -415,6 +415,7 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             // for, and what a tool was sent and said.
             'ToolConnection.executable',
             'GameProjectLink.rootPath',
+            'GameProjectLink.versionControl',
             'GameDocument.body',
             'AgentRun.goal',
             'AgentStep.request',

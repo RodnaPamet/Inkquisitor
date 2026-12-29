@@ -15,9 +15,9 @@ jest.mock('@/app-layer/jobs/queue', () => ({
     enqueue: async (name: string, payload: Record<string, string>) => void sent.push({ name, payload }),
 }));
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { cp, mkdir, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, cp, mkdir, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
 import type { ToolHostDeps } from '@/app-layer/tool-host/deps';
@@ -327,6 +327,78 @@ describe('what the page reads', () => {
         process.env.INKQUISITOR_EDITION = 'online';
         await expect(getEnginePage(ctx, at.bookId)).rejects.toMatchObject({ status: 404 });
         process.env.INKQUISITOR_EDITION = edition;
+    });
+});
+
+describe('version control', () => {
+    const git = (root: string, ...args: string[]) => execFileSync('git', args, { cwd: root, env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'a', GIT_AUTHOR_EMAIL: 'a@example.com', GIT_COMMITTER_NAME: 'a', GIT_COMMITTER_EMAIL: 'a@example.com' }, stdio: 'pipe' });
+    const seen = async (bookId: string) => (await listGameProjects(ctx, bookId)).projects[0].versionControl;
+
+    it('Git is only named until the author trusts the files, and is asked what changed after it', async () => {
+        const at = await linked();
+        const deps = hostDeps(folders.appData);
+        const marker = path.join(folders.top, 'ran');
+        git(at.root, 'init', '-q', '-b', 'main');
+        await writeFile(path.join(at.root, 'level.txt'), 'one\n');
+        git(at.root, 'add', 'level.txt');
+        git(at.root, 'commit', '-q', '-m', 'one');
+        git(at.root, 'config', 'core.fsmonitor', `touch '${marker}'`);
+        await writeFile(path.join(at.root, 'level.txt'), 'two\n');
+        expect(await hostWorks(deps)).toEqual(['LINKED']);
+        expect(await seen(at.bookId)).toEqual({ kind: 'GIT', perforce: false, git: { state: 'NOT_TRUSTED' }, readAt: expect.any(String) });
+
+        await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: true });
+        expect(await hostWorks(deps)).toEqual(['LINKED']);
+        expect(await seen(at.bookId)).toMatchObject({ git: { state: 'READ', branch: 'main', changed: { count: 1, shown: ['level.txt'] }, untracked: { count: expect.any(Number) } } });
+        expect(await readdir(folders.top)).not.toContain('ran');
+        // An answer that says nothing of it leaves it as it is; a no takes back what was known.
+        await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false });
+        expect((await linkOf(at.linkId)).filesTrusted).toBe(true);
+        await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: false });
+        await hostWorks(deps);
+        expect(await seen(at.bookId)).toMatchObject({ git: { state: 'NOT_TRUSTED' } });
+        const answers = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: 'GAME_PROJECT_TRUST_SET', entityId: at.linkId }, orderBy: { createdAt: 'asc' } });
+        expect(answers.map((a) => a.detailsJson)).toEqual([true, false].map((trusted) => ({ bookId: at.bookId, trusted })));
+    });
+
+    it('a project that cannot be read through says so, and one whose host closes keeps what was known', async () => {
+        const at = await linked();
+        git(at.root, 'init', '-q');
+        const closing = new AbortController();
+        await setProjectFolder(ctx, at.bookId, at.linkId, { filesAllowed: false, bibleAllowed: false, filesTrusted: true });
+        await hostWorks(hostDeps(folders.appData));
+        const before = await seen(at.bookId);
+        closing.abort();
+        await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: at.linkId, userId: ctx.userId }, hostDeps(folders.appData, { signal: closing.signal }));
+        expect(await seen(at.bookId)).toEqual(before);
+        await writeFile(Buffer.concat([Buffer.from(`${at.root}/`), Buffer.from([0xff, 0xfe])]), 'a name that is no text');
+        await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: at.linkId, userId: ctx.userId }, hostDeps(folders.appData));
+        expect(await seen(at.bookId)).toMatchObject({ kind: 'GIT', git: { state: 'FAILED', why: 'PROJECT_NOT_READ' } });
+    });
+
+    it.each([
+        ['.p4config', 'NOT_CHECKED_OUT'],
+        ['readme.txt', 'READ_ONLY'],
+    ])('a read-only file is never written, and its flag stays (%s)', async (mark, code) => {
+        const at = await linked();
+        await hostWorks(hostDeps(folders.appData));
+        const file = path.join(at.root, 'Spec', 'towers.txt');
+        const deps = hostDeps(folders.appData, { checkpoints: countingCheckpoints(), planner: oneByOne(fakeCommand('fake.write', { files: [{ inkId: INK(5), file: 'Spec/towers.txt', text: '{"n":1}' }] })) });
+        await writeFile(path.join(at.root, mark), '');
+        await mkdir(path.dirname(file));
+        await writeFile(file, '{"n":0}');
+        await chmod(file, 0o444);
+        const { id } = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
+        // Before the author is asked.
+        expect(await hostWorks(deps)).toEqual([code]);
+        expect((await getAgentRun(ctx, at.bookId, id)).calls.map((c) => [c.status, c.errorCode])).toEqual([['REFUSED', code]]);
+        // And again after their yes, when it was put back meanwhile.
+        await chmod(file, 0o644);
+        const second = await approved(at, deps);
+        await chmod(file, 0o444);
+        expect(await hostWorks(deps)).toEqual([code]);
+        expect((await getAgentRun(ctx, at.bookId, second)).calls.at(-1)).toMatchObject({ status: 'REFUSED', errorCode: code });
+        expect([await readFile(file, 'utf8'), (await stat(file)).mode & 0o777]).toEqual(['{"n":0}', 0o444]);
     });
 });
 

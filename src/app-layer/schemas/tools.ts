@@ -27,5 +27,5 @@ export const RunListQuery = z.strictObject({ project: z.string().min(1).max(64).
 
 export const AgentRunStartInput = z.strictObject({ projectLinkId: z.string().min(1).max(64) });
 
-/** What may stand in the project's own folder. The bible comes after the first yes. */
-export const ProjectFolderInput = z.strictObject({ filesAllowed: z.boolean(), bibleAllowed: z.boolean() });
+/** What may stand in the project's own folder (the bible comes after the first yes), and whether its files are trusted (13.6; left out, that stays as it is). */
+export const ProjectFolderInput = z.strictObject({ filesAllowed: z.boolean(), bibleAllowed: z.boolean(), filesTrusted: z.boolean().optional() });

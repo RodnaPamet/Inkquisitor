@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { signUp } from '../../e2e/helpers';
@@ -88,4 +89,34 @@ test('link a folder, approve a plan by keyboard, and see it done once it was rea
     await dialog.getByRole('button', { name: 'Let go' }).click();
     await expect(main.getByText('No folder is linked yet.')).toBeVisible();
     expect(existsSync(path.join(folder, '.inkquisitor/project.json'))).toBe(true);
+});
+
+test('what Git says of the project waits for the author’s word (13.6)', async ({ page }) => {
+    test.setTimeout(90_000);
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Author', '-c', 'user.email=author@example.com', ...args], { cwd: folder });
+    writeFileSync(path.join(folder, 'level.txt'), 'one');
+    git('init', '-q', '-b', 'main');
+    git('add', '.');
+    git('commit', '-q', '-m', 'one');
+    writeFileSync(path.join(folder, 'level.txt'), 'two');
+    const index = readFileSync(path.join(folder, '.git/index'));
+
+    const slug = await signUp(page);
+    const main = page.getByRole('main');
+    const game = await make(page, slug, 'The Drowned Tower', 'GAME');
+    await page.goto(`/w/${slug}/books/${game}/engine`);
+    await main.locator('#engine-path').fill(folder);
+    await main.locator('#engine-link').click();
+    const said = main.getByTestId('engine-version-control');
+    await expect(said).toContainText('Git', { timeout: 20_000 });
+    await expect(said).not.toContainText('branch main');
+    await expectNoAxeViolations(page, 'the question about the project’s files');
+
+    await said.getByRole('checkbox', { name: 'I trust the files of this project' }).click();
+    await expect(said).toContainText('Git, branch main, 1 file changed since your last commit', { timeout: 60_000 });
+    await expect(said).toContainText('Locks are not checked.');
+    await said.getByText('Show 1 of 1').first().click();
+    await expect(said).toContainText('level.txt');
+    await expectNoAxeViolations(page, 'what Git says');
+    expect(readFileSync(path.join(folder, '.git/index')).equals(index)).toBe(true);
 });

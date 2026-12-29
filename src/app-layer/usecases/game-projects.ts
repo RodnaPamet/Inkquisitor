@@ -28,6 +28,7 @@ import { appDataRoot } from '@/lib/tools/app-data';
 import { cleanRootPath, pathsOverlap } from '@/lib/tools/root-path';
 import { isLiveRun, PROJECT_LINKS_LISTED_MAX, type LinkState } from '@/lib/tools/run-vocabulary';
 import { projectRootKey, toolPathForStorage } from '@/lib/tools/storage';
+import type { VersionControlSummary } from '@/lib/tools/vcs/summary';
 import { isUniqueViolation, requireGame } from './bible-common';
 import { requireWritableGame } from './book-writability';
 import { assertToolsOffered, engineRefusal, mayNeedSettling, settleProject, writeTrail, type Trail } from './agent-run-common';
@@ -45,6 +46,10 @@ export interface GameProjectView {
     filesAllowed: boolean;
     bibleAllowed: boolean;
     bibleWrittenAt: string | null;
+    /** The author trusts the project's files, so Git may be asked about them. */
+    filesTrusted: boolean;
+    /** What the tool host read of its version control; null: it has not looked. */
+    versionControl: (VersionControlSummary & { readAt: string }) | null;
     createdAt: string;
     /** The run that is not over, if there is one. */
     liveRun: { id: string; status: string } | null;
@@ -64,6 +69,8 @@ const viewOf = (l: GameProjectLinkRow, of: OfLink = NOTHING_YET): GameProjectVie
     filesAllowed: l.filesAllowed,
     bibleAllowed: l.bibleAllowed,
     bibleWrittenAt: l.bibleWrittenAt?.toISOString() ?? null,
+    filesTrusted: l.filesTrusted,
+    versionControl: l.versionControl && l.versionControlReadAt ? { ...(JSON.parse(l.versionControl) as VersionControlSummary), readAt: l.versionControlReadAt.toISOString() } : null,
     createdAt: l.createdAt.toISOString(),
     ...of,
 });
@@ -197,24 +204,27 @@ async function requireQuietLink(db: PrismaTx, ctx: WorkspaceRequestContext, book
     return link;
 }
 
-async function onQuietLink(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, then: (db: PrismaTx, link: GameProjectLinkRow) => Promise<void>): Promise<ProjectFolderPayload> {
+async function onQuietLink(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, then: (db: PrismaTx, link: GameProjectLinkRow) => Promise<Trail | void>): Promise<ProjectFolderPayload> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
     await runInWorkspaceContext(ctx, async (db) => {
         const trail: Trail = [];
-        await then(db, await requireQuietLink(db, ctx, bookId, projectLinkId, trail));
+        const own = await then(db, await requireQuietLink(db, ctx, bookId, projectLinkId, trail));
         await writeTrail(db, ctx, trail, 'SYSTEM');
+        if (own) await writeTrail(db, ctx, own);
     });
     return { workspaceId: ctx.workspaceId, projectLinkId, userId: ctx.userId };
 }
 
-/** The author's answers: files that hold names, and the bible beside them. The host makes the folders. */
+/** The author's answers: files that hold names, the bible beside them, and whether the project's files are trusted. The host makes the folders, and reads its version control again. */
 export async function setProjectFolder(ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, input: unknown, deps: FolderDeps = {}): Promise<void> {
     assertToolsOffered();
     const said = ProjectFolderInput.parse(input);
     if (said.bibleAllowed && !said.filesAllowed) throw new ValidationError('The bible needs the first yes.', { reason: 'BIBLE_NEEDS_FILES' });
     const errand = await onQuietLink(ctx, bookId, projectLinkId, async (db, link) => {
         await GameProjectLinkRepository.allow(db, ctx.workspaceId, bookId, link.id, said);
+        if (said.filesTrusted === undefined || said.filesTrusted === link.filesTrusted) return;
+        return [{ action: 'GAME_PROJECT_TRUST_SET', entityType: 'GameProjectLink', entityId: link.id, details: { bookId, trusted: said.filesTrusted } }];
     });
     await sendWith(deps)('project-folder', errand);
 }

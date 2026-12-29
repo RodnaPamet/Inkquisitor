@@ -205,6 +205,7 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
     'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.versionControl': { repository: 'GameProjectLinkRepository', writeMethods: ['versionControlRead'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
     'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },
     'AgentStep.request': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },

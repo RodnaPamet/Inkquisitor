@@ -249,6 +249,22 @@ Apache License, Version 2.0
   under the Apache License, Version 2.0:
   https://www.apache.org/licenses/LICENSE-2.0
 
+  @modelcontextprotocol/client, @modelcontextprotocol/core (release 2.6.0)
+  https://github.com/modelcontextprotocol/typescript-sdk
+  Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC.
+
+  The client side of the Model Context Protocol, which the tool host uses to
+  speak to a tool's own server on the author's computer (Phase 13.6). One file
+  imports it, src/lib/tools/mcp-client.ts; it is used unmodified, as the
+  published package. The project is in a transition between two licences, as
+  its LICENSE file says: code contributed under the Apache License, Version
+  2.0, or relicensed to it with its author's consent, is under that licence
+  (https://www.apache.org/licenses/LICENSE-2.0), and the contributions of
+  authors who have not consented stay under the MIT License, whose text is
+  reproduced above. Both apply to the package. @modelcontextprotocol/server
+  of the same release and licences is used by the tests alone and is not
+  distributed.
+
 BSD 3-Clause License
 
   Snowball (the English stemming algorithm, "Porter2", and its test data)

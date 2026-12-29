@@ -32,6 +32,7 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
         const rootPath = `/projects/${tag}/${bookId}`;
         const connection = await ToolConnectionRepository.create(db, workspaceId, { tool: 'BLENDER', toolVersion: '4.5.1', executable: `/opt/${tag}/blender`, adapterVersion: '1', toolListSha256: hash, state: 'READY', lastSeenAt: now });
         const link = await GameProjectLinkRepository.create(db, workspaceId, { bookId, tool: 'BLENDER', rootPath, rootKey: projectRootKey(workspaceId, rootPath), connectionId: connection.id });
+        await GameProjectLinkRepository.versionControlRead(db, workspaceId, link.id, { filesTrusted: false, versionControl: JSON.stringify({ kind: 'GIT', perforce: false, git: { state: 'READ', branch: tag } }), at: now });
         const { document } = await storeGameDocumentInTx(db, workspaceId, bookId, { kind: 'SPEC', levelElementId: null, formatVersion: 1, body: JSON.stringify({ title: tag }) });
         const run = await AgentRunRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, specDocumentId: document.id, goal: `Raise the gate of ${tag}.`, catalogueVersion: 1, maxCalls: 10, maxMinutes: 30, requestedById: ctx.userId });
         const step = await AgentStepRepository.create(db, workspaceId, { bookId, runId: run.id, position: 1, aiCallId: null, request: JSON.stringify({ goal: tag }), answer: JSON.stringify({ said: tag }), stopReason: 'TOOL_USE' });

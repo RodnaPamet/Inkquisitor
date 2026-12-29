@@ -58,6 +58,8 @@ import { FAKE_CATALOGUE } from '@/lib/tools/fake/commands';
 import type { RecordFacts } from '@/lib/tools/records';
 import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, RUN_CALLS_MAX, STALE_RUN_MS, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
+import type { ReadOnlyReason } from '@/lib/tools/vcs/perforce';
+import type { VersionControlSummary } from '@/lib/tools/vcs/summary';
 import { readBibleBundle } from './bible-export';
 import { memberMayStillAct } from './entitlements';
 import { bookIsWritable } from './book-writability';
@@ -269,6 +271,10 @@ export async function takeFolderErrand(of: { workspaceId: string; projectLinkId:
 export const recordFolderFound = (workspaceId: string, projectLinkId: string, found: { state: Exclude<LinkState, 'UNLINKED'>; projectFileId: string | null }): Promise<boolean> =>
     inHostScope(workspaceId, (db) => GameProjectLinkRepository.located(db, workspaceId, projectLinkId, found));
 
+/** What the host read of the folder's version control. False: the link is gone, or the author's answer is another by now. */
+export const recordVersionControl = (workspaceId: string, projectLinkId: string, read: { filesTrusted: boolean; summary: VersionControlSummary }): Promise<boolean> =>
+    inHostScope(workspaceId, async (db) => GameProjectLinkRepository.versionControlRead(db, workspaceId, projectLinkId, { filesTrusted: read.filesTrusted, versionControl: toolJsonForStorage(read.summary), at: await ToolLocks.now(db) }));
+
 /** The bible as the bundle holds it, without the author's bio, read for this person; null when they may not have it now. */
 export async function bibleForFolder(of: { workspaceId: string; bookId: string; userId: string }): Promise<BibleBundle | null> {
     return inHostScope(of.workspaceId, async (db) => {
@@ -294,6 +300,8 @@ export interface Proposal {
     starting: boolean;
     /** The slot of 13.3. Null: nothing here can take a checkpoint. */
     checkpoints: CheckpointStore | null;
+    /** A file it would write is read-only (13.6). */
+    readOnly?: ReadOnlyReason | null;
     /** The model's turn that asked for it (13.5). */
     stepId?: string | null;
     /** Tests: the engine records to ask. */
@@ -375,6 +383,7 @@ export async function proposeToolCall(held: HeldRun, plan: Proposal, clock: Step
             const link = await GameProjectLinkRepository.find(db, workspaceId, held.bookId, held.projectLinkId);
             const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), plan.toolListSha256);
             if (connection) return connection;
+            if (plan.readOnly) return plan.readOnly;
             if (needsCheckpoint(effects) && !plan.checkpoints) return 'CHECKPOINT_REQUIRED';
             return (await AgentToolCallRepository.unsettledOf(db, workspaceId, held.projectLinkId)) ? 'CALL_UNSETTLED' : null;
         }
@@ -398,6 +407,8 @@ function jsonOr(value: unknown): { text: string | null; tooLarge: boolean } {
 export interface SeenNow {
     dryRun: DryRun;
     toolListSha256: Sha256;
+    /** A file it would write is read-only now. */
+    readOnly?: ReadOnlyReason | null;
 }
 
 export type ApprovedCheck = { ok: true; call: AgentToolCallRow } | { ok: false; code: string; /** The same change as a new plan, waiting for a new yes. */ offered?: string | null };
@@ -428,6 +439,7 @@ async function judge(db: PrismaTx, held: HeldRun, callId: string, now: SeenNow, 
     const link = await GameProjectLinkRepository.find(db, workspaceId, run.bookId, run.projectLinkId);
     const connection = folderProblem(link) ?? connectionProblem(await connectionOf(db, held, link), now.toolListSha256);
     if (connection) return stop(connection, 'CALL_FAILED');
+    if (now.readOnly) return stop(now.readOnly, 'CALL_FAILED');
     // The yes was for exactly this: this command with these arguments, against this state.
     if (!argsAsPlanned(call) || (approval.scope === 'CALL' && (approval.commandSha256 !== callCommandSha256(call) || approval.stateSha256 !== call.stateSha256))) return stop('PLAN_CHANGED', 'CALL_FAILED');
     if (approval.expiresAt && approval.expiresAt.getTime() <= at.getTime()) {
