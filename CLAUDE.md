@@ -4505,11 +4505,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `resumeRollbacks` runs before anything else at a start.
   IN A RUN: the disk is right and a row mirrors it (`bringUpToDisk`), written BEFORE the first byte. `declaredStillHeld`
   right before the tool is asked, `finishBatch` after it whatever came of it, with no signal; a change the plan did not
-  name stops the run `UNDECLARED_WRITE`. A rollback is LOOK, then GO_BACK naming the hash of what was shown and an answer
-  for every file that is not as the batch left it; another hash is shown again and moves nothing. An open one (`APPROVED`,
-  `RUNNING`, `UNFINISHED`) holds up every run and every change of the link but "Look again", which ends it. A chosen
-  folder that is not there is never made. The purges read `storeRoot` and `checkpointRoot` off the rows before they go. A
-  file's name is in the encrypted columns alone: no log, audit row or job holds one.
+  name stops the run `UNDECLARED_WRITE`. A step that was never sent (`seen.sent` false) offers no way back: what changed
+  is the author's. Copies that are not there settle nothing: a rollback cut off stays open (`STORE_MISSING`). A rollback
+  is LOOK, then GO_BACK naming the hash of what was shown and an answer for every file that is not as the batch left it;
+  another hash is shown again and moves nothing. An open one (`APPROVED`, `RUNNING`, `UNFINISHED`) holds up every run
+  and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
+  purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
+  alone: no log, audit row or job holds one.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

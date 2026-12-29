@@ -28,7 +28,7 @@ import { executeRunRollback } from '@/app-layer/tool-host/rollback';
 import { executeGameRun } from '@/app-layer/tool-host/run';
 import { trialPlan } from '@/app-layer/tool-host/trial-plan';
 import { noteCheckpointBegun, noteReceiptInTx, takeRollback } from '@/app-layer/usecases/checkpoint-steps';
-import { decideToolCall, getAgentRun, startAgentRun, type CheckpointView, type RunView } from '@/app-layer/usecases/agent-runs';
+import { decideToolCall, getAgentRun, startAgentRun, stopAgentRun, type CheckpointView, type RunView } from '@/app-layer/usecases/agent-runs';
 import { purgeDeletedBooks } from '@/app-layer/usecases/book-purge';
 import { linkGameProject, listGameProjects, lookAtProjectFolder, setCheckpointFolder, setProjectFolder, unlinkGameProject } from '@/app-layer/usecases/game-projects';
 import { rollBackRun } from '@/app-layer/usecases/run-rollback';
@@ -36,6 +36,7 @@ import { storeGameDocumentInTx } from '@/app-layer/usecases/game-documents';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { checkpointFolder } from '@/lib/tools/app-data';
 import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { rollBack } from '@/lib/tools/checkpoint/rollback';
 import type { Project } from '@/lib/tools/checkpoint/store';
@@ -283,6 +284,32 @@ describe('no copy, no change', () => {
         expect(outcome).toBe('STATE_CHANGED');
         expect(await readFile(path.join(at.root, 'Notes/gate.txt'), 'utf8')).toBe('saved just now');
         expect(await view(at, runId)).toMatchObject({ stopReason: 'STATE_CHANGED', calls: [{ status: 'FAILED', errorCode: 'STATE_CHANGED' }] });
+        // Going back from here would only undo what the author saved, and would not even ask: it is not offered, nor done.
+        const [copy] = (await view(at, runId)).checkpoints;
+        expect(copy).toMatchObject({ state: 'READY', offered: false, seen: { changed: 1, sent: false } });
+        for (const checkpointId of [undefined, copy.id]) expect(await refusal(rollBackRun(ctx, at.bookId, runId, { do: 'LOOK', ...(checkpointId ? { checkpointId } : {}) }))).toMatchObject({ reason: 'NOTHING_TO_ROLL_BACK' });
+    });
+
+    it('a step called off after its copy was made was never sent either, so what the author saved meanwhile is not offered for undoing', async () => {
+        const at = await linked();
+        const { runId } = await asked(at, deps());
+        await yes(at, runId);
+        const real = store();
+        const checkpoints: NonNullable<ToolHostDeps['checkpoints']> = {
+            ...real,
+            take: async (request, signal) => {
+                const taken = await real.take(request, signal);
+                await writeFile(path.join(at.root, 'readme.md'), 'saved just now');
+                await stopAgentRun(ctx, at.bookId, runId);
+                return taken;
+            },
+        };
+        await hostWorks(deps({ checkpoints }));
+        const after = await view(at, runId);
+        expect(after).toMatchObject({ status: 'STOPPED', checkpoints: [{ offered: false, seen: { sent: false } }] });
+        expect(after.calls[0].status).not.toBe('EXECUTED');
+        expect(existsSync(path.join(at.root, 'Notes/gate.txt'))).toBe(false);
+        expect(await readFile(path.join(at.root, 'readme.md'), 'utf8')).toBe('saved just now');
     });
 
     it('unsaved work in the open editor stops the copy, and the way back', async () => {
@@ -383,7 +410,7 @@ describe('a host that was cut off', () => {
             dead ||= name === point;
             if (dead) throw new Error('killed');
         };
-        const project: Project = { storeFolder: path.join(folders.appData, 'projects', at.bookId, 'checkpoints'), projectKey: at.linkId, projectRoot: at.root, tool: 'BLENDER', disk: { freeBytes: async () => PLENTY, step } };
+        const project: Project = { storeFolder: checkpointFolder(folders.appData, place), projectKey: at.linkId, projectRoot: at.root, tool: 'BLENDER', disk: { freeBytes: async () => PLENTY, step } };
         await rollBack(project, shown.id, { undoId, confirmedBytes: PLENTY });
         return shown.id;
     }
@@ -424,6 +451,57 @@ describe('a host that was cut off', () => {
         expect(await hostWorks(deps())).toEqual(['LINKED']);
         expect(await pictureOf(at.root)).toEqual(before);
         expect((await view(at, runId)).checkpoints.find((c) => c.id === id)!.rollback).toMatchObject({ state: 'DONE' });
+    });
+
+    // A disk that is not connected may leave an empty folder where it was: that is not a store in which nothing happened.
+    it.each([['gone', false], ['empty', true]])('with the folder of the copies %s, a project half way is not set free; once they are back it is ended', async (_what, empty) => {
+        const { rename } = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+        const at = await linked();
+        const disk = await folders.project(`disk of ${made}`);
+        await setCheckpointFolder(ctx, at.bookId, at.linkId, { folder: disk });
+        const { runId, before } = await carriedOut(at);
+        const id = await diesAt(at, runId, 'taken');
+        const halfWay = await pictureOf(at.root);
+        await rename(disk, `${disk} away`);
+        if (empty) await mkdir(disk);
+
+        for (const again of [1, 2]) {
+            await resumeAll(store());
+            const { checkpoints } = await view(at, runId);
+            expect([again, checkpoints.find((c) => c.id === id)!.rollback]).toMatchObject([again, { state: 'UNFINISHED', refused: { why: 'STORE_MISSING' } }]);
+            expect(checkpoints.find((c) => c.kind === 'UNDO')!.state).not.toBe('INCOMPLETE');
+        }
+        expect(await refusal(startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId }))).toMatchObject({ reason: 'ROLLBACK_PENDING' });
+        await lookAtProjectFolder(ctx, at.bookId, at.linkId);
+        expect(await hostWorks(deps())).toEqual(['ROLLBACK_PENDING']);
+        expect(await pictureOf(at.root)).toEqual(halfWay);
+
+        if (empty) await rm(disk, { recursive: true });
+        await rename(`${disk} away`, disk);
+        await lookAtProjectFolder(ctx, at.bookId, at.linkId);
+        expect(await hostWorks(deps())).toEqual(['LINKED']);
+        expect(await pictureOf(at.root)).toEqual(before);
+        const { checkpoints } = await view(at, runId);
+        expect(checkpoints.find((c) => c.id === id)!.rollback).toMatchObject({ state: 'DONE', did: { cutOff: true } });
+        // And that can be taken back too.
+        expect(checkpoints.find((c) => c.kind === 'UNDO')).toMatchObject({ state: 'READY', offered: true });
+    });
+
+    it('with its copies lost for good, the project is not closed for ever: under another name it can be let go, and linked again', async () => {
+        const { rename } = jest.requireActual<typeof import('node:fs/promises')>('node:fs/promises');
+        const at = await linked();
+        const { runId } = await carriedOut(at);
+        await diesAt(at, runId, 'taken');
+        await rm(path.join(folders.appData, 'projects', at.bookId, 'checkpoints'), { recursive: true });
+        await resumeAll(store());
+        expect(await refusal(unlinkGameProject(ctx, at.bookId, at.linkId))).toMatchObject({ reason: 'ROLLBACK_PENDING' });
+        const renamed = `${at.root} renamed`;
+        await rename(at.root, renamed);
+        await lookAtProjectFolder(ctx, at.bookId, at.linkId);
+        expect(await hostWorks(deps())).toEqual(['MISSING']);
+        await unlinkGameProject(ctx, at.bookId, at.linkId);
+        const { project } = await linkGameProject(ctx, at.bookId, { tool: 'BLENDER', rootPath: renamed });
+        expect((await carriedOut({ ...at, linkId: project.id, root: renamed }, deps({ planner: oneByOne(write(4)) }))).outcome).toBe('DONE');
     });
 });
 

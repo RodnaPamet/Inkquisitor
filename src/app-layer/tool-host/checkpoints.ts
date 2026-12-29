@@ -91,12 +91,12 @@ export function projectCheckpoints({ appData, versionControl, disk }: Checkpoint
             const held = p ? await declaredStillHeld(p, checkpointId) : null;
             return held === null ? no(NOT_THERE) : held.ok ? { ok: true, moved: held.value.moved } : no(refusedAs(held.error));
         },
-        async finish(at, checkpointId) {
+        async finish(at, checkpointId, sent) {
             const p = await projectOf(appData, at, disk);
             const end = p ? await finishBatch(p, checkpointId) : null;
             if (!end) return no(NOT_THERE);
             if (!end.ok) return no(refusedAs(end.error));
-            const seen = seenOf(end.value);
+            const seen: BatchSeen = { ...seenOf(end.value), ...(sent ? {} : { sent: false }) };
             await noteBatchSeen(at.workspaceId, checkpointId, seen);
             return { ok: true, seen };
         },
@@ -105,9 +105,8 @@ export function projectCheckpoints({ appData, versionControl, disk }: Checkpoint
             for (const place of await placesOfCopies(at)) {
                 const p = await projectOf(appData, place, disk);
                 // Its copies are on a disk that is not connected. A rollback cut off there keeps its row open, which stops the project.
-                const open = await inHostScope(at.workspaceId, (db) => ProjectCheckpointRepository.openRollback(db, at.workspaceId, at.projectLinkId));
                 if (!p) {
-                    if (open && open.storeRoot === place.checkpointRoot && open.rollbackState !== 'APPROVED') whole = false;
+                    if (!(await bringUpToDisk(place, null))) whole = false;
                     continue;
                 }
                 const resumed = await resumeRollbacks(p);
@@ -116,7 +115,7 @@ export function projectCheckpoints({ appData, versionControl, disk }: Checkpoint
                     whole = false;
                     continue;
                 }
-                await bringUpToDisk(place, infos.value, new Map(resumed.value.map((r) => [r.checkpointId, { unfinished: r.end === 'UNFINISHED' ? r.files : null }])));
+                if (!(await bringUpToDisk(place, infos.value, new Map(resumed.value.map((r) => [r.checkpointId, { unfinished: r.end === 'UNFINISHED' ? r.files : null }]))))) whole = false;
                 if (resumed.value.some((r) => r.end === 'UNFINISHED')) whole = false;
                 if (resumed.value.length > 0) logger.warn('tool_host.rollback_resumed', { component: 'tool-host', workspaceId: at.workspaceId, projectLinkId: at.projectLinkId, ended: resumed.value.filter((r) => r.end !== 'UNFINISHED').length, unfinished: resumed.value.filter((r) => r.end === 'UNFINISHED').length });
             }

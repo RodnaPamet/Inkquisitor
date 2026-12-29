@@ -44,6 +44,7 @@ function Seen({ copy }: { copy: CheckpointView }) {
     const { seen } = copy;
     if (copy.kind !== 'BATCH' || (copy.state !== 'READY' && copy.state !== 'ROLLED_BACK')) return null;
     if (!seen) return <p className="text-sm text-content-default">{t('seenUnknown')}</p>;
+    if (seen.sent === false) return <p className="text-sm text-content-default">{t('seenNotSent')}</p>;
     if (seen.changed === 0) return <p className="text-sm text-content-muted">{t('seenNone')}</p>;
     const rows = (declared: boolean) => seen.changes.filter((c) => c.declared === declared).map((c) => `${c.path} (${t(`did.${c.did}`)})`);
     return (
@@ -208,7 +209,7 @@ export function CopyCard({ copy, position, busy, quiet, onLook, onGo }: CopyCard
                     {t('going')} {t('waitingForHost')}
                 </p>
             ) : null}
-            {state === 'UNFINISHED' ? <p className="text-sm text-content-warning">{t('unfinished')}</p> : null}
+            {state === 'UNFINISHED' ? <p className="text-sm text-content-warning">{t(rollback?.refused?.why === 'STORE_MISSING' ? 'unfinishedStore' : 'unfinished')}</p> : null}
             {state === 'REFUSED' ? <p className="text-sm font-medium text-content-emphasis">{t('refused')}</p> : null}
             {(state === 'REFUSED' || state === 'UNFINISHED') && rollback?.refused ? <WhyRefused refused={rollback.refused} /> : null}
             {state === 'SHOWN' && rollback?.shown && open ? <Shown key={rollback.shown.sha256} shown={rollback.shown} busy={busy} onLook={() => onLook(copy.id)} onGo={(said) => onGo({ checkpointId: copy.id, ...said })} /> : null}

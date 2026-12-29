@@ -6,7 +6,7 @@
  *   measure     when a change is planned: what a copy would hold. The author is shown it and says yes to it
  *   take        once they said yes: the copy, checked, before anything is sent
  *   stillHeld   right before the tool is asked: are the files of the plan still the ones that were copied?
- *   finish      right after it, whatever came of it: what changed meanwhile
+ *   finish      right after it, whatever came of it: what changed meanwhile, and whether anything was sent at all
  *   resume      before anything at all is done to a project: a rollback that was cut off is ended first
  *
  * WITHOUT ONE (`null`), or when `measure` or `take` refuses, A WRITE THAT NEEDS A COPY IS NOT MADE. The database holds the
@@ -49,7 +49,7 @@ export interface CheckpointStore {
     /** A refusal blocks the batch: the run stops CHECKPOINT_FAILED and nothing was changed. */
     take(request: CheckpointRequest, signal: AbortSignal): Promise<CheckpointTaken>;
     stillHeld(at: CheckpointPlace, checkpointId: string): Promise<OrRefused<{ moved: string[] }>>;
-    finish(at: CheckpointPlace, checkpointId: string): Promise<OrRefused<{ seen: BatchSeen }>>;
+    finish(at: CheckpointPlace, checkpointId: string, sent: boolean): Promise<OrRefused<{ seen: BatchSeen }>>;
     /** False: it could not be ended, and nothing may be done to the project. */
     resume(at: CheckpointPlace): Promise<boolean>;
 }

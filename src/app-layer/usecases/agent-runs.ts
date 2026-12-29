@@ -154,7 +154,9 @@ function callView(c: AgentToolCallLine, detail: AgentToolCallRow | undefined, ap
 /** A copy that stands, and something to go back from. What a batch that was cut off changed is not known, so that is one too. */
 export function isWayBack(c: ProjectCheckpointRow): boolean {
     if (c.state !== 'READY' && c.state !== 'ROLLED_BACK') return false;
-    return c.kind === 'UNDO' || batchSeenIn(c.manifest)?.changed !== 0;
+    const seen = batchSeenIn(c.manifest);
+    // Where nothing was sent, what changed is the author's own: going back would only undo that.
+    return c.kind === 'UNDO' || seen === null || (seen.sent !== false && seen.changed > 0);
 }
 function checkpointView(c: ProjectCheckpointRow): CheckpointView {
     const { shown, refused, did } = rollbackNoteIn(c.rollback);

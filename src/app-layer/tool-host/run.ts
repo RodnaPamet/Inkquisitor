@@ -145,17 +145,17 @@ async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentT
     };
     const checkpoint: CheckpointTaken | null = store ? await store.take(wanted, signal).catch(noCopy(held)) : null;
     /** The second look. It has no signal: what the batch left has to be known, most of all when it was called off. */
-    const finish = async () => (store && checkpoint?.ok ? store.finish(place, checkpoint.checkpointId).catch(noCopy(held)) : null);
+    const finish = async (sent: boolean) => (store && checkpoint?.ok ? store.finish(place, checkpoint.checkpointId, sent).catch(noCopy(held)) : null);
     let intended: Awaited<ReturnType<typeof intendToolCall>>;
     try {
         signal.throwIfAborted();
         intended = await intendToolCall(held, call.id, await seen(), checkpoint);
     } catch (err) {
-        await finish(); // nothing was sent: the copy says so, and offers no rollback
+        await finish(false); // the copy says that nothing was sent, and offers no rollback
         throw err;
     }
     if (!intended.ok) {
-        await finish();
+        await finish(false);
         throw new JobIsOver(intended.code);
     }
     const { commandSha256, stateSha256, checkpointId, effects, writes } = intended;
@@ -165,7 +165,7 @@ async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentT
     const moved = copied !== null && (!copied.ok || copied.moved.length > 0);
     const said: ApplyOutcome = moved ? { outcome: 'FAILED', error: adapterError('STATE_CHANGED', 'MOVED_SINCE_COPY') } : await d.adapter.apply(d.session, intended.command, capability, d.options(call.id));
     const back = said.outcome === 'EXECUTED' || said.outcome === 'PARTIAL' ? await readBackOf(d, intended.command) : null;
-    const after = await finish();
+    const after = await finish(!moved);
     // While nothing was sent, whatever changed is the author's own.
     const settled = await settleToolCall(held, call.id, said, back, checkpoint?.ok ? { moved, undeclared: moved ? 0 : after?.ok ? after.seen.undeclared : null } : null);
     if (!settled.settled) throw new JobIsOver('CLAIM_LOST');

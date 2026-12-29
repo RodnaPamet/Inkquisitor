@@ -53,6 +53,8 @@ export interface BatchSeen {
     more: number;
     changed: number;
     undeclared: number;
+    /** False: the tool was never asked, so whatever changed is somebody else's work, and going back would undo that alone. */
+    sent?: false;
 }
 
 export type RollbackChoice = 'KEEP_MINE' | 'PUT_BACK';

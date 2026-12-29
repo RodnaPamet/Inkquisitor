@@ -271,6 +271,12 @@ describe('going back', () => {
         expect(screen.queryByText(/Nothing in the project changed/)).toBeNull();
     });
 
+    it('a step that was never sent offers no way back, and says that what changed is not from it', () => {
+        open(initialOf(over({ offered: false, seen: { changes: [change('trial.txt', true)], more: 0, changed: 1, undeclared: 0, sent: false } })));
+        expect(screen.getByText(/never sent to the tool, so there is nothing of it to take back/)).toBeInTheDocument();
+        expect(document.body.textContent).not.toMatch(/Changed as planned|See what going back would do/);
+    });
+
     it('it is looked at first, which changes nothing, and is followed until it is shown', async () => {
         jest.useFakeTimers();
         try {
@@ -365,6 +371,12 @@ describe('going back', () => {
         expect(screen.getByText(/could not be put back whole yet. Close every program/)).toBeInTheDocument();
         expect(list('Files: 1')).toEqual(['open.txt']);
         expect(document.body.textContent).not.toContain('Nothing was put back.');
+    });
+
+    it('cut off with its copies away: it asks for them, not for programs to be closed', () => {
+        open(initialOf(over({ rollback: at('UNFINISHED', { refused: refusedBy('ROLLBACK_REFUSED', 'STORE_MISSING') }) }), [project({ rollback: { runId: 'run_1', checkpointId: 'copy_1', state: 'UNFINISHED' } })]));
+        expect(screen.getByText(/its copies cannot be found. Bring them back to where they were/)).toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('Close every program');
     });
 
     it('it is done: what came back, what was taken away and where it is, what was kept', () => {

@@ -83,18 +83,25 @@ export type EndedRollbacks = ReadonlyMap<string, { unfinished: readonly string[]
  * One project's rows and one folder of its copies. Every copy there is says what it is; one that is not there was cut off
  * before it began, if its row still says WRITING. A rollback whose row says RUNNING or UNFINISHED is settled by the copy
  * that was made for it: once that one knows how it left the project, the rollback was made.
+ *
+ * NULL, or a folder without the very copy such a rollback goes back to: these are not the copies. A disk that is not
+ * connected leaves an empty folder where it was. Nothing is settled by that: files may be half way, and what was taken
+ * out of the project is over there. The row says that the copies are missing and stays open. False: it is still open.
  */
-export async function bringUpToDisk(at: CheckpointPlace, infos: readonly CheckpointInfo[], ended: EndedRollbacks = new Map(), clock: StepClock = {}): Promise<void> {
+export async function bringUpToDisk(at: CheckpointPlace, infos: readonly CheckpointInfo[] | null, ended: EndedRollbacks = new Map(), clock: StepClock = {}): Promise<boolean> {
     const { workspaceId } = at;
-    const byId = new Map(infos.map((i) => [i.id, i]));
-    await inHostScope(workspaceId, async (db, scope) => {
+    const byId = new Map((infos ?? []).map((i) => [i.id, i]));
+    return inHostScope(workspaceId, async (db, scope) => {
         await ToolLocks.project(db, at.projectLinkId);
         const now = await clockOf(db, clock);
         const trail: Trail = [];
         const rows = (await ProjectCheckpointRepository.listStanding(db, workspaceId, at.projectLinkId, COPIES_READ_MAX)).filter((r) => r.storeRoot === at.checkpointRoot);
+        const cutOff = rows.filter((r) => r.rollbackState === 'RUNNING' || r.rollbackState === 'UNFINISHED');
+        const lost = cutOff.filter((r) => !byId.has(r.id));
+        for (const row of lost) await ProjectCheckpointRepository.rollback(db, workspaceId, row.id, { from: ['RUNNING', 'UNFINISHED'], to: 'UNFINISHED', rollback: rollbackNoteText({ ...rollbackNoteIn(row.rollback), refused: refusedBy('ROLLBACK_REFUSED', 'STORE_MISSING') }), at: now });
+        if (infos === null || lost.length > 0) return lost.length === 0;
         // Rollbacks first: a row that is then given up or pruned holds none.
-        for (const row of rows) {
-            if (row.rollbackState !== 'RUNNING' && row.rollbackState !== 'UNFINISHED') continue;
+        for (const row of cutOff) {
             const note = rollbackNoteIn(row.rollback);
             const undo = note.undoId ? byId.get(note.undoId) : undefined;
             const files = ended.get(row.id)?.unfinished;
@@ -111,6 +118,7 @@ export async function bringUpToDisk(at: CheckpointPlace, infos: readonly Checkpo
             else if (info?.state === 'INCOMPLETE' || (!info && row.state === 'WRITING')) await ProjectCheckpointRepository.giveUp(db, workspaceId, row.id, codeOf(info?.why ?? null));
         }
         await writeTrail(db, scope, trail, 'SYSTEM');
+        return true;
     });
 }
 const NOTHING_KNOWN: RollbackDid = { restored: 0, takenAway: { names: [], more: 0 }, keptMine: { names: [], more: 0 }, shared: { names: [], more: 0 }, differs: { names: [], more: 0 }, quarantine: null, editorAsked: false, reloadFailed: null, cutOff: true };
