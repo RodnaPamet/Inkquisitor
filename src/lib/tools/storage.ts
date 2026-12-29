@@ -2,6 +2,7 @@
  * WHAT A RUN STORES, MADE FIT TO STORE (Phase 13.2). Node: it hashes.
  *
  *   toolPathForStorage   a path. Checked, never cleaned as prose: cleaning would make it another path
+ *   enginePathForStorage where a thing is inside an engine. Checked in the same way
  *   toolJsonForStorage   arguments, a plan, an answer: JSON, canonical and bounded. A tool's words stay as they came,
  *                        inside the JSON; they are escaped where they are drawn and fenced before a model reads them
  *   documentBodyForStorage   a spec or a layout, byte for byte
@@ -24,6 +25,13 @@ export function toolPathForStorage(path: string): string {
     const clean = cleanRootPath(path);
     if (!clean.ok) throw new Error(`not a path to store: ${clean.problem}`);
     return clean.path;
+}
+
+const ENGINE_PATH_MAX_CHARS = 1_024;
+/** Where a thing stands in an engine, as that engine writes it: a receipt that named another place would be a false one. */
+export function enginePathForStorage(path: string): string {
+    if (path === '' || path.length > ENGINE_PATH_MAX_CHARS || [...path].some((c) => c < ' ' || c === '\u007F')) throw new Error('not an engine path to store');
+    return path;
 }
 
 /** Too large to store whole, so not stored at all: half an answer would read as a whole one. */

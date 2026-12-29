@@ -2,10 +2,10 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { appDataRoot, projectDataFolder, removeProjectData } from '@/lib/tools/app-data';
-import { cleanRootPath, rootKeyText } from '@/lib/tools/root-path';
+import { appDataRoot, checkpointFolder, projectDataFolder, removeChosenCheckpoints, removeProjectData } from '@/lib/tools/app-data';
+import { chosenCheckpointsIn, CHOSEN_CHECKPOINTS, cleanRootPath, rootKeyText } from '@/lib/tools/root-path';
 import { ROOT_PATH_MAX_CHARS, RUN_GOAL_MAX, TOOL_JSON_MAX_CHARS } from '@/lib/tools/run-vocabulary';
-import { documentBodyForStorage, goalTooLong, projectRootKey, sanitiseGoalForStorage, toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
+import { documentBodyForStorage, enginePathForStorage, goalTooLong, projectRootKey, sanitiseGoalForStorage, toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
 
 describe('a folder as the author typed it', () => {
     it.each([
@@ -125,4 +125,43 @@ describe('the app data', () => {
         expect(await fs.readdir(theirs)).toEqual(['tower.blend']);
         expect(await fs.readdir(path.join(root, 'projects'))).toEqual([]);
     });
+});
+
+describe('copies in a folder the author chose (13.3)', () => {
+    const link = 'link1234567890';
+    let chosen: string;
+    beforeEach(async () => {
+        chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
+    });
+    afterEach(() => fs.rm(chosen, { recursive: true, force: true }));
+
+    it('they are in a folder of ours inside it, by the project; without one they are in the app data, by the game', () => {
+        const at = { bookId: 'book1234567890', projectLinkId: link };
+        expect(checkpointFolder('/data', { ...at, checkpointRoot: null })).toBe(path.join('/data', 'projects', at.bookId, 'checkpoints'));
+        expect(checkpointFolder('/data', { ...at, checkpointRoot: chosen })).toBe(path.join(chosen, CHOSEN_CHECKPOINTS, link));
+        expect([chosenCheckpointsIn('/media/disk'), chosenCheckpointsIn('D:\\Copies')]).toEqual([`/media/disk/${CHOSEN_CHECKPOINTS}`, `D:\\Copies\\${CHOSEN_CHECKPOINTS}`]);
+    });
+
+    it('a purge takes one project’s copies and nothing else; our folder goes with the last of them, never the author’s', async () => {
+        const other = 'link0987654321';
+        for (const id of [link, other]) await fs.mkdir(path.join(chosen, CHOSEN_CHECKPOINTS, id, 'copy'), { recursive: true });
+        await fs.writeFile(path.join(chosen, 'my own.txt'), 'the author’s');
+        expect(await removeChosenCheckpoints([{ checkpointRoot: chosen, projectLinkId: link }])).toEqual({ removed: 1, missing: 0 });
+        expect(await fs.readdir(path.join(chosen, CHOSEN_CHECKPOINTS))).toEqual([other]);
+        // Not there: said, so that the caller can say it too.
+        expect(await removeChosenCheckpoints([{ checkpointRoot: chosen, projectLinkId: link }, { checkpointRoot: chosen, projectLinkId: other }])).toEqual({ removed: 1, missing: 1 });
+        expect(await fs.readdir(chosen)).toEqual(['my own.txt']);
+    });
+
+    it.each([
+        ['an id that is a path', { checkpointRoot: '/media/disk', projectLinkId: '../../home' }],
+        ['a folder that is not a full path', { checkpointRoot: 'media/disk', projectLinkId: link }],
+    ])('%s is never joined and removed', async (_what, at) => {
+        await expect(removeChosenCheckpoints([at])).rejects.toThrow(/^not a /);
+    });
+});
+
+it('a place in an engine is stored as that engine writes it, or not at all', () => {
+    for (const p of ['Assets/Ink/Gate <old>.asset', '/Game/Ink/Gate.Gate', '|world|gate']) expect(enginePathForStorage(p)).toBe(p);
+    for (const p of ['', 'Assets/a\nb', 'x'.repeat(1_025)]) expect(() => enginePathForStorage(p)).toThrow('not an engine path');
 });

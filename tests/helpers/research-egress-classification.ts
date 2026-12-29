@@ -108,6 +108,7 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'EditorQuestion.text': OTHERS_WORDS,
     'ToolConnection.executable': MACHINE_PATH,
     'GameProjectLink.rootPath': MACHINE_PATH,
+    'GameProjectLink.checkpointRoot': MACHINE_PATH,
     'GameDocument.body': 'a spec or a layout made by code from the bible, whose text is indexed where it is written',
     'AgentRun.goal': INDEXED,
     'AgentStep.request': TOOL_TEXT,
@@ -116,6 +117,10 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'AgentToolCall.dryRun': TOOL_TEXT,
     'AgentToolCall.result': TOOL_TEXT,
     'GameAssetVersion.manifest': 'ids, hashes and figures, with the names other people gave to the parts of their files and their own name: no sentence of the book',
+    'ProjectCheckpoint.storeRoot': MACHINE_PATH,
+    'ProjectCheckpoint.manifest': MACHINE_PATH,
+    'ProjectCheckpoint.rollback': MACHINE_PATH,
+    'EngineReceipt.enginePath': MACHINE_PATH,
 };
 
 /**

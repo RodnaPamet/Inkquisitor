@@ -21,7 +21,8 @@
  *      `BOOK_PURGED` audit row (ids and counts) commits with it. Since 6.2 the
  *      book's export files and covers are deleted from the object store in the
  *      same transaction, before the audit row (`exportObjects` counts them), and since 13.2 so is what the app keeps on
- *      this computer for a game's engine work (`<app data>/projects/<bookId>/`, which no cascade takes).
+ *      this computer for a game's engine work (`<app data>/projects/<bookId>/`, which no cascade takes), and since 13.3
+ *      the copies of its projects in a folder the author chose.
  *
  * One book's failure is logged and counted, never thrown: the others still
  * go, and the failed one is due again tomorrow. Idempotent: a book purged
@@ -31,6 +32,7 @@ import { randomUUID } from 'node:crypto';
 import { logEvent } from '@/app-layer/events/audit';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { fromCursor, JobCursorRepository } from '@/app-layer/repositories/job-cursor.repository';
+import { chosenCheckpointPlaces, clearChosenCheckpoints } from '@/app-layer/usecases/checkpoint-purge';
 import { restoreCutoff } from '@/lib/bible/book-retention';
 import { runInWorkspaceContext, runWithoutRls, jobScope } from '@/lib/db/rls-middleware';
 import { bookExportPrefix } from '@/lib/export/storage';
@@ -103,12 +105,15 @@ export async function purgeDeletedBooks(options: PurgeOptions = {}): Promise<Pur
                 async (db) => {
                     if (!(await BookRepository.lockPurgeDue(db, book.workspaceId, book.id, cutoff))) return false;
                     const contents = await BookRepository.contents(db, book.workspaceId, book.id);
+                    // Read before the rows go: they name the folders (13.3).
+                    const chosen = appData === null ? [] : await chosenCheckpointPlaces(db, book.workspaceId, book.id);
                     if ((await BookRepository.purge(db, book.workspaceId, book.id, cutoff)) !== 1) return false;
                     // 6.2: the book's export files and covers (`workspaces/<id>/exports/<bookId>/…`) go with it, inside
                     // the transaction, so a store that will not delete rolls the purge back and it is due again tomorrow.
                     const exportObjects = await storage.deletePrefix(bookExportPrefix(book.workspaceId, book.id));
                     // 13.2: and what is kept for its engine work, by the same rule.
                     await removeProjectData(book.id, appData);
+                    await clearChosenCheckpoints(chosen, { workspaceId: book.workspaceId, bookId: book.id });
                     await logEvent(ctx, { action: 'BOOK_PURGED', entityType: 'Book', entityId: book.id, details: { ...contents, exportObjects } }, { db, actorType: 'SYSTEM' });
                     return true;
                 },

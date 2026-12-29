@@ -219,12 +219,14 @@ describe('wiring', () => {
             Comment: ['body'],
             EditorQuestion: ['text'],
             ToolConnection: ['executable'],
-            GameProjectLink: ['rootPath'],
+            GameProjectLink: ['rootPath', 'checkpointRoot'],
             GameDocument: ['body'],
             AgentRun: ['goal'],
             AgentStep: ['request', 'answer'],
             AgentToolCall: ['args', 'dryRun', 'result'],
             GameAssetVersion: ['manifest'],
+            ProjectCheckpoint: ['storeRoot', 'manifest', 'rollback'],
+            EngineReceipt: ['enginePath'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

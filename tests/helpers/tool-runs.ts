@@ -2,13 +2,16 @@
  * A run carried out by the test in place of the tool host (Phase 13.2): the steps of `tool-call-steps.ts` in the order
  * their header gives, with the fake tool on a real folder between them. The host does the same in a process of its own.
  */
-import { AgentRunRepository, type AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
+import { randomUUID } from 'node:crypto';
+import { AgentRunRepository, ProjectCheckpointRepository, type AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { createAgentRun, decideToolCall, getAgentRun, type AgentRunInput, type RunView } from '@/app-layer/usecases/agent-runs';
 import { createBook } from '@/app-layer/usecases/books';
+import { noteCheckpointBegun } from '@/app-layer/usecases/checkpoint-steps';
 import { linkGameProject } from '@/app-layer/usecases/game-projects';
 import {
     claimAgentRun,
+    inHostScope,
     intendToolCall,
     proposeToolCall,
     recheckApprovedCall,
@@ -22,15 +25,38 @@ import {
     type Settled,
 } from '@/app-layer/usecases/tool-call-steps';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import type { CheckpointRequest, CheckpointStore } from '@/lib/tools/checkpoint-slot';
+import type { CheckpointPlace, CheckpointRequest, CheckpointStore } from '@/lib/tools/checkpoint-slot';
 import type { ApplyOutcome, Command, ReadBack, Session } from '@/lib/tools/contract';
 import { aCall, connected, dryRunOf, planned } from './adapter-contract';
 import type { FakeSubject } from './fake-tool';
 
-/** A store that keeps nothing: it counts what it was asked for. 13.3 brings the real one. */
-export function countingCheckpoints(): CheckpointStore & { readonly asked: CheckpointRequest[] } {
-    const asked: CheckpointRequest[] = [];
-    return { asked, take: async (r) => (asked.push(r), { ok: true, checkpointId: `checkpoint-${asked.length}` }) };
+export type CountingCheckpoints = CheckpointStore & { readonly asked: CheckpointRequest[]; /** The ids it gave out. */ readonly ids: string[] };
+/** The size every copy of `countingCheckpoints` is said to have. */
+export const COUNTED = { files: 1, bytes: 12 } as const;
+/** A row for a copy nobody made: the database asks that a call's checkpoint is one. */
+export async function checkpointRow(at: CheckpointPlace & { runId: string }): Promise<string> {
+    const id = `checkpoint-${randomUUID()}`;
+    await noteCheckpointBegun(at, { id, runId: at.runId, kind: 'BATCH', vcs: null });
+    const facts = { state: 'READY', manifestSha256: 'a'.repeat(64), files: COUNTED.files, bytes: BigInt(COUNTED.bytes), verifiedAt: new Date(), rolledBackAt: null } as const;
+    await inHostScope(at.workspaceId, (db) => ProjectCheckpointRepository.mirror(db, at.workspaceId, id, facts));
+    return id;
+}
+/** A store that keeps nothing: it counts what it was asked for. The real one is `projectCheckpoints`. */
+export function countingCheckpoints(): CountingCheckpoints {
+    const [asked, ids]: [CheckpointRequest[], string[]] = [[], []];
+    return {
+        asked,
+        ids,
+        measure: async () => ({ ok: true, ...COUNTED }),
+        take: async (r) => {
+            asked.push(r);
+            ids.push(await checkpointRow(r));
+            return { ok: true, checkpointId: ids.at(-1)! };
+        },
+        stillHeld: async () => ({ ok: true, moved: [] }),
+        finish: async () => ({ ok: true, seen: { changes: [], more: 0, changed: 0, undeclared: 0 } }),
+        resume: async () => true,
+    };
 }
 
 /** No tool host listens here: what would be sent to it is dropped, or kept by a suite that asks what it was. */
@@ -43,14 +69,14 @@ export const makeRun = async (ctx: WorkspaceRequestContext, bookId: string, proj
 /** What the author does with the newest plan: exactly what the page shows. */
 export async function decide(ctx: WorkspaceRequestContext, bookId: string, runId: string, over: { decision?: 'APPROVED' | 'REFUSED'; forRun?: boolean } = {}): Promise<RunView> {
     const call = (await getAgentRun(ctx, bookId, runId)).calls.at(-1)!;
-    return decideToolCall(ctx, bookId, runId, call.id, { decision: over.decision ?? 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(over.forRun ? { forRun: true } : {}) }, { send });
+    return decideToolCall(ctx, bookId, runId, call.id, { decision: over.decision ?? 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(call.checkpoint ? { checkpointBytes: call.checkpoint.bytes } : {}), ...(over.forRun ? { forRun: true } : {}) }, { send });
 }
 
 export class TestHost {
     constructor(
         readonly subject: FakeSubject,
         readonly session: Session,
-        readonly checkpoints: (CheckpointStore & { readonly asked: CheckpointRequest[] }) | null,
+        readonly checkpoints: CountingCheckpoints | null,
     ) {}
 
     static async on(subject: FakeSubject, checkpoints: TestHost['checkpoints'] = countingCheckpoints()): Promise<TestHost> {
@@ -71,7 +97,7 @@ export class TestHost {
         // A look has no plan and no dry run.
         const look = over.dryRun === null;
         const command = look ? wanted : await planned(this.subject, wanted);
-        return proposeToolCall(held, { command, dryRun: look ? null : await dryRunOf(this.subject, this.session, command), engine: { fake: true }, toolListSha256: this.session.toolListSha256, starting: false, checkpoints: this.checkpoints, ...over });
+        return proposeToolCall(held, { command, dryRun: look ? null : await dryRunOf(this.subject, this.session, command), engine: { fake: true }, toolListSha256: this.session.toolListSha256, starting: false, checkpoint: this.checkpoints ? { ok: true, ...COUNTED } : null, ...over });
     }
 
     async seen(command: Command): Promise<SeenNow> {
@@ -85,7 +111,7 @@ export class TestHost {
         const before = await recheckApprovedCall(held, call.id, await this.seen(command));
         if (!before.ok) return { refused: before.code };
         const { signal } = new AbortController();
-        const taken = this.checkpoints ? await this.checkpoints.take({ ...held, toolCallId: call.id, projectRoot: this.subject.projectRoot, writes: [] }, signal) : null;
+        const taken = this.checkpoints ? await this.checkpoints.take({ ...held, toolCallId: call.id, projectRoot: this.subject.projectRoot, writes: [], confirmedBytes: COUNTED.bytes, editor: null }, signal) : null;
         const intended = await intendToolCall(held, call.id, await this.seen(command), taken);
         if (!intended.ok) return { refused: intended.code };
         if (o.stopAfter) return { intended: true };

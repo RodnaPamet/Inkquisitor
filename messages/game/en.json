@@ -112,7 +112,7 @@
     "engine": {
         "title": "Engine",
         "intro": "Link the folder of your engine project, and Inkquisitor can work on it through plans. A plan says what it would change. Nothing changes before you approve it, and nothing counts as done until it was read back.",
-        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to build it, and reads back what happened. A stand-in takes the place of the tool, so your project’s own files stay as they are.",
+        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool. Before it writes, a copy of the project is kept that you can go back to.",
         "limitedProtection": "Limited protection: on this system a tool that Inkquisitor starts has no hard limit on its memory. It is watched, and ended when it takes too much.",
         "notPermitted": "Only the game’s owner and its full editors can work with its engine project.",
         "readOnly": "This game is read-only, so no folder can be linked and no run can start. What is here stays as the record.",
@@ -164,6 +164,19 @@
                 "write": "Write the bible now",
                 "written": "Written {date}",
                 "notWritten": "Not written yet"
+            },
+            "rollback": "It is being put back as it was before a step. Nothing else starts on it until that is over. If this stays, look again.",
+            "copies": {
+                "title": "Copies to go back to",
+                "help": "Before a step changes the project, all of it is copied, as large as it is. A copy is kept for 14 days, up to 20 GB for a project, and never fewer than the newest 5.",
+                "notEncrypted": "The copies are not encrypted. Whoever can read this disk can read them.",
+                "deleted": "Deleting this game for good, or the workspace, deletes them too. If they are on a disk that is not connected at that moment, delete them there yourself.",
+                "where": "New copies go to",
+                "appData": "This app’s own folder on this computer",
+                "folder": "Another folder for them",
+                "folderHelp": "Its full path. On the project’s own disk a copy is often quicker and takes less room. The copies go into a folder of their own inside it, named Inkquisitor checkpoints. Copies already made stay where they are.",
+                "use": "Keep copies there",
+                "useAppData": "Use the app’s own folder"
             }
         },
         "runs": {
@@ -199,7 +212,8 @@
                 "CLAIM_EXPIRED": "The app stopped in the middle of it.",
                 "NOT_PERMITTED": "The person who started it may no longer do so.",
                 "BOOK_READ_ONLY": "The game became read-only.",
-                "HOST_STOPPED": "The app was closed, or could not take the work."
+                "HOST_STOPPED": "The app was closed, or could not take the work.",
+                "UNDECLARED_WRITE": "Something changed in the project during this step that its plan did not name, so the run stopped. What it was is listed with the copy below."
             }
         },
         "call": {
@@ -265,7 +279,7 @@
                 "BUILD": "Building runs code that is already in your project. What that code does is outside what Inkquisitor can undo.",
                 "NETWORK": "What is sent to another computer cannot be taken back.",
                 "DESTROY": "What is removed or replaced comes back only from the copy that is kept first.",
-                "NONE": "Nothing here is final: a copy to go back to is kept before the first change."
+                "NONE": "Nothing here is final: a copy of the project is kept before it is changed, and you can go back to it."
             },
             "exact": "The exact command",
             "exactCut": "Only its beginning is shown: it is very long.",
@@ -282,7 +296,8 @@
             "closeTitle": "Settle this yourself?",
             "closeHelp": "It stays marked as unknown, and other work on the project may start again.",
             "closed": "You looked at it yourself.",
-            "checkedInconclusive": "The project was read back, and it is not as planned and not as it was before. Look at it yourself."
+            "checkedInconclusive": "The project was read back, and it is not as planned and not as it was before. Look at it yourself.",
+            "copy": "A copy of the project is kept first: {size} in all, files: {files}. Approving allows a copy of up to {most}."
         },
         "errors": {
             "generic": "It stopped with the code {code}.",
@@ -301,7 +316,7 @@
             "INVALID_ARGS": "The command was not well formed.",
             "PATH_REFUSED": "It would have reached outside the project.",
             "CAPABILITY_REFUSED": "The permission for it was no longer good.",
-            "CHECKPOINT_REQUIRED": "A copy to go back to has to be kept first, and this version cannot keep one yet.",
+            "CHECKPOINT_REQUIRED": "A copy to go back to has to be kept first, and it could not be.",
             "UNSUPPORTED_COMMAND": "The tool cannot do this.",
             "TOO_LARGE": "The answer was too large.",
             "TOOL_ERROR": "The tool reported an error.",
@@ -320,7 +335,9 @@
             "TIMEOUT": "The tool did not answer in time.",
             "EDITOR_EXITED": "The tool closed.",
             "APP_RESTARTED": "The app stopped in the middle of it.",
-            "BAD_ANSWER": "The tool gave an answer that could not be read."
+            "BAD_ANSWER": "The tool gave an answer that could not be read.",
+            "CHECKPOINT_NO_SPACE": "There is not enough room for the copy that has to be kept first.",
+            "ROLLBACK_PENDING": "The project was being put back, and that is not over."
         },
         "refusals": {
             "generic": "That did not work. Try again.",
@@ -342,7 +359,127 @@
                 "NETWORK_PATH": "A folder on another computer cannot be linked.",
                 "CONTROL_CHARACTER": "The path holds a character that cannot be shown.",
                 "DOT_SEGMENT": "Type the path without . or .. in it.",
-                "WHOLE_DISK": "That is a whole disk. Type a folder on it."
+                "WHOLE_DISK": "That is a whole disk. Type a folder on it.",
+                "IN_A_PROJECT": "That folder lies in a linked project. Copies of a project cannot be kept inside one."
+            },
+            "ROLLBACK_PENDING": "The project is being put back as it was. Wait until that is over.",
+            "ROLLBACK_CONFLICT": "Some files need your answer first. Nothing was changed.",
+            "NOTHING_TO_ROLL_BACK": "There is no copy of that to go back to any more."
+        },
+        "copies": {
+            "title": "Copies to go back to",
+            "truncated": "Only the newest {max} copies are shown.",
+            "before": "Before step {position}",
+            "beforeStep": "Before a step that was not sent",
+            "beforeRollback": "Before the project was put back, {date}",
+            "holds": "Made {date}. {size} in all, files: {files}.",
+            "states": {
+                "WRITING": "Being made",
+                "READY": "Kept",
+                "INCOMPLETE": "Not made",
+                "ROLLED_BACK": "Gone back to",
+                "PRUNED": "Deleted"
+            },
+            "pruned": "It was deleted after its time, so there is no way back to it any more.",
+            "seenNone": "Nothing in the project changed during this step.",
+            "seenNotSent": "This step was never sent to the tool, so there is nothing of it to take back. What changed in the project meanwhile is not from it, and is left as it is.",
+            "seenUnknown": "Nobody could look at the project after this step, so what changed is not known.",
+            "undeclared": "Changed during this step, and not in its plan: {count}",
+            "declared": "Changed as planned: {count}",
+            "undeclaredHelp": "It may have been the step, or somebody else at the same time. Nobody can tell which.",
+            "more": "Not listed here: {count} more.",
+            "did": {
+                "ADDED": "new",
+                "CHANGED": "changed",
+                "REMOVED": "removed"
+            },
+            "look": "See what going back would do",
+            "lookAgain": "Look again",
+            "looking": "Looking at the project. Nothing is changed.",
+            "waitingForHost": "If this stays, close the app and open it again.",
+            "again": "The project had changed since you read this, so nothing was put back. Read it again.",
+            "back": "Comes back as it was: {count}",
+            "away": "Is taken away, because it was not there: {count}",
+            "leftUnknown": "How the step left these files is not known, so you are asked about each of them.",
+            "conflictTitle": "Not as the step left them: {count}",
+            "conflictHelp": "You, or a program, changed these since. Choose for each.",
+            "notLost": "What you do not keep is not lost: it goes to the copy that is made first.",
+            "keepMine": "Keep it as it is now",
+            "putBack": "Put the old one back",
+            "takeAway": "Take it away",
+            "others": "All the others",
+            "othersKeep": "Keep them as they are now",
+            "othersBack": "Go back for all of them",
+            "blocked": "In the way, and cannot be moved: {count}",
+            "blockedHelp": "Move these somewhere else yourself, then look again.",
+            "first": "A copy of the project as it is now is made first: {size}, or up to {most}, files: {files}. With it you can take this back too.",
+            "noRoom": "There is not enough room for that copy now. Make some, then look again.",
+            "notCovered": "Going back does not reach what is still unsaved in an open editor, and nothing outside the project’s folder. The folders of your version control are left as they are.",
+            "otherUndo": {
+                "UNITY_ASSISTANT": "Unity’s own assistant is in this project, and it may keep checkpoints of its own. They are left alone, and they know nothing of this one.",
+                "UNREAL_FILE_SANDBOX": "Unreal’s file sandbox holds changes of this project back. It is left alone, and it knows nothing of this copy."
+            },
+            "go": "Go back to this copy",
+            "going": "The project is being put back.",
+            "unfinished": "The project could not be put back whole yet. Close every program that has these files open, then choose Look again on the folder above. Nothing else is done to the project first.",
+            "unfinishedStore": "The project could not be put back whole yet, because its copies cannot be found. Bring them back to where they were, then choose Look again on the folder above. Nothing else is done to the project first.",
+            "refused": "Nothing was put back.",
+            "done": "The project is as this copy has it.",
+            "doneCutOff": "The app stopped in the middle of it, and it was finished when the app started again. The project is as this copy has it, except for the files you chose to keep.",
+            "restored": "Files that came back: {count}",
+            "takenAway": "Taken away: {count}",
+            "quarantine": "They were not thrown away. They are in {folder}, where names.json says which is which, until this copy is deleted.",
+            "kept": "Kept as they were: {count}",
+            "shared": "These were one file under two names. They came back as files of their own: {count}",
+            "differs": "Not as they should be when they were read again: {count}",
+            "noEditor": "No open editor was asked. If one has this project open, load it again there before you save anything.",
+            "reloadFailed": "The editor did not load the project again. Do that there before you save anything.",
+            "room": {
+                "STORE": "It needs {needed}, and {free} is free on the disk of the copies.",
+                "PROJECT": "It needs {needed}, and {free} is free on the disk of the project."
+            },
+            "files": "Files: {count}",
+            "why": {
+                "PROJECT_MISSING": "The project’s folder could not be opened.",
+                "UNREADABLE": "Some files could not be read.",
+                "NAME_NOT_TEXT": "Some files have names that cannot be read as text.",
+                "OTHER_DISK": "Part of the project is on another disk.",
+                "MOVING": "Files kept changing while they were copied. Close what writes to the project, and try again.",
+                "TOO_MANY_FILES": "The project has more files than can be copied.",
+                "ABORTED": "It was called off.",
+                "STORE_IN_PROJECT": "The folder for the copies lies in the project, or the project in it.",
+                "WRITE_REFUSED": "The plan would write where nothing can be copied first.",
+                "SIZE_NOT_CONFIRMED": "The project has grown past the size you approved. Start again to see the new size.",
+                "NO_SPACE": "There is not enough room.",
+                "DISK_ERROR": "The disk gave an error.",
+                "ID_TAKEN": "The copy could not be given a name of its own.",
+                "NO_SUCH_CHECKPOINT": "The copy is not where it was put.",
+                "NOT_READY": "The copy is not whole.",
+                "BATCH_CLOSED": "The step was over already.",
+                "EDITOR": "The open editor stands in the way.",
+                "ROLLBACK_PENDING": "An earlier going back is not over.",
+                "CHANGED_SINCE": "Some files changed just now. Look again.",
+                "IN_THE_WAY": "Something stands in the way.",
+                "NOTHING_TO_DO": "Nothing is different from this copy, so there is nothing to put back.",
+                "COPY_DAMAGED": "The copy is damaged, so nothing was put back from it.",
+                "FILE_HELD": "Another program has a file open. Close it, and try again.",
+                "UNFINISHED": "It could not be finished.",
+                "STORE_MISSING": "The copies are not where they were put. If they are on another disk, connect that disk.",
+                "CUT_OFF": "The app stopped in the middle of it, and the project was left as it was.",
+                "FOLDER_MISSING": "The project’s folder is not where it was.",
+                "APPROVAL_EXPIRED": "Your approval lapsed before it was used.",
+                "NOT_PERMITTED": "The person who asked for it may no longer do so.",
+                "HOST_STOPPED": "The part of Inkquisitor that works with your tools could not be told."
+            },
+            "showAll": "Show all {count}",
+            "said": {
+                "ASKED": "Looking at the project.",
+                "SHOWN": "What going back would do is shown.",
+                "APPROVED": "The project is being put back.",
+                "RUNNING": "The project is being put back.",
+                "UNFINISHED": "The project could not be put back whole yet.",
+                "REFUSED": "Nothing was put back.",
+                "DONE": "The project was put back."
             }
         }
     }

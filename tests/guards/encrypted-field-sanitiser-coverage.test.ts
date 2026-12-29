@@ -205,15 +205,21 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
     'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.checkpointRoot': { repository: 'GameProjectLinkRepository', writeMethods: ['keepCopiesIn'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
     'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
     'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },
     'AgentStep.request': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentStep.answer': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentToolCall.args': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentToolCall.dryRun': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
-    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['settle'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     // Phase 14.1 (D77): an asset's file. Its maker's name is prose; the rest is ids, figures and a file's own names, held to a schema.
     'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
+    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['create', 'settle', 'refuseWithoutCopy'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    // Phase 13.3 (D78): where a copy of a project is, what changed in the project meanwhile, and what a rollback would do or did.
+    'ProjectCheckpoint.storeRoot': { repository: 'ProjectCheckpointRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'ProjectCheckpoint.manifest': { repository: 'ProjectCheckpointRepository', writeMethods: ['seen', 'pruned'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'ProjectCheckpoint.rollback': { repository: 'ProjectCheckpointRepository', writeMethods: ['rollback', 'pruned'], sanitiser: 'rollbackNoteText', derived: TOOL_JSON_WHY },
+    'EngineReceipt.enginePath': { repository: 'EngineReceiptRepository', writeMethods: ['create'], sanitiser: 'enginePathForStorage', derived: 'where a thing stands in an engine, refused unless it is a path of a stored length without control characters: cleaned as prose it would name another place' },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -270,6 +276,8 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     GameDocumentRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameDocument' },
     AgentRunRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentRun' },
     AgentStepRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentStep' },
+    ProjectCheckpointRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ProjectCheckpoint' },
+    EngineReceiptRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'EngineReceipt' },
     AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
     GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
 };

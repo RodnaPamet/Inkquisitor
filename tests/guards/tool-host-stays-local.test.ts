@@ -19,7 +19,8 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 /** The host's own modules. */
 const isTheHosts = (rel: string): boolean =>
     /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake)\//.test(rel) ||
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts'].includes(rel);
+    /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
+    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel);
 
 /** The one process that may, what builds the by-hand records of a tool (13.1), and the desktop application, which starts the host as a process. */
 const MAY = ['scripts/tool-host.ts', 'scripts/engine-record.ts'];
@@ -68,7 +69,7 @@ it('the host itself does, so the names above are the ones that exist', () => {
     const files = new Set(GIT_POPULATION.files);
     const seen = new Set<string>(['scripts/tool-host.ts']);
     for (const rel of seen) for (const next of importsOf(GIT_POPULATION, rel, files)) seen.add(next);
-    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/app-layer/usecases/tool-call-steps.ts']) {
+    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/tool-host/rollback.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/lib/tools/checkpoint/store.ts', 'src/lib/tools/checkpoint/rollback.ts']) {
         expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
     }
     // What starts a program waits for the first adapter that does (13.4); it is the host's already.
@@ -78,6 +79,7 @@ it('the host itself does, so the names above are the ones that exist', () => {
 it.each([
     ['a route', 'src/app/api/planted/route.ts', "import { launchTool } from '@/lib/tools/launch';"],
     ['a page, through a module between', 'src/app/planted/page.tsx', "import '@/lib/planted';"],
+    ['a page that copies a project', 'src/app/planted/page.tsx', "import { rollBack } from '@/lib/tools/checkpoint/rollback';"],
     ['the desktop application', 'desktop/planted.ts', "import '../src/app-layer/tool-host/run';"],
     ['another script, late', 'scripts/planted.ts', "void import('../src/lib/tools/host/machine-lock');"],
     ['the worker', 'scripts/worker.ts', "import '../src/app-layer/usecases/tool-call-steps.js';"],

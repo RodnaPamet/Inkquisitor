@@ -1,6 +1,6 @@
 /**
  * The tools' tables (Phase 13.2, D77): connections, linked projects, exported documents, runs, their steps and calls,
- * and the approvals. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
+ * the approvals, and since 13.3 the checkpoints and the receipts. Every query filters by workspace, and by book where the table has one (the RLS policies hold both
  * again); every list is bounded. Paths, plans, arguments and answers are encrypted by the extension; their writers make
  * them fit to store first (`src/lib/tools/storage.ts`, `encrypted-field-sanitiser-coverage`).
  *
@@ -11,7 +11,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { Tool } from '@/lib/tools/contract';
-import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type ConnectionState, type DocumentKind, type LinkState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import { LIVE_RUN_STATUSES, OPEN_ROLLBACK_STATES, type ApprovalDecision, type CallStatus, type CheckpointKind, type ConnectionState, type DocumentKind, type LinkState, type RollbackState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 
 type Db = PrismaTx;
 
@@ -68,7 +68,7 @@ export const ToolConnectionRepository = {
 
 // ─── Linked projects ───────────────────────────────────────────────
 
-const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, createdAt: true } as const;
+const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, checkpointRoot: true, createdAt: true } as const;
 export type GameProjectLinkRow = Prisma.GameProjectLinkGetPayload<{ select: typeof LINK_SELECT }>;
 
 export const GameProjectLinkRepository = {
@@ -113,6 +113,19 @@ export const GameProjectLinkRepository = {
     },
     async bibleWritten(db: Db, workspaceId: string, id: string, at: Date): Promise<void> {
         await db.gameProjectLink.updateMany({ where: { workspaceId, id }, data: { bibleWrittenAt: at } });
+    },
+    /** Where the next copies go; null: the app's own data. The ones there are stay where they are, and say so themselves. */
+    async keepCopiesIn(db: Db, workspaceId: string, bookId: string, id: string, checkpointRoot: string | null): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { checkpointRoot } });
+        return r.count === 1;
+    },
+    /** Every link of these, let go or not, in id order: whose copies the host still looks after. */
+    async listByIds(db: Db, workspaceId: string, ids: readonly string[]): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, id: { in: [...ids] } }, orderBy: { id: 'asc' }, take: ids.length, select: LINK_SELECT });
+    },
+    /** The folders a book's links name for their copies, a page in id order: what a purge has to clear beside the app data. */
+    async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; checkpointRoot: string | null }>> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, bookId, checkpointRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, checkpointRoot: true } });
     },
     async unlink(db: Db, workspaceId: string, bookId: string, id: string): Promise<boolean> {
         const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { state: 'UNLINKED' } });
@@ -264,6 +277,8 @@ const CALL_LINE_SELECT = {
     errorCode: true,
     verdict: true,
     checkpointId: true,
+    checkpointFiles: true,
+    checkpointBytes: true,
     createdAt: true,
     intendedAt: true,
     settledAt: true,
@@ -287,6 +302,10 @@ export interface CallWrite {
     status: Extract<CallStatus, 'PROPOSED' | 'APPROVED' | 'REFUSED'>;
     errorCode: string | null;
     settledAt: Date | null;
+    /** What a copy of the project was measured to hold; none: it needs none, or it was refused. */
+    checkpoint?: { files: number; bytes: bigint } | null;
+    /** Why there can be no copy, for a call that is refused as it is planned. */
+    result?: string | null;
 }
 
 export const AgentToolCallRepository = {
@@ -308,6 +327,9 @@ export const AgentToolCallRepository = {
                 status: data.status,
                 errorCode: data.errorCode,
                 settledAt: data.settledAt,
+                checkpointFiles: data.checkpoint?.files ?? null,
+                checkpointBytes: data.checkpoint?.bytes ?? null,
+                result: data.result ?? null,
             },
             select: CALL_SELECT,
         });
@@ -350,6 +372,11 @@ export const AgentToolCallRepository = {
     },
     async refuse(db: Db, workspaceId: string, id: string, errorCode: string, at: Date): Promise<boolean> {
         const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at } });
+        return r.count === 1;
+    },
+    /** No copy could be kept, so it was not sent. `result`: why, in numbers and names for the author. */
+    async refuseWithoutCopy(db: Db, workspaceId: string, id: string, errorCode: string, at: Date, result: string): Promise<boolean> {
+        const r = await db.agentToolCall.updateMany({ where: { workspaceId, id, status: { in: ['PROPOSED', 'APPROVED'] } }, data: { status: 'REFUSED', errorCode, settledAt: at, result } });
         return r.count === 1;
     },
     /** Every open plan of a run that is over: none of them was sent. */
@@ -417,5 +444,147 @@ export const ToolApprovalRepository = {
     async use(db: Db, workspaceId: string, id: string, at: Date): Promise<boolean> {
         const r = await db.toolApproval.updateMany({ where: { workspaceId, id, scope: 'CALL', decision: 'APPROVED', usedAt: null }, data: { usedAt: at } });
         return r.count === 1;
+    },
+};
+
+// ─── Checkpoints (13.3) ────────────────────────────────────────────
+
+const CHECKPOINT_SELECT = {
+    id: true,
+    bookId: true,
+    projectLinkId: true,
+    runId: true,
+    kind: true,
+    storeRoot: true,
+    manifest: true,
+    files: true,
+    bytes: true,
+    state: true,
+    why: true,
+    createdAt: true,
+    verifiedAt: true,
+    rolledBackAt: true,
+    rollbackState: true,
+    rollback: true,
+    rollbackById: true,
+    rollbackAt: true,
+} as const;
+export type ProjectCheckpointRow = Prisma.ProjectCheckpointGetPayload<{ select: typeof CHECKPOINT_SELECT }>;
+
+/** What the store says of a copy that is whole. */
+export interface CheckpointFacts {
+    state: 'READY' | 'ROLLED_BACK';
+    manifestSha256: string;
+    files: number;
+    bytes: bigint;
+    verifiedAt: Date;
+    rolledBackAt: Date | null;
+}
+/** States a copy can still be changed from. */
+const STANDING = ['WRITING', 'READY', 'ROLLED_BACK'];
+
+export const ProjectCheckpointRepository = {
+    /** Before the first byte is copied, so that a copy that was cut off is known. */
+    async create(db: Db, workspaceId: string, data: { id: string; bookId: string; projectLinkId: string; runId: string; kind: CheckpointKind; storeRoot: string | null; vcsKind: string; vcsBase: string | null; createdAt: Date }): Promise<void> {
+        await db.projectCheckpoint.create({
+            data: { workspaceId, id: data.id, bookId: data.bookId, projectLinkId: data.projectLinkId, runId: data.runId, kind: data.kind, storeRoot: data.storeRoot, vcsKind: data.vcsKind, vcsBase: data.vcsBase, createdAt: data.createdAt },
+            select: { id: true },
+        });
+    },
+    async find(db: Db, workspaceId: string, id: string): Promise<ProjectCheckpointRow | null> {
+        return db.projectCheckpoint.findFirst({ where: { workspaceId, id }, select: CHECKPOINT_SELECT });
+    },
+    /** A run's copies, newest first; `take` rows. */
+    async listForRun(db: Db, workspaceId: string, runId: string, take: number): Promise<ProjectCheckpointRow[]> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, runId }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: CHECKPOINT_SELECT });
+    },
+    /** It is whole, or what the store says of it has changed. */
+    async mirror(db: Db, workspaceId: string, id: string, facts: CheckpointFacts): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id, state: { in: STANDING } },
+            data: { state: facts.state, manifestSha256: facts.manifestSha256, files: facts.files, bytes: facts.bytes, verifiedAt: facts.verifiedAt, rolledBackAt: facts.rolledBackAt },
+        });
+        return r.count === 1;
+    },
+    /** No copy after all. */
+    async giveUp(db: Db, workspaceId: string, id: string, why: string): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({ where: { workspaceId, id, state: { in: STANDING } }, data: { state: 'INCOMPLETE', why, files: 0, bytes: 0 } });
+        return r.count === 1;
+    },
+    /** What the batch changed. */
+    async seen(db: Db, workspaceId: string, id: string, manifest: string): Promise<boolean> {
+        const r = await db.projectCheckpoint.updateMany({ where: { workspaceId, id, state: { in: STANDING } }, data: { manifest } });
+        return r.count === 1;
+    },
+    /** The copy is gone, and with it every path here. */
+    async pruned(db: Db, workspaceId: string, ids: readonly string[]): Promise<number> {
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id: { in: [...ids] }, state: { in: ['READY', 'ROLLED_BACK'] } },
+            data: { state: 'PRUNED', manifest: null, files: 0, bytes: 0, rollbackState: null, rollback: null, rollbackAt: null },
+        });
+        return r.count;
+    },
+    /** From one of these states of a rollback (null: none was asked for) to another. */
+    async rollback(db: Db, workspaceId: string, id: string, data: { from: ReadonlyArray<RollbackState | null>; to: RollbackState; rollback: string | null; at: Date; byId?: string }): Promise<boolean> {
+        const states = data.from.filter((s) => s !== null);
+        const r = await db.projectCheckpoint.updateMany({
+            where: { workspaceId, id, OR: [...(states.length > 0 ? [{ rollbackState: { in: states } }] : []), ...(data.from.includes(null) ? [{ rollbackState: null }] : [])] },
+            data: { rollbackState: data.to, rollback: data.rollback, rollbackAt: data.at, rollbackById: data.byId },
+        });
+        return r.count === 1;
+    },
+    /** The rollback of this project that stands in the way of everything else; one at most (the partial unique index). */
+    async openRollback(db: Db, workspaceId: string, projectLinkId: string): Promise<ProjectCheckpointRow | null> {
+        return db.projectCheckpoint.findFirst({ where: { workspaceId, projectLinkId, rollbackState: { in: [...OPEN_ROLLBACK_STATES] } }, select: CHECKPOINT_SELECT });
+    },
+    /** A project's copies that something was under way with, or that exist: what the host brings up to the disk. Newest first. */
+    async listStanding(db: Db, workspaceId: string, projectLinkId: string, take: number): Promise<ProjectCheckpointRow[]> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, projectLinkId, state: { in: STANDING } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take, select: CHECKPOINT_SELECT });
+    },
+    /** The folders a book's copies were put in that an author had chosen, a page in id order (for the purges). */
+    async chosenRoots(db: Db, workspaceId: string, bookId: string, after: string, take: number): Promise<Array<{ id: string; projectLinkId: string; storeRoot: string | null }>> {
+        return db.projectCheckpoint.findMany({ where: { workspaceId, bookId, storeRoot: { not: null }, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, projectLinkId: true, storeRoot: true } });
+    },
+    /** The projects with a copy that stands, or only those something was cut off on, outside row-level security: ids only. */
+    async projectsWithCopies(db: PrismaClient, only: 'CUT_OFF' | 'ALL', after: string, take: number): Promise<Array<{ workspaceId: string; projectLinkId: string }>> {
+        const rows = await db.projectCheckpoint.groupBy({
+            by: ['projectLinkId', 'workspaceId'],
+            where: { projectLinkId: { gt: after }, ...(only === 'ALL' ? { state: { in: STANDING } } : { OR: [{ state: 'WRITING' }, { rollbackState: { in: ['RUNNING', 'UNFINISHED'] } }] }) },
+            orderBy: { projectLinkId: 'asc' },
+            take,
+        });
+        return rows.map(({ workspaceId, projectLinkId }) => ({ workspaceId, projectLinkId }));
+    },
+};
+
+// ─── Receipts (13.3; written from 14.1 on) ─────────────────────────
+
+export const EngineReceiptRepository = {
+    async create(
+        db: Db,
+        workspaceId: string,
+        data: { bookId: string; projectLinkId: string; toolCallId: string; subject: DocumentKind; documentId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number>> | null; verdict: Verdict; stateSha256: string },
+    ): Promise<{ id: string }> {
+        return db.engineReceipt.create({
+            data: {
+                workspaceId,
+                bookId: data.bookId,
+                projectLinkId: data.projectLinkId,
+                toolCallId: data.toolCallId,
+                subject: data.subject,
+                documentId: data.documentId,
+                enginePath: data.enginePath,
+                settingsSha256: data.settingsSha256,
+                measured: data.measured ? { ...data.measured } : undefined,
+                verdict: data.verdict,
+                stateSha256: data.stateSha256,
+            },
+            select: { id: true },
+        });
+    },
+    /** Every receipt of the batches sent under this copy: what they say is in the engine is not there any more. */
+    async rolledBack(db: Db, workspaceId: string, checkpointId: string, at: Date): Promise<number> {
+        const r = await db.engineReceipt.updateMany({ where: { workspaceId, rolledBackAt: null, toolCall: { checkpointId } }, data: { rolledBackAt: at } });
+        return r.count;
     },
 };

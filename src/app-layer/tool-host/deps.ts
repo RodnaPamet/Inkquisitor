@@ -38,7 +38,7 @@ export interface ToolHostDeps {
     /** The tool to drive, or null where there is none. */
     offer: (asked: ToolAsked) => OfferedTool | null;
     planner: Planner;
-    /** 13.3 puts one here. Null: a change that needs a checkpoint is refused when it is planned. */
+    /** The copies (13.3, `checkpoints.ts`). Null: a change that needs one is refused when it is planned. */
     checkpoints: CheckpointStore | null;
     /** The host is going down. */
     signal: AbortSignal;
