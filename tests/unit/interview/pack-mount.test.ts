@@ -25,6 +25,7 @@ import { QUESTION_PROMPT_VERSION } from '@/lib/interview/prompt';
 import type { InterviewableKind } from '@/lib/bible/kinds';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
 import { structuralPacks, type StructuralPacks } from '../../helpers/structural-packs';
+import { ONLINE } from '../../helpers/edition';
 
 /** The shipped packs, each with a real model's record since 2026-12-18. */
 const shipped = getPacks();
@@ -78,9 +79,9 @@ describe('the shipped packs (D11)', () => {
     });
 
     it('production refuses every structural record, development and test accept it, and nothing overrides the mode', async () => {
-        expect(packRecordModeOf({ NODE_ENV: 'production' })).toBe('model');
-        expect(packRecordModeOf({ NODE_ENV: 'development' })).toBe('structural');
-        expect(packRecordModeOf({ NODE_ENV: 'test' })).toBe('structural');
+        expect(packRecordModeOf({ ...ONLINE, NODE_ENV: 'production' })).toBe('model');
+        expect(packRecordModeOf({ ...ONLINE, NODE_ENV: 'development' })).toBe('structural');
+        expect(packRecordModeOf({ ...ONLINE, NODE_ENV: 'test' })).toBe('structural');
         expect(packRecordModeOf({ NODE_ENV: 'production', INTERVIEW_PACK_RECORDS: 'structural' } as never)).toBe('model');
         const refused = await packMounts(packs, 'model');
         expect(refused.size).toBe(27);

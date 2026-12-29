@@ -23,6 +23,7 @@ import { retentionMode } from '@/lib/ai/config';
 import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config';
 import { serverEnvRefusals, serverEnvSchema } from '@/env-schema';
 import { codeOf } from '../../helpers/source-blocks';
+import { ONLINE } from '../../helpers/edition';
 
 function inputs(over: Partial<ChecklistInputs> & { recordRaw?: unknown } = {}): ChecklistInputs {
     const { recordRaw, ...rest } = over;
@@ -302,8 +303,8 @@ describe('CONFIG gates', () => {
         it.each(cases.map((c) => [JSON.stringify(c), c]))('%s', (_label, over) => {
             const e = env(over);
             const pass = gate('sign-in-providers', inputs({ env: e })).status === 'PASS';
-            expect(pass).toBe(socialProviderConfigProblems({ ...e, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: undefined }).length === 0);
-            if (pass) expect(configuredSocialProviders(e).length).toBeGreaterThan(0);
+            expect(pass).toBe(socialProviderConfigProblems({ ...ONLINE, ...e, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: undefined }).length === 0);
+            if (pass) expect(configuredSocialProviders({ ...ONLINE, ...e }).length).toBeGreaterThan(0);
         });
     });
 

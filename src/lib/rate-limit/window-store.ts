@@ -33,6 +33,7 @@ import { Ratelimit } from '@upstash/ratelimit';
 // and the build's Edge Runtime warning (issue #8). This one uses `fetch` alone.
 import { Redis } from '@upstash/redis/cloudflare';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { clientRateLimitKeyFrom } from '@/lib/http/client-ip';
 
 export interface WindowCheck {
@@ -50,9 +51,9 @@ export interface WindowPolicy {
     windowMs: number;
 }
 
-/** True when this process counts in Upstash rather than in memory. */
+/** True when this process counts in Upstash rather than in memory: never where the counts are one process's own (the local edition). */
 export function usesUpstash(): boolean {
-    return env.RATE_LIMIT_MODE !== 'memory' && !!env.UPSTASH_REDIS_REST_URL && !!env.UPSTASH_REDIS_REST_TOKEN;
+    return capabilities().sharedStore === 'SHARED' && env.RATE_LIMIT_MODE !== 'memory' && !!env.UPSTASH_REDIS_REST_URL && !!env.UPSTASH_REDIS_REST_TOKEN;
 }
 
 // ─── Memory ──────────────────────────────────────────────────────────

@@ -21,6 +21,7 @@ import {
     currentAppleClientSecret,
 } from '@/lib/auth/apple-client-secret';
 import { looksLikeEmail, normaliseEmail } from '@/lib/auth/email-address';
+import { ONLINE } from '../../helpers/edition';
 
 describe('oauthEmailIsVerified: an address counts only when its provider vouches for it', () => {
     it('Google: only the boolean true', () => {
@@ -76,39 +77,39 @@ describe('which providers are configured', () => {
     const APPLE = { APPLE_CLIENT_ID: 'id', APPLE_TEAM_ID: 't', APPLE_KEY_ID: 'k', APPLE_PRIVATE_KEY: P8 };
 
     it('a provider counts only with every variable, in the page\'s order; blank is unset', () => {
-        expect(configuredSocialProviders({})).toEqual([]);
-        expect(configuredSocialProviders({ ...APPLE, ...GOOGLE, ...MICROSOFT })).toEqual(['google', 'azure-ad', 'apple']);
-        expect(configuredSocialProviders({ ...GOOGLE, GOOGLE_CLIENT_SECRET: '  ' })).toEqual([]);
+        expect(configuredSocialProviders(ONLINE)).toEqual([]);
+        expect(configuredSocialProviders({ ...ONLINE, ...APPLE, ...GOOGLE, ...MICROSOFT })).toEqual(['google', 'azure-ad', 'apple']);
+        expect(configuredSocialProviders({ ...ONLINE, ...GOOGLE, GOOGLE_CLIENT_SECRET: '  ' })).toEqual([]);
         for (const id of SOCIAL_PROVIDER_IDS) {
             const all = { ...GOOGLE, ...MICROSOFT, ...APPLE } as Record<string, string | undefined>;
             for (const name of SOCIAL_PROVIDER_VARIABLES[id]) {
-                expect(configuredSocialProviders({ ...all, [name]: undefined })).not.toContain(id);
+                expect(configuredSocialProviders({ ...ONLINE, ...all, [name]: undefined })).not.toContain(id);
             }
         }
     });
 
     it('a provider set in part is a problem anywhere, naming what is missing', () => {
-        expect(socialProviderConfigProblems({ NODE_ENV: 'development', GOOGLE_CLIENT_ID: 'id' })).toEqual([expect.stringContaining('missing: GOOGLE_CLIENT_SECRET')]);
-        expect(socialProviderConfigProblems({ NODE_ENV: 'development', ...APPLE, APPLE_KEY_ID: undefined, APPLE_TEAM_ID: undefined })).toEqual([expect.stringContaining('missing: APPLE_TEAM_ID, APPLE_KEY_ID')]);
-        expect(socialProviderConfigProblems({ NODE_ENV: 'development' })).toEqual([]);
+        expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV: 'development', GOOGLE_CLIENT_ID: 'id' })).toEqual([expect.stringContaining('missing: GOOGLE_CLIENT_SECRET')]);
+        expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV: 'development', ...APPLE, APPLE_KEY_ID: undefined, APPLE_TEAM_ID: undefined })).toEqual([expect.stringContaining('missing: APPLE_TEAM_ID, APPLE_KEY_ID')]);
+        expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV: 'development' })).toEqual([]);
     });
 
     it('an Apple key that is not an EC P-256 key is a problem anywhere, named without echoing it', () => {
         const rsa = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
         for (const NODE_ENV of ['development', 'production']) {
             for (const bad of ['not-a-key-at-all', rsa]) {
-                const problems = socialProviderConfigProblems({ NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: bad });
+                const problems = socialProviderConfigProblems({ ...ONLINE, NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: bad });
                 expect(problems).toEqual([expect.stringContaining('APPLE_PRIVATE_KEY is not an EC P-256 private key')]);
                 expect(problems.join(' ')).not.toContain(bad.slice(0, 16));
             }
             // The one-line form of an env file is read.
-            expect(socialProviderConfigProblems({ NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: P8.trim().replace(/\n/g, '\\n') })).toEqual([]);
+            expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV, ...APPLE, APPLE_PRIVATE_KEY: P8.trim().replace(/\n/g, '\\n') })).toEqual([]);
         }
     });
 
     it('production needs at least one whole provider', () => {
-        expect(socialProviderConfigProblems({ NODE_ENV: 'production' })).toEqual([expect.stringContaining('No sign-in provider is configured')]);
-        for (const one of [GOOGLE, MICROSOFT, APPLE]) expect(socialProviderConfigProblems({ NODE_ENV: 'production', ...one })).toEqual([]);
+        expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV: 'production' })).toEqual([expect.stringContaining('No sign-in provider is configured')]);
+        for (const one of [GOOGLE, MICROSOFT, APPLE]) expect(socialProviderConfigProblems({ ...ONLINE, NODE_ENV: 'production', ...one })).toEqual([]);
     });
 });
 
@@ -117,16 +118,16 @@ describe('the test sign-in (D13\'s rule)', () => {
 
     it('is off unless the flag is exactly 1', () => {
         for (const v of [undefined, '', '0', 'true', 'yes', ' ']) {
-            expect([v, testSignInRequested({ AUTH_TEST_SIGN_IN: v })]).toEqual([v, false]);
-            expect(testSignInEnabled({ NODE_ENV: 'development', AUTH_TEST_SIGN_IN: v })).toBe(false);
+            expect([v, testSignInRequested({ ...ONLINE, AUTH_TEST_SIGN_IN: v })]).toEqual([v, false]);
+            expect(testSignInEnabled({ ...ONLINE, NODE_ENV: 'development', AUTH_TEST_SIGN_IN: v })).toBe(false);
         }
-        expect(testSignInEnabled({ NODE_ENV: 'development', AUTH_TEST_SIGN_IN: '1' })).toBe(true);
-        expect(testSignInEnabled({ NODE_ENV: 'test', AUTH_TEST_SIGN_IN: '1' })).toBe(true);
+        expect(testSignInEnabled({ ...ONLINE, NODE_ENV: 'development', AUTH_TEST_SIGN_IN: '1' })).toBe(true);
+        expect(testSignInEnabled({ ...ONLINE, NODE_ENV: 'test', AUTH_TEST_SIGN_IN: '1' })).toBe(true);
     });
 
     it('in production it exists only when APP_URL and NEXTAUTH_URL are BOTH loopback', () => {
         const on = { NODE_ENV: 'production', AUTH_TEST_SIGN_IN: '1' };
-        expect(testSignInEnabled({ ...on, ...LOOPBACK })).toBe(true);
+        expect(testSignInEnabled({ ...ONLINE, ...on, ...LOOPBACK })).toBe(true);
         for (const urls of [
             {},
             { APP_URL: LOOPBACK.APP_URL },
@@ -136,15 +137,15 @@ describe('the test sign-in (D13\'s rule)', () => {
             { APP_URL: 'http://localhost.evil.example', NEXTAUTH_URL: 'http://localhost.evil.example' },
             { APP_URL: 'http://10.0.0.5:3000', NEXTAUTH_URL: 'http://10.0.0.5:3000' },
         ]) {
-            expect([urls, testSignInEnabled({ ...on, ...urls })]).toEqual([urls, false]);
-            expect(socialProviderConfigProblems({ ...on, ...urls, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' })).toEqual([expect.stringContaining('AUTH_TEST_SIGN_IN=1 signs in anyone who names an address')]);
+            expect([urls, testSignInEnabled({ ...ONLINE, ...on, ...urls })]).toEqual([urls, false]);
+            expect(socialProviderConfigProblems({ ...ONLINE, ...on, ...urls, GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 's' })).toEqual([expect.stringContaining('AUTH_TEST_SIGN_IN=1 signs in anyone who names an address')]);
         }
     });
 
     it('warns whenever it is on, and never otherwise', () => {
-        expect(socialProviderWarnings({ NODE_ENV: 'production', AUTH_TEST_SIGN_IN: '1', ...LOOPBACK })).toEqual([expect.stringContaining('the test sign-in is on')]);
-        expect(socialProviderWarnings({ NODE_ENV: 'production', AUTH_TEST_SIGN_IN: '1', APP_URL: 'https://app.example', NEXTAUTH_URL: 'https://app.example' })).toEqual([]);
-        expect(socialProviderWarnings({ NODE_ENV: 'production' })).toEqual([]);
+        expect(socialProviderWarnings({ ...ONLINE, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: '1', ...LOOPBACK })).toEqual([expect.stringContaining('the test sign-in is on')]);
+        expect(socialProviderWarnings({ ...ONLINE, NODE_ENV: 'production', AUTH_TEST_SIGN_IN: '1', APP_URL: 'https://app.example', NEXTAUTH_URL: 'https://app.example' })).toEqual([]);
+        expect(socialProviderWarnings({ ...ONLINE, NODE_ENV: 'production' })).toEqual([]);
     });
 });
 

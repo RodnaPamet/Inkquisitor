@@ -51,6 +51,7 @@ npm run build             # next build --webpack
 npm run build:check       # the build, failing on any warning, a Node-only proxy bundle or server env in a client chunk (CI's Build)
 npm start                 # next start (after build)
 npm run worker            # BullMQ worker from source (tsx; loads .env then .env.local, as next dev does)
+npm run local             # the LOCAL (desktop) edition from source: web and worker, against the compose stack (10.3; its own two secrets in .env.local; a way in only with INKQUISITOR_LOCAL_TEST_LANE=1 AUTH_TEST_SIGN_IN=1 until 11.3)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -91,6 +92,7 @@ npm run typecheck         # tsc --noEmit, then packages/ui alone (no `@/` import
 npm test                  # Jest, unit (tests/unit, tests/guards, eslint-rules/__tests__) + rendered projects — no DB, no network
 npm run test:integration  # Jest, integration project (tests/integration) — real PostgreSQL and Redis
 npm run test:load         # the load tests at full size: the bible (2,000 elements, 20,000 versions, a 150,000-word manuscript; CI 400 / 4,000 / 30,000), the Continuity page (10,000 facts; CI 2,000), a 150,000-word manuscript's import, outline and scene (CI 30,000) and the Readiness page (2,000 elements, a 150,000-word manuscript; CI 400 / 30,000) and the exports (DOCX, EPUB with EPUBCheck, the bible's Markdown; 150,000 words and 2,000 elements, CI 30,000 / 400)
+npm run test:local        # Jest, local project (tests/local): the local edition from its production build (build first), real PostgreSQL and Redis
 npm run test:e2e          # Playwright against `next start` on :3100 (E2E_PORT moves it; build first)
 npm run load:http -- --target http://127.0.0.1:3100 --authors 100 --out load-report.json   # the HTTP load test (7.H-b): N authors, streams included, against a LOOPBACK production build with the test sign-in and the stubbed model (docs/operations/load-test.md)
 npm run db:generate       # prisma generate (also the postinstall step)
@@ -157,7 +159,9 @@ dispatch only, not a check; D45) runs the launch checklist's REPO and RECORD
 gates with `--no-config`, no secrets and `contents: read`
 (`tests/unit/launch-check-workflow.test.ts`). `windows-checkout.yml` (**Windows checkout**, when `.gitattributes`, a
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
-compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
+compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `local-edition.yml` (**Local**, when the
+edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
+depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
 an authenticated OWASP ZAP baseline scan; an unlisted alert or any High fails it (`tests/unit/dast-workflow.test.ts`).
 `app-images.yml` (**App images**, main only, not a check) builds the
@@ -996,6 +1000,16 @@ src/app-layer/usecases/condition-names.ts → the entries conditions name (no qu
 src/components/bible/        → NumberField, ConditionBuilder, ConditionNotes, condition-context; src/lib/game/wording.ts (the sentence's words)
 src/lib/search/value-plain-text.ts → a stored value as search and a share link read it; never in plain-text.ts, whose edit moves PROSE_RULES_VERSION
 tests/helpers/number-and-condition-templates.ts; tests/integration/number-and-condition-fields.test.ts; tests/unit/bible/story-templates-hold-no-game-types.test.ts
+```
+
+Subphase 10.3 (the edition seam; D69, D70) added:
+
+```
+src/lib/edition.ts           → THE reading of the edition: edition, isTestServer, EDITION_CAPABILITIES / capabilities, editionVariables, wholeEnvironment
+src/lib/startup-checks.ts    → editionConfigProblems (whatever NODE_ENV says), startupProblems (it, then production's rules)
+src/lib/workspace/edition-scope.tsx → what the edition offers a page (useEditionCapabilities), fed by the workspace layout
+scripts/{local,local-environment}.ts → npm run local; .github/workflows/local-edition.yml, tests/local/, tests/helpers/local-server.ts
+tests/guards/edition-single-reading.test.ts, tests/unit/edition/, tests/helpers/edition.ts (ONLINE, LOCAL, LOCAL_LANE)
 ```
 
 ## Rules every change obeys
@@ -4299,6 +4313,22 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   THROWS on a value it cannot hold, never drops it. No model proposes either (`TYPE_NOT_SUPPORTED`), and a question about
   one is OPEN (`questionKindFits`); the unit and bounds travel in the `targets` block, never the prompt. NO STORY
   TEMPLATE holds either type or `playerText` (a test).
+- **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
+  hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
+  refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate), never the edition's name; a new
+  difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
+  new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
+  DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
+  stubbed model, the test sign-in, structural records, an unreleased switch) asks `isTestServer`, which in the local
+  edition is its test lane (`INKQUISITOR_LOCAL_TEST_LANE=1`, never with `INKQUISITOR_PACKAGED`) and nothing else. A
+  record of the environment built by hand spreads `...editionVariables(env)` (required members, so `tsc` asks); left
+  out, the local edition reads as online. `wholeEnvironment()` only changes a type, for `process.env` or `env` itself,
+  never for a record written in place (the same guard). `editionConfigProblems` holds each edition to its rules WHATEVER NODE_ENV SAYS,
+  in the web server, the worker and the exporter: local refuses a sign-in provider, Stripe, SMTP, Upstash, a trusted
+  proxy and any address but `http://localhost:<port>`; online refuses the two local variables. The launch checklist
+  fails a hosted environment that names `local`. A page asks `useEditionCapabilities()`, never a `NEXT_PUBLIC_`
+  variable: one build serves both editions.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
@@ -4668,6 +4698,9 @@ has the design. Reach for the primitives, never hand-roll a replacement:
   `afterAll`s: close what a file opens (`closeRedisClient`, `$disconnect`). `DATABASE_URL` from the shell wins; otherwise `jest.setup.js` uses
   `postgresql://postgres:postgres@localhost:5432/inkquisitor_test`. An
   integration test never skips because the database is missing: it fails.
+- **Local** (`tests/local`, `npm run test:local`): the local edition's production build, started as the desktop
+  application will start it (`tests/helpers/local-server.ts`), on a real PostgreSQL and Redis; build first. Not part of
+  `npm test`; the **Local** workflow runs it.
 - **Integration fixtures**: `tests/helpers/workspaces.ts` creates accounts
   through the real provisioning path, with unique emails; never clean
   `AuditLog` (it is append-only by trigger).

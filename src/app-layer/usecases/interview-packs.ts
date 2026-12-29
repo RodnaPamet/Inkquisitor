@@ -11,6 +11,7 @@
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { env } from '@/env';
+import { editionVariables } from '@/lib/edition';
 import { getTemplate } from '@/lib/bible/templates';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { getPacks, type PackGroup, type PackRegistry } from '@/lib/interview/packs';
@@ -22,6 +23,7 @@ import { isPersonaKey } from '@/lib/interview/vocabulary';
 export function deploymentPackRecordMode(): PackRecordMode {
     return packRecordModeOf({
         NODE_ENV: env.NODE_ENV,
+        ...editionVariables(env),
         AI_MODEL_STUB: env.AI_MODEL_STUB,
         ANTHROPIC_API_KEY: env.ANTHROPIC_API_KEY,
         APP_URL: env.APP_URL,

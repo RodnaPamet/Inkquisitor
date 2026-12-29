@@ -40,6 +40,9 @@ export const env = createEnv({
      */
     runtimeEnv: {
         NODE_ENV: process.env.NODE_ENV,
+        INKQUISITOR_EDITION: process.env.INKQUISITOR_EDITION,
+        INKQUISITOR_LOCAL_TEST_LANE: process.env.INKQUISITOR_LOCAL_TEST_LANE,
+        INKQUISITOR_PACKAGED: process.env.INKQUISITOR_PACKAGED,
         DATABASE_URL: process.env.DATABASE_URL,
         APP_URL: process.env.APP_URL,
         AUTH_SECRET: process.env.AUTH_SECRET,

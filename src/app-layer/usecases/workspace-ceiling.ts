@@ -7,12 +7,12 @@
 import type { PrismaClient } from '@prisma/client';
 
 import { env } from '@/env';
-import { monthlyCeilingMicroUsd, type AiEnvRecord } from '@/lib/ai/config';
+import { monthlyCeilingMicroUsd, type AiSettingsRecord } from '@/lib/ai/config';
 import type { BillingEnvRecord } from '@/lib/billing/billing-config';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import { storedCeilingMicroUsd } from './entitlements';
 
 /** The workspace's monthly ceiling in micro-dollars (its own, else the deployment's default). */
-export async function workspaceCeilingMicroUsd(db: PrismaTx | PrismaClient, workspaceId: string, e: BillingEnvRecord & AiEnvRecord = env): Promise<number> {
+export async function workspaceCeilingMicroUsd(db: PrismaTx | PrismaClient, workspaceId: string, e: BillingEnvRecord & AiSettingsRecord = env): Promise<number> {
     return (await storedCeilingMicroUsd(db, workspaceId, e)) ?? monthlyCeilingMicroUsd(e);
 }

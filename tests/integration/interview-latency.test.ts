@@ -31,6 +31,7 @@ import { StubEmbeddingProvider } from '@/lib/ai/embeddings/stub-provider';
 import type { QuestionGenerator } from '@/lib/interview/generator';
 import type { InterviewStreamEvent } from '@/lib/interview/stream-events';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { ONLINE } from '../helpers/edition';
 
 afterAll(() => prisma.$disconnect());
 
@@ -43,7 +44,7 @@ afterAll(() => prisma.$disconnect());
  * start no production request pays from deciding a test about counted work.
  */
 beforeAll(async () => {
-    await packMounts(getPacks(), packRecordModeOf(process.env));
+    await packMounts(getPacks(), packRecordModeOf({ ...ONLINE, ...process.env }));
 }, 60_000);
 
 /**

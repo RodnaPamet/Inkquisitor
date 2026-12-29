@@ -45,6 +45,7 @@ import { REPHRASE_PROMPT_VERSION } from '@/lib/interview/rephrase';
 import { escapeRegExp } from '../helpers/escape-regexp';
 import { createAccount, workspaceCtx } from '../helpers/workspaces';
 import { structuralPacks } from '../helpers/structural-packs';
+import { ONLINE } from '../helpers/edition';
 
 afterAll(() => prisma.$disconnect());
 
@@ -391,8 +392,8 @@ describe('the stubbed model (AI_MODEL_STUB=1)', () => {
 
     it('steps aside for a configured key: the key, not the stub, is what a call would use', async () => {
         const { stubModelActive } = await import('@/lib/ai/config');
-        expect(stubModelActive({ AI_MODEL_STUB: '1' })).toBe(true);
-        expect(stubModelActive({ AI_MODEL_STUB: '1', ANTHROPIC_API_KEY: 'k' })).toBe(false);
+        expect(stubModelActive({ ...ONLINE, AI_MODEL_STUB: '1' })).toBe(true);
+        expect(stubModelActive({ ...ONLINE, AI_MODEL_STUB: '1', ANTHROPIC_API_KEY: 'k' })).toBe(false);
     });
 });
 

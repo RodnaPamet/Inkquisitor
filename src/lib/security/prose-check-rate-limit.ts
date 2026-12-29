@@ -22,6 +22,7 @@
  */
 import type Redis from 'ioredis';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
 import { closeRedisClient, createRedisClientWithBoundedCommands } from '@/lib/redis';
 import { upstashRedis, usesUpstash } from '@/lib/rate-limit/window-store';
@@ -185,7 +186,7 @@ export class ProseCheckBudget {
  */
 export function sharedWindowStoreKind(): RunWindowStore['kind'] {
     if (usesUpstash()) return 'upstash';
-    if (env.NODE_ENV === 'production') return 'redis';
+    if (env.NODE_ENV === 'production' && capabilities().sharedStore === 'SHARED') return 'redis';
     return 'memory';
 }
 

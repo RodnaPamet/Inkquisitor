@@ -8,7 +8,7 @@
  *           variable is present and, for a few, which of its enumerated values it holds. A value is NEVER echoed: a
  *           reason names the variable and the rule, never what it holds. The product's own readings are reused
  *           (`retentionMode`, `configuredSocialProviders`, `billingConfigProblems`, `resolveEmbeddingConfig`,
- *           `productionConfigProblems`, `exporterConfigProblems`, and `serverEnvRefusals` over the very schema
+ *           `startupProblems`, `exporterConfigProblems`, and `serverEnvRefusals` over the very schema
  *           `src/env.ts` validates at load), so the checklist and the running product cannot disagree; a switch whose
  *           reader takes no env object is judged by the same enumeration `src/env-schema.ts` declares.
  *   REPO    from the repository: every D11 record gate (`GATE_REPORTS`) and every interview pack judged by the very
@@ -32,8 +32,9 @@ import { billingConfigProblems, billingMode } from '@/lib/billing/billing-config
 import { resolveEmbeddingConfig } from '@/lib/ai/embeddings/config';
 import { embeddingRevisionOf } from '@/lib/ai/embeddings/revision';
 import { cosineThresholdsFor, cosineThresholdsConfigProblems } from '@/lib/interview/dedupe-thresholds';
-import { exporterConfigProblems, productionConfigProblems, type EnvRecord } from '@/lib/startup-checks';
+import { exporterConfigProblems, startupProblems, type EnvRecord } from '@/lib/startup-checks';
 import { serverEnvRefusals } from '@/env-schema';
+import { capabilities, editionIsReadable, editionVariables, wholeEnvironment } from '@/lib/edition';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY, MIN_DATA_ENCRYPTION_KEY_LENGTH } from '@/lib/security/encryption-constants';
 import { DEV_FALLBACK_AUTH_SECRET, MIN_AUTH_SECRET_LENGTH } from '@/lib/auth/auth-constants';
 import { daysBetween } from './dates';
@@ -132,6 +133,7 @@ export const REASON_TEXT = {
     NEXTAUTH_URL_LOOPBACK: 'NEXTAUTH_URL is a loopback address.',
     NEXTAUTH_URL_OTHER_ORIGIN: 'NEXTAUTH_URL and APP_URL name different origins.',
     NODE_ENV_NOT_PRODUCTION: 'NODE_ENV is set to something other than production.',
+    EDITION_NOT_HOSTED: 'The environment names the local (desktop) edition; the hosted service runs the online one.',
     STARTUP_REFUSED: 'The production start-up checks, or the env schema every process validates at load, would refuse this environment (each problem below).',
     EXPORTER_REFUSED: 'The exporter\'s production start-up checks would refuse this environment over its image\'s own settings (each problem below).',
     RATE_LIMITS_OFF: 'RATE_LIMIT_ENABLED is not 1: every rate-limit tier would be off. Leave it unset or 1.',
@@ -596,7 +598,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         freshAt: (r) => Object.values(r.providers).map((p) => p!.verifiedAt),
         outcome: (r, inputs) => {
             if (!inputs.env) return [{ code: 'PROVIDERS_NEED_ENV' }];
-            const missing = configuredSocialProviders(inputs.env).filter((id) => !r.providers[id]);
+            const missing = configuredSocialProviders(wholeEnvironment(inputs.env)).filter((id) => !r.providers[id]);
             return missing.length ? [{ code: 'PROVIDER_NOT_VERIFIED', detail: missing.join(', ') }] : [];
         },
     }),
@@ -856,7 +858,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         evidence: 'The production env file.',
         judge: (env) => {
             const reasons: Reason[] = [];
-            const configured = configuredSocialProviders(env);
+            const configured = configuredSocialProviders(wholeEnvironment(env));
             const partial = partialSocialProviders(env);
             if (partial.length) reasons.push({ code: 'SIGN_IN_PROVIDER_PARTIAL', detail: partial.join(', ') });
             if (configured.length === 0) reasons.push({ code: 'NO_SIGN_IN_PROVIDER' });
@@ -908,7 +910,7 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
         evidence: 'The production env file.',
         judge: (env) => {
             if (env.EMBEDDING_PROVIDER?.trim() !== 'tei') return { reasons: [{ code: 'EMBEDDINGS_NOT_TEI' }] };
-            const config = resolveEmbeddingConfig({ ...env, NODE_ENV: 'production' });
+            const config = resolveEmbeddingConfig({ ...env, ...editionVariables(env), NODE_ENV: 'production' });
             if (!config.ok) return { reasons: [{ code: 'EMBEDDINGS_TEI_INVALID', detail: config.reason }] };
             if (config.provider !== 'tei') return { reasons: [{ code: 'EMBEDDINGS_NOT_TEI' }] };
             const reasons: Reason[] = [];
@@ -963,7 +965,10 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             const reasons: Reason[] = [];
             if (present(env.NODE_ENV) && env.NODE_ENV.trim() !== 'production') reasons.push({ code: 'NODE_ENV_NOT_PRODUCTION' });
             const asProduction: EnvRecord = { ...env, NODE_ENV: 'production', NEXT_PHASE: undefined };
-            const startup = productionConfigProblems(asProduction);
+            // The desktop edition's rules would pass a set-up no hosted service may run (no sign-in provider, no
+            // address of its own): naming it is this gate's failure, and its other rules say nothing about a launch.
+            if (editionIsReadable(env) && !capabilities(wholeEnvironment(env)).launchGate) return { reasons: [...reasons, { code: 'EDITION_NOT_HOSTED' }] };
+            const startup = startupProblems(asProduction);
             for (const p of startup) reasons.push({ code: 'STARTUP_REFUSED', detail: p });
             // Every process also validates src/env.ts's schema at load (audit A-93): a variable it refuses stops the
             // process before the start-up checks run. Named only (never its value), and only where the start-up

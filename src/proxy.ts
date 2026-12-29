@@ -86,6 +86,7 @@ import { authSecret } from '@/lib/auth/auth-secret';
 import { checkWorkspaceAccess, claimedSlugs, gateClaimsOf, workspaceGateTarget, type GateClaims } from '@/lib/auth/workspace-gate';
 import { ENTRY_HEADER, entryHeaderValue, entryTargetOf, hasEntryMarker, isDocumentRequest, shouldRewriteEntry } from '@/lib/auth/entry-redirect';
 import { CSP_HEADER, CSP_NONCE_HEADER, applySecurityHeaders, buildCspHeader, generateNonce } from '@/lib/security/csp';
+import { capabilities } from '@/lib/edition';
 import { env } from '@/env';
 
 const REQUEST_ID_HEADER = 'x-request-id';
@@ -107,7 +108,7 @@ interface ResponseStamp {
 
 function stamp(res: NextResponse, s: ResponseStamp): NextResponse {
     res.headers.set(REQUEST_ID_HEADER, s.requestId);
-    applySecurityHeaders(res.headers, s.csp, env.NODE_ENV === 'production');
+    applySecurityHeaders(res.headers, s.csp, env.NODE_ENV === 'production' && capabilities().transportSecurity);
     return res;
 }
 
@@ -161,7 +162,7 @@ async function readToken(req: NextRequest) {
 export async function proxy(req: NextRequest): Promise<NextResponse> {
     const requestId = requestIdFor(req);
     const nonce = generateNonce();
-    const s: ResponseStamp = { requestId, csp: buildCspHeader(nonce, env.NODE_ENV === 'development') };
+    const s: ResponseStamp = { requestId, csp: buildCspHeader(nonce, env.NODE_ENV === 'development', capabilities().transportSecurity) };
     const pathname = req.nextUrl.pathname;
     const gate = workspaceGateTarget(pathname);
     const api = isApiPath(pathname);

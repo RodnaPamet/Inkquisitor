@@ -99,6 +99,7 @@ import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema
 import { z } from 'zod';
 
 import { env } from '@/env';
+import { wholeEnvironment } from '@/lib/edition';
 import { logger } from '@/lib/observability/logger';
 import { anthropicWorkspaceHeaders } from './anthropic-workspace';
 import { aiUnavailableReason, stubModelActive } from './config';
@@ -414,11 +415,11 @@ export interface ClientOptions {
 export function clientForRun(opts: ClientOptions = {}): ClientChoice {
     // One reading of the configuration's refusals, shared with the features'
     // own pre-checks (`aiUnavailableReason`, `./config.ts`).
-    const refusal = aiUnavailableReason(env);
+    const refusal = aiUnavailableReason(wholeEnvironment(env));
     if (refusal) return { ok: false, reason: refusal };
     // The stubbed model (Phase 2.4, `./model-stub.ts`): the same client, the
     // same middleware, its fetch in place of the network. Never beside a key.
-    const stub = stubModelActive(env);
+    const stub = stubModelActive(wholeEnvironment(env));
     const apiKey = stub ? 'stubbed-model-no-key' : env.ANTHROPIC_API_KEY!.trim();
     const fetchImpl = opts.fetch ?? (stub ? (stubMessagesFetchWith(stubLatencyMs(env)) as typeof fetch) : undefined);
 

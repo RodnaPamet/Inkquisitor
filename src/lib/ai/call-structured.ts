@@ -53,7 +53,7 @@ import { logger } from '@/lib/observability/logger';
 import type { AiCallRecord, AiLedger } from './call-record';
 import { spendPeriod } from './call-record';
 import { classifySdkError, clientForRun, jsonSchemaFor } from './client';
-import { aiDisabled, monthlyCeilingMicroUsd, type AiEnvRecord } from './config';
+import { aiDisabled, monthlyCeilingMicroUsd, type AiSettingsRecord } from './config';
 import {
     AiCallAbortedError,
     AiCallError,
@@ -115,7 +115,7 @@ export function callPurposeOf(template: Readonly<PromptTemplate>, purpose: strin
 export interface StructuredCallDeps {
     readonly ledger: AiLedger;
     /** The switches (`AI_DISABLED`, the ceiling). Default: the process env. */
-    readonly env?: AiEnvRecord;
+    readonly env?: AiSettingsRecord;
     /** TEST SEAM: the SDK's fetch. No production caller passes it. */
     readonly fetch?: typeof fetch;
     /** TEST SEAM: a shorter deadline than the tier's. */

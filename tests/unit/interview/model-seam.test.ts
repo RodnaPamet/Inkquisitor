@@ -33,6 +33,7 @@ import { fakeAnthropic, setFakeApiKey, type FakeAnthropic, type FakeTurn } from 
 import { memoryLedger, type MemoryLedger } from '../../helpers/memory-ai-ledger';
 import { fencedBlocks, questionModel, systemOf } from '../../helpers/fake-question-model';
 import { escapeRegExp } from '../../helpers/escape-regexp';
+import { ONLINE } from '../../helpers/edition';
 
 const packs = getPacks();
 const EL = 'el-1';
@@ -171,7 +172,7 @@ describe('2.1 outcome → the engine (the mapping in model-seam.ts)', () => {
     }
 
     it('KILLED: GenerationStop KILL_SWITCH, nothing sent', async () => {
-        const { result, api, ledger } = await outcome([], { env: { AI_DISABLED: '1' } });
+        const { result, api, ledger } = await outcome([], { env: { ...ONLINE, AI_DISABLED: '1' } });
         expect(result).toBeInstanceOf(GenerationStop);
         expect(result).toMatchObject({ reason: 'KILL_SWITCH', errorCode: 'AI_DISABLED' });
         expect(api.requests).toHaveLength(0);
@@ -260,7 +261,7 @@ describe('2.1 outcome → the engine (the mapping in model-seam.ts)', () => {
         expect(out.metrics.failures).toEqual({ PROVIDER: 1 });
         expect(out.questions.every((q) => q.origin === 'PACK_FALLBACK')).toBe(true);
 
-        const killed = wired([], { env: { AI_DISABLED: '1' } });
+        const killed = wired([], { env: { ...ONLINE, AI_DISABLED: '1' } });
         await expect(produceRound(roundInput(1), { generator: killed.generator })).rejects.toMatchObject({ name: 'GenerationStop', reason: 'KILL_SWITCH' });
     });
 });

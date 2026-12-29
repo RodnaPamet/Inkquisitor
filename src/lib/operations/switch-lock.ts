@@ -31,6 +31,7 @@
 import { randomBytes } from 'node:crypto';
 import type Redis from 'ioredis';
 import { env } from '@/env';
+import { capabilities } from '@/lib/edition';
 import { closeRedisClient, createRedisClientWithBoundedCommands } from '@/lib/redis';
 
 export const SWITCH_LOCK_KEY = 'inkquisitor:operations:injection-redteam';
@@ -96,9 +97,14 @@ export class RedisSwitchLockStore implements SwitchLockStore {
 let store: SwitchLockStore | null = null;
 let storeRedis: Redis | null = null;
 
+/** Where the lock lives: Redis where several processes serve one deployment, else this process's memory. */
+export function switchLockStoreKind(): SwitchLockStore['kind'] {
+    return env.NODE_ENV === 'production' && capabilities().sharedStore === 'SHARED' ? 'redis' : 'memory';
+}
+
 function processStore(): SwitchLockStore {
     if (store) return store;
-    if (env.NODE_ENV === 'production') {
+    if (switchLockStoreKind() === 'redis') {
         storeRedis ??= createRedisClientWithBoundedCommands('inkquisitor-operations-lock');
         store = new RedisSwitchLockStore(storeRedis);
     } else store = new MemorySwitchLockStore();

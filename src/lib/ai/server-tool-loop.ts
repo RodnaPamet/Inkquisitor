@@ -54,7 +54,7 @@ import { logger } from '@/lib/observability/logger';
 import type { AiCallRecord, AiLedger } from './call-record';
 import { spendPeriod } from './call-record';
 import { classifySdkError, clientForRun, type PermittedServerToolType } from './client';
-import { aiDisabled, monthlyCeilingMicroUsd, type AiEnvRecord } from './config';
+import { aiDisabled, monthlyCeilingMicroUsd, type AiSettingsRecord } from './config';
 import {
     AiCallAbortedError,
     AiCallError,
@@ -158,7 +158,7 @@ export interface ServerToolLoopInput {
 
 export interface ServerToolLoopDeps {
     readonly ledger: AiLedger;
-    readonly env?: AiEnvRecord;
+    readonly env?: AiSettingsRecord;
     /** TEST SEAM: the SDK's fetch. */
     readonly fetch?: typeof fetch;
     /** TEST SEAM: a shorter deadline per request than the tier's. */
