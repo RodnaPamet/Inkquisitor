@@ -16,7 +16,6 @@ from ..stop import Stop
 
 
 def _describe(one: str, o: Any, id_of: Mapping[Any, str], copies: Mapping[Any, str]) -> dict[str, object]:
-    turn = o.matrix_world.to_quaternion()
     stands = scene.standing(o)
     kind = o.get(scene.INK_KIND)
     out: dict[str, object] = {
@@ -28,7 +27,7 @@ def _describe(one: str, o: Any, id_of: Mapping[Any, str], copies: Mapping[Any, s
         "kind": kind[:64] if isinstance(kind, str) else None,
         "parent": id_of.get(o.parent),
         "position": scene.rounded(o.matrix_world.translation),
-        "rotation": {axis: round(getattr(turn, axis), 6) + 0.0 for axis in "xyzw"},
+        "rotation": {axis: round(float(n), 6) + 0.0 for axis, n in zip("xyzw", stands.rotation, strict=True)},
         "scale": scene.rounded(o.matrix_world.to_scale()),
         "base": scene.rounded(stands.position),
         "size": None if stands.size is None else scene.rounded(stands.size),

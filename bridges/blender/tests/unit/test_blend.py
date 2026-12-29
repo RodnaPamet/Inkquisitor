@@ -10,7 +10,7 @@ import pytest
 from ink import blend
 from ink.run import run_job
 from support import blends, levels
-from support.blends import OBJECT, Block, font, pack
+from support.blends import OBJECT, Block, font, pack, texture
 from support.folders import Outcome, command, document, lay_out
 
 
@@ -28,7 +28,7 @@ def seen(folder: Path, data: bytes) -> blend.Seen:
 
 def test_what_opens_nothing_else_is_let_in_and_counted(tmp_path: Path) -> None:
     text: Block = (b"TX", "Plain", b"import os")
-    data = pack(OBJECT, OBJECT, text, font(b"<builtin>"))
+    data = pack(OBJECT, OBJECT, text, font(b"<builtin>"), texture(0))
     found = seen(tmp_path, data)
     assert (found.objects, found.unpacked) == (2, len(data))
 
@@ -44,6 +44,9 @@ def test_what_opens_nothing_else_is_let_in_and_counted(tmp_path: Path) -> None:
         ((b"DATA", "MeshCacheModifierData", b"\0" * 8), "a mesh cache"),
         ((b"DATA", "PointCache", b"\0" * 8), "a simulation's cache"),
         ((b"DATA", "Plain", b"\0" * 1_048_570 + b"GeometryNodeImportSTL\0"), "a node that reads a file"),
+        ((b"DATA", "Plain", b"GeometryNodeImageTexture\0"), "a node that reads a file"),
+        ((b"DATA", "Plain", b"GeometryNodeSampleSoundFrequencies\0"), "a node that reads a file"),
+        (texture(0x7F00), "a texture made of a picture"),
         (font(b"//fonts/a.ttf"), "a font"),
         (font(b"<builtin>x"), "a font"),
     ],

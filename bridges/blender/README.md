@@ -92,12 +92,12 @@ author's.
 
 ### A `.blend` as an input
 
-Blender 5.2 opens other files while it opens a `.blend`: a linked library, a font, a volume, the cache of a simulation or
-of a moving mesh, each at whatever path the file names. So the runner reads the file first (`runner/ink/blend.py`), and
-one that would open another is refused with `OPENS_OTHER_FILES`. Scripts, handlers and drivers with code in them are let
-in and never run: auto-run is off, and the windows the file was saved with are not loaded. `tests/program` springs each of
-those traps and shows that it stays shut. A picture or a sound outside the file is opened when it is drawn or played,
-which nothing here does.
+Blender 5.2 opens other files while it opens a `.blend`: a linked library, a font, a volume, the cache of a simulation
+or of a moving mesh, a picture or a sound that shapes a mesh, each at whatever path the file names. So
+the runner reads the file first (`runner/ink/blend.py`), and one that would open another is refused with
+`OPENS_OTHER_FILES`. Scripts, handlers and drivers with code in them are let in and never run: auto-run is off, and the
+windows the file was saved with are not loaded. `tests/program` springs each of those traps and shows that it stays
+shut. A picture or a sound outside the file is opened when it is drawn or played, which nothing here does.
 
 A job needs at most four gigabytes of memory, and the program that starts Blender should end it past that. What a model
 says of itself is priced by what Blender 5.2 was seen to use for it (`runner/ink/glb.py`, `runner/ink/pictures.py`): its

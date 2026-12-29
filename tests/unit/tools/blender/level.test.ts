@@ -157,6 +157,15 @@ describe('moved by hand', () => {
         expect((await dryRunOf(s, session, await planned(s, level(TWO)))).changes).toEqual([]);
     });
 
+    it('a thing made flat has no size, and that is no reason to stop', async () => {
+        await byHand((_, thing) => void (thing(CRATE).size = [1, 1.2, 0]));
+        const { back } = await build(level(ONE, [{ inkId: CRATE, choice: 'LEAVE' }]));
+        expect(back).toMatchObject({ verdict: 'MATCHED' });
+        expect(desk.builds.at(-1)!.measured[CRATE]).toHaveLength(7);
+        expect((await build(level(ONE, [{ inkId: CRATE, choice: 'PUT_BACK' }]))).back).toMatchObject({ verdict: 'MATCHED' });
+        expect(desk.builds.at(-1)!.measured[CRATE]).toHaveLength(10);
+    });
+
     it('put back, it goes where the layout has it, and the author’s own object stays as it was', async () => {
         const { back } = await build(level(ONE, [{ inkId: CRATE, choice: 'PUT_BACK' }]));
         expect(back).toMatchObject({ verdict: 'MATCHED' });

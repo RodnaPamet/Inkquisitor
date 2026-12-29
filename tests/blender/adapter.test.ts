@@ -142,6 +142,17 @@ describe('a grey level, on Blender itself', () => {
         expect(desk.builds.at(-1)).toMatchObject({ left: [CRATE] });
         await byHand('assert tuple(round(n, 4) for n in bpy.data.objects["My ball"].location) == (1.0, 2.0, 3.0)\nassert tuple(ours["checkcrate000001"].location) == (0.0, 0.0, 0.0)');
     });
+
+    it.each([
+        ['stretched', 'scale = (2, 1, 1)', ['size']],
+        ['mirrored and moved', 'matrix_basis @= Matrix.Translation((1, 0, 0)) @ Matrix.Diagonal((-1, 1, 1, 1))', ['position']],
+        ['made flat', 'scale = (1, 1, 0)', ['size']],
+    ])('a crate %s by hand and left is in both files as it stands', async (_, code, fields) => {
+        await build(ONE);
+        await byHand(`from mathutils import Matrix\nours["${CRATE}"].${code}`);
+        expect((await build(ONE)).dry.changes.filter((c) => c.editedByHand)).toMatchObject([{ op: 'UPDATE', inkId: CRATE, fields }]);
+        expect((await build(ONE, [{ inkId: CRATE, choice: 'LEAVE' }])).back).toMatchObject({ verdict: 'MATCHED', differences: [] });
+    });
 });
 
 describe('what Blender is started with, by a program in the place of ours', () => {

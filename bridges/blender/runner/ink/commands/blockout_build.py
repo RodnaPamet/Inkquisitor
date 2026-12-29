@@ -147,8 +147,12 @@ def _build(place: Mapping[str, Any], old: Any | None, home: Any, layout: str) ->
 
 
 def _clear_for_export(things: Mapping[str, Any], tones: Mapping[str, str]) -> None:
-    """Leaves nothing in memory but our things, in our greys, each standing alone. The file is saved already."""
-    stands = {one: scene.world(o).copy() for one, o in things.items()}
+    """Leaves nothing in memory but our things, in our greys, each standing alone. The file is saved already.
+
+    One that somebody stretched, mirrored or moved off its origin gets what they made of it into its points, so that
+    every thing in the GLB has a scale of 1 and its origin in the middle of its base.
+    """
+    stands = {one: (scene.world(o).copy(), scene.standing(o)) for one, o in things.items()}
     keep = set(things.values())
     for o in list(bpy.data.objects):
         if o not in keep:
@@ -166,7 +170,10 @@ def _clear_for_export(things: Mapping[str, Any], tones: Mapping[str, str]) -> No
         o.constraints.clear()
         o.animation_data_clear()
         o.modifiers.clear()
-        o.matrix_basis = stands[one]
+        stood, now = stands[one]
+        x, y, z, w = now.rotation
+        o.matrix_basis = Matrix.LocRotScale(Vector(now.position), Quaternion((w, x, y, z)), None)
+        shaped = o.matrix_basis.inverted() @ stood
         o.hide_viewport = o.hide_render = o.hide_select = False
         o.hide_set(False)
         if o.type == "MESH":
@@ -174,6 +181,10 @@ def _clear_for_export(things: Mapping[str, Any], tones: Mapping[str, str]) -> No
                 o.data = o.data.copy()
             if o.data.shape_keys:
                 o.shape_key_clear()
+            if np.abs(np.array(shaped) - np.eye(4)).max() > SAME_TURN:
+                o.data.transform(shaped)
+                if shaped.determinant() < 0:
+                    o.data.flip_normals()
             o.data.materials.clear()
             o.data.materials.append(greys[tones[one]])
             o.data.polygons.foreach_set("material_index", [0] * len(o.data.polygons))

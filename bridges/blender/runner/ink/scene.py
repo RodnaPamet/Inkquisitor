@@ -9,6 +9,7 @@ from typing import Any, Final
 
 import bpy
 import numpy as np
+from mathutils import Matrix
 from numpy.typing import NDArray
 
 from . import ops
@@ -149,11 +150,23 @@ def world(o: Any) -> Any:
     return o.matrix_basis if o.parent is None else world(o.parent) @ o.matrix_parent_inverse @ o.matrix_basis
 
 
+def _turn(stands: Any) -> Any:
+    """Which way a thing is turned, its scale left out. What was mirrored keeps its top and its front where they are seen; a
+    side of no length lies across the two others."""
+    sides = [stands.to_3x3().col[i].copy() for i in range(3)]
+    for i in range(3):
+        if sides[i].length < 1e-9:
+            sides[i] = sides[i - 2].cross(sides[i - 1])
+    if sides[0].cross(sides[1]).dot(sides[2]) < 0:
+        sides[0].negate()
+    return Matrix(sides).transposed().to_quaternion().normalized()
+
+
 def standing(o: Any) -> Standing:
     """Of a mesh, by its points: one that was moved inside its own origin has moved. Of anything else, by its origin."""
     stands = world(o)
     matrix = np.array(stands, dtype=np.float64)
-    turn = stands.to_quaternion()
+    turn = _turn(stands)
     rotation: Floats = np.array([turn.x, turn.y, turn.z, turn.w], dtype=np.float64)
     if o.type != "MESH" or not len(o.data.vertices):
         return Standing(matrix[:3, 3], rotation, None)

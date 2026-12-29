@@ -114,6 +114,8 @@ export function apart(a: Stand, b: Stand): ('position' | 'rotation' | 'size')[] 
 // ─── What was seen ─────────────────────────────────────────────────
 
 const three = z.array(z.number()).length(3);
+/** A side that somebody made nothing of is under what a place is counted in, and a thing without three sides has no size. */
+const sizeOf = (sides: readonly number[]): Vec3 | null => (sides.every((s) => s >= 1e-4) ? xyz(sides) : null);
 const seenSchema = z.array(
     z.looseObject({ inkId: inkIdSchema.nullable(), copyOf: inkIdSchema.nullable(), kind: z.string().nullable(), base: three, rotation: z.strictObject({ x: z.number(), y: z.number(), z: z.number(), w: z.number() }), size: three.nullable() }),
 );
@@ -132,7 +134,7 @@ export function seenIn(objects: unknown): Seen | null {
         if (copyOf) twice.add(copyOf);
         if (!inkId) continue;
         if (things.has(inkId)) twice.add(inkId);
-        things.set(inkId, { kind, position: xyz(base), rotation: { qx: r.x, qy: r.y, qz: r.z, qw: r.w }, size: size && xyz(size) });
+        things.set(inkId, { kind, position: xyz(base), rotation: { qx: r.x, qy: r.y, qz: r.z, qw: r.w }, size: size && sizeOf(size) });
     }
     return { things, twice };
 }
@@ -169,9 +171,8 @@ export function seenInGlb(bytes: Buffer): Seen | null {
             const high = [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b!.max![i]!)));
             // the origin is the middle of the base, so the node's own place is the thing's
             if (Math.abs(low[1]!) > SAME_METRES || Math.abs(low[0]! + high[0]!) > 2 * SAME_METRES || Math.abs(low[2]! + high[2]!) > 2 * SAME_METRES) return null;
-            const sides = high.map((h, i) => h - low[i]!);
-            if (sides.some((s) => s <= 0)) return null;
-            size = BLENDER.size(xyz(sides));
+            const sides = sizeOf(high.map((h, i) => h - low[i]!));
+            size = sides && BLENDER.size(sides);
         }
         if (things.has(id)) twice.add(id);
         things.set(id, { kind: null, position: BLENDER.position(xyz(n.translation ?? [0, 0, 0])), rotation: BLENDER.rotation(quat(n.rotation ?? [0, 0, 0, 1])), size });

@@ -4,7 +4,7 @@
 import math
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from ink import shapes
@@ -171,6 +171,7 @@ def test_what_is_hidden_or_moved_inside_itself_is_still_seen_where_it_is(first: 
     script = """
 hidden = D.objects['BOX_crate']
 hidden.location.z = 4
+hidden.rotation_mode, hidden.rotation_euler = 'XYZ', (0, 0, 1)
 hidden.hide_set(True)
 hidden.hide_viewport = True
 away = D.collections.new('away')
@@ -179,6 +180,7 @@ ramp = D.objects['RAMP_ramp']
 D.collections['INK_Greybox'].objects.unlink(ramp)
 away.objects.link(ramp)
 ramp.location.x = 7
+ramp.rotation_mode, ramp.rotation_euler = 'XYZ', (0, 0, 1)
 bpy.context.view_layer.layer_collection.children['away'].exclude = True
 for v in D.objects['CYLINDER_barrel'].data.vertices:
     v.co.x += 1
@@ -187,6 +189,8 @@ D.objects['STAIRS_stairs'].scale.y = 2
     there = by_id(described(tmp_path / "job", edited(tmp_path / "edit", saved(first), script)))
     assert there["crate0000000"]["base"] == pytest.approx([-3, 1, 4])
     assert there["ramp00000000"]["base"] == pytest.approx([7, 2, 0])
+    for one in ("crate0000000", "ramp00000000"):
+        assert there[one]["rotation"] == pytest.approx({"x": 0, "y": 0, "z": math.sin(0.5), "w": math.cos(0.5)}, abs=1e-5)
     assert there["barrel000000"]["base"] == pytest.approx([1, -1, 0])
     assert there["stairs000000"]["size"] == pytest.approx([1, 4, 1])
 
@@ -202,6 +206,36 @@ for v in D.objects['CYLINDER_barrel'].data.vertices:
     there = by_id(described(tmp_path / "after", saved(again)))
     for place in levels.level():
         assert_stands(there[place["inkId"]], place)
+
+
+def test_what_was_stretched_mirrored_or_moved_inside_itself_and_kept_is_in_the_model_as_it_stands(first: Outcome, tmp_path: Path) -> None:
+    script = """
+D.objects['BOX_crate'].scale = (2, 1, 1)
+D.objects['STAIRS_stairs'].scale.x = -1
+for v in D.objects['CYLINDER_barrel'].data.vertices:
+    v.co.x += 1
+D.objects['RAMP_ramp'].scale.z = 0
+D.objects['VIEWPOINT_viewone'].scale = (3, 3, 3)
+"""
+    blend = edited(tmp_path / "edit", saved(first), script)
+    again = run(tmp_path / "job", levels.build(levels.kept(levels.level()), earlier="in/level.blend"), blend=blend)
+    there = by_id(described(tmp_path / "after", saved(again)))
+    before, model = (models.read((o.folder / "out" / "level.glb").read_bytes()) for o in (first, again))
+    nodes, meshes, boxes = cast(tuple[Any, Any, Any], tuple(model.document[k] for k in ("nodes", "meshes", "accessors")))
+    assert there["crate0000000"]["size"] == pytest.approx([2, 1.5, 1]), "it stays stretched in the scene"
+    for node in nodes:
+        stands = there[node["extras"]["ink_id"]]
+        x, y, z = node.get("translation", (0, 0, 0))
+        assert (x, -z, y) == pytest.approx(stands["base"], abs=1e-3)
+        qx, qy, qz, qw = node.get("rotation", (0, 0, 0, 1))
+        assert abs(sum(a * b for a, b in zip((qx, -qz, qy, qw), (stands["rotation"][k] for k in "xyzw"), strict=True))) == pytest.approx(1, abs=1e-5)
+        if "mesh" in node:
+            box = boxes[meshes[node["mesh"]]["primitives"][0]["attributes"]["POSITION"]]
+            assert [low + high for low, high in zip(box["min"], box["max"], strict=True)] == pytest.approx([0, stands["size"][2], 0], abs=1e-3)
+            assert [high - low for low, high in zip(box["min"], box["max"], strict=True)] == pytest.approx([stands["size"][i] for i in (0, 2, 1)], abs=1e-3)
+            assert box["min"][1] == pytest.approx(0, abs=1e-4)
+    # the crate is twice what it was and the ramp is nothing; what was mirrored still shows its outside
+    assert model.volume == pytest.approx(before.volume + 1.5 - 0.5, rel=1e-4)
 
 
 def test_a_thing_to_keep_that_is_not_there_stops_the_job(first: Outcome, tmp_path: Path) -> None:

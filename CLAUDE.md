@@ -4632,7 +4632,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **A grey level (Phase 14.3; D77, D78).** WHAT TO BUILD is a stored layout named by its document, never the newest one read
   at the time; where a thing goes comes through `TRANSFORMS.BLENDER` alone. A `.blend` is opened only when it is the file of
   a level's last receipt that was not taken back (`isBuilt`), after `blend.py` has read it: opening one with its scripts off
-  still opens the libraries, fonts and caches it names, so one that names any is refused `OPENS_OTHER_FILES`. MOVED BY HAND is
+  still opens the libraries, fonts, caches and mesh-shaping pictures it names, so one that names any is refused
+  `OPENS_OTHER_FILES`. MOVED BY HAND is
   what stands elsewhere than the receipt says and than the layout wants: the plan is refused `EDITED_BY_HAND` before the
   author is asked, and each such thing needs their PUT_BACK or LEAVE. LEAVE saves a `proposedPin` on the newest layout, in the
   transaction that settles the call; no version of the bible, no solving. What has no id of ours is the author's own and is

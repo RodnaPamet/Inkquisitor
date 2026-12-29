@@ -32,7 +32,7 @@ export const checkPart = (): LayoutPart => ({
     ],
     markers: [
         { id: SPAWN, type: 'SPAWN', elementId: null, relationId: null, radius: 0, ...row, pin: at(-3, 0, 4, 90) },
-        { id: 'checkview0000001', type: 'VIEWPOINT', elementId: null, relationId: null, radius: 0, ...row, pin: at(0, 1.6, -5) },
+        { id: 'checkview0000001', type: 'VIEWPOINT', elementId: null, relationId: null, radius: 0, ...row, pin: at(0, 0, -5) },
     ],
     rules: [],
     seed: 1,

@@ -2,7 +2,8 @@
 """What a `.blend` holds, read before Blender opens it.
 
 Blender opens other files while it opens this one, whatever it is told of scripts: a linked library, a font, a volume, a
-cache of a moving mesh, each at a path the file names. That was tried on 5.2.6 (`tests/program/test_blend_opens_nothing.py`).
+cache of a moving mesh, a picture or a sound that shapes a mesh, each at a path the file names. That was tried on 5.2.6
+(`tests/program/test_blend_opens_nothing.py`).
 A script, a driver's code and a handler do stay where they are with `--disable-autoexec`, so those are let in and never
 run. A file that would open another one is refused here, by what its blocks say they are, and Blender never sees it.
 
@@ -32,7 +33,8 @@ _HEAD: Final = struct.Struct("<4siQqq")
 _ZSTD: Final = b"\x28\xb5\x2f\xfd"
 
 # Of Blender's own kinds, the ones that are opened with no other file. A picture, a sound or a film that lies outside is
-# opened when it is drawn or played, which nothing here does.
+# opened when it is drawn or played, which nothing here does. One that shapes a mesh is opened to stand the scene up:
+# a picture through a texture (a modifier's, a force's, a particle's), a picture or a sound through a node.
 _KINDS: Final = frozenset(b"SC OB ME CU MB MA TE IM LT LA CA KE WO SR SN TX SK SO GR AR AC NT BR PA GD GP WM MC MS LS PL PC WS LP CV PT VF".split())
 _OTHERS: Final = frozenset({b"REND", b"TEST", b"GLOB", b"USER", b"DATA", b"DNA1", b"ENDB"})
 _SAID: Final = {b"LI": "a linked library", b"ID": "a linked library", b"CF": "a cache file", b"VO": "a volume"}
@@ -47,7 +49,8 @@ _STRUCTS: Final = {
     "PointCache": "a simulation's cache",
     "NodesModifierBake": "a simulation's cache",
 }
-_IMPORT_NODE: Final = b"GeometryNodeImport"
+_READING_NODES: Final = (b"GeometryNodeIm", b"GeometryNodeSampleSound")
+"""How the names of the nodes begin that import a file, look into a picture or listen to a sound."""
 
 
 class NotBlend(Exception):
@@ -67,7 +70,8 @@ class Seen:
     unpacked: int = 0
     objects: int = 0
     _structs: set[int] = field(default_factory=set)
-    _fonts: list[tuple[int, bytes]] = field(default_factory=list)
+    _named: list[tuple[bytes, int, bytes]] = field(default_factory=list)
+    """The fonts and the textures, each with its struct and its bytes."""
 
 
 class _Reader:
@@ -90,14 +94,14 @@ class _Reader:
             size -= len(part)
         return b"".join(parts)
 
-    def look_through(self, size: int, word: bytes) -> bool:
-        """Goes over `size` bytes and says whether the word stands in them."""
+    def look_through(self, size: int, words: tuple[bytes, ...]) -> bool:
+        """Goes over `size` bytes and says whether one of the words stands in them."""
         found, tail = False, b""
         while size > 0:
             part = self.take(min(size, _STEP))
             size -= len(part)
-            found = found or word in tail + part
-            tail = part[-len(word) :]
+            found = found or any(word in tail + part for word in words)
+            tail = part[-max(map(len, words)) :]
         return found
 
 
@@ -172,8 +176,8 @@ class _Dna:
     def name_of(self, number: int) -> str:
         return self.types[self.structs[number][0]]
 
-    def text_in(self, number: int, member: str, data: bytes) -> bytes | None:
-        """The text a struct's member of fixed length holds, or None where it has no such member."""
+    def member(self, number: int, member: str, data: bytes) -> bytes:
+        """The bytes of a struct's member. Without one of that name it is no file we know."""
         at = 0
         for kind, called in self.structs[number][1]:
             name = self.names[called]
@@ -181,9 +185,9 @@ class _Dna:
             for part in name.split("[")[1:]:
                 size *= int(part.rstrip("]"))
             if name.split("[")[0] == member:
-                return data[at : at + size].partition(b"\0")[0]
+                return data[at : at + size]
             at += size
-        return None
+        raise NotBlend("its own list of names is broken")
 
 
 def _read(file: BinaryIO) -> Seen:
@@ -193,15 +197,15 @@ def _read(file: BinaryIO) -> Seen:
     for code, number, size in _blocks(reader):
         if code not in _KINDS and code not in _OTHERS:
             raise OpensOthers(_SAID.get(code, "a kind of data that is not known here"))
-        if code == b"DNA1" or code == b"VF":
+        if code in (b"DNA1", b"VF", b"TE"):
             if size > _KEPT_MAX:
                 raise NotBlend("a block that is too large")
             data = reader.take(size)
             if code == b"DNA1":
                 dna = _Dna(data)
             else:
-                seen._fonts.append((number, data))
-        elif reader.look_through(size, _IMPORT_NODE):
+                seen._named.append((code, number, data))
+        elif reader.look_through(size, _READING_NODES):
             raise OpensOthers("a node that reads a file")
         seen.objects += code == b"OB"
         seen._structs.add(number)
@@ -211,9 +215,11 @@ def _read(file: BinaryIO) -> Seen:
         said = _STRUCTS.get(dna.name_of(number)) if 0 <= number < len(dna.structs) else None
         if said is not None:
             raise OpensOthers(said)
-    for number, data in seen._fonts:
-        if dna.text_in(number, "name", data) != b"<builtin>":
+    for code, number, data in seen._named:
+        if code == b"VF" and dna.member(number, "name", data).partition(b"\0")[0] != b"<builtin>":
             raise OpensOthers("a font")
+        if code == b"TE" and any(dna.member(number, "*ima", data)):
+            raise OpensOthers("a texture made of a picture")
     seen.unpacked = reader.at
     return seen
 

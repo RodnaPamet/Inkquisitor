@@ -17,6 +17,7 @@ from support.folders import Outcome, command, document, lay_out
 
 LOOK = command("scene.describe", "look", file="in/level.blend")
 OUTSIDE = ("library.blend", "picture.png", "sound.wav", "notes.txt")
+OPEN = "bpy.ops.wm.open_mainfile(filepath=HERE + '/level.blend', load_ui=False, use_scripts=False)"
 
 START = """
 import wave
@@ -26,6 +27,16 @@ def thing(name):
     mesh.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
     made = bpy.data.objects.new(name, mesh)
     bpy.context.scene.collection.objects.link(made)
+    return made
+def sound():
+    with wave.open(HERE + '/sound.wav', 'wb') as made:
+        made.setnchannels(1), made.setsampwidth(2), made.setframerate(8000), made.writeframes(bytes(1600))
+    return bpy.data.sounds.load(HERE + '/sound.wav')
+def picture():
+    made = bpy.data.images.new('picture', 4, 4)
+    made.filepath_raw, made.file_format = HERE + '/picture.png', 'PNG'
+    made.save()
+    made.source = 'FILE'
     return made
 def save(name):
     bpy.ops.wm.save_as_mainfile(filepath=f'{HERE}/{name}', relative_remap=False)
@@ -42,20 +53,14 @@ save('level.blend')
 """
 
 PLANTED = """
-picture = bpy.data.images.new('picture', 4, 4)
-picture.filepath_raw, picture.file_format = HERE + '/picture.png', 'PNG'
-picture.save()
-picture.source = 'FILE'
-with wave.open(HERE + '/sound.wav', 'wb') as sound:
-    sound.setnchannels(1), sound.setsampwidth(2), sound.setframerate(8000), sound.writeframes(bytes(1600))
 open(HERE + '/notes.txt', 'w').write('x')
 crate = thing('BOX_crate')
 crate['ink_id'] = 'crate0000000'
 paint = bpy.data.materials.new('paint')
-paint.node_tree.nodes.new('ShaderNodeTexImage').image = picture
+paint.node_tree.nodes.new('ShaderNodeTexImage').image = picture()
 crate.data.materials.append(paint)
 speaker = bpy.data.speakers.new('speaker')
-speaker.sound = bpy.data.sounds.load(HERE + '/sound.wav')
+speaker.sound = sound()
 bpy.context.scene.collection.objects.link(bpy.data.objects.new('speaker', speaker))
 bpy.data.texts.load(HERE + '/notes.txt')
 script = bpy.data.texts.new('start.py')
@@ -66,6 +71,26 @@ bpy.app.handlers.depsgraph_update_post.append(lambda *_: open("{HERE}/ran-handle
 script.use_module = True
 driver = crate.driver_add('location', 0).driver
 driver.type, driver.expression = 'SCRIPTED', f'(open("{HERE}/ran-driver", "w").close() or 5)'
+save('level.blend')
+"""
+
+SHAPED = """
+crate = thing('BOX_crate')
+if BY == 'texture':
+    texture = bpy.data.textures.new('bumps', 'IMAGE')
+    texture.image = picture()
+    crate.modifiers.new('bumps', 'DISPLACE').texture = texture
+else:
+    group = bpy.data.node_groups.new('bumps', 'GeometryNodeTree')
+    for way in ('INPUT', 'OUTPUT'):
+        group.interface.new_socket('Geometry', in_out=way, socket_type='NodeSocketGeometry')
+    start, move, end = (group.nodes.new(n) for n in ('NodeGroupInput', 'GeometryNodeSetPosition', 'NodeGroupOutput'))
+    look = group.nodes.new('GeometryNodeImageTexture' if BY == 'picture node' else 'GeometryNodeSampleSoundFrequencies')
+    look.inputs[0].default_value = picture() if BY == 'picture node' else sound()
+    group.links.new(start.outputs[0], move.inputs['Geometry'])
+    group.links.new(look.outputs[0], move.inputs['Offset'])
+    group.links.new(move.outputs[0], end.inputs[0])
+    crate.modifiers.new('bumps', 'NODES').node_group = group
 save('level.blend')
 """
 
@@ -129,5 +154,15 @@ def test_a_linked_library_stays_closed(tmp_path: Path) -> None:
     outcome = looked_at(folder)
     assert (outcome.exit, outcome.code, opened(folder)) == (4, "OPENS_OTHER_FILES", set())
 
-    launch.scripted(folder, "bpy.ops.wm.open_mainfile(filepath=HERE + '/level.blend', load_ui=False, use_scripts=False)")
+    launch.scripted(folder, OPEN)
     assert opened(folder) == {"library.blend"}, "Blender opens it by itself: this is why the file is read before"
+
+
+@pytest.mark.parametrize(("by", "file"), [("texture", "picture.png"), ("picture node", "picture.png"), ("sound node", "sound.wav")])
+def test_a_picture_or_a_sound_that_shapes_a_mesh_stays_closed(tmp_path: Path, by: str, file: str) -> None:
+    folder = made(tmp_path / "file", f"BY = '{by}'\n{SHAPED}")
+    outcome = looked_at(folder)
+    assert (outcome.exit, outcome.code, opened(folder)) == (4, "OPENS_OTHER_FILES", set())
+
+    launch.scripted(folder, OPEN)
+    assert opened(folder) == {file}, "Blender opens it to stand the scene up: this is why the file is read before"
