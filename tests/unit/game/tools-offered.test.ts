@@ -1,4 +1,4 @@
-/** The tools are there only where they are released or on a test server, and only with the `GAME` switch on (13.2). */
+/** The tools are there only in the desktop application, once released or in its test lane, and only with the `GAME` switch on (13.2). */
 import { GAME_RELEASED, TOOLS_RELEASED } from '@/lib/game/release';
 import { toolsOffered } from '@/lib/game/tools-offered';
 import { LOCAL, LOCAL_LANE } from '../../helpers/edition';
@@ -11,11 +11,10 @@ it('the tools are never released before games are', () => {
 });
 
 it.each([
-    ['a test run', undefined, { NODE_ENV: 'test' }, true],
-    ['a production build on loopback', undefined, LOOPBACK, true],
-    ['a test server with games off', 'off', LOOPBACK, false],
-    ['a real host', undefined, HOST, false],
+    ['the hosted edition, in a test', undefined, { NODE_ENV: 'test' }, false],
+    ['the hosted edition on loopback', undefined, LOOPBACK, false],
     ['a real host with GAME=on', 'on', HOST, false],
+    ['the desktop application’s test lane with games off', 'off', { ...LOOPBACK, ...LOCAL_LANE }, false],
     ['somebody’s desktop application, on loopback', 'on', { ...LOOPBACK, ...LOCAL }, false],
     ['its test lane', undefined, { ...LOOPBACK, ...LOCAL_LANE }, true],
 ])('%s, while they are not released', (_what, game, e, answer) => {
@@ -23,5 +22,9 @@ it.each([
 });
 
 it('released, they still need games to be on', () => {
-    expect([undefined, 'off', 'on'].map((v) => toolsOffered(v, HOST, true))).toEqual([false, false, GAME_RELEASED]);
+    expect([undefined, 'off', 'on'].map((v) => toolsOffered(v, { ...LOOPBACK, ...LOCAL }, true))).toEqual([false, false, GAME_RELEASED]);
+});
+
+it('released, they are still never the hosted service’s', () => {
+    expect(toolsOffered('on', HOST, true)).toBe(false);
 });

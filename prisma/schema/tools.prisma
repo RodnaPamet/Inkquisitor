@@ -55,23 +55,29 @@ model ToolConnection {
 
 /// One engine folder, linked to one game. A folder is one book's: `GameProjectLink_one_live_folder` (migration only).
 model GameProjectLink {
-  id            String    @id @default(cuid())
-  workspaceId   String
-  bookId        String
+  id             String    @id @default(cuid())
+  workspaceId    String
+  bookId         String
   /// SET NULL when the connection goes (the column alone).
-  connectionId  String?
-  tool          String
+  connectionId   String?
+  tool           String
   /// The folder's full path (encrypted).
-  rootPath      String
+  rootPath       String
   /// The same path as a keyed hash under the workspace's subkey (`projectRootKey`): how two links to one folder meet.
-  rootKey       String
+  rootKey        String
   /// The random id in `.inkquisitor/project.json`: it tells a moved folder from a strange one. The host writes it.
-  projectFileId String?
-  engineVersion String?
+  projectFileId  String?
+  engineVersion  String?
   /// LINKED | MISSING | MOVED | UNLINKED (CHECK). Every state but UNLINKED is live.
-  state         String    @default("LINKED")
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  state          String    @default("LINKED")
+  /// The author's yes to files that hold names, in the project's own `.inkquisitor/`. No until they say so.
+  filesAllowed   Boolean   @default(false)
+  /// Their second yes: the bible as Markdown beside them (CHECK: only with the first).
+  bibleAllowed   Boolean   @default(false)
+  /// When the tool host last wrote it there.
+  bibleWrittenAt DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   book       Book            @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   connection ToolConnection? @relation(fields: [workspaceId, connectionId], references: [workspaceId, id], onDelete: NoAction)

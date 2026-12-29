@@ -33,14 +33,17 @@ export function countingCheckpoints(): CheckpointStore & { readonly asked: Check
     return { asked, take: async (r) => (asked.push(r), { ok: true, checkpointId: `checkpoint-${asked.length}` }) };
 }
 
+/** No tool host listens here: what would be sent to it is dropped, or kept by a suite that asks what it was. */
+const send = async (): Promise<void> => undefined;
+
 export const makeGame = async (ctx: WorkspaceRequestContext, title = 'The Drowned Tower'): Promise<string> => (await createBook(ctx, { title, medium: 'GAME' })).id;
-export const linkFolder = async (ctx: WorkspaceRequestContext, bookId: string, rootPath: string): Promise<string> => (await linkGameProject(ctx, bookId, { tool: 'BLENDER', rootPath })).project.id;
+export const linkFolder = async (ctx: WorkspaceRequestContext, bookId: string, rootPath: string): Promise<string> => (await linkGameProject(ctx, bookId, { tool: 'BLENDER', rootPath }, { send })).project.id;
 export const makeRun = async (ctx: WorkspaceRequestContext, bookId: string, projectLinkId: string, over: Partial<AgentRunInput> = {}): Promise<string> => (await createAgentRun(ctx, bookId, { projectLinkId, changes: true, ...over })).id;
 
 /** What the author does with the newest plan: exactly what the page shows. */
 export async function decide(ctx: WorkspaceRequestContext, bookId: string, runId: string, over: { decision?: 'APPROVED' | 'REFUSED'; forRun?: boolean } = {}): Promise<RunView> {
     const call = (await getAgentRun(ctx, bookId, runId)).calls.at(-1)!;
-    return decideToolCall(ctx, bookId, runId, call.id, { decision: over.decision ?? 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(over.forRun ? { forRun: true } : {}) });
+    return decideToolCall(ctx, bookId, runId, call.id, { decision: over.decision ?? 'APPROVED', commandSha256: call.commandSha256, stateSha256: call.stateSha256, ...(over.forRun ? { forRun: true } : {}) }, { send });
 }
 
 export class TestHost {

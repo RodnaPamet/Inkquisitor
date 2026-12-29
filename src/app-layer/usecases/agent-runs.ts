@@ -12,8 +12,8 @@
  * stays UNKNOWN.
  *
  * `game.run` throughout, reads included; a GAME's only; the 404 of a missing page while the tools are not offered.
- * NOTHING HERE SENDS A JOB: the tool host and what sends to it come together (the second part of 13.2), and until then
- * no route makes a run.
+ * THE JOB IS SENT AFTER THE COMMIT (`sendRun`), by ids: for a new run, and after each yes. One that cannot be sent stops
+ * the run HOST_STOPPED, so that nothing waits for a host that was never told.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
@@ -29,13 +29,17 @@ import {
     type AgentToolCallRow,
     type ToolApprovalRow,
 } from '@/app-layer/repositories/tools.repository';
-import { ToolCallDecisionInput } from '@/app-layer/schemas/tools';
+import { enqueue } from '@/app-layer/jobs/queue';
+import type { GameRunPayload, ToolCallCheckPayload } from '@/app-layer/jobs/types';
+import { AgentRunStartInput, ToolCallDecisionInput } from '@/app-layer/schemas/tools';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { COMMAND_CATALOGUE_VERSION } from '@/lib/tools/catalogue-version';
 import type { Command, DryRun } from '@/lib/tools/contract';
 import { APPROVAL_LIFETIME_MS, isDone, isLiveRun, mayHoldForRun, RUN_CALLS_MAX, RUN_DETAIL_BYTES_MAX, RUN_GOAL_MAX, RUN_MINUTES_MAX, RUNS_LISTED_MAX, type CallStatus, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { goalTooLong, sanitiseGoalForStorage } from '@/lib/tools/storage';
+import { logger } from '@/lib/observability/logger';
+import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { isUniqueViolation, requireGame } from './bible-common';
 import { requireWritableGame } from './book-writability';
 import { assertToolsOffered, callCommandSha256, callDetails, engineRefusal, mayNeedSettling, refusedEvent, settleProject, stopRun, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
@@ -196,7 +200,7 @@ export interface AgentRunInput {
     maxMinutes?: number;
 }
 
-/** Make a run, QUEUED. The caller sends its job after this has committed. */
+/** Make a run, QUEUED. Whoever calls this sends its job afterwards (`startAgentRun`). */
 export async function createAgentRun(ctx: WorkspaceRequestContext, bookId: string, input: AgentRunInput): Promise<RunSummary> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
@@ -237,10 +241,47 @@ export async function createAgentRun(ctx: WorkspaceRequestContext, bookId: strin
     }
 }
 
+export interface RunDeps {
+    send?: (name: 'game-run' | 'tool-call-check', payload: GameRunPayload | ToolCallCheckPayload, jobId?: string) => Promise<unknown>;
+}
+const sendWith = (deps: RunDeps): NonNullable<RunDeps['send']> => deps.send ?? ((name, payload, jobId) => enqueue(name, payload as ToolCallCheckPayload, jobId ? { jobId } : {}));
+
+/** Tell the tool host. The id holds one job for one start and one for each yes. */
+async function sendRun(ctx: WorkspaceRequestContext, run: { id: string; bookId: string }, afterCall: string | null, deps: RunDeps): Promise<void> {
+    try {
+        await sendWith(deps)('game-run', { workspaceId: ctx.workspaceId, runId: run.id }, `game-run-${run.id}${afterCall ? `-${afterCall}` : ''}`);
+    } catch (err) {
+        const { name, code } = safeErrorMeta(err);
+        logger.error('agent_run.not_sent', { component: 'agent-runs', runId: run.id, code: code ?? name });
+        await runInWorkspaceContext(ctx, async (db) => {
+            const trail: Trail = [];
+            await ToolLocks.run(db, run.id);
+            await stopRun(db, ctx.workspaceId, run, { reason: 'HOST_STOPPED', at: await ToolLocks.now(db), from: ['QUEUED'] }, trail);
+            await writeTrail(db, ctx, trail, 'SYSTEM');
+        });
+        throw err;
+    }
+}
+
+/** Start a run on a linked folder: a trial, whose plan is code's (`trial-plan.ts`), until a model's turn comes (13.5). */
+export async function startAgentRun(ctx: WorkspaceRequestContext, bookId: string, input: unknown, deps: RunDeps = {}): Promise<RunSummary> {
+    assertToolsOffered();
+    const { projectLinkId } = AgentRunStartInput.parse(input);
+    const run = await createAgentRun(ctx, bookId, { projectLinkId, changes: true });
+    await sendRun(ctx, { id: run.id, bookId }, null, deps);
+    return run;
+}
+
 // ─── The decision ──────────────────────────────────────────────────
 
-/** The author's yes or no to one call. A yes puts the run back in the queue; the caller sends its job. */
-export async function decideToolCall(ctx: WorkspaceRequestContext, bookId: string, runId: string, callId: string, input: unknown): Promise<RunView> {
+/** The author's yes or no to one call. A yes puts the run back in the queue and tells the host. */
+export async function decideToolCall(ctx: WorkspaceRequestContext, bookId: string, runId: string, callId: string, input: unknown, deps: RunDeps = {}): Promise<RunView> {
+    const view = await decide(ctx, bookId, runId, callId, input);
+    if (view.status === 'QUEUED') await sendRun(ctx, { id: runId, bookId }, callId, deps);
+    return view;
+}
+
+async function decide(ctx: WorkspaceRequestContext, bookId: string, runId: string, callId: string, input: unknown): Promise<RunView> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
     const said = ToolCallDecisionInput.parse(input);
@@ -306,6 +347,21 @@ export async function stopAgentRun(ctx: WorkspaceRequestContext, bookId: string,
         await writeTrail(db, ctx, trail);
         return view;
     });
+}
+
+/** "Check what happened": ask the host to read a change back. It changes nothing; what it finds is on the call afterwards. */
+export async function checkUnknownCall(ctx: WorkspaceRequestContext, bookId: string, runId: string, callId: string, deps: RunDeps = {}): Promise<void> {
+    assertToolsOffered();
+    await assertPermission(ctx, 'game.run');
+    const open = await runInWorkspaceContext(ctx, async (db) => {
+        await requireGame(db, ctx, bookId);
+        await requireRun(db, ctx, bookId, runId);
+        const call = await AgentToolCallRepository.find(db, ctx.workspaceId, runId, callId);
+        if (!call) throw new NotFoundError('Call not found.');
+        return call.status === 'UNKNOWN' && call.settledAt === null;
+    });
+    // Settled meanwhile, there is nothing to ask.
+    if (open) await sendWith(deps)('tool-call-check', { workspaceId: ctx.workspaceId, runId, callId });
 }
 
 /** "I have looked": the author closes a call nobody can account for. It stays UNKNOWN, and the project is free again. */

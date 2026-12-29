@@ -14,6 +14,7 @@
  *                        INTENDED. Only then may the host make a capability and send
  *   settleToolCall       what the tool said and what was read back. Only EXECUTED with MATCHED lets the run go on
  *   settleReadCall       what a look brought back
+ *   takeFolderErrand     a linked folder with no run on it: may we look, and write our own files there?
  *   settleUnknownCall    "Check what happened": only a read-back settles UNKNOWN (`settleUnknown`)
  *   endAgentRun          done, or stopped by the host
  *
@@ -25,6 +26,7 @@
  */
 import type { AuditContext } from '@/app-layer/events/audit';
 import { memberContext } from '@/app-layer/member-context';
+import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BookRepository } from '@/app-layer/repositories/book.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
 import {
@@ -42,6 +44,7 @@ import {
 } from '@/app-layer/repositories/tools.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { scanInjection } from '@/lib/ai/guard';
+import type { BibleBundle } from '@/lib/bible/bundle-format';
 import { mediumOf } from '@/lib/bible/kinds';
 import { scopeReachesBook } from '@/lib/db/book-scope';
 import { jobScope, runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
@@ -53,8 +56,9 @@ import { isExactlyRead, isSwitchedOff, mergeEffects, needsCheckpoint, type Effec
 import { engineChecked, type EngineFacts } from '@/lib/tools/engine-check';
 import { FAKE_CATALOGUE } from '@/lib/tools/fake/commands';
 import type { RecordFacts } from '@/lib/tools/records';
-import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, STALE_RUN_MS, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
-import { projectRootKey, toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
+import { APPROVAL_LIFETIME_MS, CALLS_SPENT, ENGINE_NOT_CHECKED, isHeldRun, mayHoldForRun, RUN_CALLS_MAX, STALE_RUN_MS, type LinkState, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import { toolJsonForStorage, ToolJsonTooLargeError, toolPathForStorage } from '@/lib/tools/storage';
+import { readBibleBundle } from './bible-export';
 import { memberMayStillAct } from './entitlements';
 import { bookIsWritable } from './book-writability';
 import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
@@ -72,7 +76,7 @@ export interface HeldRun {
     readonly bookId: string;
     readonly projectLinkId: string;
     readonly tool: Tool;
-    /** The folder, as the author typed it. The host opens it, and keys it by where it really leads. */
+    /** The folder, as the author typed it. Where it really leads is `findProjectFolder`'s to say. */
     readonly rootPath: string;
     readonly claim: Date;
 }
@@ -91,9 +95,9 @@ async function inHostScope<T>(workspaceId: string, step: (db: PrismaTx, scope: A
 /** No request made this context: it answers what a member may do, and binds nothing. */
 const HOST_REQUEST_ID = 'tool-host';
 
-/** Why a run may not go on for this person, as they stand now; null when it may. */
-async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> | null> {
-    const no = 'NOT_PERMITTED';
+/** A person as they stand now, on this game; or why the engine may not work for them. */
+async function memberNow(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<{ ctx: WorkspaceRequestContext } | { no: Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> }> {
+    const no = { no: 'NOT_PERMITTED' } as const;
     const book = await BookRepository.find(db, workspaceId, bookId);
     if (!book || mediumOf(book.medium) !== 'GAME' || !userId || !(await WorkspaceRepository.isLive(db, workspaceId))) return no;
     const slug = await WorkspaceRepository.findSlug(db, workspaceId);
@@ -101,7 +105,12 @@ async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, use
     if (!slug || !membership) return no;
     const ctx = memberContext({ requestId: HOST_REQUEST_ID, userId, workspaceId, workspaceSlug: slug }, membership);
     if (!ctx.permissions.game.run || !scopeReachesBook(ctx.bookScope, bookId) || !(await memberMayStillAct(db, ctx))) return no;
-    return (await bookIsWritable(db, workspaceId, bookId)) ? null : 'BOOK_READ_ONLY';
+    return (await bookIsWritable(db, workspaceId, bookId)) ? { ctx } : { no: 'BOOK_READ_ONLY' };
+}
+/** Why a run may not go on for this person, as they stand now; null when it may. */
+async function standingOf(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> | null> {
+    const now = await memberNow(db, workspaceId, bookId, userId);
+    return 'no' in now ? now.no : null;
 }
 
 /** Why a change may not be sent over this connection: the author has to look at it first. */
@@ -216,8 +225,61 @@ export async function recordProjectFound(held: HeldRun, found: { state: Exclude<
     return inHostScope(held.workspaceId, async (db) => (await holdRun(db, held)) !== null && GameProjectLinkRepository.found(db, held.workspaceId, held.projectLinkId, found));
 }
 
-/** Whether a folder the host resolved is the one that was linked: the key of where it really leads. */
-export const isLinkedFolder = (workspaceId: string, resolved: string, linkedRootKey: string): boolean => projectRootKey(workspaceId, resolved) === linkedRootKey;
+/** The folders one is held apart from: more live links than this, and the ones linked last are not compared. */
+const LINKS_COMPARED_MAX = 500;
+
+export interface LinkToLookAt {
+    link: GameProjectLinkRow;
+    /** The folders of every other live link of the workspace, as they were typed. */
+    others: string[];
+}
+const linkToLookAt = async (db: PrismaTx, workspaceId: string, projectLinkId: string): Promise<LinkToLookAt | null> => {
+    const all = await GameProjectLinkRepository.listLiveInWorkspace(db, workspaceId, LINKS_COMPARED_MAX);
+    const link = all.find((l) => l.id === projectLinkId) ?? (await GameProjectLinkRepository.findLive(db, workspaceId, projectLinkId));
+    return link ? { link, others: all.filter((l) => l.id !== link.id).map((l) => l.rootPath) } : null;
+};
+/** What a run needs to find its folder. Null: it was let go. */
+export const linkOfRun = (held: HeldRun): Promise<LinkToLookAt | null> => inHostScope(held.workspaceId, (db) => linkToLookAt(db, held.workspaceId, held.projectLinkId));
+
+/** What was done in the run so far, in order: what a planner may know of it. */
+export async function callsSoFar(held: HeldRun): Promise<Array<{ commandId: string; status: string; verdict: string | null }>> {
+    const lines = await inHostScope(held.workspaceId, (db) => AgentToolCallRepository.listForRun(db, held.workspaceId, held.runId, RUN_CALLS_MAX));
+    return lines.map(({ commandId, status, verdict }) => ({ commandId, status, verdict }));
+}
+
+// ─── The folder, with no run ───────────────────────────────────────
+
+export type FolderErrand = ({ ok: true } & LinkToLookAt) | { ok: false; why: 'WORKSPACE_DELETED' | 'NOT_LINKED' | 'RUN_IN_PROGRESS' | 'NOT_PERMITTED' | 'BOOK_READ_ONLY' };
+
+/** May the host look into this folder, and write our own files there, for this person now? Never beside a run: its plan would no longer fit. */
+export async function takeFolderErrand(of: { workspaceId: string; projectLinkId: string; userId: string }): Promise<FolderErrand> {
+    const { workspaceId } = of;
+    return inHostScope(workspaceId, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, workspaceId))) return { ok: false, why: 'WORKSPACE_DELETED' } as const;
+        const found = await linkToLookAt(db, workspaceId, of.projectLinkId);
+        if (!found) return { ok: false, why: 'NOT_LINKED' } as const;
+        const standing = await standingOf(db, workspaceId, found.link.bookId, of.userId);
+        if (standing) return { ok: false, why: standing } as const;
+        const live = await AgentRunRepository.liveOf(db, workspaceId, of.projectLinkId);
+        return live ? ({ ok: false, why: 'RUN_IN_PROGRESS' } as const) : { ok: true, ...found };
+    });
+}
+
+/** What stands where the author said the project is. The tool it was last seen with stays as it was. */
+export const recordFolderFound = (workspaceId: string, projectLinkId: string, found: { state: Exclude<LinkState, 'UNLINKED'>; projectFileId: string | null }): Promise<boolean> =>
+    inHostScope(workspaceId, (db) => GameProjectLinkRepository.located(db, workspaceId, projectLinkId, found));
+
+/** The bible as the bundle holds it, without the author's bio, read for this person; null when they may not have it now. */
+export async function bibleForFolder(of: { workspaceId: string; bookId: string; userId: string }): Promise<BibleBundle | null> {
+    return inHostScope(of.workspaceId, async (db) => {
+        const now = await memberNow(db, of.workspaceId, of.bookId, of.userId);
+        return 'no' in now ? null : readBibleBundle(db, now.ctx, of.bookId, { authorBio: false });
+    });
+}
+
+export async function recordBibleWritten(workspaceId: string, projectLinkId: string): Promise<void> {
+    await inHostScope(workspaceId, async (db) => GameProjectLinkRepository.bibleWritten(db, workspaceId, projectLinkId, await ToolLocks.now(db)));
+}
 
 // ─── The plan ──────────────────────────────────────────────────────
 
@@ -243,7 +305,7 @@ export type ProposalResult =
     | { ok: true; call: AgentToolCallRow; next: 'WAIT' | 'GO' }
     | { ok: false; code: string };
 
-const catalogueOf = (engine: EngineFacts): CommandCatalogue => (engine.fake ? FAKE_CATALOGUE : COMMANDS);
+export const catalogueOf = (engine: EngineFacts): CommandCatalogue => (engine.fake ? FAKE_CATALOGUE : COMMANDS);
 
 /** Why a run stops when its plan is refused before the author sees it. */
 const stopOfRefusal = (code: string): RunStopReason => (code === 'CHECKPOINT_REQUIRED' ? 'CHECKPOINT_FAILED' : code === 'CALL_UNSETTLED' ? 'CALL_UNKNOWN' : 'CALL_FAILED');
@@ -522,6 +584,19 @@ export async function settleReadCall(held: HeldRun, callId: string, looked: { ok
         await stopRun(db, workspaceId, run, { reason: 'CALL_FAILED', at, claim: held.claim }, trail);
         await writeTrail(db, scope, trail, 'SYSTEM');
         return { settled: true, goesOn: false, stopped: 'CALL_FAILED' };
+    });
+}
+
+/** A call that is still open because nobody knows what it did, with its folder; null once somebody settled it. */
+export async function unknownCallToCheck(payload: { workspaceId: string; runId: string; callId: string }): Promise<({ bookId: string; tool: Tool; command: Command } & LinkToLookAt) | null> {
+    const { workspaceId } = payload;
+    return inHostScope(workspaceId, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, workspaceId))) return null;
+        const run = await AgentRunRepository.find(db, workspaceId, payload.runId);
+        const call = run ? await AgentToolCallRepository.find(db, workspaceId, run.id, payload.callId) : null;
+        if (!run || !call || call.status !== 'UNKNOWN' || call.settledAt) return null;
+        const found = await linkToLookAt(db, workspaceId, run.projectLinkId);
+        return found ? { bookId: run.bookId, tool: found.link.tool as Tool, command: storedCommand(call), ...found } : null;
     });
 }
 

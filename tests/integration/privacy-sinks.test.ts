@@ -43,6 +43,8 @@ jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
 
+import { rm, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { context, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
@@ -128,10 +130,14 @@ import { getExportsPage, issueExportDownload, requestExport, serveExportDownload
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
-import { closeUnknownCall, createAgentRun, getAgentRun } from '@/app-layer/usecases/agent-runs';
-import { linkGameProject, listGameProjects } from '@/app-layer/usecases/game-projects';
+import { closeUnknownCall, createAgentRun, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
+import { linkGameProject, listGameProjects, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import { settleReadCall } from '@/app-layer/usecases/tool-call-steps';
 import { fakeCommand } from '@/lib/tools/fake';
+import { executeProjectBible, executeProjectFolder } from '@/app-layer/tool-host/folder';
+import { executeGameRun } from '@/app-layer/tool-host/run';
+import { inLocalLane } from '../helpers/edition';
+import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
 import { makeGame, TestHost } from '../helpers/tool-runs';
 
@@ -697,14 +703,15 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
 
     // A game's engine work (Phase 13.2, D77): a project folder, a run's goal and an object's name carrying the marker,
     // linked, planned, approved, carried out by the fake tool and read back, a look that brings the marker back, a
-    // change nobody can account for and what the author says of it, and the refusals of a bad path and a long goal.
-    {
+    // change nobody can account for and what the author says of it, and the refusals of a bad path and a long goal. Then
+    // the tool host's own jobs in a real folder of that name: a look, a trial, the bible written into it.
+    await inLocalLane(async () => {
         const gameId = await makeGame(ctx, marked('The Drowned Tower'));
         const subject = await makeFakeSubject();
         try {
             const host = await TestHost.on(subject);
             const folder = `/projects/${MARKER}/tower`;
-            const linked = await wrapped(() => linkGameProject(ctx, gameId, { tool: 'BLENDER', rootPath: folder }));
+            const linked = await wrapped(() => linkGameProject(ctx, gameId, { tool: 'BLENDER', rootPath: folder }, { send: async () => undefined }));
             expect(linked.status).toBe(200);
             const projectLinkId = ((await linked.json()) as { project: { id: string } }).project.id;
             for (const bad of [`${MARKER}/tower`, `/projects/../${MARKER}`]) {
@@ -734,10 +741,35 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             expect(await prisma.agentToolCall.findUniqueOrThrow({ where: { id: second.call.id }, select: { status: true } })).toEqual({ status: 'UNKNOWN' });
             await wrapped(() => closeUnknownCall(ctx, gameId, engineRunId, second.call.id));
             expect(await (await wrapped(() => listGameProjects(ctx, gameId))).text()).toContain(MARKER);
+            const sent: Array<[string, unknown]> = [];
+            const send = async (name: string, payload: unknown) => void sent.push([name, payload]);
+            const folders = await hostFolders();
+            try {
+                const root = await folders.project(MARKER);
+                const deps = hostDeps(folders.appData);
+                const { project } = await linkGameProject(ctx, gameId, { tool: 'UNITY', rootPath: root }, { send });
+                await setProjectFolder(ctx, gameId, project.id, { filesAllowed: true, bibleAllowed: true }, { send });
+                await writeBibleToProject(ctx, gameId, project.id, { send });
+                const trial = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
+                await stopAgentRun(ctx, gameId, trial.id);
+                expect(await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps)).toEqual({ ran: true, outcome: 'LINKED' });
+                expect(await executeProjectBible({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps)).toEqual({ ran: true, outcome: 'WRITTEN' });
+                const again = await startAgentRun(ctx, gameId, { projectLinkId: project.id }, { send });
+                await executeGameRun({ workspaceId: ctx.workspaceId, runId: again.id }, deps);
+                // A folder that cannot be written to is a code, in the log and to the job.
+                await rm(path.join(root, '.inkquisitor'), { recursive: true });
+                await writeFile(path.join(root, '.inkquisitor'), MARKER);
+                await stopAgentRun(ctx, gameId, again.id);
+                await executeProjectFolder({ workspaceId: ctx.workspaceId, projectLinkId: project.id, userId: ctx.userId }, deps).catch(() => undefined);
+                expect(sent.map(([name]) => name)).toEqual(['project-folder', 'project-folder', 'project-bible', 'game-run', 'game-run']);
+                expect(JSON.stringify(sent).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            } finally {
+                await folders.dispose();
+            }
         } finally {
             await subject.dispose();
         }
-    }
+    });
 
     // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates
     // only — not the marked title, entries, answers, scenes or materials — and its audit row counts.

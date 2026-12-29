@@ -1,0 +1,106 @@
+/**
+ * THE TOOL HOST (Phase 13.2, D77): the only process that may start an editor on the author's project. It runs in the
+ * local edition alone, on the author's own computer, and drains `GAME_QUEUE_NAME`, whose jobs nothing else takes.
+ *
+ *   npm run tool-host                                development, from source, with the local edition's environment
+ *   BUILD_TOOL_HOST=1 npm run build:worker           also bundles dist/tool-host.mjs. The images never set it, so no
+ *                                                    image holds this file
+ *
+ * IT REFUSES TO START in the online edition, where the tools are not offered, and without `FILE_STORAGE_ROOT`
+ * (`toolHostConfigProblems`). It also refuses beside another tool host on this computer.
+ *
+ * AS IT STARTS, in this order: the start-up checks; the encryption check (it reads the author's text); the place on this
+ * computer, which first ends what a host that is gone had left running (`machine-lock.ts`); the runs nobody is working
+ * on any more are settled; and only then does it take a job, one at a time. SIGTERM and SIGINT call off what is under
+ * way (the run stops HOST_STOPPED, and a change already sent is UNKNOWN), close and give the place back.
+ */
+import type { Worker } from 'bullmq';
+import type Redis from 'ioredis';
+import { enforceToolHostConfig } from '../src/lib/startup-checks';
+import { runEncryptionSentinel } from '../src/lib/security/encryption-sentinel';
+import { createProcessLogger } from '../src/lib/observability/process-logger';
+import { safeErrorMeta } from '../src/lib/observability/safe-error';
+import { initTelemetry, shutdownTelemetry } from '../src/lib/observability/instrumentation';
+import { initSentry, shutdownSentry } from '../src/lib/observability/sentry';
+import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } from '../src/lib/redis';
+import { isTestServer } from '../src/lib/edition';
+import { appDataRoot } from '../src/lib/tools/app-data';
+import { newCapabilityKey } from '../src/lib/tools/host/capabilities';
+import { HostAlreadyRunningError, takeMachineLock, type MachineLock } from '../src/lib/tools/host/machine-lock';
+import { STALE_RUN_MS } from '../src/lib/tools/run-vocabulary';
+import { abortRunningJobs, jobShutdownSignal } from '../src/app-layer/jobs/shutdown-signal';
+import { GAME_QUEUE_NAME, TOOL_HOST_JOBS } from '../src/app-layer/jobs/types';
+import { createJobWorker } from '../src/app-layer/jobs/worker';
+import { offerTools } from '../src/app-layer/tool-host/deps';
+import { registerToolHostJobs, settleRunsLeftBehind } from '../src/app-layer/tool-host/jobs';
+import { trialPlan } from '../src/app-layer/tool-host/trial-plan';
+
+enforceToolHostConfig(process.env);
+try {
+    runEncryptionSentinel();
+} catch (err) {
+    process.stderr.write(`[startup] FATAL: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(1);
+}
+
+const log = createProcessLogger('tool-host');
+let connection: Redis | undefined;
+let worker: Worker | undefined;
+let lock: MachineLock | undefined;
+let sweep: NodeJS.Timeout | undefined;
+
+async function settle(): Promise<void> {
+    try {
+        const ended = await settleRunsLeftBehind();
+        if (ended > 0) log.warn({ ended }, 'runs nobody was working on any more were ended');
+    } catch (err) {
+        log.error({ error: safeErrorMeta(err) }, 'could not settle the runs left behind');
+    }
+}
+
+async function bootstrap(): Promise<void> {
+    await initTelemetry();
+    await initSentry();
+    const appData = appDataRoot();
+    if (!appData) throw new Error('no app data'); // the start-up check has asked
+    lock = await takeMachineLock(appData);
+    if (lock.endedChild) log.warn('ended a program an earlier tool host had left running');
+    await settle();
+    sweep = setInterval(() => void settle(), STALE_RUN_MS);
+
+    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer()), planner: trialPlan, checkpoints: null, signal: jobShutdownSignal() });
+    const url = resolveRedisUrl();
+    log.info({ queueName: GAME_QUEUE_NAME, redisUrl: redactRedisUrl(url), jobs: TOOL_HOST_JOBS }, 'starting tool host');
+    connection = createRedisClient(url, 'inkquisitor-tool-host');
+    // The worker's heartbeat says that the worker lives, so this process leaves it alone.
+    worker = createJobWorker({ connection, log, queueName: GAME_QUEUE_NAME, concurrency: 1, jobs: TOOL_HOST_JOBS, onCompleted: async () => undefined });
+    worker.on('ready', () => log.info({ queueName: GAME_QUEUE_NAME }, 'tool host ready'));
+}
+
+async function shutdown(signal: string): Promise<void> {
+    log.info({ signal }, 'shutdown signal received — closing tool host');
+    try {
+        clearInterval(sweep);
+        abortRunningJobs();
+        await worker?.close();
+        if (connection) await closeRedisClient(connection);
+        lock?.release();
+        await shutdownTelemetry();
+        await shutdownSentry();
+        log.info('tool host shut down gracefully');
+        process.exit(0);
+    } catch (error) {
+        log.error({ error: safeErrorMeta(error) }, 'error during shutdown');
+        process.exit(1);
+    }
+}
+
+process.once('SIGTERM', () => void shutdown('SIGTERM'));
+process.once('SIGINT', () => void shutdown('SIGINT'));
+
+bootstrap().catch((err) => {
+    if (err instanceof HostAlreadyRunningError) process.stderr.write(`[startup] FATAL: ${err.message}\n`);
+    log.fatal({ error: safeErrorMeta(err) }, 'tool host bootstrap failed');
+    lock?.release();
+    process.exit(1);
+});

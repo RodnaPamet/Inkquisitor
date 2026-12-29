@@ -7,6 +7,7 @@ import { loadBookPage } from '@/app-layer/usecases/bible-pages';
 import { orNotFound } from '@/lib/bible/page-data';
 import { kindSummaries } from '@/lib/bible/ui-model';
 import { bookEditAccess } from '@/app-layer/usecases/book-writability';
+import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { getBookTour } from '@/app-layer/usecases/onboarding';
 import { bookAreaLabels } from '@/lib/bible/book-area-labels';
 import { ClientMessages } from '@/lib/i18n/client-messages';
@@ -72,6 +73,7 @@ export default async function BookPage({ params }: { params: Promise<{ workspace
                 tour={tour}
                 canSeeComments={ctx.permissions.comments.view}
                 canShare={ctx.permissions.books.share && !book.sample}
+                engineLabel={book.medium === 'GAME' && ctx.permissions.game.run && toolsAreOffered() ? (await getTranslations('game.engine'))('title') : null}
             />
         </ClientMessages>
     );

@@ -15,6 +15,8 @@
  *   dist/embeddings-admin.mjs     the embedding switch's status, retire and restart (7.4)
  *   dist/embedding-calibration.mjs the embedding model's calibration report and latency gate (7.4)
  *   dist/continuity-report.mjs    the deep continuity check's pilot report, counts only (reasoning roadmap I5.1)
+ *   dist/tool-host.mjs            the desktop application's tool host (Phase 13.2), ONLY with BUILD_TOOL_HOST=1: the two
+ *                                 images copy all of dist/, and neither may hold it
  *
  * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
  * points this repository has.
@@ -110,3 +112,8 @@ await build({ ...common, entryPoints: ['scripts/embeddings-admin.ts'], outfile: 
 await build({ ...common, entryPoints: ['scripts/embedding-calibration.ts'], outfile: path.join(outdir, 'embedding-calibration.mjs') });
 // The deep continuity check's pilot report (reasoning roadmap I5.1): counts only, read-only; run in a web container.
 await build({ ...common, entryPoints: ['scripts/continuity-report.ts'], outfile: path.join(outdir, 'continuity-report.mjs') });
+// The tool host (Phase 13.2, D77) starts editors on the author's computer. Asked for by name, by whoever packages the
+// desktop application; a plain build makes none (tests/guards/tool-host-stays-local.test.ts).
+if (process.env.BUILD_TOOL_HOST === '1') {
+    await build({ ...common, entryPoints: ['scripts/tool-host.ts'], outfile: path.join(outdir, 'tool-host.mjs') });
+}

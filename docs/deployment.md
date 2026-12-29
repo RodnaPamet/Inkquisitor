@@ -569,6 +569,10 @@ The rules every release follows (the launch checklist's `release-procedure` gate
   `WORKSPACE_DELETED`, leaving the row as it was queued (restored, the workspace's rows end on their clocks as above).
   The main Worker moves a long or nightly job the older release queued on `inkquisitor-jobs` to its own queue. A
   rollback to that release or a later one strands nothing on them.
+- **The tool host's queue is not a hosted one** (Phase 13.2). `inkquisitor-game-runs` (`game-run`, `tool-call-check`,
+  `project-folder`, `project-bible`) is drained by `scripts/tool-host.ts`, a process of the desktop application alone:
+  no image holds it and it refuses to start in the online edition, where the tools are not offered, so the hosted
+  service sends nothing there. A workspace's deletion clears it like the others. Never add a consumer of it here.
 - **A rollback is the previous release's images and files, with no migration**: `ACTION=rollback CONFIRM=1
   deploy/apply.sh` (with `DEPLOY_TARGET=mac` on the Mac Mini; the VM apply workflow's `rollback` on the VM, which backs
   up first, with the release it leaves). It is safe exactly when the rules above were kept; otherwise the fix is

@@ -62,13 +62,13 @@ it('runs by hand and when what it judges changes: each path it names is a file o
     expect(Object.keys(wf.on).sort()).toEqual(['pull_request', 'push', 'workflow_dispatch']);
     expect(wf.on.push.branches).toEqual(['main']);
     expect(wf.on.push.paths).toEqual(wf.on.pull_request.paths);
-    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'src/lib/ai/model-stub.ts', 'src/lib/auth/social-providers.ts', 'src/lib/interview/pack-records-config.ts', 'tests/local/**']));
+    expect(wf.on.push.paths).toEqual(expect.arrayContaining(['src/lib/edition.ts', 'src/lib/startup-checks.ts', 'src/lib/ai/model-stub.ts', 'src/lib/auth/social-providers.ts', 'src/lib/interview/pack-records-config.ts', 'tests/local/**', 'scripts/tool-host.ts', 'src/app-layer/tool-host/**', 'src/components/engine/**', 'src/lib/tools/**']));
     const files = repoRelativeFiles();
     expect(wf.on.push.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
 });
 
 it('checks the lock before it installs, builds for production, then runs the local project and the integration files', () => {
-    const order = [at(/^node scripts\/check-lock\.js$/), at(/^npm ci$/), at(/^npm run migrate:deploy$/), at(/^npm run build$/), at(/^npm run test:local$/), at(/^npm run test:integration -- /)];
+    const order = [at(/^node scripts\/check-lock\.js$/), at(/^npm ci$/), at(/^npm run migrate:deploy$/), at(/^npm run build$/), at(/^npm run test:local$/), at(/^npx playwright install --only-shell chromium$/), at(/^npm run test:local:browser$/), at(/^npm run test:integration -- /)];
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(runs.filter((r) => /\bnpm (?:ci|install|i)\b/.test(r))).toEqual(['npm ci']);
 });
@@ -89,6 +89,12 @@ it('`test:local` is the Jest project over tests/local, which `npm test` does not
     expect(packageJson.scripts.test).toBe('jest --selectProjects unit rendered');
     expect(jestConfig.projects.find((p) => p.displayName === 'local')?.testMatch).toEqual(['<rootDir>/tests/local/**/*.test.ts?(x)']);
     expect(repoRelativeFiles().filter((f) => f.startsWith('tests/local/') && f.endsWith('.test.ts')).length).toBeGreaterThan(0);
+});
+
+it('`test:local:browser` is Playwright over tests/local/browser, which Jest does not take', () => {
+    expect(packageJson.scripts['test:local:browser']).toBe('playwright test --config tests/local/browser/playwright.config.ts');
+    expect(repoRelativeFiles().filter((f) => f.startsWith('tests/local/browser/')).filter((f) => /\.test\.tsx?$/.test(f))).toEqual([]);
+    expect(repoRelativeFiles()).toContain('tests/local/browser/engine.spec.ts');
 });
 
 it('runs every action by full commit SHA with its release in a comment, and Postgres from the repository’s Dockerfile', () => {

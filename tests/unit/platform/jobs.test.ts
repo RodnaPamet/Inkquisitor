@@ -11,6 +11,8 @@ import { isValidBullMqJobId } from '@/app-layer/jobs/queue';
 import {
     ALL_QUEUE_NAMES,
     EXPORT_QUEUE_NAME,
+    GAME_QUEUE_NAME,
+    TOOL_HOST_JOBS,
     JOB_DEFAULTS,
     LONG_JOB_CONCURRENCY,
     LONG_JOB_QUEUE_NAME,
@@ -114,18 +116,20 @@ describe('schedules', () => {
         expect(QUEUE_NAME).toBe('inkquisitor-jobs');
     });
 
-    it('the long model jobs and the nightly per-book jobs travel on queues of their own (A-67); every other job but the export stays on the main one', () => {
-        expect(new Set([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]).size).toBe(4);
-        expect(ALL_QUEUE_NAMES).toEqual([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME]);
+    it('the long model jobs and the nightly per-book jobs travel on queues of their own (A-67); every other job but the export and the tool host’s stays on the main one', () => {
+        expect(new Set([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME, GAME_QUEUE_NAME]).size).toBe(5);
+        expect(ALL_QUEUE_NAMES).toEqual([QUEUE_NAME, LONG_JOB_QUEUE_NAME, NIGHTLY_JOB_QUEUE_NAME, EXPORT_QUEUE_NAME, GAME_QUEUE_NAME]);
         for (const name of Object.keys(JOB_DEFAULTS) as JobName[]) {
             const expected =
-                name === 'export-build' ? EXPORT_QUEUE_NAME : LONG_JOBS.includes(name) ? LONG_JOB_QUEUE_NAME : NIGHTLY_JOBS.includes(name) ? NIGHTLY_JOB_QUEUE_NAME : QUEUE_NAME;
+                name === 'export-build' ? EXPORT_QUEUE_NAME : TOOL_HOST_JOBS.includes(name) ? GAME_QUEUE_NAME : LONG_JOBS.includes(name) ? LONG_JOB_QUEUE_NAME : NIGHTLY_JOBS.includes(name) ? NIGHTLY_JOB_QUEUE_NAME : QUEUE_NAME;
             expect([name, queueOf(name)]).toEqual([name, expected]);
-            // The main Worker moves what is not its own to its own queue, and never the exporter's job to the worker.
-            expect([name, relocateToOwnQueue(name)]).toEqual([name, expected === QUEUE_NAME || expected === EXPORT_QUEUE_NAME ? null : expected]);
+            // The main Worker moves what is not its own to its own queue, and never the exporter's job or the tool host's to the worker.
+            expect([name, relocateToOwnQueue(name)]).toEqual([name, [QUEUE_NAME, EXPORT_QUEUE_NAME, GAME_QUEUE_NAME].includes(expected) ? null : expected]);
         }
         expect([...LONG_JOBS].sort()).toEqual(['research-run', 'source-ingest', 'stress-test']);
         expect([...NIGHTLY_JOBS].sort()).toEqual(['continuity-check', 'draft-read']);
+        // What starts a tool on the author's computer (13.2): the tool host's alone, in the desktop application.
+        expect([...TOOL_HOST_JOBS].sort()).toEqual(['game-run', 'project-bible', 'project-folder', 'tool-call-check']);
         // The dispatchers that fan the nightly jobs out are short, and stay the main Worker's.
         expect(queueOf('continuity-dispatch')).toBe(QUEUE_NAME);
         expect(queueOf('draft-read-dispatch')).toBe(QUEUE_NAME);

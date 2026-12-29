@@ -1,0 +1,257 @@
+/**
+ * ONE RUN, CARRIED OUT (Phase 13.2, D77): the job `game-run`. The steps that touch the database are
+ * `usecases/tool-call-steps.ts`'s, each a transaction of its own; here is what happens between them, where the tool works
+ * and no transaction is open. A job goes on until the author is needed, or the run is over; a yes sends a new one.
+ *
+ *   claim → the folder → the tool → [the approved call] → plan → look, or ask the author → ...
+ *
+ * AN APPROVED CALL: what the tool says now, asked again; the checkpoint; asked once more, and the yes used in the same
+ * commit as the intention; then the capability, the change, and the reading back. In that order, and no step twice.
+ *
+ * THE SIGN OF LIFE has a timer of its own, so a slow render is not a dead worker. When it is told that the run is no
+ * longer this worker's (the author stopped it), whatever is under way is called off.
+ *
+ * WHEN SOMETHING GOES WRONG, the run stops with a reason and a call that was sent stays UNKNOWN: this file never decides
+ * that a change did not happen. Nothing a tool said, no path and no goal reaches a log line; ids and codes do.
+ */
+import { randomBytes } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import type { GameRunPayload, ToolCallCheckPayload } from '@/app-layer/jobs/types';
+import type { AgentToolCallRow } from '@/app-layer/repositories/tools.repository';
+import { storedCommand } from '@/app-layer/usecases/agent-run-common';
+import {
+    beatAgentRun,
+    callsSoFar,
+    catalogueOf,
+    claimAgentRun,
+    endAgentRun,
+    intendToolCall,
+    linkOfRun,
+    proposeToolCall,
+    recheckApprovedCall,
+    recordProjectFound,
+    recordToolConnection,
+    settleReadCall,
+    settleToolCall,
+    settleUnknownCall,
+    unknownCallToCheck,
+    type HeldRun,
+} from '@/app-layer/usecases/tool-call-steps';
+import { logger } from '@/lib/observability/logger';
+import { safeErrorMeta } from '@/lib/observability/safe-error';
+import { projectDataFolder } from '@/lib/tools/app-data';
+import type { CheckpointRequest, CheckpointTaken } from '@/lib/tools/checkpoint-slot';
+import { checkCommand } from '@/lib/tools/command';
+import type { CallOptions, Command, DryRun, EditorAdapter, Installation, ReadBack, Session, Tool } from '@/lib/tools/contract';
+import type { EngineFacts } from '@/lib/tools/engine-check';
+import { writePlan } from '@/lib/tools/plan-file';
+import { findProjectFolder } from '@/lib/tools/project-folder';
+import { RUN_HEARTBEAT_MS, type RunStopReason } from '@/lib/tools/run-vocabulary';
+import type { ToolHostDeps } from './deps';
+import { openFolder } from './folder';
+
+export interface RunOutcome {
+    ran: boolean;
+    /** Where the job left the run: a stop reason, or one of these. */
+    outcome: string;
+}
+
+/** The run stops, and this is why. `detail` is a code for the log. */
+class RunStops extends Error {
+    constructor(
+        readonly reason: RunStopReason,
+        readonly detail: string,
+    ) {
+        super(detail);
+    }
+}
+/** The run is over, or waits for the author, or is somebody else's: there is nothing left to do for this job. */
+class JobIsOver extends Error {
+    constructor(readonly outcome: string) {
+        super(outcome);
+    }
+}
+
+/** No call of any command may take longer; each command's own limit is shorter, and its adapter keeps it. */
+const CALL_MAX_MS = 60 * 60_000;
+const newCallId = (): string => randomBytes(16).toString('hex');
+
+/** A tool, connected to the project, for the length of one job. */
+interface Desk {
+    readonly root: string;
+    readonly adapter: EditorAdapter;
+    readonly fake: boolean;
+    readonly installation: Installation;
+    readonly session: Session;
+    readonly options: (callId?: string) => CallOptions;
+}
+
+const engineOf = (d: Desk): EngineFacts => (d.fake ? { fake: true } : { fake: false, tool: d.session.tool, toolVersion: d.session.toolVersion });
+
+/** The first installation that may be used, connected; or the adapter's code. */
+async function sitDown(deps: ToolHostDeps, at: { tool: Tool; root: string; bookId: string }, signal: AbortSignal): Promise<{ desk: Desk } | { error: string }> {
+    const jobsRoot = path.join(projectDataFolder(deps.appData, at.bookId), 'jobs');
+    await mkdir(jobsRoot, { recursive: true });
+    const offered = deps.offer({ tool: at.tool, projectRoot: at.root, jobsRoot, verifyMac: deps.capabilities.verify, lock: deps.lock });
+    if (!offered) return { error: 'NOT_INSTALLED' };
+    const { adapter, fake } = offered;
+    const installation = (await adapter.discover(signal)).find((i) => i.supported === 'YES');
+    if (!installation) return { error: 'NOT_INSTALLED' };
+    const options = (callId = newCallId()): CallOptions => ({ callId, deadlineMs: CALL_MAX_MS, signal });
+    const connected = await adapter.connect({ installation, projectRoot: at.root }, options());
+    return connected.ok ? { desk: { root: at.root, adapter, fake, installation, session: connected.value, options } } : { error: connected.error.code };
+}
+
+const dryRunOf = async (d: Desk, command: Command): Promise<DryRun> => {
+    const r = await d.adapter.dryRun(d.session, command, d.options());
+    if (!r.ok) throw new RunStops('CALL_FAILED', r.error.code);
+    return r.value;
+};
+/** What was read back, or null: it could not be. */
+const readBackOf = async (d: Desk, command: Command): Promise<ReadBack | null> => {
+    const r = await d.adapter.readBack(d.session, command, d.options());
+    return r.ok ? r.value : null;
+};
+
+/** From the author's yes to the proof. */
+async function carryOut(deps: ToolHostDeps, held: HeldRun, d: Desk, call: AgentToolCallRow, signal: AbortSignal): Promise<void> {
+    const command = storedCommand(call);
+    const seen = async () => ({ dryRun: await dryRunOf(d, command), toolListSha256: d.session.toolListSha256 });
+    const before = await seen();
+    const still = await recheckApprovedCall(held, call.id, before);
+    if (!still.ok) throw new JobIsOver(still.code);
+    const { workspaceId, bookId, projectLinkId, runId } = held;
+    const wanted: CheckpointRequest = { workspaceId, bookId, projectLinkId, runId, toolCallId: call.id, projectRoot: d.root, writes: before.dryRun.writes };
+    // One that could not be taken, for whatever reason, is none: nothing is changed without it.
+    const checkpoint = deps.checkpoints ? await deps.checkpoints.take(wanted, signal).catch((err: unknown): CheckpointTaken => ({ ok: false, reason: safeErrorMeta(err).name })) : null;
+    signal.throwIfAborted();
+    const intended = await intendToolCall(held, call.id, await seen(), checkpoint);
+    if (!intended.ok) throw new JobIsOver(intended.code);
+    const { commandSha256, stateSha256, checkpointId, effects, writes } = intended;
+    const capability = deps.capabilities.mint({ callId: call.id, instanceId: d.session.instanceId, commandSha256, stateSha256, checkpointId, effects, writes, expiresAt: intended.expiresAt.toISOString() });
+    const said = await d.adapter.apply(d.session, intended.command, capability, d.options(call.id));
+    const back = said.outcome === 'EXECUTED' || said.outcome === 'PARTIAL' ? await readBackOf(d, intended.command) : null;
+    const settled = await settleToolCall(held, call.id, said, back);
+    if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
+    if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');
+}
+
+/** Plan the next command: look at once, ask the author, or go on where they said yes for the run. */
+async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, signal: AbortSignal): Promise<void> {
+    const engine = engineOf(d);
+    const asked = checkCommand(catalogueOf(engine), held.tool, next);
+    let command = next;
+    let dryRun: DryRun | null = null;
+    // Anything but a look names the file of its plan, so that is written first. Whatever else is wrong with a command is
+    // the next step's to refuse.
+    if (!asked.ok && asked.error.detail === 'PLAN') {
+        const planned = await writePlan(d.root, next);
+        if (!planned.ok) throw new RunStops('CALL_FAILED', planned.error.code);
+        command = planned.value;
+        dryRun = await dryRunOf(d, command);
+    }
+    const proposed = await proposeToolCall(held, { command, dryRun, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoints: deps.checkpoints });
+    if (!proposed.ok) throw new JobIsOver(proposed.code);
+    if (proposed.next === 'WAIT') throw new JobIsOver('WAITING_APPROVAL');
+    if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);
+    const looked = await d.adapter.observe(d.session, command, d.options(proposed.call.id));
+    const settled = await settleReadCall(held, proposed.call.id, looked);
+    if (!settled.settled) throw new JobIsOver('CLAIM_LOST');
+    if (!settled.goesOn) throw new JobIsOver(settled.stopped ?? 'STOPPED');
+}
+
+async function work(deps: ToolHostDeps, held: HeldRun, approved: AgentToolCallRow | null, signal: AbortSignal): Promise<string> {
+    const at = await linkOfRun(held);
+    if (!at) throw new RunStops('CALL_FAILED', 'NOT_LINKED');
+    const { found, error } = await openFolder(deps, at);
+    if (found.state !== 'LINKED') {
+        await recordProjectFound(held, { state: found.state, connectionId: at.link.connectionId, engineVersion: at.link.engineVersion, projectFileId: at.link.projectFileId });
+        // The yes was for a project that is not there any more.
+        throw new RunStops(approved ? 'STATE_CHANGED' : 'CALL_FAILED', found.state);
+    }
+    if (error) throw new RunStops('CALL_FAILED', error);
+    const sat = await sitDown(deps, { tool: held.tool, root: found.root, bookId: held.bookId }, signal);
+    if ('error' in sat) throw new RunStops('CALL_FAILED', sat.error);
+    const { desk } = sat;
+    try {
+        const s = desk.session;
+        const connection = await recordToolConnection(held.workspaceId, { tool: s.tool, toolVersion: s.toolVersion, executable: desk.installation.executable, adapterVersion: s.adapterVersion, toolListSha256: s.toolListSha256, supported: true, trusted: desk.fake });
+        if (!(await recordProjectFound(held, { state: 'LINKED', connectionId: connection.id, engineVersion: s.toolVersion, projectFileId: found.projectFileId }))) throw new JobIsOver('CLAIM_LOST');
+        if (approved) await carryOut(deps, held, desk, approved, signal);
+        for (;;) {
+            signal.throwIfAborted();
+            const next = await deps.planner({ runId: held.runId, tool: held.tool }, await callsSoFar(held));
+            if (!next) return (await endAgentRun(held, { reason: null })) ? 'DONE' : 'CLAIM_LOST';
+            await goOn(deps, held, desk, next, signal);
+        }
+    } finally {
+        await desk.session.close().catch(() => undefined);
+    }
+}
+
+/** Beats until it is stopped. Tells `lost` once the run is no longer ours. */
+function keepAlive(held: HeldRun, everyMs: number, lost: () => void): () => void {
+    let asking = false;
+    const timer = setInterval(() => {
+        if (asking) return;
+        asking = true;
+        void beatAgentRun(held)
+            .then((ours) => {
+                if (!ours) lost();
+            })
+            // The database did not answer. The next beat asks again; if none gets through, the run is taken for lost.
+            .catch((err: unknown) => logger.warn('tool_host.beat_failed', { component: 'tool-host', runId: held.runId, code: safeErrorMeta(err).code ?? safeErrorMeta(err).name }))
+            .finally(() => (asking = false));
+    }, everyMs);
+    return () => clearInterval(timer);
+}
+
+export async function executeGameRun(payload: GameRunPayload, deps: ToolHostDeps): Promise<RunOutcome> {
+    const ids = { component: 'tool-host', workspaceId: payload.workspaceId, runId: payload.runId };
+    const over = (r: RunOutcome): RunOutcome => {
+        logger.info('tool_host.run', { ...ids, outcome: r.outcome });
+        return r;
+    };
+    if (deps.signal.aborted) return over({ ran: false, outcome: 'HOST_STOPPED' });
+    const taken = await claimAgentRun(payload);
+    if (!taken.claimed) return over({ ran: false, outcome: taken.why });
+    const { held, approved } = taken;
+    const notOurs = new AbortController();
+    const stopBeating = keepAlive(held, deps.beatMs ?? RUN_HEARTBEAT_MS, () => notOurs.abort(new JobIsOver('CLAIM_LOST')));
+    try {
+        return over({ ran: true, outcome: await work(deps, held, approved, AbortSignal.any([deps.signal, notOurs.signal])) });
+    } catch (err) {
+        if (err instanceof JobIsOver) return over({ ran: true, outcome: err.outcome });
+        const reason: RunStopReason = deps.signal.aborted ? 'HOST_STOPPED' : err instanceof RunStops ? err.reason : 'CALL_FAILED';
+        const meta = safeErrorMeta(err);
+        logger.warn('tool_host.run_stopped', { ...ids, reason, code: err instanceof RunStops ? err.detail : (meta.code ?? meta.name) });
+        // A call that was sent becomes UNKNOWN here, whatever broke afterwards.
+        await endAgentRun(held, { reason });
+        return over({ ran: true, outcome: reason });
+    } finally {
+        stopBeating();
+    }
+}
+
+/** "Check what happened": the job `tool-call-check`. It reads back, and changes nothing. */
+export async function executeToolCallCheck(payload: ToolCallCheckPayload, deps: ToolHostDeps): Promise<RunOutcome> {
+    const over = (r: RunOutcome): RunOutcome => {
+        logger.info('tool_host.check', { component: 'tool-host', workspaceId: payload.workspaceId, runId: payload.runId, callId: payload.callId, outcome: r.outcome });
+        return r;
+    };
+    const open = await unknownCallToCheck(payload);
+    if (!open) return over({ ran: false, outcome: 'NOT_OPEN' });
+    // Nothing of ours is written into the folder here: the state is compared with the one from before the change.
+    const found = await findProjectFolder({ rootPath: open.link.rootPath, projectFileId: open.link.projectFileId, bookId: open.link.bookId, keepApart: [...open.others, deps.appData] });
+    if (found.state !== 'LINKED') return over({ ran: false, outcome: found.state });
+    const sat = await sitDown(deps, { tool: open.tool, root: found.root, bookId: open.bookId }, deps.signal);
+    if ('error' in sat) return over({ ran: false, outcome: sat.error });
+    try {
+        const back = await sat.desk.adapter.readBack(sat.desk.session, open.command, sat.desk.options());
+        if (!back.ok) return over({ ran: false, outcome: back.error.code });
+        return over({ ran: true, outcome: (await settleUnknownCall(payload.workspaceId, { bookId: open.bookId, runId: payload.runId, callId: payload.callId }, back.value)) ?? 'NOT_OPEN' });
+    } finally {
+        await sat.desk.session.close().catch(() => undefined);
+    }
+}

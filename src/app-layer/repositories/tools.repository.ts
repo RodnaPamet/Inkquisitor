@@ -8,7 +8,7 @@
  * whether it did. LOCK ORDER, after every lock of the bible and before the audit trail's: the project, the run, then the
  * call's row (`ToolLocks`).
  */
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PrismaTx } from '@/lib/db/rls-middleware';
 import type { Tool } from '@/lib/tools/contract';
 import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type ConnectionState, type DocumentKind, type LinkState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
@@ -16,6 +16,10 @@ import { LIVE_RUN_STATUSES, type ApprovalDecision, type CallStatus, type Connect
 type Db = PrismaTx;
 
 export const ToolLocks = {
+    /** The folders of a workspace are compared with each other, so one is linked at a time; taken before any other here. */
+    async folders(db: Db, workspaceId: string): Promise<void> {
+        await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-folders:' + workspaceId}))`;
+    },
     async project(db: Db, projectLinkId: string): Promise<void> {
         await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${'game-project:' + projectLinkId}))`;
     },
@@ -64,7 +68,7 @@ export const ToolConnectionRepository = {
 
 // ─── Linked projects ───────────────────────────────────────────────
 
-const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, createdAt: true } as const;
+const LINK_SELECT = { id: true, bookId: true, connectionId: true, tool: true, rootPath: true, rootKey: true, projectFileId: true, engineVersion: true, state: true, filesAllowed: true, bibleAllowed: true, bibleWrittenAt: true, createdAt: true } as const;
 export type GameProjectLinkRow = Prisma.GameProjectLinkGetPayload<{ select: typeof LINK_SELECT }>;
 
 export const GameProjectLinkRepository = {
@@ -89,6 +93,26 @@ export const GameProjectLinkRepository = {
             data: { state: data.state, connectionId: data.connectionId, engineVersion: data.engineVersion, projectFileId: data.projectFileId },
         });
         return r.count === 1;
+    },
+    async findLive(db: Db, workspaceId: string, id: string): Promise<GameProjectLinkRow | null> {
+        return db.gameProjectLink.findFirst({ where: { workspaceId, id, state: { not: 'UNLINKED' } }, select: LINK_SELECT });
+    },
+    /** Where the folder is, and nothing of the tool. */
+    async located(db: Db, workspaceId: string, id: string, data: { state: Exclude<LinkState, 'UNLINKED'>; projectFileId: string | null }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, id, state: { not: 'UNLINKED' } }, data: { state: data.state, projectFileId: data.projectFileId } });
+        return r.count === 1;
+    },
+    /** Every live link of the workspace, oldest first; `take` rows. A folder is held against all of them. */
+    async listLiveInWorkspace(db: Db, workspaceId: string, take: number): Promise<GameProjectLinkRow[]> {
+        return db.gameProjectLink.findMany({ where: { workspaceId, state: { not: 'UNLINKED' } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: LINK_SELECT });
+    },
+    /** What the author allows in the project's own folder. */
+    async allow(db: Db, workspaceId: string, bookId: string, id: string, data: { filesAllowed: boolean; bibleAllowed: boolean }): Promise<boolean> {
+        const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { filesAllowed: data.filesAllowed, bibleAllowed: data.bibleAllowed } });
+        return r.count === 1;
+    },
+    async bibleWritten(db: Db, workspaceId: string, id: string, at: Date): Promise<void> {
+        await db.gameProjectLink.updateMany({ where: { workspaceId, id }, data: { bibleWrittenAt: at } });
     },
     async unlink(db: Db, workspaceId: string, bookId: string, id: string): Promise<boolean> {
         const r = await db.gameProjectLink.updateMany({ where: { workspaceId, bookId, id, state: { not: 'UNLINKED' } }, data: { state: 'UNLINKED' } });
@@ -189,6 +213,11 @@ export const AgentRunRepository = {
     /** The workspace's runs a worker held and has given no sign of life for: ids, oldest first. */
     async listLost(db: Db, workspaceId: string, silentSince: Date, take: number): Promise<Array<{ id: string; projectLinkId: string }>> {
         return db.agentRun.findMany({ where: { workspaceId, status: { in: ['RUNNING', 'WAITING_TOOL'] }, heartbeatAt: { lte: silentSince } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: { id: true, projectLinkId: true } });
+    },
+    /** Workspaces that hold a run some worker held, for the tool host's sweep (outside row-level security: ids only). */
+    async workspacesWithHeldRuns(db: PrismaClient, silentSince: Date, take: number): Promise<string[]> {
+        const rows = await db.agentRun.groupBy({ by: ['workspaceId'], where: { status: { in: ['RUNNING', 'WAITING_TOOL'] }, heartbeatAt: { lte: silentSince } }, orderBy: { workspaceId: 'asc' }, take });
+        return rows.map((r) => r.workspaceId);
     },
     /** `silentSince`: only while no sign of life came after it (a heartbeat takes no lock, so it is asked in the statement). */
     async end(

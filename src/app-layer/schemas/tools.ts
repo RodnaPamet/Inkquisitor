@@ -24,3 +24,8 @@ export const ToolCallDecisionInput = z.strictObject({
 });
 
 export const RunListQuery = z.strictObject({ project: z.string().min(1).max(64).optional() });
+
+export const AgentRunStartInput = z.strictObject({ projectLinkId: z.string().min(1).max(64) });
+
+/** What may stand in the project's own folder. The bible comes after the first yes. */
+export const ProjectFolderInput = z.strictObject({ filesAllowed: z.boolean(), bibleAllowed: z.boolean() });
