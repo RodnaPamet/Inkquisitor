@@ -28,10 +28,15 @@
  *   recommendation  (stripped when it fails) CHOICE / EITHER_OR: an option
  *                verbatim; SCALE: an integer 1..5; OPEN / SCENARIO: grounded
  *                in the stored values and answers its basis names, every one
- *                of which exists, and dropping or adding no negation on an
- *                irregular verb that grounding meets only through the fold
- *                (D105, `polarityFlippedByFold`, POLARITY_FLIPPED: a regular
- *                verb's flip is not judged there, as before the fold). When
+ *                of which exists, and held to the negations the irregular
+ *                verb fold could let through (D105, `polarityFlippedByFold`,
+ *                POLARITY_FLIPPED): a sentence grounded only through the fold
+ *                is held to the whole polarity check (`polarityKept`, which
+ *                reads a regular word against its best-matching source clause
+ *                only), and any other keeps the negations on the words it
+ *                meets through the fold; a regular verb's flip in a sentence
+ *                grounded without the fold is not judged there, as before the
+ *                fold. When
  *                the basis ALSO says `summary` (issue
  *                #102: the element's own summary as this call showed it, an
  *                ELEMENT session's one subject, a new premise's concept), and
@@ -245,8 +250,9 @@ export type RecommendationStrip =
     | 'UNGROUNDED'
     /**
      * Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`); and, D105, on the basis of
-     * stored values and answers alone, one that drops or adds it on an irregular verb grounding meets only through the
-     * fold (`polarityFlippedByFold`).
+     * stored values and answers alone, one through which the irregular verb fold would let a flipped negation pass
+     * (`polarityFlippedByFold`: a flip `polarityKept` reads in a sentence grounded only through the fold, a flip on a
+     * word met through the fold in any other).
      */
     | 'POLARITY_FLIPPED'
     /** Issue #102: markup, a script scheme, an address no clean source gives, injected text or an order to the product. */
@@ -454,9 +460,12 @@ function recommendationProblem(c: Candidate, ctx: ValidationContext): Recommenda
             // imperative in its own right (a world rule, a motto, an oath), and a faithful restatement of it is kept.
             if (basis.summary !== true) {
                 if (sources.length === 0 || !grounded(rec, sources)) return 'UNGROUNDED';
-                // D105: grounding now meets an irregular verb in another form (D104), and so must not let through the
-                // negation that meeting reveals ("Mara forgives Tomas" from "Mara never forgave Tomas"). Only words met
-                // through the fold are judged, so a regular verb's flip is kept exactly as it was before the fold.
+                // D105: grounding now meets an irregular verb in another form (D104), and the owner's rule is that it
+                // let no new flipped negation through. A sentence grounded only through the fold (refused UNGROUNDED
+                // before it) is held to the whole of `polarityKept` ("Kiri finds the key" from "Kiri found no key");
+                // any other sentence to the negations on the words met through the fold ("Mara forgives Tomas" from
+                // "Mara never forgave Tomas"), so a regular verb's flip in a sentence grounded without the fold is kept
+                // exactly as it was before the fold. negation.ts's header names the one case the rule still misses.
                 return polarityFlippedByFold(rec, sources) ? 'POLARITY_FLIPPED' : null;
             }
             // Resting on the summary (issue #102, the owner's decision for the concept): the strict checks, over every

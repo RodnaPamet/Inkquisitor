@@ -721,6 +721,22 @@ describe('D106: the anchor folds irregular verbs as grounding does', () => {
         expect(anchored(['He had sung of Troy.'], 'the bard sings', [], 'RESIST')).toBe(true);
     });
 
+    it('the fold\'s accepted collisions anchor too, by the owner\'s choice: "felt" the fabric meets "feels" (D106)', () => {
+        // `irregular-verbs.ts` folds "felt" to "feel" though the word is also a fabric: a collision grounding accepts, and
+        // the anchor, folding as grounding does, accepts it as well. Unfolded the two share nothing.
+        expect(contentTokens('He feels the cold.')).toEqual(['feel', 'cold']);
+        expect(contentTokens('the felt cloak')).toEqual(['felt', 'cloak']);
+        expect(anchored(['He feels the cold.'], 'the felt cloak', [], 'RESIST')).toBe(true);
+        // So anchoring is not enough: such a gloss must still be grounded in the window around its quote, which this
+        // one is not (its "cold" is nowhere in the passage).
+        const v = validateDissectCall(
+            answer({ occurrences: [{ tag: 'O1', move: 'RESIST', slots: [{ slot: 'resister', entity: 'E1' }], quote: 'the felt cloak', gloss: 'He feels the cold.' }] }),
+            ctxOf('Penelope wore the felt cloak by the loom while the suitors feasted in the hall.', { shown: PENELOPE }),
+        );
+        expect(v.occurrences).toEqual([]);
+        expect(v.refusals.occurrences).toEqual({ NOT_GROUNDED: 1 });
+    });
+
     it('an unrelated gloss is still not anchored, and a bound name alone still anchors nothing (names set aside unfolded)', () => {
         expect(anchored(['Penelope spins wool in the hall.'], 'Penelope wept', ['Penelope'], 'RESIST')).toBe(false);
         expect(anchored(['Penelope sat in the hall.'], 'Penelope wept', ['Penelope'], 'RESIST')).toBe(false);

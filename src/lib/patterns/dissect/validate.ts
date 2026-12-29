@@ -486,7 +486,11 @@ const NAME_MOVES: ReadonlySet<MoveCode> = new Set<MoveCode>(['NAME_ONESELF', 'AS
  * asked when that is fewer: a quote of stop words and filler alone asks nothing, and nor does a sentence of names alone
  * (which grounding has already held to the names it may use). ONE shared word is enough, so this refuses a gloss that
  * shares nothing with its quote and keeps a gloss of a nearby event that shares a word with it ("dressed", "said", or a
- * bound name for a naming move): what the gloss says of that word is a person's to read (rule 1).
+ * bound name for a naming move): what the gloss says of that word is a person's to read (rule 1). Folding as grounding
+ * folds, it accepts grounding's collisions too (the owner's choice, D106; `irregular-verbs.ts`'s header lists them: felt
+ * the fabric, saw the tool, founded, fell, lit and the rest), so "He feels the cold." is anchored on "the felt cloak". A
+ * gloss so anchored must still be grounded in the window around its quote (NEAR, above), which a gloss of another
+ * sense of the word seldom is; anchoring alone keeps nothing.
  */
 export function anchored(glossSentences: readonly string[], quote: string, names: readonly string[], move: MoveCode): boolean {
     const nameStems = new Set(names.flatMap((n) => [...contentStems(n)]));

@@ -9,10 +9,26 @@
  * which neither counsel's launch sign-off nor the pattern sign-off covers. Counsel reads the names once, in the launch's
  * brief, where the helper is reviewed; following a change to that list here never stales either sign-off.
  *
- * HELD EQUAL TO THE LAUNCH'S LIST, BOTH WAYS: `tests/unit/patterns/label-refusals.test.ts` compares the two entry by
- * entry, the name, the pattern's source and its flags, and the order, and fails on an entry missing here, an entry
- * here the launch's list does not hold, or any difference. A change to the launch's list therefore fails that test
- * until this copy follows it. Why each name is on the list stays in the launch-reviewed helper, beside the name.
+ * HELD EQUAL TO THE LAUNCH'S LIST, BOTH WAYS, BUT FOR ONE FLAG: `tests/unit/patterns/label-refusals.test.ts` compares
+ * the two entry by entry, the name, the pattern's source and its flags, and the order, and fails on an entry missing
+ * here, an entry here the launch's list does not hold, or any difference. A change to the launch's list therefore fails
+ * that test until this copy follows it. The one difference allowed is the `ordinary` flag (D107), which the launch's
+ * list does not carry, since its scan reads our own wording and refuses the word however written: the test holds the
+ * names carrying it to exactly Machinations. Why each name is on the list stays in the launch-reviewed helper, beside
+ * the name.
+ *
+ * ORDINARY (D107, the owner, 2026-12-29: "Ordinary words only as named"). A name that is also an ordinary English word
+ * is refused in a model's GLOSS only when written as the framework's name, capitalised or quoted, as D93 already holds
+ * an ordinary stage phrase: "the suitors' machinations" describes a passage, and "Machinations" or the word in
+ * quotation marks names the method. In a label and a definition it is refused however written. Of the eight names the
+ * game work added (D74), only Machinations is such a word; the names before them keep D93's reading, refused in a gloss
+ * however written, the quote alone exempting it, even where one shares a plain word (Snowflake Method's "snowflake"):
+ * the decision was asked of the eight. The seven other names of the game work are not ordinary words, each for a
+ * reason of its shape: Octalysis and Ludii are coinages; MDA and Bartle are a set of initials and a surname, and their
+ * other arms read "mechanics, dynamics, aesthetics" or four of Bartle's labels in a row, a list of labels in sequence,
+ * never one plain word; the eight kinds of fun are refused only as four of them listed together, a list of labels in
+ * sequence too; A Book of Lenses and Quantic Foundry (with its Gamer Motivation Profile) are fixed phrases no plain
+ * sentence writes.
  *
  * Data only: no fold and no matcher (the folding and the matching are `label-refusals.ts`'s). No page shows these
  * names, and nothing here is pattern wording. Client-safe.
@@ -33,6 +49,11 @@ export interface PatternFrameworkName {
     readonly name: string;
     /** The pattern, matched against text folded as the framework-name scan folds it (lower case, accents removed). */
     readonly pattern: RegExp;
+    /**
+     * An ordinary English word as well (D107, the header): in a gloss it counts only when written as a name. Absent means
+     * not ordinary; the launch's list carries no such flag.
+     */
+    readonly ordinary?: true;
 }
 
 export const PATTERN_FRAMEWORK_NAMES: readonly PatternFrameworkName[] = [
@@ -57,10 +78,11 @@ export const PATTERN_FRAMEWORK_NAMES: readonly PatternFrameworkName[] = [
     { name: 'Story Genius', pattern: new RegExp(`\\bstory${SEP}genius`, 'u') },
     { name: 'Story Engineering', pattern: new RegExp(`\\bstory${SEP}engineering`, 'u') },
     { name: "The Heroine's Journey", pattern: new RegExp(`\\bheroine(?:${APOS}s|s${APOS})?${SEP}journey(?!\\p{L})`, 'u') },
-    // Phase 12's names (D74), the published methods of game design: the launch's list holds why each is there.
+    // Phase 12's names (D74, the game work's decision; docs/game/research/game-dissection.md 6.5), the published methods
+    // of game design: the launch's list holds why each is there.
     { name: 'MDA framework', pattern: new RegExp(`\\b(?:mda\\b|mechanics${LIST}dynamics${LIST}aesthetics\\b)`, 'u') },
     { name: 'Sensation, fantasy, narrative, challenge, fellowship, discovery, expression, submission', pattern: new RegExp(`\\b${MDA_LABEL}(?:${LIST}${MDA_LABEL}){3}\\b`, 'u') },
-    { name: 'Machinations', pattern: /\bmachinations\b/u },
+    { name: 'Machinations', pattern: /\bmachinations\b/u, ordinary: true },
     { name: 'Octalysis', pattern: /\boctalysis/u },
     { name: 'A Book of Lenses', pattern: new RegExp(`\\b(?:book|deck)${SEP}of${SEP}lenses\\b`, 'u') },
     { name: 'Bartle’s player types', pattern: new RegExp(`\\b(?:bartle|${BARTLE_LABEL}(?:${LIST}${BARTLE_LABEL}){3}\\b)`, 'u') },

@@ -8,7 +8,8 @@
  *                    prompt's own record, never wording a reader can read. Asked first, and the tag is then blanked, so
  *                    the index-number shapes never read a shown tag as a motif number;
  *   FRAMEWORK_NAME   the names the launch's framework-name scan keeps out of the product's wording (D41, D61), applied
- *                    through `framework-names.ts`, a copy a test holds equal to the launch's list (this file spells none);
+ *                    through `framework-names.ts`, a copy a test holds equal to the launch's list but for its `ordinary`
+ *                    flag (D107, below; this file spells none);
  *   STAGE_NAME       the multi-word stage, beat and plot labels of named methods (D61);
  *   TRANSLATOR_TERM  the multi-word function names of the English translation of Propp (hazard 5);
  *   SCHOLARLY_TERM   eight scholarly terms of art: refused in a label or a definition, allowed in a gloss (D61); each is
@@ -54,10 +55,12 @@
  * ("the road back", "a difficult task", `ordinary` on its entry) counts in a gloss only when written as a name: in
  * quotation marks (the marks either way round, the German low marks closed by their high ones, and closing punctuation
  * allowed inside: "the road back." in quotation marks), or in Title Case (every word but the short ones capitalised).
- * Every other match counts in a gloss however it is written, the quote alone exempting it: a framework name, a
- * distinctive stage or translator phrase ("call to adventure", "road of trials"), an index number. A label and a
- * definition are held strictly, whatever the switch says: no quote exemption, and an ordinary phrase counts however it
- * is written.
+ * So does a framework name that is an ordinary English word as well (D107: `ordinary` on its entry in
+ * `framework-names.ts`, which names it), by the same test, `writtenAsName`, the one reading of "written as a name": a
+ * text opening with the word is capitalised, and so counts. Every other match counts in a gloss however it is written,
+ * the quote alone exempting it: every other framework name, a distinctive stage or translator phrase ("call to
+ * adventure", "road of trials"), an index number. A label and a definition are held strictly, whatever the switch
+ * says: no quote exemption, and an ordinary phrase or framework name counts however it is written.
  *
  * A REFUSAL CARRIES NO WORDS OF THE TEXT. It names its family and entry (an entry id, or a framework name as its owner
  * spells it), so a refusal can be counted, stored and logged without carrying author text (rule 4).
@@ -508,10 +511,15 @@ const compileForm = (form: string): CompiledForm => {
 
 const COMPILED_PHRASES: readonly CompiledPhrase[] = PHRASE_REFUSALS.map((entry) => ({ entry, forms: entry.forms.map(compileForm) }));
 
-/** Each framework name's pattern, global, for reading each place the text writes it. */
-const FRAMEWORK_TOKENS: ReadonlyArray<{ readonly name: string; readonly global: RegExp }> = PATTERN_FRAMEWORK_NAMES.map((f) => ({
+/**
+ * Each framework name's pattern, global, for reading each place the folded text writes it; and for a name that is an
+ * ordinary word as well (D107), the same pattern over the case-kept text, read as a form's `named` pattern is (the
+ * character before it, the match, an empty plural), so `writtenAsName` can ask whether it is written as a name.
+ */
+const FRAMEWORK_TOKENS: ReadonlyArray<{ readonly name: string; readonly global: RegExp; readonly named: RegExp | null }> = PATTERN_FRAMEWORK_NAMES.map((f) => ({
     name: f.name,
     global: new RegExp(f.pattern.source, `${f.pattern.flags}g`),
+    named: f.ordinary === true ? new RegExp(`(^|[^\\p{L}\\p{N}])(${f.pattern.source})()`, 'giu') : null,
 }));
 
 /**
@@ -550,10 +558,14 @@ function readsAsName(text: string, before: string, phrase: string, plural: strin
     });
 }
 
-/** Whether any occurrence of the entry's forms in the text is written as a name. */
-function writtenAsName(caseKeptText: string, phrase: CompiledPhrase): boolean {
-    for (const form of phrase.forms) {
-        for (const m of caseKeptText.matchAll(form.named)) {
+/**
+ * Whether any match of the patterns in the case-kept text is written as a name (`readsAsName`): an ordinary phrase's
+ * forms (`CompiledForm.named`), or an ordinary framework name's pattern (`FRAMEWORK_TOKENS`). Each pattern is global and
+ * captures the character before the match, the match and its plural.
+ */
+function writtenAsName(caseKeptText: string, named: Iterable<RegExp>): boolean {
+    for (const pattern of named) {
+        for (const m of caseKeptText.matchAll(pattern)) {
             const before = m[1];
             const start = (m.index ?? 0) + before.length;
             const end = start + m[2].length + m[3].length;
@@ -596,7 +608,9 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
 
     // FRAMEWORK_NAME: the launch's names, through the copy a test holds equal to them. In a gloss under AS_NAMED, a
     // match is left alone only when the quote makes the same match (`nameKey`): every match the gloss makes must be one,
-    // so a quote holding one of an entry's names leaves another of them refused.
+    // so a quote holding one of an entry's names leaves another of them refused. And a name that is an ordinary word as
+    // well (D107) counts there only written as a name, as an ordinary phrase does below.
+    let caseKeptText: string | null = null;
     for (const f of FRAMEWORK_TOKENS) {
         const said = [...folded.matchAll(f.global)].map((m) => nameKey(m[0]));
         if (said.length === 0) continue;
@@ -604,11 +618,14 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
             const held = new Set([...foldedSource.matchAll(f.global)].map((m) => nameKey(m[0])));
             if (said.every((k) => held.has(k))) continue;
         }
+        if (asNamed && f.named !== null) {
+            caseKeptText ??= caseKept(clean);
+            if (!writtenAsName(caseKeptText, [f.named])) continue;
+        }
         hits.push({ family: 'FRAMEWORK_NAME', entry: f.name });
     }
 
     // STAGE_NAME, TRANSLATOR_TERM, SCHOLARLY_TERM, in table order (which is family order).
-    let caseKeptText: string | null = null;
     for (const phrase of COMPILED_PHRASES) {
         const { entry } = phrase;
         if (!FAMILY_RULES[entry.family].refusedIn.includes(place)) continue;
@@ -616,7 +633,7 @@ export function labelRefusalsUnder(strictness: GlossStrictness, text: string, pl
         if (foldedSource !== null && phrase.forms.some((f) => f.strict.test(foldedSource))) continue;
         if (asNamed && entry.family !== 'SCHOLARLY_TERM' && entry.ordinary) {
             caseKeptText ??= caseKept(clean);
-            if (!writtenAsName(caseKeptText, phrase)) continue;
+            if (!writtenAsName(caseKeptText, phrase.forms.map((f) => f.named))) continue;
         }
         hits.push({ family: entry.family, entry: entry.id });
     }

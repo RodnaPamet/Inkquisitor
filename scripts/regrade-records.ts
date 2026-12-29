@@ -40,6 +40,7 @@
 import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { failureReport } from './regrade-records-failure';
 import { allReconcileCases } from '../src/lib/enrichment/evals/eval-set';
 import { checkReconcileRecord, RECONCILE_EVAL_PASS_RATE, ReconcileRecordSchema, replayReconciler, runReconcileCase } from '../src/lib/enrichment/evals/evaluation';
 import { gateVerdict as reconcileGateVerdict } from '../src/lib/enrichment/record-gate';
@@ -546,8 +547,8 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
     // The name and the frames, never the message: an error's message can quote a record's contents, and can run over
-    // several lines of the stack, so only the lines that are frames ("    at …") are printed.
-    const frames = err instanceof Error && err.stack ? err.stack.split('\n').filter((l) => /^\s+at /.test(l)).join('\n') : '';
-    process.stderr.write(`records:regrade failed: ${err instanceof Error ? err.name : 'unknown error'}\n${frames}\n`);
+    // several lines of the stack, any of which may read like a frame, so the message is taken off first
+    // (`failureReport`, `./regrade-records-failure.ts`).
+    process.stderr.write(failureReport(err));
     process.exit(2);
 });

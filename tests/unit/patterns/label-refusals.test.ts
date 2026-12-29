@@ -4,8 +4,8 @@
  * beat label, a translator's function name, a scholarly term outside a gloss, an index number), and a refusal names its
  * family and entry, never the text's words. Here:
  *   A. the framework names product code applies are the launch's own, both ways (`framework-names.ts` against
- *      `tests/helpers/banned-framework-terms.ts`: name, pattern source, flags and order), and the comparison is shown
- *      to catch each kind of drift;
+ *      `tests/helpers/banned-framework-terms.ts`: name, pattern source, flags and order), but for the one difference
+ *      D107 allows, the `ordinary` flag on exactly Machinations, and the comparison is shown to catch each kind of drift;
  *   B. the fold is the framework-name scan's;
  *   C. a text naming a framework is refused exactly when the scan finds the name, in every place;
  *   D. the eight scholarly terms are refused in a label and a definition, in their spellings, and allowed in a gloss;
@@ -19,7 +19,8 @@
  *      to six digits, and the shown set refuses (throws on) anything that is not a tag;
  *   J. the index-number shapes;
  *   K. the gloss strictness switch, under both values, with AS_NAMED the one in force: a quote leaves alone only the
- *      matches it makes itself, and a phrase is read as quoted through closing punctuation and the German marks;
+ *      matches it makes itself, a phrase is read as quoted through closing punctuation and the German marks, and a
+ *      framework name that is an ordinary word as well counts in a gloss only written as a name (D107);
  *   L. a refusal carries no words of the text;
  *   M. the bound on what is read.
  * Each detector is shown to catch what it is for, so a rule turned off fails here.
@@ -72,11 +73,27 @@ const stageAndTranslator = PHRASE_REFUSALS.filter((p): p is Extract<PhraseRefusa
 interface NameAndPattern {
     readonly name: string;
     readonly pattern: RegExp;
+    readonly ordinary?: true;
 }
 
-/** How a copy of the names differs from the launch's list: a name missing, one extra or twice, a pattern changed, the order changed. */
+/**
+ * The one difference the copy may carry (D107, the owner: "Ordinary words only as named"): the names flagged
+ * `ordinary`, exactly these. The launch's list carries no such flag, since its scan reads our own wording and refuses
+ * the word however written.
+ */
+const ORDINARY_FRAMEWORK_NAMES: readonly string[] = ['Machinations'];
+
+/**
+ * How a copy of the names differs from the launch's list: a name missing, one extra or twice, a pattern changed, the
+ * order changed, or an `ordinary` flag planted on a name D107 does not name, or missing from one it does.
+ */
 function sameFrameworkNames(copy: readonly NameAndPattern[], launch: readonly NameAndPattern[]): string[] {
     const out: string[] = [];
+    for (const e of copy) {
+        const named = ORDINARY_FRAMEWORK_NAMES.includes(e.name);
+        if (e.ordinary === true && !named) out.push(`ordinary flag planted: ${e.name}`);
+        if (e.ordinary !== true && named) out.push(`ordinary flag missing: ${e.name}`);
+    }
     const copyNames = copy.map((e) => e.name);
     const launchNames = launch.map((e) => e.name);
     for (const n of launchNames) if (!copyNames.includes(n)) out.push(`missing: ${n}`);
@@ -99,6 +116,15 @@ describe('A. the framework names product code applies are the launch’s own, bo
         expect(sameFrameworkNames(PATTERN_FRAMEWORK_NAMES, FRAMEWORK_NAMES)).toEqual([]);
     });
 
+    it('the one difference allowed is D107’s ordinary flag, on exactly the names it lists, and the launch’s list carries none', () => {
+        expect(PATTERN_FRAMEWORK_NAMES.filter((e) => e.ordinary === true).map((e) => e.name)).toEqual([...ORDINARY_FRAMEWORK_NAMES]);
+        expect(FRAMEWORK_NAMES.filter((e) => 'ordinary' in e)).toEqual([]);
+        // Each name D107 lists is one of the launch's names: the allowed difference names nothing else.
+        for (const n of ORDINARY_FRAMEWORK_NAMES) expect(FRAMEWORK_NAMES.map((e) => e.name)).toContain(n);
+        // The copy holds no member but a name, a pattern and that flag.
+        for (const e of PATTERN_FRAMEWORK_NAMES) expect([e.name, Object.keys(e).filter((k) => !['name', 'pattern', 'ordinary'].includes(k))]).toEqual([e.name, []]);
+    });
+
     it('the comparison catches each kind of drift', () => {
         const copy = [...PATTERN_FRAMEWORK_NAMES];
         expect(sameFrameworkNames(copy.slice(1), FRAMEWORK_NAMES)).toEqual([`missing: ${FRAMEWORK_NAMES[0].name}`]);
@@ -111,6 +137,11 @@ describe('A. the framework names product code applies are the launch’s own, bo
         expect(sameFrameworkNames(widened, FRAMEWORK_NAMES)).toEqual([`pattern source changed: ${copy[4].name}`]);
         const swapped = [copy[1], copy[0], ...copy.slice(2)];
         expect(sameFrameworkNames(swapped, FRAMEWORK_NAMES)).toEqual(['order changed']);
+        // D107's flag planted on another name, or taken off the one it names, is drift too.
+        const planted = copy.map((e, i): NameAndPattern => (i === 0 ? { ...e, ordinary: true } : e));
+        expect(sameFrameworkNames(planted, FRAMEWORK_NAMES)).toEqual([`ordinary flag planted: ${copy[0].name}`]);
+        const unflagged = copy.map((e): NameAndPattern => (e.ordinary === true ? { name: e.name, pattern: e.pattern } : e));
+        expect(sameFrameworkNames(unflagged, FRAMEWORK_NAMES)).toEqual(['ordinary flag missing: Machinations']);
     });
 
     it('the copy is not pattern wording (the scan would read every name), and the refusal list is', () => {
@@ -739,6 +770,33 @@ describe('K. the gloss strictness switch (D93: AS_NAMED)', () => {
                 }
             }
         }
+    });
+
+    it('D107: a framework name that is an ordinary word counts in a gloss only written as a name, capitalised or quoted', () => {
+        // In plain English, describing a passage, it is kept.
+        expect(entries('The suitors\' machinations against Telemachus go on.', 'gloss')).toEqual([]);
+        expect(entries('the machinations of the suitors', 'gloss')).toEqual([]);
+        // Written as the framework's name, it is refused: quoted (straight or curly marks, closing punctuation inside),
+        // in Title Case, in capitals, or capitalised where a text opens with it (the owner's "capitalised").
+        for (const named of ['The suitors\' "machinations" go on.', 'the suitors’ “machinations,” as they say', 'The suitors\' Machinations go on.', 'their MACHINATIONS', 'Machinations fill the hall.']) {
+            expect([named, entries(named, 'gloss')]).toEqual([named, ['Machinations']]);
+        }
+        // In a label and a definition it is refused however written, as D93 holds an ordinary phrase there.
+        for (const place of ['label', 'definition'] as const) {
+            expect([place, entries('the suitors’ machinations', place)]).toEqual([place, ['Machinations']]);
+            expect(labelRefusalsUnder('AS_NAMED', 'machinations', place, NONE)).toEqual(labelRefusalsUnder('STRICT', 'machinations', place, NONE));
+        }
+        // STRICT holds a gloss as a label is held: refused however written.
+        expect(labelRefusalsUnder('STRICT', 'the suitors’ machinations', 'gloss', NONE).map((h) => h.entry)).toEqual(['Machinations']);
+        // The quote still exempts a name it writes itself.
+        expect(entries('Their Machinations go on.', 'gloss', { shownTags: new Set(), heldBySource: 'their Machinations' })).toEqual([]);
+        // Every other framework name still counts in a gloss however written (none is ordinary).
+        expect(entries('a snowflake settles on the oar', 'gloss')).toEqual(['Snowflake Method']);
+        expect(entries('the octalysis of the feast', 'gloss')).toEqual(['Octalysis']);
+    });
+
+    it('D107 leaves the launch’s own scan as it was: our own wording may not write the ordinary word, however written', () => {
+        for (const t of ['the suitors’ machinations', 'Machinations', '“machinations”']) expect([t, frameworkNamesIn(t).map((h) => h.name)]).toEqual([t, ['Machinations']]);
     });
 
     it('an ordinary phrase in a gloss counts only written as a name; every ordinary entry is shown so', () => {

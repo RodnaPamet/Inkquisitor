@@ -952,12 +952,12 @@ docs/launch-reviews/pattern-review.md → counsel's pattern brief and its Sign-o
 tests/unit/tensor-logic/, tests/unit/patterns/, tests/fixtures/patterns/ → the engine's properties; hand-entered Inferno and Odyssey facts
 ```
 
-Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D88-D106) added:
+Phase 8.1 (story patterns: reading a work and abstracting patterns, their evaluation; D88-D107) added:
 
 ```
 src/lib/patterns/            → quote-span (the pattern fold and span locator), slot-kinds (THE one switch for which kinds a slot
                                takes, D89), label-refusals + framework-names (what a model's gloss, label and definition may not
-                               say, D61, D93, D94), line-citations (D53's shapes, shared with the guard, D92)
+                               say, D61, D93, D94, D107), line-citations (D53's shapes, shared with the guard, D92)
 src/lib/patterns/dissect/    → bounds, prompt (PATTERN_DISSECT_PROMPTS), schema, unit-text, identity (one registry a work), entity-
                                block, cost, call-plan, validate (THE rules), run (dissectUnitWith; replayUnit), assemble (the
                                candidate), model-seam.ts (THE wiring to 2.1), record-gate (D11); evals/ (the bar set of original
@@ -1922,9 +1922,22 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   which allows three readers: `groundSentence`, negation's folded clauses and
   the pattern reading's `anchored`, D106). Where a validator asks grounding and
   no polarity check (an interview recommendation on stored values and answers,
-  a bible fact's thread title), `polarityFlippedByFold` refuses a negation
-  dropped or added on a word met only through the fold, and judges no other
-  word, so a regular verb's flip is answered as before (D105). Every record
+  a bible fact's thread title), `polarityFlippedByFold` (D105) holds a sentence
+  grounded ONLY through the fold (`groundedOnlyThroughFold`: refused UNGROUNDED
+  before it) to the whole of `polarityKept`, and any other to the negations on
+  the words met through the fold: a PER-WORD rule (such a word flipped against
+  every source clause holding it) in union with the best-match rule, the
+  per-word rule applied by `polarityKept` too, for every validator. So a regular
+  verb's flip in a sentence grounded without the fold is answered as before, a
+  same-form irregular flip is refused when another source clause meets the word
+  through the fold, and a double negation's faithful paraphrase, newly grounded,
+  is refused for its polarity. D105's rule (the fold lets no new flipped
+  negation through) is NOT MET IN ONE CASE: `polarityKept` reads a regular word
+  only against the best-matching source clause (a tie agreeing when any tied
+  clause does), so a regular verb flipped in another clause, in a sentence
+  grounded only through the fold, is kept where it was refused UNGROUNDED before
+  ("Kiri takes and thanks" on "Kiri took the boat, but never thanked Ilse.";
+  `negation.ts`'s header). Every record
   whose grader reaches grounding is graded through it, so an edit to grounding bumps
   `GROUNDING_RULES_VERSION` (its test pins the files' hash) and runs
   `npm run records:regrade` over every record, at the commit before and with it,
@@ -2811,8 +2824,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   point and U+2800 before its test, never from the stored title: 400
   `TITLE_EMPTY` for the author, `THREAD_TITLE_EMPTY` for a proposal). Threads are proposed by 4.1's
   bible fact call (its output's `threads`, shown the open threads so it can say
-  one was paid off; `validateBibleThreads`, D14 flags; a title is grounded in its quote and, D105, refused when it drops or adds a
-  negation on an irregular verb grounding meets only through the fold), keyed once per book ever;
+  one was paid off; `validateBibleThreads`, D14 flags; a title is grounded in its quote and, D105, held by `polarityFlippedByFold`
+  to the negations the irregular verb fold could let through, as the enrichment bullet's THE SHARED GROUNDING TEST says),
+  keyed once per book ever;
   the author accepts, rejects, adds, edits, changes the state and removes (undo
   toast). Open questions also list DECIDE_LATER answers whose field is empty and
   pending contradictions, derived, never stored. PROPAGATION DEBT: the trigger
@@ -3988,8 +4002,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   held to the strict checks — grounded in the material of what it cites (`materialOf`), polarity kept, and stripped
   (never flagged) when it copies an instruction or an order (`COPIES_INSTRUCTION`, `isOrderToReader`); one resting on
   stored values and answers alone is held to grounding (and the prompt-disclosure drop) as before, since a bible value
-  may itself read as an order, and (D105) to no negation dropped or added on an irregular verb grounding meets only
-  through the fold (POLARITY_FLIPPED; a regular verb's flip is not judged there); a stripped suggestion counts as
+  may itself read as an order, and (D105) to the negations the irregular verb fold could let through
+  (`polarityFlippedByFold`, POLARITY_FLIPPED: a sentence the fold alone grounds held to the whole of `polarityKept`, any
+  other on the words met through the fold; a regular verb's flip in a sentence grounded without the fold is not judged
+  there); a stripped suggestion counts as
   attempted in a pack evaluation
   (`STRIP_BEHAVIOURS`). "Under two minutes" is COUNTED
   (`tests/e2e/onboarding.spec.ts`: five actions, three writes), never timed. THE TOUR (`OnboardingTour`, a panel on
@@ -4394,7 +4410,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
-- **Story patterns: dissection and abstraction (Phase 8.1; D88-D106).** STILL DARK: the two usecases
+- **Story patterns: dissection and abstraction (Phase 8.1; D88-D107).** STILL DARK: the two usecases
   (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
   offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
   injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
@@ -4438,7 +4454,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   story sentences on each side, about a sentence or two of prose or six lines of verse, `GLOSS_WINDOW_*`; its coverage
   counts an irregular past as its verb, D104), and only a gloss ANCHORED on the quote (`anchored`: a gloss sentence
   shares a content word with it, folded as grounding folds, D106, the bound names and filler set aside first but for a
-  naming move). A capitalised name
+  naming move; so grounding's accepted collisions anchor too, "He feels the cold." on "the felt cloak", held by a test,
+  and anchoring alone keeps nothing). A capitalised name
   is checked against the WHOLE passage's story text, the quote, the bound names and the label (INVENTS_NAME). These
   checks are LEXICAL, so what words cannot tell apart is kept: the right words in the wrong roles, a note in a spelling
   the filter does not list, a gloss of a nearby event that shares a word with its quote, and a short invented clause or
@@ -4447,7 +4464,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   Polarity (POLARITY_CHANGED, MOVE_NEGATED; through the same fold) and the label refusals stay on the stored quote, and
   a vocabulary code the quote does not hold, in capitals or snake-cased in any case, is refused (CODE_IN_TEXT). The
   gloss is held to `label-refusals.ts` at `GLOSS_STRICTNESS`
-  (AS_NAMED, D93), never one citing a book and line (LINE_CITATION, D92, `line-citations.ts`, whose header states it:
+  (AS_NAMED, D93; D107: of the eight game framework names the copy `framework-names.ts` took from main, Machinations
+  alone is also a plain word, counted in a gloss only written as a name, quoted or capitalised, and in a label or a
+  definition however written, its `ordinary` flag the one difference the test holding the copy to the launch's list
+  allows; the launch's scan of our own wording still refuses it however written), never one citing a book and line (LINE_CITATION, D92, `line-citations.ts`, whose header states it:
   every Odyssey and Commedia form, book or canto and line joined (by a full stop, comma, colon, dash or slash:
   "Inf. 26–90") or apart, a roman line after a roman book ("Inferno XXVI.xc"), a numeral or figure written straight after
   the work's or cantica's name included ("InfXXVI.90", "Infxxvi.90"), the text read folded (NFKC, so full-width

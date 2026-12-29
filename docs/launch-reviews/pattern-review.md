@@ -141,7 +141,11 @@ any commit that sets it true unless, at that commit (`patternReleaseRefusals` in
    list leaves alone words the quoted passage itself holds (a framework name, a stage or translator phrase, an index
    number the passage says), never a tag the model was shown. It also counts an ordinary English phrase that a method
    uses as a stage name ("the road back", "all is lost", "a difficult task") only when the phrase is written as a
-   name, in quotation marks or in Title Case. Labels and definitions are held strictly. Is that enough?
+   name, in quotation marks or in Title Case. By the owner's decision of 2026-12-29 (D107) it counts the same way the
+   one framework name, of the eight the game work added, that is also an ordinary English word, "machinations" ("the
+   suitors' machinations" describes a passage; quoted or capitalised, the word names the method). Every other
+   framework name counts in a gloss however it is written, the quoted passage apart. Labels and definitions are held
+   strictly. Is that enough?
 6. Is it acceptable that an internal evaluation set, committed to a public repository and never shown to authors,
    contains published methods' stage names and folklore index numbers as test input? ("Test input that names
    published methods and indexes", above, lists where.)
