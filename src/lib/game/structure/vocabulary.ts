@@ -60,6 +60,8 @@ export const STRUCTURE_LINK_TYPES = [
     'appears_in',
     'requires',
     'uses',
+    /** A round's: read for the economy alone, and no use, place, source or way to a check here. */
+    'runs_through',
 ] as const;
 export type StructureLinkType = (typeof STRUCTURE_LINK_TYPES)[number];
 

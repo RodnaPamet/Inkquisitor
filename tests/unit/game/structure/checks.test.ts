@@ -128,7 +128,6 @@ it('the same game read in another order says the same', () => {
 
 it('every link between two entries the checks read is read, or named here with why not', () => {
     const NOT_READ: Record<string, string> = {
-        runs_through: 'a round of play running through a mechanic: neither is judged, and the economy’s part reads it',
         serves: 'an encounter serving a quest gives neither a source nor a lock',
     };
     const kinds: ReadonlySet<string> = new Set(STRUCTURE_KINDS);
