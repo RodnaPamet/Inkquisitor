@@ -131,6 +131,7 @@ import { getExportsPage, issueExportDownload, requestExport, serveExportDownload
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
+import { decideAssetVersion, getGameAsset, registerAssetVersion } from '@/app-layer/usecases/game-assets';
 import { closeUnknownCall, createAgentRun, decideToolCall, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
 import { rollBackRun } from '@/app-layer/usecases/run-rollback';
 import { linkGameProject, listGameProjects, setCheckpointFolder, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
@@ -146,6 +147,7 @@ import { inLocalLane } from '../helpers/edition';
 import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
+import { assetEntry, file, imported, makeAsset, readyVersion } from '../helpers/game-assets';
 import { makeGame, TestHost } from '../helpers/tool-runs';
 
 /** One word that appears nowhere but in author text: any sink holding it holds author text. */
@@ -776,6 +778,21 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             await host.carryOut(second.held, second.call);
             expect(await prisma.agentToolCall.findUniqueOrThrow({ where: { id: second.call.id }, select: { status: true } })).toEqual({ status: 'UNKNOWN' });
             await wrapped(() => closeUnknownCall(ctx, gameId, engineRunId, second.call.id));
+            // A game's asset (Phase 14.1): its entry's name in its key, its maker, its address and its files' names marked;
+            // checked, approved, refused for another hash, and refused with a maker's name too long to keep.
+            const plain = MARKER.toLowerCase().replace(/[^a-z0-9]/g, '');
+            const assetView = await wrapped(async () => makeAsset(ctx, gameId, { elementId: await assetEntry(ctx, gameId, marked('Mill')) }));
+            expect(assetView.status).toBe(200);
+            const assetId = ((await assetView.json()) as { id: string }).id;
+            const said = { author: `Ana ${MARKER}`, sourceUrl: `https://models.example/${plain}`, representations: [file('master', plain), file('engine-unity', plain)] };
+            const longMaker = await wrapped(() => registerAssetVersion(ctx, gameId, assetId, imported({ ...said, author: `${MARKER} ${'a'.repeat(9_000)}` })));
+            expect(longMaker.status).toBe(400);
+            expect((await longMaker.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            const assetVersion = await readyVersion(ctx, gameId, assetId, said, plain);
+            const wrongHash = await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: 'f'.repeat(64) }));
+            expect(wrongHash.status).toBe(409);
+            expect((await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: assetVersion.sha256 }))).status).toBe(200);
+            expect(await (await wrapped(() => getGameAsset(ctx, gameId, assetId))).text()).toContain(MARKER);
             expect(await (await wrapped(() => listGameProjects(ctx, gameId))).text()).toContain(MARKER);
             const sent: Array<[string, unknown]> = [];
             const send = async (name: string, payload: unknown) => void sent.push([name, payload]);

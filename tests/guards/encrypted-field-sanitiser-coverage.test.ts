@@ -219,6 +219,8 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'ProjectCheckpoint.manifest': { repository: 'ProjectCheckpointRepository', writeMethods: ['seen', 'pruned'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'ProjectCheckpoint.rollback': { repository: 'ProjectCheckpointRepository', writeMethods: ['rollback', 'pruned'], sanitiser: 'rollbackNoteText', derived: TOOL_JSON_WHY },
     'EngineReceipt.enginePath': { repository: 'EngineReceiptRepository', writeMethods: ['create'], sanitiser: 'enginePathForStorage', derived: 'where a thing stands in an engine, refused unless it is a path of a stored length without control characters: cleaned as prose it would name another place' },
+    // Phase 14.1 (D77): an asset's file. Its maker's name is prose; the rest is ids, figures and a file's own names, held to a schema.
+    'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -278,6 +280,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ProjectCheckpointRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ProjectCheckpoint' },
     EngineReceiptRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'EngineReceipt' },
     AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
+    GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -325,6 +328,8 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
     sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
     sanitiseGoalForStorage: { file: 'src/lib/tools/storage.ts', calls: ['plainBlock'] },
+    assetManifestForStorage: { file: 'src/lib/game/asset/storage.ts', calls: ['cleanAuthor'] },
+    cleanAuthor: { file: 'src/lib/game/asset/storage.ts', calls: ['plainLine'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];

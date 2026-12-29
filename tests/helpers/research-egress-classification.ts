@@ -121,6 +121,7 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'ProjectCheckpoint.manifest': MACHINE_PATH,
     'ProjectCheckpoint.rollback': MACHINE_PATH,
     'EngineReceipt.enginePath': MACHINE_PATH,
+    'GameAssetVersion.manifest': 'ids, hashes and figures, with the names other people gave to the parts of their files and their own name: no sentence of the book',
 };
 
 /**

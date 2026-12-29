@@ -368,6 +368,8 @@ describe('the purge', () => {
             await prisma.toolApproval.count({ where: { bookId } }),
             await prisma.projectCheckpoint.count({ where: { bookId } }),
             await prisma.engineReceipt.count({ where: { bookId } }),
+            await prisma.gameAsset.count({ where: { bookId } }),
+            await prisma.gameAssetVersion.count({ where: { bookId } }),
         ];
         // 13.3: copies in a folder the author chose, beside something of their own.
         const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
@@ -391,8 +393,8 @@ describe('the purge', () => {
         rm.mockRestore();
         expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
-        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
         expect((await fs.readdir(chosen)).sort()).toEqual([CHOSEN_CHECKPOINTS, 'my own.txt']);
         expect(await fs.readdir(path.join(chosen, CHOSEN_CHECKPOINTS))).toEqual([links[1]]);
         await fs.rm(chosen, { recursive: true });

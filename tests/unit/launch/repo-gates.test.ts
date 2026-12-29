@@ -138,6 +138,10 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/switch.ts': 'The GAME switch: its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
     'src/lib/game/schemas.ts': 'The published JSON Schemas (12.4): its one sentence is an error `npm run game:schemas` stops with, for whoever runs it here.',
     'src/lib/game/spec/schema.ts': 'The shape of the game spec (12.4): the title of a published JSON Schema, read by whoever writes a tool against it, and why a built spec is refused, which no page shows.',
+    'src/lib/game/transform.ts': 'One frame and each tool\'s own (14.1): its sentences are the errors a row that is no frame stops with, for whoever edits it here.',
+    'src/lib/game/asset/schema.ts': 'The shape of an asset\'s file (14.1): the title of a published JSON Schema, read by whoever writes a tool against it.',
+    'src/lib/game/asset/storage.ts': 'An asset\'s file as it is stored (14.1): its one sentence is the error a file of ours that breaks its own schema stops with, naming members only.',
+    'src/lib/game/asset/licences.ts': 'The loader of the licence rows (14.1): its sentences say what is wrong with an edit of the file. The rows an author reads are `licences.json`, which counsel reviews.',
 };
 
 /**
@@ -494,6 +498,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/game/readiness',
             'src/lib/game/document/headings.ts',
             'src/lib/game/wording.ts',
+            'src/lib/game/asset/licences.json',
             'docs/user/game.md',
             'docs/user/how-to/game-*.md',
         ]);

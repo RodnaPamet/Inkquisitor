@@ -72,6 +72,8 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'agentToolCalls', path: 'engine/tool-calls.jsonl', page: 5, describe: 'Every command in those runs: what it was to change, what the tool answered, what was read back and how it ended.' },
     { table: 'engineReceipts', path: 'engine/receipts.jsonl', page: 200, describe: 'What those runs made in the engine: for each thing, where it lies there, what was measured, whether it was as planned, and whether it was taken back.' },
     { table: 'toolApprovals', path: 'engine/approvals.jsonl', page: 200, describe: 'Your yes or no to each of those commands, and when.' },
+    { table: 'gameAssets', path: 'assets/assets.jsonl', page: 200, describe: 'A game’s assets: which entry of the bible each is for, its key, its budget and the engines it is for.' },
+    { table: 'gameAssetVersions', path: 'assets/versions.jsonl', page: 20, describe: 'Every version of those assets: its files by name, size and fingerprint, where they came from and under which licence, what the checks found, and what you decided.' },
 ];
 
 /** The other files of a book's folder. */
@@ -112,7 +114,7 @@ export const NOT_INCLUDED_REASONS = {
     linksAndInvites: 'Invitations and read-only share links: only a fingerprint of each link is kept, so a link cannot be exported, and the people you invited are in workspace.json.',
     settings: 'Settings: interview defaults, prose-check and continuity settings, which style sheet covers which part, notification switches, and which books each collaborator may open. Set them again where you need them.',
     engineConnections:
-        'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, and the checkpoints Inkquisitor keeps of them, are files on your computer and are not copied into this archive.',
+        'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, the checkpoints Inkquisitor keeps of them, and the files of your assets, are files on your computer and are not copied into this archive.',
     billing: 'Your plan, billing and usage counts, and which books stay writable on a smaller plan: they are about your subscription, not your writing, and Settings → Plan and billing shows them.',
     notifications: 'In-app notifications and the record of reminder emails sent: each only points at something this archive holds.',
 } as const;
