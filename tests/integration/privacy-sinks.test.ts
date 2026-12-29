@@ -136,6 +136,7 @@ import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
 import { decideAssetVersion, getGameAsset, registerAssetVersion } from '@/app-layer/usecases/game-assets';
 import { closeUnknownCall, createAgentRun, decideToolCall, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
 import { rollBackRun } from '@/app-layer/usecases/run-rollback';
+import { getGameStructure } from '@/app-layer/usecases/game-structure';
 import { linkGameProject, listGameProjects, setCheckpointFolder, setProjectFolder, writeBibleToProject } from '@/app-layer/usecases/game-projects';
 import { settleReadCall } from '@/app-layer/usecases/tool-call-steps';
 import { fakeCommand } from '@/lib/tools/fake';
@@ -660,6 +661,8 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             const refused = await ask();
             expect(refused.status).toBe(409);
             expect(await refused.text()).toContain(quest.id);
+            // Phase 12.7: the structure checks name the entries they are about, to the author alone.
+            expect(await (await wrapped(() => getGameStructure(ctx, game.id))).text()).toContain(MARKER);
             expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: late.id }, { storage, scan: CLEAN_SCAN })).toMatchObject({ status: 'FAILED', failureReason: 'SPEC_NOT_READY' });
         } finally {
             if (switched === undefined) delete process.env.GAME;

@@ -146,6 +146,7 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/asset/check-limits.ts': 'The loader of those rows (14.1): its sentences say what is wrong with an edit of the file.',
     'src/lib/game/layout/schema.ts': 'The shape of a level\'s layout file (14.3): the title of a published JSON Schema, read by whoever writes a tool against it.',
     'src/lib/game/layout/check.ts': 'What is refused in a layout (14.3): its one sentence is the error a caller that skipped the check stops with, naming codes only. The page words each code from the catalogue.',
+    'src/lib/game/structure/evals/structure-cases.json': 'The small games the structure checks are judged by (12.7): its sentences say what each case plants or nearly plants, for whoever edits the set. No page and no message shows one.',
 };
 
 /**
@@ -157,7 +158,6 @@ const GAME_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/interview/packs/game': '12.5',
     'src/lib/game/readiness': '12.9',
     'src/lib/game/document/headings.ts': '12.9',
-    'docs/user/how-to/game-*.md': '12.H',
 };
 
 /** Help pages that are game wording but escape `GAME_REVIEWED_PATHS`: a guide is `game.md`, a how-to `game-<topic>.md`. */

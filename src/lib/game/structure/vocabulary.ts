@@ -70,9 +70,10 @@ export const STRUCTURE_LINKS_MAX = 10_000;
 /**
  * The steps the lock checks may take to tell the rings apart (one step is one link looked at). Finding what stays shut
  * takes one look at each link; naming each ring takes more in a game that is one great knot, and past this the page says
- * it stopped.
+ * it stopped. They are taken while the request is answered, so there are only as many as keep a page quick: enough for
+ * some hundreds of levels that all wait for each other.
  */
-export const STRUCTURE_LOCK_STEPS_MAX = 5_000_000;
+export const STRUCTURE_LOCK_STEPS_MAX = 1_000_000;
 /** The findings of one kind the page is given; the count says how many there are. */
 export const STRUCTURE_SHOWN_MAX = 50;
 /** The entries of one path or ring, and of one list beside a finding, the page is given; the rest is counted. */
