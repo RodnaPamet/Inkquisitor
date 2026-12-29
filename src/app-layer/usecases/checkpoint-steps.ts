@@ -223,7 +223,8 @@ export async function noteRollbackEnded(row: ProjectCheckpointRow, workspaceId: 
 
 /**
  * What one call made, where it stands in the engine, and what a read-back found (13.3). In the transaction that settles
- * the call. The first writer is 14.1's; going back to a copy marks the receipts of everything sent under it.
+ * the call. Nothing writes one yet; the first writer is 15.2's. Going back to a copy marks the receipts of everything sent
+ * under it.
  */
 export async function noteReceiptInTx(db: PrismaTx, workspaceId: string, receipt: Parameters<typeof EngineReceiptRepository.create>[2]): Promise<{ id: string }> {
     return EngineReceiptRepository.create(db, workspaceId, { ...receipt, enginePath: enginePathForStorage(receipt.enginePath) });
