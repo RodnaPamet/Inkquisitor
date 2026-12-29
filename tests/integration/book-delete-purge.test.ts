@@ -133,7 +133,8 @@ describe('a deleted book', () => {
         // The engine routes (Phase 13.2) are a game's alone, so a game of its own answers for them.
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
         const engine = await seedEngineRows(ctx, game.id, 'routes');
-        const engineValue = (p: string) => ({ bookId: game.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId })[p] ?? value(p);
+        const ofTheTools = (file: string) => /\/(engine|assets)\//.test(file);
+        const engineValue = (p: string) => ({ bookId: game.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId })[p] ?? value(p);
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -165,7 +166,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                file.includes('/engine/') ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                ofTheTools(file) ? engineValue(p) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
@@ -218,6 +219,10 @@ describe('a deleted book', () => {
                 'POST interviews/[sessionId]/editor-questions/route.ts': { elementId: seeded.characterId, fieldKey: 'wound', text: 'After deletion?' },
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
+                'POST assets/route.ts': { elementId: seeded.characterId },
+                'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
+                'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
+                'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
                 'POST engine/projects/route.ts': { tool: 'BLENDER', rootPath: '/projects/after-deletion' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
@@ -242,8 +247,8 @@ describe('a deleted book', () => {
                 }),
                 { params: Promise.resolve(params) },
             );
-            // The engine routes are the desktop application's: anywhere else they are a 404 before any deletion.
-            return file.includes('/engine/') ? inLocalLane(ask) : ask();
+            // The engine and asset routes are the desktop application's: anywhere else they are a 404 before any deletion.
+            return ofTheTools(file) ? inLocalLane(ask) : ask();
         };
         const cases = routes.flatMap((file) => exportsOf(readRoute(file), file).handlers.map((h) => ({ file, method: h.method })));
         session.userId = owner.userId;
@@ -369,7 +374,7 @@ describe('the purge', () => {
             await prisma.gameAsset.count({ where: { bookId } }),
             await prisma.gameAssetVersion.count({ where: { bookId } }),
             await prisma.projectCheckpoint.count({ where: { bookId } }),
-            await prisma.engineReceipt.count({ where: { bookId } }),
+            await prisma.engineReceipt.count({ where: { bookId } }), // the spec's, and the asset version's (14.1)
         ];
         // 13.3: copies in a folder the author chose, beside something of their own.
         const chosen = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-chosen-'));
@@ -391,10 +396,10 @@ describe('the purge', () => {
         const rm = jest.spyOn(jest.requireActual<typeof fs>('node:fs/promises'), 'rm').mockRejectedValueOnce(new Error('EBUSY'));
         expect((await purgeDeletedBooks({ appData })).failed).toBe(1);
         rm.mockRestore();
-        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(due.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
         expect((await purgeDeletedBooks({ appData })).failed).toBe(0);
         expect(await rows(due.id)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+        expect(await rows(kept.id)).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 2]);
         expect((await fs.readdir(chosen)).sort()).toEqual([CHOSEN_CHECKPOINTS, 'my own.txt']);
         expect(await fs.readdir(path.join(chosen, CHOSEN_CHECKPOINTS))).toEqual([links[1]]);
         await fs.rm(chosen, { recursive: true });

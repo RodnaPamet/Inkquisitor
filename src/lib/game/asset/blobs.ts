@@ -1,0 +1,113 @@
+/**
+ * THE FILES OF AN ASSET (Phase 14.1, D77): `<app data>/projects/<projectId>/blobs/sha256/<ab>/<hash>`, each file under the
+ * hash of its own bytes, so that a version names bytes and never a place, and one file added twice is kept once. A hash and
+ * no key: this never leaves the author's computer, and a key would only stop them from checking it themselves.
+ *
+ * TAKING ONE IN: it is opened once and judged by what was opened; copied to `blobs/staging/` and hashed as it is copied;
+ * its claims are read (`prefilter.ts`) before anything else is done with it; and only then does it get its name. So what is
+ * under a hash is whole, and what is in `staging` is nothing: the tool host empties it as it starts.
+ *
+ * NOT ENCRYPTED, and the page says so: they are the author's own files on their own disk, and an engine has to read them.
+ * No cascade takes them: the purges of a game and of a workspace remove the whole folder (`removeProjectData`). Node only,
+ * and the tool host's.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { constants, closeSync, openSync } from 'node:fs';
+import { mkdir, open, readdir, rename, rm, type FileHandle } from 'node:fs/promises';
+import path from 'node:path';
+import { projectDataFolder } from '@/lib/tools/app-data';
+import type { AskReason } from './ask';
+import { PREFILTER_BOUNDS } from './check-limits';
+import { openedFile } from './opened-file';
+import { prefilterGlb, type PrefilterFacts } from './prefilter';
+
+const PIECE_BYTES = 1024 * 1024;
+const SHA256 = /^[0-9a-f]{64}$/;
+
+const blobsOf = (appData: string, bookId: string): string => path.join(projectDataFolder(appData, bookId), 'blobs');
+const stagingOf = (appData: string, bookId: string): string => path.join(blobsOf(appData, bookId), 'staging');
+
+export function blobPath(appData: string, bookId: string, sha256: string): string {
+    if (!SHA256.test(sha256)) throw new Error('not a hash');
+    return path.join(blobsOf(appData, bookId), 'sha256', sha256.slice(0, 2), sha256);
+}
+
+export type TakenIn = { ok: true; sha256: string; bytes: number; facts: PrefilterFacts; /** It was not here before. */ isNew: boolean } | { ok: false; reason: AskReason };
+
+const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code;
+const CANNOT_OPEN: Readonly<Record<string, AskReason>> = { ENOENT: 'FILE_MISSING', ENOTDIR: 'FILE_MISSING', EACCES: 'NOT_ALLOWED_TO_READ', EPERM: 'NOT_ALLOWED_TO_READ' };
+
+/** The bytes of `from` at `to`, and their hash; or null when it was not the same file all the while. */
+async function copyHashed(from: FileHandle, to: FileHandle, size: number, signal: AbortSignal): Promise<string | null> {
+    const hash = createHash('sha256');
+    const piece = Buffer.alloc(PIECE_BYTES);
+    let at = 0;
+    for (;;) {
+        signal.throwIfAborted();
+        const { bytesRead } = await from.read(piece, 0, PIECE_BYTES, at);
+        if (bytesRead === 0) break;
+        at += bytesRead;
+        if (at > size) return null; // it is growing
+        hash.update(piece.subarray(0, bytesRead));
+        await to.write(piece, 0, bytesRead);
+    }
+    if (at !== size) return null;
+    await to.sync();
+    return hash.digest('hex');
+}
+
+/** Copy one file of the author's into the game's own folder. Their file is read, and never touched. */
+export async function takeIn(appData: string, bookId: string, file: string, signal: AbortSignal): Promise<TakenIn> {
+    let from: FileHandle;
+    try {
+        // NONBLOCK: a pipe under a file's name would otherwise hold the open for ever.
+        from = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+    } catch (err) {
+        return { ok: false, reason: CANNOT_OPEN[codeOf(err) ?? ''] ?? 'COULD_NOT_COPY' };
+    }
+    const staged = path.join(stagingOf(appData, bookId), randomUUID());
+    try {
+        const { size } = await from.stat().then((s) => (s.isFile() ? s : { size: null }));
+        if (size === null) return { ok: false, reason: 'NOT_A_FILE' };
+        if (size > PREFILTER_BOUNDS.bytes) return { ok: false, reason: 'FILE_TOO_LARGE' };
+        await mkdir(path.dirname(staged), { recursive: true, mode: 0o700 });
+        const to = await open(staged, 'wx', 0o600);
+        const sha256 = await copyHashed(from, to, size, signal).finally(() => to.close());
+        if (sha256 === null) return { ok: false, reason: 'FILE_CHANGED' };
+        const claims = claimsOf(staged);
+        if (!claims.ok) return { ok: false, reason: claims.reason };
+        const place = blobPath(appData, bookId, sha256);
+        await mkdir(path.dirname(place), { recursive: true, mode: 0o700 });
+        const isNew = !(await readdir(path.dirname(place))).includes(sha256);
+        // Over one that is there already too: the same bytes, unless that one was damaged.
+        await rename(staged, place);
+        return { ok: true, sha256, bytes: size, facts: claims.facts, isNew };
+    } catch (err) {
+        signal.throwIfAborted();
+        return { ok: false, reason: codeOf(err) === 'ENOSPC' || codeOf(err) === 'EDQUOT' ? 'NO_ROOM' : 'COULD_NOT_COPY' };
+    } finally {
+        await from.close();
+        await rm(staged, { force: true }).catch(() => undefined);
+    }
+}
+
+function claimsOf(staged: string): ReturnType<typeof prefilterGlb> {
+    const fd = openSync(staged, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+        return prefilterGlb(openedFile(fd), PREFILTER_BOUNDS);
+    } finally {
+        closeSync(fd);
+    }
+}
+
+/** Take away files that were taken in for a version that was then refused. Only ones that were not here before it. */
+export async function dropBlobs(appData: string, bookId: string, sha256s: readonly string[]): Promise<void> {
+    for (const sha256 of sha256s) await rm(blobPath(appData, bookId, sha256), { force: true });
+}
+
+/** What a host that died was still copying, in every game. Nobody else copies: there is one host on a computer. */
+export async function clearStaging(appData: string): Promise<void> {
+    const projects = path.join(appData, 'projects');
+    const games = await readdir(projects, { withFileTypes: true }).catch(() => []);
+    for (const game of games) if (game.isDirectory()) await rm(path.join(projects, game.name, 'blobs', 'staging'), { recursive: true, force: true });
+}

@@ -46,4 +46,6 @@ export const AssetDecisionInput = z.strictObject({
     decision: z.enum(ASSET_DECISIONS),
     /** The version's hash as the page showed it. Another one is ASSET_CHANGED. */
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
+    /** Yes to what a share-alike licence asks of a changed copy. Asked for only where the licence is one. */
+    shareAlikeSeen: z.boolean().optional(),
 });

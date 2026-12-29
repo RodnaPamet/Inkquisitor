@@ -67,6 +67,7 @@ export async function seedEngineRows(ctx: WorkspaceRequestContext, bookId: strin
         await ProjectCheckpointRepository.seen(db, workspaceId, checkpointId, JSON.stringify({ changes: [{ path: tag, did: 'ADDED', declared: true }], more: 0, changed: 1, undeclared: 0 }));
         await ProjectCheckpointRepository.rollback(db, workspaceId, checkpointId, { from: [null], to: 'ASKED', rollback: JSON.stringify({ refused: { code: tag } }), at: now, byId: ctx.userId });
         await EngineReceiptRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, toolCallId: call.id, subject: 'SPEC', documentId: document.id, enginePath: `Assets/${tag}.asset`, settingsSha256: null, measured: { width: 2 }, verdict: 'MATCHED', stateSha256: hash });
+        await EngineReceiptRepository.create(db, workspaceId, { bookId, projectLinkId: link.id, toolCallId: call.id, subject: 'ASSET_VERSION', assetVersionId: assets.versionId, enginePath: `Assets/${tag}.fbx`, settingsSha256: null, measured: null, verdict: 'MATCHED', stateSha256: hash });
         await ToolApprovalRepository.createForCall(db, workspaceId, { bookId, runId: run.id, toolCallId: call.id, decision: 'REFUSED', commandSha256: hash, stateSha256: hash, effects: ['WRITE_SCENE'], decidedById: ctx.userId, decidedAt: now, expiresAt: null });
         return { projectLinkId: link.id, runId: run.id, callId: call.id, documentId: document.id, checkpointId, ...assets };
     });

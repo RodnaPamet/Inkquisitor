@@ -6,6 +6,8 @@
  */
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { plainLine } from '@/lib/bible/text';
+import { toolPathForStorage } from '@/lib/tools/storage';
+import { assetAskSchema, type AssetAsk } from './ask';
 import { assetManifestSchema, type AssetManifest } from './schema';
 
 /** The maker's name as it is kept; null for none, and for one that was only markup. */
@@ -29,4 +31,19 @@ export function storedManifest(text: string): AssetManifest | null {
     }
     const read = assetManifestSchema.safeParse(raw);
     return read.success ? read.data : null;
+}
+
+/** What the author asked to add, as it is kept: the paths as paths (never cleaned as prose), and the maker's name as words. */
+export function assetAskForStorage(ask: AssetAsk): string {
+    const files = ask.files.map((f) => ({ role: f.role, path: toolPathForStorage(f.path) }));
+    return canonicalJsonStringify(assetAskSchema.parse(ask.origin === 'EDITED' ? { ...ask, files } : { ...ask, files, author: cleanAuthor(ask.author) }));
+}
+
+/** Null for one that cannot be read. */
+export function storedAsk(text: string): AssetAsk | null {
+    try {
+        return assetAskSchema.parse(JSON.parse(text));
+    } catch {
+        return null;
+    }
 }

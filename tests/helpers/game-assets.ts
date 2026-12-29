@@ -5,10 +5,11 @@
 import { randomUUID } from 'node:crypto';
 import { claimAssetCheckInTx, createGameAsset, registerAssetVersion, settleAssetCheckInTx, type AssetView, type VersionView } from '@/app-layer/usecases/game-assets';
 import { createElement } from '@/app-layer/usecases/bible-elements';
+import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { NO_CONTENT, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
-import { assetManifestForStorage } from '@/lib/game/asset/storage';
+import { assetAskForStorage, assetManifestForStorage } from '@/lib/game/asset/storage';
 import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import { OUR_FRAME } from '@/lib/game/transform';
 import { sha256Of } from '@/lib/tools/command';
@@ -97,6 +98,9 @@ export async function seedAssetRows(ctx: WorkspaceRequestContext, bookId: string
     const { workspaceId } = ctx;
     return runInWorkspaceContext(ctx, async (db) => {
         const asset = await db.gameAsset.create({ data: { workspaceId, bookId, key: `mill_${randomUUID().slice(0, 8)}`, assetType: 'prop', targetProfiles: [], state: 'RETIRED' } });
+        // What was asked to be added, by where it is on this computer.
+        const ask = assetAskForStorage({ files: [{ role: 'master', path: `/files/${tag}/mill.glb` }], origin: 'IMPORTED', licence: null, author: `Ana of ${tag}`, sourceUrl: null, obtainedAt: '2026-12-29', parentVersion: null });
+        await GameAssetRepository.askFor(db, workspaceId, asset.id, { ask, askedById: ctx.userId, askedAt: new Date() });
         const manifest = assetManifestForStorage(manifestOf({ assetId: asset.id, author: `Ana of ${tag}`, targetProfiles: [] }));
         const version = await db.gameAssetVersion.create({ data: { workspaceId, bookId, assetId: asset.id, number: 1, manifest, origin: 'IMPORTED', licenceCode: 'cc-by-4.0' } });
         return { assetId: asset.id, versionId: version.id };

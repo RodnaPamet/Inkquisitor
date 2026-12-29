@@ -213,6 +213,7 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     'AgentToolCall.args': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     'AgentToolCall.dryRun': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     // Phase 14.1 (D77): an asset's file. Its maker's name is prose; the rest is ids, figures and a file's own names, held to a schema.
+    'GameAsset.ask': { repository: 'GameAssetRepository', writeMethods: ['askFor', 'clearAsk'], sanitiser: 'assetAskForStorage' },
     'GameAssetVersion.manifest': { repository: 'GameAssetVersionRepository', writeMethods: ['create', 'settleCheck', 'decide'], sanitiser: 'assetManifestForStorage' },
     'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['create', 'settle', 'refuseWithoutCopy'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
     // Phase 13.3 (D78): where a copy of a project is, what changed in the project meanwhile, and what a rollback would do or did.
@@ -279,6 +280,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ProjectCheckpointRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ProjectCheckpoint' },
     EngineReceiptRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'EngineReceipt' },
     AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
+    GameAssetRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAsset' },
     GameAssetVersionRepository: { file: 'src/app-layer/repositories/game-asset.repository.ts', model: 'GameAssetVersion' },
 };
 
@@ -328,6 +330,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
     sanitiseGoalForStorage: { file: 'src/lib/tools/storage.ts', calls: ['plainBlock'] },
     assetManifestForStorage: { file: 'src/lib/game/asset/storage.ts', calls: ['cleanAuthor'] },
+    assetAskForStorage: { file: 'src/lib/game/asset/storage.ts', calls: ['cleanAuthor'] },
     cleanAuthor: { file: 'src/lib/game/asset/storage.ts', calls: ['plainLine'] },
 };
 

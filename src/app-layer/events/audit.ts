@@ -213,6 +213,7 @@ export type AuditAction =
     // counts and the hash that was decided on: never a key, a maker's name or an address.
     | 'GAME_ASSET_CREATED'
     | 'GAME_ASSET_CHANGED'
+    | 'GAME_ASSET_FILES_ASKED'
     | 'GAME_ASSET_VERSION_REGISTERED'
     | 'GAME_ASSET_VERSION_DECIDED'
     // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.

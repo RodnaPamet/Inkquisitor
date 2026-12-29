@@ -17,6 +17,7 @@
  *   dist/continuity-report.mjs    the deep continuity check's pilot report, counts only (reasoning roadmap I5.1)
  *   dist/tool-host.mjs            the desktop application's tool host (Phase 13.2), ONLY with BUILD_TOOL_HOST=1: the two
  *                                 images copy all of dist/, and neither may hold it
+ *   dist/asset-check-worker.mjs   the thread the tool host measures an asset's files in (14.1), with it and never alone
  *
  * Lifted from inflect-compliance's `scripts/build-worker.mjs`, cut to the entry
  * points this repository has.
@@ -116,4 +117,6 @@ await build({ ...common, entryPoints: ['scripts/continuity-report.ts'], outfile:
 // desktop application; a plain build makes none (tests/guards/tool-host-stays-local.test.ts).
 if (process.env.BUILD_TOOL_HOST === '1') {
     await build({ ...common, entryPoints: ['scripts/tool-host.ts'], outfile: path.join(outdir, 'tool-host.mjs') });
+    // The thread it measures an asset's files in (14.1).
+    await build({ ...common, entryPoints: ['scripts/asset-check-worker.ts'], outfile: path.join(outdir, 'asset-check-worker.mjs') });
 }

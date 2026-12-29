@@ -20,7 +20,7 @@ import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files'
 const isTheHosts = (rel: string): boolean =>
     /^src\/app-layer\/tool-host\/|^src\/lib\/tools\/(host|fake)\//.test(rel) ||
     /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
-    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts'].includes(rel);
+    ['scripts/tool-host.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/app-layer/usecases/asset-file-steps.ts'].includes(rel);
 
 /** The one process that may, what builds the by-hand records of a tool (13.1), and the desktop application, which starts the host as a process. */
 const MAY = ['scripts/tool-host.ts', 'scripts/engine-record.ts'];

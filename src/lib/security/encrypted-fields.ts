@@ -115,6 +115,7 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     AgentStep: Object.freeze(['request', 'answer']),
     AgentToolCall: Object.freeze(['args', 'dryRun', 'result']),
     // Phase 14.1 (D77): an asset version's file: the names inside other people's files, who made them, where they came from.
+    GameAsset: Object.freeze(['ask']),
     GameAssetVersion: Object.freeze(['manifest']),
     // Phase 13.3 (D78): where a copy of a project is, which files a batch changed and a rollback would move, and where a
     // thing lies in the engine.

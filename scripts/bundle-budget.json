@@ -62,6 +62,10 @@
       "recorded": 308997,
       "budget": 339968
     },
+    "/w/[workspaceSlug]/books/[bookId]/assets/page": {
+      "recorded": 499789,
+      "budget": 549888
+    },
     "/w/[workspaceSlug]/books/[bookId]/comments/page": {
       "recorded": 483185,
       "budget": 532480

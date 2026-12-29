@@ -11,8 +11,9 @@
  *
  * AS IT STARTS, in this order: the start-up checks; the encryption check (it reads the author's text); the place on this
  * computer, which first ends what a host that is gone had left running (`machine-lock.ts`); a rollback that was cut off
- * is ended, before anything else is done to its project (13.3); the runs nobody is working on any more are settled; and
- * only then does it take a job, one at a time. When it has none, old checkpoints go. SIGTERM and SIGINT call off what is under
+ * is ended, before anything else is done to its project (13.3); the runs nobody is working on any more are settled, and
+ * so is what it was reading or checking of an asset (14.1); and only then does it take a job, one at a time. When it has
+ * none, old checkpoints go. SIGTERM and SIGINT call off what is under
  * way (the run stops HOST_STOPPED, and a change already sent is UNKNOWN), close and give the place back.
  */
 import type { Worker } from 'bullmq';
@@ -26,6 +27,7 @@ import { initSentry, shutdownSentry } from '../src/lib/observability/sentry';
 import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } from '../src/lib/redis';
 import { isTestServer } from '../src/lib/edition';
 import { appDataRoot } from '../src/lib/tools/app-data';
+import { CHECK_WORKER, checkWorkerScript, measureInWorker } from '../src/lib/game/asset/checks/run';
 import { VERSION_CONTROL_READER } from '../src/lib/tools/checkpoint/version-control-slot';
 import { newCapabilityKey } from '../src/lib/tools/host/capabilities';
 import { HostAlreadyRunningError, takeMachineLock, type MachineLock } from '../src/lib/tools/host/machine-lock';
@@ -34,6 +36,7 @@ import { abortRunningJobs, jobShutdownSignal } from '../src/app-layer/jobs/shutd
 import { GAME_QUEUE_NAME, TOOL_HOST_JOBS } from '../src/app-layer/jobs/types';
 import { createJobWorker } from '../src/app-layer/jobs/worker';
 import { idlePruner, projectCheckpoints, PRUNE_EVERY_MS, resumeAll } from '../src/app-layer/tool-host/checkpoints';
+import { settleAssetWorkLeftBehind } from '../src/app-layer/tool-host/assets';
 import { offerTools } from '../src/app-layer/tool-host/deps';
 import { registerToolHostJobs, settleRunsLeftBehind } from '../src/app-layer/tool-host/jobs';
 import { trialPlan } from '../src/app-layer/tool-host/trial-plan';
@@ -73,9 +76,12 @@ async function bootstrap(): Promise<void> {
     // A project it could not be done for is asked about again before its next job, and nothing is done to it until then.
     await resumeAll(checkpoints).catch((err: unknown) => log.error({ error: safeErrorMeta(err) }, 'could not end the rollbacks that were cut off'));
     await settle();
+    // Once, and never on the timer: what is read or checked while this one lives is its own.
+    const left = await settleAssetWorkLeftBehind(appData).catch((err: unknown) => void log.error({ error: safeErrorMeta(err) }, 'could not settle the asset files left behind'));
+    if (left) log.warn({ left }, 'asset files an earlier tool host was working on were given back');
     sweep = setInterval(() => void settle(), STALE_RUN_MS);
 
-    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer()), planner: trialPlan, checkpoints, signal: jobShutdownSignal() });
+    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer()), planner: trialPlan, checkpoints, measure: (file) => measureInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), signal: jobShutdownSignal() });
     const url = resolveRedisUrl();
     log.info({ queueName: GAME_QUEUE_NAME, redisUrl: redactRedisUrl(url), jobs: TOOL_HOST_JOBS }, 'starting tool host');
     connection = createRedisClient(url, 'inkquisitor-tool-host');

@@ -99,7 +99,7 @@ export async function inHostScope<T>(workspaceId: string, step: (db: PrismaTx, s
 const HOST_REQUEST_ID = 'tool-host';
 
 /** A person as they stand now, on this game; or why the engine may not work for them. */
-async function memberNow(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<{ ctx: WorkspaceRequestContext } | { no: Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> }> {
+export async function memberNow(db: PrismaTx, workspaceId: string, bookId: string, userId: string | null): Promise<{ ctx: WorkspaceRequestContext } | { no: Extract<RunStopReason, 'NOT_PERMITTED' | 'BOOK_READ_ONLY'> }> {
     const no = { no: 'NOT_PERMITTED' } as const;
     const book = await BookRepository.find(db, workspaceId, bookId);
     if (!book || mediumOf(book.medium) !== 'GAME' || !userId || !(await WorkspaceRepository.isLive(db, workspaceId))) return no;

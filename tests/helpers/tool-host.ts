@@ -6,6 +6,8 @@ import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { ToolHostDeps } from '@/app-layer/tool-host/deps';
+import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
+import { measureFile } from '@/lib/game/asset/checks/worker';
 import { trialPlan } from '@/app-layer/tool-host/trial-plan';
 import type { ApplyOutcome, Command, EditorAdapter } from '@/lib/tools/contract';
 import { offerFakeTool } from '@/lib/tools/fake';
@@ -77,6 +79,8 @@ export function hostDeps(appData: string, over: Partial<ToolHostDeps> & { apply?
         },
         planner: trialPlan,
         checkpoints: null,
+        // Its worker is `check-worker.test.ts`'s; here a file is measured where it stands.
+        measure: (file) => measureFile({ ...file, bounds: PREFILTER_BOUNDS }),
         signal: new AbortController().signal,
         ...rest,
     };
