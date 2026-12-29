@@ -131,6 +131,8 @@ import { getExportsPage, issueExportDownload, requestExport, serveExportDownload
 import { executeExportBuild } from '@/app-layer/usecases/export-build';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { fakeEpubcheck, png, withTempStorageRoot } from '../helpers/exports';
+import { executeAssetFile } from '@/app-layer/tool-host/assets';
+import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
 import { decideAssetVersion, getGameAsset, registerAssetVersion } from '@/app-layer/usecases/game-assets';
 import { closeUnknownCall, createAgentRun, decideToolCall, getAgentRun, startAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
 import { rollBackRun } from '@/app-layer/usecases/run-rollback';
@@ -792,7 +794,14 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             const wrongHash = await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: 'f'.repeat(64) }));
             expect(wrongHash.status).toBe(409);
             expect((await wrapped(() => decideAssetVersion(ctx, gameId, assetId, assetVersion.id, { decision: 'APPROVED', sha256: assetVersion.sha256 }))).status).toBe(200);
-            expect(await (await wrapped(() => getGameAsset(ctx, gameId, assetId))).text()).toContain(MARKER);
+            // Files asked for by their paths: a bad one is refused without being repeated, and one that is not there is refused by code.
+            const askFor = (p: string) => wrapped(() => askForAssetFiles(ctx, gameId, assetId, { files: [{ role: 'master', path: p }], origin: 'IMPORTED', licence: null, author: `Ana ${MARKER}`, sourceUrl: null, obtainedAt: '2026-12-29' }, { send: async () => undefined }).then(() => ({ asked: true })));
+            const badPath = await askFor(`${MARKER}/mill.glb`);
+            expect(badPath.status).toBe(400);
+            expect((await badPath.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            expect((await askFor(`/files/${MARKER}/mill.glb`)).status).toBe(200);
+            expect(await executeAssetFile({ workspaceId: ctx.workspaceId, assetId, userId: ctx.userId }, hostDeps(`/nowhere/${MARKER}`))).toEqual({ ran: false, outcome: 'FILE_MISSING' });
+            expect(await (await wrapped(() => getGameAsset(ctx, gameId, assetId))).text()).toContain(`/files/${MARKER}`);
             expect(await (await wrapped(() => listGameProjects(ctx, gameId))).text()).toContain(MARKER);
             const sent: Array<[string, unknown]> = [];
             const send = async (name: string, payload: unknown) => void sent.push([name, payload]);

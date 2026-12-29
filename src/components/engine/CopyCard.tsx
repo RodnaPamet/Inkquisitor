@@ -21,7 +21,8 @@ import { countOf, type FilesNamed, type RollbackChoice, type RollbackDid, type R
 import { checkpointAtMost } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { Rows, ROWS_SHOWN } from './CallCard';
-import { useCount, useFileSize, WhyRefused } from './WhyRefused';
+import { useCount, useFileSize } from './use-figures';
+import { WhyRefused } from './WhyRefused';
 
 const VARIANT: Readonly<Record<string, StatusBadgeVariant>> = { WRITING: 'info', READY: 'success', INCOMPLETE: 'warning', ROLLED_BACK: 'neutral', PRUNED: 'neutral' };
 

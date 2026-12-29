@@ -1158,6 +1158,18 @@ tests/blender/ (the Jest project `blender`), tests/unit/tools/blender/, tests/in
 tests/helpers/{blender-tool,fake-runner,glb}.ts; tests/unit/audit-python-locks.test.ts
 ```
 
+Phase 14.1, second part (the files, their checks and the Assets page; D77, D80) added:
+
+```
+src/lib/game/asset/          → prefilter (what a GLB claims, read before anything opens it) over strict-json and picture-size, check-ids,
+                               check-limits.json + check-limits (THE dated limits), ask (files asked for by path), blobs (`<app data>/projects/<bookId>/blobs/`)
+src/lib/game/asset/checks/   → worker + run (THE bounded worker), measure, surface (a port: NOTICE), facts, judge (figures → results); scripts/asset-check-worker.ts
+prisma/migrations/20261230140000_asset_files → GameAsset.ask… (encrypted), EngineReceipt.assetVersionId
+src/app-layer/               → usecases/{asset-files (what is asked),asset-file-steps (the host's side),asset-page}, tool-host/assets (`asset-file`, `asset-check`)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/**; src/app/w/[workspaceSlug]/books/[bookId]/assets → src/components/assets/
+tests/helpers/{glb,asset-files}.ts (the hostile files); tests/integration/{asset-files,asset-routes}.test.ts; tests/local/browser/assets.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4584,6 +4596,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   stops the approval by name; never say who owns the copyright. An edited version keeps its parent's origin and licence.
   "Out of date" is worked out on read. A new state or word is a CHECK, a trigger's move and a list in one change
   (`states.test.ts` holds them equal).
+  FILES COME BY PATH, never as bytes: the page sends where they are, the row keeps it encrypted (and the full export leaves
+  it out), and the tool host copies each to `blobs/`, under its own hash, NOT ENCRYPTED, which the page says. NOTHING OPENS A
+  MODEL BEFORE `prefilterGlb` READ ITS CLAIMS; a library reads it only in `measureInWorker` (a deadline, a heap and a memory
+  bound, a process-wide watch) and never follows a link. The rules are those of the Blender runner's `glb.py`, a program
+  under the GPL: take the rule, never the code, and an attack found on one side is tried on the other (`HOSTILE_GLBS`).
+  A LIMIT IS A ROW of `check-limits.json` with a source; no value is NOT_ASSESSED and holds nothing back. An edit to what a
+  check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
+  (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
+  host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

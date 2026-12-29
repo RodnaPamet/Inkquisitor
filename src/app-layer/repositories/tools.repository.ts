@@ -643,11 +643,14 @@ export const ProjectCheckpointRepository = {
 
 // ─── Receipts (13.3; written from 14.1 on) ─────────────────────────
 
+/** What was put there: a document, or a version of an asset. The database holds one id, the one of its kind. */
+export type ReceiptSubject = { subject: DocumentKind; documentId: string } | { subject: 'ASSET_VERSION'; assetVersionId: string };
+
 export const EngineReceiptRepository = {
     async create(
         db: Db,
         workspaceId: string,
-        data: { bookId: string; projectLinkId: string; toolCallId: string; subject: DocumentKind; documentId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number>> | null; verdict: Verdict; stateSha256: string },
+        data: { bookId: string; projectLinkId: string; toolCallId: string; enginePath: string; settingsSha256: string | null; measured: Readonly<Record<string, number>> | null; verdict: Verdict; stateSha256: string } & ReceiptSubject,
     ): Promise<{ id: string }> {
         return db.engineReceipt.create({
             data: {
@@ -656,7 +659,8 @@ export const EngineReceiptRepository = {
                 projectLinkId: data.projectLinkId,
                 toolCallId: data.toolCallId,
                 subject: data.subject,
-                documentId: data.documentId,
+                documentId: data.subject === 'ASSET_VERSION' ? null : data.documentId,
+                assetVersionId: data.subject === 'ASSET_VERSION' ? data.assetVersionId : null,
                 enginePath: data.enginePath,
                 settingsSha256: data.settingsSha256,
                 measured: data.measured ? { ...data.measured } : undefined,

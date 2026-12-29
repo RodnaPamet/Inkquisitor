@@ -142,6 +142,8 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/asset/schema.ts': 'The shape of an asset\'s file (14.1): the title of a published JSON Schema, read by whoever writes a tool against it.',
     'src/lib/game/asset/storage.ts': 'An asset\'s file as it is stored (14.1): its one sentence is the error a file of ours that breaks its own schema stops with, naming members only.',
     'src/lib/game/asset/licences.ts': 'The loader of the licence rows (14.1): its sentences say what is wrong with an edit of the file. The rows an author reads are `licences.json`, which counsel reviews.',
+    'src/lib/game/asset/check-limits.json': 'What each check allows (14.1): its sentences say where a figure is from, for whoever reviews the file. A page shows the figure alone, in words of `messages/game/en.json`.',
+    'src/lib/game/asset/check-limits.ts': 'The loader of those rows (14.1): its sentences say what is wrong with an edit of the file.',
 };
 
 /**

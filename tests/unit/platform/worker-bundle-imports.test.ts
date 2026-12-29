@@ -58,8 +58,9 @@ describe('the standalone bundles', () => {
             if (built.status !== 0) throw new Error(`build-worker failed (${built.status}): ${built.stderr.slice(0, 2000)}`);
         }, 120_000);
 
-        it('its external imports resolve too', () => {
-            const specs = externalImports(fs.readFileSync(path.join(own, 'tool-host.mjs'), 'utf8'));
+        // The host, and the thread it measures an asset's files in (14.1).
+        it.each(['tool-host.mjs', 'asset-check-worker.mjs'])('%s: its external imports resolve too', (bundle) => {
+            const specs = externalImports(fs.readFileSync(path.join(own, bundle), 'utf8'));
             expect(specs.length).toBeGreaterThan(0);
             const probed = spawnSync(process.execPath, [path.join(OUT, 'probe.mjs'), JSON.stringify(specs)], { cwd: OUT, encoding: 'utf8' });
             expect([probed.status, JSON.parse(probed.stdout)]).toEqual([0, []]);

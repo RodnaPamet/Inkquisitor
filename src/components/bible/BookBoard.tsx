@@ -41,7 +41,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
+import { Box, BookOpenCheck, BookText, ClipboardCheck, FileDown, FileText, Flame, Library, MessagesSquare, Plus, Search, Trash2, Upload, Waypoints, GitCompareArrows, Crosshair, Megaphone, MessageSquareText, Share2, Gamepad2 } from 'lucide-react';
 import { InterviewLauncher } from '@/components/interview/InterviewLauncher';
 import { BookSearch } from '@/components/search/BookSearch';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -95,9 +95,11 @@ export interface BookBoardProps {
     canShare?: boolean;
     /** Phase 13.2 (D77): the Engine page's title, where the viewer may work there; null anywhere else. */
     engineLabel?: string | null;
+    /** The Assets page's (14.1), on the same terms, for whoever reads the game. */
+    assetsLabel?: string | null;
 }
 
-export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null }: BookBoardProps) {
+export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unknownKindEntries = 0, canEdit, canDeleteBook = false, canExport = false, canExportBible = false, planAccess = null, tour = null, canSeeComments = false, canShare = false, engineLabel = null, assetsLabel = null }: BookBoardProps) {
     const t = useTranslations('bible.board');
     const tStage = useTranslations('bible.stage');
     const tTransfer = useTranslations('bible.transfer');
@@ -175,6 +177,12 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                             <Link href={APP_ROUTES.engine(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-engine">
                                 <Gamepad2 className="size-4" aria-hidden="true" />
                                 {engineLabel}
+                            </Link>
+                        ) : null}
+                        {assetsLabel ? (
+                            <Link href={APP_ROUTES.assets(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-assets">
+                                <Box className="size-4" aria-hidden="true" />
+                                {assetsLabel}
                             </Link>
                         ) : null}
                         {canExport ? (

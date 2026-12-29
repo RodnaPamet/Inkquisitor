@@ -22,7 +22,8 @@ import { checkpointRefusedIn } from '@/lib/tools/checkpoint-view';
 import { APPROVAL_LIFETIME_MS, mayHoldForRun } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { useEngineWords } from './use-engine-words';
-import { useCount, useFileSize, WhyRefused } from './WhyRefused';
+import { useCount, useFileSize } from './use-figures';
+import { WhyRefused } from './WhyRefused';
 
 export const ROWS_SHOWN = 50;
 /** The command's own text: enough to read, never megabytes in one element. */

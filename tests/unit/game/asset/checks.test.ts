@@ -1,0 +1,306 @@
+/**
+ * The checks of an asset's files (14.1): what is measured, by which limit it is judged, and what is said when nobody could
+ * tell. Each fault is planted in a crate that passes everything, so a test fails when its own check stops looking.
+ */
+import raw from '@/lib/game/asset/check-limits.json';
+import { CHECK_IDS } from '@/lib/game/asset/check-ids';
+import { CHECK_LIMITS, checkLimits } from '@/lib/game/asset/check-limits';
+import type { JudgeInput } from '@/lib/game/asset/checks/judge';
+import { measureGlb } from '@/lib/game/asset/checks/measure';
+import { assetContentSchema, checkResultSchema } from '@/lib/game/asset/schema';
+import { checkOutcome, engineVerdicts } from '@/lib/game/asset/states';
+import { LICENCES } from '@/lib/game/asset/licences';
+import { markerModelGlb } from '@/lib/game/marker-model';
+import { encodePng } from '@/lib/png';
+import { crateGlb, hardBox, judged, NO_BRIEF, OWN_WORK, type CrateOver } from '../../../helpers/asset-files';
+import { box, Glb, oneBox, packedList } from '../../../helpers/glb';
+
+const picture = (width: number, height = width): Buffer => encodePng(width, height, 3, () => [120, 80, 40]);
+const of = async (bytes: Buffer, over: Partial<JudgeInput> = {}) => {
+    const { results, content } = judged(await measureGlb(bytes), over);
+    results.forEach((r) => checkResultSchema.parse(r));
+    assetContentSchema.parse(content);
+    const one = (check: string) => results.find((r) => r.check === check);
+    return { results, content, one, failed: results.filter((r) => r.verdict === 'FAIL').map((r) => r.check) };
+};
+const crate = (over: CrateOver = {}, judge: Partial<JudgeInput> = {}) => of(crateGlb(over), judge);
+const verdictOf = (results: Awaited<ReturnType<typeof of>>['results'], profile: 'unreal-desktop-nanite' | 'unity-desktop-urp' = 'unreal-desktop-nanite') =>
+    engineVerdicts({ targetProfiles: [profile], budgetClass: null }, { representations: [{ role: profile === 'unity-desktop-urp' ? 'engine-unity' : 'engine-unreal', format: 'glb', path: 'engine/crate.glb', bytes: 1, sha256: '0'.repeat(64) }], results, budgetClass: null })[0];
+
+describe('a sound model', () => {
+    it('passes what holds of any file, is ready for its engine, and is described as it was measured', async () => {
+        const { results, content, failed } = await crate({ picture: picture(2_048) });
+        expect(failed).toEqual([]);
+        expect(checkOutcome(results)).toBe('CHECKED');
+        expect(verdictOf(results)).toMatchObject({ ready: true, reason: null });
+        expect(content).toMatchObject({
+            meshes: [{ file: 'engine/crate.glb', name: 'Crate_LOD0', triangles: 12, vertices: 24, placed: 1, size: { x: 1, y: 1, z: 1 } }],
+            lods: [{ level: 0, triangles: 12, meshes: ['Crate_LOD0'] }],
+            collision: [{ name: 'UCX_Crate_01', vertices: 8, closed: true, convex: true }],
+            materials: [{ name: 'Wood', textures: ['Crate_colour'] }],
+            textures: [{ name: 'Crate_colour', use: 'BASE_COLOUR', colourSpace: 'SRGB', width: 2_048, height: 2_048 }],
+        });
+    });
+
+    it('our own marker model opens clean, and says what it lacks to be a building piece', async () => {
+        const { results, failed } = await of(markerModelGlb(), { assetType: 'building_piece' });
+        expect(checkOutcome(results)).toBe('CHECKED');
+        expect(failed).toEqual(expect.arrayContaining(['collision_parts']));
+        expect(verdictOf(results)).toMatchObject({ ready: false, reason: 'CHECK_FAILED' });
+    });
+});
+
+describe('what must hold of any file', () => {
+    it('a model with no triangle is not assessed, and that holds it back', async () => {
+        const g = new Glb();
+        g.node('Nothing', null);
+        for (const bytes of [g.bytes(), (() => { const h = new Glb(); h.mesh(); h.node('Elsewhere', null); return h.bytes(); })()]) {
+            const { one, results } = await of(bytes);
+            expect(one('has_triangles')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOTHING_IN_IT', found: 0, blocks: true });
+            expect(checkOutcome(results)).toBe('CHECK_FAILED');
+            expect(verdictOf(results)?.reason).toBe('NOT_CHECKED');
+        }
+    });
+
+    it('a number that is none is found, and named by the mesh it is in', async () => {
+        const { one, results } = await crate({ also: (g) => {
+            const shape = box();
+            g.node('Bad', g.mesh({ ...shape, points: shape.points.map((p, i) => (i === 3 ? [NaN, 0, 0] : p)) }, 'Broken'));
+            Object.assign(g.accessors.at(-2)!, { min: [-0.5, 0, -0.5], max: [0.5, 1, 0.5] });
+        } });
+        expect(one('finite_numbers')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Broken' });
+        expect(one('validator_errors')).toMatchObject({ verdict: 'FAIL', about: 'ACCESSOR_INVALID_FLOAT' });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+    });
+
+    it('a sound mesh that is placed where no engine has a number for it is found too, and written down', async () => {
+        const { one, results, content } = await crate({ also: (g) => void g.node('Vast', g.mesh(box(), 'Vast'), { scale: [1e308, 1e308, 1e308] }) });
+        expect(one('finite_numbers')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Vast' });
+        expect(content.meshes.find((m) => m.name === 'Vast')).toMatchObject({ triangles: 12, size: { x: 0, y: 0, z: 0 } });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+    });
+
+    it('two parts whose names differ only by case are refused by name, and a mesh may be called what its node is', async () => {
+        const { one, results } = await crate({ also: (g) => void g.node('crate_lod0', null) });
+        expect(one('names_unique')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'crate_lod0', blocks: true });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+        expect((await crate()).one('names_unique')).toMatchObject({ verdict: 'PASS' });
+    });
+
+    it('a picture whose first bytes are whole and whose rest is cut off is found by opening it', async () => {
+        const whole = encodePng(64, 64, 3, (x, y) => [(x * 7) % 256, (y * 13) % 256, 9]);
+        const { one, results } = await crate({ picture: whole.subarray(0, whole.length >> 1) });
+        expect(one('pictures_open')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'Crate_colour' });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+    });
+
+    it('triangles with no area warn above one in a thousand, and hold nothing back', async () => {
+        const shape = hardBox().shape;
+        const { one, results } = await crate({ also: (g) => void g.node('Slivers', g.mesh({ ...shape, triangles: [...shape.triangles, [0, 1, 1]] }, 'Slivers')) });
+        expect(one('zero_size_triangles')).toMatchObject({ verdict: 'FAIL', found: 4, allowed: 0.1, unit: 'percent', blocks: false });
+        expect(checkOutcome(results)).toBe('CHECKED');
+    });
+
+    it('more parts than the asset file can list is said, whether they are in one file or in two together', async () => {
+        const of = async (...counts: number[]) => {
+            const files = await Promise.all(counts.map(async (many, i) => ({ file: { path: `engine/part${i}.glb`, role: 'engine-unreal' as const, format: 'glb' as const }, measured: await measureGlb(crateGlb({ also: (g) => { for (let n = 0; n < many; n++) g.node(`Part${n}`, g.mesh(box(), `Part${n}`)); } })) })));
+            const { results, content } = judged(files[0]!.measured, { files });
+            return [content.meshes.length, results.filter((r) => r.check === 'parts_listed').map((r) => [r.file, r.verdict, r.found, r.blocks])];
+        };
+        expect(await of(300)).toEqual([301, []]);
+        expect(await of(501)).toEqual([500, [['engine/part0.glb', 'FAIL', 502, false]]]);
+        expect(await of(300, 300)).toEqual([500, [[null, 'FAIL', 602, false]]]);
+    });
+
+    it('one packed in a way nothing here opens is not read, and one that is cut open is no model', async () => {
+        const packed = await of(packedList('EXT_meshopt_compression', { buffer: 0, byteLength: 4, count: 8, byteStride: 12, mode: 'ATTRIBUTES' }));
+        expect(packed.one('opens')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'PACKED_NOT_READ' });
+        expect(checkOutcome(packed.results)).toBe('CHECK_FAILED');
+        const broken = await of(oneBox({ bufferViews: [{ buffer: 0, byteOffset: 9_999_996, byteLength: 96 }, { buffer: 0, byteOffset: 9_999_996, byteLength: 144 }] }));
+        expect(broken.one('opens')).toMatchObject({ verdict: 'FAIL', reason: 'NOT_READABLE' });
+    });
+
+    it('where it came from has to be written down: the licence, the address, and the maker where the licence asks', () => {
+        const of = (over: Partial<JudgeInput['origin']>, creditAsked = false) => judged({ ok: false, reason: 'FILE_MISSING', found: null, about: null, validator: null }, { origin: { ...OWN_WORK, ...over }, creditAsked }).results.find((r) => r.check === 'origin_recorded');
+        const bought = { licence: 'cc-by-4.0', sourceUrl: 'https://example.com/crate', author: 'A Maker' };
+        expect(of({})).toMatchObject({ verdict: 'PASS', file: null });
+        expect(of(bought, true)).toMatchObject({ verdict: 'PASS' });
+        expect(of({ licence: null })).toMatchObject({ verdict: 'FAIL', reason: 'LICENCE_MISSING', blocks: true });
+        expect(of({ ...bought, sourceUrl: null })).toMatchObject({ verdict: 'FAIL', reason: 'SOURCE_MISSING' });
+        expect(of({ ...bought, author: null }, true)).toMatchObject({ verdict: 'FAIL', reason: 'AUTHOR_MISSING' });
+        expect(LICENCES.standing('cc-by-4.0').standing).toBe('ALLOWED');
+    });
+});
+
+describe('what must hold before an approval', () => {
+    it('sound, with nothing to bump into: it is checked, and no engine is ready for it', async () => {
+        const { results, one } = await crate({ collision: false });
+        expect(checkOutcome(results)).toBe('CHECKED');
+        expect(one('collision_parts')).toMatchObject({ verdict: 'FAIL', found: 0, allowed: 8, stage: 'READY' });
+        expect(verdictOf(results)).toMatchObject({ ready: false, reason: 'CHECK_FAILED' });
+        // A character is bumped into by a shape the engine makes.
+        const character = await crate({ collision: false }, { assetType: 'character' });
+        expect([character.one('collision_parts'), verdictOf(character.results)?.ready]).toEqual([undefined, true]);
+    });
+
+    it('one model for two engines gets two verdicts: levels of detail are asked for where there is no Nanite', async () => {
+        const measured = await measureGlb(crateGlb());
+        const { results } = judged(measured, {
+            targetProfiles: ['unreal-desktop-nanite', 'unity-desktop-urp'],
+            files: [
+                { file: { path: 'engine/crate.glb', role: 'engine-unreal', format: 'glb' }, measured },
+                { file: { path: 'engine/crate-unity.glb', role: 'engine-unity', format: 'glb' }, measured },
+            ],
+        });
+        const said = (check: string) => results.filter((r) => r.check === check).map((r) => [r.profile, r.file, r.verdict]);
+        expect(said('lod_levels')).toEqual([['unity-desktop-urp', 'engine/crate-unity.glb', 'FAIL']]);
+        expect(said('normals')).toEqual([['unreal-desktop-nanite', 'engine/crate.glb', 'PASS'], ['unity-desktop-urp', 'engine/crate-unity.glb', 'PASS']]);
+    });
+
+    it('levels of detail: each at most sixty in a hundred of the one before, in the same box, in one file or in several', async () => {
+        const unity = (...files: Array<[string, Buffer]>) =>
+            Promise.all(files.map(async ([path, bytes]) => ({ file: { path, role: 'engine-unity' as const, format: 'glb' as const }, measured: await measureGlb(bytes) }))).then((f) => judged(f[0]!.measured, { targetProfiles: ['unity-desktop-urp'], files: f }).results);
+        const one = (results: Awaited<ReturnType<typeof unity>>, check: string) => results.find((r) => r.check === check);
+        const good = await unity(['crate.glb', crateGlb({ levels: [0, 1] })]);
+        expect(['lod_levels', 'lod_triangles', 'lod_bounds'].map((c) => one(good, c)?.verdict)).toEqual(['PASS', 'PASS', 'PASS']);
+        expect(one(good, 'lod_triangles')).toMatchObject({ found: 33.333, allowed: 60 });
+        const apart = await unity(['crate_LOD0.glb', crateGlb({ levels: [0] })], ['crate_LOD1.glb', crateGlb({ levels: [0], collision: false, high: [0.5, 1.5, 0.5] })]);
+        expect(one(apart, 'lod_levels')).toMatchObject({ verdict: 'PASS', found: 2 });
+        expect(one(apart, 'lod_triangles')).toMatchObject({ verdict: 'FAIL', found: 100 });
+        expect(one(apart, 'lod_bounds')).toMatchObject({ verdict: 'FAIL', found: 50 });
+    });
+
+    it.each<[string, CrateOver, string, Record<string, unknown>]>([
+        ['normals', { also: (g) => void g.node('Bare', g.mesh(box(), 'Bare')) }, 'normals', { found: 1, about: 'Bare', blocks: true }],
+        ['UVs', { also: (g) => void g.node('Bare', g.mesh(box(), 'Bare')) }, 'uvs', { about: 'Bare', blocks: true }],
+        ['tangents under a normal map', { material: { normalTexture: { index: 0 } } }, 'tangents', { about: 'Crate_LOD0', blocks: true }],
+        ['a side', { also: (g) => void g.node('Open', g.mesh({ ...box(), triangles: box().triangles.slice(2) }, 'Open')) }, 'open_edges', { found: 4, about: 'Open', blocks: false }],
+        ['its outside: it is inside out', { also: (g) => void g.node('Out', g.mesh({ ...box(), triangles: box().triangles.map(([a, b, c]) => [a, c, b] as const) }, 'Out')) }, 'reversed_faces', { found: 1, about: 'Out', blocks: true }],
+        ['one face the right way round', { also: (g) => void g.node('Turned', g.mesh({ ...box(), triangles: box().triangles.map(([a, b, c], i) => (i === 5 ? [a, c, b] : [a, b, c]) as [number, number, number]) }, 'Turned')) }, 'reversed_faces', { found: 1, about: 'Turned' }],
+        ['a side of its picture that is a power of two', { picture: picture(500, 512) }, 'texture_power_of_two', { about: 'Crate_colour', blocks: true }],
+        ['room in its picture’s bound', { picture: picture(4_096, 4) }, 'texture_side', { found: 4_096, allowed: 2_048 }],
+        ['a picture of its own for its figures', { material: { occlusionTexture: { index: 0 } } }, 'colour_space', { found: 1, about: 'Crate_colour', blocks: true }],
+        ['three channels', { picture: encodePng(512, 512, 1, () => [9]) }, 'texture_channels', { about: 'Crate_colour' }],
+        ['its place over its origin', { low: [0, 0, 0], high: [1, 1, 1] }, 'pivot', { found: 0.5, allowed: 0.01, unit: 'metre', blocks: false }],
+        ['pixels a metre', { picture: picture(64) }, 'texel_density', { found: 17.92, allowed: 512, blocks: false }],
+        ['a shape without a hole', { collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ ...box(), triangles: box().triangles.slice(1) }, 'UCX_Crate_01')) }, 'collision_closed', { found: 1, about: 'UCX_Crate_01' }],
+    ])('a model that lacks %s says so', async (_what, over, check, expected) => {
+        const { one } = await crate(over);
+        expect(one(check)).toMatchObject({ verdict: 'FAIL', ...expected });
+    });
+
+    it('a picture that is cut at its edge is held to its range, and one that repeats is a tile', async () => {
+        const wide = (g: Glb) => {
+            const b = hardBox();
+            g.node('Wide', g.mesh(b.shape, 'Wide', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: b.uvs.map((n) => n * 4) } }, primitive: { material: 0 } }));
+        };
+        expect((await crate({ also: wide })).one('uv_range')).toMatchObject({ verdict: 'PASS' });
+        expect((await crate({ also: wide, document: { samplers: [{ wrapS: 33071, wrapT: 33071 }], textures: [{ source: 0, sampler: 0 }] } })).one('uv_range')).toMatchObject({ verdict: 'FAIL', about: 'Wide' });
+    });
+
+    it('lightmap UVs are held to no overlap and a margin of two pixels, warn, and say when there are none', async () => {
+        const second = (uvs: (own: number[]) => number[]) => (g: Glb) => {
+            const b = hardBox();
+            g.node('Lit', g.mesh(b.shape, 'Lit', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: b.uvs }, TEXCOORD_1: { type: 'VEC2', of: uvs(b.uvs) } } }));
+        };
+        const good = await crate({ also: second((u) => u) });
+        expect([good.one('lightmap_overlap')?.verdict, good.one('lightmap_gutter')?.verdict]).toEqual(['PASS', 'PASS']);
+        const piled = await crate({ also: second((u) => u.map((_, i) => u[i % 8]!)) });
+        expect(piled.one('lightmap_overlap')).toMatchObject({ verdict: 'FAIL', found: 12, about: 'Lit', blocks: false });
+        expect((await crate()).one('lightmap_overlap')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NO_SECOND_UVS' });
+    });
+
+    it('collision: at most eight parts of sixty-four points, each one closed and with no hollow in it', async () => {
+        const parts = await crate({ collision: false, also: (g) => { for (let i = 0; i < 9; i++) g.node(`UCX_Crate_0${i}`, g.mesh(box(), `Part${i}`)); } });
+        expect(parts.one('collision_parts')).toMatchObject({ verdict: 'FAIL', found: 9 });
+        // An L, seen from above: closed, and hollow at its corner.
+        const outline = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]] as const;
+        const points = [0, 1].flatMap((y) => outline.map(([x, z]) => [x, y, z] as const));
+        const cap = [[0, 1, 2], [0, 2, 3], [0, 3, 5], [3, 4, 5]] as const;
+        const triangles = [...cap.map(([a, b, c]) => [a, b, c] as const), ...cap.map(([a, b, c]) => [a + 6, c + 6, b + 6] as const), ...outline.flatMap((_, i) => { const n = (i + 1) % 6; return [[i, i + 6, n + 6], [i, n + 6, n]] as const; })];
+        const hollow = await crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ points, triangles }, 'L')) });
+        expect(hollow.one('collision_closed')).toMatchObject({ verdict: 'PASS' });
+        expect(hollow.one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1, about: 'UCX_Crate_01' });
+        // The same, with each point written once before in a copy that no triangle uses.
+        const twice = triangles.map(([a, b, c]) => [a + points.length, b + points.length, c + points.length] as const);
+        const spare = await crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ points: [...points, ...points], triangles: twice }, 'L')) });
+        expect(spare.one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1 });
+    });
+
+    it('a skin: at most four bones a point, and what they pull adds up to one', async () => {
+        const skinned = (weights: readonly number[], more: readonly number[] = []) => {
+            const g = new Glb();
+            const b = hardBox();
+            const four = (w: readonly number[]) => Array.from({ length: 24 }, () => w).flat();
+            const joints = () => {
+                g.accessors.push({ bufferView: g.view(Buffer.alloc(24 * 4)), componentType: 5121, count: 24, type: 'VEC4' });
+                return g.accessors.length - 1;
+            };
+            const mesh = g.mesh(b.shape, 'Body', { attributes: { NORMAL: { type: 'VEC3', of: b.normals }, TEXCOORD_0: { type: 'VEC2', of: b.uvs }, WEIGHTS_0: { type: 'VEC4', of: four(weights) }, ...(more.length ? { WEIGHTS_1: { type: 'VEC4', of: four(more) } } : {}) } });
+            const primitive = (g.meshes[mesh]!.primitives as Array<{ attributes: Record<string, number> }>)[0]!;
+            primitive.attributes.JOINTS_0 = joints();
+            if (more.length) primitive.attributes.JOINTS_1 = joints();
+            const bone = g.node('Bone', null, { scale: [2, 2, 2] });
+            g.node('Body', mesh, { skin: 0, translation: [50, 0, 0] });
+            return of(g.bytes({ skins: [{ joints: [bone] }] }), { assetType: 'character' });
+        };
+        const good = await skinned([0.5, 0.5, 0, 0]);
+        expect([good.one('skin_influences'), good.one('skin_weights')]).toEqual([expect.objectContaining({ verdict: 'PASS', found: 2 }), expect.objectContaining({ verdict: 'PASS' })]);
+        // It stands where its bones are, whatever its own node says.
+        expect(good.content.meshes[0]).toMatchObject({ size: { x: 2, y: 2, z: 2 } });
+        expect(good.one('pivot')).toMatchObject({ verdict: 'PASS' });
+        expect((await skinned([0.2, 0.2, 0.2, 0.2], [0.2, 0, 0, 0])).one('skin_influences')).toMatchObject({ verdict: 'FAIL', found: 5, allowed: 4, about: 'Body' });
+        expect((await skinned([0.5, 0.4, 0, 0])).one('skin_weights')).toMatchObject({ verdict: 'FAIL', found: 0.1 });
+        const endless = await skinned([Infinity, 0, 0, 0]);
+        expect([endless.one('skin_weights')?.verdict, endless.one('finite_numbers')?.verdict]).toEqual(['FAIL', 'FAIL']);
+    });
+
+    it('what the entry asks for takes the place of the limit: its height, its triangles and its picture’s side', async () => {
+        const asks = (over: Record<string, number>) => crate({}, { brief: { ...NO_BRIEF, ...over } });
+        expect((await asks({ height_metres: 1.05 })).one('height')).toMatchObject({ verdict: 'PASS', found: 1, allowed: 1.05, blocks: true });
+        expect((await asks({ height_metres: 2 })).one('height')).toMatchObject({ verdict: 'FAIL', blocks: true });
+        expect((await asks({ triangle_limit: 12 })).one('triangles')).toMatchObject({ verdict: 'PASS', found: 12, allowed: 12 });
+        expect((await asks({ triangle_limit: 11 })).one('triangles')).toMatchObject({ verdict: 'FAIL', blocks: true });
+        expect((await asks({ texture_pixels: 256 })).one('texture_side')).toMatchObject({ verdict: 'FAIL', allowed: 256 });
+    });
+
+    it('a limit nobody set, and a figure nobody asked for, warn and hold nothing back; so does what only a tool can find out', async () => {
+        for (const budgetClass of [null, 'prop.medium']) {
+            const { one, results } = await crate({}, { budgetClass });
+            expect(one('triangles')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NO_LIMIT_SET', found: 12, blocks: false });
+            expect(one('height')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOT_IN_THE_BRIEF', blocks: false });
+            expect(['root_transform', 'round_trip'].map((c) => one(c))).toEqual([expect.objectContaining({ stage: 'TOOL', reason: 'NOT_CHECKED_HERE', blocks: false }), expect.objectContaining({ stage: 'TOOL', blocks: false })]);
+            expect(verdictOf(results)?.ready).toBe(true);
+        }
+    });
+
+    it('a file that could not be read leaves its engine unready, and says why', () => {
+        const { results } = judged({ ok: false, reason: 'TOO_MUCH_MEMORY', found: null, about: null, validator: null });
+        expect(results.filter((r) => r.stage !== 'SOURCE')).toEqual([expect.objectContaining({ check: 'normals', verdict: 'NOT_ASSESSED', reason: 'TOO_MUCH_MEMORY', blocks: true })]);
+        expect([checkOutcome(results), verdictOf(results)?.reason]).toEqual(['CHECK_FAILED', 'NOT_CHECKED']);
+    });
+});
+
+describe('the file of limits', () => {
+    const file = structuredClone(raw);
+    const withRow = (over: Record<string, unknown>, check = 'pivot') => ({ ...file, limits: file.limits.map((l) => (l.check === check ? { ...l, ...over } : l)) });
+
+    it('has a row for every check, each with a source, and none reviewed until the owner reads it', () => {
+        expect(new Set(CHECK_LIMITS.rows.map((r) => r.check))).toEqual(new Set(CHECK_IDS));
+        expect(CHECK_LIMITS.rows.every((r) => r.source !== '')).toBe(true);
+        expect(CHECK_LIMITS.budgetClasses).toContain('prop.medium');
+    });
+
+    it('does not load with a row that has no source, half a review, a check nobody knows, or two rows for one asset', () => {
+        expect(() => checkLimits(file)).not.toThrow();
+        for (const bad of [withRow({ source: '' }), withRow({ source: '   ' }), withRow({ source: undefined }), withRow({ reviewedBy: 'The owner' }), withRow({ check: 'colour' }), withRow({ profiles: null }), withRow({ note: 'x' })]) expect(() => checkLimits(bad)).toThrow();
+        expect(() => checkLimits({ ...file, limits: [...file.limits, file.limits[0]] })).toThrow('two rows for one asset');
+        expect(() => checkLimits({ ...file, limits: file.limits.filter((l) => l.check !== 'clips') })).toThrow('clips (row 21) has no limit');
+        expect(() => checkLimits(withRow({ blocks: true }, 'round_trip'))).toThrow('holds nothing back');
+    });
+
+    it('is what the checks go by: another figure is another verdict', async () => {
+        const limits = checkLimits(withRow({ value: 0 }, 'materials'));
+        expect((await crate({}, { limits })).one('materials')).toMatchObject({ verdict: 'FAIL', allowed: 0 });
+    });
+});

@@ -264,6 +264,21 @@ export interface ToolsDiscoverPayload {
     userId: string;
 }
 
+/** Phase 14.1: copy the files the author named into the game's folder, and make them the asset's next version. `userId`: who asked. */
+export interface AssetFilePayload {
+    workspaceId: string;
+    assetId: string;
+    userId: string;
+}
+
+/** Phase 14.1: check one version of an asset. `userId`: who added it, or asked for it again. */
+export interface AssetCheckPayload {
+    workspaceId: string;
+    bookId: string;
+    versionId: string;
+    userId: string;
+}
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -295,6 +310,8 @@ export interface JobPayloadMap {
     'project-folder': ProjectFolderPayload;
     'project-bible': ProjectBiblePayload;
     'tools-discover': ToolsDiscoverPayload;
+    'asset-file': AssetFilePayload;
+    'asset-check': AssetCheckPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -537,6 +554,20 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'asset-file': {
+        // One attempt: the row says why it was refused, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
+    'asset-check': {
+        // One attempt: a version whose check was cut off waits, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
 };
 
 /** The queue every job travels on but the exporter's, the tool host's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
@@ -603,12 +634,12 @@ export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build'])
 /**
  * The tool host's queue (Phase 13.2, D77). Only `scripts/tool-host.ts` consumes it, and only in the local edition: the
  * hosted service runs no tool, and its worker never takes one of these. The list is closed; a later subphase adds its
- * own name to it (`asset-check`, `evidence-tool-run`, `asset-generate`).
+ * own name to it (`evidence-tool-run`, `asset-generate`).
  */
 export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
 
 /** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
-export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'tools-discover']);
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'tools-discover', 'asset-file', 'asset-check']);
 
 /**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:
