@@ -182,6 +182,30 @@ def test_a_model_within_every_bound_is_let_in(tmp_path: Path) -> None:
     admit(str(path), 1_000_000)
 
 
+@pytest.mark.parametrize(
+    "model",
+    [
+        lambda: reusing(meshes=one_mesh({"targets": [{"POSITION": 0}] * 40})),  # Blender 5.2.6 was past nine when it was stopped
+        lambda: reusing(meshes=one_mesh({}), animations=[MOVEMENT] * 3),
+        lambda: claiming(15_000_000),
+    ],
+    ids=["40 shapes", "nine million moments", "five million triangles"],
+)
+def test_what_blender_would_need_more_than_four_gigabytes_for_is_refused(tmp_path: Path, model: Callable[[], bytes]) -> None:
+    inputs = {"a.glb": model()}
+    assert refused(tmp_path, document(inputs, load(), budget={**BUDGET, "triangles": 5_000_000}), inputs)[2] == "BUDGET_EXCEEDED"
+
+
+def test_models_that_fit_alone_are_refused_together(tmp_path: Path) -> None:
+    heavy = reusing(meshes=one_mesh({"targets": [{"POSITION": 0}] * 4}))
+    alone, both = {"a.glb": heavy}, {"a.glb": heavy, "b.glb": heavy}
+    path = tmp_path / "a.glb"
+    path.write_bytes(heavy)
+    admit(str(path), 1_000_000)
+    assert refused(tmp_path / "2", document(both, load(), load("in/b.glb", "second")), both)[2] == "BUDGET_EXCEEDED"
+    assert refused(tmp_path / "1", document(alone, load(), load("in/a.glb", "again")), alone)[2] == "BUDGET_EXCEEDED"
+
+
 def test_an_instanced_mesh_counts_as_often_as_it_is_placed(tmp_path: Path) -> None:
     glb = models.Glb()
     mesh = glb.add(models.CUBE)

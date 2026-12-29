@@ -15,9 +15,11 @@ const TRIAL_INK_ID = 'inkquisitortrial0001';
 const TRIAL_TEXT = 'Written by an Inkquisitor trial run. You can delete this file.\n';
 const LOOK: Command = { id: 'project.check', version: 1, args: {}, plan: null };
 
-export const trialPlan: Planner = async (_run, soFar) => {
+/** A real tool is looked at and nothing more: what it is to change comes from a plan, and no code of ours makes one yet. */
+export const trialPlan: Planner = async ({ fake }, soFar) => {
     const did = (commandId: string): boolean => soFar.some((c) => c.commandId === commandId && c.status === 'EXECUTED');
     if (!did('project.check')) return LOOK;
+    if (!fake) return null;
     if (!did('fake.write')) return fakeCommand('fake.write', { files: [{ inkId: TRIAL_INK_ID, file: TRIAL_FILE, text: TRIAL_TEXT }] });
     return did('fake.build') ? null : fakeCommand('fake.build', { tests: TESTS });
 };

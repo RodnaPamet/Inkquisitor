@@ -23,9 +23,12 @@ class Place:
     folder: str
     scratch: str
     triangles_max: int
+    held_bytes: int
+    """About how much Blender makes of the job's models, their pictures left out (`glb.py`)."""
     ids: Ids = field(default_factory=Ids)
     objects: dict[str, Any] = field(default_factory=dict)
-    picture_bytes: int = 0
+    pixels: int = 0
+    """Of all the pictures the job has brought in."""
 
     def path(self, file: str) -> str:
         return os.path.join(self.folder, *file.split("/"))

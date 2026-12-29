@@ -112,7 +112,7 @@
     "engine": {
         "title": "Engine",
         "intro": "Link the folder of your engine project, and Inkquisitor can work on it through plans. A plan says what it would change. Nothing changes before you approve it, and nothing counts as done until it was read back.",
-        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool. Before it writes, a copy of the project is kept that you can go back to.",
+        "trialOnly": "This version has one plan, a trial: it looks at the project, asks to write one small text file into it, asks to build it, and reads back what happened. A stand-in takes the place of the tool; a real tool is only looked at. Before it writes, a copy of the project is kept that you can go back to.",
         "limitedProtection": "Limited protection: on this system a tool that Inkquisitor starts has no hard limit on its memory. It is watched, and ended when it takes too much.",
         "notPermitted": "Only the game’s owner and its full editors can work with its engine project.",
         "readOnly": "This game is read-only, so no folder can be linked and no run can start. What is here stays as the record.",
@@ -512,7 +512,7 @@
         "chooseHelp": "The full path of the program itself. Choose only a program you trust: Inkquisitor may start it.",
         "choosePath": "Path of the program",
         "examples": {
-            "BLENDER": "Such as C:\\Tools\\blender-4.5\\blender.exe, /Applications/Blender.app or /home/you/blender/blender.",
+            "BLENDER": "Such as C:\\Tools\\blender-5.2\\blender.exe, /Applications/Blender.app or /home/you/blender/blender.",
             "MAYA": "Such as C:\\Program Files\\Autodesk\\Maya2027\\bin\\maya.exe or /usr/autodesk/maya2027/bin/maya.",
             "UNITY": "Such as D:\\Unity\\6000.7.1f1\\Editor\\Unity.exe or /home/you/Unity/Hub/Editor/6000.7.1f1/Editor/Unity.",
             "UNREAL": "Such as D:\\UE_5.9\\Engine\\Binaries\\Win64\\UnrealEditor.exe or /home/you/UE_5.9/Engine/Binaries/Linux/UnrealEditor."
@@ -564,6 +564,11 @@
             "yes": "When it last answered",
             "NEEDS_REVIEW": "What it offers, or its version, has changed since you last looked at it"
         },
+        "blenderVersion": {
+            "NO": "Inkquisitor works with Blender 5.2. This one is older, or its version could not be read, so it is not used.",
+            "UNTESTED": "Inkquisitor works with Blender 5.2. Nobody has checked a newer one yet, so this one is only used to look at your files, never to change them."
+        },
+        "limitedProtection": "Limited protection: on this system Blender runs with your own rights. Only on Linux is it shut in, where it sees one folder and no network.",
         "checkedCount": "Seen to work: {commands} of {of} commands",
         "mayaLicence": "Found does not mean licensed. You need your own licence from Autodesk, and only Maya itself can say whether you have one.",
         "problems": {

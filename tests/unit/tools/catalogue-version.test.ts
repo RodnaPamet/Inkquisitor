@@ -19,6 +19,8 @@ const textOf = (file: string): string => readFileSync(path.join(ROOT, file), 'ut
 const RECORDED: Readonly<Record<number, string>> = {
     // Phase 13.1: fourteen commands, four with their arguments.
     1: 'sha256:069df73ba7a52fbb1803f5003432b85057c3a5d3e99c72338f9cab4f5ace164d',
+    // Phase 14.2: the arguments of `asset.export`, and the one ending it writes.
+    2: 'sha256:fe06598f356b196bcd956b4a186113e444037830b4036ef89826170d9675b4d5',
 };
 
 function hashOf(read: (file: string) => string): string {
