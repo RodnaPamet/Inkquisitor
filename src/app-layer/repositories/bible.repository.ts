@@ -16,7 +16,7 @@ import { isShippedKind, kindRank, UNKNOWN_KINDS } from '@/lib/bible/kinds';
 type Db = Prisma.TransactionClient;
 
 /**
- * 12.2 (D73): the element reads below leave out a row of a kind this version has no template for, so nothing past this
+ * 12.2 (D74): the element reads below leave out a row of a kind this version has no template for, so nothing past this
  * module meets one; `countUnknownKinds` says how many a reader left out. Reads by an id the caller already holds of a
  * known row, the counts of what is stored, the slugs and names taken, and the embedding's own reads see every row.
  */
@@ -215,20 +215,22 @@ export const BibleElementRepository = {
      * last row of the previous page), optionally of some kinds and whose name
      * contains `q` (case-insensitive, literally: `%`, `_` and backslash are escaped). `take` bounds it; ask one more than you
      * show to know whether another page follows. Served by
-     * (workspaceId, bookId, kind, name) when kinds are given.
+     * (workspaceId, bookId, kind, name) when kinds are given. `everyKind` is
+     * for the name check alone (`bookHoldsElementName`): a name an entry of a
+     * kind this version does not know holds is taken (12.2).
      */
     page(
         db: Db,
         workspaceId: string,
         bookId: string,
-        options: { kinds?: readonly BibleElementKind[]; q?: string; after?: { name: string; id: string }; take: number },
+        options: { kinds?: readonly BibleElementKind[]; q?: string; after?: { name: string; id: string }; take: number; everyKind?: boolean },
     ) {
-        const { kinds, q, after, take } = options;
+        const { kinds, q, after, take, everyKind } = options;
         return db.bibleElement.findMany({
             where: {
                 workspaceId,
                 bookId,
-                ...(kinds ? { kind: { in: [...kinds] } } : KNOWN_KIND),
+                ...(kinds ? { kind: { in: [...kinds] } } : everyKind ? {} : KNOWN_KIND),
                 // `contains` is an ILIKE whose pattern Prisma does not escape: a
                 // `%` or `_` the author types is a character to find, not a wildcard.
                 ...(q ? { name: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } } : {}),

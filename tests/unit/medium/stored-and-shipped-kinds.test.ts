@@ -1,5 +1,5 @@
 /**
- * WHAT THE DATABASE MAY HOLD, WHAT THIS VERSION KNOWS, WHAT IT ASKS ABOUT (12.2, D73). The three lists are kept apart
+ * WHAT THE DATABASE MAY HOLD, WHAT THIS VERSION KNOWS, WHAT IT ASKS ABOUT (12.2, D74). The three lists are kept apart
  * for the element kinds, the map kinds and the export kinds alike: a value reaches the database in the release BEFORE
  * the one that writes it, so every release must read a value it has no template, drawing or builder for.
  */

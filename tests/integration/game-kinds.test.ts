@@ -1,5 +1,5 @@
 /**
- * THE GAME KINDS ARE STORED BEFORE ANYTHING WRITES ONE (12.2, D73), against a real database. This release has no
+ * THE GAME KINDS ARE STORED BEFORE ANYTHING WRITES ONE (12.2, D74), against a real database. This release has no
  * template for them, and the next one will write them: so every reader is given an entry of such a kind here, put in the
  * way the next release would leave it (through the row, never a usecase), and
  *
@@ -17,6 +17,7 @@ jest.mock('@/auth', () => ({
     auth: async () => (session.userId ? { user: { id: session.userId, email: 'x@example.test', name: null }, expires: '' } : null),
 }));
 
+import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { ZodError } from 'zod';
 import type { BibleElementKind } from '@prisma/client';
@@ -40,6 +41,7 @@ import { searchBook } from '@/app-layer/usecases/book-search';
 import { createBook } from '@/app-layer/usecases/books';
 import { createThread as createCommentThread } from '@/app-layer/usecases/comments';
 import { getContinuityPage } from '@/app-layer/usecases/continuity';
+import { bookHoldsElementName } from '@/app-layer/usecases/enrichment-names';
 import { getExportsPage, requestExport } from '@/app-layer/usecases/exports';
 import { executeFactBackfill } from '@/app-layer/usecases/fact-backfill';
 import { getGapHuntPage } from '@/app-layer/usecases/gap-hunts';
@@ -124,8 +126,8 @@ describe('the database', () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'A novel' });
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
-        await expect(prisma.$executeRawUnsafe(insertLevel(ctx.workspaceId, book.id, 'lvl-owner'))).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
-        await expect(runInWorkspaceContext(ctx, (db) => db.$executeRawUnsafe(insertLevel(ctx.workspaceId, book.id, 'lvl-app')))).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
+        await expect(prisma.$executeRawUnsafe(insertLevel(ctx.workspaceId, book.id, `own-${ctx.workspaceId}`))).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
+        await expect(runInWorkspaceContext(ctx, (db) => db.$executeRawUnsafe(insertLevel(ctx.workspaceId, book.id, `app-${ctx.workspaceId}`)))).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
         // Nor by changing a row that is there, nor by moving one between projects.
         const mara = await createElement(ctx, book.id, { kind: 'CHARACTER', name: 'Mara' });
         await expect(prisma.$executeRaw`UPDATE "BibleElement" SET "kind" = 'LEVEL' WHERE "id" = ${mara.id}`).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
@@ -136,6 +138,17 @@ describe('the database', () => {
         await expect(prisma.$executeRaw`UPDATE "BibleElement" SET "bookId" = ${book.id} WHERE "id" = ${a}`).rejects.toThrow(/KIND_NOT_IN_MEDIUM/);
         expect(await prisma.bibleElement.count({ where: { bookId: game.id, kind: 'LEVEL' } })).toBe(2);
         expect(await prisma.bibleElement.count({ where: { bookId: book.id } })).toBe(1);
+    });
+
+    it('takes a share link to any stored map, and still to no map that is not one', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
+        const link = (subject: string, mapKind: string | null) =>
+            prisma.$executeRaw`INSERT INTO "ShareLink" ("id", "workspaceId", "bookId", "subject", "mapKind", "tokenHash", "expiresAt") VALUES (${`sl-${ctx.workspaceId}-${subject}-${mapKind}`}, ${ctx.workspaceId}, ${game.id}, ${subject}, ${mapKind}, ${randomBytes(32).toString('hex')}, now() + interval '1 day')`;
+        for (const kind of STORED_MAP_KINDS) await link('MAP', kind);
+        await expect(link('MAP', 'ATLAS')).rejects.toThrow(/ShareLink_map_kind/);
+        await expect(link('BIBLE', 'LOOP')).rejects.toThrow(/ShareLink_map_kind/);
+        expect(await prisma.shareLink.count({ where: { bookId: game.id } })).toBe(STORED_MAP_KINDS.length);
     });
 
     it('asks no model about a game kind: no extraction for its version or its relation’s, the element still embedded', async () => {
@@ -291,6 +304,13 @@ describe('every reader leaves the entry out and says so', () => {
         const brief = { purpose: 'For the game.', depth: 'QUICK' };
         expect((await refusal(createResearchBrief(ctx, gameId, { ...brief, question: 'Were there seven brass doors open only while the drowned bell is ringing?' }))).details.reason).toBe('BRIEF_QUOTES_BIBLE');
         await createResearchBrief(ctx, gameId, { ...brief, question: 'How were medieval harbour bells cast?' });
+    });
+
+    it('its name is still taken: a proposed new entry of that name is one the project already holds', async () => {
+        const held = (name: string) => runInWorkspaceContext(ctx, (db) => bookHoldsElementName(db, ctx, gameId, name));
+        expect(await held('the sunken vault')).toBe(true);
+        expect(await held('Sunken Vault')).toBe(true);
+        expect(await held('The Dry Vault')).toBe(false);
     });
 });
 

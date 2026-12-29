@@ -184,7 +184,7 @@ model ShareLink {
   bookId      String
   /// BIBLE or MAP (`SHARE_SUBJECTS`; CHECK).
   subject     String
-  /// The map's kind for a MAP link (RELATIONSHIP, PLOT, TIMELINE; CHECK), NULL for the bible.
+  /// The map's kind for a MAP link (any `STORED_MAP_KINDS`; CHECK), NULL for the bible.
   mapKind     String?
   tokenHash   String    @unique
   expiresAt   DateTime

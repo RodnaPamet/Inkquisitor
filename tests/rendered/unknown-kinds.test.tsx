@@ -1,5 +1,5 @@
 /**
- * "ENTRIES OF A KIND THIS VERSION DOES NOT KNOW: N" (12.2, D73): the one line a page shows when its reader left entries
+ * "ENTRIES OF A KIND THIS VERSION DOES NOT KNOW: N" (12.2, D74): the one line a page shows when its reader left entries
  * out, on the board, the entry's own page and the relations panel; nothing at all when nothing was left out. Search, the
  * exports, continuity, facts, the interrogation page and a share link show it in their own suites.
  */

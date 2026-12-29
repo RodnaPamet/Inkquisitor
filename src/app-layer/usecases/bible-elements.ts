@@ -348,7 +348,7 @@ export interface ElementCreateData {
  */
 export async function createElementInTx(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, data: ElementCreateData, meta: VersionMeta) {
     const book = await requireBook(db, ctx, bookId);
-    // 12.2 (D73): the trigger `bible_element_kind_in_medium` refuses it for every role; here it is a 400 that names it.
+    // 12.2 (D74): the trigger `bible_element_kind_in_medium` refuses it for every role; here it is a 400 that names it.
     if (!kindInMedium(mediumOf(book.medium), data.kind)) throw new ValidationError('That kind of entry does not belong to this project.', { reason: 'KIND_NOT_IN_MEDIUM', kind: data.kind, medium: book.medium });
     // A new name: after every name check of a concurrent accept, or before it.
     await BibleElementRepository.lockNames(db, bookId);

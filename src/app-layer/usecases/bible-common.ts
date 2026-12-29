@@ -71,7 +71,7 @@ export async function requireElement(db: PrismaTx, ctx: WorkspaceRequestContext,
     return element;
 }
 
-/** An entry (or a link to one) of a kind this version does not know (12.2, D73). */
+/** An entry (or a link to one) of a kind this version does not know (12.2, D74). */
 export const KIND_NOT_KNOWN = { reason: 'KIND_NOT_KNOWN' } as const;
 
 export function isKindNotKnown(err: unknown): boolean {
