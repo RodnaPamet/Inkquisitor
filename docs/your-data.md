@@ -19,14 +19,15 @@ description are one table, `src/lib/export/archive-layout.ts`; the archive's own
   book's own answers overriding series facts, threads, the threads proposed and their scene links, research briefs,
   attached sources, runs, the queries and addresses each run sent, findings and the citations (with the quoted spans)
   they rest on, the book's source library with the kept text of each source, and its stress tests with their weak
-  points and its gap hunts.
+  points and its gap hunts. For a game (13.2) also its engine work: the specs and layouts handed over, and every run with
+  its steps, its commands, what the tool answered and what the author said to each.
 - **Workspace-wide:** its name and members (roles and names, never a collaborator's email), its series library, the
   author bio, and its audit trail.
 - **Not included** (and said in the README, `NOT_INCLUDED_REASONS`): books, and parts, chapters and scenes in Recently
   deleted (restore first; a deleted scene's versions — under a deleted chapter or part too — are in its book's history
   anyway), embeddings (derived), prose-check notes and their dismissals (derived), the background work's bookkeeping
   (derived), model-call records (no text), the Exports page's files, invitations and share links, settings, billing,
-  and notifications. EVERY model of the schema is classified — exported, carried in another file's rows, held in a
+  notifications, and where a game's engines and projects are on this computer. EVERY model of the schema is classified — exported, carried in another file's rows, held in a
   named file, left out with its README sentence, or not the author's data with a reason — by
   `tests/unit/export/archive-coverage.test.ts`, so a new table fails CI until it is.
 - **The author's uploaded sources** are included as the text chunks Inkquisitor keeps of them: they are the author's
@@ -87,7 +88,9 @@ queued jobs are removed. MEMBERS STAY SIGNED IN (decision B): no session is revo
 deleted workspace is simply missing from every page but the restore list, and their other workspaces and their account
 keep working. One of its OWNERs may restore it within 30 days from the page a signed-in person with no
 workspace lands on. Then the daily `workspace-purge` job deletes, in this order: every object under
-`workspaces/<id>/` in storage, every queued or retained job naming it, and the workspace row, whose cascade takes every
+`workspaces/<id>/` in storage, what the app keeps on its own disk for each game's engine work
+(`<FILE_STORAGE_ROOT>/projects/<bookId>/`, 13.2; the purge of one book deletes its own the same way; the engine project
+itself is the author's and is never touched), every queued or retained job naming it, and the workspace row, whose cascade takes every
 workspace-scoped row — books, bibles and every version, interviews, sources and facts, vectors, the manuscript and its
 versions, model-call records, memberships and settings — then its AUDIT TRAIL (decision A), and, when asked, the
 requester's account if they belong to no other workspace by then. Since 5.H-b (issue #77 item 2) the request is the

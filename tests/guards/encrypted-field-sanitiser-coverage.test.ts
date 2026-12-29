@@ -43,6 +43,9 @@ interface Classification {
     derived?: string;
 }
 
+const PATH_WHY = 'A full path on this computer, refused by cleanRootPath unless it is one (length, control characters, a network or a relative path): cleaned as prose it would name another folder.';
+const TOOL_JSON_WHY = 'JSON code writes, bounded, holding what was sent to a tool or a model and what it answered: kept as it came, so the record is true, and drawn as text.';
+
 const COVERAGE: Readonly<Record<string, Classification>> = {
     // Through `bookWrite` (6.2 review): every book write's one sanitiser. Classed by `optionalBlock` the logline passed
     // in the bundle import only because that file sanitises an element's summary with it too.
@@ -198,6 +201,17 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
     // Phase 7.3 (D46): a comment's body (paragraphs) and an editor question (one line, as its writer wrote it).
     'Comment.body': { repository: 'CommentRepository', writeMethods: ['createComment', 'updateComment'], sanitiser: 'sanitiseCommentBody' },
     'EditorQuestion.text': { repository: 'EditorQuestionRepository', writeMethods: ['create'], sanitiser: 'plainLine' },
+    // Phase 13.2 (D77): a goal is prose. A path is checked and never cleaned (cleaned, it is another path), and a tool's or
+    // a model's JSON is kept as it came: escaped where it is drawn, fenced before a model reads it.
+    'ToolConnection.executable': { repository: 'ToolConnectionRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameProjectLink.rootPath': { repository: 'GameProjectLinkRepository', writeMethods: ['create'], sanitiser: 'toolPathForStorage', derived: PATH_WHY },
+    'GameDocument.body': { repository: 'GameDocumentRepository', writeMethods: ['create'], sanitiser: 'documentBodyForStorage', derived: 'a document made by code from the bible, whose text its own writers sanitised; it is kept byte for byte, because its hash names it' },
+    'AgentRun.goal': { repository: 'AgentRunRepository', writeMethods: ['create'], sanitiser: 'sanitiseGoalForStorage' },
+    'AgentStep.request': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentStep.answer': { repository: 'AgentStepRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.args': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.dryRun': { repository: 'AgentToolCallRepository', writeMethods: ['create'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
+    'AgentToolCall.result': { repository: 'AgentToolCallRepository', writeMethods: ['settle'], sanitiser: 'toolJsonForStorage', derived: TOOL_JSON_WHY },
 };
 
 /** Each repository object and the one file allowed to write its model through Prisma. */
@@ -249,6 +263,12 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     AuthorBioVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'AuthorBioVersion' },
     CommentRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'Comment' },
     EditorQuestionRepository: { file: 'src/app-layer/repositories/collaboration.repository.ts', model: 'EditorQuestion' },
+    ToolConnectionRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'ToolConnection' },
+    GameProjectLinkRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameProjectLink' },
+    GameDocumentRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'GameDocument' },
+    AgentRunRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentRun' },
+    AgentStepRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentStep' },
+    AgentToolCallRepository: { file: 'src/app-layer/repositories/tools.repository.ts', model: 'AgentToolCall' },
 };
 
 /** Wrappers, where each is defined and what it must call; the chain must end at a primitive. */
@@ -295,6 +315,7 @@ const WRAPPERS: Readonly<Record<string, { file: string; calls: readonly string[]
     sanitiseMaterialContentForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine'] },
     sanitiseQueryVariantForStorage: { file: 'src/lib/materials/storage.ts', calls: ['plainLine', 'plainBlock'] },
     sanitiseCommentBody: { file: 'src/lib/collaboration/storage.ts', calls: ['plainBlock'] },
+    sanitiseGoalForStorage: { file: 'src/lib/tools/storage.ts', calls: ['plainBlock'] },
 };
 
 const WRITE_OPS = ['create', 'createMany', 'createManyAndReturn', 'update', 'updateMany', 'updateManyAndReturn', 'upsert'];

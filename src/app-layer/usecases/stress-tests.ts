@@ -95,7 +95,7 @@ import {
 import { decodeHeadingPath } from '@/lib/sources/storage';
 import { defaultSleep, waitForModelRate } from './bible-facts';
 import { kindsForMedium, mediumOf } from '@/lib/bible/kinds';
-import { readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
+import { assertNotGameYet, NOT_FOR_GAMES_YET, readElementsUnderCap, requireBook, unknownKindEntries } from './bible-common';
 import { deploymentPackRecordMode } from './interview-packs';
 import { assertLongJobRoom } from './long-jobs';
 import { modelUnavailableReason } from './model-calls';
@@ -349,6 +349,11 @@ function unavailableOf(deps: StressTestDeps): string | null {
 export async function getStressTestPage(ctx: WorkspaceRequestContext, bookId: string, deps: StressTestDeps = {}): Promise<StressTestPage> {
     await assertPermission(ctx, 'bible.view');
     return runInWorkspaceContext(ctx, async (db) => {
+        if (mediumOf((await requireBook(db, ctx, bookId)).medium) === 'GAME') {
+            // 12.4: no estimate of a call this version will not send; a test a later version made is still read.
+            const rows = await StressTestRepository.listForBook(db, ctx.workspaceId, bookId, STRESS_TESTS_LISTED_MAX);
+            return { assessed: false, estimate: null, unavailable: NOT_FOR_GAMES_YET, tests: await testViews(db, ctx, bookId, rows), canEdit: ctx.permissions.bible.edit };
+        }
         const { sources } = await readStressCanon(db, ctx, bookId);
         const assessed = sources.elements.length > 0;
         const fitted = assessed ? fitStressInput(sources, deps.worstCase) : null;
@@ -389,7 +394,8 @@ export async function requireStressTestForSession(db: PrismaTx, ctx: WorkspaceRe
 export async function startStressTest(ctx: WorkspaceRequestContext, bookId: string, input: { confirmWorstCaseMicroUsd: number }, deps: StressTestDeps = {}): Promise<StressTestView> {
     await assertPermission(ctx, 'bible.edit');
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        // 12.4: a game is refused before its plan is asked, so nobody is sent to a plan that would not help.
+        assertNotGameYet(await requireWritableBook(db, ctx, bookId));
         // Phase 7.1 (D43 item 3): the stress test is the Pro plan's (asked first: no estimate or model check for a plan without it).
         await assertFeature(db, ctx, 'STRESS_TEST');
     });
@@ -485,7 +491,10 @@ export async function executeStressTest(payload: { workspaceId: string; stressTe
         // started late, as research runs and source ingestions are. Started late, every test a workspace queued while
         // the long queue was busy would run once slots freed, past `LONG_JOBS_IN_FLIGHT_MAX`.
         if (effectiveTestState(test, now()).outcome === 'CLAIM_EXPIRED') return { test, ctx: null, skip: 'CLAIM_EXPIRED' as const };
-        if (!(await BookRepository.find(db, payload.workspaceId, test.bookId))) return { test, ctx: null, skip: 'BOOK_DELETED' as const };
+        const book = await BookRepository.find(db, payload.workspaceId, test.bookId);
+        if (!book) return { test, ctx: null, skip: 'BOOK_DELETED' as const };
+        // 12.4: the prompt has been judged over no game (a test queued by another release): nothing is sent or charged.
+        if (mediumOf(book.medium) === 'GAME') return { test, ctx: null, skip: 'NOT_EVALUATED' as const };
         // Phase 7.1 (#99, owner decision 2026-12-05): the plan is asked again when the job runs. A plan that no longer
         // includes the stress test (a downgrade since the author confirmed it) stops it here: nothing is sent, nothing
         // is charged or counted.

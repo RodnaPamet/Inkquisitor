@@ -84,7 +84,9 @@ export function jobScope(workspaceId: string, requestId: string = randomUUID()):
 export async function runInWorkspaceContext<T>(
     ctx: WorkspaceScope,
     callback: (db: PrismaTx) => Promise<T>,
-    options: { client?: PrismaClient; timeout?: number } = {},
+    // `REPEATABLE READ`, for a long READ whose statements must all see one moment (12.4: a game's entries and their version
+    // numbers). Never for a write, which would then fail on a race it wins under the default.
+    options: { client?: PrismaClient; timeout?: number; isolationLevel?: 'RepeatableRead' } = {},
 ): Promise<T> {
     if (!ctx.workspaceId) {
         throw new Error('runInWorkspaceContext requires a workspaceId');
@@ -116,7 +118,7 @@ export async function runInWorkspaceContext<T>(
                     await tx.$executeRaw`SELECT set_config('app.workspace_id', ${ctx.workspaceId}, true), set_config('app.book_scope', ${bookScope}, true), set_config('app.user_id', ${actor}, true), set_config('app.request_id', ${ctx.requestId}, true), set_config('jit', 'off', true)`;
                     return callback(tx);
                 },
-                { ...WORKSPACE_TX_OPTIONS, ...(options.timeout ? { timeout: options.timeout } : {}) },
+                { ...WORKSPACE_TX_OPTIONS, ...(options.timeout ? { timeout: options.timeout } : {}), ...(options.isolationLevel ? { isolationLevel: options.isolationLevel } : {}) },
             ),
     );
 }
@@ -306,6 +308,11 @@ export type RlsBypassReason =
      * Read-only; no encrypted column is selected, and no id or word leaves it.
      */
     | 'continuity-report'
+    /**
+     * The tool host, as it starts and then every few minutes (Phase 13.2): which live workspaces hold a run some worker
+     * held, ids only. Each workspace's runs are then settled inside its own context (`settleLostRuns`).
+     */
+    | 'tool-run-discovery'
     /** Tests exercising the bypass path or seeding rows. */
     | 'test';
 
@@ -339,6 +346,7 @@ const KNOWN_REASONS: ReadonlySet<RlsBypassReason> = new Set<RlsBypassReason>([
     'question-rekey-discovery',
     'notification-recipients',
     'continuity-report',
+    'tool-run-discovery',
     'test',
 ]);
 

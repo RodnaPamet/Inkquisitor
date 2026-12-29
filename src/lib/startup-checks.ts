@@ -38,6 +38,7 @@ import { retentionConfigProblems } from './ai/call-log-retention';
 import { cosineThresholdsConfigProblems } from './interview/dedupe-thresholds';
 import { billingConfigProblems } from './billing/billing-config';
 import { gameConfigProblems } from './game/switch';
+import { toolsOffered } from './game/tools-offered';
 import { SOCIAL_PROVIDER_VARIABLES, socialProviderConfigProblems, socialProviderWarnings, testSignInProblems } from './auth/social-providers';
 import { operationsConfigWarnings } from './operations/config';
 
@@ -303,6 +304,28 @@ export function enforceExporterConfig(
     const sandbox = exporterSandboxCheck(e, probe);
     for (const w of [...productionConfigWarnings(e), ...sandbox.warnings]) report(`[startup] WARN: ${w}`);
     const problems = [...startupProblems(e), ...exporterConfigProblems(e), ...sandbox.problems];
+    if (problems.length === 0) return;
+    for (const p of problems) report(`[startup] FATAL: ${p}`);
+    exit(1);
+}
+
+/**
+ * Phase 13.2 (D77): what the TOOL HOST refuses to start without, whatever NODE_ENV says. It opens the author's own
+ * project, so it is the desktop application's alone; it is not there while the tools are not offered; and a checkpoint
+ * kept in the system's temporary folder, the storage's own default, is not one.
+ */
+export function toolHostConfigProblems(e: EnvRecord): string[] {
+    const problems: string[] = [];
+    if (!isLocalEdition(e)) problems.push('The tool host runs in the local edition only: the hosted service drives no tool.');
+    if (!toolsOffered(e.GAME, e)) problems.push('The tools are not released: the tool host starts only on a test server (src/lib/game/release.ts).');
+    if (!e.FILE_STORAGE_ROOT?.trim()) problems.push('FILE_STORAGE_ROOT is required by the tool host: its files must not be in the system\'s temporary folder.');
+    return problems;
+}
+
+/** The tool host's start: the edition's and production's checks, then its own. */
+export function enforceToolHostConfig(e: EnvRecord, report: (line: string) => void = (line) => process.stderr.write(line + '\n'), exit: (code: number) => void = (code) => process.exit(code)): void {
+    for (const w of productionConfigWarnings(e)) report(`[startup] WARN: ${w}`);
+    const problems = [...startupProblems(e), ...toolHostConfigProblems(e)];
     if (problems.length === 0) return;
     for (const p of problems) report(`[startup] FATAL: ${p}`);
     exit(1);

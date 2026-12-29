@@ -6,7 +6,7 @@
 import { DEV_FALLBACK_AUTH_SECRET } from '@/lib/auth/auth-constants';
 import { SOCIAL_PROVIDER_VARIABLES } from '@/lib/auth/social-providers';
 import { DEV_FALLBACK_DATA_ENCRYPTION_KEY } from '@/lib/security/encryption-constants';
-import { editionConfigProblems, enforceExporterConfig, enforceProductionConfig, productionConfigProblems, productionConfigWarnings, startupProblems, type EnvRecord } from '@/lib/startup-checks';
+import { editionConfigProblems, enforceExporterConfig, enforceProductionConfig, productionConfigProblems, productionConfigWarnings, startupProblems, toolHostConfigProblems, enforceToolHostConfig, type EnvRecord } from '@/lib/startup-checks';
 import { judgeGate, LAUNCH_GATES } from '@/lib/launch/checklist';
 import { serverEnvRefusals } from '@/env-schema';
 import { parseLaunchRecord } from '@/lib/launch/record';
@@ -203,5 +203,24 @@ describe('npm run local', () => {
         expect(localPort({})).toBe(DEFAULT_LOCAL_PORT);
         expect(localPort({ PORT: '4100' })).toBe(4100);
         for (const PORT of ['0', '65536', 'x', '-1', '80.5']) expect(localPort({ PORT })).toBeNull();
+    });
+});
+
+describe('the tool host (Phase 13.2)', () => {
+    const LANE: EnvRecord = { ...LOCAL, INKQUISITOR_LOCAL_TEST_LANE: '1' };
+    it.each([
+        ['the test lane of the local edition', LANE, []],
+        ['a person’s own copy, until the tools are released', LOCAL, ['not released']],
+        ['the lane with games switched off', { ...LANE, GAME: 'off' }, ['not released']],
+        ['the hosted service', ONLINE, ['local edition only', 'not released']],
+        ['a hosted test server', { ...ONLINE, NODE_ENV: 'development', APP_URL: 'http://localhost:3000', NEXTAUTH_URL: 'http://localhost:3000' }, ['local edition only', 'not released']],
+        ['no folder of its own', { ...LANE, FILE_STORAGE_ROOT: ' ' }, ['FILE_STORAGE_ROOT is required by the tool host']],
+    ] as Array<[string, EnvRecord, string[]]>)('%s', (_what, e, named) => {
+        expect(toolHostConfigProblems(e)).toEqual(named.map((n) => expect.stringContaining(n)));
+        const lines: string[] = [];
+        const codes: number[] = [];
+        enforceToolHostConfig(e, (l) => lines.push(l), (c) => codes.push(c));
+        expect(codes).toEqual(named.length > 0 ? [1] : []);
+        for (const n of named) expect(lines.join('\n')).toContain(n);
     });
 });

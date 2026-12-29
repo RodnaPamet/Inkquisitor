@@ -203,6 +203,15 @@ const CLASSIFIED: Record<string, Classification> = {
     OnboardingState: { internal: 'Whether a member has seen the welcome and the tour: nothing the author wrote or decided about a book.' },
     LifecycleEmail: { left: 'notifications' },
 
+    // A game's engine work (13.2).
+    ToolConnection: { left: 'engineConnections' },
+    GameProjectLink: { left: 'engineConnections' },
+    GameDocument: { read: ['book.gameDocuments'] },
+    AgentRun: { read: ['book.agentRuns'] },
+    AgentStep: { read: ['book.agentSteps'] },
+    AgentToolCall: { read: ['book.agentToolCalls'] },
+    ToolApproval: { read: ['book.toolApprovals'] },
+
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },
     PurgedWorkspace: { internal: 'The platform’s record that a workspace was purged: written after the workspace is gone.' },

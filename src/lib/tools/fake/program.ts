@@ -11,7 +11,7 @@
  * first line. So the fake sees what a person changed, even after it was started again. A thing without them is the
  * author's, and is never changed.
  */
-import { lstat, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { capabilityExceeded, commandSha256, planText, sha256Of } from '../command';
@@ -19,7 +19,7 @@ import type { VIEWS } from '../catalogue';
 import { adapterError, isProjectPath, type AdapterError, type Applied, type Capability, type Change, type Command, type DryRun, type Observed, type Output, type ProjectPath, type SeenObject, type Sha256, type State, type Tool } from '../contract';
 import { mergeEffects, type Effect } from '../effects';
 import { SCENE_OBJECTS_MAX } from '../ink-id';
-import { readProjectFile, resolveProjectPath, sourceFileRule, writeProjectFile } from '../paths';
+import { readListedFile, readProjectFile, resolveProjectPath, sourceFileRule, writeProjectFile } from '../paths';
 import { LOCAL_FOLDER, PLAN_MAX_BYTES } from '../plan-file';
 import { FAKE_CATALOGUE, FAKE_FILE_EXTENSIONS, FAKE_SCENE_FILE, type FakeCommandArgs } from './commands';
 import { fakePicture } from './picture';
@@ -240,7 +240,9 @@ export class FakeProgram {
         const files: string[] = [];
         let cut = false;
         const walk = async (at: string, from: string): Promise<void> => {
-            for (const name of (await readdir(at)).sort()) {
+            const listed = await readdir(at, { withFileTypes: true });
+            for (const there of listed.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+                const { name } = there;
                 const relative = from ? `${from}/${name}` : name;
                 if (relative === LOCAL_FOLDER) continue;
                 if (files.length >= FILES_MAX) {
@@ -248,9 +250,8 @@ export class FakeProgram {
                     return;
                 }
                 const full = path.join(at, name);
-                const there = await lstat(full);
                 if (there.isDirectory()) await walk(full, relative);
-                else files.push(`${relative} ${there.isFile() ? sha256Of(await readFile(full)) : 'LINK'}`);
+                else files.push(`${relative} ${there.isFile() ? sha256Of(readListedFile(full)) : 'LINK'}`);
             }
         };
         await walk(this.o.projectRoot, '');

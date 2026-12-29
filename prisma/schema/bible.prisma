@@ -135,6 +135,10 @@ model Book {
   comments           Comment[]
   shareLinks         ShareLink[]
   notifications      Notification[]
+  /// Phase 13.2 (D77): a game's engine folders, its exported documents and the runs on them.
+  projectLinks       GameProjectLink[]
+  gameDocuments      GameDocument[]
+  agentRuns          AgentRun[]
   @@unique([workspaceId, id])
   /// The books list: a workspace's live books, most recently updated first.
   @@index([workspaceId, updatedAt])

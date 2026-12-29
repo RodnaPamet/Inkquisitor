@@ -38,6 +38,8 @@ import { seedContinuity } from '../helpers/continuity';
 import { seedInterrogation } from '../helpers/interrogation';
 import { seedDraftAgainstBible, seedDraftMismatch, seedManuscript } from '../helpers/manuscript';
 import { seedMaterials } from '../helpers/materials';
+import { inLocalLane } from '../helpers/edition';
+import { seedEngineRows } from '../helpers/engine-rows';
 import { seedCollaboration } from '../helpers/collaboration';
 
 afterAll(() => prisma.$disconnect());
@@ -185,7 +187,7 @@ describe('collaborator routes', () => {
  * same refusal reason. The other book holds one real row of every kind a route takes by id (elements, relations,
  * parts, chapters and scenes, comment threads and comments, sources and facts, every kind of proposal, story threads
  * and plant links, share links, interviews, their questions and editor questions, research briefs, runs and
- * findings, stale flags, stress tests, query-letter variants), seeded through the product's own usecases.
+ * findings, stale flags, stress tests, query-letter variants, linked engine folders, runs and their calls), seeded through the product's own usecases.
  */
 describe('collaborator routes, given an id of a book not granted', () => {
     let owner: Awaited<ReturnType<typeof createAccount>>;
@@ -211,6 +213,10 @@ describe('collaborator routes, given an id of a book not granted', () => {
         await seedDraftMismatch(ctx, other, manuscript.chapterId);
         const materials = await seedMaterials(ctx, other, 'scope-other');
         await seedCollaboration(ctx, { bookId: other, elementId: bible.characterId, sessionId: interview.sessionId }, 'scope-other');
+        const engine = await seedEngineRows(ctx, other, 'scope-other');
+        ids.set('agentRun', engine.runId);
+        ids.set('toolCall', engine.callId);
+        ids.set('projectLink', engine.projectLinkId);
         for (const kind of COLLABORATOR_KINDS) {
             const user = await createBareUser();
             const m = await prisma.workspaceMembership.create({ data: { workspaceId: owner.workspaceId, userId: user.id, role: COLLABORATOR_ROLE[kind], collaboratorKind: kind }, select: { id: true } });
@@ -276,7 +282,9 @@ describe('collaborator routes, given an id of a book not granted', () => {
             sessionId: 'session',
             questionId: file.includes('/editor-questions/') ? 'editorQuestion' : 'question',
             briefId: 'researchBrief',
-            runId: 'researchRun',
+            runId: file.includes('/engine/') ? 'agentRun' : 'researchRun',
+            callId: 'toolCall',
+            projectLinkId: 'projectLink',
             findingId: 'researchFinding',
             flagId: 'staleFlag',
             stressTestId: 'stressTest',
@@ -299,7 +307,9 @@ describe('collaborator routes, given an id of a book not granted', () => {
         });
         const hasBody = !['GET', 'HEAD', 'DELETE', 'OPTIONS'].includes(c.method);
         const req = new NextRequest(`http://localhost${url}`, { method: c.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.32' }, body: hasBody ? '{}' : undefined });
-        const res = await handler(req, { params: Promise.resolve(params) });
+        const ask = async () => handler(req, { params: Promise.resolve(params) });
+        // The engine routes are the desktop application's: anywhere else every id is a 404 whatever it names.
+        const res = await (c.file.includes('/engine/') ? inLocalLane(ask) : ask());
         const body = (res.headers.get('content-type') ?? '').includes('application/json') ? ((await res.json()) as { details?: { reason?: unknown } }) : null;
         if (res.body && !body) await res.body.cancel();
         return { status: res.status, reason: body?.details?.reason ?? null };

@@ -77,6 +77,7 @@ import {
     MaterialVersionRepository,
     QueryLetterVariantRepository,
 } from '@/app-layer/repositories/materials.repository';
+import { AgentRunRepository } from '@/app-layer/repositories/tools.repository';
 import { StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
 import { ResearchBriefRepository } from '@/app-layer/repositories/research.repository';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
@@ -92,7 +93,7 @@ import { getFieldDef, getRelationFieldDef, getTemplate } from '@/lib/bible/templ
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { EntryNames } from '@/lib/bible/condition';
 import { typedValueText } from '@/lib/bible/value-text';
-import { isShippedKind } from '@/lib/bible/kinds';
+import { isGameKind, isShippedKind } from '@/lib/bible/kinds';
 import { valueAsText } from '@/lib/enrichment/validate';
 import { buildBookTextIndexYielding, INDEX_TEXT_MAX_CHARS, outgoingTextRefusal, type BookTextIndex } from '@/lib/research/query-egress';
 import type { ScopeElementInput } from '@/lib/research/run';
@@ -143,6 +144,8 @@ export const BOOK_INDEX_ANSWERS_MAX = 50_000;
 export const BOOK_INDEX_ANSWER_PAGE = 1_000;
 /** Query letter variants indexed at most: every one a book can hold, twice over (a concurrent add may pass the hold by a few). */
 export const BOOK_INDEX_VARIANTS_MAX = 2 * QUERY_VARIANTS_MAX;
+/** A game's runs whose goal (the author's own words, 13.2) is indexed at most; past it the index is incomplete. */
+export const BOOK_INDEX_GOALS_MAX = 10_000;
 
 export async function requireBrief(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, briefId: string) {
     await requireBook(db, ctx, bookId);
@@ -239,7 +242,7 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         cards.length > MANUSCRIPT_INDEX_SCENES_MAX;
     // 12.2: an entry of a kind this version does not know was indexed, and is no scope, no related entry and no name it can use.
     const known = new Map([...elements].filter(([, e]) => isShippedKind(e.kind)));
-    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind)).map((r) => r.name), entryNames };
+    return { index: cut ? { ...index, incomplete: true } : index, elements: known, names: kept.filter((r) => isShippedKind(r.kind) && !isGameKind(r.kind)).map((r) => r.name), entryNames };
 }
 
 /**
@@ -276,6 +279,11 @@ async function readAuthorWords(db: PrismaTx, ctx: WorkspaceRequestContext, bookI
     const variants = await QueryLetterVariantRepository.list(db, ctx.workspaceId, bookId, BOOK_INDEX_VARIANTS_MAX + 1);
     for (const v of variants.slice(0, BOOK_INDEX_VARIANTS_MAX)) add(v.personalLine);
     if (variants.length > BOOK_INDEX_VARIANTS_MAX) return { cut: true };
+    // 13.2: what the author asked of the runs on a game's engine project.
+    if (full()) return { cut: false };
+    const goals = await AgentRunRepository.goalsForIndex(db, ctx.workspaceId, bookId, BOOK_INDEX_GOALS_MAX + 1);
+    if (goals.length > BOOK_INDEX_GOALS_MAX) return { cut: true };
+    for (const r of goals) add(r.goal);
     // The workspace's author bio, a submission material too: its latest answers and newest version. Read only for a
     // full member (`workspace.shared`): a collaborator is never shown the bio, nor told by a refusal that one exists.
     if (full() || !ctx.permissions.workspace.shared) return { cut: false };
@@ -329,7 +337,8 @@ export async function scopeOf(db: PrismaTx, ctx: WorkspaceRequestContext, bookId
             const other = r.from.id === e.id ? r.to.id : r.from.id;
             if (seen.has(other) || out.length >= scope.length + RELATED_ELEMENTS_MAX) continue;
             const rel = book.elements.get(other);
-            if (!rel) continue;
+            // 12.4: one of a game's own entries is not shown to the fit step until 12.10 judges it over a game.
+            if (!rel || isGameKind(rel.kind)) continue;
             seen.add(other);
             out.push({ elementId: rel.id, kind: rel.kind, name: rel.name, summary: rel.summary, role: 'related', fields: getTemplate(rel.kind).fields, stored: rel.stored });
         }

@@ -218,6 +218,12 @@ describe('wiring', () => {
             AuthorBioVersion: ['content'],
             Comment: ['body'],
             EditorQuestion: ['text'],
+            ToolConnection: ['executable'],
+            GameProjectLink: ['rootPath'],
+            GameDocument: ['body'],
+            AgentRun: ['goal'],
+            AgentStep: ['request', 'answer'],
+            AgentToolCall: ['args', 'dryRun', 'result'],
         });
         expect(compileManifest(ENCRYPTED_FIELDS).isEmpty).toBe(false);
     });

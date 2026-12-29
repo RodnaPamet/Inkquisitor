@@ -48,6 +48,7 @@ import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
 import { getPermissionsForRole, hasPermission } from '@/lib/permissions';
 import { deleteWorkspaceObjects } from '@/lib/storage';
+import { appDataRoot, removeProjectData } from '@/lib/tools/app-data';
 import { workspaceRestorableUntil, workspaceRestoreCutoff } from '@/lib/workspace/workspace-retention';
 import { WorkspaceDeletionRequest } from '@/app-layer/schemas/your-data';
 import { BillingRepository, StripeCustomerCleanupRepository } from '@/app-layer/repositories/billing.repository';
@@ -232,6 +233,8 @@ export const WORKSPACE_PURGE_CURSOR = 'workspace-purge';
 /** A large workspace's cascade deletes hundreds of thousands of rows. */
 const PURGE_TX_TIMEOUT_MS = 30 * 60 * 1000;
 
+const BOOK_IDS_PAGE = 500;
+
 export interface WorkspacePurgeResult {
     /** Workspaces this run reached (every one due, unless its budget ran out: then `more`). */
     due: number;
@@ -253,6 +256,8 @@ export interface WorkspacePurgeResult {
 export interface WorkspacePurgeDeps {
     removeJobs?: WorkspaceJobRemover;
     deleteObjects?: (workspaceId: string) => Promise<number>;
+    /** Tests: the app data its games' engine files are removed from (default the configured one; null: there is none). */
+    appData?: string | null;
     batch?: number;
     billing?: BillingDeletionDeps;
     /** Tests: the cursor's name (a suite's own), the workspaces discovery may read, the run's clock and budget. */
@@ -267,6 +272,7 @@ export interface WorkspacePurgeDeps {
  * the purge's `JobCursor`, page after page, until none is left or `WORKSPACE_PURGE_RUN_BUDGET_MS` is spent; then the
  * next run continues after the last one reached, so a backlog drains and a workspace that fails every day is tried once
  * a run and passed): (1) its stored objects are deleted
+ * (with what the app keeps on this computer for its games' engine work, 13.2)
  * and (2) every job naming it removed — either failing stops THAT workspace's purge (logged, counted, due again
  * tomorrow); doing these first is retry-safe, because a workspace past its window can no longer be restored, so
  * objects and jobs gone before rows that a failed transaction left behind lose nothing anyone could get back, while a
@@ -324,10 +330,23 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
     result.customersFailed = customers.failed;
     return result;
 
+    /** 13.2: each book's folder under the app data (no cascade takes a file), a page of ids at a time. */
+    async function removeEngineFiles(workspaceId: string): Promise<void> {
+        const appData = deps.appData === undefined ? appDataRoot() : deps.appData;
+        if (appData === null) return;
+        for (let after = ''; ; ) {
+            const page = await runWithoutRls({ reason: 'workspace-purge' }, (db) => WorkspaceDeletionRepository.bookIds(db, workspaceId, after, BOOK_IDS_PAGE));
+            for (const id of page) await removeProjectData(id, appData);
+            if (page.length < BOOK_IDS_PAGE) return;
+            after = page[page.length - 1];
+        }
+    }
+
     async function purgeOneWorkspace(id: string): Promise<void> {
         const ws = { id };
         try {
             const objects = await deleteObjects(ws.id);
+            await removeEngineFiles(ws.id);
             const jobs = await removeJobs(ws.id);
             const purged = await runWithoutRls({ reason: 'workspace-purge' }, (db) =>
                 db.$transaction(

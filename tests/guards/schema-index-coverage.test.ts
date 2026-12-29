@@ -147,6 +147,12 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'Comment', fields: ['workspaceId', 'threadId', 'createdAt'], justification: 'the threads’ comments oldest first (Phase 7.3, D46)' },
     { model: 'EditorQuestion', fields: ['workspaceId', 'sessionId', 'status', 'createdAt'], justification: 'a session’s queued editor questions, oldest first (Phase 7.3, D46): the round that asks them' },
     { model: 'ShareLink', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a book’s share links newest first (Phase 7.3, D46): the sharing page' },
+    { model: 'ToolConnection', fields: ['workspaceId', 'tool', 'createdAt'], justification: 'the programs one tool was found as, newest first (Phase 13.2, D77)' },
+    { model: 'GameProjectLink', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s linked folders, oldest first (Phase 13.2)' },
+    { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'createdAt'], justification: 'a game’s runs, newest first (Phase 13.2)' },
+    { model: 'AgentRun', fields: ['workspaceId', 'bookId', 'projectLinkId', 'createdAt'], justification: 'one linked folder’s runs, newest first (Phase 13.2)' },
+    { model: 'AgentToolCall', fields: ['runId', 'position'], justification: 'a run’s calls in order, and its newest (its unique key, Phase 13.2)' },
+    { model: 'ToolApproval', fields: ['workspaceId', 'bookId', 'runId'], justification: 'a run’s decisions (Phase 13.2)' },
     { model: 'AiCallLog', fields: ['workspaceId', 'bookId'], justification: 'a book’s calls grouped by feature, tier and outcome: the AI-use record (Phase 7.4)' },
     { model: 'WorkspaceMembership', fields: ['userId'], justification: 'a person’s workspaces' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
@@ -174,6 +180,8 @@ const AUTHOR_ACTIVITY_INDEXES: readonly ListQueryIndex[] = [
 
 /** Models read by a list query whose index the model's leading ones already give, → why. */
 const LIST_MODELS_INDEX_SUFFICIENT: Readonly<Record<string, string>> = {
+    GameDocument: 'a game’s documents, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
+    AgentStep: 'a game’s runs’ steps, read whole only by the workspace export (13.2): `[workspaceId, bookId, …]` finds the book’s, five a page in id order',
     NotificationPreference:
         'a person’s notification switches in one workspace (#110): by primary key `[workspaceId, userId, kind]`, at most the three kinds',
     EnrichmentCitation:
