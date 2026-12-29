@@ -6,10 +6,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { TOOLS } from '@/lib/tools/contract';
 import { EFFECT_IDS } from '@/lib/tools/effects';
-import { CALL_STATUSES, CONNECTION_STATES, DOCUMENT_KINDS, ENGINE_REFUSALS, HELD_RUN_STATUSES, isDone, isHeldRun, isLiveRun, isUnsettled, LINK_STATES, LIVE_RUN_STATUSES, mayHoldForRun, RUN_HEARTBEAT_MS, RUN_STATUSES, RUN_STOP_REASONS, STALE_RUN_MS, VERDICTS } from '@/lib/tools/run-vocabulary';
+import type { CheckpointState } from '@/lib/tools/checkpoint/store';
+import { CALL_STATUSES, CHECKPOINT_KINDS, checkpointAtMost, CONNECTION_STATES, DOCUMENT_KINDS, ENGINE_REFUSALS, HELD_RUN_STATUSES, isDone, isHeldRun, isLiveRun, isUnsettled, LINK_STATES, isMovingRollback, LIVE_RUN_STATUSES, OPEN_ROLLBACK_STATES, ROLLBACK_STATES, VCS_KINDS, mayHoldForRun, RUN_HEARTBEAT_MS, RUN_STATUSES, RUN_STOP_REASONS, STALE_RUN_MS, VERDICTS } from '@/lib/tools/run-vocabulary';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
-const sql = ['20261229210000_tool_projects', '20261229210100_agent_runs'].map((m) => fs.readFileSync(path.join(REPO_ROOT, 'prisma/migrations', m, 'migration.sql'), 'utf8')).join('\n');
+const sql = ['20261229210000_tool_projects', '20261229210100_agent_runs', '20261230100000_project_checkpoints'].map((m) => fs.readFileSync(path.join(REPO_ROOT, 'prisma/migrations', m, 'migration.sql'), 'utf8')).join('\n');
 /** The quoted words of one statement. */
 const wordsOf = (name: string): string[] => {
     const at = sql.indexOf(`"${name}"`);
@@ -29,6 +30,12 @@ it.each([
     ['AgentToolCall_effects_known', EFFECT_IDS],
     ['ToolApproval_effects_known', EFFECT_IDS],
     ['AgentToolCall_verdict_known', VERDICTS],
+    ['ProjectCheckpoint_kind_known', CHECKPOINT_KINDS],
+    ['ProjectCheckpoint_vcs_known', VCS_KINDS],
+    ['ProjectCheckpoint_state_known', Object.keys({ WRITING: 1, READY: 1, INCOMPLETE: 1, ROLLED_BACK: 1, PRUNED: 1 } satisfies Record<CheckpointState, 1>)],
+    ['ProjectCheckpoint_rollback_known', ROLLBACK_STATES],
+    ['ProjectCheckpoint_one_rollback_a_project', OPEN_ROLLBACK_STATES],
+    ['EngineReceipt_verdict_known', VERDICTS],
 ] as Array<[string, readonly string[]]>)('%s', (name, list) => {
     expect(wordsOf(name).sort()).toEqual([...list].sort());
 });
@@ -57,4 +64,12 @@ it('a held run is a live one, one that waits for the author is not held, and a w
     expect(HELD_RUN_STATUSES.every(isLiveRun)).toBe(true);
     expect([isHeldRun('WAITING_APPROVAL'), isHeldRun('QUEUED'), isLiveRun('DONE')]).toEqual([false, false, false]);
     expect(RUN_HEARTBEAT_MS * 3).toBeLessThanOrEqual(STALE_RUN_MS);
+});
+
+it('a yes to a size has room for a project that grew a little: a tenth, and never less than 64 MiB', () => {
+    expect([checkpointAtMost(0), checkpointAtMost(1_000), checkpointAtMost(10_000_000_000)]).toEqual([67_108_864, 67_109_864, 11_000_000_000]);
+});
+
+it('the page follows a rollback while the host has it, and not while it waits for the author or was cut off', () => {
+    expect([...ROLLBACK_STATES.filter(isMovingRollback), isMovingRollback(null), isMovingRollback(undefined)]).toEqual(['ASKED', 'APPROVED', 'RUNNING', false, false]);
 });

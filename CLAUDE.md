@@ -1097,6 +1097,18 @@ scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and 
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
+Phase 13.3, second part (checkpoints in a run, the rollback and its page; D78) added:
+
+```
+prisma/migrations/20261230100000_project_checkpoints → ProjectCheckpoint (a copy's row), EngineReceipt (append-only but for rolledBackAt);
+                               GameProjectLink.checkpointRoot, AgentToolCall's size of the copy and its foreign key
+src/app-layer/tool-host/     → checkpoints (THE store in the slot; resumeAll, pruneAll), rollback (the job `run-rollback`)
+src/app-layer/usecases/      → checkpoint-steps (the host's side), run-rollback (LOOK and GO_BACK), checkpoint-purge (a folder the author chose)
+src/lib/tools/               → checkpoint-view (what the page is handed; client-safe), checkpoint/version-control-slot (13.6 fills it)
+src/app/api/w/[workspaceSlug]/books/[bookId]/engine/{projects/[projectLinkId]/checkpoints,runs/[runId]/rollback}
+src/components/engine/{CopyCard,WhyRefused}.tsx; tests/integration/tool-checkpoints.test.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4461,7 +4473,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   a tool runs; a lost answer is UNKNOWN, never EXECUTED and never FAILED, and holds up every other change on that project
   (409 `CALL_UNSETTLED`) until a read-back or the author settles it. Only EXECUTED with MATCHED is done (`isDone`). A YES is
   for one command hash and one state hash, an hour, once; it holds for a run only for exactly BUILD. A change
-  needs a `CheckpointStore` (`CHECKPOINT_REQUIRED` until 13.3 fills the slot) and a CURRENT engine record
+  needs a copy of the project first (`CHECKPOINT_REQUIRED`; its size is in the question and the yes) and a CURRENT engine record
   (`ENGINE_NOT_CHECKED`). LOCKS, after the bible's and before the audit's: `game-folders:<workspaceId>` (linking alone), `game-project:<linkId>`, `agent-run:<runId>`, the
   call's row; audit rows are gathered (`Trail`) and written last, ids, codes and effects only. Every host step goes through
   `inHostScope` and names its claim, and asks the member, and whoever said yes, again. A path goes through
@@ -4491,6 +4503,15 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   writes nothing in `.git`; that a `.git` is there is noted, so a batch that removes one is named and nobody says it came
   back. A checkpoint is READY only when every copy was hashed; anything else blocks the batch.
   `resumeRollbacks` runs before anything else at a start.
+  IN A RUN: the disk is right and a row mirrors it (`bringUpToDisk`), written BEFORE the first byte. `declaredStillHeld`
+  right before the tool is asked, `finishBatch` after it whatever came of it, with no signal; a change the plan did not
+  name stops the run `UNDECLARED_WRITE`. A step that was never sent (`seen.sent` false) offers no way back: what changed
+  is the author's. Copies that are not there settle nothing: a rollback cut off stays open (`STORE_MISSING`). A rollback
+  is LOOK, then GO_BACK naming the hash of what was shown and an answer for every file that is not as the batch left it;
+  another hash is shown again and moves nothing. An open one (`APPROVED`, `RUNNING`, `UNFINISHED`) holds up every run
+  and every change of the link but "Look again", which ends it. A chosen folder that is not there is never made. The
+  purges read `storeRoot` and `checkpointRoot` off the rows before they go. A file's name is in the encrypted columns
+  alone: no log, audit row or job holds one.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

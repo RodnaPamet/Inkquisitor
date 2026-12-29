@@ -18,9 +18,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
 import type { ToolCallView } from '@/lib/tools/api-client';
+import { checkpointRefusedIn } from '@/lib/tools/checkpoint-view';
 import { APPROVAL_LIFETIME_MS, mayHoldForRun } from '@/lib/tools/run-vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { useEngineWords } from './use-engine-words';
+import { useCount, useFileSize, WhyRefused } from './WhyRefused';
 
 export const ROWS_SHOWN = 50;
 /** The command's own text: enough to read, never megabytes in one element. */
@@ -50,7 +52,7 @@ function keptOf(result: unknown): Kept {
 }
 
 /** A list of the tool's own names, whole when asked. */
-function Rows({ title, rows, id }: { title: string; rows: readonly string[]; id: string }) {
+export function Rows({ title, rows, id }: { title: string; rows: readonly string[]; id: string }) {
     const t = useTranslations('game.engine.call');
     const [all, setAll] = useState(false);
     if (rows.length === 0) return null;
@@ -76,6 +78,8 @@ function Rows({ title, rows, id }: { title: string; rows: readonly string[]; id:
 function Plan({ call }: { call: ToolCallView }) {
     const t = useTranslations('game.engine.call');
     const id = useId();
+    const size = useFileSize();
+    const n = useCount();
     const plan = call.dryRun;
     const rowsOf = (op: 'CREATE' | 'UPDATE' | 'REMOVE') =>
         (plan?.changes ?? []).filter((c) => c.op === op).map((c) => [c.where, c.fields.length > 0 ? `: ${c.fields.join(', ')}` : '', c.editedByHand ? ` (${t('byHand')})` : ''].join(''));
@@ -93,6 +97,7 @@ function Plan({ call }: { call: ToolCallView }) {
                     <Rows id={`${id}-files`} title={t('files', { count: plan.writes.length })} rows={plan.writes} />
                     {plan.changes.length === 0 && plan.writes.length === 0 ? <p className="text-sm text-content-muted">{t('nothing')}</p> : null}
                     {plan.truncated ? <p className="text-sm text-content-warning">{t('cut')}</p> : null}
+                    {call.checkpoint ? <p className="text-sm text-content-default">{t('copy', { files: n(call.checkpoint.files), size: size(call.checkpoint.bytes), most: size(call.checkpoint.atMost) })}</p> : null}
                     <Rows id={`${id}-undo`} title={t('undoTitle')} rows={final.length > 0 ? final.map((e) => t(`undo.${e}`)) : [t('undo.NONE')]} />
                 </>
             ) : null}
@@ -136,6 +141,7 @@ export function CallCard({ call, deciding, busy, checking, onDecide, onCheck, on
     const forRunId = useId();
     const state = stateOf(call);
     const { readBack, orders } = keptOf(call.result);
+    const noCopy = checkpointRefusedIn(call.result);
     const canDecide = deciding && call.status === 'PROPOSED' && call.commandSha256 !== null && call.stateSha256 !== null;
     return (
         <Card className="space-y-default p-default" data-testid={`engine-call-${call.position}`}>
@@ -146,6 +152,7 @@ export function CallCard({ call, deciding, busy, checking, onDecide, onCheck, on
                 </StatusBadge>
             </div>
             {call.errorCode ? <p className="text-sm text-content-default">{words.error(call.errorCode)}</p> : null}
+            {noCopy ? <WhyRefused refused={noCopy} /> : null}
             {call.detailLeftOut ? <p className="text-sm text-content-muted">{t('leftOut')}</p> : <Plan call={call} />}
             {readBack ? (
                 <>

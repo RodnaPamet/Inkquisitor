@@ -44,8 +44,10 @@ on:
       - src/app-layer/tool-host/**
       - src/app-layer/usecases/agent-run-common.ts
       - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
       - src/components/engine/**
       - src/lib/game/**
@@ -77,8 +79,10 @@ on:
       - src/app-layer/tool-host/**
       - src/app-layer/usecases/agent-run-common.ts
       - src/app-layer/usecases/agent-runs.ts
+      - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-projects.ts
+      - src/app-layer/usecases/run-rollback.ts
       - src/app-layer/usecases/tool-call-steps.ts
       - src/components/engine/**
       - src/lib/game/**

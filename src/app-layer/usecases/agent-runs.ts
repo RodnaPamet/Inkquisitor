@@ -22,11 +22,13 @@ import {
     AgentToolCallRepository,
     GameDocumentRepository,
     GameProjectLinkRepository,
+    ProjectCheckpointRepository,
     ToolApprovalRepository,
     ToolLocks,
     type AgentRunRow,
     type AgentToolCallLine,
     type AgentToolCallRow,
+    type ProjectCheckpointRow,
     type ToolApprovalRow,
 } from '@/app-layer/repositories/tools.repository';
 import { enqueue } from '@/app-layer/jobs/queue';
@@ -36,13 +38,14 @@ import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
 import { COMMAND_CATALOGUE_VERSION } from '@/lib/tools/catalogue-version';
 import type { Command, DryRun } from '@/lib/tools/contract';
-import { APPROVAL_LIFETIME_MS, isDone, isLiveRun, mayHoldForRun, RUN_CALLS_MAX, RUN_DETAIL_BYTES_MAX, RUN_GOAL_MAX, RUN_MINUTES_MAX, RUNS_LISTED_MAX, type CallStatus, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
+import { batchSeenIn, rollbackNoteIn, type BatchSeen, type RollbackNote } from '@/lib/tools/checkpoint-view';
+import { APPROVAL_LIFETIME_MS, checkpointAtMost, CHECKPOINTS_LISTED_MAX, isDone, isLiveRun, mayHoldForRun, RUN_CALLS_MAX, RUN_DETAIL_BYTES_MAX, RUN_GOAL_MAX, RUN_MINUTES_MAX, RUNS_LISTED_MAX, type CallStatus, type CheckpointKind, type RollbackState, type RunStatus, type RunStopReason, type Verdict } from '@/lib/tools/run-vocabulary';
 import { goalTooLong, sanitiseGoalForStorage } from '@/lib/tools/storage';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
 import { isUniqueViolation, requireGame } from './bible-common';
 import { requireWritableGame } from './book-writability';
-import { assertToolsOffered, callCommandSha256, callDetails, engineRefusal, mayNeedSettling, refusedEvent, settleProject, stopRun, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
+import { assertNoOpenRollback, assertToolsOffered, callCommandSha256, callDetails, engineRefusal, mayNeedSettling, refusedEvent, rollbackLapsed, settleProject, stopRun, storedCommand, storedDryRun, writeTrail, type Trail } from './agent-run-common';
 import { settleProjects } from './game-projects';
 
 // ─── Views ─────────────────────────────────────────────────────────
@@ -80,6 +83,8 @@ export interface ToolCallView {
     commandSha256: string | null;
     stateSha256: string | null;
     checkpointId: string | null;
+    /** What the copy that has to be made first would hold, where one has to be. `atMost` is what a yes allows. */
+    checkpoint: { files: number; bytes: number; atMost: number } | null;
     approval: { decision: string; decidedAt: string; expiresAt: string | null; used: boolean } | null;
     createdAt: string;
     settledAt: string | null;
@@ -91,6 +96,24 @@ export interface RunView extends RunSummary {
     buildAllowed: boolean;
     calls: ToolCallView[];
     callsTruncated: boolean;
+    /** The copies taken before its changes, and before a rollback of one, newest first. */
+    checkpoints: CheckpointView[];
+    checkpointsTruncated: boolean;
+}
+
+export interface CheckpointView {
+    id: string;
+    kind: CheckpointKind;
+    state: string;
+    why: string | null;
+    files: number;
+    bytes: number;
+    createdAt: string;
+    /** What changed in the project meanwhile; null: nobody could look, or it was before a rollback. */
+    seen: BatchSeen | null;
+    /** Whether there is a way back to it. */
+    offered: boolean;
+    rollback: (Omit<RollbackNote, 'undoId' | 'choices'> & { state: RollbackState }) | null;
 }
 
 const summaryOf = (r: AgentRunRow): RunSummary => ({
@@ -121,13 +144,37 @@ function callView(c: AgentToolCallLine, detail: AgentToolCallRow | undefined, ap
         commandSha256: detail ? callCommandSha256(detail) : null,
         stateSha256: c.stateSha256,
         checkpointId: c.checkpointId,
+        checkpoint: c.checkpointBytes === null ? null : { files: c.checkpointFiles ?? 0, bytes: Number(c.checkpointBytes), atMost: checkpointAtMost(Number(c.checkpointBytes)) },
         approval: approval ? { decision: approval.decision, decidedAt: approval.decidedAt.toISOString(), expiresAt: approval.expiresAt?.toISOString() ?? null, used: approval.usedAt !== null } : null,
         createdAt: c.createdAt.toISOString(),
         settledAt: c.settledAt?.toISOString() ?? null,
     };
 }
 
-async function runView(db: PrismaTx, workspaceId: string, run: AgentRunRow): Promise<RunView> {
+/** A copy that stands, and something to go back from. What a batch that was cut off changed is not known, so that is one too. */
+export function isWayBack(c: ProjectCheckpointRow): boolean {
+    if (c.state !== 'READY' && c.state !== 'ROLLED_BACK') return false;
+    const seen = batchSeenIn(c.manifest);
+    // Where nothing was sent, what changed is the author's own: going back would only undo that.
+    return c.kind === 'UNDO' || seen === null || (seen.sent !== false && seen.changed > 0);
+}
+function checkpointView(c: ProjectCheckpointRow): CheckpointView {
+    const { shown, refused, did } = rollbackNoteIn(c.rollback);
+    return {
+        id: c.id,
+        kind: c.kind as CheckpointKind,
+        state: c.state,
+        why: c.why,
+        files: c.files,
+        bytes: Number(c.bytes),
+        createdAt: c.createdAt.toISOString(),
+        seen: batchSeenIn(c.manifest),
+        offered: isWayBack(c),
+        rollback: c.rollbackState ? { state: c.rollbackState as RollbackState, shown, refused, did } : null,
+    };
+}
+
+export async function runView(db: PrismaTx, workspaceId: string, run: AgentRunRow): Promise<RunView> {
     const calls = await AgentToolCallRepository.listForRun(db, workspaceId, run.id, RUN_CALLS_MAX + 1);
     const approvals = await ToolApprovalRepository.listForRun(db, workspaceId, run.id, RUN_CALLS_MAX + 1);
     let room = RUN_DETAIL_BYTES_MAX;
@@ -138,6 +185,7 @@ async function runView(db: PrismaTx, workspaceId: string, run: AgentRunRow): Pro
         whole.push(id);
     }
     const details = new Map((await AgentToolCallRepository.readWhole(db, workspaceId, run.id, whole)).map((c) => [c.id, c]));
+    const checkpoints = await ProjectCheckpointRepository.listForRun(db, workspaceId, run.id, CHECKPOINTS_LISTED_MAX + 1);
     const byCall = new Map(approvals.flatMap((a) => (a.toolCallId ? [[a.toolCallId, a] as const] : [])));
     return {
         ...summaryOf(run),
@@ -145,10 +193,12 @@ async function runView(db: PrismaTx, workspaceId: string, run: AgentRunRow): Pro
         buildAllowed: isLiveRun(run.status) && approvals.some((a) => a.scope === 'RUN'),
         calls: calls.slice(0, RUN_CALLS_MAX).map((c) => callView(c, details.get(c.id), byCall.get(c.id))),
         callsTruncated: calls.length > RUN_CALLS_MAX,
+        checkpoints: checkpoints.slice(0, CHECKPOINTS_LISTED_MAX).map(checkpointView),
+        checkpointsTruncated: checkpoints.length > CHECKPOINTS_LISTED_MAX,
     };
 }
 
-async function requireRun(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, runId: string): Promise<AgentRunRow> {
+export async function requireRun(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, runId: string): Promise<AgentRunRow> {
     const run = await AgentRunRepository.findInBook(db, ctx.workspaceId, bookId, runId);
     if (!run) throw new NotFoundError('Run not found.');
     return run;
@@ -178,7 +228,9 @@ export async function getAgentRun(ctx: WorkspaceRequestContext, bookId: string, 
     const waiting = await runInWorkspaceContext(ctx, async (db) => {
         await requireGame(db, ctx, bookId);
         const run = await requireRun(db, ctx, bookId, runId);
-        return mayNeedSettling(run, await ToolLocks.now(db)) ? [run.projectLinkId] : [];
+        const now = await ToolLocks.now(db);
+        const rollback = await ProjectCheckpointRepository.openRollback(db, ctx.workspaceId, run.projectLinkId);
+        return mayNeedSettling(run, now) || (rollback && rollbackLapsed(rollback, now)) ? [run.projectLinkId] : [];
     });
     await settleProjects(ctx, waiting);
     return runInWorkspaceContext(ctx, async (db) => {
@@ -219,6 +271,7 @@ export async function createAgentRun(ctx: WorkspaceRequestContext, bookId: strin
             const standing = await GameProjectLinkRepository.find(db, ctx.workspaceId, bookId, link.id);
             if (!standing || standing.state === 'UNLINKED') throw new NotFoundError('Linked folder not found.');
             if (standing.state !== 'LINKED') throw engineRefusal('FOLDER_MISSING', { state: standing.state });
+            await assertNoOpenRollback(db, ctx.workspaceId, link.id);
             const open = input.changes ? await AgentToolCallRepository.unsettledOf(db, ctx.workspaceId, link.id) : null;
             if (open) throw engineRefusal('CALL_UNSETTLED', { runId: open.runId, callId: open.id });
             if (input.specDocumentId && !(await GameDocumentRepository.findMeta(db, ctx.workspaceId, bookId, input.specDocumentId))) throw new NotFoundError('Document not found.');
@@ -295,7 +348,7 @@ async function decide(ctx: WorkspaceRequestContext, bookId: string, runId: strin
         const call = await AgentToolCallRepository.find(db, ctx.workspaceId, runId, callId);
         if (!call) throw new NotFoundError('Call not found.');
         if (call.status === 'REFUSED' && call.errorCode === 'APPROVAL_EXPIRED') throw engineRefusal('APPROVAL_EXPIRED');
-        if (run.status !== 'WAITING_APPROVAL' || call.status !== 'PROPOSED' || said.commandSha256 !== callCommandSha256(call) || said.stateSha256 !== call.stateSha256) throw engineRefusal('PLAN_CHANGED');
+        if (run.status !== 'WAITING_APPROVAL' || call.status !== 'PROPOSED' || said.commandSha256 !== callCommandSha256(call) || said.stateSha256 !== call.stateSha256 || (said.checkpointBytes ?? null) !== (call.checkpointBytes === null ? null : Number(call.checkpointBytes))) throw engineRefusal('PLAN_CHANGED');
         // A plan this version cannot read was not shown, so there is nothing to say yes to.
         if (said.decision === 'APPROVED' && !storedDryRun(call)) throw engineRefusal('PLAN_CHANGED');
         const at = await ToolLocks.now(db);
