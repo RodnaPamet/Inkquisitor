@@ -156,12 +156,20 @@ editor and go on writing. Ink is a scripting language for branching stories.
   of the script, one line for each paragraph.
 - A paragraph that begins with a character's exact name and a colon, such as `Mara: Open up.`, is marked as that
   character's line. The name stays in the line. A name two characters share marks nobody.
+- So is a paragraph that begins with an @-mention of a character and a colon, such as `@Mara: Open up.`. The mention
+  knows which character it is, so it marks that one even when two share the name, and still does after the character is
+  renamed. The `@Mara` stays in the line. A mention of anything that is not a character marks nobody, and so does a
+  mention later in the paragraph or one with no colon straight after it.
 - The encounter's **choices** become the choices, in your words.
 - Nothing is written for you. What comes after a choice is a marked blank, such as `[to be written: after choice 2]`, and
   an encounter no scene plays opens with `[to be written: what happens]`. The Exports page says how many blanks the file
   holds.
 - Encounters that **serve** a quest are in that quest's file. The others are in `encounters.ink`, and `main.ink` brings
   them all together.
+- A quest's file is named by the quest's address, made from its name when it was created. Windows keeps a few names
+  for its devices (`con`, `prn`, `aux`, `nul`, `com1` to `com9`, `lpt1` to `lpt9`), and cannot open a file called, for
+  example, `quests/con.ink`. Such a file is written all the same, and the Exports page names the quest it belongs to.
+  Giving the quest another address and exporting again fixes it.
 
 Your words are never changed to fit. Where a line holds something ink would read as its own, such as an arrow, a brace or
 a web address, it is written so that ink prints it as you wrote it. Every export is compiled and played back to prove

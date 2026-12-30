@@ -53,6 +53,7 @@ export function readInkFixture(fixtureId: string): InkFixture {
 
 /** The fixture as a recorded game and its script. */
 export function inkFixtureScript(f: InkFixture): GameScript {
+    const held = new Set([...f.characters, ...f.beats, ...f.quests, ...f.encounters].map((e) => e.id));
     const links: GameSnapshotLink[] = [];
     for (const e of f.encounters) {
         for (const q of e.serves) links.push(link({ id: `cklnk${String(links.length).padStart(20, '0')}`, type: 'serves', fromId: e.id, toId: q }));
@@ -73,7 +74,8 @@ export function inkFixtureScript(f: InkFixture): GameScript {
             links,
             unknown: 0,
         },
-        scenes: f.scenes.flatMap((s) => scriptScene(s.id, s.beats, storableSceneHtml(s.html, () => false)) ?? []),
+        // A mention is kept as a save keeps one: only of an entry of this game.
+        scenes: f.scenes.flatMap((s) => scriptScene(s.id, s.beats, storableSceneHtml(s.html, (id) => held.has(id))) ?? []),
     };
 }
 

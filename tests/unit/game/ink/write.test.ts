@@ -10,6 +10,8 @@ import { InkLineUnsafe, inkZip, knotName, questFile, writeInkSource } from '@/li
 import { readZip } from '@/lib/archive/zip';
 import { entry, link } from '../../../helpers/game-spec';
 import { inkFixtureScript, readInkFixture } from '../../../helpers/game-ink';
+import { scriptScene } from '@/lib/game/ink/paragraphs';
+import { storableSceneHtml } from '@/lib/manuscript/scene-html';
 
 const ENC = 'ckenc00000000000000000001';
 const QUEST = 'ckqst00000000000000000001';
@@ -123,6 +125,11 @@ describe('whose words they are', () => {
             ['Mara said nothing and put the ore back in the sack.', []],
             ['mara: lower case is not her name.', []],
             ['Old Tam : a space before the colon is not his line.', []],
+            // An @-mention and a colon: the character mentioned, by id, though two share the name (owner, 2026-12-30).
+            ['@The Clerk: The second clerk, by a mention of him.', ['speaker:ckchr00000000000000000004']],
+            ['@Honest Weights: a quest is no speaker.', []],
+            ['Then @Old Tam: in the middle is narration.', []],
+            ['@Mara nods, and says nothing.', []],
         ]);
         expect(source.knots[0].lines[0].tags[0]).toBe('ink_id:ckenc00000000000000000001');
         expect(checkInkSource(inkCheckInput(source))).toMatchObject({ ok: true });
@@ -147,6 +154,86 @@ describe('whose words they are', () => {
             // The refusal holds no word of the choice.
             expect((thrown as Error).message).not.toContain('two');
         }
+    });
+});
+
+describe('an @-mention as the speaker (owner, 2026-12-30)', () => {
+    const TWIN = 'ckchr00000000000000000002';
+    const GONE = 'ckchr00000000000000000009';
+    const mention = (id: string, text: string) => `<span data-mention="${id}">${text}</span>`;
+    /** A scene stored as a save stores it (mentions kept), read as the export reads it, in the game of `script()` and a second Mara. */
+    function mentioned(html: string, over: { twin?: boolean } = {}): GameScript {
+        const base = script();
+        const stored = storableSceneHtml(html, () => true);
+        const scene = scriptScene('ckscn00000000000000000001', [BEAT], stored);
+        return { ...base, game: { ...base.game, entries: over.twin ? [...base.game.entries, entry({ id: TWIN, kind: 'CHARACTER', name: 'Mara' })] : base.game.entries }, scenes: scene ? [scene] : [] };
+    }
+    const tagged = (s: GameScript) => writeInkSource(s).knots[0].lines.map((l) => [l.text, l.tags.filter((t) => t.startsWith('speaker:'))]);
+
+    it('a mention of a character, then a colon, is that character’s line, the @Name left in it, and it plays back', () => {
+        const s = mentioned(`<p>${mention(MARA, '@Mara')}: Open up.</p><p> ${mention(MARA, '@Mara')}: a space before the mention is no matter.</p>`);
+        expect(tagged(s)).toEqual([
+            ['@Mara: Open up.', [`speaker:${MARA}`]],
+            ['@Mara: a space before the mention is no matter.', [`speaker:${MARA}`]],
+        ]);
+        expect(plays(s)).toMatchObject({ ok: true });
+    });
+
+    it('by its id, never its words: a mention whose name has changed since still names its character', () => {
+        expect(tagged(mentioned(`<p>${mention(MARA, '@Old name')}: still her.</p>`))).toEqual([['@Old name: still her.', [`speaker:${MARA}`]]]);
+    });
+
+    it('a mention of what is no character, or of an entry the game no longer holds, names nobody', () => {
+        const s = mentioned(`<p>${mention(QUEST, '@The Gate')}: a quest is no speaker.</p><p>${mention(GONE, '@Mara')}: nor an entry that is gone.</p>`);
+        expect(tagged(s)).toEqual([
+            ['@The Gate: a quest is no speaker.', []],
+            ['@Mara: nor an entry that is gone.', []],
+        ]);
+        expect(plays(s)).toMatchObject({ ok: true });
+    });
+
+    it('a mention with no colon at once after it, or in the middle of a paragraph, names nobody', () => {
+        const s = mentioned(`<p>${mention(MARA, '@Mara')} waves.</p><p>${mention(MARA, '@Mara')} : a space before the colon.</p><p>Then ${mention(MARA, '@Mara')}: in the middle.</p><p><strong>${mention(MARA, '@Mara')}</strong>: in bold is still the mention.</p>`);
+        expect(tagged(s)).toEqual([
+            ['@Mara waves.', []],
+            ['@Mara : a space before the colon.', []],
+            ['Then @Mara: in the middle.', []],
+            ['@Mara: in bold is still the mention.', [`speaker:${MARA}`]],
+        ]);
+        expect(plays(s)).toMatchObject({ ok: true });
+    });
+
+    it('two characters who share a name: the mention names the one it is of; the name alone names nobody', () => {
+        const s = mentioned(`<p>${mention(TWIN, '@Mara')}: the second one.</p><p>${mention(MARA, '@Mara')}: the first one.</p><p>Mara: which? Nobody.</p>`, { twin: true });
+        expect(tagged(s)).toEqual([
+            ['@Mara: the second one.', [`speaker:${TWIN}`]],
+            ['@Mara: the first one.', [`speaker:${MARA}`]],
+            ['Mara: which? Nobody.', []],
+        ]);
+        expect(plays(s)).toMatchObject({ ok: true });
+    });
+
+    it('a scene with no such mention is recorded as it was before: no list of mentions', () => {
+        expect(mentioned(`<p>Mara: plain.</p><p>${mention(MARA, '@Mara')} waves.</p>`).scenes[0]).not.toHaveProperty('openingMentions');
+        expect(mentioned(`<p>Plain.</p><p>${mention(MARA, '@Mara')}: hers.</p>`).scenes[0].openingMentions).toEqual([null, MARA]);
+    });
+});
+
+describe('a quest whose file Windows keeps the name of (owner, 2026-12-30)', () => {
+    it('keeps its file, and says which quests they are', () => {
+        for (const slug of ['con', 'nul', 'com1', 'lpt9', 'aux', 'prn']) {
+            const source = writeInkSource(script({ choices: ['Knock'], questSlug: slug }));
+            expect([...source.files.keys()]).toEqual(['main.ink', `quests/${slug}.ink`]);
+            expect(source.windowsReservedQuestIds).toEqual([QUEST]);
+            expect(checkInkSource(inkCheckInput(source))).toMatchObject({ ok: true });
+        }
+        for (const slug of ['the-gate', 'com0', 'console', 'con-gate']) expect(writeInkSource(script({ choices: ['Knock'], questSlug: slug })).windowsReservedQuestIds).toEqual([]);
+    });
+
+    it('a quest with no encounter has no file, so nothing to say', () => {
+        const base = script({ choices: ['Knock'] });
+        const idle = entry({ id: 'ckqst00000000000000000002', kind: 'QUEST', slug: 'con', name: 'Idle' });
+        expect(writeInkSource({ ...base, game: { ...base.game, entries: [...base.game.entries, idle] } }).windowsReservedQuestIds).toEqual([]);
     });
 });
 

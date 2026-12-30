@@ -1,6 +1,6 @@
 {
   "id": "speakers",
-  "about": "Lines that begin with a character's exact name and a colon are tagged with that character; a name two characters share tags nobody, the longer of two names wins, and a name with no colon is narration.",
+  "about": "Lines that begin with a character's exact name and a colon are tagged with that character; a name two characters share tags nobody, the longer of two names wins, and a name with no colon is narration. A paragraph that opens with an @-mention of a character and a colon is that character's line, by the mention's id, even for a name two share; a mention of what is no character, one with no colon after it and one in the middle of a paragraph name nobody.",
   "title": "The Assay Office",
   "characters": [
     {
@@ -58,7 +58,7 @@
       "beats": [
         "ckbeat0000000000000000001"
       ],
-      "html": "<p>Mara: These scales read light.</p><p>Mara Quill: They read what I set them to read.</p><p>The Clerk: Next, please.</p><p>Old Tam: Nobody weighs fair before noon.</p><p>Mara said nothing and put the ore back in the sack.</p><p>mara: lower case is not her name.</p><p>Old Tam : a space before the colon is not his line.</p>"
+      "html": "<p>Mara: These scales read light.</p><p>Mara Quill: They read what I set them to read.</p><p>The Clerk: Next, please.</p><p>Old Tam: Nobody weighs fair before noon.</p><p>Mara said nothing and put the ore back in the sack.</p><p>mara: lower case is not her name.</p><p>Old Tam : a space before the colon is not his line.</p><p><span data-mention=\"ckchr00000000000000000004\">@The Clerk</span>: The second clerk, by a mention of him.</p><p><span data-mention=\"ckqst00000000000000000001\">@Honest Weights</span>: a quest is no speaker.</p><p>Then <span data-mention=\"ckchr00000000000000000005\">@Old Tam</span>: in the middle is narration.</p><p><span data-mention=\"ckchr00000000000000000001\">@Mara</span> nods, and says nothing.</p>"
     }
   ]
 }

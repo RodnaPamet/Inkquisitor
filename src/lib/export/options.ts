@@ -242,8 +242,13 @@ export type ExportFailureReason = (typeof EXPORT_FAILURE_REASONS)[number];
  * Warnings a READY export may carry (6.H-b, D42): what its file could not do, said, never a failure.
  *   GLYPHS_NOT_COVERED  the book holds characters neither its font nor a bundled fallback draws (the count is on the
  *                       row as `uncoveredGlyphs`; a reader shows its own font or a box for them).
+ *   WINDOWS_RESERVED_NAME  a game's ink source (12.9; owner, 2026-12-30) holds a quest's file whose name Windows keeps for
+ *                       a device (`quests/con.ink`, `src/lib/game/ink/windows-names.ts`); the quests are on the row as
+ *                       `windowsReservedQuestIds`, and the page names each by its name.
+ * The database holds the list too (CHECK `Export_warnings_known`): a new warning is a forward migration widening that CHECK
+ * in the change that adds it here (`tests/unit/export/export-warnings-check.test.ts`).
  */
-export const EXPORT_WARNINGS = ['GLYPHS_NOT_COVERED'] as const;
+export const EXPORT_WARNINGS = ['GLYPHS_NOT_COVERED', 'WINDOWS_RESERVED_NAME'] as const;
 export type ExportWarning = (typeof EXPORT_WARNINGS)[number];
 
 /** Why an EPUB is not store-ready. */

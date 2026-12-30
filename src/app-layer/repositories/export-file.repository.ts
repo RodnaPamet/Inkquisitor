@@ -69,6 +69,7 @@ export const EXPORT_SELECT = {
     warnings: true,
     uncoveredGlyphs: true,
     inkBlanks: true,
+    windowsReservedQuestIds: true,
     durationMs: true,
     startedAt: true,
     finishedAt: true,
@@ -98,6 +99,8 @@ export interface ReadyWrite {
     uncoveredGlyphs: number | null;
     /** 12.9: the blanks a game's ink source holds; null for every other kind. */
     inkBlanks?: number | null;
+    /** 12.9, with WINDOWS_RESERVED_NAME: the quests whose file Windows cannot open, by id. */
+    windowsReservedQuestIds?: readonly string[];
     durationMs: number;
     finishedAt: Date;
     expiresAt: Date;
@@ -274,6 +277,7 @@ export const ExportFileRepository = {
                 warnings: w.warnings,
                 uncoveredGlyphs: w.uncoveredGlyphs,
                 inkBlanks: w.inkBlanks ?? null,
+                windowsReservedQuestIds: [...(w.windowsReservedQuestIds ?? [])],
                 durationMs: w.durationMs,
                 finishedAt: w.finishedAt,
                 expiresAt: w.expiresAt,

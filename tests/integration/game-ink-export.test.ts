@@ -199,6 +199,83 @@ describe('the ink source of a game', () => {
     });
 });
 
+describe('the owner’s answers of 2026-12-30', () => {
+    it('a quest whose file Windows keeps the name of: the file is kept, and the page names the quest until its address moves', async () => {
+        const game = await scripted();
+        const con = await createElement(game.ctx, game.gameId, { kind: 'QUEST', name: 'The Con', slug: 'con' });
+        await addRelation(game.ctx, game.gameId, { fromElementId: game.looseId, toElementId: con.id, type: 'serves' });
+        const ink = await made(game.ctx, game.gameId);
+        // The file keeps its name: the zip holds quests/con.ink.
+        expect([...ink.files.keys()]).toEqual(['main.ink', 'quests/con.ink', `quests/${game.questSlug}.ink`]);
+        expect(await rowOf(ink.id)).toMatchObject({ status: 'READY', warnings: ['WINDOWS_RESERVED_NAME'], windowsReservedQuestIds: [con.id], uncoveredGlyphs: null });
+        expect((await getExport(game.ctx, game.gameId, ink.id)).windowsReservedQuests).toEqual([{ id: con.id, name: 'The Con', file: 'quests/con.ink' }]);
+
+        // Another address: the stored export still holds the file, and says so; a new export holds none.
+        await updateElement(game.ctx, game.gameId, con.id, { baseVersion: (await getElement(game.ctx, game.gameId, con.id)).versionNumber, slug: 'the-con' });
+        const page = await getExportsPage(game.ctx, game.gameId);
+        expect(page.exports.find((e) => e.id === ink.id)!.windowsReservedQuests).toEqual([{ id: con.id, name: 'The Con', file: null }]);
+        const after = await made(game.ctx, game.gameId);
+        expect([...after.files.keys()]).toContain('quests/the-con.ink');
+        expect(await rowOf(after.id)).toMatchObject({ warnings: [], windowsReservedQuestIds: [] });
+        expect((await getExport(game.ctx, game.gameId, after.id)).windowsReservedQuests).toEqual([]);
+
+        // Deleted since: said without a name.
+        await deleteElement(game.ctx, game.gameId, con.id);
+        expect((await getExport(game.ctx, game.gameId, ink.id)).windowsReservedQuests).toEqual([{ id: con.id, name: null, file: null }]);
+    });
+
+    it('the database holds the warnings to the list, and the quests to an ink source that names them', async () => {
+        const game = await scripted();
+        const ink = await made(game.ctx, game.gameId);
+        const refused = async (data: Record<string, unknown>) => {
+            await expect(prisma.export.update({ where: { id: ink.id }, data })).rejects.toThrow(/Export_warnings_known|Export_windows_reserved_named|Export_windows_reserved_bounded/);
+        };
+        await refused({ warnings: ['NOT_A_WARNING'] });
+        // The warning without its quests, and quests without the warning.
+        await refused({ warnings: ['WINDOWS_RESERVED_NAME'] });
+        await refused({ windowsReservedQuestIds: [game.questSlug] });
+        await refused({ warnings: ['WINDOWS_RESERVED_NAME'], windowsReservedQuestIds: Array.from({ length: 23 }, (_, i) => `ckq${String(i).padStart(22, '0')}`) });
+        // Named by the warning, an ink source holds them; another kind of export never does.
+        await prisma.export.update({ where: { id: ink.id }, data: { warnings: ['WINDOWS_RESERVED_NAME'], windowsReservedQuestIds: [game.doorId] } });
+        await expect(prisma.export.update({ where: { id: ink.id }, data: { kind: 'GAME_SPEC_JSON', inkBlanks: null } })).rejects.toThrow(/Export_windows_reserved_named/);
+    });
+
+    it('an @-mention of a character, then a colon, is that character’s line, by id: a rename and a name two share do not move it', async () => {
+        const game = await scripted();
+        const twin = await createElement(game.ctx, game.gameId, { kind: 'CHARACTER', name: 'Mara' });
+        const mention = (id: string, text: string) => `<span data-mention="${id}">${text}</span>`;
+        await scene(
+            game.ctx,
+            game.gameId,
+            game.chapterId,
+            'Mentions',
+            [
+                `<p>${mention(twin.id, '@Mara')}: The other Mara speaks.</p>`,
+                `<p>${mention(game.doorId, '@At the door')}: a door is no speaker.</p>`,
+                `<p>${mention(game.maraId, '@Mara')} waves, and says nothing.</p>`,
+                `<p>Then ${mention(game.maraId, '@Mara')}: in the middle is narration.</p>`,
+                '<p>Mara: two share the name, so nobody.</p>',
+            ].join(''),
+            [game.beatId],
+        );
+        const linesOf = async () => (await made(game.ctx, game.gameId)).files.get(`quests/${game.questSlug}.ink`)!.split('\n');
+        const shared = await linesOf();
+        expect(shared).toContain(`@Mara: The other Mara speaks. # speaker:${twin.id}`);
+        expect(shared).toContain('@At the door: a door is no speaker.');
+        expect(shared).toContain('@Mara waves, and says nothing.');
+        expect(shared).toContain('Then @Mara: in the middle is narration.');
+        // Two characters are called Mara: the name alone tags nobody.
+        expect(shared).toContain('Mara: two share the name, so nobody.');
+        expect(shared).toContain('Mara: Open \\-> the \\{door\\}.');
+
+        // The mentioned one is renamed: its line keeps its words and its speaker, and the name Mara is one character's again.
+        await updateElement(game.ctx, game.gameId, twin.id, { baseVersion: (await getElement(game.ctx, game.gameId, twin.id)).versionNumber, name: 'Wren' });
+        const renamed = await linesOf();
+        expect(renamed).toContain(`@Mara: The other Mara speaks. # speaker:${twin.id}`);
+        expect(renamed).toContain(`Mara: two share the name, so nobody. # speaker:${game.maraId}`);
+    });
+});
+
 describe('refused', () => {
     it('at the request, with nothing written: a book, and a game with no encounter', async () => {
         const ctx = workspaceCtx(await createAccount());

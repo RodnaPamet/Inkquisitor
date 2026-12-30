@@ -30,6 +30,7 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         storeReadyReasons: [],
         validation: null,
         inkBlanks: null,
+        windowsReservedQuests: [],
         fileName: null,
         sizeBytes: null,
         pages: null,
@@ -413,6 +414,38 @@ describe('a game\'s spec (12.4)', () => {
         // None left is said as a number too; one that is not built yet says nothing of blanks.
         expect(screen.getByTestId('export-ink-blanks-none')).toHaveTextContent('Blanks left to be written: 0');
         expect(screen.queryByTestId('export-ink-blanks-building')).toBeNull();
+    });
+
+    it('names each quest whose file in an ink source Windows cannot open, by its name, a link to the quest', () => {
+        const quests = [
+            { id: 'q_con', name: 'The Con', file: 'quests/con.ink' },
+            { id: 'q_aux', name: 'Auxiliary', file: null },
+            { id: 'q_gone', name: null, file: null },
+        ];
+        mount(
+            game({
+                exports: [
+                    exportOf({ id: 'held', kind: 'INK_SOURCE', status: 'READY', options: {}, inkBlanks: 1, warnings: ['WINDOWS_RESERVED_NAME'], windowsReservedQuests: quests }),
+                    exportOf({ id: 'clean', kind: 'INK_SOURCE', status: 'READY', options: {}, inkBlanks: 1 }),
+                ],
+            }),
+        );
+        const list = screen.getByTestId('export-windows-reserved-held');
+        const items = within(list).getAllByRole('listitem');
+        expect(items).toHaveLength(3);
+        // Its address is still a device's name: the file, the quest's name, and what fixes it.
+        expect(items[0]).toHaveTextContent('Windows cannot open quests/con.ink, the file of the quest The Con: Windows keeps that name for a device. Give the quest another address and export again to fix it.');
+        expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/w/ada/books/book_1/elements/q_con');
+        // Its address changed since: a new export no longer holds the file.
+        expect(items[1]).toHaveTextContent('The quest\'s address has changed since, so a new export does not have this file.');
+        expect(items[1]).toHaveTextContent('Auxiliary');
+        // Deleted since: said with no name and no link.
+        expect(items[2]).toHaveTextContent('Windows cannot open the file of a quest deleted since');
+        expect(within(items[2]).queryByRole('link')).toBeNull();
+        // The warning is worded only here, never as an unknown key, and an export without it says nothing of Windows.
+        expect(screen.getByTestId('export-status-held')).not.toHaveTextContent('warnings.');
+        expect(screen.queryByTestId('export-windows-reserved-clean')).toBeNull();
+        expect(screen.getByTestId('export-status-clean')).not.toHaveTextContent('Windows');
     });
 
     it('words a game with no encounter at the request, and each failure of the ink check, in its own words', async () => {

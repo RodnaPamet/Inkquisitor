@@ -106,15 +106,20 @@ export function parseGamePayload(stored: string): GameSnapshot {
     return p;
 }
 
-/** A game with its script (12.9): the game as a GAME version writes it, then each scene's id, beats and paragraphs. */
+/**
+ * A game with its script (12.9): the game as a GAME version writes it, then each scene's id, beats and paragraphs, and the
+ * mentions that open its paragraphs when any does (2026-12-30; a version recorded before has none, and is read so).
+ */
 export function serialiseScriptPayload(p: GameScript): string {
     const game = { v: p.game.v, bookId: p.game.bookId, title: p.game.title, entries: p.game.entries, links: p.game.links, unknown: p.game.unknown };
-    return JSON.stringify({ v: p.v, game, scenes: p.scenes.map((s) => ({ id: s.id, beatIds: s.beatIds, paragraphs: s.paragraphs })) });
+    return JSON.stringify({ v: p.v, game, scenes: p.scenes.map((s) => ({ id: s.id, beatIds: s.beatIds, paragraphs: s.paragraphs, ...(s.openingMentions ? { openingMentions: s.openingMentions } : {}) })) });
 }
 
 export function parseScriptPayload(stored: string): GameScript {
     const p = JSON.parse(stored) as GameScript;
-    const scenesRead = Array.isArray(p?.scenes) && p.scenes.every((s) => typeof s?.id === 'string' && Array.isArray(s.beatIds) && Array.isArray(s.paragraphs) && s.paragraphs.every((x: unknown) => typeof x === 'string'));
+    const mentionsRead = (s: { paragraphs: readonly unknown[]; openingMentions?: unknown }) =>
+        s.openingMentions === undefined || (Array.isArray(s.openingMentions) && s.openingMentions.length === s.paragraphs.length && s.openingMentions.every((x: unknown) => x === null || typeof x === 'string'));
+    const scenesRead = Array.isArray(p?.scenes) && p.scenes.every((s) => typeof s?.id === 'string' && Array.isArray(s.beatIds) && Array.isArray(s.paragraphs) && s.paragraphs.every((x: unknown) => typeof x === 'string') && mentionsRead(s));
     if (!p || p.v !== 1 || !scenesRead || !p.game || p.game.v !== 1 || !Array.isArray(p.game.entries) || !Array.isArray(p.game.links)) throw new SnapshotUnreadableError();
     return p;
 }

@@ -15,6 +15,11 @@ export interface ScriptScene {
     /** The beats the scene is linked to, among those an encounter plays; in id order. */
     readonly beatIds: readonly string[];
     readonly paragraphs: readonly string[];
+    /**
+     * For each paragraph, the element id of a mention that opens it with a colon after it at once, else null; left out when
+     * no paragraph has one (and in a version recorded before 2026-12-30, which is read as having none).
+     */
+    readonly openingMentions?: readonly (string | null)[];
 }
 
 export interface GameScript {

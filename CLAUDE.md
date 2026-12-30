@@ -1338,6 +1338,8 @@ src/lib/game/ink/            → wording (OUR words in the file: the blanks and 
 scripts/ink-check-worker.ts  → the thread's entry point, bundled to dist/ink-check-worker.mjs beside the exporter
 src/lib/game/spec/read.ts    → `readGameSpec`: how a reader of version 1 takes a file with a kind it does not know
 prisma/migrations/20261231110000_ink_source → Export.inkBlanks, GameMilestone.specFormatVersion
+src/lib/game/ink/windows-names.ts, prisma/migrations/20261231150000_ink_windows_names → a quest's file Windows cannot open:
+                               the warning WINDOWS_RESERVED_NAME, Export.windowsReservedQuestIds, CHECK Export_warnings_known
 docs/game/schemas/game-spec.v1.schema.json (generated; was game-spec.schema.json)
 tests/fixtures/game-ink/     → ten small games and their goldens, file for file (npm run export:goldens -- --ink); tests/helpers/game-ink.ts
 tests/unit/game/ink/, tests/unit/game/spec-freeze.test.ts, tests/guards/inkjs-single-seam.test.ts, tests/integration/game-ink-export.test.ts
@@ -1359,7 +1361,13 @@ tests/unit/game/ink/, tests/unit/game/spec-freeze.test.ts, tests/guards/inkjs-si
   whatever we write outside a knot (a comment, an INCLUDE) is proved by that, so a new thing written there is tried
   there. A check ended because the exporter is stopping is `INTERRUPTED`, never a word about the script. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
   the purge of one takes it and leaves the game's specs (D36). No encounter is 409 `NO_ENCOUNTERS`, asked again by the
-  exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read.
+  exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read. A SPEAKER
+  (owner, 2026-12-30) is a character whose exact name and a colon open the paragraph (a name two share is nobody's), or
+  whose MENTION does, by the mention's id alone (`openingMentions` of the version, read by `sceneBlocks(…, { mentions: true
+  })`, whose other readers leave the option off); either way the line's words stay as written. A QUEST'S FILE IS
+  `quests/<slug>.ink` WHATEVER ITS SLUG: one Windows keeps for a device (`windows-names.ts`, Microsoft's list) is kept and
+  SAID, the warning `WINDOWS_RESERVED_NAME` with the quests by id on the row, the page naming each as it stands. A new
+  export warning widens the CHECK `Export_warnings_known` in the same change (`export-warnings-check.test.ts`).
 - **The game spec is frozen at version 1 (12.9; D77).** A new member anywhere, a new value of a closed list or a changed
   meaning is VERSION 2, a new file beside `game-spec.v1.schema.json`, never an edit of it:
   `tests/unit/game/spec-freeze.test.ts` pins a hash of the frame, one of each kind's shape and one of each link type's, and

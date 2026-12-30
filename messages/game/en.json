@@ -100,6 +100,11 @@
             "INK_SOURCE": "one knot for each encounter, with the lines of its scenes and its choices in your own words. Whatever is not written yet is a marked blank: nothing is filled in for you"
         },
         "inkBlanks": "Blanks left to be written: {count}",
+        "windowsReserved": {
+            "file": "Windows cannot open {file}, the file of the quest {quest}: Windows keeps that name for a device. Give the quest another address and export again to fix it.",
+            "renamed": "Windows cannot open the file of the quest {quest} in this export: Windows keeps its name for a device. The quest's address has changed since, so a new export does not have this file.",
+            "deleted": "Windows cannot open the file of a quest deleted since: Windows keeps its name for a device."
+        },
         "from": "Made from",
         "fromNow": "The game as it stands now",
         "fromMilestoneHelp": "a milestone marked on {date}",

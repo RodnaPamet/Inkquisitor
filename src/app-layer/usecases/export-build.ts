@@ -386,13 +386,15 @@ interface Built {
     validationSentences: string[] | null;
     storeReady: boolean;
     storeReadyReasons: StoreReadyReason[];
-    /** Non-failing warnings (6.H-b): today GLYPHS_NOT_COVERED, with its count. */
+    /** Non-failing warnings (6.H-b): GLYPHS_NOT_COVERED with its count; WINDOWS_RESERVED_NAME with its quests (12.9). */
     warnings: ExportWarning[];
     uncoveredGlyphs: number | null;
     /** A game's spec (12.4): the SHA-256 of its JSON, which its file is named by in either form. */
     specSha256?: string;
     /** A game's ink source (12.9): how many blanks it holds. */
     inkBlanks?: number;
+    /** A game's ink source (12.9), with WINDOWS_RESERVED_NAME: the quests whose file Windows cannot open. */
+    windowsReservedQuestIds?: readonly string[];
 }
 
 /** The warnings an EPUB's or a print interior's embedded fonts leave (a count, never the characters). */
@@ -471,7 +473,7 @@ function inkCheckInThread(source: InkSource, signal?: AbortSignal): Promise<InkC
  * A game's ink source (12.9, D75): written from the recorded game and script alone, then compiled and played back before a
  * byte is handed on. A failure is a code, an id and counts in the log: never a line, never the compiler's own message.
  */
-async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuildDeps): Promise<Pick<Built, 'bytes' | 'inkBlanks'>> {
+async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuildDeps): Promise<Pick<Built, 'bytes' | 'inkBlanks' | 'warnings' | 'windowsReservedQuestIds'>> {
     // A rebuild's version was asked when it was recorded; asked again, so no path to the writer skips it.
     assertHasEncounters(script.game);
     let source: InkSource;
@@ -490,7 +492,9 @@ async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuil
         logger.warn('export.ink_check_failed', { component: 'export-build', exportId: row.id, reason: answer.reason, encounterId: answer.knot, errors: answer.errors, refused: answer.refused });
         throw new BuildFailure(answer.reason);
     }
-    return { bytes: inkZip(source), inkBlanks: source.blanks };
+    // A quest whose file Windows keeps the name of is written all the same, and said (owner, 2026-12-30): a warning, never a failure.
+    const reserved = source.windowsReservedQuestIds;
+    return { bytes: inkZip(source), inkBlanks: source.blanks, warnings: reserved.length > 0 ? ['WINDOWS_RESERVED_NAME'] : [], windowsReservedQuestIds: reserved };
 }
 
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
@@ -661,6 +665,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 warnings: built.warnings,
                 uncoveredGlyphs: built.uncoveredGlyphs,
                 inkBlanks: built.inkBlanks ?? null,
+                windowsReservedQuestIds: built.windowsReservedQuestIds ?? [],
                 durationMs: Math.round(performance.now() - startedMs),
                 finishedAt,
                 expiresAt,

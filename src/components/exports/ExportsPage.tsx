@@ -14,7 +14,7 @@
  *
  * A GAME'S SPEC (12.4) has words of its own (`game.exports`): the form says what the file holds and asks once, by a tick,
  * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link. A GAME'S INK
- * SOURCE (12.9) says how many blanks it holds, once it is built.
+ * SOURCE (12.9) says how many blanks it holds, once it is built, and names each quest whose file Windows cannot open.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -173,7 +173,7 @@ function ExportsWorkbench({
         () =>
             createColumns<ExportView>([
                 { id: 'kind', header: t('columns.kind'), cell: ({ row }) => <KindCell e={row.original} /> },
-                { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} /> },
+                { id: 'status', header: t('columns.status'), cell: ({ row }) => <ExportStatus e={row.original} say={say} workspaceSlug={workspaceSlug} bookId={book.id} /> },
                 { id: 'storeReady', header: t('columns.storeReady'), cell: ({ row }) => <StoreReady e={row.original} /> },
                 { id: 'file', header: t('columns.file'), cell: ({ row }) => <FileFacts e={row.original} /> },
                 { id: 'created', header: t('columns.created'), cell: ({ row }) => <time dateTime={row.original.createdAt}>{formatDateTime(row.original.createdAt)}</time> },
@@ -204,7 +204,7 @@ function ExportsWorkbench({
                     },
                 },
             ]),
-        [t, say, busy, download, rebuild],
+        [t, say, busy, download, rebuild, workspaceSlug, book.id],
     );
 
     const uploadCover = async (file: File | undefined) => {
@@ -356,7 +356,7 @@ function rebuildNoteOf(e: ExportView): RebuildNote | null {
 
 const COVER_NOTES: ReadonlySet<RebuildNote> = new Set(['expiredCoverGone', 'readyCoverGone', 'coverGone']);
 
-function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) => string }) {
+function ExportStatus({ e, say, workspaceSlug, bookId }: { e: ExportView; say: (reason: string | null) => string; workspaceSlug: string; bookId: string }) {
     const t = useTranslations('exports');
     const variant = e.status === 'READY' ? 'success' : e.status === 'FAILED' ? 'error' : e.status === 'EXPIRED' ? 'neutral' : 'info';
     const note = rebuildNoteOf(e);
@@ -366,13 +366,14 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
             {e.status === 'FAILED' && e.failureReason ? <p className="text-xs text-content-error">{say(e.failureReason)}</p> : null}
             {e.status === 'READY'
                 ? e.warnings
-                      .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w))
+                      .filter((w) => (EXPORT_WARNINGS as readonly string[]).includes(w) && w !== 'WINDOWS_RESERVED_NAME')
                       .map((w) => (
                           <p key={w} className="text-xs text-content-warning" data-testid={`export-warning-${e.id}`}>
                               {t(`warnings.${w}`, { count: e.uncoveredGlyphs ?? 0 })}
                           </p>
                       ))
                 : null}
+            {e.status === 'READY' ? <WindowsReservedQuests e={e} workspaceSlug={workspaceSlug} bookId={bookId} /> : null}
             {note ? (
                 <p className="text-xs text-content-muted" data-testid={COVER_NOTES.has(note) ? `export-cover-gone-${e.id}` : undefined}>
                     {t(note)}
@@ -385,6 +386,31 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
                 </p>
             ) : null}
         </div>
+    );
+}
+
+/**
+ * A game's ink source that holds a quest's file Windows keeps the name of (12.9; owner, 2026-12-30: "say it on the page"):
+ * each quest by its name, as it stands, its sentence a link to the quest's page (as a spec's problems are). Whether its
+ * address is still such a name decides what is said.
+ */
+function WindowsReservedQuests({ e, workspaceSlug, bookId }: { e: ExportView; workspaceSlug: string; bookId: string }) {
+    const t = useTranslations('game.exports.windowsReserved');
+    if (e.windowsReservedQuests.length === 0) return null;
+    return (
+        <ul className="space-y-tight" data-testid={`export-windows-reserved-${e.id}`}>
+            {e.windowsReservedQuests.map((q) => (
+                <li key={q.id} className="text-xs text-content-warning">
+                    {q.name === null ? (
+                        t('deleted')
+                    ) : (
+                        <Link href={APP_ROUTES.bibleElement(workspaceSlug, bookId, q.id)} className="underline">
+                            {q.file === null ? t('renamed', { quest: q.name }) : t('file', { quest: q.name, file: q.file })}
+                        </Link>
+                    )}
+                </li>
+            ))}
+        </ul>
     );
 }
 

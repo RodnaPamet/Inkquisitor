@@ -13,9 +13,11 @@
  * THE WORDS ARE THE AUTHOR'S (D75). A knot's lines are the paragraphs of the scenes linked to a beat the encounter
  * `plays`, in script order, one line a paragraph (a paragraph that holds a line break is as many lines). A paragraph that
  * begins with a character's exact name and a colon is that character's line: it is tagged `# speaker:<element id>` and the
- * name stays in it. A name two characters share names nobody. The encounter's `choices` are the choices, in the author's
- * words. NOTHING IS FILLED IN: what follows a choice is a named blank, and an encounter with no script opens with one
- * (`wording.ts`). The source says how many blanks it holds.
+ * name stays in it. A name two characters share names nobody. So is a paragraph that opens with a MENTION of a character
+ * and a colon (`@Mara: …`; owner, 2026-12-30), by the mention's id, whatever name it shows; the `@Mara` stays in the line
+ * as the name does. The encounter's `choices` are the choices, in the author's words. NOTHING IS FILLED IN: what follows
+ * a choice is a named blank, and an encounter with no script opens with one (`wording.ts`). The source says how many
+ * blanks it holds.
  *
  * A comment above a knot or at the top of a quest's file holds the entry's name, so a person can find their way; a comment
  * is never played. A choice that is not one line of text cannot be written without changing it: `InkLineUnsafe`.
@@ -28,6 +30,7 @@ import { SLUG_MAX, SLUG_PATTERN } from '@/lib/bible/slug';
 import type { GameSnapshotEntry } from '../snapshot';
 import { asInkPrints, escapeInkChoice, escapeInkLine, inkLines, isOneInkLine } from './escape';
 import type { GameScript } from './script';
+import { isWindowsReservedFileName } from './windows-names';
 import { INK_BLANK_OPENING, inkBlankAfterChoice, inkHeader } from './wording';
 
 export const INK_MAIN_FILE = 'main.ink';
@@ -68,6 +71,11 @@ export interface InkSource {
     readonly knots: readonly InkKnot[];
     /** How many blanks are left to be written. */
     readonly blanks: number;
+    /**
+     * The quests, by id in id order, whose file has a name Windows keeps for a device (`quests/con.ink`): the file is
+     * written all the same, and the Exports page names the quest (owner, 2026-12-30).
+     */
+    readonly windowsReservedQuestIds: readonly string[];
 }
 
 const ID = /^[a-z0-9]{8,40}$/;
@@ -97,10 +105,16 @@ export function writeInkSource(script: GameScript): InkSource {
     for (const q of quests.values()) if (!SLUG_PATTERN.test(q.slug) || q.slug.length > SLUG_MAX) throw new Error('a quest slug that is no file name');
 
     // A character by its exact name; a name two of them share is nobody's.
+    const characters = entries.filter((e) => e.kind === 'CHARACTER');
+    const characterIds = new Set(characters.map((c) => c.id));
     const speakers = new Map<string, string | null>();
-    for (const c of entries.filter((e) => e.kind === 'CHARACTER')) speakers.set(c.name, speakers.has(c.name) ? null : c.id);
+    for (const c of characters) speakers.set(c.name, speakers.has(c.name) ? null : c.id);
     const names = [...speakers.keys()].filter((n) => n !== '').sort((a, b) => b.length - a.length || (a < b ? -1 : 1));
-    const speakerOf = (paragraph: string): string | null => {
+    // A paragraph that opens with a mention and a colon is decided by the mention's id alone: a character of this game is
+    // the speaker, anything else (another kind, an entry no longer in the game) is nobody, and its words are never read
+    // for a name. Any other paragraph by the exact name.
+    const speakerOf = (paragraph: string, openingMention: string | null | undefined): string | null => {
+        if (typeof openingMention === 'string') return characterIds.has(openingMention) ? openingMention : null;
         const name = names.find((n) => paragraph.startsWith(`${n}:`));
         return name === undefined ? null : (speakers.get(name) ?? null);
     };
@@ -124,8 +138,8 @@ export function writeInkSource(script: GameScript): InkSource {
         const lines: Array<{ text: string; tags: string[] }> = [];
         for (const scene of script.scenes) {
             if (!scene.beatIds.some((b) => beats.has(b))) continue;
-            for (const paragraph of scene.paragraphs) {
-                const speaker = speakerOf(paragraph);
+            for (const [i, paragraph] of scene.paragraphs.entries()) {
+                const speaker = speakerOf(paragraph, scene.openingMentions?.[i]);
                 for (const line of inkLines(paragraph)) {
                     source.push(speaker === null ? escapeInkLine(line) : `${escapeInkLine(line)} # speaker:${speaker}`);
                     lines.push({ text: line, tags: speaker === null ? [] : [`speaker:${speaker}`] });
@@ -159,12 +173,13 @@ export function writeInkSource(script: GameScript): InkSource {
     }
 
     const included = [...bodies.keys()].sort();
+    const windowsReservedQuestIds = [...quests.values()].filter((q) => bodies.has(questFile(q.slug)) && isWindowsReservedFileName(`${q.slug}.ink`)).map((q) => q.id).sort();
     const files = new Map<string, string>();
     const main = [`// ${inkHeader(blanks)}`, ...included.map((file) => `INCLUDE ${file}`)];
     for (const [name, lines] of [[INK_MAIN_FILE, main] as const, ...included.map((file) => [file, bodies.get(file)!] as const)].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
         files.set(name, `${lines.join('\n')}\n`);
     }
-    return { files, knots, blanks };
+    return { files, knots, blanks, windowsReservedQuestIds };
 }
 
 /** The encounter's choices as the author wrote them; none when the field is empty. */

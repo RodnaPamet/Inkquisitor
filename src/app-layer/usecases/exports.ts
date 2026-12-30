@@ -48,7 +48,10 @@ import { logEvent } from '@/app-layer/events/audit';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
+import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
+import { isWindowsReservedFileName } from '@/lib/game/ink/windows-names';
+import { questFile } from '@/lib/game/ink/write';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
 import { coverObjectKey, decodeValidationMessages } from '@/lib/export/storage';
@@ -160,6 +163,12 @@ export interface ExportView {
     uncoveredGlyphs: number | null;
     /** 12.9: the blanks a game's ink source holds, once it is built; null for every other kind. */
     inkBlanks: number | null;
+    /**
+     * 12.9 (owner, 2026-12-30), with WINDOWS_RESERVED_NAME: each quest whose file in this ink source has a name Windows keeps
+     * for a device, read as it stands NOW: its name (null: deleted since) and, while its address is still such a name, the
+     * file (`quests/con.ink`); null once the address changed, when a new export no longer holds the file.
+     */
+    windowsReservedQuests: WindowsReservedQuestView[];
     hasCover: boolean;
     /** The cover it carried was deleted since (owner decision 2026-12-22): a rebuild of it fails COVER_GONE. */
     coverGone: boolean;
@@ -177,6 +186,31 @@ export interface ExportView {
     versionKeptUntil: string | null;
     /** It was built from a version that is gone (a year old, or a purged scene's): it cannot be rebuilt exactly. */
     versionGone: boolean;
+}
+
+export interface WindowsReservedQuestView {
+    id: string;
+    name: string | null;
+    file: string | null;
+}
+
+/** The quests the listed rows name, as they stand: their names and addresses (one read for the page). */
+export type QuestsNamed = ReadonlyMap<string, { name: string; slug: string }>;
+
+async function questsNamed(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, rows: readonly ExportRow[]): Promise<QuestsNamed> {
+    const ids = [...new Set(rows.flatMap((r) => r.windowsReservedQuestIds))];
+    if (ids.length === 0) return new Map();
+    return new Map((await BibleElementRepository.namesByIds(db, ctx.workspaceId, bookId, ids)).filter((e) => e.kind === 'QUEST').map((e) => [e.id, { name: e.name, slug: e.slug }] as const));
+}
+
+function windowsReservedQuests(row: ExportRow, quests: QuestsNamed): WindowsReservedQuestView[] {
+    if (!row.warnings.includes('WINDOWS_RESERVED_NAME')) return [];
+    return row.windowsReservedQuestIds.map((id) => {
+        const quest = quests.get(id);
+        if (!quest) return { id, name: null, file: null };
+        const file = questFile(quest.slug);
+        return { id, name: quest.name, file: isWindowsReservedFileName(`${quest.slug}.ink`) ? file : null };
+    });
 }
 
 export interface CoverView {
@@ -242,7 +276,7 @@ function isKnownExport(row: ExportRow): row is KnownExportRow {
 
 const EXPORT_KIND_NOT_KNOWN = { reason: 'EXPORT_KIND_NOT_KNOWN' } as const;
 
-export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now()): ExportView {
+export function exportView(row: KnownExportRow, sentences: string[], now: number = Date.now(), quests: QuestsNamed = new Map()): ExportView {
     const state = effectiveExportState(row, now);
     return {
         id: row.id,
@@ -259,6 +293,7 @@ export function exportView(row: KnownExportRow, sentences: string[], now: number
         warnings: row.warnings,
         uncoveredGlyphs: row.uncoveredGlyphs,
         inkBlanks: row.inkBlanks,
+        windowsReservedQuests: windowsReservedQuests(row, quests),
         hasCover: row.coverId !== null || row.coverGone,
         coverGone: row.coverGone,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
@@ -283,10 +318,11 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const listed = rows.slice(0, EXPORTS_LISTED_MAX);
         const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
+        const quests = await questsNamed(db, ctx, bookId, listed);
         const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId), milestones: await milestoneViews(db, ctx, bookId) } : null;
         return {
             book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
-            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
+            exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [], Date.now(), quests)),
             unknownKindExports: listed.filter((r) => !isKnownExport(r)).length,
             truncated: rows.length > EXPORTS_LISTED_MAX,
             cover: coverView(await ExportCoverRepository.current(db, ctx.workspaceId, bookId)),
@@ -306,7 +342,7 @@ export async function getExport(ctx: WorkspaceRequestContext, bookId: string, ex
         if (!row) throw new NotFoundError('Export not found.');
         if (!isKnownExport(row)) throw new NotFoundError('Export not found.', EXPORT_KIND_NOT_KNOWN);
         const m = await ExportFileRepository.messagesOf(db, ctx.workspaceId, [row.id]);
-        return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null));
+        return exportView(row, decodeValidationMessages(m[0]?.validationMessages ?? null), Date.now(), await questsNamed(db, ctx, bookId, [row]));
     });
 }
 
