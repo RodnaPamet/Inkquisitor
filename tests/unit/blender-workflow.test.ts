@@ -155,7 +155,7 @@ function fetchWith(given: string, kept?: string) {
         const archive = ARCHIVE;
         if (kept !== undefined) fs.writeFileSync(path.join(downloads, archive), kept);
         const run = spawnSync('bash', [path.join(REPO_ROOT, 'scripts/fetch-blender.sh'), path.join(dir, 'out', 'blender'), downloads], {
-            env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` },
+            env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}`, NODE_ENV: 'test' },
             encoding: 'utf8',
         });
         return {
