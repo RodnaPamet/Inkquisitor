@@ -267,6 +267,33 @@ describe("a folder's list", () => {
         expect(listed.files[FOLDER_FILES_MAX - 1]!.name).toBe('p499.png');
     });
 
+    it('gives the host a turn after every file, and stops between two when the host is to stop', async () => {
+        const png = pngClaiming(4, 4);
+        for (let n = 0; n < 40; n++) await writeFile(path.join(root, `p${n}.png`), png);
+        // Counted, never timed: how often anything else of the process got to run while the list was made.
+        let turns = 0;
+        let listing = true;
+        const other = (): void => {
+            turns++;
+            if (listing) setImmediate(other);
+        };
+        setImmediate(other);
+        const listed = await listFolder(root, never);
+        listing = false;
+        expect(listed).toMatchObject({ ok: true });
+        expect(turns).toBeGreaterThanOrEqual(40);
+
+        // The host is told to stop a few turns in: the list ends there, and is no list.
+        const stop = new AbortController();
+        let seen = 0;
+        const watch = (): void => {
+            if (++seen === 3) stop.abort();
+            else setImmediate(watch);
+        };
+        setImmediate(watch);
+        await expect(listFolder(root, stop.signal)).rejects.toThrow();
+    });
+
     it('follows no link, to a file or to a folder', async () => {
         const outside = await mkdtemp(path.join(os.tmpdir(), 'intake-out-'));
         try {

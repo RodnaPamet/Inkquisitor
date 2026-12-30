@@ -142,6 +142,21 @@ describe('from a file', () => {
         expect(newest!.manifest!.results.filter((r) => r.verdict === 'FAIL').map((r) => r.reason)).toContain('LICENCE_MISSING');
         expect(await refusal(decideAssetVersion(ctx, game, asset.id, newest!.id, { decision: 'APPROVED', sha256: newest!.sha256 }))).toMatchObject({ status: 409 });
         expect((await getGameAsset(ctx, game, asset.id)).newest!.state).toBe('CHECK_FAILED');
+
+        // What a version says of where it came from never changes. The same file again with nothing new to say is in the
+        // game already; with the licence it was missing it is the correction, a version of its own that can be approved.
+        await askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', at('f4/crate.glb')]], { licence: null }), o());
+        expect(await hostWorks()).toEqual(['asset-file:ALREADY_HERE']);
+        await askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', at('f4/crate.glb')]], { licence: 'cc-by-4.0', author: 'A Maker', sourceUrl: 'https://models.example/crate' }), o());
+        expect(await hostWorks()).toEqual(['asset-file:REGISTERED', 'asset-check:CHECKED']);
+        const corrected = (await getGameAsset(ctx, game, asset.id)).newest!;
+        expect(corrected).toMatchObject({ number: 2, state: 'CHECKED', licence: { code: 'cc-by-4.0' } });
+        expect(corrected.manifest!.representations[0]!.sha256).toBe(newest!.manifest!.representations[0]!.sha256);
+        await decideAssetVersion(ctx, game, asset.id, corrected.id, { decision: 'APPROVED', sha256: corrected.sha256 });
+        // And said once more, it is said already.
+        await askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', at('f4/crate.glb')]], { licence: 'cc-by-4.0', author: 'A Maker', sourceUrl: 'https://models.example/crate' }), o());
+        expect(await hostWorks()).toEqual(['asset-file:ALREADY_HERE']);
+        expect((await getGameAsset(ctx, game, asset.id)).versions).toHaveLength(2);
     });
 
     it('the same file twice is one version, in this asset and in another', async () => {
@@ -244,6 +259,45 @@ describe('from a folder', () => {
         await confirmAssetFolder(ctx, game, errandId, { files: [{ index: 0, assetId: asset.id, role: 'master' }], licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' }, o());
         expect(await hostWorks()).toEqual(['asset-file:FILE_CHANGED']);
         expect((await getGameAsset(ctx, game, asset.id)).versions).toEqual([]);
+    });
+
+    it('a .gltf of a folder is taken as the GLB the list said it would become, and not once a file it names changed', async () => {
+        const [first, second] = [await prop(), await prop()];
+        const gltf = (n: number) => Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extras: { n }, buffers: [{ uri: 'side.bin', byteLength: 8 }] }));
+        onDisk('g3/side.bin', Buffer.from('abcdefgh'));
+        onDisk('g3/one.gltf', gltf(1));
+        const from = { licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' };
+        const list = await errand({ do: 'FOLDER', path: at('g3'), handle: null });
+        if (list.view.result?.of !== 'FOLDER') throw new Error('no list');
+        const index = list.view.result.files.findIndex((f) => f.name === 'one.gltf');
+        await confirmAssetFolder(ctx, game, list.errandId, { files: [{ index, assetId: first.id, role: 'master' }], ...from }, o());
+        expect((await hostWorks())[0]).toBe('asset-file:REGISTERED');
+        expect((await getGameAsset(ctx, game, first.id)).newest!.manifest!.representations[0]!.sha256).toBe(list.view.result.files[index]!.sha256);
+
+        // The `.gltf` is as it was listed, and the file beside it is another one of the same size: what would be kept is not what was listed.
+        onDisk('g3/one.gltf', gltf(2));
+        const again = await errand({ do: 'FOLDER', path: at('g3'), handle: null });
+        onDisk('g3/side.bin', Buffer.from('ABCDEFGH'));
+        await confirmAssetFolder(ctx, game, again.errandId, { files: [{ index, assetId: second.id, role: 'master' }], ...from }, o());
+        expect(await hostWorks()).toEqual(['asset-file:FILE_CHANGED']);
+        expect((await getGameAsset(ctx, game, second.id)).versions).toEqual([]);
+    });
+
+    it('a .gltf chosen in the dialog is held to the file that was chosen', async () => {
+        const asset = await prop();
+        const shell = { ...o(), shell: true };
+        const text = Buffer.from(JSON.stringify({ asset: { version: '2.0' }, extras: { chosen: true }, buffers: [{ uri: 'side.bin', byteLength: 8 }] }));
+        onDisk('g4/side.bin', Buffer.from('abcdefgh'));
+        const file = onDisk('g4/chosen.gltf', text);
+        const chosen = () => issueFileHandle(appData, { is: 'FILE', path: file, bytes: text.length, sha256: sha256Of(text) });
+        await askForAssetFiles(ctx, game, asset.id, { ...mine([]), files: [{ role: 'master', handle: await chosen() }] }, shell);
+        expect((await hostWorks())[0]).toBe('asset-file:REGISTERED');
+
+        const stale = await chosen();
+        writeFileSync(file, Buffer.from(text.toString('latin1').replace('true', 'null')));
+        await askForAssetFiles(ctx, game, asset.id, { ...mine([]), files: [{ role: 'master', handle: stale }] }, shell);
+        expect(await hostWorks()).toEqual(['asset-file:FILE_CHANGED']);
+        expect((await getGameAsset(ctx, game, asset.id)).versions).toHaveLength(1);
     });
 
     it('a folder comes by its path where there is no shell and by a handle where there is one', async () => {

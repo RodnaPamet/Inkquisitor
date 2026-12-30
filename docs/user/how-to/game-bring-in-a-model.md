@@ -36,8 +36,12 @@ A picture or a sky is always brought in as **what things are made from**. Only a
    - **Address of the page you got it from**, and the day.
 4. Choose **Add these files**.
 
-A file whose licence you do not know is kept and checked like any other, but it cannot be approved until its licence is
-known. The same goes for a licence the list marks as one that cannot be used.
+A file whose licence you do not know is kept and checked like any other, but that version cannot be approved. The same
+goes for a licence the list marks as one that cannot be used. What a version says of where it came from never changes:
+once you know the licence, add the same file again with the right answers, and it becomes a new version that can be
+approved.
+
+The very same file with the very same answers makes no new version. The page says that it is in the game already.
 
 ## A whole folder
 
@@ -49,8 +53,9 @@ known. The same goes for a licence the list marks as one that cannot be used.
    for a new entry with the name filled in. Bringing files in never writes to the bible by itself.
 4. Say once where the chosen files came from, then choose **Bring in**.
 
-A file that is in the game already makes no new version, whatever it is called now. If a file changes between the list and
-the copy, it is refused: look in the folder again.
+A file that is in the game already cannot be chosen from the list, whatever it is called now. To correct what was
+recorded of it, add it as one file. If a file changes between the list and the copy, it is refused: look in the folder
+again.
 
 ## The free library
 
@@ -80,7 +85,8 @@ licence, the address it came from and the day, as they were recorded when the as
 asks for a credit come first.
 
 The file says what was written down. It does not say who owns anything, and it is not legal advice. Read it before you
-hand it on, and correct what was recorded wrongly by bringing the asset in again with the right answers.
+hand it on, and correct what was recorded wrongly by adding the same file again with the right answers and approving
+that version.
 
 ## What is not there yet
 

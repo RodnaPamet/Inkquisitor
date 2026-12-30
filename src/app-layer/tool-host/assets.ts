@@ -16,7 +16,7 @@ import { enqueue } from '@/app-layer/jobs/queue';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
 import { withoutDeletedWorkspaces } from '@/app-layer/repositories/workspace.repository';
-import { filesOfGame, giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, takeAssetPreview, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
+import { cameFromKey, filesOfGame, giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, takeAssetPreview, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { representationPaths, type AskReason } from '@/lib/game/asset/ask';
 import { blobPath, clearStaging, dropBlobs, takeIn, type Expected, type TakenIn } from '@/lib/game/asset/blobs';
@@ -27,6 +27,7 @@ import { preReadLoose, type PreRead } from '@/lib/game/asset/intake/pre-read';
 import { openedFile } from '@/lib/game/asset/opened-file';
 import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
 import { LOOSE_ROLE, type AssetFileKind } from '@/lib/game/asset/vocabulary';
+import { cleanAuthor } from '@/lib/game/asset/storage';
 import { notMeasured } from '@/lib/game/asset/checks/facts';
 import { judgeAsset, levelOf, type JudgedFile } from '@/lib/game/asset/checks/judge';
 import { LICENCES } from '@/lib/game/asset/licences';
@@ -79,8 +80,11 @@ export async function executeAssetFile(of: AssetFilePayload, deps: AssetDeps): P
             names.push(from);
         }
         // A file that is in this game already makes no new version (14.6): all of them known, and nothing is registered.
-        const { held } = await filesOfGame(of.workspaceId, bookId);
-        if (taken.every((t) => held.has(t.sha256))) return await refuse('ALREADY_HERE');
+        // BUT FOR A CORRECTION: what a version says of where it came from never changes, so the same file with another
+        // licence, maker or address is how a wrong record, or "I don't know", is put right, and that is a version.
+        const { held, recorded } = await filesOfGame(of.workspaceId, bookId);
+        const says = ask.origin === 'EDITED' ? null : cameFromKey({ licence: ask.licence, author: cleanAuthor(ask.author), sourceUrl: ask.sourceUrl });
+        if (taken.every((t) => held.has(t.sha256) && (says === null || recorded.get(t.sha256)?.has(says) === true))) return await refuse('ALREADY_HERE');
         const paths = representationPaths(errand.key, ask.files, names);
         for (const [i, t] of taken.entries()) copied.push({ path: paths[i]!, sha256: t.sha256, bytes: t.bytes, format: t.kind.format });
         const models = taken.filter((t) => t.facts !== null);

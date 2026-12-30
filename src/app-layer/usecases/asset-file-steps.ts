@@ -68,6 +68,8 @@ export interface HeldAt {
     readonly version: number;
     readonly path: string;
 }
+/** What was recorded of where a file came from, as one text to compare: its licence, its maker and its address. Never shown. */
+export const cameFromKey = (from: { licence: string | null; author: string | null; sourceUrl: string | null }): string => JSON.stringify([from.licence, from.author, from.sourceUrl]);
 /** Versions read for one such list. A game with more says so (`cut`), and what it did not read is not called new. */
 export const FILES_OF_GAME_VERSIONS_MAX = 5_000;
 const VERSIONS_A_PAGE = 100;
@@ -77,8 +79,10 @@ const VERSIONS_A_PAGE = 100;
  * transaction of its own, under the host's scope: a manifest is decrypted, and nothing of it leaves but ids, keys and paths
  * of ours.
  */
-export async function filesOfGame(workspaceId: string, bookId: string): Promise<{ held: Map<string, HeldAt>; cut: boolean }> {
+export async function filesOfGame(workspaceId: string, bookId: string): Promise<{ held: Map<string, HeldAt>; recorded: Map<string, Set<string>>; cut: boolean }> {
     const held = new Map<string, HeldAt>();
+    /** Under each hash, what every version that holds it recorded of where it came from (`cameFromKey`). */
+    const recorded = new Map<string, Set<string>>();
     const keys = new Map<string, string>();
     let after: string | null = null;
     for (let read = 0; read < FILES_OF_GAME_VERSIONS_MAX; ) {
@@ -89,16 +93,18 @@ export async function filesOfGame(workspaceId: string, bookId: string): Promise<
         });
         for (const row of page) {
             const at = { assetId: row.assetId, key: keys.get(row.assetId) ?? '', version: row.number };
-            for (const r of storedManifest(row.manifest)?.representations ?? []) {
+            const manifest = storedManifest(row.manifest);
+            for (const r of manifest?.representations ?? []) {
+                recorded.set(r.sha256, (recorded.get(r.sha256) ?? new Set()).add(cameFromKey(manifest!)));
                 const had = held.get(r.sha256);
                 if (!had || (had.assetId === at.assetId && had.version > at.version)) held.set(r.sha256, { ...at, path: r.path });
             }
         }
         read += page.length;
-        if (page.length < VERSIONS_A_PAGE) return { held, cut: false };
+        if (page.length < VERSIONS_A_PAGE) return { held, recorded, cut: false };
         after = page[page.length - 1]!.id;
     }
-    return { held, cut: true };
+    return { held, recorded, cut: true };
 }
 /** The files are in place: they become the asset's next version, and what was asked is done with. The version's id, or why not. */
 export async function registerAssetFiles(of: AssetFilePayload, errand: Extract<AssetFilesErrand, { ok: true }>, copied: readonly CopiedFile[], kind: AssetFileKind): Promise<{ versionId: string } | { no: AskReason }> {

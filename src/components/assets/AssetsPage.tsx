@@ -218,7 +218,7 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                     workspaceSlug={workspaceSlug}
                     bookId={book.id}
                     api={api}
-                    assets={list.assets.filter((a) => a.state !== 'RETIRED').map((a) => ({ id: a.id, key: a.key }))}
+                    assets={list.assets.filter((a) => a.state !== 'RETIRED').map((a) => ({ id: a.id, key: a.key, role: firstRoleOf(a.targetProfiles) }))}
                     open={open && open.asset.state !== 'RETIRED' ? { id: open.asset.id, key: open.asset.key } : null}
                     licences={licences}
                     today={today}
@@ -226,7 +226,6 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                     canEdit={page.canEdit}
                     shell={page.shell}
                     libraryOn={page.libraryOn}
-                    firstRole={open ? firstRoleOf(open.asset.targetProfiles) : 'engine-unreal'}
                     onBrought={() => void reload()}
                 />
             </div>

@@ -59,8 +59,8 @@ export interface BringInProps {
     workspaceSlug: string;
     bookId: string;
     api: Api;
-    /** The assets that can take files, by their keys. */
-    assets: ReadonlyArray<{ id: string; key: string }>;
+    /** The assets that can take files, by their keys. `role`: what a model brought into it is for, by the engine it was planned for. */
+    assets: ReadonlyArray<{ id: string; key: string; role: AskedRole }>;
     /** The asset that is open, which the library brings things into. */
     open: { id: string; key: string } | null;
     licences: readonly LicenceChoice[];
@@ -69,7 +69,6 @@ export interface BringInProps {
     canEdit: boolean;
     shell: boolean;
     libraryOn: boolean;
-    firstRole: AskedRole;
     onBrought: () => void;
 }
 
@@ -92,7 +91,7 @@ export function BringIn(props: BringInProps) {
     );
 }
 
-function FolderPanel({ workspaceSlug, bookId, api, assets, licences, today, canEdit, shell, firstRole, onBrought }: BringInProps) {
+function FolderPanel({ workspaceSlug, bookId, api, assets, licences, today, canEdit, shell, onBrought }: BringInProps) {
     const t = useTranslations('game.assets.bring.folder');
     const ta = useTranslations('game.assets.add');
     const tb = useTranslations('game.assets');
@@ -135,7 +134,7 @@ function FolderPanel({ workspaceSlug, bookId, api, assets, licences, today, canE
         setBusy(true);
         try {
             const { assets: answered } = await api.confirmFolder(list.errandId, {
-                files: chosen.map(([index, assetId]) => ({ index: Number(index), assetId, role: list.files[Number(index)]!.is === 'MODEL' ? firstRole : LOOSE_ROLE })),
+                files: chosen.map(([index, assetId]) => ({ index: Number(index), assetId, role: list.files[Number(index)]!.is === 'MODEL' ? (assets.find((a) => a.id === assetId)?.role ?? LOOSE_ROLE) : LOOSE_ROLE })),
                 licence: licence === NOBODY_SAID ? null : licence,
                 author: author.trim() || null,
                 sourceUrl: sourceUrl.trim() || null,

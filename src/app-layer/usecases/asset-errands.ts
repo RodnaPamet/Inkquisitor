@@ -152,7 +152,8 @@ export async function confirmAssetFolder(ctx: WorkspaceRequestContext, bookId: s
         if (named.ok && named.kind.is !== 'MODEL' && chosen.role !== LOOSE_ROLE) throw new ValidationError('A picture or a sky is what things are made from.', { reason: 'ROLE_NOT_FOR_FILE', index: chosen.index });
         const of = byAsset.get(chosen.assetId) ?? [];
         // The folder as the host found it, and the name it listed: both are this computer's own.
-        of.push({ role: chosen.role, path: fileUnder(root, file.name), expect: { sha256: file.sha256, bytes: file.bytes } });
+        // Of a `.gltf` the list's hash is of the GLB it would become, the files it names with it.
+        of.push({ role: chosen.role, path: fileUnder(root, file.name), expect: { sha256: file.sha256, bytes: file.bytes, ...(named.ok && named.kind.packed ? { kept: true as const } : {}) } });
         if (of.length > ASKED_FILES_MAX) throw new ValidationError('That is more files than one version holds.', { reason: 'TOO_MANY_FOR_ONE_ASSET', max: ASKED_FILES_MAX, assetId: chosen.assetId });
         byAsset.set(chosen.assetId, of);
     }

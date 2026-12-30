@@ -9,6 +9,10 @@
  * and hashed through that one opening. A folder of ours or of a tool (`.git`, `.inkquisitor`, anything whose name begins
  * with a dot) is passed by. Hashing stops at `FOLDER_HASH_BYTES_MAX` in all: a file past that is listed with no hash, and
  * is then not called new or known. Node only; the tool host's.
+ *
+ * THE HOST GOES ON LIVING WHILE IT READS: a list may hash some gigabytes, and the process that does it also keeps its
+ * job's claim alive and hears that it is to stop. So the event loop is given a turn after every file and after every
+ * `HASH_TURN_BYTES` of one, counted, never timed.
  */
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
@@ -28,16 +32,23 @@ export type ListedFile = Omit<FolderFile, 'heldAt' | 'match'>;
 
 const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-function hashOpened(fd: number, size: number, signal: AbortSignal): string | null {
+export const HASH_TURN_BYTES = 16 * PIECE;
+const turn = (): Promise<void> => new Promise((done) => setImmediate(done));
+
+async function hashOpened(fd: number, size: number, signal: AbortSignal): Promise<string | null> {
     const hash = createHash('sha256');
     const piece = Buffer.alloc(PIECE);
     let at = 0;
-    for (;;) {
+    for (let sinceTurn = 0; ; ) {
         signal.throwIfAborted();
         const n = readSync(fd, piece, 0, PIECE, at);
         if (n === 0) break;
         at += n;
         hash.update(piece.subarray(0, n));
+        if ((sinceTurn += n) >= HASH_TURN_BYTES) {
+            sinceTurn = 0;
+            await turn();
+        }
     }
     return at === size ? hash.digest('hex') : null;
 }
@@ -69,7 +80,7 @@ async function judged(absolute: string, name: string, room: { bytes: number }, s
         if (!claims.ok) return { ...of, refused: claims.reason, sha256: null };
         if (stat.size > room.bytes) return { ...of, refused: null, sha256: null };
         room.bytes -= stat.size;
-        const sha256 = hashOpened(fd, stat.size, signal);
+        const sha256 = await hashOpened(fd, stat.size, signal);
         return sha256 === null ? { ...of, refused: 'FILE_CHANGED', sha256 } : { ...of, refused: null, sha256 };
     } finally {
         closeSync(fd);
@@ -104,7 +115,11 @@ export async function listFolder(folder: string, signal: AbortSignal): Promise<F
     }
     const room = { bytes: FOLDER_HASH_BYTES_MAX };
     const files: ListedFile[] = [];
-    for (const name of names) files.push(await judged(path.join(root, ...name.split('/')), name, room, signal));
+    for (const name of names) {
+        files.push(await judged(path.join(root, ...name.split('/')), name, room, signal));
+        await turn();
+        signal.throwIfAborted();
+    }
     return { ok: true, root, files, cut };
 }
 

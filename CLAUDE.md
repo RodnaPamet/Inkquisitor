@@ -4773,9 +4773,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   packed by `packGltf`, which reads no side file whose name leaves the folder. A picture or a sky is role `master` alone.
   A PATH OR A HANDLE: where `hasShell()` says yes a route takes the dialog's one-use handle and refuses a typed path, and
   the other way about where it says no (today, everywhere); 11.5 builds the shell that issues a handle. A FILE THAT IS IN
-  THE GAME ALREADY MAKES NO NEW VERSION (`ALREADY_HERE`, by hash, over every version of the game). A folder is listed
-  first and copies nothing; its confirmation names files of that list by index, each with the hash and size the list
-  found (`expect`), and no request may say `expect`, `map` or origin LIBRARY (`assetAskInput`). What the page asks the host
+  THE GAME ALREADY MAKES NO NEW VERSION (`ALREADY_HERE`, by hash, over every version of the game), unless the ask
+  records another licence, maker or address than every version that holds it (`cameFromKey`): that is the only way a
+  wrong record, or "I don't know", is put right. A folder is listed first, copies nothing and gives the host a turn after
+  every file; its confirmation names files of that list by index, each with the size and hash the list found (`expect`;
+  of a `.gltf` the hash is of the GLB it becomes, `kept`), and no request may say `expect`, `map` or origin LIBRARY
+  (`assetAskInput`). What the page asks the host
   that a payload may not hold (a folder's path, a search word) waits on the disk as an errand; the job carries ids.
   THE LIBRARY has two doors (the guard lists them) and one module that names its three hosts; off until turned on, and
   off asks nobody: each door asks `libraryIsOn` itself before its first request. HTTPS, a listed host, a redirect only to

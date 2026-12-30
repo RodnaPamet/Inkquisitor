@@ -329,6 +329,25 @@ it('a folder is listed first: what each file is, what cannot be taken, what is h
     expect(requests.find((r) => r.url.endsWith('/confirm'))?.body).toEqual({ files: [{ index: 0, assetId: 'as_1', role: 'engine-unreal' }], licence: null, author: null, sourceUrl: null, obtainedAt: '2026-12-29' });
 }, 15_000);
 
+it('a model of a folder is for the engine of the asset it is brought into, whichever asset is open', async () => {
+    const file = { name: 'wheel.glb', bytes: 2_048, is: 'MODEL', refused: null, sha256: SHA, heldAt: null, match: null };
+    const { requests } = mockFetch({
+        [`POST ${API}/errands`]: { status: 202, json: { errandId: 'e4', sent: true } },
+        [`GET ${API}/errands/e4`]: errandOf({ of: 'FOLDER', cut: false, heldCut: false, files: [file] }),
+        [`POST ${API}/errands/e4/confirm`]: { status: 202, json: { assets: [{ assetId: 'as_2', asked: true, reason: null, files: 1 }] } },
+        ...reads(detail(version())),
+    });
+    const page = pageOf(detail(version()));
+    // The open asset is planned for Unreal; the other one for Unity.
+    show({ ...page, list: { ...page.list, assets: [asset(), asset({ id: 'as_2', elementId: 'el_2', key: 'water_wheel', targetProfiles: ['unity-desktop-urp'] })] } });
+    fireEvent.change(screen.getByLabelText('Where the folder is'), { target: { value: '/home/ada/models' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Look in the folder' }));
+    fireEvent.change(await screen.findByRole('combobox', { name: 'What to do with wheel.glb' }, { timeout: 4000 }), { target: { value: 'as_2' } });
+    fireEvent.change(document.getElementById('assets-folder-licence')!, { target: { value: 'own-work' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Bring in 1 file' }));
+    await waitFor(() => expect(requests.find((r) => r.url.endsWith('/confirm'))?.body).toMatchObject({ files: [{ index: 0, assetId: 'as_2', role: 'engine-unity' }] }));
+}, 15_000);
+
 it('a folder that cannot be listed says why, in words', async () => {
     mockFetch({ [`POST ${API}/errands`]: { status: 202, json: { errandId: 'e3', sent: true } }, [`GET ${API}/errands/e3`]: errandOf(null, 'REFUSED', 'FILE_MISSING') });
     show(pageOf(detail(version())));

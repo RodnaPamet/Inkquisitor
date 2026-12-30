@@ -24,10 +24,11 @@ export const ASKED_ENDING = '.glb';
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 /**
  * One file: by its PATH, typed (no shell), or by a one-use HANDLE the shell's dialog gave (`intake/file-handle.ts`), never
- * both. `expect`: what a list of a folder found there, so that a file put in its place since is not taken for it. Code
- * writes it; a request's is dropped (`assetAskInput`).
+ * both. `expect`: what a list of a folder found there, so that a file put in its place since is not taken for it: the
+ * size of the file, and its hash, or with `kept` the hash of what would be kept of it (of a `.gltf`, the GLB made of it and
+ * of the files it names). Code writes it; a request's is refused (`assetAskInput`).
  */
-const expect = z.strictObject({ sha256, bytes: z.int().min(0) });
+const expect = z.strictObject({ sha256, bytes: z.int().min(0), kept: z.literal(true).optional() });
 /** `map`: which of our three masters a picture made here is (`loose-pictures.ts`); it is named after it. */
 const byPath = z.strictObject({ role: z.enum(ASKED_ROLES), path: z.string().min(1).max(4_096), expect: expect.optional(), map: z.enum(ENGINE_MAPS).optional() });
 const byHandle = z.strictObject({ role: z.enum(ASKED_ROLES), handle: z.string().regex(HANDLE_PATTERN) });

@@ -47,10 +47,18 @@ type NotKept = { ok: false; reason: AskReason };
 /** `facts` of a model, `picture` of a loose picture or a sky: what its own reader found before it got its name. */
 export type TakenIn = (Kept & { kind: IntakeKind; facts: PrefilterFacts | null; picture: LoosePicture | null }) | NotKept;
 /** What a list of a folder, or the shell's dialog, found there: another file under the name since is not taken for it. */
+/**
+ * `bytes` is of the file as it lies there. So is `sha256`, but for `kept`: then it is of what would be kept, which for a
+ * `.gltf` is the GLB made of it and of every file it names, so that a changed side file is caught too.
+ */
 export interface Expected {
     readonly sha256: string | null;
     readonly bytes: number | null;
+    readonly kept?: boolean;
 }
+/** A `.gltf` as it lies there, against what was found of it before. */
+const sameFile = (expected: Expected | null, bytes: Buffer): boolean =>
+    !expected || ((expected.bytes === null || expected.bytes === bytes.length) && (expected.kept === true || expected.sha256 === null || expected.sha256 === createHash('sha256').update(bytes).digest('hex')));
 
 const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code;
 const CANNOT_OPEN: Readonly<Record<string, AskReason>> = { ENOENT: 'FILE_MISSING', ENOTDIR: 'FILE_MISSING', EACCES: 'NOT_ALLOWED_TO_READ', EPERM: 'NOT_ALLOWED_TO_READ' };
@@ -89,7 +97,10 @@ async function takeInNamed(appData: string, bookId: string, file: string, name: 
     let facts: PrefilterFacts | null = null;
     let picture: LoosePicture | null = null;
     const refuse = (staged: string, sha256: string, bytes: number): AskReason | null => {
-        if (expected && ((expected.sha256 !== null && expected.sha256 !== sha256) || (expected.bytes !== null && expected.bytes !== bytes))) return 'FILE_CHANGED';
+        // Of a `.gltf` the file itself was held to what was expected as it was read (`packedGlb`); here is the GLB made of it.
+        const hashIsOfThis = !kind.packed || expected?.kept === true;
+        if (expected && hashIsOfThis && expected.sha256 !== null && expected.sha256 !== sha256) return 'FILE_CHANGED';
+        if (expected && !kind.packed && expected.bytes !== null && expected.bytes !== bytes) return 'FILE_CHANGED';
         const fd = openSync(staged, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
         try {
             if (kind.format === 'glb') {
@@ -110,7 +121,7 @@ async function takeInNamed(appData: string, bookId: string, file: string, name: 
     let packed: string | null = null;
     try {
         if (kind.packed) {
-            const made = await packedGlb(appData, bookId, file);
+            const made = await packedGlb(appData, bookId, file, expected);
             if (!made.ok) return made;
             from = packed = made.file;
         }
@@ -122,7 +133,7 @@ async function takeInNamed(appData: string, bookId: string, file: string, name: 
 }
 
 /** A `.gltf` and what it names, as one GLB in `staging`. */
-async function packedGlb(appData: string, bookId: string, file: string): Promise<{ ok: true; file: string } | NotKept> {
+async function packedGlb(appData: string, bookId: string, file: string, expected: Expected | null): Promise<{ ok: true; file: string } | NotKept> {
     let gltf: Buffer;
     try {
         const from = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
@@ -137,6 +148,7 @@ async function packedGlb(appData: string, bookId: string, file: string): Promise
     } catch (err) {
         return { ok: false, reason: CANNOT_OPEN[codeOf(err) ?? ''] ?? 'COULD_NOT_COPY' };
     }
+    if (!sameFile(expected, gltf)) return { ok: false, reason: 'FILE_CHANGED' };
     const made = await packGltf(gltf, sideFileReader(path.dirname(path.resolve(file))), PREFILTER_BOUNDS.bytes);
     if (!made.ok) return made;
     const staged = path.join(stagingOf(appData, bookId), randomUUID());
