@@ -9,16 +9,17 @@
 #
 #   db.dump.age        pg_dump --format=custom of the database, encrypted with age to the recipients file
 #   storage.tar.age    the stored objects (export files, covers: the `storage` volume), encrypted the same way
-#   manifest.json      counts and hashes, no author text: the dump's snapshot's row count of every table and its
-#                      applied migrations (what the restore drill compares against), and each file's size and SHA-256
+#   manifest.json      counts and hashes, no author text: the dump's snapshot's row count of every table (but the
+#                      evidence room's, below) and its applied migrations (what the restore drill compares against),
+#                      and each file's size and SHA-256
 #
 # then copies the directory to the S3-compatible remote with rclone, prunes the remote past BACKUP_RETENTION_DAYS and
 # the local copies past BACKUP_LOCAL_KEEP, and, on success only, calls the heartbeat URL (the monitor that alerts
 # when a night's backup is missing: docs/operations/monitoring.md).
 #
 # THE ROW COUNTS ARE THE DUMP'S. A session opens a REPEATABLE READ transaction and exports its snapshot; pg_dump reads
-# under that snapshot (--snapshot) while the same session counts every table, so the counts are of exactly the rows
-# the dump holds, whatever was written meanwhile.
+# under that snapshot (--snapshot) while the same session counts every table it holds rows of, so the counts are of
+# exactly the rows the dump holds, whatever was written meanwhile.
 #
 # THE EVIDENCE ROOM'S ROWS ARE IN NO DUMP (17.1, D82): what an author recorded of a studied game is never backed up.
 # pg_dump keeps those tables' structure and leaves their rows out (EVIDENCE_DUMP_EXCLUDE, below), and the counts leave
