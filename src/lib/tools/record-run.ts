@@ -13,7 +13,7 @@
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { constants } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { CommandId } from './catalogue';
@@ -214,12 +214,29 @@ export interface RecordPlaces {
 export async function makePicturesFolder(folder: string, at: RecordPlaces): Promise<string | null> {
     if (picturesFolderRefused(folder, at)) return null;
     try {
+        const real: RecordPlaces = { cwd: await realpath(at.cwd), recordsFolder: await realpath(at.recordsFolder).catch(() => at.recordsFolder) };
+        // Where it WOULD lie, asked of the disk before anything is made: a link already on the way makes no folder elsewhere.
+        if (picturesFolderRefused(await whereItWouldLie(folder), real)) return null;
         await mkdir(folder, { recursive: true });
-        const real = await realpath(folder);
-        if (picturesFolderRefused(real, { cwd: await realpath(at.cwd), recordsFolder: await realpath(at.recordsFolder).catch(() => at.recordsFolder) })) return null;
-        return (await readdir(real)).length === 0 ? real : null;
+        const made = await realpath(folder);
+        if (picturesFolderRefused(made, real)) return null;
+        return (await readdir(made)).length === 0 ? made : null;
     } catch {
         return null;
+    }
+}
+
+/** The real path of the nearest folder that is there, and under it the names that are not there yet. */
+async function whereItWouldLie(folder: string): Promise<string> {
+    const toMake: string[] = [];
+    for (let at = folder; ; at = path.dirname(at)) {
+        try {
+            return path.join(await realpath(at), ...toMake);
+        } catch (err) {
+            // a name that is there and leads nowhere (a dangling link) is not a folder to make
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || path.dirname(at) === at || (await readlink(at).then(() => true, () => false))) throw err;
+            toMake.unshift(path.basename(at));
+        }
     }
 }
 
@@ -241,13 +258,17 @@ export async function keepPictures(run: Pick<RecordRun, 'pictureFiles'>, record:
         const to = path.join(folder, name);
         let kept: PictureKept['kept'] = 'MISSING';
         if (from !== undefined) {
+            let copied = false;
             try {
+                // never over a file that is there, and the hash is asked of the copy itself, not of what was copied from
                 await copyFile(from, to, constants.COPYFILE_EXCL);
+                copied = true;
                 kept = sha256Of(await readFile(to)) === sha256 ? 'KEPT' : 'DIFFERS';
-                if (kept === 'DIFFERS') await rm(to, { force: true });
             } catch {
                 kept = 'MISSING';
             }
+            // only a copy this call made is ever removed: one that is not the record's, or that could not be read back
+            if (copied && kept !== 'KEPT') await rm(to, { force: true }).catch(() => undefined);
         }
         all.push({ name, sha256, kept });
     }

@@ -1,6 +1,6 @@
 /** Engine records (Phase 13.1): what makes one current, what is pinned, and the script that makes one. */
 import { existsSync, readdirSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
@@ -228,6 +228,24 @@ describe('the script', () => {
                 try {
                     await symlink(outside, path.join(cwd, 'linked'));
                     expect(await makePicturesFolder(path.join(cwd, 'linked', 'pictures'), at)).toBeNull();
+                    expect(await makePicturesFolder(path.join(cwd, 'linked', 'a', 'b'), at)).toBeNull();
+                    expect(readdirSync(outside)).toEqual([]); // and nothing was made where it leads
+                    // nor among the records, by a link to them or to a folder above them
+                    await mkdir(at.recordsFolder, { recursive: true });
+                    await symlink(at.recordsFolder, path.join(cwd, 'records-link'));
+                    await symlink(path.dirname(at.recordsFolder), path.join(cwd, 'docs-link'));
+                    expect(await makePicturesFolder(path.join(cwd, 'records-link'), at)).toBeNull();
+                    expect(await makePicturesFolder(path.join(cwd, 'records-link', 'pictures'), at)).toBeNull();
+                    expect(await makePicturesFolder(path.join(cwd, 'docs-link', path.basename(at.recordsFolder), 'pictures'), at)).toBeNull();
+                    expect(readdirSync(at.recordsFolder)).toEqual([]);
+                    // a link that leads nowhere is not a folder to make, and one inside the working directory is fine
+                    await symlink(path.join(outside, 'not-there'), path.join(cwd, 'dangling'));
+                    expect(await makePicturesFolder(path.join(cwd, 'dangling'), at)).toBeNull();
+                    expect(await makePicturesFolder(path.join(cwd, 'dangling', 'pictures'), at)).toBeNull();
+                    expect(readdirSync(outside)).toEqual([]);
+                    await symlink(path.join(cwd, 'out'), path.join(cwd, 'inside-link'));
+                    expect(await makePicturesFolder(path.join(cwd, 'inside-link', 'more'), at)).toBe(path.join(await realpath(cwd), 'out', 'more'));
+                    await rm(at.recordsFolder, { recursive: true });
                 } finally {
                     await rm(outside, { recursive: true, force: true });
                 }
