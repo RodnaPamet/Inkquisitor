@@ -130,10 +130,15 @@ export function economyFlows(graph: StructureGraph): EconomyFlows {
             continue;
         }
         for (const l of gives) if (l.amount === null) unknown.add(l.toId);
+        // One that takes nothing and whose every gift has no amount moves nothing: a round does not stop at it.
+        if (takes.length === 0 && gives.every((l) => l.amount === null)) continue;
         place.set(m.id, mechanics.length);
         mechanics.push({ id: m.id, takes: amounts(takes, 'toId'), gives: amounts(gives, 'toId') });
     }
-    const loops = loopEntries.map((e): Loop => ({ id: e.id, runs: graph.from(e.id, 'runs_through').flatMap((l) => place.get(l.toId) ?? []), pays: amounts(graph.from(e.id, 'pays_out'), 'toId') }));
+    // Nor at a loop that runs through nothing that moves anything and pays nothing: the round is there (`hasLoop`), and it is empty.
+    const loops = loopEntries
+        .map((e): Loop => ({ id: e.id, runs: graph.from(e.id, 'runs_through').flatMap((l) => place.get(l.toId) ?? []), pays: amounts(graph.from(e.id, 'pays_out'), 'toId') }))
+        .filter((l) => l.runs.length + l.pays.length > 0);
     const written = links.filter((l) => l.amount !== null && !never(l));
     const earnings = written.filter((l) => l.type === 'earned_from').map((l) => ({ r: index(l.fromId), n: l.amount!, chance: l.chance ?? 1000 }));
     const trades = written.filter((l) => l.type === 'converts_to').map((l) => ({ from: index(l.fromId), to: index(l.toId), n: l.amount! }));

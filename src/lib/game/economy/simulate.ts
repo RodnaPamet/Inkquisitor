@@ -11,9 +11,10 @@
  * What could be paid in either reading is never called out of reach. With nothing to buy and nothing to turn, the two are
  * the same and one is played.
  *
- * WORK is counted, never timed: a step is one amount looked at for one run, or one throw. How many rounds there is room for
- * is known before the first, so every run is played for the same number. A generator, so the caller gives the event loop
- * back at each `yield`.
+ * WORK is counted, never timed: a step is one amount looked at for one run, one throw, or one stop at a loop or at a mechanic
+ * of it. Nothing a round does for a run is left out of the count, so the steps follow the work, and the turns given back
+ * follow the steps. How many rounds there is room for is known before the first, so every run is played for the same
+ * number. A generator, so the caller gives the event loop back at each `yield`.
  */
 import type { Amount, Economy } from './flows';
 import { comesUp } from './random';
@@ -62,7 +63,9 @@ export function* playRounds(economy: Economy, options: PlayOptions = {}): Genera
     const readings = trades.length + prices.length > 0 ? 2 : 1;
 
     // ─── How many rounds there is room for ───────────────────────────────────────────────────────────────────────
-    const inLoops = loops.reduce((n, l) => n + l.pays.length + l.runs.reduce((k, m) => k + mechanics[m]!.takes.length + mechanics[m]!.gives.length, 0), 0);
+    // A loop is a step and so is each mechanic it stops at, whatever they move: a round that visits ten thousand of them
+    // and moves nothing is ten thousand steps, and never work that nobody counted.
+    const inLoops = loops.reduce((n, l) => n + 1 + l.pays.length + l.runs.reduce((k, m) => k + 1 + mechanics[m]!.takes.length + mechanics[m]!.gives.length, 0), 0);
     const throws = earnings.reduce((n, e) => n + (e.chance < 1000 ? times : 1), 0);
     // One round of one run: never more than the steps between two yields where a round fits at all (`workMax / runs`).
     const runCost = Math.max(1, throws + readings * (inLoops + earnings.length + trades.length + prices.length));

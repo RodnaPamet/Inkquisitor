@@ -82,7 +82,8 @@ export function* checkEconomy(game: StructureGame, graph: StructureGraph, option
             resources.filter((r) => takes(r).length > 0),
             // Two that only turn into each other are given by each other, and neither ever begins (the graph's own rule).
             (r) => (flows.numbered.has(r) ? gives(r).length === 0 || graph.sourceless.has(r) : null),
-            (r) => ({ entry: r, others: unique(takes(r)), figures: { start: figure(r).startAmount ?? 0 } }),
+            // A start amount nobody wrote is said as that, never as nought.
+            (r) => ({ entry: r, others: unique(takes(r)), figures: { start: figure(r).startAmount } }),
         );
         if (played) {
             // Given to the end, and not out of a store that runs out: a few that came once do not pile up.

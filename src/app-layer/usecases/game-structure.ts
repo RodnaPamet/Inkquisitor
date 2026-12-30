@@ -22,9 +22,7 @@ import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
 import { isConditionValue } from '@/lib/bible/value-shape';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { checkStructure } from '@/lib/game/structure/checks';
-import { checkEconomy } from '@/lib/game/economy/checks';
-import { played } from '@/lib/game/economy/simulate';
-import { economyView } from '@/lib/game/economy/view';
+import { playEconomyInTurn } from '@/lib/game/economy-turn';
 import { ECONOMY_FLOW_TYPES, ECONOMY_TIMES_DEFAULT, type EconomyView } from '@/lib/game/economy/vocabulary';
 import type { StructureEntry, StructureGame, StructureLink } from '@/lib/game/structure/game';
 import { structureGraph, type StructureGraph } from '@/lib/game/structure/graph';
@@ -145,6 +143,7 @@ export async function getGameEconomy(ctx: WorkspaceRequestContext, bookId: strin
     return economyOf(game, structureGraph(game), times);
 }
 
-async function economyOf(game: StructureGame, graph: StructureGraph, times: number): Promise<EconomyView> {
-    return economyView(await played(checkEconomy(game, graph, { times })), times);
+/** Played once the transaction is over, and in its turn: one game's rounds at a time in this process (`economy-turn.ts`). */
+function economyOf(game: StructureGame, graph: StructureGraph, times: number): Promise<EconomyView> {
+    return playEconomyInTurn(game, graph, times);
 }

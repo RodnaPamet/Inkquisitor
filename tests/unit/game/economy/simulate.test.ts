@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { economyFlows } from '@/lib/game/economy/flows';
+import { economyFlows, type Economy } from '@/lib/game/economy/flows';
 import { nextUint32 } from '@/lib/game/economy/random';
 import { played, playedAtOnce, playRounds, type Played } from '@/lib/game/economy/simulate';
 import { ECONOMY_RUNS, ECONOMY_STEPS, ECONOMY_WORK_MAX, ECONOMY_YIELD_EVERY } from '@/lib/game/economy/vocabulary';
@@ -263,6 +263,73 @@ it('lets what else is waiting have its turn while it plays', async () => {
     going = false;
     // The other one's first and last turn may fall outside the play.
     expect(others).toBeGreaterThanOrEqual(Math.floor(steps / ECONOMY_YIELD_EVERY) - 2);
+});
+
+/** The economy with every list of it watched: how many times a round's code read an entry of one. */
+function watched(economy: Economy): { economy: Economy; reads: () => number } {
+    let reads = 0;
+    const watch = <T>(list: readonly T[]): T[] =>
+        new Proxy([...list], {
+            get(target, key, receiver) {
+                if (typeof key === 'string' && key !== '' && key.trim() !== '' && Number.isInteger(Number(key))) reads += 1;
+                return Reflect.get(target, key, receiver) as unknown;
+            },
+        });
+    return {
+        economy: {
+            resources: economy.resources,
+            mechanics: watch(economy.mechanics.map((m) => ({ ...m, takes: watch(m.takes), gives: watch(m.gives) }))),
+            loops: watch(economy.loops.map((l) => ({ ...l, runs: watch(l.runs), pays: watch(l.pays) }))),
+            earnings: watch(economy.earnings),
+            trades: watch(economy.trades),
+            prices: watch(economy.prices),
+        },
+        reads: () => reads,
+    };
+}
+
+describe('nothing a round does is left out of the count', () => {
+    const coin = resource('coin');
+    const reward: LinkSpec = ['coin', 'earned_from', 'quest', null, 1, 500];
+    /** What a round reads of the game, for each step it counts: a few, whatever the game holds. */
+    const readsAStep = (economy: Economy, options: { runs: number; rounds: number }) => {
+        const seen = watched(economy);
+        const { steps, rounds } = playedAtOnce(playRounds(seen.economy, options));
+        expect(rounds).toBe(options.rounds);
+        return seen.reads() / steps;
+    };
+
+    it('loops that move nothing, and mechanics whose gifts have no amount, are no part of a round', () => {
+        const idle = Array.from({ length: 300 }, (_, i): EntrySpec => [`loop${i}`, 'CORE_LOOP']);
+        const dry = Array.from({ length: 300 }, (_, i): EntrySpec => [`m${i}`, 'MECHANIC']);
+        const economy = economyOf(gameOf([ROUND, ...idle, ...dry, ['quest', 'QUEST'], coin, resource('dust')], [reward, ...dry.flatMap(([m]): LinkSpec[] => [['round', 'runs_through', m], [m, 'produces', 'dust']])]));
+        expect([economy.loops, economy.mechanics]).toEqual([[], []]);
+        expect(readsAStep(economy, { runs: 20, rounds: 30 })).toBeLessThanOrEqual(4);
+    });
+
+    it('a round handed loops and mechanics that move nothing counts a step for each, so its turns still follow its work', () => {
+        // Not what `flows.ts` makes: the rounds must not lean on that.
+        const nothing = { id: 'm', takes: [], gives: [] };
+        const economy: Economy = { ...economyOf(gameOf([ROUND, ['quest', 'QUEST'], coin], [reward])), mechanics: [nothing], loops: Array.from({ length: 300 }, (_, i) => ({ id: `loop${i}`, runs: [0, 0, 0], pays: [] })) };
+        expect(readsAStep(economy, { runs: 20, rounds: 30 })).toBeLessThanOrEqual(4);
+        const { steps } = playedAtOnce(playRounds(economy, { runs: 20, rounds: 30 }));
+        expect(steps).toBeGreaterThanOrEqual(20 * 30 * 300 * 4);
+    });
+
+    it('many loops through one mechanic: each stop is counted, and there is room for fewer rounds', () => {
+        const loops = Array.from({ length: 400 }, (_, i): EntrySpec => [`loop${i}`, 'CORE_LOOP']);
+        const economy = economyOf(gameOf([...loops, ['m', 'MECHANIC'], resource('a', { startAmount: 5 }), resource('b')], [...loops.map(([l]): LinkSpec => [l, 'runs_through', 'm']), ['m', 'consumes', 'a', null, 1], ['m', 'produces', 'b', null, 1]]));
+        expect(readsAStep(economy, { runs: 20, rounds: 30 })).toBeLessThanOrEqual(4);
+        // Four hundred stops a round for each of two hundred runs: not all three hundred rounds fit.
+        expect(playedAtOnce(playRounds(economy, { workMax: TENTH })).rounds).toBe(Math.floor(TENTH / (400 * 4 * ECONOMY_RUNS)));
+    });
+
+    it('holds for the seeded games too', () => {
+        for (let seed = 1; seed <= 60; seed += 1) {
+            const { economy } = economyFlows(structureGraph(randomGame(seed)));
+            expect([seed, readsAStep(economy, { runs: 3, rounds: 12 }) <= 4]).toEqual([seed, true]);
+        }
+    });
 });
 
 // ─── A seed says it all ──────────────────────────────────────────────────────────────────────────────────────────────

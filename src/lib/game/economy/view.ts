@@ -62,5 +62,6 @@ export function economyView({ graph, flows, played, reason, checks, findings, sh
         noAmount: cut(reason === 'CUT' ? [] : flows.noAmount, ECONOMY_LIST_MAX, (l) => ({ type: l.type as EconomyFlowType, from: ref(l.fromId), to: ref(l.toId) })),
         notInARound: cut(reason === 'CUT' ? [] : flows.notInARound, ECONOMY_LIST_MAX, ref),
         chanceNotSaid: flows.chanceNotSaid,
+        startNotSaid: played === null ? 0 : flows.economy.resources.filter((r) => graph.entries.get(r.id)!.startAmount === null).length,
     };
 }

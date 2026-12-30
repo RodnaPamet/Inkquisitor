@@ -21,8 +21,12 @@ export const ECONOMY_FINDINGS = [
 ] as const;
 export type EconomyFindingId = (typeof ECONOMY_FINDINGS)[number];
 
-/** The findings that are said of what is written; every other one is said of the runs, and of what they take for granted. */
-export const ECONOMY_WRITTEN_FINDINGS: readonly EconomyFindingId[] = ['NO_SOURCE', 'NO_DRAIN'];
+/**
+ * The findings that are said of what is written; every other one is said of the runs, and of what they take for granted.
+ * NO_DRAIN is of the runs: that nothing takes it and nothing limits it is written, but that it goes on coming is what the
+ * rounds showed, and another number of times a round may show otherwise.
+ */
+export const ECONOMY_WRITTEN_FINDINGS: readonly EconomyFindingId[] = ['NO_SOURCE'];
 
 /** The links that give or take an amount of a resource. Each may hold `amount`; an `earned_from` may hold `chance` too. */
 export const ECONOMY_FLOW_TYPES = ['produces', 'consumes', 'pays_out', 'converts_to', 'pays_for', 'earned_from'] as const;
@@ -32,8 +36,8 @@ export type EconomyFlowType = (typeof ECONOMY_FLOW_TYPES)[number];
 export const ECONOMY_RUNS = 200;
 export const ECONOMY_STEPS = 300;
 /**
- * The steps all the runs together may take (one step is one amount looked at for one run, or one throw of a chance). It is
- * about a hundred and sixty amounts a round over every run and round; past it every run is played for the same, fewer
+ * The steps all the runs together may take (one step is one amount looked at for one run, one throw of a chance, or one
+ * stop at a loop or a mechanic). It is about a hundred and sixty amounts a round over every run and round; past it every run is played for the same, fewer
  * rounds, and the page says after how many it stopped.
  */
 export const ECONOMY_WORK_MAX = 10_000_000;
@@ -103,8 +107,8 @@ export interface EconomyFindingView {
      * resource it is priced in. HITS_CAP: none.
      */
     others: CutList<EntryRef>;
-    /** NO_SOURCE: what the player begins with. PRICE_NEVER_PAID: the price, and the most any run held. HITS_CAP: the cap, and in how many runs. */
-    figures: { start?: number; price?: number; most?: number; cap?: number; runs?: number } | null;
+    /** NO_SOURCE: what the player begins with, null when no start amount is written. PRICE_NEVER_PAID: the price, and the most any run held. HITS_CAP: the cap, and in how many runs. */
+    figures: { start?: number | null; price?: number; most?: number; cap?: number; runs?: number } | null;
 }
 
 /** After a round: what one run in twenty is at or under, the middle run, and what one in twenty is at or over. */
@@ -159,4 +163,6 @@ export interface EconomyView {
     notInARound: CutList<EntryRef>;
     /** Rewards whose chance is not written: they were taken to pay each time. */
     chanceNotSaid: number;
+    /** Resources the rounds play whose start amount is not written: they were taken to begin with none. */
+    startNotSaid: number;
 }

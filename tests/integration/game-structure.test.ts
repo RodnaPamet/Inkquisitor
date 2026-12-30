@@ -244,6 +244,30 @@ it('reads the game at one moment, and asks for the fields by the ids it read, ne
     for (const s of fields) expect(s).not.toMatch(/\bJOIN\b/i);
 });
 
+it('reads the economy’s amounts and chances the same way, on the page and when the rounds are played again', async () => {
+    const id = await newGame('Ways and wages');
+    const [hall, yard] = [await make(id, 'LEVEL', 'Hall', { flow_role: 'start' }), await make(id, 'LEVEL', 'Yard', { flow_role: 'ending' })];
+    const [round, coin, key, rat] = [await make(id, 'CORE_LOOP', 'A day'), await make(id, 'RESOURCE', 'Coin', { start_amount: 1 }), await make(id, 'ITEM', 'Key'), await make(id, 'ENEMY', 'Rat')];
+    await link(id, hall, 'leads_to', yard, { all: [{ is: 'HAS', id: key, atLeast: 1 }] });
+    await flow(id, round, 'pays_out', coin, { amount: 2 });
+    await flow(id, coin, 'earned_from', rat, { amount: 1, chance: 12.5 });
+    const looks: Array<() => Promise<unknown>> = [() => getGameStructure(ctx, id), () => getGameEconomy(ctx, id, { times: 2 })];
+    for (const look of looks) {
+        const { statements } = await countStatements(look);
+        expect(statements.filter((s) => /ISOLATION LEVEL REPEATABLE READ/i.test(s))).toHaveLength(1);
+        // The entries' fields, the way's condition, and the amounts and chances of the links that give and take: each by ids.
+        const fields = statements.filter((s) => /FROM "public"\."Bible(?:Relation)?Field"/.test(s));
+        expect(fields).toHaveLength(3);
+        for (const s of fields) expect(s).not.toMatch(/\bJOIN\b/i);
+        // And nothing else of the bible is read through a join to the fields either.
+        expect(statements.filter((s) => /"BibleRelationField"|"BibleField"/.test(s))).toHaveLength(3);
+    }
+    // What was read is what was written: twelve and a half in a hundred is 125 in a thousand.
+    const again = await getGameEconomy(ctx, id, { times: 2 });
+    expect(again.drops.shown).toMatchObject([{ thing: { id: coin }, from: { id: rat }, chance: 125 }]);
+    expect(again.resources.shown.find((r) => r.entry.id === coin)).toMatchObject({ state: 'COUNTED', start: 1 });
+});
+
 it('sends the same statements for a small game and a large one', async () => {
     const large = await seedWide('Many rooms', 300, 900);
     const count = (id: string) => countStatements(() => getGameStructure(ctx, id));

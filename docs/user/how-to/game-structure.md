@@ -68,7 +68,8 @@ always plays the same luck, so the same game gives the same figures.
   out**, and a resource's **earned from**, **converts to** and **pays for**. A link without it gives and takes nothing, and the page
   lists it. A resource with no number on any link is **Not assessed**; it is not counted as nought.
 - **Chance**, on what is earned. Left empty, it pays every time.
-- **Start amount** and **Most you can hold**, on the resource.
+- **Start amount** and **Most you can hold**, on the resource. A resource with no **Start amount** begins the rounds with
+  none, and the page says for how many resources it took that for granted.
 
 ### What a round is
 
@@ -89,8 +90,13 @@ again**. The number is only for looking. It is not kept, and the page opens with
 | **No run can pay this price** | In every run the player held less than the price, to the last round. A player who makes all they can and buys nothing else could not pay it either. |
 | **The player is full, and more is given** | In more than half the runs, some of what was given was lost because the player could hold no more. |
 
-The first two are **As it is written**. The others are **In these runs**: they rest on what the page takes for granted, which
-it lists before them. What hangs on an amount you have not written is not judged at all.
+The first is **As it is written**. The others are **In these runs**: they rest on what the page takes for granted, which
+it lists before them, and another number of times a round may show otherwise. What hangs on an amount you have not written
+is not judged at all.
+
+With nothing found, the page says **The checks of the rounds found nothing** only when all 300 rounds were played and every
+check was made over everything. Where the rounds stopped early, or something hangs on an amount you have not written, it
+says **Nothing was found, and not everything was checked**, and it says how many checks were not made at all.
 
 ### The figures
 
@@ -102,7 +108,8 @@ These are the figures of the rounds as they are described here, and not a foreca
 never says that the money is right.
 
 If the page says **Stopped early after** some number of rounds, so many links give and take that it had no room for
-all 300. It then says nothing about what can never be afforded or paid.
+all 300. It then says nothing about what can never be afforded or paid. Every core loop, and every mechanic a loop runs
+through, takes a little of that room too.
 
 ## A very large game
 

@@ -1219,6 +1219,7 @@ Phase 12.7, second part (a game's economy; D74) added:
 src/lib/game/economy/        → vocabulary (bounds, codes, what the page is handed; client-safe), random, odds, flows (links → what a round moves),
                                simulate (THE rounds, all runs together, counted steps), checks (THE five findings), view: pure; api-client
 src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, writes nothing); POST …/books/[bookId]/structure/economy
+src/lib/game/economy-turn.ts → playEconomyInTurn: one game's rounds at a time in a process
 src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
 tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
 ```
@@ -4715,7 +4716,13 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   nobody wrote is left out and named, never filled in, and what hangs on it is PARTLY and not judged by a check over the
   runs; no core loop, no number on any link and a cut read are each NOT_ASSESSED. An edit of what a round does is an edit
   of the slow second judge in `simulate.test.ts`, of the page's "What is taken for granted" and of the guide too. The times
-  a round are never stored. A figure is drawn AND given as a table.
+  a round are never stored. A figure is drawn AND given as a table. EVERYTHING A ROUND VISITS IS A COUNTED STEP, a loop and
+  a mechanic that move nothing too (they are left out of the round, and `simulate.test.ts` counts every list read). ONE
+  GAME IS PLAYED AT A TIME in a process (`playEconomyInTurn`, `src/lib/game/economy-turn.ts`): a play holds every run's
+  purse at once and gives the event loop back, so two together would hold it twice. Its amounts and chances are read as
+  the structure's fields are, by id, in the same one read, by the page and by the POST alike. "Found nothing" is said alone
+  only when all the rounds were played and no check is PARTLY. A start amount nobody wrote is said as that (`start: null`,
+  `startNotSaid`), never shown as 0.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

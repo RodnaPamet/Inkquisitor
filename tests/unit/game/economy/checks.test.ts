@@ -23,12 +23,23 @@ it('finds one of each, names what it is about, and gives the figures it rests on
     const r = judge(troubled, troubledLinks);
     expect(states(r)).toEqual(every('RAN'));
     expect(r.findings).toEqual([
-        { finding: 'NO_SOURCE', entry: 'mana', others: ['cast'], figures: { start: 0 } },
+        // No start amount is written for the mana: that is what is said, never nought.
+        { finding: 'NO_SOURCE', entry: 'mana', others: ['cast'], figures: { start: null } },
         { finding: 'NO_DRAIN', entry: 'dust', others: ['round'], figures: null },
         { finding: 'NEVER_RUNS', entry: 'cast', others: ['mana'], figures: null },
         { finding: 'PRICE_NEVER_PAID', entry: 'sword', others: ['coin'], figures: { price: 500, most: 90, cap: 90 } },
         { finding: 'HITS_CAP', entry: 'coin', others: [], figures: { cap: 90, runs: 200 } },
     ]);
+});
+
+it('a start amount is said as it is written, and one nobody wrote is counted among what is taken for granted', () => {
+    const written = troubled.map((e): EntrySpec => (e[0] === 'mana' ? resource('mana', { startAmount: 4 }) : e[0] === 'dust' ? resource('dust', { startAmount: 0 }) : e));
+    const r = judge(written, troubledLinks);
+    expect(money(r, 'NO_SOURCE')[0]).toMatchObject({ entry: 'mana', figures: { start: 4 } });
+    // The coin's alone is left unwritten here; before, the mana's and the dust's were too.
+    expect([economyView(r, 1).startNotSaid, economyView(judge(troubled, troubledLinks), 1).startNotSaid]).toEqual([1, 3]);
+    // Of rounds that were not played nothing is taken for granted.
+    expect(economyView(judge(troubled, troubledLinks, {}, { cut: true }), 1).startNotSaid).toBe(0);
 });
 
 describe('not assessed, each with its reason', () => {

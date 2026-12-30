@@ -54,6 +54,10 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
     const [economy, setEconomy] = useState(first);
     const played = economy.state !== 'NOT_ASSESSED';
     const made = economy.checks.some((c) => c.state !== 'NOT_ASSESSED');
+    // "Found nothing" is said alone only of a whole look: rounds that stopped early or were not played, or an amount nobody
+    // wrote, say less.
+    const partly = economy.state !== 'RAN' || economy.checks.some((c) => c.state === 'PARTLY');
+    const notMade = economy.checks.filter((c) => c.state === 'NOT_ASSESSED').length;
     const why = WHY_NOT.find((code) => code === economy.reason);
 
     const entryLink = (e: EntryRef) => (
@@ -73,7 +77,8 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
     const says = ({ finding, figures: f }: EconomyFindingView) => {
         if (finding === 'PRICE_NEVER_PAID') return f?.cap !== undefined ? t('says.PRICE_ABOVE_CAP', { price: n(f.price!), cap: n(f.cap) }) : t('says.PRICE_NEVER_PAID', { price: n(f!.price!), most: n(f!.most!) });
         if (finding === 'HITS_CAP') return t('says.HITS_CAP', { cap: n(f!.cap!), runs: n(f!.runs!), all: n(economy.runs) });
-        return finding === 'NO_SOURCE' ? t('says.NO_SOURCE', { start: n(f!.start!) }) : t(`says.${finding}`);
+        if (finding === 'NO_SOURCE') return f?.start === null || f?.start === undefined ? t('says.NO_SOURCE_NO_START') : t('says.NO_SOURCE', { start: n(f.start) });
+        return t(`says.${finding}`);
     };
     const groups = economy.checks.filter((c) => c.found > 0).map((check) => ({ check, findings: economy.findings.filter((f) => f.finding === check.id) }));
 
@@ -104,6 +109,7 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
                             <li>{t('taken.round')}</li>
                             <li>{t('taken.times', { times: economy.times })}</li>
                             {economy.chanceNotSaid > 0 ? <li>{t('taken.chance', { count: economy.chanceNotSaid })}</li> : null}
+                            {economy.startNotSaid > 0 ? <li>{t('taken.start', { count: economy.startNotSaid })}</li> : null}
                             <li>{t('taken.buys')}</li>
                             <li>{t('taken.fails')}</li>
                         </ul>
@@ -113,8 +119,13 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
                         <Heading level={3}>{t('found.title')}</Heading>
                         {groups.length === 0 ? (
                             <Card className="space-y-tight p-default" data-testid="economy-nothing">
-                                <p className="font-medium text-content-emphasis">{t(made ? 'found.nothing' : 'found.notAssessed')}</p>
+                                <p className="font-medium text-content-emphasis">{t(!made ? 'found.notAssessed' : partly ? 'found.nothingPartly' : 'found.nothing')}</p>
                                 <p className="text-sm text-content-muted">{t(made ? 'found.nothingHelp' : 'found.notAssessedHelp')}</p>
+                                {made && notMade > 0 ? (
+                                    <p className="text-sm text-content-muted" data-testid="economy-not-made">
+                                        {t('found.notMade', { count: notMade })}
+                                    </p>
+                                ) : null}
                             </Card>
                         ) : null}
                         {groups.map(({ check, findings }) => {
@@ -281,9 +292,10 @@ function Figures({ economy, entryLink, n }: { economy: EconomyView; entryLink: (
                                 {said ? <p className="font-normal text-content-muted">{said}</p> : null}
                             </th>
                             {last ? (
-                                [r.points[0]!.middle, last.low, last.middle, last.high].map((v, i) => (
+                                // A start amount nobody wrote is said as that: the rounds began with none, which the page says above.
+                                [r.start === null ? null : r.points[0]!.middle, last.low, last.middle, last.high].map((v, i) => (
                                     <td key={i} className="p-2 tabular-nums">
-                                        {n(v)}
+                                        {v === null ? t('noStart') : n(v)}
                                     </td>
                                 ))
                             ) : (

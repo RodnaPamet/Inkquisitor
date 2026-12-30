@@ -1447,7 +1447,7 @@
         "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
         "notAssessed": "The rounds were not played",
         "why": {
-            "CUT": "Not fully checked. The game has more levels, entries or links than are read at once, and what was not read may be what gives or takes a resource.",
+            "CUT": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. What was not read may be what gives or takes a resource.",
             "NO_FLOWS": "No link says that anything gives or takes a resource.",
             "NO_NUMBERS": "Links say what gives and takes your resources, and none says how many. Write “How many” on them.",
             "NO_LOOP": "The game has no core loop, so there is no round to count in. Add one, and link it to the mechanics it runs through."
@@ -1457,6 +1457,7 @@
             "round": "In a round, the mechanics of the core loop first take what they use up, all of it or none, then those that could pay give what they make, and then the loop pays out. What is earned comes after that.",
             "times": "{times, plural, one {Every enemy, level, encounter and quest that pays something pays it once a round.} other {Every enemy, level, encounter and quest that pays something pays it # times a round.}}",
             "chance": "{count, plural, one {# reward has no chance written, and pays each time.} other {# rewards have no chance written, and pay each time.}}",
+            "start": "{count, plural, one {# resource has no start amount written, and begins with none.} other {# resources have no start amount written, and begin with none.}}",
             "buys": "Every round the player makes one of each thing that something can be turned into, and buys one of each thing they can pay for. Where the page says never, a player who makes all they can and buys nothing could not do it either.",
             "fails": "The player never fails, and nothing you have not linked gives or takes anything."
         },
@@ -1475,6 +1476,8 @@
             "notAssessedHelp": "Each check below says what it is missing.",
             "nothing": "The checks of the rounds found nothing",
             "nothingHelp": "That is all it says. A check looks for one thing, over the rounds that were played.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
             "more": "Not listed here: {count}"
         },
         "certainty": {
@@ -1509,6 +1512,7 @@
         },
         "says": {
             "NO_SOURCE": "The player begins with {start}, and it is taken by:",
+            "NO_SOURCE_NO_START": "No start amount is written, so the rounds begin with none. It is taken by:",
             "NO_DRAIN": "It is given by:",
             "NEVER_RUNS": "There was never enough of:",
             "PRICE_NEVER_PAID": "It costs {price}, and no run ever held more than {most}, of:",
@@ -1526,6 +1530,7 @@
             "high": "High run",
             "cap": "Most it can be",
             "noCap": "No limit written",
+            "noStart": "Not written",
             "partly": "Only partly known. Some of what gives or takes it is left out.",
             "none": "Not assessed.",
             "noneWhy": {
@@ -1567,7 +1572,7 @@
             "prices": "{count, plural, one {# price} other {# prices}}"
         },
         "reason": {
-            "CUT": "The game has more than is read at once.",
+            "CUT": "Not everything of the game was read.",
             "NO_FLOWS": "No link gives or takes a resource.",
             "NO_NUMBERS": "No link says how many.",
             "NO_LOOP": "The game has no core loop.",

@@ -64,11 +64,20 @@ it('says each finding in words, with its figures and a link to every entry, and 
     ]);
     const source = group('Nothing gives any more of it');
     expect(within(source).getByText('As it is written')).toBeInTheDocument();
-    expect(text(within(source).getByTestId('economy-finding'))).toBe('mana (Resource)The player begins with 0, and it is taken by:cast (Mechanic)');
+    // Nobody wrote how much mana the player begins with: that is what it says, and never that they begin with 0.
+    expect(text(within(source).getByTestId('economy-finding'))).toBe('mana (Resource)No start amount is written, so the rounds begin with none. It is taken by:cast (Mechanic)');
     expect(within(source).getByRole('link', { name: 'cast (Mechanic)' })).toHaveAttribute('href', '/w/ada/books/game_1/elements/cast');
     expect(text(within(group('The player can never afford to do this')).getByTestId('economy-finding'))).toBe('cast (Mechanic)There was never enough of:mana (Resource)');
     expect(text(within(group('The player is full, and more is given')).getByTestId('economy-finding'))).toBe('coin (Resource)The player can hold 90. More was given than that in 200 of 200 runs.');
     expect(await axe(container)).toHaveNoViolations();
+});
+
+it('says of what piles up that the rounds showed it, never that it is written: that it goes on coming rests on them', () => {
+    draw(economyShown(gameOf([ROUND, resource('dust')], [['round', 'pays_out', 'dust', null, 1]])));
+    const piles = group('It piles up for ever');
+    expect(within(piles).getByText('In these runs')).toBeInTheDocument();
+    expect(within(piles).queryByText('As it is written')).toBeNull();
+    expect(piles).toHaveTextContent('It rests on what is taken for granted above.');
 });
 
 it('gives the figures as a table, for every resource: one with no amount is not assessed, never nought', () => {
@@ -76,8 +85,8 @@ it('gives the figures as a table, for every resource: one with no amount is not 
     const rows = within(screen.getByTestId('economy-resources')).getAllByRole('row').slice(1).map((r) => [...r.children].map(text));
     expect(rows).toEqual([
         ['coin (Resource)', '5', '90', '90', '90', '90'],
-        ['dust (Resource)', '0', '300', '300', '300', 'No limit written'],
-        ['mana (Resource)', '0', '0', '0', '0', 'No limit written'],
+        ['dust (Resource)', 'Not written', '300', '300', '300', 'No limit written'],
+        ['mana (Resource)', 'Not written', '0', '0', '0', 'No limit written'],
         ['oil (Resource)Not assessed. No link says how many are given or taken.', 'Not assessed.', 'No limit written'],
     ]);
     const left = screen.getByTestId('economy-left-out');
@@ -172,12 +181,60 @@ describe('what was not played', () => {
         expect(screen.getByTestId('economy-stopped')).toHaveTextContent('Not one round could be played');
         expect(screen.queryByTestId('economy-resources')).toBeNull();
     });
+
+    it('with not one round played and nothing found by the links alone, it does not say that the checks of the rounds found nothing', () => {
+        const view = economyView(judge([ROUND, resource('coin', { startAmount: 0 }), ['hat', 'ITEM']], [['round', 'pays_out', 'coin', null, 1], ['coin', 'pays_for', 'hat', null, 5]], { workMax: 100 }), 1);
+        expect([view.state, view.reason, view.findings, view.checks.find((c) => c.id === 'NO_SOURCE')!.state]).toEqual(['NOT_ASSESSED', 'STOPPED', [], 'RAN']);
+        draw(view);
+        expect(screen.getByTestId('economy-nothing')).toHaveTextContent('Nothing was found, and not everything was checked');
+        expect(screen.queryByText('The checks of the rounds found nothing')).toBeNull();
+    });
 });
 
 it('nothing found says those words, over how many, and never that the money is right', () => {
     const { container } = draw(economyShown(gameOf([ROUND, resource('coin', { cap: 1_000 })], [['round', 'pays_out', 'coin', null, 1]])));
     expect(screen.getByTestId('economy-nothing')).toHaveTextContent('The checks of the rounds found nothing');
+    // "Found nothing" never stands alone where a check was not made: it says so beside it.
+    expect(screen.getByTestId('economy-not-made')).toHaveTextContent(/not made at all/);
     expect(container.textContent).not.toMatch(/balanc|no problems|all good|passed/i);
+});
+
+describe('nothing found, and not everything was checked', () => {
+    const quiet: EntrySpec[] = [ROUND, resource('coin', { cap: 1_000, startAmount: 0 }), ['hat', 'ITEM']];
+    const quietLinks: LinkSpec[] = [['round', 'pays_out', 'coin', null, 1], ['coin', 'pays_for', 'hat', null, 5]];
+    const whole = () => screen.queryByText('The checks of the rounds found nothing');
+
+    it('a whole look says the plain words', () => {
+        draw(economyShown(gameOf(quiet, quietLinks)));
+        expect(whole()).toBeInTheDocument();
+        expect(screen.getAllByTestId('economy-check').filter((li) => li.dataset.state === 'PARTLY')).toEqual([]);
+    });
+
+    it('rounds that stopped early do not say what three hundred rounds would', () => {
+        const view = economyView(judge(quiet, quietLinks, { workMax: 100_000 }), 1);
+        expect([view.reason, view.findings]).toEqual(['STOPPED', []]);
+        draw(view);
+        expect(screen.getByTestId('economy-nothing')).toHaveTextContent('Nothing was found, and not everything was checked');
+        expect(whole()).toBeNull();
+        // What can never be afforded or paid was not looked for at all, and the card says how many checks that is.
+        expect(screen.getByTestId('economy-not-made')).toHaveTextContent(/not made at all/);
+        expect(screen.getAllByTestId('economy-check').filter((li) => li.dataset.state === 'PARTLY').map((li) => text(li))).toEqual([expect.stringMatching(/Not fully checked: .*The rounds stopped early\.$/), expect.stringMatching(/The rounds stopped early\.$/)]);
+    });
+
+    it('nor does a look that left out what hangs on an amount nobody wrote', () => {
+        draw(economyShown(gameOf([...quiet, resource('oil', { cap: 5 })], [...quietLinks, ['round', 'pays_out', 'oil']])));
+        expect(screen.getByTestId('economy-nothing')).toHaveTextContent('Nothing was found, and not everything was checked');
+        expect(whole()).toBeNull();
+    });
+});
+
+it('says of a start amount nobody wrote that the rounds begin with none, and says nothing of it where each is written', () => {
+    const { unmount } = draw(economyShown(game));
+    expect(screen.getByTestId('economy-taken')).toHaveTextContent(/no start amount written/);
+    unmount();
+    draw(economyShown(gameOf([ROUND, resource('coin', { cap: 1_000, startAmount: 0 })], [['round', 'pays_out', 'coin', null, 1]])));
+    expect(screen.getByTestId('economy-taken')).not.toHaveTextContent(/start amount/);
+    expect(text(within(screen.getByTestId('economy-resources')).getAllByRole('row')[1]!.children[1]!)).toBe('0');
 });
 
 it('rounds that could check nothing never say that nothing was found', () => {
