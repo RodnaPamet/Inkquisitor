@@ -1282,7 +1282,8 @@ Phase 17.1, second part (studying a game: rights, the evidence tables and the wa
 
 ```
 src/lib/game/evidence/       → rights (THE matrix: five grounds by nine acts; imports nothing), acts (the rules above it,
-                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant), vocabulary (codes, the 24 refusals, bounds;
+                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant; terms that bar analysis
+                               refuse every tool act, TERMS_BAR_ANALYSIS, owner 2026-12-30), vocabulary (codes, the 25 refusals, bounds;
                                client-safe), room (EVIDENCE_TABLES, runInEvidenceRoom, THE dump pattern), seal (a study's key),
                                storage (THE sanitisers of what is sealed), folders (`<app data>/evidence/<folderId>/`)
 src/lib/game/{release,studies-offered}.ts → GAME_STUDIES_RELEASED; studiesOffered, evidenceKeptHere (the capability `evidence`)
