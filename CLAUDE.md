@@ -170,7 +170,7 @@ gates with `--no-config`, no secrets and `contents: read`
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
 compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `bridges.yml` (**Bridges**, when `bridges/`
 changes, not a check; 14.2) runs ruff, mypy and pytest over each bridge folder with no tool started, and `blender.yml` (**Blender**, not a check)
-runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, for a person to land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
+runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, and its pictures as another, for a person to look at and land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
 edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
 depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
@@ -1097,7 +1097,8 @@ Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in 
 bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-4.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
-scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
+scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together);
+                               the program from Blender's server or, when it refuses (it answers a GitHub runner 403), one of its mirrors: one hash for all
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
