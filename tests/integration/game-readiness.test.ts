@@ -472,7 +472,7 @@ describe('the design document', () => {
         expect(await prisma.exportSnapshot.count({ where: { bookId: game.gameId, kind: 'GAME' } })).toBe(1);
 
         const xml = Buffer.from(readZip(docx.bytes, { maxEntries: 64, maxEntryBytes: 8 << 20, maxTotalBytes: 16 << 20, maxRatio: 400 }).get('word/document.xml')!).toString('utf8');
-        const forms = { md: md.text, docx: xml.replace(/<\/w:p>/g, '\n').replace(/<[^>]+>/g, ''), pdf: pdfText(pdf.bytes) };
+        const forms = { md: md.text, docx: [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)].map((p) => [...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((r) => r[1]).join('')).join('\n'), pdf: pdfText(pdf.bytes) };
         const names = (await listElements(ctx, game.gameId)).elements.map((e) => e.name);
         expect(names.length).toBeGreaterThanOrEqual(7);
         for (const [form, raw] of Object.entries(forms)) {

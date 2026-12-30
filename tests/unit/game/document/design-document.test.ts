@@ -22,18 +22,20 @@ const AT = new Date('2026-12-30T00:00:00.000Z');
 const LIMITS = { maxEntries: 64, maxEntryBytes: 8 * 1024 * 1024, maxTotalBytes: 16 * 1024 * 1024, maxRatio: 400 };
 const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+const XML_ENTITIES: Readonly<Record<string, string>> = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' };
+/** A DOCX body's words: each paragraph's runs (`<w:t>`) joined, one paragraph a line, the XML entities decoded in one pass. */
+function docxWords(xml: string): string {
+    return [...xml.matchAll(/<w:p[ >][\s\S]*?<\/w:p>/g)]
+        .map((p) => [...p[0].matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>/g)].map((r) => r[1]).join(''))
+        .join('\n')
+        .replace(/&(lt|gt|quot|apos|amp);/g, (_, name: string) => XML_ENTITIES[name]);
+}
+
 async function threeForms(game: GameSnapshot): Promise<{ markdown: string; docx: string; pdf: string }> {
     const model = buildDesignDocument(game);
     const docx = readZip(await designDocumentDocx(model, { at: AT }), LIMITS);
     const xml = Buffer.from(docx.get('word/document.xml')!).toString('utf8');
-    const words = xml
-        .replace(/<\/w:p>/g, '\n')
-        .replace(/<[^>]+>/g, '')
-        .replace(/&lt;/g, '<')
-        .replace(/&gt;/g, '>')
-        .replace(/&quot;/g, '"')
-        .replace(/&apos;/g, "'")
-        .replace(/&amp;/g, '&');
+    const words = docxWords(xml);
     return { markdown: designDocumentMarkdown(model), docx: words, pdf: pdfText(await designDocumentPdf(model, { generatedAt: '2026-12-30' })) };
 }
 
@@ -88,9 +90,11 @@ describe('the three forms', () => {
             const text = squeeze(raw);
             expect([form, game.entries.filter((e) => !text.includes(e.name)).map((e) => e.name)]).toEqual([form, []]);
             // Markup an author typed into a line is text, never markup of ours.
-            expect([form, /<b>marks<\/b>/.test(text) || text.includes('marks')]).toEqual([form, true]);
+            expect([form, text.includes('<b>marks</b>') || text.includes('marks')]).toEqual([form, true]);
         }
-        expect(forms.markdown).not.toMatch(/<script|<b>marks<\/b>\s*\n#/);
+        // Never a script tag, and the author's '<b>marks</b>' never followed by a heading of ours on the next line.
+        expect(forms.markdown.includes('<script')).toBe(false);
+        expect(forms.markdown.split('<b>marks</b>').slice(1).some((after) => /^\s*\n#/.test(after))).toBe(false);
     });
 
     it('what an author typed is never read as Markdown: an entity stays its letters, a numbered opening stays a sentence', async () => {
