@@ -49,12 +49,19 @@ of these files are still to be written; the subphase that writes each is named:
 - `src/lib/game/wording.ts`: the game wording code gives itself (12.3: the words a condition's sentence is made of);
 - `src/lib/game/asset/licences.json`: what each licence an asset may come under allows, in plain words (14.1; its facts are
   for counsel to confirm too);
+- `src/lib/game/asset/credits.ts`: the sentences of the `CREDITS.md` file an author downloads for a game (14.6: what was
+  recorded of each approved asset; it says nothing of who owns what);
 - `src/lib/game/dissection/vocabulary.ts`: the words a studied game is described in (17.1: what a thing is in a game,
   what happens in one and how two things are tied, each with a one-sentence definition of our own);
 - `src/lib/game/dissection/role-kinds.json`: which kinds of the author's own bible each of those may stand for, each
   with its reason (17.1);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
+
+Two claims in those files are for counsel to read in particular (owner's answer, 2026-12-30): what the Assets page
+(`messages/game/en.json`, `assets.bring.library` and `tools.library`) and the guide `docs/user/how-to/game-bring-in-a-model.md`
+say of the free library's CC0 files, that they "may be used for anything, and no credit is asked", and the line every
+result carries, "From Poly Haven, CC0".
 
 Later subphases add their own files to the list and to this section: the study vocabulary and questions (17.1, 17.2), the
 patterns we write (17.7) and the play-test questions (19.1).

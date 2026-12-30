@@ -53,6 +53,8 @@ export const APP_ROUTES = {
     engine: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/engine`,
     /** A game's asset files, their checks and the decisions on them (Phase 14.1, D77). The desktop application's alone. */
     assets: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/assets`,
+    /** The book's board with the form for a new ASSET entry open and a name filled in (14.6). The name is in the fragment: it is the author's text, and a fragment is sent to no server. */
+    newAssetEntry: (workspaceSlug: string, bookId: string, name: string) => `${bookPath(workspaceSlug, bookId)}#${NEW_ASSET_FRAGMENT}${encodeURIComponent(name)}`,
     /** A book's submission and launch materials, each drafted from a short interview (Phase 6.3, D40). */
     materials: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/materials`,
     /** A book's book-level interrogation: the stress test, the gap hunt and the persona panel (Phase 4.3, D29). */
@@ -102,6 +104,19 @@ export function workspaceSlugFromPath(pathname: string | null | undefined): stri
     if (first !== 'w' || !second) return null;
     try {
         return decodeURIComponent(second);
+    } catch {
+        return null;
+    }
+}
+
+/** The fragment `APP_ROUTES.newAssetEntry` writes and the board reads. */
+export const NEW_ASSET_FRAGMENT = 'new-asset=';
+/** The name in such a fragment, at most as long as a name is; null for any other fragment. */
+export function newAssetNameIn(hash: string): string | null {
+    const at = hash.startsWith('#') ? hash.slice(1) : hash;
+    if (!at.startsWith(NEW_ASSET_FRAGMENT)) return null;
+    try {
+        return decodeURIComponent(at.slice(NEW_ASSET_FRAGMENT.length)).slice(0, 200);
     } catch {
         return null;
     }

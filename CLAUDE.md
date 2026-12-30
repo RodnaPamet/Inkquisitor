@@ -1267,6 +1267,23 @@ src/lib/tools/               → catalogue version 5: the step `mesh.collision`,
 tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
 ```
 
+Phase 14.6 (bringing files in: a file, a folder, the one free library, the credits; D77, D85, D87) added:
+
+```
+src/lib/edition.ts           → `hasShell`: whether a shell (and its file dialog) stands round this process; no today
+src/lib/game/asset/intake/   → kinds (what a file is by its name; client-safe), pre-read (a picture's and a sky's claims), gltf-pack (a
+                               `.gltf` and its side files as one GLB), file-handle (a dialog's one-use handle), folder-list, errand-words
+                               (client-safe) + errands (what the page asked the host, on the disk)
+src/lib/game/asset/library/  → polyhaven (THE one module that names its hosts; what was read of its terms), index (search, the small
+                               picture), setting (on or off, on this computer), words (client-safe)
+src/lib/game/asset/          → loose-pictures (a surface's pictures as our three masters), credits (`CREDITS.md`, pure)
+src/app-layer/               → tool-host/errands (the job `asset-errand`), usecases/{asset-errands,asset-credits}
+src/app/api/w/[workspaceSlug]/{books/[bookId]/assets/{errands/**,library/pictures/[id],credits},tools/library}
+src/components/assets/BringIn.tsx; docs/user/how-to/game-bring-in-a-model.md
+tests/guards/asset-library-two-doors.test.ts; tests/helpers/asset-intake.ts (`fakeLibrary`); tests/integration/asset-bring-in.test.ts;
+tests/unit/game/asset/{intake/intake,library,credits}.test.ts
+```
+
 Phase 17.1, first part (studying a game: the words and the shapes; D81; no table, route or page yet) added:
 
 ```
@@ -4766,6 +4783,27 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (a new thing the maker leaves out gets both). The glTF library is made by `quietIo` alone: left to itself it writes a
   file's own words to the console. A pixel test samples the middle of a flat side, never an edge, at a place worked out in
   the test.
+- **Bringing files in (Phase 14.6; D77, D85, D87).** WHAT A FILE IS comes from `intakeKindOf` and nowhere else, and each
+  kind has its own reader of what the file claims before anything opens it (`prefilterGlb`, `preReadLoose`); a `.gltf` is
+  packed by `packGltf`, which reads no side file whose name leaves the folder. A picture or a sky is role `master` alone.
+  A PATH OR A HANDLE: where `hasShell()` says yes a route takes the dialog's one-use handle and refuses a typed path, and
+  the other way about where it says no (today, everywhere); 11.5 builds the shell that issues a handle. A FILE THAT IS IN
+  THE GAME ALREADY MAKES NO NEW VERSION (`ALREADY_HERE`, by hash, over every version of the game), unless the ask
+  records another licence, maker or address than every version that holds it (`cameFromKey`): that is the only way a
+  wrong record, or "I don't know", is put right. A folder is listed first, copies nothing and gives the host a turn after
+  every file; its confirmation names files of that list by index, each with the size and hash the list found (`expect`;
+  of a `.gltf` the hash is of the GLB it becomes, `kept`), and no request may say `expect`, `map` or origin LIBRARY
+  (`assetAskInput`). A listed file whose full path would not be kept as it is (`keptAsItIs`: a control character, a
+  space at its end, past the bound) is refused NAME_NOT_KEPT, unopened. What the page asks the host
+  that a payload may not hold (a folder's path, a search word) waits on the disk as an errand; the job carries ids.
+  THE LIBRARY has two doors (the guard lists them) and one module that names its three hosts; off until turned on, and
+  off asks nobody: each door asks `libraryIsOn` itself before its first request. HTTPS, a listed host, a redirect only to
+  a listed host, a deadline, a byte limit, the size and hash the answer stated; an id or a name of theirs is never a path,
+  and what is fetched is written under names of ours. Its text is data on a result, drawn through `shownText`, and reaches
+  no prompt. The search word is not sent: the list of one kind is fetched and searched here. No new origin joins the
+  page's policy: a picture comes through our own route. A TEST NEVER ASKS THE REAL ONE: the fetch is `fakeLibrary`.
+  `CREDITS.md` is made by `creditsFile` from the rows, the same bytes each time, and says what was recorded, never who
+  owns anything; its sentences are counsel's (`GAME_REVIEWED_PATHS`). Bringing files in never writes the bible.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the

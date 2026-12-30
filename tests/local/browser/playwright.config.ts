@@ -22,7 +22,10 @@ const DRAWS_WITHOUT_A_CARD = ['--use-angle=swiftshader', '--enable-unsafe-swifts
 
 // One folder for the server and the tool host. This file is read again by each worker, which finds it named already.
 process.env.LOCAL_E2E_APP_DATA ||= fs.mkdtempSync(path.join(os.tmpdir(), 'inkq-local-browser-'));
-const env = localServerEnv(port, process.env.LOCAL_E2E_APP_DATA, { INKQUISITOR_LOCAL_TEST_LANE: '1', AUTH_TEST_SIGN_IN: '1', AI_MODEL_STUB: '1' }) as Record<string, string>;
+// Every spec signs up an account of its own, and the sign-in tier allows one address ten sign-in starts in fifteen minutes
+// (`LOGIN_LIMIT`): an eleventh spec was refused and stayed on /signup. As the hosted E2E servers (`tests/e2e/server-env.ts`),
+// these run with the rate-limit tiers off unless the shell turns them on.
+const env = localServerEnv(port, process.env.LOCAL_E2E_APP_DATA, { INKQUISITOR_LOCAL_TEST_LANE: '1', AUTH_TEST_SIGN_IN: '1', AI_MODEL_STUB: '1', RATE_LIMIT_ENABLED: process.env.RATE_LIMIT_ENABLED || '0' }) as Record<string, string>;
 
 export default defineConfig({
     testDir: '.',

@@ -29,14 +29,24 @@ export interface AddFilesProps {
     today: string;
     busy: boolean;
     onAdd: (ask: AssetAsk) => Promise<boolean>;
+    /** A shell stands round the application (14.6): files come by its own dialog, and no path is typed here. */
+    shell?: boolean;
 }
 
-export function AddFiles({ start, firstRole, versions, licences, today, busy, onAdd }: AddFilesProps) {
+type TypedFile = { role: AskedRole; path: string };
+const typed = (files: AssetAsk['files'] | undefined): TypedFile[] | null => {
+    const list = (files ?? []).flatMap((f) => ('path' in f ? [{ role: f.role, path: f.path }] : []));
+    return list.length > 0 ? list : null;
+};
+
+export function AddFiles({ start: asked, firstRole, versions, licences, today, busy, onAdd, shell = false }: AddFilesProps) {
     const t = useTranslations('game.assets');
     const id = useId();
+    // What the application fetched itself is not something to type again.
+    const start = asked?.origin === 'LIBRARY' ? null : asked;
     const from = start?.origin === 'IMPORTED' ? start : null;
-    const [files, setFiles] = useState<AssetAsk['files']>(start?.files ?? [{ role: firstRole, path: '' }]);
-    const [origin, setOrigin] = useState<AssetAsk['origin']>(start?.origin ?? 'IMPORTED');
+    const [files, setFiles] = useState<TypedFile[]>(typed(start?.files) ?? [{ role: firstRole, path: '' }]);
+    const [origin, setOrigin] = useState<'IMPORTED' | 'EDITED'>(start?.origin ?? 'IMPORTED');
     const [picked, setPicked] = useState<number | null>(start?.parentVersion ?? null);
     // The newest, until another is picked: the first version may come while this form is open.
     const parent = picked ?? versions[0] ?? null;
@@ -45,7 +55,7 @@ export function AddFiles({ start, firstRole, versions, licences, today, busy, on
     const [sourceUrl, setSourceUrl] = useState(from?.sourceUrl ?? '');
     const [obtainedAt, setObtainedAt] = useState(from?.obtainedAt ?? today);
 
-    const put = (i: number, over: Partial<AssetAsk['files'][number]>) => setFiles(files.map((f, n) => (n === i ? { ...f, ...over } : f)));
+    const put = (i: number, over: Partial<TypedFile>) => setFiles(files.map((f, n) => (n === i ? { ...f, ...over } : f)));
     const chosen = licences.find((l) => l.code === licence);
     const ready = files.every((f) => f.path.trim() !== '') && (origin === 'EDITED' ? parent !== null : licence !== null && obtainedAt !== '');
     const submit = async () => {
@@ -54,6 +64,8 @@ export function AddFiles({ start, firstRole, versions, licences, today, busy, on
         setFiles([{ role: firstRole, path: '' }]);
     };
 
+    // Until the application's own dialog is there (11.5), a packaged application says so and takes no path.
+    if (shell) return <p className="max-w-prose text-sm text-content-muted" data-testid="asset-add-by-dialog">{t('add.byDialog')}</p>;
     return (
         <form
             className="space-y-default"
@@ -94,7 +106,7 @@ export function AddFiles({ start, firstRole, versions, licences, today, busy, on
             {versions.length > 0 ? (
                 <fieldset className="space-y-tight">
                     <legend className="text-sm font-medium text-content-emphasis">{t('add.where')}</legend>
-                    <RadioGroup value={origin} onValueChange={(v) => setOrigin(v as AssetAsk['origin'])} aria-label={t('add.where')} className="space-y-tight">
+                    <RadioGroup value={origin} onValueChange={(v) => setOrigin(v as 'IMPORTED' | 'EDITED')} aria-label={t('add.where')} className="space-y-tight">
                         {(['IMPORTED', 'EDITED'] as const).map((o) => (
                             <label key={o} htmlFor={`${id}-${o}`} className="flex items-center gap-tight text-sm text-content-default">
                                 <RadioGroupItem value={o} id={`${id}-${o}`} />
