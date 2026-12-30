@@ -454,3 +454,25 @@ it('engines changed while Blender worked: the files are for those it is for now;
     expect(await hostWorks()).toEqual(['game-run:DONE']);
     expect(await newestOf(a.id)).toMatchObject({ number: 2, state: 'REGISTERED', manifest: { representations: [{ path: `engine-unreal/${a.key}.glb` }] } });
 });
+
+it('an asset whose name ends as a level does is a model, and is made ready like any other', async () => {
+    const asset = await makeAsset(ctx, game, { targetProfiles: ['unity-desktop-urp'], elementId: await assetEntry(ctx, game, 'Wall LOD1', { asset_type: 'prop', height_metres: 1 }) });
+    expect(asset.key).toBe('wall_lod1');
+    const file = path.join(folders.top, 'wall.glb');
+    writeFileSync(file, crateGlb({ high: [0.38, 1, 0.5] }));
+    await askForAssetFiles(ctx, game, asset.id, { files: [{ role: 'master', path: file }], origin: 'IMPORTED', licence: 'cc-by-4.0', author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-29' });
+    expect(await hostWorks()).toEqual(['asset-file:REGISTERED', 'asset-check:CHECKED']);
+    const first = await newestOf(asset.id);
+    // Its file is called by its key, and is the model itself: no first level of a model that is not there.
+    expect(first.manifest!.lods.map((l) => [l.file, l.level])).toEqual([['master/wall_lod1.glb', 0]]);
+    expect(await getAssetPreparing(ctx, game, asset.id, first.id)).toMatchObject({ no: null });
+    await prepare({ id: asset.id, version: first }, [CLEAN, UVS, LODS], { fbx: true });
+    expect(await hostWorks()).toEqual(['game-run:DONE', 'asset-check:CHECKED']);
+    const now = await newestOf(asset.id);
+    const at = (l: string, end: string) => `engine-unity/wall_lod1${l}.${end}`;
+    expect(now.manifest!.representations.map((r) => r.path)).toEqual([...['', '_LOD1', '_LOD2'].map((l) => at(l, 'glb')), ...['', '_LOD1', '_LOD2'].map((l) => at(l, 'fbx')), 'engine-unity/T_Wall_Lod1_BC.png']);
+    expect(now.manifest!.lods.map((l) => [l.file, l.level])).toEqual([[at('', 'glb'), 0], [at('_LOD1', 'glb'), 1], [at('_LOD2', 'glb'), 2]]);
+    expect(now.manifest!.prepared!.beside.map((b) => [b.file, b.glb])).toEqual([...['', '_LOD1', '_LOD2'].map((l) => [at(l, 'fbx'), at(l, 'glb')]), ['engine-unity/T_Wall_Lod1_BC.png', at('', 'glb')]]);
+    // And it can be made ready again from what was made.
+    expect(await getAssetPreparing(ctx, game, asset.id, now.id)).toMatchObject({ no: null });
+});

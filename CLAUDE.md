@@ -4717,7 +4717,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   model are other bytes by the hour in them, so they are held against each other by `contentSha256`. THE MASTERS are base
   colour, normals with green up, and occlusion, roughness and metal in one; each engine's pictures are made from them by
   `enginePictures` alone, where green is turned once (`Normals.green`; a second turn throws). An edit of what a pixel becomes
-  moves `PICTURES_VERSION`.
+  moves `PICTURES_VERSION`. A picture made for an engine is no master: a material is given only one of `masterPictures`. A
+  path's level is `_LOD<n>` IN CAPITALS, as we write it (`levelOf`): a key is in small letters and may end as a level does.
 - **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
   `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
   never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were

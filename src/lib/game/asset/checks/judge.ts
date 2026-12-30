@@ -281,9 +281,13 @@ export function judgeAsset(input: JudgeInput): Judged {
 const shareOf = (percent: number | null, sampled: boolean, about: string | null, allowed: number): Answer =>
     percent === null ? notAssessed('TOO_MANY_TO_COMPARE', { allowed, about }) : passIf(percent <= allowed, { found: percent, allowed, about: percent > allowed ? about : null, ...(sampled ? { reason: 'SAMPLED' as const } : {}) });
 
-/** `mill_LOD1.glb` is a level of its own, whatever the parts in it are called. */
+/**
+ * `mill_LOD1.glb` is a level of its own, whatever the parts in it are called. In capitals, as we write it ourselves (`ask.ts`):
+ * a path of a version is the asset's key, which is in small letters, and a key may end as a level does. `wall_lod1.glb` is
+ * the model of the asset "Wall LOD1", and no first level of anything.
+ */
 export function levelOf(path: string): number | null {
-    const found = /_LOD(\d{1,2})\.[a-z]+$/i.exec(path);
+    const found = /_LOD(\d{1,2})\.[a-z]+$/.exec(path);
     return found ? Math.min(Number(found[1]), 15) : null;
 }
 /** How far the origin is from under the middle of it, in metres. */

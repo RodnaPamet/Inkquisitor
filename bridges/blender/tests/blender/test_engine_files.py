@@ -375,6 +375,15 @@ def test_an_fbx_of_ours_comes_back_in_and_another_does_not(marker: Outcome, tmp_
         assert (seen["triangles"], seen["contentSha256"]) == (written["triangles"], written["contentSha256"])
         # its size, and not which way it stands: Blender's importer undoes what its exporter did
         assert back.done("scene-describe")["metrics"]["sizeMetres"] == pytest.approx([1, 2, 3], abs=1e-3)
+    # And what no export of ours wrote is refused before Blender's importer is asked: one in text, one of another version of
+    # the format, half of ours, and a GLB under the name of one.
+    newer = bytearray(data)
+    struct.pack_into("<I", newer, 23, 7500)
+    text = b"; FBX 7.4.0 project file\nFBXHeaderExtension:  {\n FBXHeaderVersion: 1003\n FBXVersion: 7400\n}\n" + b" " * 64
+    for i, other in enumerate((text, bytes(newer), data[: len(data) // 2], models.model(models.CUBE))):
+        given = {"m.fbx": other}
+        refused = launch.run(lay_out(tmp_path / f"other-{i}", document(given, load("in/m.fbx"), command("scene.describe")), given))
+        assert (refused.exit, refused.code, refused.result["commands"]) == (4, "INPUT_MISMATCH", []), i
 
 
 def test_a_model_with_bones_gets_neither(tmp_path: Path) -> None:
