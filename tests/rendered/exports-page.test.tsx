@@ -29,6 +29,7 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         storeReady: false,
         storeReadyReasons: [],
         validation: null,
+        inkBlanks: null,
         fileName: null,
         sizeBytes: null,
         pages: null,
@@ -368,5 +369,54 @@ describe('a game\'s spec (12.4)', () => {
         expect(screen.getByTestId('export-status-EMPTY_GAME')).toHaveTextContent('no entries of its own yet');
         expect(screen.getByTestId('export-status-SPEC_NOT_READY')).toHaveTextContent('needs an entry that was deleted');
         expect(screen.getByTestId('export-status-SPEC_INVALID')).toHaveTextContent('did not pass our own check');
+    });
+
+    it('offers the script as ink source with nothing to choose, and says how many blanks a ready one holds (12.9)', async () => {
+        const sent = mockFetch({ [`GET ${API}`]: { json: game() }, [`POST ${API}`]: { status: 201, json: { export: exportOf({ id: 'ink', kind: 'INK_SOURCE', status: 'QUEUED' }) } } });
+        const { unmount } = mount(game());
+        const dialog = await openSpec(/^Script as ink source/);
+        expect(dialog).toHaveTextContent('Whatever is not written yet is a marked blank: nothing is filled in for you');
+        // Nothing of a spec is asked for: no language, no notice, no milestone.
+        expect(document.getElementById('export-spec-language')).toBeNull();
+        expect(within(dialog).queryByText(NOTICE)).toBeNull();
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        await waitFor(() => expect(sent.requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(sent.requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'INK_SOURCE' });
+        unmount();
+
+        mount(
+            game({
+                exports: [
+                    exportOf({ id: 'ready', kind: 'INK_SOURCE', status: 'READY', options: {}, inkBlanks: 7, downloadable: true, fileName: 'the-salt-roads-ink.zip' }),
+                    exportOf({ id: 'none', kind: 'INK_SOURCE', status: 'READY', options: {}, inkBlanks: 0 }),
+                    exportOf({ id: 'building', kind: 'INK_SOURCE', status: 'RUNNING', options: {} }),
+                ],
+            }),
+        );
+        expect(screen.getAllByText('Script as ink source')).toHaveLength(3);
+        expect(screen.getByTestId('export-ink-blanks-ready')).toHaveTextContent('Blanks left to be written: 7');
+        // None left is said as a number too; one that is not built yet says nothing of blanks.
+        expect(screen.getByTestId('export-ink-blanks-none')).toHaveTextContent('Blanks left to be written: 0');
+        expect(screen.queryByTestId('export-ink-blanks-building')).toBeNull();
+    });
+
+    it('words a game with no encounter at the request, and each failure of the ink check, in its own words', async () => {
+        mockFetch({ [`GET ${API}`]: { json: game() }, [`POST ${API}`]: { status: 409, json: { error: { code: 'CONFLICT', message: 'server words', details: { reason: 'NO_ENCOUNTERS' } } } } });
+        const { unmount } = mount(game());
+        await openSpec(/^Script as ink source/);
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        expect(await screen.findByText(/^The game has no encounters yet, so there is nothing to write as ink\./)).toBeInTheDocument();
+        expect(document.body).not.toHaveTextContent('server words');
+        unmount();
+
+        const failed = (['NO_ENCOUNTERS', 'INK_LINE_UNSAFE', 'INK_COMPILE_FAILED', 'INK_TEXT_CHANGED', 'INK_CHECK_STOPPED'] as const).map((failureReason) => exportOf({ id: failureReason, kind: 'INK_SOURCE', status: 'FAILED', failureReason, options: {} }));
+        mount(game({ exports: failed }));
+        expect(screen.getByTestId('export-status-NO_ENCOUNTERS')).toHaveTextContent('no encounters yet');
+        expect(screen.getByTestId('export-status-INK_LINE_UNSAFE')).toHaveTextContent('we do not change your words');
+        expect(screen.getByTestId('export-status-INK_COMPILE_FAILED')).toHaveTextContent('did not compile, so no file was kept');
+        expect(screen.getByTestId('export-status-INK_TEXT_CHANGED')).toHaveTextContent('did not give your words exactly as you wrote them');
+        expect(screen.getByTestId('export-status-INK_CHECK_STOPPED')).toHaveTextContent('nothing was proved and no file was kept');
+        // No failure of ours is laid at the author's door.
+        for (const ours of ['INK_COMPILE_FAILED', 'INK_TEXT_CHANGED']) expect(screen.getByTestId(`export-status-${ours}`)).toHaveTextContent('a fault in Inkquisitor, not in your game');
     });
 });

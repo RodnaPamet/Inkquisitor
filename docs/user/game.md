@@ -78,7 +78,8 @@ together](how-to/game-structure.md).
 ## The words the player reads
 
 **Name shown** and **Text shown** are the words a player reads on the screen. They are yours: nothing writes them for
-you. An encounter's choices and a quest's steps are your notes, not words the player reads.
+you. An encounter's choices and a quest's steps are your notes, not words the player reads. The one place the choices are
+written out is [your script as ink source](#the-script-as-ink-source), as you wrote them.
 
 ## The game spec, for the tools you build in
 
@@ -89,7 +90,9 @@ A game's **Exports** page has two exports a book has not, on the same plans as t
 | **Game spec (JSON)** | One file a tool can read: every entry of the game with its figures and choices, the words the player reads, the links between entries, and what each door or quest needs. |
 | **Game spec (Markdown)** | The same spec as tables, for reading. A tool reads the JSON file, never this one. |
 
-This is a **draft format**. It may still change, and nothing reads it yet.
+This is **version 1** of the format, and it no longer changes: a tool written against it keeps working. Anything that has
+to change later will be a version 2, beside this one. A later release may still add a new kind of entry or of link. A tool
+should leave out the rows of a kind it does not know, say how many it left out, and go on.
 
 When you choose one, you also choose:
 
@@ -140,6 +143,38 @@ must be made · Limits · Still open.
 - All three forms are made from one recorded version of the game, so they hold the same entries.
 
 A game with no entry of its own has no design document yet. All three forms are on the same plans as the game spec.
+
+## The script as ink source
+
+A game's **Exports** page can also write your script as **ink source**: a zip of `.ink` files you can open in an ink
+editor and go on writing. Ink is a scripting language for branching stories.
+
+- There is one knot for each **encounter**. Its name is made from the encounter's id, so renaming the encounter never
+  changes it.
+- An encounter's lines are the scenes of your script that are linked to a beat the encounter **plays out**, in the order
+  of the script, one line for each paragraph.
+- A paragraph that begins with a character's exact name and a colon, such as `Mara: Open up.`, is marked as that
+  character's line. The name stays in the line. A name two characters share marks nobody.
+- The encounter's **choices** become the choices, in your words.
+- Nothing is written for you. What comes after a choice is a marked blank, such as `[to be written: after choice 2]`, and
+  an encounter no scene plays opens with `[to be written: what happens]`. The Exports page says how many blanks the file
+  holds.
+- Encounters that **serve** a quest are in that quest's file. The others are in `encounters.ink`, and `main.ink` brings
+  them all together.
+
+Your words are never changed to fit. Where a line holds something ink would read as its own, such as an arrow, a brace or
+a web address, it is written so that ink prints it as you wrote it. Every export is compiled and played back to prove
+that, before the file is kept. Two things ink does by itself: it prints a run of spaces as one space, and it has no bold
+or italics, so those marks are left out and their words kept.
+
+A game with no encounter has no ink source yet. Each choice must be one line. A script of more than about 5,000 lines
+cannot be played back in one check, and is not exported.
+
+The file is made from a recorded version of the game and of the scenes it holds, so it can be made again, the same, for as
+long as that version is kept. Once a scene in it has been deleted and has left **Recently deleted**, it cannot be made
+again from that version: export it anew.
+
+The ink source is on the same plans as the game spec.
 
 ## Starting a game from a novel
 

@@ -4,7 +4,8 @@
  *
  * A MANUSCRIPT snapshot is the `ManuscriptPayload` (`book-model.ts`); a BIBLE snapshot is the bible bundle the 1.3
  * writers read (`BibleBundle`, its maps written as entry lists) and the workspace's name the PDF prints. A GAME snapshot
- * (12.4) is the whole game with its ids and version numbers (`GameSnapshot`), which holds no scene. The content
+ * (12.4) is the whole game with its ids and version numbers (`GameSnapshot`), which holds no scene; a GAME_SCRIPT
+ * snapshot (12.9) is that game and the paragraphs of the scenes its encounters play (`GameScript`). The content
  * hash is HMAC-SHA256 under the workspace's own subkey over the serialised payload, so two exports of one unchanged
  * version share one row, and the hash says nothing outside the workspace (never a plain digest of author text).
  *
@@ -15,6 +16,7 @@ import { createHmac } from 'node:crypto';
 import { workspaceSubkey } from '@/lib/security/encryption';
 import type { BibleBundle, BundleElement, BundleRelation } from '@/lib/bible/bundle-format';
 import type { BundleFieldValue } from '@/lib/bible/bundle-condition';
+import type { GameScript } from '@/lib/game/ink/script';
 import type { GameSnapshot } from '@/lib/game/snapshot';
 import type { ManuscriptPayload } from './book-model';
 
@@ -104,7 +106,20 @@ export function parseGamePayload(stored: string): GameSnapshot {
     return p;
 }
 
+/** A game with its script (12.9): the game as a GAME version writes it, then each scene's id, beats and paragraphs. */
+export function serialiseScriptPayload(p: GameScript): string {
+    const game = { v: p.game.v, bookId: p.game.bookId, title: p.game.title, entries: p.game.entries, links: p.game.links, unknown: p.game.unknown };
+    return JSON.stringify({ v: p.v, game, scenes: p.scenes.map((s) => ({ id: s.id, beatIds: s.beatIds, paragraphs: s.paragraphs })) });
+}
+
+export function parseScriptPayload(stored: string): GameScript {
+    const p = JSON.parse(stored) as GameScript;
+    const scenesRead = Array.isArray(p?.scenes) && p.scenes.every((s) => typeof s?.id === 'string' && Array.isArray(s.beatIds) && Array.isArray(s.paragraphs) && s.paragraphs.every((x: unknown) => typeof x === 'string'));
+    if (!p || p.v !== 1 || !scenesRead || !p.game || p.game.v !== 1 || !Array.isArray(p.game.entries) || !Array.isArray(p.game.links)) throw new SnapshotUnreadableError();
+    return p;
+}
+
 /** The content key of a serialised payload in one workspace (hex). */
-export function snapshotContentHash(workspaceId: string, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME', serialised: string): string {
+export function snapshotContentHash(workspaceId: string, kind: 'MANUSCRIPT' | 'BIBLE' | 'GAME' | 'GAME_SCRIPT', serialised: string): string {
     return createHmac('sha256', workspaceSubkey('inkquisitor-export-snapshot/1', workspaceId)).update(`${kind}\u0000${serialised}`, 'utf8').digest('hex');
 }

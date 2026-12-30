@@ -169,8 +169,11 @@ export interface GameMilestoneView {
     id: string;
     stage: GameStage;
     title: string;
-    /** The first twelve characters of the SHA-256 its spec is named by. */
-    specName: string;
+    /**
+     * The first twelve characters of the SHA-256 its spec is named by; null for a milestone marked under another spec
+     * format (before 12.9 froze version 1), whose spec made now is named otherwise.
+     */
+    specName: string | null;
     createdAt: string;
     /** Who marked it; null once that account is gone. */
     createdBy: string | null;

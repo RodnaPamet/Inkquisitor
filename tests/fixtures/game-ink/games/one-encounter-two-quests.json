@@ -1,0 +1,34 @@
+{
+  "id": "one-encounter-two-quests",
+  "about": "An encounter that serves two quests stands in the file of the quest with the smaller id, once; the other quest, with no encounter of its own, has no file.",
+  "title": "Borrowed Keys",
+  "characters": [],
+  "beats": [],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000002",
+      "slug": "a-later-quest",
+      "name": "A Later Quest"
+    },
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "zz-the-earlier-quest",
+      "name": "The Earlier Quest"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "The locksmith",
+      "choices": [
+        "Ask for a copy"
+      ],
+      "serves": [
+        "ckqst00000000000000000002",
+        "ckqst00000000000000000001"
+      ],
+      "plays": []
+    }
+  ],
+  "scenes": []
+}

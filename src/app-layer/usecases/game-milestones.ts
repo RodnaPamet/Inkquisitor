@@ -15,7 +15,10 @@
  * other deletion. A spec request may name the milestone (`requestExport`), and is then built from that version.
  *
  * `specSha256` is the SHA-256 of the spec's JSON in English with no design notes (`MILESTONE_SPEC`): what a spec asked from
- * the milestone with those options is named by. A game holding a condition that names a deleted entry may still be marked;
+ * the milestone with those options is named by. The JSON says its format version, so the hash is that version's: the row
+ * keeps the version beside it (`specFormatVersion`), and a milestone marked under another format (the draft, before 12.9
+ * froze version 1) shows no spec name, since the file made of it now is named otherwise. Its version, and "what changed
+ * since", are untouched: both are read from the recorded game. A game holding a condition that names a deleted entry may still be marked;
  * a spec of that milestone is then refused by the exporter by name, as one of the game would be.
  *
  * LOCKS: the writability seam first, then `game-milestones:<bookId>`, then the version's content lock; audit last. No
@@ -47,6 +50,7 @@ import { parseGamePayload, serialiseGamePayload, snapshotContentHash } from '@/l
 import { SPEC_NAME_HEX } from '@/lib/export/options';
 import type { GameSnapshot } from '@/lib/game/snapshot';
 import { buildGameSpec, serialiseGameSpec, specSha256, type GameSpecOptions } from '@/lib/game/spec/build';
+import { GAME_SPEC_FORMAT_VERSION } from '@/lib/game/spec/schema';
 import { milestoneChanges } from '@/lib/game/readiness/milestone-changes';
 import { sanitiseMilestoneTitle } from '@/lib/game/readiness/storage';
 import { isGameStage, MILESTONES_PER_GAME_MAX, type GameMilestoneView, type MilestoneChangesView } from '@/lib/game/readiness/vocabulary';
@@ -66,7 +70,7 @@ function view(row: GameMilestoneRow): GameMilestoneView {
         id: row.id,
         stage: isGameStage(row.stage) ? row.stage : 'CONCEPT',
         title: row.title,
-        specName: row.specSha256.slice(0, SPEC_NAME_HEX),
+        specName: row.specFormatVersion === GAME_SPEC_FORMAT_VERSION ? row.specSha256.slice(0, SPEC_NAME_HEX) : null,
         createdAt: row.createdAt.toISOString(),
         createdBy: row.createdBy?.name ?? null,
     };
@@ -180,7 +184,7 @@ export async function markGameMilestone(ctx: WorkspaceRequestContext, bookId: st
                 const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, bookId, 'GAME', contentHash);
                 const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId, kind: 'GAME', contentHash, payload: serialised, sceneIds: [], units: game.entries.length }));
                 if (found) await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
-                const row = await GameMilestoneRepository.create(db, ctx.workspaceId, { bookId, stage: parsed.data.stage, title, snapshotId: snap.id, specSha256: sha, createdById: ctx.userId });
+                const row = await GameMilestoneRepository.create(db, ctx.workspaceId, { bookId, stage: parsed.data.stage, title, snapshotId: snap.id, specSha256: sha, specFormatVersion: GAME_SPEC_FORMAT_VERSION, createdById: ctx.userId });
                 await logEvent(ctx, { action: 'GAME_MILESTONE_MARKED', entityType: 'GameMilestone', entityId: row.id, details: { bookId, stage: row.stage, snapshotId: snap.id, entries: game.entries.length, links: game.links.length } }, { db });
                 return view(row);
             },

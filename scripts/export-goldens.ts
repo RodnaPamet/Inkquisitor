@@ -8,12 +8,22 @@
  *   npm run export:goldens                 DOCX and EPUB goldens
  *   npm run export:goldens -- --pdf        also the PDF goldens
  *   npm run export:goldens -- <id> [...]   only the fixtures named
+ *   npm run export:goldens -- --ink        the ink goldens of the ten small games instead (12.9;
+ *                                          tests/fixtures/game-ink, tests/unit/game/ink/golden.test.ts), and nothing else
  */
 import * as fs from 'node:fs';
 import { buildGoldens, fixtureIds, goldenPath, GOLDENS_DIR, pdfGolden, readFixture, fixturePayload } from '../tests/helpers/export-golden';
+import { inkFixtureIds, writeInkGolden } from '../tests/helpers/game-ink';
 
 async function main(): Promise<void> {
     const args = process.argv.slice(2);
+    if (args.includes('--ink')) {
+        for (const id of inkFixtureIds()) {
+            writeInkGolden(id);
+            process.stdout.write(`ink ${id}: written\n`);
+        }
+        return;
+    }
     const pdf = args.includes('--pdf');
     const named = args.filter((a) => !a.startsWith('--'));
     const ids = named.length > 0 ? named : fixtureIds();

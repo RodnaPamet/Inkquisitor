@@ -55,12 +55,12 @@ npm run local             # the LOCAL (desktop) edition from source: web and wor
 npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released; there the stand-in plays every tool, and -- --real-tools takes the real ones)
 npm run test:blender      # Jest, blender project (tests/blender): our Blender adapter on a real Blender 5.2 in bubblewrap (INK_BLENDER, EXPORT_BWRAP_PATH; fails without them); nightly, never in npm test
 node scripts/audit-python-locks.js   # known vulnerabilities in every package lock under bridges/ (the Security check's; pip-audit from bridges/audit.lock)
-npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
+npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs, dist/ink-check-worker.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
 bash scripts/fetch-bubblewrap.sh .tools/bubblewrap   # the pinned bubblewrap the tools' sandbox runs in (CI's; set EXPORT_BWRAP_PATH to .tools/bubblewrap/usr/bin/bwrap)
-npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/: the draft game spec (12.4) from the templates, and an asset's file (14.1)
-npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed)
+npm run game:schemas      # regenerate the committed JSON Schemas of docs/game/schemas/: the game spec, version 1 (12.4, frozen in 12.9) from the templates, and an asset's file (14.1)
+npm run export:goldens    # regenerate the export goldens (DOCX, EPUB) from tests/fixtures/export-golden; -- --pdf renders the PDFs too (real tools, sandboxed); -- --ink the ink goldens of tests/fixtures/game-ink instead (12.9)
 npm run secret-scan       # scripts/detect-secrets.sh (staged files; --all for every tracked file)
 node scripts/check-lock.js   # what npm ci would run (each lock of CHECKED_LOCKS and its package.json), checked with nothing installed: CI runs it before every install
 (cd bridges/blender && ruff check . && ruff format --check . && mypy && pytest)   # the Blender runner with no Blender (the Bridges workflow; its tools from bridges/checks.lock; the real Blender: bridges/blender/README.md)
@@ -1050,7 +1050,7 @@ Phase 12.4 (the draft game spec and its export; D74, D75, D77; its second pull r
 ```
 src/lib/game/snapshot.ts     → GameSnapshot, a whole game as it was read (`ExportSnapshot` kind GAME); its one reader, usecases/game-snapshot.ts
 src/lib/game/spec/           → vocabulary (client-safe), schema (made from the templates), build, refuse (THE check of a built spec), markdown: pure
-docs/game/schemas/           → game-spec.schema.json (generated: src/lib/game/schemas.ts, scripts/game-schemas.ts) and the worked example
+docs/game/schemas/           → game-spec.v1.schema.json (generated: src/lib/game/schemas.ts, scripts/game-schemas.ts; `game-spec.schema.json` until 12.9) and the worked example
 src/lib/export/options.ts    → GAME_SPEC_JSON, GAME_SPEC_MARKDOWN; `exportReads` (MANUSCRIPT | BIBLE | GAME)
 tests/unit/game/{spec,spec-schema}.test.ts, tests/integration/game-spec-export.test.ts, tests/helpers/game-spec.ts (`EXAMPLE_GAME`)
 ```
@@ -1302,6 +1302,46 @@ tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts,
   yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
   A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
   copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
+
+Phase 12.9, second pull request (a game's script as ink source, and the game spec frozen at version 1; D75, D77) added:
+
+```
+src/lib/game/ink/            → wording (OUR words in the file: the blanks and one header line), escape (THE rules, each tried on the
+                               real compiler), paragraphs (a scene as lines), script (a GAME_SCRIPT version's shape), write
+                               (`writeInkSource`, `inkZip`): pure; check (the thread's bounds and start), check-thread (THE one
+                               importer of inkjs: compile, play every knot, compare)
+scripts/ink-check-worker.ts  → the thread's entry point, bundled to dist/ink-check-worker.mjs beside the exporter
+src/lib/game/spec/read.ts    → `readGameSpec`: how a reader of version 1 takes a file with a kind it does not know
+prisma/migrations/20261231110000_ink_source → Export.inkBlanks, GameMilestone.specFormatVersion
+docs/game/schemas/game-spec.v1.schema.json (generated; was game-spec.schema.json)
+tests/fixtures/game-ink/     → ten small games and their goldens, file for file (npm run export:goldens -- --ink); tests/helpers/game-ink.ts
+tests/unit/game/ink/, tests/unit/game/spec-freeze.test.ts, tests/guards/inkjs-single-seam.test.ts, tests/integration/game-ink-export.test.ts
+```
+
+- **A game's script as ink source (12.9; D75).** THE WORDS ARE THE AUTHOR'S AND NOTHING IS FILLED IN: a knot an encounter
+  (`k_<id>`, `# ink_id:<id>`; a rename moves a comment and a quest's slug a file name, never a knot), its lines the live
+  scenes linked to a beat it `plays`, in script order, its `choices` the choices, and whatever nobody wrote a NAMED BLANK
+  of `wording.ts`, counted on the row (`Export.inkBlanks`, a column, never an options member). A LINE IS ESCAPED, NEVER
+  CHANGED: a new rule of `escape.ts` is tried on the real compiler first and joins the hostile fixture; a backslash goes
+  BETWEEN the slashes of an address, never in front; ink joins runs of spaces and has no marks, and that is all it may do
+  to a line. What cannot be one line of ink (a choice with a line break) is `INK_LINE_UNSAFE`, by its encounter. EVERY
+  EXPORT IS COMPILED AND PLAYED BEFORE IT IS KEPT, by inkjs exactly 2.4.1, in a worker thread of the EXPORTER, at most
+  `INK_CHECK_TURNS_MAX` lines and `INK_CHECK_MS`: `check-thread.ts` is the one module that names the package and only
+  `scripts/ink-check-worker.ts` bundles it (`inkjs-single-seam.test.ts`, and the bundle test: no other bundle imports it);
+  the compiler is handed our files from memory and refuses any other name, never `PosixFileHandler`. A check that fails,
+  or that could not run, fails the export by name (`INK_COMPILE_FAILED`, `INK_TEXT_CHANGED`, `INK_CHECK_STOPPED`); it is
+  never a pass, and its answer is codes, ids and counts. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
+  the purge of one takes it and leaves the game's specs (D36). No encounter is 409 `NO_ENCOUNTERS`, asked again by the
+  exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read.
+- **The game spec is frozen at version 1 (12.9; D77).** A new member anywhere, a new value of a closed list or a changed
+  meaning is VERSION 2, a new file beside `game-spec.v1.schema.json`, never an edit of it:
+  `tests/unit/game/spec-freeze.test.ts` pins a hash of the frame, one of each kind's shape and one of each link type's, and
+  is never re-recorded to let a change through. A KIND THAT SHIPS LATER ADDS A HASH AND MOVES NONE (a link type it brings
+  too; a frozen link type keeps its fields). THE PUBLISHED SHAPE IS OPEN WHERE THAT NEEDS IT: a row's `kind`, a link's
+  `type`, a ref's `kind` and a `leftOut` code are codes a reader may not know, and a reader leaves such a row or link out,
+  unjudged, and says how many (`readGameSpec`); a kind or type it does know is held to its own closed shape. THE WRITER
+  STAYS STRICT (`refuseGameSpec`). No reader of version 0 is kept. A milestone says which version its spec's name is of
+  (`specFormatVersion`), and the page shows the name only for the version this release writes.
 
 ## Rules every change obeys
 
@@ -4611,7 +4651,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`edge-looks.ts`). Lines the same way between two cards are one line, the words of each in its own `lane`. "And back
   again" is for `WAY_BACK_TYPES`, two relations or none. A new game map is a row in each table of `map-kinds.ts`, its words in `messages/game/en.json`, and its line in
   `.zap/seeds.txt`.
-- **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
+- **The game spec (Phase 12.4; D74, D75, D77; `formatVersion` 1, frozen in 12.9: see there).** A bridge reads this file and nothing else of
   a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
   schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`
   moves tags the schema does not show: `spec.test.ts` lists each). ONE MOMENT: a game is recorded from a `RepeatableRead`

@@ -55,7 +55,7 @@ export const GameReadinessRepository = {
     },
 };
 
-const MILESTONE_SELECT = { id: true, bookId: true, stage: true, title: true, snapshotId: true, specSha256: true, createdAt: true, createdBy: { select: { name: true } } } satisfies Prisma.GameMilestoneSelect;
+const MILESTONE_SELECT = { id: true, bookId: true, stage: true, title: true, snapshotId: true, specSha256: true, specFormatVersion: true, createdAt: true, createdBy: { select: { name: true } } } satisfies Prisma.GameMilestoneSelect;
 export type GameMilestoneRow = Prisma.GameMilestoneGetPayload<{ select: typeof MILESTONE_SELECT }>;
 
 export const GameMilestoneRepository = {
@@ -91,7 +91,7 @@ export const GameMilestoneRepository = {
     },
 
     /** `title` sanitised by the caller (`sanitiseMilestoneTitle`). */
-    create(db: Db, workspaceId: string, input: { bookId: string; stage: string; title: string; snapshotId: string; specSha256: string; createdById: string }): Promise<GameMilestoneRow> {
+    create(db: Db, workspaceId: string, input: { bookId: string; stage: string; title: string; snapshotId: string; specSha256: string; specFormatVersion: number; createdById: string }): Promise<GameMilestoneRow> {
         return db.gameMilestone.create({ data: { workspaceId, ...input }, select: MILESTONE_SELECT });
     },
 

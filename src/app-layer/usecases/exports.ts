@@ -11,7 +11,8 @@
  *               nothing decrypted. A game's spec (12.4) needs an entry of the game's own (409 `EMPTY_GAME`), no
  *               condition that needs an entry which was deleted (409 `SPEC_NOT_READY` with its `problems`), and someone
  *               who has seen what the file holds (409 `SPEC_NOTICE_NOT_SEEN`, until one spec export of the game says
- *               `noticeSeen`). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
+ *               `noticeSeen`). A game's ink source (12.9) needs an encounter (409 `NO_ENCOUNTERS`: it would hold no
+ *               knot). At most `EXPORTS_IN_FLIGHT_MAX` queued or running a book (409
  *               `EXPORTS_IN_FLIGHT`), and `EXPORTS_IN_FLIGHT_WORKSPACE_MAX` a workspace across its books (409
  *               `EXPORTS_IN_FLIGHT_WORKSPACE`, A-59: one exporter queue serves every workspace), counted under the
  *               workspace's request lock and then the book's. An EPUB with `cover` names the book's current cover.
@@ -67,6 +68,7 @@ import {
     exportReads,
     isDesignDocumentKind,
     isGameOnlyKind,
+    INK_KIND,
     snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
@@ -100,6 +102,11 @@ function assertExportKindOfMedium(medium: string, kind: ExportKindCode): void {
 /** A game with no entry of its own has nothing to export (rule 6): 409 `EMPTY_GAME`. */
 async function assertGameHasEntries(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
     if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+}
+
+/** A game with no encounter has no ink source to write (12.9; rule 6): 409 `NO_ENCOUNTERS`. */
+async function assertGameHasEncounters(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    if ((await ExportReadRepository.encounters(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no encounters to write as ink yet.', { reason: 'NO_ENCOUNTERS' });
 }
 
 /** The first spec of a game is refused until someone has said they saw what the file holds (12.4). */
@@ -151,6 +158,8 @@ export interface ExportView {
     warnings: string[];
     /** With GLYPHS_NOT_COVERED: how many distinct characters no embedded font draws. */
     uncoveredGlyphs: number | null;
+    /** 12.9: the blanks a game's ink source holds, once it is built; null for every other kind. */
+    inkBlanks: number | null;
     hasCover: boolean;
     /** The cover it carried was deleted since (owner decision 2026-12-22): a rebuild of it fails COVER_GONE. */
     coverGone: boolean;
@@ -249,6 +258,7 @@ export function exportView(row: KnownExportRow, sentences: string[], now: number
         pages: row.pages,
         warnings: row.warnings,
         uncoveredGlyphs: row.uncoveredGlyphs,
+        inkBlanks: row.inkBlanks,
         hasCover: row.coverId !== null || row.coverGone,
         coverGone: row.coverGone,
         downloadable: state.status === 'READY' && row.objectKey !== null && isDownloadAllowed(row.scanStatus),
@@ -360,6 +370,8 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
         if ('noticeSeen' in request) await (fromMilestone === null ? assertSpecReady(db, ctx, bookId, request.noticeSeen) : assertSpecNoticeSeen(db, ctx, bookId, request.noticeSeen));
         // 12.9: the design document says what is broken under "Still open", so only an empty game is refused (rule 6).
         if (isDesignDocumentKind(request.kind)) await assertGameHasEntries(db, ctx, bookId);
+        // 12.9: one knot an encounter, so a game with none has nothing to write.
+        if (request.kind === INK_KIND) await assertGameHasEncounters(db, ctx, bookId);
         if (reads === 'MANUSCRIPT' && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
         if (reads === 'BIBLE' && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
         await assertRoomInFlight(db, ctx, bookId);

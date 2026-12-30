@@ -13,7 +13,8 @@
  * EPUBCheck's own words about the file and render as text.
  *
  * A GAME'S SPEC (12.4) has words of its own (`game.exports`): the form says what the file holds and asks once, by a tick,
- * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link.
+ * that it was read; a spec that needs a deleted entry is refused with the entries to open, each a link. A GAME'S INK
+ * SOURCE (12.9) says how many blanks it holds, once it is built.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -36,7 +37,7 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView, type SpecProblems } from '@/lib/export/api-client';
 import type { ProjectMedium } from '@/lib/bible/kinds';
-import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, isDesignDocumentKind, isGameOnlyKind, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, INK_KIND, isDesignDocumentKind, isGameOnlyKind, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from '@/lib/game/spec/vocabulary';
 import type { GameMilestoneView } from '@/lib/game/readiness/vocabulary';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
@@ -53,7 +54,7 @@ export const EXPORTS_POLL_MS = 3000;
 const WORDED_REFUSALS = [...EXPORT_FAILURE_REASONS, 'EXPORT_REQUEST_INVALID', 'EXPORT_KIND_NOT_FOR_GAME', 'EXPORTS_IN_FLIGHT', 'EXPORTS_IN_FLIGHT_WORKSPACE', 'NOT_REBUILDABLE', 'EXPORT_NOT_READY', 'EXPORT_NOT_CLEARED', 'EXPORT_INTEGRITY', 'LINK_EXPIRED', 'LINK_INVALID', 'COVER_NOT_AN_IMAGE', 'COVER_UNREADABLE', 'COVER_TOO_LARGE_DIMENSIONS', 'UPLOAD_INFECTED', 'SCAN_UNAVAILABLE', 'PAYLOAD_TOO_LARGE', 'STREAM_CAPACITY'] as const;
 
 /** The ones about a game's spec, worded with the game's other words (12.4). */
-const GAME_REFUSALS: readonly string[] = ['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID', 'SPEC_NOTICE_NOT_SEEN', 'EXPORT_KIND_NOT_FOR_BOOK'];
+const GAME_REFUSALS: readonly string[] = ['EMPTY_GAME', 'SPEC_NOT_READY', 'SPEC_INVALID', 'SPEC_NOTICE_NOT_SEEN', 'EXPORT_KIND_NOT_FOR_BOOK', 'NO_ENCOUNTERS', 'INK_LINE_UNSAFE', 'INK_COMPILE_FAILED', 'INK_TEXT_CHANGED', 'INK_CHECK_STOPPED'];
 
 /** What a refused spec needs settled, from the refusal's details; null for any other error. */
 function specProblemsOf(err: unknown): SpecProblems | null {
@@ -392,6 +393,18 @@ function KindCell({ e }: { e: ExportView }) {
     const t = useTranslations('exports');
     const tGame = useTranslations('game.exports');
     if (isDesignDocumentKind(e.kind)) return <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>;
+    if (e.kind === INK_KIND) {
+        return (
+            <div className="space-y-tight">
+                <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>
+                {e.status === 'READY' && e.inkBlanks !== null ? (
+                    <p className="text-xs text-content-muted" data-testid={`export-ink-blanks-${e.id}`}>
+                        {tGame('inkBlanks', { count: e.inkBlanks })}
+                    </p>
+                ) : null}
+            </div>
+        );
+    }
     if (!isSpecKind(e.kind)) return <span className="font-medium">{t(`kinds.${e.kind}`)}</span>;
     return (
         <div className="space-y-tight">
@@ -525,6 +538,7 @@ function RequestModal({
             case 'GDD_MARKDOWN':
             case 'GDD_DOCX':
             case 'GDD_PDF':
+            case 'INK_SOURCE':
                 return { kind };
         }
     };

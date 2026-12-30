@@ -1180,6 +1180,7 @@
  "node_modules/imurmurhash",
  "node_modules/indent-string",
  "node_modules/inherits",
+ "node_modules/inkjs",
  "node_modules/internal-slot",
  "node_modules/internmap",
  "node_modules/intl-messageformat",

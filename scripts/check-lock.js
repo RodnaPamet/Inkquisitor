@@ -273,6 +273,9 @@ const LOCK_BINS = {
     'node_modules/giget': { giget: 'dist/cli.mjs' },
     'node_modules/handlebars': { handlebars: 'bin/handlebars' },
     'node_modules/husky': { husky: 'bin.js' },
+    // 12.9: inkjs's own command line, which compiles ink files from the disk. Nothing of ours runs it: the exporter's check
+    // thread imports the compiler and hands it files from memory (src/lib/game/ink/check-thread.ts).
+    'node_modules/inkjs': { 'inkjs-compiler': 'bin/inkjs-compiler.js' },
     'node_modules/import-local': { 'import-local-fixture': 'fixtures/cli.js' },
     'node_modules/is-bun-module/node_modules/semver': { semver: 'bin/semver.js' },
     'node_modules/istanbul-lib-instrument/node_modules/semver': { semver: 'bin/semver.js' },

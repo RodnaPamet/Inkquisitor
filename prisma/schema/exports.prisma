@@ -109,6 +109,9 @@ model Export {
   warnings           String[]     @default([])
   /// With `GLYPHS_NOT_COVERED`: how many distinct characters no embedded font draws (a count, never the characters).
   uncoveredGlyphs    Int?
+  /// 12.9: how many blanks a game's ink source holds, once built (a count; CHECK: an INK_SOURCE export's alone). A
+  /// column, never a member of `options`, for the reason `fromMilestone` is one.
+  inkBlanks          Int?
   durationMs         Int?
   startedAt          DateTime?
   finishedAt         DateTime?

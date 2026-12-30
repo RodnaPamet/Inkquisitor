@@ -136,6 +136,8 @@ const misnamedPatternPages = (files: readonly string[]): string[] => files.filte
  */
 const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/document/docx.ts': 'The design document as a Word file (12.9): its one phrase is the name of the font the file asks a word processor for, which is never drawn as text. Every word it prints is the author\'s or `headings.ts`\'s.',
+    'src/lib/game/ink/check-thread.ts': 'The playback of an ink export (12.9): its one sentence is the error our in-memory file handler stops the compiler with when it is asked for a file that is not of the export. The answer carries a count, and the page words a code.',
+    'src/lib/game/ink/write.ts': 'A game\'s script as ink source (12.9): its sentences are the errors an id or a slug that is no identifier stops with, and the one a choice that is not one line is refused by, which the build turns into a code the catalogue words. Every word it writes into a file is the author\'s or `wording.ts`\'s.',
     'src/lib/game/switch.ts': 'The GAME switch: its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
     'src/lib/game/schemas.ts': 'The published JSON Schemas (12.4): its one sentence is an error `npm run game:schemas` stops with, for whoever runs it here.',
     'src/lib/game/spec/schema.ts': 'The shape of the game spec (12.4): the title of a published JSON Schema, read by whoever writes a tool against it, and why a built spec is refused, which no page shows.',
@@ -502,6 +504,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/interview/packs/game',
             'src/lib/game/readiness',
             'src/lib/game/document/headings.ts',
+            'src/lib/game/ink/wording.ts',
             'src/lib/game/wording.ts',
             'src/lib/game/asset/licences.json',
             'docs/user/game.md',
@@ -524,6 +527,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
                 'messages/game/en.json',
                 'src/lib/bible/templates/game/quest.json',
                 'src/lib/game/document/headings.ts',
+                'src/lib/game/ink/wording.ts',
                 'src/lib/game/readiness/checklist.ts',
                 'src/lib/game/wording.ts',
                 'src/lib/interview/packs/game/quest/PACK.md',

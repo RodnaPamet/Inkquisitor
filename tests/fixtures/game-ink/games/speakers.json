@@ -1,0 +1,64 @@
+{
+  "id": "speakers",
+  "about": "Lines that begin with a character's exact name and a colon are tagged with that character; a name two characters share tags nobody, the longer of two names wins, and a name with no colon is narration.",
+  "title": "The Assay Office",
+  "characters": [
+    {
+      "id": "ckchr00000000000000000001",
+      "name": "Mara"
+    },
+    {
+      "id": "ckchr00000000000000000002",
+      "name": "Mara Quill"
+    },
+    {
+      "id": "ckchr00000000000000000003",
+      "name": "The Clerk"
+    },
+    {
+      "id": "ckchr00000000000000000004",
+      "name": "The Clerk"
+    },
+    {
+      "id": "ckchr00000000000000000005",
+      "name": "Old Tam"
+    }
+  ],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "The weights are wrong"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "honest-weights",
+      "name": "Honest Weights"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "At the scales",
+      "choices": [
+        "Ask to see the brass weights"
+      ],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>Mara: These scales read light.</p><p>Mara Quill: They read what I set them to read.</p><p>The Clerk: Next, please.</p><p>Old Tam: Nobody weighs fair before noon.</p><p>Mara said nothing and put the ore back in the sack.</p><p>mara: lower case is not her name.</p><p>Old Tam : a space before the colon is not his line.</p>"
+    }
+  ]
+}

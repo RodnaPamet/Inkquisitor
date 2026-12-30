@@ -21,6 +21,10 @@
  *                     forms that hold the same entries. No option. It holds the game's names and design text, as the
  *                     bible's own exports do.
  *
+ *   INK_SOURCE        a game's script as ink source (12.9, D75): a zip of `.ink` files, one knot an encounter, the
+ *                     words the author's own and every gap a named blank. No option. Built from a recorded GAME_SCRIPT
+ *                     version (the game and the scenes its encounters play), and played back before it is kept.
+ *
  * Client-safe: no server import, so the exports page builds its form from the same lists.
  */
 import { z } from 'zod';
@@ -29,15 +33,15 @@ import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from 
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
 /** The kinds this version builds: what a request offers and an export row it can read holds. */
-export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF'] as const;
+export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE'] as const;
 export type ExportKindCode = (typeof SHIPPED_EXPORT_KINDS)[number];
 
 /**
- * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's ink beside
- * them. It joins `SHIPPED_EXPORT_KINDS` with its builder (12.9, its second part); until then a row of it is an export
- * this version does not know, left out of the page and counted. The design document's three joined in 12.9.
+ * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma). Since 12.9 shipped a
+ * game's ink source, every stored kind is one this version builds; the reader of a row of a kind it does not know stays
+ * (`isShippedExportKind`: left out of the page and counted), for the row a later release writes.
  */
-export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'INK_SOURCE'] as const;
+export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS] as const;
 export type StoredExportKind = (typeof STORED_EXPORT_KINDS)[number];
 
 export function isShippedExportKind(kind: string): kind is ExportKindCode {
@@ -67,9 +71,11 @@ export type DesignDocumentKind = (typeof DESIGN_DOCUMENT_KINDS)[number];
 export function isDesignDocumentKind(kind: ExportKindCode): kind is DesignDocumentKind {
     return (DESIGN_DOCUMENT_KINDS as readonly ExportKindCode[]).includes(kind);
 }
-/** The kinds only a game has: its spec and its design document. Worded in a game's own catalogue (`game.exports`). */
-export function isGameOnlyKind(kind: ExportKindCode): kind is SpecKind | DesignDocumentKind {
-    return isSpecKind(kind) || isDesignDocumentKind(kind);
+/** A game's script as ink source (12.9, D75). */
+export const INK_KIND = 'INK_SOURCE' as const satisfies ExportKindCode;
+/** The kinds only a game has: its spec, its design document and its ink. Worded in a game's own catalogue (`game.exports`). */
+export function isGameOnlyKind(kind: ExportKindCode): kind is SpecKind | DesignDocumentKind | typeof INK_KIND {
+    return isSpecKind(kind) || isDesignDocumentKind(kind) || kind === INK_KIND;
 }
 export function exportKindsForMedium(medium: ProjectMedium): readonly ExportKindCode[] {
     return SHIPPED_EXPORT_KINDS.filter((k) => (medium === 'GAME' ? !NOT_A_GAMES.includes(k) : !isGameOnlyKind(k)));
@@ -86,9 +92,10 @@ export type BookFont = (typeof BOOK_FONTS)[number];
 
 /**
  * The recorded version each kind is built from: the manuscript (so it needs a scene with words: rule 6), the bible's
- * bundle, or the whole game (12.4). Every shipped kind is named, so `tsc` asks for a new one's.
+ * bundle, the whole game (12.4), or the game with the scenes its encounters play (12.9: ink). Every shipped kind is
+ * named, so `tsc` asks for a new one's.
  */
-export type ExportReads = 'MANUSCRIPT' | 'BIBLE' | 'GAME';
+export type ExportReads = 'MANUSCRIPT' | 'BIBLE' | 'GAME' | 'GAME_SCRIPT';
 const READS: Readonly<Record<ExportKindCode, ExportReads>> = {
     MANUSCRIPT_DOCX: 'MANUSCRIPT',
     EPUB: 'MANUSCRIPT',
@@ -101,6 +108,7 @@ const READS: Readonly<Record<ExportKindCode, ExportReads>> = {
     GDD_MARKDOWN: 'GAME',
     GDD_DOCX: 'GAME',
     GDD_PDF: 'GAME',
+    INK_SOURCE: 'GAME_SCRIPT',
 };
 export function exportReads(kind: ExportKindCode): ExportReads {
     return READS[kind];
@@ -141,6 +149,7 @@ export const ExportRequestSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('GDD_MARKDOWN') }).strict(),
     z.object({ kind: z.literal('GDD_DOCX') }).strict(),
     z.object({ kind: z.literal('GDD_PDF') }).strict(),
+    z.object({ kind: z.literal('INK_SOURCE') }).strict(),
 ]);
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
@@ -178,6 +187,16 @@ export const EXPORT_FAILURE_REASONS = [
     'SPEC_NOT_READY',
     /** The spec we built failed our own check (12.4): a fault of ours, so no file is handed out. */
     'SPEC_INVALID',
+    /** The game has no encounter (12.9): its ink source would hold no knot. */
+    'NO_ENCOUNTERS',
+    /** A choice of an encounter cannot be one line of ink (12.9): it is never changed to fit. */
+    'INK_LINE_UNSAFE',
+    /** The ink source we wrote did not compile (12.9): a fault of ours, so no file is handed out. */
+    'INK_COMPILE_FAILED',
+    /** Played back, the ink source did not give the author's words as written (12.9): no file is handed out. */
+    'INK_TEXT_CHANGED',
+    /** The playback ran past its time, its memory or its turns (12.9), so nothing was proved: no file is handed out. */
+    'INK_CHECK_STOPPED',
     /** The recorded version is gone (a purge took a scene it held): the export cannot be rebuilt. */
     'VERSION_GONE',
     /** The cover the export named was deleted (a book keeps its newest covers; owner decision 2026-12-22). */
@@ -243,6 +262,7 @@ export const EXPORT_CONTENT_TYPE: Readonly<Record<ExportKindCode, string>> = {
     GDD_MARKDOWN: 'text/markdown; charset=utf-8',
     GDD_DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     GDD_PDF: 'application/pdf',
+    INK_SOURCE: 'application/zip',
 };
 
 const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
@@ -257,6 +277,7 @@ const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
     GDD_MARKDOWN: '-design.md',
     GDD_DOCX: '-design.docx',
     GDD_PDF: '-design.pdf',
+    INK_SOURCE: '-ink.zip',
 };
 
 /**

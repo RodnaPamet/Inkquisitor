@@ -46,6 +46,8 @@ of these files are still to be written; the subphase that writes each is named:
 - `src/lib/interview/packs/game`: the interview guidance and its example questions (12.5, 12.8);
 - `src/lib/game/readiness`: the labels of a game's own checklist (12.9);
 - `src/lib/game/document/headings.ts`: the headings of the design document (12.9);
+- `src/lib/game/ink/wording.ts`: the words of ours in a script exported as ink source, which are the blanks left to be
+  written and one line saying how many there are (12.9);
 - `src/lib/game/wording.ts`: the game wording code gives itself (12.3: the words a condition's sentence is made of);
 - `src/lib/game/asset/licences.json`: what each licence an asset may come under allows, in plain words (14.1; its facts are
   for counsel to confirm too);

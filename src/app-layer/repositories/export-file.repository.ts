@@ -68,6 +68,7 @@ export const EXPORT_SELECT = {
     pages: true,
     warnings: true,
     uncoveredGlyphs: true,
+    inkBlanks: true,
     durationMs: true,
     startedAt: true,
     finishedAt: true,
@@ -95,6 +96,8 @@ export interface ReadyWrite {
     /** Non-failing warnings (codes) and, with GLYPHS_NOT_COVERED, the count (6.H-b). */
     warnings: string[];
     uncoveredGlyphs: number | null;
+    /** 12.9: the blanks a game's ink source holds; null for every other kind. */
+    inkBlanks?: number | null;
     durationMs: number;
     finishedAt: Date;
     expiresAt: Date;
@@ -270,6 +273,7 @@ export const ExportFileRepository = {
                 pages: w.pages,
                 warnings: w.warnings,
                 uncoveredGlyphs: w.uncoveredGlyphs,
+                inkBlanks: w.inkBlanks ?? null,
                 durationMs: w.durationMs,
                 finishedAt: w.finishedAt,
                 expiresAt: w.expiresAt,
@@ -337,6 +341,11 @@ export const ExportReadRepository = {
     /** The game's own entries (12.4), counted: what a spec has a row for. */
     gameEntries(db: Db, workspaceId: string, bookId: string): Promise<number> {
         return db.bibleElement.count({ where: { workspaceId, bookId, kind: { in: [...SHIPPED_GAME_KINDS] } } });
+    },
+
+    /** The game's encounters (12.9), counted: what its ink source has a knot for. */
+    encounters(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.bibleElement.count({ where: { workspaceId, bookId, kind: 'ENCOUNTER' } });
     },
 
     /** Whether some spec export of this game was asked for by someone who had seen what the file holds (12.4). `options` holds codes and the language's code alone. */

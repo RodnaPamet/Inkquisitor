@@ -50,7 +50,7 @@ export function gameSpecMarkdown(spec: GameSpec): string {
         `# ${W.title}`,
         W.intro,
         [
-            `- ${W.format}: ${spec.formatVersion}${spec.formatVersion < 1 ? ` (${W.draft})` : ''}`,
+            `- ${W.format}: ${spec.formatVersion}`,
             `- ${W.language}: ${spec.language}`,
             `- ${W.detail}: ${W.details[spec.detail]}`,
             `- ${W.fingerprint}: \`${specSha256(serialiseGameSpec(spec))}\``,

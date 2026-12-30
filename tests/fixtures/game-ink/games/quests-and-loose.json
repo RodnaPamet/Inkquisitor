@@ -1,0 +1,80 @@
+{
+  "id": "quests-and-loose",
+  "about": "Two quests with an encounter each, and an encounter that serves none: a file a quest and encounters.ink, each included from main.ink.",
+  "title": "Three Bridges",
+  "characters": [],
+  "beats": [
+    {
+      "id": "ckbeat0000000000000000001",
+      "name": "First bridge"
+    },
+    {
+      "id": "ckbeat0000000000000000002",
+      "name": "Second bridge"
+    }
+  ],
+  "quests": [
+    {
+      "id": "ckqst00000000000000000001",
+      "slug": "the-north-bridge",
+      "name": "The North Bridge"
+    },
+    {
+      "id": "ckqst00000000000000000002",
+      "slug": "the-rope-bridge",
+      "name": "The Rope Bridge"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "ckenc00000000000000000001",
+      "name": "Bridge keeper",
+      "choices": [
+        "Show the pass"
+      ],
+      "serves": [
+        "ckqst00000000000000000001"
+      ],
+      "plays": [
+        "ckbeat0000000000000000001"
+      ]
+    },
+    {
+      "id": "ckenc00000000000000000002",
+      "name": "Frayed rope",
+      "choices": [],
+      "serves": [
+        "ckqst00000000000000000002"
+      ],
+      "plays": [
+        "ckbeat0000000000000000002"
+      ]
+    },
+    {
+      "id": "ckenc00000000000000000003",
+      "name": "A stranger at the ford",
+      "choices": [
+        "Share the fire",
+        "Move on"
+      ],
+      "serves": [],
+      "plays": []
+    }
+  ],
+  "scenes": [
+    {
+      "id": "ckscn00000000000000000001",
+      "beats": [
+        "ckbeat0000000000000000001"
+      ],
+      "html": "<p>The keeper held out a hand without looking up.</p>"
+    },
+    {
+      "id": "ckscn00000000000000000002",
+      "beats": [
+        "ckbeat0000000000000000002"
+      ],
+      "html": "<p>One strand of the rope had already parted.</p>"
+    }
+  ]
+}
