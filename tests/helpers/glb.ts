@@ -74,7 +74,7 @@ export class Glb {
     }
     floats(of: readonly number[], type: 'SCALAR' | 'VEC2' | 'VEC3' | 'VEC4', bounds = false): number {
         const width = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }[type];
-        const axis = (pick: (...n: number[]) => number) => Array.from({ length: width }, (_, i) => Math.fround(pick(...of.filter((_n, j) => j % width === i))));
+        const axis = (pick: (...n: number[]) => number) => Array.from({ length: width }, (_, i) => Math.fround(of.reduce((best, n, j) => (j % width === i ? pick(best, n) : best), of[i]!)));
         this.accessors.push({ bufferView: this.view(Buffer.from(new Float32Array(of).buffer)), componentType: 5126, count: of.length / width, type, ...(bounds ? { min: axis(Math.min), max: axis(Math.max) } : {}) });
         return this.accessors.length - 1;
     }
@@ -115,6 +115,28 @@ export const oneBox = (over: Json = {}, node: Json = {}): Buffer => {
     g.node('Box', g.mesh(), node);
     return g.bytes(over);
 };
+
+/** A square of ground of `side` × `side` metres in hills, `cells` × `cells` × 2 triangles: a large model, and an honest one. */
+export function groundGlb(cells: number, side = 10): Buffer {
+    const g = new Glb();
+    const n = cells + 1;
+    const points = new Float32Array(n * n * 3);
+    const height = (x: number, z: number) => 0.5 + 0.5 * Math.sin(x * 1.3) * Math.cos(z * 0.9);
+    for (let i = 0; i < n * n; i++) {
+        const [x, z] = [((i % n) / cells - 0.5) * side, (Math.floor(i / n) / cells - 0.5) * side];
+        points.set([x, height(x, z), z], i * 3);
+    }
+    const corners = new Uint32Array(cells * cells * 6);
+    for (let i = 0; i < cells * cells; i++) {
+        const a = Math.floor(i / cells) * n + (i % cells);
+        corners.set([a, a + n, a + 1, a + 1, a + n, a + n + 1], i * 6);
+    }
+    g.accessors.push({ bufferView: g.view(Buffer.from(points.buffer)), componentType: 5126, count: n * n, type: 'VEC3', min: [-side / 2, 0, -side / 2], max: [side / 2, 1, side / 2] });
+    g.accessors.push({ bufferView: g.view(Buffer.from(corners.buffer)), componentType: 5125, count: corners.length, type: 'SCALAR' });
+    g.meshes.push({ name: 'Ground', primitives: [{ attributes: { POSITION: 0 }, indices: 1 }] });
+    g.node('Ground', 0);
+    return g.bytes();
+}
 
 // ─── What a file may claim, and must not be believed ───────────────
 

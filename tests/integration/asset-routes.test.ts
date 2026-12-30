@@ -65,7 +65,7 @@ afterAll(() => prisma.$disconnect());
 
 const files = { files: [{ role: 'engine-unity', path: '/home/ada/mill.glb' }], origin: 'EDITED', parentVersion: 1 };
 const bodyOf = (tail: string): unknown =>
-    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 } })[tail] ?? {};
+    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 }, 'POST versions/[versionId]/preview': { sha256: 'a'.repeat(64) } })[tail] ?? {};
 async function call(r: (typeof routes)[number], bookId: string): Promise<{ status: number; body: Record<string, unknown> }> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const handler = (require(path.join(REPO_ROOT, r.file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[r.method];
@@ -77,7 +77,7 @@ const at = (tail: string) => call(routes.find((r) => r.tail === tail)!, game);
 const written = async () => [await prisma.gameAsset.count({ where: { bookId: game } }), await prisma.gameAsset.findUniqueOrThrow({ where: { id: assetId } }), await prisma.gameAssetVersion.findUniqueOrThrow({ where: { id: version.id } })];
 
 it('these are all of them, and none takes a file', () => {
-    expect(routes.map((r) => r.tail).sort()).toEqual(['GET', 'GET [assetId]', 'GET [assetId]/versions/[versionId]', 'PATCH [assetId]', 'POST', 'POST [assetId]/files', 'POST [assetId]/versions/[versionId]/check', 'POST [assetId]/versions/[versionId]/decision']);
+    expect(routes.map((r) => r.tail).sort()).toEqual(['GET', 'GET [assetId]', 'GET [assetId]/versions/[versionId]', 'PATCH [assetId]', 'POST', 'POST [assetId]/files', 'POST [assetId]/versions/[versionId]/check', 'POST [assetId]/versions/[versionId]/decision', 'GET versions/[versionId]/preview', 'GET versions/[versionId]/preview/[file]', 'POST versions/[versionId]/preview'].sort());
 });
 
 it.each([

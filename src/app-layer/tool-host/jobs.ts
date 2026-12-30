@@ -14,7 +14,7 @@ import { settleLostRuns } from '@/app-layer/usecases/tool-call-steps';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { runJob } from '@/lib/observability/job-runner';
 import { STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
-import { executeAssetCheck, executeAssetFile } from './assets';
+import { executeAssetCheck, executeAssetFile, executeAssetPreview } from './assets';
 import type { ToolHostDeps } from './deps';
 import { executeToolsDiscover } from './discover';
 import { executeProjectBible, executeProjectFolder } from './folder';
@@ -39,6 +39,7 @@ export function registerToolHostJobs(deps: ToolHostDeps): void {
     executorRegistry.register('tools-discover', (p) => timed('tools-discover', () => executeToolsDiscover(p, deps), {}));
     executorRegistry.register('asset-file', (p) => timed('asset-file', () => executeAssetFile(p, deps), { assetId: p.assetId }));
     executorRegistry.register('asset-check', (p) => timed('asset-check', () => executeAssetCheck(p, deps), { versionId: p.versionId }));
+    executorRegistry.register('asset-preview', (p) => timed('asset-preview', () => executeAssetPreview(p, deps), { versionId: p.versionId }));
 }
 
 const WORKSPACES_A_SWEEP = 100;
