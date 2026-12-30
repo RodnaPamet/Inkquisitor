@@ -11,5 +11,7 @@ export const toolsApi = (slug: string) => ({
     read: () => bibleFetch<ToolsView>(tools(slug)),
     look: () => bibleFetch<unknown>(`${tools(slug)}/look`, { method: 'POST' }),
     choose: (tool: Tool, path: string) => bibleFetch<unknown>(tools(slug), { method: 'POST', body: { tool, path } }),
+    /** Whether this computer may ask the free library (14.6). */
+    library: (on: boolean) => bibleFetch<{ on: boolean }>(`${tools(slug)}/library`, { method: 'PUT', body: { on } }),
     use: (id: string, use: boolean) => bibleFetch<unknown>(`${tools(slug)}/${encodeURIComponent(id)}`, { method: 'PUT', body: { use } }),
 });

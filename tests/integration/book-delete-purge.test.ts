@@ -39,6 +39,10 @@ import { inLocalLane } from '../helpers/edition';
 import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { seedPreview } from '../helpers/game-assets';
+import sharp from 'sharp';
+import { writeErrand } from '@/lib/game/asset/intake/errands';
+import { setLibraryOn } from '@/lib/game/asset/library/setting';
+import { appDataRoot } from '@/lib/tools/app-data';
 import { seedStoryMap } from '../helpers/canvas';
 import { seedResearchRun } from '../helpers/research';
 import { REPO_ROOT } from '../helpers/repo-files';
@@ -136,7 +140,14 @@ describe('a deleted book', () => {
         const engine = await seedEngineRows(ctx, game.id, 'routes');
         const level = await createElement(ctx, game.id, { kind: 'LEVEL', name: 'The cellar' });
         const preview = await inLocalLane(() => seedPreview(ctx, game.id, engine.versionId));
-        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId, file: preview })[p] ?? value(p);
+        // Bringing files in (14.6): something that was asked, for its route to answer for; and the free library turned on, with
+        // a made-up server behind the one request its picture route makes. No test asks the real one.
+        const errandId = await writeErrand(appDataRoot()!, game.id, { askedById: owner.userId, ask: { do: 'FOLDER', path: '/files/models', handle: null } });
+        await setLibraryOn(appDataRoot()!, owner.workspaceId, true);
+        const smallPng = await sharp({ create: { width: 8, height: 8, channels: 3, background: 'grey' } }).png().toBuffer();
+        const realFetch = globalThis.fetch;
+        const library = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => (String(input).startsWith('https://cdn.polyhaven.com/') ? new Response(new Uint8Array(smallPng), { status: 200 }) : realFetch(input, init)));
+        const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId, file: preview, errandId, id: 'oak_planks' })[p] ?? value(p);
         // What is one step from an entry (12.6) is asked of a game's maps alone, and in every edition.
         const isGameMapRoute = (f: string) => f.includes('/maps/[kind]/neighbours/');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
@@ -224,6 +235,8 @@ describe('a deleted book', () => {
                 'POST share-links/route.ts': { subject: 'BIBLE' },
                 'POST presence/route.ts': { subject: 'map:RELATIONSHIP' },
                 'POST assets/route.ts': { elementId: seeded.characterId },
+                'POST assets/errands/route.ts': { do: 'FOLDER', path: '/files/after-deletion', handle: null },
+                'POST assets/errands/[errandId]/confirm/route.ts': { files: [{ index: 0, assetId: engine.assetId, role: 'master' }], licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' },
                 'PATCH assets/[assetId]/route.ts': { baseVersion: 1 },
                 'POST assets/[assetId]/files/route.ts': { files: [{ role: 'master', path: '/files/after-deletion.glb' }], origin: 'EDITED', parentVersion: 1 },
                 'POST assets/[assetId]/versions/[versionId]/decision/route.ts': { decision: 'REJECTED', sha256: '0'.repeat(64) },
@@ -268,6 +281,10 @@ describe('a deleted book', () => {
         await deleteBook(ctx, seeded.bookId);
         await deleteBook(ctx, game.id);
         for (const c of cases) expect([`${c.method} ${c.file}`, (await call(c.file, c.method)).status]).toEqual([`${c.method} ${c.file}`, 404]);
+        // The picture was asked for once, while the game was live; a deleted game asks nobody.
+        expect(library.mock.calls.filter(([input]) => String(input).includes('polyhaven'))).toHaveLength(1);
+        library.mockRestore();
+        await setLibraryOn(appDataRoot()!, owner.workspaceId, false);
         session.userId = null;
         // A harness bound, not a verdict: it loads every route module under a book and seeds a manuscript, a draft
         // reading and a research run, which since 5.3 passes Jest's default 5 s on an ordinary machine.

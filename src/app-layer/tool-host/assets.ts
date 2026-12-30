@@ -10,15 +10,23 @@
  *
  * A log line carries ids, counts and codes: never a path, a name of a part, or a figure of the author's.
  */
+import { closeSync, constants, openSync } from 'node:fs';
 import type { AssetCheckPayload, AssetFilePayload, AssetPreviewPayload } from '@/app-layer/jobs/types';
 import { enqueue } from '@/app-layer/jobs/queue';
 import { servedWorkspace } from '@/app-layer/jobs/workspace-isolation';
 import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
 import { withoutDeletedWorkspaces } from '@/app-layer/repositories/workspace.repository';
-import { giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, takeAssetPreview, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
+import { filesOfGame, giveBackAssetCheck, refuseAssetFiles, registerAssetFiles, settleAssetCheck, settleAssetsLeftBehind, takeAssetCheck, takeAssetFiles, takeAssetPreview, type CopiedFile } from '@/app-layer/usecases/asset-file-steps';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { representationPaths, type AskReason } from '@/lib/game/asset/ask';
-import { blobPath, clearStaging, dropBlobs, takeIn } from '@/lib/game/asset/blobs';
+import { blobPath, clearStaging, dropBlobs, takeIn, type Expected, type TakenIn } from '@/lib/game/asset/blobs';
+import { redeemFileHandle, sweepFileHandles } from '@/lib/game/asset/intake/file-handle';
+import { sweepErrands } from '@/lib/game/asset/intake/errands';
+import { intakeKindOf, type IntakeFormat } from '@/lib/game/asset/intake/kinds';
+import { preReadLoose, type PreRead } from '@/lib/game/asset/intake/pre-read';
+import { openedFile } from '@/lib/game/asset/opened-file';
+import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
+import { LOOSE_ROLE, type AssetFileKind } from '@/lib/game/asset/vocabulary';
 import { notMeasured } from '@/lib/game/asset/checks/facts';
 import { judgeAsset, levelOf, type JudgedFile } from '@/lib/game/asset/checks/judge';
 import { LICENCES } from '@/lib/game/asset/licences';
@@ -49,16 +57,35 @@ export async function executeAssetFile(of: AssetFilePayload, deps: AssetDeps): P
         return said('asset-file', ids, { ran: false, outcome: reason }, { files: ask.files.length });
     };
     try {
-        const paths = representationPaths(errand.key, ask.files);
-        let skinned = false;
+        const taken: Array<Extract<TakenIn, { ok: true }>> = [];
+        const names: string[] = [];
         for (const [i, file] of ask.files.entries()) {
-            const taken = await takeIn(deps.appData, bookId, file.path, deps.signal);
-            if (!taken.ok) return await refuse(taken.reason, i);
-            if (taken.isNew) added.push(taken.sha256);
-            skinned ||= taken.facts.skinned;
-            copied.push({ path: paths[i]!, sha256: taken.sha256, bytes: taken.bytes });
+            let from: string;
+            let expected: Expected | null;
+            if ('handle' in file) {
+                // What the shell's dialog gave, once (14.6). Nothing of it is in the row but its name.
+                const chosen = await redeemFileHandle(deps.appData, file.handle);
+                if (!chosen.ok) return await refuse(chosen.reason, i);
+                if (chosen.chosen.is !== 'FILE') return await refuse('NOT_A_HANDLE_FOR_A_FILE', i);
+                [from, expected] = [chosen.chosen.path, chosen.chosen];
+            } else [from, expected] = [file.path, file.expect ?? null];
+            const named = intakeKindOf(from);
+            if (!named.ok) return await refuse(named.reason, i);
+            if (named.kind.is !== 'MODEL' && file.role !== LOOSE_ROLE) return await refuse('ROLE_NOT_FOR_FILE', i);
+            const one = await takeIn(deps.appData, bookId, from, deps.signal, expected);
+            if (!one.ok) return await refuse(one.reason, i);
+            if (one.isNew) added.push(one.sha256);
+            taken.push(one);
+            names.push(from);
         }
-        const registered = await registerAssetFiles(of, errand, copied, skinned ? 'SKINNED_MESH' : 'STATIC_MESH');
+        // A file that is in this game already makes no new version (14.6): all of them known, and nothing is registered.
+        const { held } = await filesOfGame(of.workspaceId, bookId);
+        if (taken.every((t) => held.has(t.sha256))) return await refuse('ALREADY_HERE');
+        const paths = representationPaths(errand.key, ask.files, names);
+        for (const [i, t] of taken.entries()) copied.push({ path: paths[i]!, sha256: t.sha256, bytes: t.bytes, format: t.kind.format });
+        const models = taken.filter((t) => t.facts !== null);
+        const kind: AssetFileKind = models.length === 0 ? 'TEXTURE_SET' : models.some((t) => t.facts!.skinned) ? 'SKINNED_MESH' : 'STATIC_MESH';
+        const registered = await registerAssetFiles(of, errand, copied, kind);
         if ('no' in registered) return await refuse(registered.no);
         // The version stands whatever becomes of this: the page offers to check one that waits.
         const payload: AssetCheckPayload = { workspaceId: of.workspaceId, bookId, versionId: registered.versionId, userId: of.userId };
@@ -69,6 +96,22 @@ export async function executeAssetFile(of: AssetFilePayload, deps: AssetDeps): P
         await refuse('HOST_STOPPED').catch(() => undefined);
         if (deps.signal.aborted) return { ran: false, outcome: 'HOST_STOPPED' };
         throw err;
+    }
+}
+
+const isLooseFormat = (format: string): format is Exclude<IntakeFormat, 'glb'> => format === 'png' || format === 'jpg' || format === 'hdr' || format === 'exr';
+/** What a loose picture or a sky kept here says of itself now: read again, from the file under its hash. One that is gone cannot be read. */
+function looseClaims(file: string, format: Exclude<IntakeFormat, 'glb'>): PreRead {
+    let fd: number;
+    try {
+        fd = openSync(file, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    } catch {
+        return { ok: false, reason: 'PICTURE_UNREADABLE', found: null };
+    }
+    try {
+        return preReadLoose(openedFile(fd), format, PREFILTER_BOUNDS);
+    } finally {
+        closeSync(fd);
     }
 }
 
@@ -89,12 +132,13 @@ export async function executeAssetCheck(of: AssetCheckPayload, deps: AssetDeps):
         };
         for (const r of manifest.representations) {
             const beside = manifest.prepared?.beside.find((b) => b.file === r.path && b.sha256 === r.sha256);
+            const loose = !beside && isLooseFormat(r.format) ? looseClaims(held(r).path, r.format) : undefined;
             const measured = r.format === 'glb' ? await deps.measure({ ...held(r), ...modelOf(r) }) : notMeasured('FORMAT_NOT_READ');
             if (deps.signal.aborted) {
                 await giveBackAssetCheck(of.workspaceId, claim);
                 return said('asset-check', ids, { ran: false, outcome: 'HOST_STOPPED' });
             }
-            files.push({ file: r, measured, ...(beside && r.format !== 'glb' ? { beside } : {}) });
+            files.push({ file: r, measured, ...(beside && r.format !== 'glb' ? { beside } : {}), ...(loose ? { loose } : {}) });
         }
         const { targetProfiles, budgetClass, solid, assetType, brief } = claim;
         const judged = judgeAsset({ files, assetType, targetProfiles, budgetClass, solid, unwrapped: manifest.prepared?.uvs === 'MADE', brief, origin: manifest, creditAsked: LICENCES.find(manifest.licence)?.attribution.required === true });
@@ -128,6 +172,8 @@ const WORKSPACES_AT_A_START = 100;
 export async function settleAssetWorkLeftBehind(appData: string): Promise<number> {
     await clearStaging(appData);
     await clearPreviewStaging(appData);
+    await sweepFileHandles(appData);
+    await sweepErrands(appData);
     const found = await runWithoutRls({ reason: 'tool-run-discovery' }, async (db) => withoutDeletedWorkspaces(db, (await GameAssetRepository.workspacesWithHeldAssets(db, WORKSPACES_AT_A_START)).map((workspaceId) => ({ workspaceId }))));
     let ended = 0;
     for (const { workspaceId } of found) ended += (await servedWorkspace('asset-check', { workspaceId }, () => settleAssetsLeftBehind(workspaceId))) ?? 0;

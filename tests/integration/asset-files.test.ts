@@ -163,7 +163,8 @@ it('what is asked is held to what a path is, what may be read, and what the asse
     expect(await ask('crate.glb')).toEqual({ status: 400, reason: 'PATH_INVALID', problem: 'NOT_ABSOLUTE', index: 0 });
     expect(await ask('/home/ana/../crate.glb')).toMatchObject({ reason: 'PATH_INVALID', problem: 'DOT_SEGMENT' });
     expect(await ask('//server/crate.glb')).toMatchObject({ problem: 'NETWORK_PATH' });
-    expect(await ask('/home/ana/crate.fbx')).toEqual({ status: 400, reason: 'NOT_A_GLB', index: 0 });
+    expect(await ask('/home/ana/crate.fbx')).toEqual({ status: 400, reason: 'OPEN_IN_BLENDER', index: 0 });
+    expect(await ask('/home/ana/crate.zip')).toEqual({ status: 400, reason: 'FORMAT_NOT_TAKEN', index: 0 });
     expect(await ask('/home/ana/crate.glb', { parentVersion: 4 })).toEqual({ status: 400, reason: 'PARENT_UNKNOWN' });
     await expect(askForAssetFiles(ctx, game, asset.id, mine([['preview', '/home/ana/crate.glb']]))).rejects.toThrow();
     await expect(askForAssetFiles(ctx, game, asset.id, { ...mine([['master', '/a.glb']]), bytes: 'AAAA' })).rejects.toThrow();

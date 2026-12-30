@@ -98,6 +98,17 @@ function isPackaged(e: EditionVariables): boolean {
     return raw !== undefined && raw !== '' && raw !== '0';
 }
 
+/**
+ * WHETHER A SHELL STANDS ROUND THIS PROCESS (14.6): the packaged desktop application, whose own file dialog hands the tool
+ * host a file by a one-use handle. Where there is one, a route takes a handle and never a typed path; where there is none
+ * (`npm run local`), the typed path is the only road. NO BUILD IS PACKAGED YET (11.5 makes the shell and its preload), so
+ * this answers no in everything that runs today. Never true in the online edition, whatever else is set.
+ */
+export function hasShell(e: EditionEnvRecord | EditionVariables = process.env): boolean {
+    const own = editionVariables(e);
+    return isLocalEdition(own) && isPackaged(own);
+}
+
 /** Whether this process is a test server or a developer's machine, never a real deployment or somebody's desktop app. */
 export function isTestServer(e: EditionEnvRecord | (EditionVariables & { readonly NODE_ENV?: string; readonly APP_URL?: string; readonly NEXTAUTH_URL?: string }) = process.env): boolean {
     const own = editionVariables(e);

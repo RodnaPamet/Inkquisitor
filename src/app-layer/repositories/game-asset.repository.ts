@@ -102,6 +102,13 @@ export const GameAssetVersionRepository = {
         const rows = await db.gameAssetVersion.groupBy({ by: ['assetId', 'state'], where: { workspaceId, assetId: { in: [...assetIds] } }, _count: { _all: true }, orderBy: [{ assetId: 'asc' }, { state: 'asc' }], take: assetIds.length * states });
         return rows.map((r) => ({ assetId: r.assetId, state: r.state, count: r._count._all }));
     },
+    /**
+     * A game's versions with their manifests, in the order of their ids, after `after`; `take` of them. For what has to read
+     * every file of a game: which bytes are here already, and the credits (14.6). `state` narrows it to one.
+     */
+    async pageOfBook(db: Db, workspaceId: string, bookId: string, after: string | null, take: number, state?: VersionState): Promise<GameAssetVersionRow[]> {
+        return db.gameAssetVersion.findMany({ where: { workspaceId, bookId, ...(after === null ? {} : { id: { gt: after } }), ...(state ? { state } : {}) }, orderBy: { id: 'asc' }, take, select: VERSION_WITH_MANIFEST });
+    },
     async lastNumber(db: Db, workspaceId: string, assetId: string): Promise<number> {
         const row = await db.gameAssetVersion.findFirst({ where: { workspaceId, assetId }, orderBy: { number: 'desc' }, select: { number: true } });
         return row?.number ?? 0;

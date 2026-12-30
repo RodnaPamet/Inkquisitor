@@ -21,6 +21,7 @@ import type { CheckId, CheckReason } from '../check-ids';
 import { MANIFEST_ITEMS_MAX, NO_CONTENT, type AssetContent, type AssetOriginFacts, type AssetRepresentation, type CheckResult, type MadeBeside } from '../schema';
 import { OWN_WORK } from '../licences';
 import { ENGINE_ROLES, TARGET_PROFILES, type AssetType, type TargetProfile } from '../vocabulary';
+import type { PreRead } from '../intake/pre-read';
 import { notMeasured, type Bounds, type FileFacts, type Measured, type Some } from './facts';
 
 export interface JudgedFile {
@@ -28,6 +29,8 @@ export interface JudgedFile {
     readonly measured: Measured;
     /** It was made here beside a GLB of the same engine, and its bytes are those (14.4): it has no measure of its own. */
     readonly beside?: MadeBeside;
+    /** A loose picture or a sky (14.6): what its first bytes said when the check read them again. It has no measure of a model's. */
+    readonly loose?: PreRead;
 }
 export interface JudgeInput {
     readonly files: readonly JudgedFile[];
@@ -87,11 +90,22 @@ export function judgeAsset(input: JudgeInput): Judged {
     /** The GLB a file was made beside, as it was measured. */
     const glbOf = (b: MadeBeside): Measured => input.files.find((x) => x.file.path === b.glb && x.file.format === 'glb')?.measured ?? notMeasured('FILE_MISSING');
 
-    for (const { file, measured, beside } of input.files) {
+    for (const { file, measured, beside, loose } of input.files) {
         const at = file.path;
         if (beside) {
             const glb = glbOf(beside);
             say('opens', at, null, () => (glb.ok ? passIf(true, { reason: 'MEASURED_AS_GLB' }) : notAssessed(glb.reason)));
+            continue;
+        }
+        if (loose) {
+            // What a picture by itself can be asked: that it is what its name says, and no larger than may be opened.
+            if (loose.ok) {
+                const side = Math.max(loose.picture.width, loose.picture.height);
+                say('opens', at, null, () => passIf(true));
+                must('picture_side', at, null, (allowed) => passIf(side <= allowed, { found: side, allowed }));
+            } else if (loose.reason === 'FILE_TOO_LARGE') must('file_bytes', at, null, (allowed) => passIf(false, { reason: loose.reason, found: loose.found, allowed }));
+            else if (loose.reason === 'PICTURE_TOO_LARGE') must('picture_side', at, null, (allowed) => passIf(false, { reason: loose.reason, found: loose.found, allowed }));
+            else say('opens', at, null, () => passIf(false, { reason: loose.reason }));
             continue;
         }
         if (!measured.ok) {

@@ -7,6 +7,9 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { hasShell } from '@/lib/edition';
+import { libraryIsOn } from '@/lib/game/asset/library/setting';
+import { appDataRoot } from '@/lib/tools/app-data';
 import { CHECK_LIMITS } from '@/lib/game/asset/check-limits';
 import { LICENCES, type LicenceChoice } from '@/lib/game/asset/licences';
 import { ASSETS_PER_GAME_LISTED_MAX } from '@/lib/game/asset/vocabulary';
@@ -32,6 +35,12 @@ export interface AssetsPageData {
     budgetClasses: string[];
     /** What the form's day starts at. */
     today: string;
+    /** `bible.edit`, in a game that is not read-only: may make the asset entry a file has none of. */
+    canEdit: boolean;
+    /** A shell stands round the application: files come by its dialog (14.6). */
+    shell: boolean;
+    /** This computer may ask the free library, for this workspace. */
+    libraryOn: boolean;
 }
 
 export async function getAssetList(ctx: WorkspaceRequestContext, bookId: string): Promise<AssetList> {
@@ -46,11 +55,16 @@ export async function getAssetsPage(ctx: WorkspaceRequestContext, bookId: string
     const { id, title } = await runInWorkspaceContext(ctx, (db) => requireGame(db, ctx, bookId));
     const list = await getAssetList(ctx, bookId);
     const first = list.assets.find((a) => a.state !== 'RETIRED');
+    const edit = await bookEditAccess(ctx, bookId);
+    const appData = appDataRoot();
     return {
         book: { id, title },
         list,
         open: first ? await getGameAsset(ctx, bookId, first.id) : null,
-        canRun: ctx.permissions.game.run && (await bookEditAccess(ctx, bookId)).canEdit,
+        canRun: ctx.permissions.game.run && edit.canEdit,
+        canEdit: edit.canEdit,
+        shell: hasShell(),
+        libraryOn: ctx.permissions.game.run && appData !== null && (await libraryIsOn(appData, ctx.workspaceId)),
         licences: LICENCES.choices,
         budgetClasses: [...CHECK_LIMITS.budgetClasses],
         today: new Date().toISOString().slice(0, 10),

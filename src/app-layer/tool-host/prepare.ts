@@ -10,7 +10,7 @@ import type { AssetCheckPayload } from '@/app-layer/jobs/types';
 import { landPrepared, type KeptPicture } from '@/app-layer/usecases/asset-prepare-steps';
 import { settleReadCall, type HeldRun, type Settled } from '@/app-layer/usecases/tool-call-steps';
 import { AppError } from '@/lib/errors/types';
-import { blobPath, dropBlobs, takeIn, takeInOurs } from '@/lib/game/asset/blobs';
+import { blobPath, dropBlobs, takeInAs, takeInOurs } from '@/lib/game/asset/blobs';
 import { enginePictures, PictureRefusedError, type EnginePicture } from '@/lib/game/asset/engine-pictures';
 import { logger } from '@/lib/observability/logger';
 import type { PreparedAsset } from '@/lib/tools/adapters/blender/assets';
@@ -43,7 +43,7 @@ export async function keepPrepared(deps: Pick<ToolHostDeps, 'appData' | 'sendChe
     try {
         for (const file of made.files) {
             const from = path.join(call.jobFolder, file.jobPath);
-            const taken = file.format === 'glb' ? await takeIn(deps.appData, held.bookId, from, signal) : await takeInOurs(deps.appData, held.bookId, from, file.sha256, signal);
+            const taken = file.format === 'glb' ? await takeInAs(deps.appData, held.bookId, from, 'made.glb', signal) : await takeInOurs(deps.appData, held.bookId, from, file.sha256, signal);
             if (!taken.ok) return await refuse(taken.reason);
             if (taken.isNew) added.push(taken.sha256);
             // Another file than the one that was made and looked at.

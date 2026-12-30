@@ -10,6 +10,7 @@ import {
     EDITION_CAPABILITIES,
     editionVariables,
     EDITIONS,
+    hasShell,
     isLocalEdition,
     isTestServer,
     pageCapabilities,
@@ -74,6 +75,20 @@ describe('isTestServer()', () => {
                 for (const packaged of ['1', 'true', 'yes']) expect(isTestServer({ ...e, INKQUISITOR_LOCAL_TEST_LANE: '1', INKQUISITOR_PACKAGED: packaged })).toBe(false);
             }
         }
+    });
+});
+
+describe('hasShell()', () => {
+    it('is a packaged local application and nothing else: no server that runs today has one', () => {
+        const local = { INKQUISITOR_EDITION: 'local' };
+        expect(hasShell({ ...local, INKQUISITOR_PACKAGED: '1' })).toBe(true);
+        expect(hasShell(local)).toBe(false);
+        expect(hasShell({ ...local, INKQUISITOR_LOCAL_TEST_LANE: '1' })).toBe(false);
+        expect(hasShell({ ...local, INKQUISITOR_PACKAGED: '0' })).toBe(false);
+        expect(hasShell({})).toBe(false);
+        expect(hasShell({ INKQUISITOR_EDITION: 'online' })).toBe(false);
+        // The hosted service has none, whatever else is said.
+        expect(hasShell({ INKQUISITOR_EDITION: 'online', INKQUISITOR_PACKAGED: '1' })).toBe(false);
     });
 });
 

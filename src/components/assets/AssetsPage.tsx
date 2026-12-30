@@ -25,6 +25,7 @@ import { PREPARED_FROM, type AssetDecision } from '@/lib/game/asset/states';
 import { ASSETS_PER_GAME_LISTED_MAX, ENGINE_ROLES, TARGET_PROFILES, VERSIONS_PER_ASSET_LISTED_MAX } from '@/lib/game/asset/vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { AddFiles } from './AddFiles';
+import { BringIn } from './BringIn';
 import { AssetPlan } from './AssetPlan';
 import { PreparePanel } from './PreparePanel';
 import { useAssetWords } from './use-asset-words';
@@ -44,6 +45,7 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
     const t = useTranslations('game.assets');
     const words = useAssetWords();
     const { book, canRun, licences, budgetClasses, today } = page;
+    const firstRoleOf = (profiles: readonly (keyof typeof TARGET_PROFILES)[]) => (profiles[0] ? (ENGINE_ROLES[TARGET_PROFILES[profiles[0]]] as 'engine-unity' | 'engine-unreal') : 'engine-unreal');
     const api = useMemo(() => assetsApi(workspaceSlug, book.id), [workspaceSlug, book.id]);
     const [list, setList] = useState(page.list);
     const [open, setOpen] = useState(page.open);
@@ -199,7 +201,8 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                                 <AddFiles
                                     key={`${open.asset.id}-${open.ask?.state === 'REFUSED' ? 'again' : 'new'}`}
                                     start={open.ask?.state === 'REFUSED' ? open.ask.asked : null}
-                                    firstRole={open.asset.targetProfiles[0] ? ENGINE_ROLES[TARGET_PROFILES[open.asset.targetProfiles[0]]] as 'engine-unity' | 'engine-unreal' : 'engine-unreal'}
+                                    firstRole={firstRoleOf(open.asset.targetProfiles)}
+                                    shell={page.shell}
                                     versions={open.versions.map((v) => v.number)}
                                     licences={licences}
                                     today={today}
@@ -210,6 +213,22 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                         ) : null}
                     </section>
                 ) : null}
+
+                <BringIn
+                    workspaceSlug={workspaceSlug}
+                    bookId={book.id}
+                    api={api}
+                    assets={list.assets.filter((a) => a.state !== 'RETIRED').map((a) => ({ id: a.id, key: a.key }))}
+                    open={open && open.asset.state !== 'RETIRED' ? { id: open.asset.id, key: open.asset.key } : null}
+                    licences={licences}
+                    today={today}
+                    canRun={canRun}
+                    canEdit={page.canEdit}
+                    shell={page.shell}
+                    libraryOn={page.libraryOn}
+                    firstRole={open ? firstRoleOf(open.asset.targetProfiles) : 'engine-unreal'}
+                    onBrought={() => void reload()}
+                />
             </div>
         </EntityDetailLayout>
     );
@@ -232,16 +251,17 @@ function Asked({ ask }: { ask: AskView }) {
     const t = useTranslations('game.assets.ask');
     const words = useAssetWords();
     const refused = ask.state === 'REFUSED';
-    const which = ask.file !== null ? ask.asked?.files[ask.file]?.path : undefined;
+    const pathOf = (f: AssetAsk['files'][number] | undefined): string | undefined => (f && 'path' in f ? f.path : undefined);
+    const which = ask.file !== null && ask.asked?.origin !== 'LIBRARY' ? pathOf(ask.asked?.files[ask.file]) : undefined;
     return (
         <Card className="space-y-tight p-default text-sm" data-testid="asset-ask">
             <p className="font-medium text-content-emphasis">{t(ask.state)}</p>
             {refused && ask.reason ? <p className="text-content-default">{words.reason(ask.reason)}</p> : null}
             {refused && which ? <p className="break-all text-content-default">{t('which', { path: shownText(which) })}</p> : null}
-            {refused ? null : ask.asked ? (
+            {refused || ask.asked?.origin === 'LIBRARY' ? null : ask.asked ? (
                 <ul className="list-disc break-all pl-5 text-content-default">
                     {ask.asked.files.map((f, i) => (
-                        <li key={i}>{shownText(f.path)}</li>
+                        <li key={i}>{shownText(pathOf(f) ?? t('chosenInDialog'))}</li>
                     ))}
                 </ul>
             ) : null}

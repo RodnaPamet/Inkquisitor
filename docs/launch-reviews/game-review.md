@@ -49,6 +49,8 @@ of these files are still to be written; the subphase that writes each is named:
 - `src/lib/game/wording.ts`: the game wording code gives itself (12.3: the words a condition's sentence is made of);
 - `src/lib/game/asset/licences.json`: what each licence an asset may come under allows, in plain words (14.1; its facts are
   for counsel to confirm too);
+- `src/lib/game/asset/credits.ts`: the sentences of the `CREDITS.md` file an author downloads for a game (14.6: what was
+  recorded of each approved asset; it says nothing of who owns what);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 

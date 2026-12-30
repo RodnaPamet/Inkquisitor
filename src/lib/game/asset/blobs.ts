@@ -20,7 +20,10 @@ import { projectDataFolder } from '@/lib/tools/app-data';
 import type { AskReason } from './ask';
 import { PREFILTER_BOUNDS } from './check-limits';
 import { openedFile } from './opened-file';
-import { prefilterGlb, type PrefilterFacts } from './prefilter';
+import { packGltf, sideFileReader } from './intake/gltf-pack';
+import { intakeKindOf, type IntakeKind } from './intake/kinds';
+import { preReadLoose, type LoosePicture } from './intake/pre-read';
+import { JSON_BYTES_MAX, prefilterGlb, type PrefilterFacts } from './prefilter';
 
 const PIECE_BYTES = 1024 * 1024;
 const SHA256 = /^[0-9a-f]{64}$/;
@@ -41,7 +44,13 @@ interface Kept {
     isNew: boolean;
 }
 type NotKept = { ok: false; reason: AskReason };
-export type TakenIn = (Kept & { facts: PrefilterFacts }) | NotKept;
+/** `facts` of a model, `picture` of a loose picture or a sky: what its own reader found before it got its name. */
+export type TakenIn = (Kept & { kind: IntakeKind; facts: PrefilterFacts | null; picture: LoosePicture | null }) | NotKept;
+/** What a list of a folder, or the shell's dialog, found there: another file under the name since is not taken for it. */
+export interface Expected {
+    readonly sha256: string | null;
+    readonly bytes: number | null;
+}
 
 const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code;
 const CANNOT_OPEN: Readonly<Record<string, AskReason>> = { ENOENT: 'FILE_MISSING', ENOTDIR: 'FILE_MISSING', EACCES: 'NOT_ALLOWED_TO_READ', EPERM: 'NOT_ALLOWED_TO_READ' };
@@ -66,23 +75,90 @@ async function copyHashed(from: FileHandle, to: FileHandle, size: number, signal
     return hash.digest('hex');
 }
 
-/** Copy one file of the author's into the game's own folder. Their file is read, and never touched. */
-export async function takeIn(appData: string, bookId: string, file: string, signal: AbortSignal): Promise<TakenIn> {
+/**
+ * Copy one file of the author's into the game's own folder. Their file is read, and never touched. What it is, is taken
+ * from its name (`intake/kinds.ts`) and then asked of its bytes: a model by `prefilterGlb`, a loose picture or a sky by
+ * `preReadLoose`. A `.gltf` is packed with its side files first, and what is kept, hashed and compared is the GLB made of it.
+ */
+export const takeIn = (appData: string, bookId: string, file: string, signal: AbortSignal, expected: Expected | null = null): Promise<TakenIn> => takeInNamed(appData, bookId, file, file, signal, expected);
+
+async function takeInNamed(appData: string, bookId: string, file: string, name: string, signal: AbortSignal, expected: Expected | null): Promise<TakenIn> {
+    const named = intakeKindOf(name);
+    if (!named.ok) return { ok: false, reason: named.reason };
+    const { kind } = named;
     let facts: PrefilterFacts | null = null;
-    const kept = await copyIn(appData, bookId, file, signal, (staged) => {
-        const claims = claimsOf(staged);
-        if (!claims.ok) return claims.reason;
-        ({ facts } = claims);
-        return null;
-    });
-    return kept.ok ? { ...kept, facts: facts! } : kept;
+    let picture: LoosePicture | null = null;
+    const refuse = (staged: string, sha256: string, bytes: number): AskReason | null => {
+        if (expected && ((expected.sha256 !== null && expected.sha256 !== sha256) || (expected.bytes !== null && expected.bytes !== bytes))) return 'FILE_CHANGED';
+        const fd = openSync(staged, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+        try {
+            if (kind.format === 'glb') {
+                const claims = prefilterGlb(openedFile(fd), PREFILTER_BOUNDS);
+                if (!claims.ok) return claims.reason;
+                ({ facts } = claims);
+                return null;
+            }
+            const read = preReadLoose(openedFile(fd), kind.format, PREFILTER_BOUNDS);
+            if (!read.ok) return read.reason;
+            ({ picture } = read);
+            return null;
+        } finally {
+            closeSync(fd);
+        }
+    };
+    let from = file;
+    let packed: string | null = null;
+    try {
+        if (kind.packed) {
+            const made = await packedGlb(appData, bookId, file);
+            if (!made.ok) return made;
+            from = packed = made.file;
+        }
+        const kept = await copyIn(appData, bookId, from, signal, refuse);
+        return kept.ok ? { ...kept, kind, facts, picture } : kept;
+    } finally {
+        if (packed) await rm(packed, { force: true }).catch(() => undefined);
+    }
+}
+
+/** A `.gltf` and what it names, as one GLB in `staging`. */
+async function packedGlb(appData: string, bookId: string, file: string): Promise<{ ok: true; file: string } | NotKept> {
+    let gltf: Buffer;
+    try {
+        const from = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+        try {
+            const { size } = await from.stat().then((s) => (s.isFile() ? s : { size: null }));
+            if (size === null) return { ok: false, reason: 'NOT_A_FILE' };
+            if (size > JSON_BYTES_MAX) return { ok: false, reason: 'JSON_TOO_LARGE' };
+            gltf = await from.readFile();
+        } finally {
+            await from.close();
+        }
+    } catch (err) {
+        return { ok: false, reason: CANNOT_OPEN[codeOf(err) ?? ''] ?? 'COULD_NOT_COPY' };
+    }
+    const made = await packGltf(gltf, sideFileReader(path.dirname(path.resolve(file))), PREFILTER_BOUNDS.bytes);
+    if (!made.ok) return made;
+    const staged = path.join(stagingOf(appData, bookId), randomUUID());
+    try {
+        await mkdir(path.dirname(staged), { recursive: true, mode: 0o700 });
+        const to = await open(staged, 'wx', 0o600);
+        await to.writeFile(made.glb).finally(() => to.close());
+        return { ok: true, file: staged };
+    } catch (err) {
+        await rm(staged, { force: true }).catch(() => undefined);
+        return { ok: false, reason: codeOf(err) === 'ENOSPC' || codeOf(err) === 'EDQUOT' ? 'NO_ROOM' : 'COULD_NOT_COPY' };
+    }
 }
 
 /** The same for a file that was made here and that no reader of ours opens: it is the one with this hash, or it is not taken. */
 export const takeInOurs = (appData: string, bookId: string, file: string, sha256: string, signal: AbortSignal): Promise<Kept | NotKept> => copyIn(appData, bookId, file, signal, (_, found) => (found === sha256 ? null : 'FILE_CHANGED'));
 
+/** Bytes that were made or fetched here, and are to be read like any file a person brought: under `name`, which says what they are. */
+export const takeInAs = (appData: string, bookId: string, file: string, name: string, signal: AbortSignal, expected: Expected | null = null): Promise<TakenIn> => takeInNamed(appData, bookId, file, name, signal, expected);
+
 /** `refuse` looks at the whole copy, before it has a name. */
-async function copyIn(appData: string, bookId: string, file: string, signal: AbortSignal, refuse: (staged: string, sha256: string) => AskReason | null): Promise<Kept | NotKept> {
+async function copyIn(appData: string, bookId: string, file: string, signal: AbortSignal, refuse: (staged: string, sha256: string, bytes: number) => AskReason | null): Promise<Kept | NotKept> {
     let from: FileHandle;
     try {
         // NONBLOCK: a pipe under a file's name would otherwise hold the open for ever.
@@ -99,7 +175,7 @@ async function copyIn(appData: string, bookId: string, file: string, signal: Abo
         const to = await open(staged, 'wx', 0o600);
         const sha256 = await copyHashed(from, to, size, signal).finally(() => to.close());
         if (sha256 === null) return { ok: false, reason: 'FILE_CHANGED' };
-        const no = refuse(staged, sha256);
+        const no = refuse(staged, sha256, size);
         if (no) return { ok: false, reason: no };
         const place = blobPath(appData, bookId, sha256);
         await mkdir(path.dirname(place), { recursive: true, mode: 0o700 });
@@ -113,15 +189,6 @@ async function copyIn(appData: string, bookId: string, file: string, signal: Abo
     } finally {
         await from.close();
         await rm(staged, { force: true }).catch(() => undefined);
-    }
-}
-
-function claimsOf(staged: string): ReturnType<typeof prefilterGlb> {
-    const fd = openSync(staged, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
-    try {
-        return prefilterGlb(openedFile(fd), PREFILTER_BOUNDS);
-    } finally {
-        closeSync(fd);
     }
 }
 

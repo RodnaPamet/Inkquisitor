@@ -10,7 +10,7 @@
  * WHO MAY was asked of the request, and is asked again of the person who asked, as they stand when the host begins and when
  * it registers. No transaction is open while a file is copied or checked.
  */
-import type { AssetCheckPayload, AssetFilePayload, AssetPreviewPayload } from '@/app-layer/jobs/types';
+import type { AssetCheckPayload, AssetErrandPayload, AssetFilePayload, AssetPreviewPayload } from '@/app-layer/jobs/types';
 import { GameAssetRepository, GameAssetVersionRepository } from '@/app-layer/repositories/game-asset.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { AssetVersionInput } from '@/app-layer/schemas/assets';
@@ -19,9 +19,10 @@ import { isAskReason, type AskReason, type AssetAsk } from '@/lib/game/asset/ask
 import type { AssetContent, CheckResult } from '@/lib/game/asset/schema';
 import type { VersionState } from '@/lib/game/asset/states';
 import { storedAsk, storedManifest } from '@/lib/game/asset/storage';
+import type { IntakeFormat } from '@/lib/game/asset/intake/kinds';
 import type { AssetFileKind } from '@/lib/game/asset/vocabulary';
 import { writeTrail } from './agent-run-common';
-import { forgetAskInTx } from './asset-files';
+import { askInTx, forgetAskInTx } from './asset-files';
 import { claimAssetCheckInTx, giveBackAssetCheckInTx, registerAssetVersionInTx, releaseLostAssetChecksInTx, settleAssetCheckInTx, type AssetCheckClaim } from './game-assets';
 import { inHostScope, memberNow } from './tool-call-steps';
 
@@ -56,14 +57,56 @@ export interface CopiedFile {
     readonly path: string;
     readonly sha256: string;
     readonly bytes: number;
+    /** What it is kept as (14.6). */
+    readonly format: IntakeFormat;
+}
+
+/** Where bytes of this game are already: the asset, by its key, the version and the file's name in it. */
+export interface HeldAt {
+    readonly assetId: string;
+    readonly key: string;
+    readonly version: number;
+    readonly path: string;
+}
+/** Versions read for one such list. A game with more says so (`cut`), and what it did not read is not called new. */
+export const FILES_OF_GAME_VERSIONS_MAX = 5_000;
+const VERSIONS_A_PAGE = 100;
+
+/**
+ * Every file of a game's versions by its hash (14.6): the oldest version that holds each. Read a page at a time, each in a
+ * transaction of its own, under the host's scope: a manifest is decrypted, and nothing of it leaves but ids, keys and paths
+ * of ours.
+ */
+export async function filesOfGame(workspaceId: string, bookId: string): Promise<{ held: Map<string, HeldAt>; cut: boolean }> {
+    const held = new Map<string, HeldAt>();
+    const keys = new Map<string, string>();
+    let after: string | null = null;
+    for (let read = 0; read < FILES_OF_GAME_VERSIONS_MAX; ) {
+        const page: Array<{ id: string; assetId: string; number: number; manifest: string }> = await inHostScope(workspaceId, async (db) => {
+            const rows = await GameAssetVersionRepository.pageOfBook(db, workspaceId, bookId, after, VERSIONS_A_PAGE);
+            for (const assetId of new Set(rows.map((r) => r.assetId))) if (!keys.has(assetId)) keys.set(assetId, (await GameAssetRepository.find(db, workspaceId, bookId, assetId))?.key ?? '');
+            return rows;
+        });
+        for (const row of page) {
+            const at = { assetId: row.assetId, key: keys.get(row.assetId) ?? '', version: row.number };
+            for (const r of storedManifest(row.manifest)?.representations ?? []) {
+                const had = held.get(r.sha256);
+                if (!had || (had.assetId === at.assetId && had.version > at.version)) held.set(r.sha256, { ...at, path: r.path });
+            }
+        }
+        read += page.length;
+        if (page.length < VERSIONS_A_PAGE) return { held, cut: false };
+        after = page[page.length - 1]!.id;
+    }
+    return { held, cut: true };
 }
 /** The files are in place: they become the asset's next version, and what was asked is done with. The version's id, or why not. */
 export async function registerAssetFiles(of: AssetFilePayload, errand: Extract<AssetFilesErrand, { ok: true }>, copied: readonly CopiedFile[], kind: AssetFileKind): Promise<{ versionId: string } | { no: AskReason }> {
     const { ask, bookId } = errand;
-    const representations = copied.map((c, i) => ({ role: ask.files[i]!.role, format: 'glb' as const, ...c }));
+    const representations = copied.map((c, i) => ({ role: ask.files[i]!.role, ...c }));
     const files = { kind, representations, recipe: null };
     // What was got is one file, or it is several and no one hash is the download's.
-    const from = ask.origin === 'EDITED' ? { origin: ask.origin, parentVersion: ask.parentVersion } : { origin: ask.origin, licence: ask.licence, author: ask.author, sourceUrl: ask.sourceUrl, obtainedAt: ask.obtainedAt, parentVersion: ask.parentVersion, sourceSha256: copied.length === 1 ? copied[0]!.sha256 : null };
+    const from = ask.origin === 'EDITED' ? { origin: ask.origin, parentVersion: ask.parentVersion } : { origin: ask.origin, licence: ask.licence, author: ask.author, sourceUrl: ask.sourceUrl, obtainedAt: ask.obtainedAt, parentVersion: ask.parentVersion, sourceSha256: ask.origin === 'LIBRARY' ? ask.fetchedSha256 : copied.length === 1 ? copied[0]!.sha256 : null };
     try {
         return await inHostScope(of.workspaceId, async (db) => {
             const now = await memberNow(db, of.workspaceId, bookId, of.userId);
@@ -116,4 +159,41 @@ export async function takeAssetPreview(of: AssetPreviewPayload): Promise<{ ok: t
  */
 export async function settleAssetsLeftBehind(workspaceId: string): Promise<number> {
     return inHostScope(workspaceId, async (db) => (await GameAssetRepository.refuseLostAsks(db, workspaceId)) + (await releaseLostAssetChecksInTx(db, workspaceId, await GameAssetRepository.now(db))));
+}
+
+// ─── Errands (14.6) ──────────────────────────────
+
+/** Whether the person who asked may still have work done on this game. */
+export async function errandStanding(of: AssetErrandPayload): Promise<'WORKSPACE_DELETED' | 'NOT_PERMITTED' | 'BOOK_READ_ONLY' | null> {
+    return inHostScope(of.workspaceId, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, of.workspaceId))) return 'WORKSPACE_DELETED';
+        const now = await memberNow(db, of.workspaceId, of.bookId, of.userId);
+        // Listing a folder and searching a library write nothing in the game: a read-only one may still be looked at.
+        return 'no' in now && now.no !== 'BOOK_READ_ONLY' ? now.no : null;
+    });
+}
+
+/** The assets of a game that can take files, by their keys: what a file of a folder may be called after. */
+export const assetKeysOfGame = (of: AssetErrandPayload): Promise<Array<{ assetId: string; key: string }>> =>
+    inHostScope(of.workspaceId, async (db) => (await GameAssetRepository.list(db, of.workspaceId, of.bookId, ASSET_KEYS_READ_MAX)).filter((a) => a.state !== 'RETIRED' && a.elementId !== null).map((a) => ({ assetId: a.id, key: a.key })));
+const ASSET_KEYS_READ_MAX = 1_000;
+
+/**
+ * Files the host fetched from the free library, asked for as the asset's next version in the name of the person who
+ * pressed the button: the same row and the same rules as files a person named (`askForAssetFiles`), written here because
+ * only the host knows where it put them. The day is the database's.
+ */
+export async function askFromLibrary(of: AssetErrandPayload, assetId: string, files: AssetAsk['files'], from: { licence: string; author: string | null; sourceUrl: string; fetchedSha256: string }): Promise<{ ok: true } | { no: AskReason }> {
+    return inHostScope(of.workspaceId, async (db) => {
+        const now = await memberNow(db, of.workspaceId, of.bookId, of.userId);
+        if ('no' in now) return { no: now.no };
+        await GameAssetRepository.lock(db, assetId);
+        const asset = await GameAssetRepository.find(db, of.workspaceId, of.bookId, assetId);
+        if (!asset || asset.state === 'RETIRED' || asset.elementId === null) return { no: 'ASSET_RETIRED' };
+        const at = await GameAssetRepository.now(db);
+        const ask: AssetAsk = { files, origin: 'LIBRARY', ...from, obtainedAt: at.toISOString().slice(0, 10), parentVersion: null };
+        if (!(await askInTx(db, of.workspaceId, assetId, ask, of.userId))) return { no: 'FILES_BEING_READ' };
+        await writeTrail(db, now.ctx, [{ action: 'GAME_ASSET_FILES_ASKED', entityType: 'GameAsset', entityId: assetId, details: { bookId: of.bookId, files: files.length, origin: ask.origin, from: 'POLYHAVEN' } }]);
+        return { ok: true };
+    });
 }

@@ -15,6 +15,7 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { runJob } from '@/lib/observability/job-runner';
 import { STALE_RUN_MS } from '@/lib/tools/run-vocabulary';
 import { executeAssetCheck, executeAssetFile, executeAssetPreview } from './assets';
+import { executeAssetErrand } from './errands';
 import type { ToolHostDeps } from './deps';
 import { executeToolsDiscover } from './discover';
 import { executeProjectBible, executeProjectFolder } from './folder';
@@ -40,6 +41,7 @@ export function registerToolHostJobs(deps: ToolHostDeps): void {
     executorRegistry.register('asset-file', (p) => timed('asset-file', () => executeAssetFile(p, deps), { assetId: p.assetId }));
     executorRegistry.register('asset-check', (p) => timed('asset-check', () => executeAssetCheck(p, deps), { versionId: p.versionId }));
     executorRegistry.register('asset-preview', (p) => timed('asset-preview', () => executeAssetPreview(p, deps), { versionId: p.versionId }));
+    executorRegistry.register('asset-errand', (p) => timed('asset-errand', () => executeAssetErrand(p, deps), { errandId: p.errandId }));
 }
 
 const WORKSPACES_A_SWEEP = 100;
