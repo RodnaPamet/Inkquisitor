@@ -12,7 +12,8 @@
  * application's own checks. Node only.
  */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { copyFile, mkdir, mkdtemp, readdir, readFile, readlink, realpath, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import type { CommandId } from './catalogue';
@@ -20,7 +21,7 @@ import { capabilityText, commandSha256, sha256Of } from './command';
 import type { CallOptions, Capability, Command, DryRun, EditorAdapter, Installation, Output, Session, Sha256, Tool } from './contract';
 import { isExactlyRead, type Effect } from './effects';
 import { writePlan } from './plan-file';
-import { engineRecordSchema, RECORD_FORMAT_VERSION, RECORD_ROLES, type EngineRecord, type RecordFacts, type RecordResult, type RecordRole, type RecordSystem } from './records';
+import { engineRecordSchema, RECORD_FORMAT_VERSION, RECORD_ROLES, RECORDS_FOLDER, type EngineRecord, type RecordFacts, type RecordResult, type RecordRole, type RecordSystem } from './records';
 
 export interface RecordCase {
     /** The command with its arguments. The runner writes the plan. */
@@ -52,6 +53,8 @@ export interface RecordRun {
     readonly installation: Installation;
     readonly results: ReadonlyMap<string, RecordResult>;
     readonly pictures: readonly { name: string; sha256: Sha256 }[];
+    /** Where each of those pictures lies under `jobsRoot`, by the name we gave it. */
+    readonly pictureFiles: ReadonlyMap<string, string>;
     /** Where the outputs are kept, so that the person can look at the pictures. */
     readonly jobsRoot: string;
 }
@@ -82,12 +85,14 @@ export async function runRecorder(recorder: Recorder, installationOf: (found: re
         const call = (): CallOptions => ({ callId: `rec-${randomBytes(12).toString('hex')}`, deadlineMs: o.deadlineMs, signal: o.signal });
         const results = new Map<string, RecordResult>();
         const pictures: { name: string; sha256: Sha256 }[] = [];
+        const pictureFiles = new Map<string, string>();
         const kept = async (callId: string, outputs: readonly Output[]) => {
-            const files: { output: Output; bytes: Buffer }[] = [];
+            const files: KeptFile[] = [];
             for (const output of outputs) {
-                const bytes = await readFile(path.join(jobsRoot, callId, output.jobPath));
+                const file = path.join(jobsRoot, callId, output.jobPath);
+                const bytes = await readFile(file);
                 if (sha256Of(bytes) !== output.sha256) return null;
-                files.push({ output, bytes });
+                files.push({ output, bytes, file });
             }
             return files;
         };
@@ -98,17 +103,24 @@ export async function runRecorder(recorder: Recorder, installationOf: (found: re
             const at = connected.ok ? await runCase({ adapter, session: connected.value, projectRoot: throwaway, call, sign: (cap) => ({ ...cap, mac: macOf(cap).toString('hex') }), kept }, c).catch(() => ({ result: 'FAIL' as const, files: [] })) : { result: 'FAIL' as const, files: [] };
             const so = results.get(id);
             results.set(id, so && WORST_FIRST.indexOf(so) < WORST_FIRST.indexOf(at.result) ? so : at.result);
-            for (const f of at.files) if (f.output.kind === 'PICTURE') pictures.push({ name: `${id}-${pictures.length + 1}.png`, sha256: f.output.sha256 });
+            for (const f of at.files) {
+                if (f.output.kind !== 'PICTURE') continue;
+                const name = `${id}-${pictures.length + 1}.png`;
+                pictures.push({ name, sha256: f.output.sha256 });
+                pictureFiles.set(name, f.file);
+            }
         }
         if (connected.ok) await connected.value.close();
         if (o.signal.aborted) return null;
         ran = true;
-        return { installation, results, pictures, jobsRoot };
+        return { installation, results, pictures, pictureFiles, jobsRoot };
     } finally {
         if (!ran) await rm(jobsRoot, { recursive: true, force: true });
         await rm(throwaway, { recursive: true, force: true });
     }
 }
+
+type KeptFile = { output: Output; bytes: Buffer; file: string };
 
 interface CaseTools {
     adapter: EditorAdapter;
@@ -116,9 +128,9 @@ interface CaseTools {
     projectRoot: string;
     call: () => CallOptions;
     sign: (cap: Omit<Capability, 'mac'>) => Capability;
-    kept: (callId: string, outputs: readonly Output[]) => Promise<{ output: Output; bytes: Buffer }[] | null>;
+    kept: (callId: string, outputs: readonly Output[]) => Promise<KeptFile[] | null>;
 }
-type CaseEnd = { result: RecordResult; files: readonly { output: Output; bytes: Buffer }[] };
+type CaseEnd = { result: RecordResult; files: readonly KeptFile[] };
 
 async function runCase(t: CaseTools, c: RecordCase): Promise<CaseEnd> {
     const fail: CaseEnd = { result: 'FAIL', files: [] };
@@ -179,16 +191,103 @@ export function recordOf(run: Pick<RecordRun, 'installation' | 'results' | 'pict
     return parsed.success ? parsed.data : null;
 }
 
-export type RecordArgs = { ok: true; tool: Tool | 'desktop'; role: RecordRole; version: string | null } | { ok: false; why: string };
+const within = (folder: string, inner: string): boolean => {
+    const rel = path.relative(folder, inner);
+    return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+};
+
+/** Where a pictures folder may not be: outside the working directory, the working directory itself, or among the records. */
+const picturesFolderRefused = (folder: string, at: RecordPlaces): boolean => folder === at.cwd || !within(at.cwd, folder) || within(at.recordsFolder, folder);
+
+export interface RecordPlaces {
+    /** The working directory: a pictures folder is under it. */
+    readonly cwd: string;
+    /** The folder of the records themselves: no picture is ever put there. */
+    readonly recordsFolder: string;
+}
+
+/**
+ * Makes the folder the pictures are kept in, before anything is run: it must not be there yet, or be there and empty, and
+ * must lie under the working directory and outside the records, asked again of the disk once it is made (a link on the
+ * way may lead elsewhere). Null when it may not be used; nothing is removed then.
+ */
+export async function makePicturesFolder(folder: string, at: RecordPlaces): Promise<string | null> {
+    if (picturesFolderRefused(folder, at)) return null;
+    try {
+        const real: RecordPlaces = { cwd: await realpath(at.cwd), recordsFolder: await realpath(at.recordsFolder).catch(() => at.recordsFolder) };
+        // Where it WOULD lie, asked of the disk before anything is made: a link already on the way makes no folder elsewhere.
+        if (picturesFolderRefused(await whereItWouldLie(folder), real)) return null;
+        await mkdir(folder, { recursive: true });
+        const made = await realpath(folder);
+        if (picturesFolderRefused(made, real)) return null;
+        return (await readdir(made)).length === 0 ? made : null;
+    } catch {
+        return null;
+    }
+}
+
+/** The real path of the nearest folder that is there, and under it the names that are not there yet. */
+async function whereItWouldLie(folder: string): Promise<string> {
+    const toMake: string[] = [];
+    for (let at = folder; ; at = path.dirname(at)) {
+        try {
+            return path.join(await realpath(at), ...toMake);
+        } catch (err) {
+            // a name that is there and leads nowhere (a dangling link) is not a folder to make
+            if ((err as NodeJS.ErrnoException).code !== 'ENOENT' || path.dirname(at) === at || (await readlink(at).then(() => true, () => false))) throw err;
+            toMake.unshift(path.basename(at));
+        }
+    }
+}
+
+export interface PictureKept {
+    readonly name: string;
+    readonly sha256: Sha256;
+    /** KEPT: the copy was read back and is the record's. MISSING: the run has no such file. DIFFERS: it is not the record's, and no copy of it stays. */
+    readonly kept: 'KEPT' | 'MISSING' | 'DIFFERS';
+}
+
+/**
+ * Copies each picture of a record into a folder, under the name the record gives it (ours, never a tool's text), and
+ * holds the copy, read back, to the record's hash. Every picture is tried; one that is not `KEPT` fails the script.
+ */
+export async function keepPictures(run: Pick<RecordRun, 'pictureFiles'>, record: { readonly pictures: readonly { name: string; sha256: Sha256 }[] }, folder: string): Promise<PictureKept[]> {
+    const all: PictureKept[] = [];
+    for (const { name, sha256 } of record.pictures) {
+        const from = run.pictureFiles.get(name);
+        const to = path.join(folder, name);
+        let kept: PictureKept['kept'] = 'MISSING';
+        if (from !== undefined) {
+            let copied = false;
+            try {
+                // never over a file that is there, and the hash is asked of the copy itself, not of what was copied from
+                await copyFile(from, to, constants.COPYFILE_EXCL);
+                copied = true;
+                kept = sha256Of(await readFile(to)) === sha256 ? 'KEPT' : 'DIFFERS';
+            } catch {
+                kept = 'MISSING';
+            }
+            // only a copy this call made is ever removed: one that is not the record's, or that could not be read back
+            if (copied && kept !== 'KEPT') await rm(to, { force: true }).catch(() => undefined);
+        }
+        all.push({ name, sha256, kept });
+    }
+    return all;
+}
+
+export type RecordArgs = { ok: true; tool: Tool | 'desktop'; role: RecordRole; version: string | null; pictures: string | null } | { ok: false; why: string };
 
 const TOOL_NAMES: Readonly<Record<string, Tool | 'desktop'>> = { blender: 'BLENDER', maya: 'MAYA', unity: 'UNITY', unreal: 'UNREAL', desktop: 'desktop' };
 
-/** The script's arguments: `--tool`, `--role` and, with two versions installed, `--version`. Nothing else, and nothing that names a folder. */
-export function readRecordArgs(argv: readonly string[]): RecordArgs {
+/**
+ * The script's arguments: `--tool`, `--role`, with two versions installed `--version`, and `--pictures`, a folder under the
+ * working directory to keep the pictures in (its full path is what comes back). Nothing else, and nothing that names a project.
+ */
+export function readRecordArgs(argv: readonly string[], at: RecordPlaces = { cwd: process.cwd(), recordsFolder: path.resolve(process.cwd(), RECORDS_FOLDER) }): RecordArgs {
     const given = new Map<string, string>();
     for (let i = 0; i < argv.length; i += 2) {
         const [name, value] = [argv[i], argv[i + 1]];
-        if (!['--tool', '--role', '--version'].includes(name)) return { ok: false, why: 'The script takes --tool, --role and --version. It makes its own project and works in no other.' };
+        if (!['--tool', '--role', '--version', '--pictures'].includes(name)) return { ok: false, why: 'The script takes --tool, --role, --version and --pictures. It makes its own project and works in no other.' };
         if (value === undefined || given.has(name)) return { ok: false, why: `${name} takes one value, once.` };
         given.set(name, value);
     }
@@ -196,5 +295,8 @@ export function readRecordArgs(argv: readonly string[]): RecordArgs {
     if (!tool) return { ok: false, why: `--tool is one of ${Object.keys(TOOL_NAMES).join(', ')}.` };
     const role = RECORD_ROLES.find((r) => r === given.get('--role'));
     if (!role) return { ok: false, why: `--role is one of ${RECORD_ROLES.join(', ')}: a role, never a name.` };
-    return { ok: true, tool, role, version: given.get('--version') ?? null };
+    const asked = given.get('--pictures');
+    const pictures = asked === undefined ? null : path.resolve(at.cwd, asked);
+    if (asked === '' || (pictures !== null && picturesFolderRefused(pictures, at))) return { ok: false, why: `--pictures is a new or empty folder under the working directory, and not in ${RECORDS_FOLDER}.` };
+    return { ok: true, tool, role, version: given.get('--version') ?? null, pictures };
 }

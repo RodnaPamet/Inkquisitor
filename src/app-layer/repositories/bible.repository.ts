@@ -621,20 +621,6 @@ export const BibleFieldRepository = {
     },
 
     /**
-     * The stored values of these keys over the book's entries of these kinds (12.4: every condition a game's entries hold),
-     * each with its entry's name. In id order; `take` bounds it. No key, no query.
-     */
-    async listOfKeys(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], keys: readonly string[], take: number) {
-        if (keys.length === 0 || kinds.length === 0) return [];
-        return db.bibleField.findMany({
-            where: { workspaceId, key: { in: [...keys] }, element: { workspaceId, bookId, kind: { in: [...kinds] } } },
-            orderBy: [{ elementId: 'asc' }, { key: 'asc' }],
-            take,
-            select: { elementId: true, key: true, value: true, element: { select: { name: true, kind: true } } },
-        });
-    },
-
-    /**
      * Which keys each element has a stored value for (no values: nothing is
      * decrypted). Bounded by the elements asked for times `perElement`.
      */
@@ -966,17 +952,6 @@ export const BibleRelationFieldRepository = {
             where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
             select: { relationId: true, key: true, value: true },
             take: relationIds.length * keys.length,
-        });
-    },
-
-    /** `BibleFieldRepository.listOfKeys` for the book's links of these types (12.4), each with its two ends' names. */
-    async listOfKeys(db: Db, workspaceId: string, bookId: string, types: readonly string[], keys: readonly string[], take: number) {
-        if (keys.length === 0 || types.length === 0) return [];
-        return db.bibleRelationField.findMany({
-            where: { workspaceId, key: { in: [...keys] }, relation: { workspaceId, bookId, type: { in: [...types] } } },
-            orderBy: [{ relationId: 'asc' }, { key: 'asc' }],
-            take,
-            select: { relationId: true, key: true, value: true, relation: { select: { type: true, fromElementId: true, from: { select: { name: true, kind: true } }, to: { select: { name: true } } } } },
         });
     },
 

@@ -9,6 +9,13 @@
  * THE READ IS BOUNDED as the bible's bundle is (`readBibleBundle`): the stored bytes are summed before a value is
  * decrypted, and a game past the bundle's entries, links or bytes is refused `EXPORT_TOO_LARGE` (the exporter's
  * `BIBLE_TOO_LARGE`), never cut. It reads the bible alone: no scene, answer, comment, fact or person.
+ *
+ * ONE STATEMENT A TABLE, BY THE IDS JUST READ, NEVER THROUGH A JOIN (the fault of 2026-12-30). Over a game written a
+ * minute ago the planner knows nothing of its tables: it planned a join from the fields to their entries as a pass over
+ * the entries for every field, and answered each batch of ids by a pass over all the workspace's fields. So the entries
+ * and the links are read first, and their fields and version numbers asked for once each, by all those ids: at the worst
+ * one pass a table, and the same statements for a small game and a large one. The bounds above keep the lists of ids
+ * within what one statement takes.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { BibleElementRepository, BibleFieldRepository, BibleRelationFieldRepository, BibleRelationRepository, BibleRelationVersionRepository, BibleVersionRepository } from '@/app-layer/repositories/bible.repository';
@@ -23,9 +30,8 @@ import { byId, type GameSnapshot, type GameSnapshotEntry, type GameSnapshotLink 
 import { brokenConditions, SPEC_PROBLEMS_MAX, type GameCondition } from '@/lib/game/spec/refuse';
 import { conditionEntries } from './condition-names';
 
-/** Stored field rows read per entry (a template has at most a few dozen), and entries or links read in one query. */
+/** Stored field rows read per entry (a template has at most a few dozen). */
 const FIELDS_PER_ENTRY = 200;
-const READ_BATCH = 200;
 
 function tooLarge(what: 'elements' | 'relations' | 'bytes', max: number): ValidationError {
     return new ValidationError('This game is too large to export in one file.', { reason: 'EXPORT_TOO_LARGE', what, max });
@@ -44,14 +50,12 @@ export async function readGameSnapshot(db: PrismaTx, ctx: WorkspaceRequestContex
     const kindById = new Map(rows.map((r) => [r.id, r.kind as ShippedKind] as const));
     const fieldsOf = new Map<string, Map<string, FieldValue>>(rows.map((r) => [r.id, new Map()]));
     const versionOf = new Map<string, number>();
-    for (let i = 0; i < rows.length; i += READ_BATCH) {
-        const ids = rows.slice(i, i + READ_BATCH).map((r) => r.id);
-        // A key the template no longer has is left out, as every reader leaves it out.
-        for (const f of await BibleFieldRepository.listForElements(db, ws, ids, FIELDS_PER_ENTRY)) {
-            if (getFieldDef(kindById.get(f.elementId)!, f.key)) fieldsOf.get(f.elementId)!.set(f.key, decodeFieldValue(f.value));
-        }
-        for (const [id, version] of await BibleVersionRepository.latestNumbers(db, ws, ids)) versionOf.set(id, version);
+    const ids = rows.map((r) => r.id);
+    // A key the template no longer has is left out, as every reader leaves it out.
+    for (const f of await BibleFieldRepository.listForElements(db, ws, ids, FIELDS_PER_ENTRY)) {
+        if (getFieldDef(kindById.get(f.elementId)!, f.key)) fieldsOf.get(f.elementId)!.set(f.key, decodeFieldValue(f.value));
     }
+    for (const [id, version] of await BibleVersionRepository.latestNumbers(db, ws, ids)) versionOf.set(id, version);
 
     const read = await BibleRelationRepository.listForBook(db, ws, book.id, BUNDLE_MAX_RELATIONS + 1);
     if (read.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
@@ -60,14 +64,12 @@ export async function readGameSnapshot(db: PrismaTx, ctx: WorkspaceRequestContex
     const relationById = new Map(relations.map((r) => [r.id, r] as const));
     const linkFields = new Map<string, Map<string, FieldValue>>(relations.map((r) => [r.id, new Map()]));
     const linkVersion = new Map<string, number>();
-    for (let i = 0; i < relations.length; i += READ_BATCH) {
-        const ids = relations.slice(i, i + READ_BATCH).map((r) => r.id);
-        for (const f of await BibleRelationFieldRepository.listForRelations(db, ws, ids, RELATION_FIELDS_MAX)) {
-            const r = relationById.get(f.relationId)!;
-            if (getRelationFieldDef(kindById.get(r.fromElementId)!, r.type, f.key)) linkFields.get(f.relationId)!.set(f.key, decodeFieldValue(f.value));
-        }
-        for (const [id, version] of await BibleRelationVersionRepository.latestNumbers(db, ws, ids)) linkVersion.set(id, version);
+    const linkIds = relations.map((r) => r.id);
+    for (const f of await BibleRelationFieldRepository.listForRelations(db, ws, linkIds, RELATION_FIELDS_MAX)) {
+        const r = relationById.get(f.relationId)!;
+        if (getRelationFieldDef(kindById.get(r.fromElementId)!, r.type, f.key)) linkFields.get(f.relationId)!.set(f.key, decodeFieldValue(f.value));
     }
+    for (const [id, version] of await BibleRelationVersionRepository.latestNumbers(db, ws, linkIds)) linkVersion.set(id, version);
 
     const entries: GameSnapshotEntry[] = rows.map((r) => ({
         id: r.id,
@@ -126,16 +128,35 @@ function conditionPlaces(): { kinds: BibleKind[]; keys: string[]; types: string[
     };
 }
 
+/** The ends of links asked about in one query, as `conditionEntries` asks. */
+const ENDS_READ_BATCH = 1_000;
+
 /**
  * What stops a spec of this game, read as cheaply as it can be: the conditions alone are decrypted, not the game. The
  * exporter asks the same of the whole recorded game (`snapshotProblems`), so what changes in between is still caught.
+ *
+ * BY THE IDS, NEVER THROUGH A JOIN: the entries and the links that may hold a condition are read first, and their
+ * conditions asked for by those ids, as `readGameSnapshot` and the structure checks (12.7) read theirs. A join from the
+ * fields to their entries was planned, over a game written a minute ago, as a pass over the entries for every field. The
+ * bounds are the recorded game's own: a game past them is one the exporter refuses as too large whatever its conditions.
  */
 export async function readSpecProblems(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<SpecProblems> {
+    const ws = ctx.workspaceId;
     const places = conditionPlaces();
-    const fields = await BibleFieldRepository.listOfKeys(db, ctx.workspaceId, bookId, places.kinds, places.keys, BUNDLE_MAX_ELEMENTS + 1);
-    if (fields.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
-    const linkFields = await BibleRelationFieldRepository.listOfKeys(db, ctx.workspaceId, bookId, places.types, places.linkKeys, BUNDLE_MAX_RELATIONS + 1);
-    if (linkFields.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
+    const holders = places.keys.length === 0 || places.kinds.length === 0 ? [] : await BibleElementRepository.refsOfKinds(db, ws, bookId, places.kinds, BUNDLE_MAX_ELEMENTS + 1);
+    if (holders.length > BUNDLE_MAX_ELEMENTS) throw tooLarge('elements', BUNDLE_MAX_ELEMENTS);
+    const holderById = new Map(holders.map((e) => [e.id, e] as const));
+    const fields = holders.length === 0 ? [] : await BibleFieldRepository.valuesOfKeys(db, ws, [...holderById.keys()], places.keys);
+    const ways = places.linkKeys.length === 0 || places.types.length === 0 ? [] : await BibleRelationRepository.endsOfTypes(db, ws, bookId, places.types, BUNDLE_MAX_RELATIONS + 1);
+    if (ways.length > BUNDLE_MAX_RELATIONS) throw tooLarge('relations', BUNDLE_MAX_RELATIONS);
+    const wayById = new Map(ways.map((r) => [r.id, r] as const));
+    const linkFields = ways.length === 0 ? [] : await BibleRelationFieldRepository.valuesOfKeys(db, ws, [...wayById.keys()], places.linkKeys);
+    // The two ends of each link that holds one: the first end's kind says whether the key is a condition there, and both are named.
+    const endIds = [...new Set(linkFields.flatMap((f) => [wayById.get(f.relationId)!.fromElementId, wayById.get(f.relationId)!.toElementId]))];
+    const endById = new Map<string, { name: string; kind: BibleKind }>();
+    for (let i = 0; i < endIds.length; i += ENDS_READ_BATCH) {
+        for (const e of await BibleElementRepository.namesByIds(db, ws, bookId, endIds.slice(i, i + ENDS_READ_BATCH))) endById.set(e.id, e);
+    }
 
     const said = new Map<string, Pick<SpecProblemView, 'entry' | 'to' | 'label'>>();
     const conditions: GameCondition[] = [];
@@ -145,13 +166,21 @@ export async function readSpecProblems(db: PrismaTx, ctx: WorkspaceRequestContex
         conditions.push(c);
         said.set(`${c.linkId ?? c.entryId}.${c.field}`, { entry, to, label });
     };
-    for (const f of fields) {
-        const def = getFieldDef(f.element.kind, f.key);
-        add({ entryId: f.elementId, linkId: null, field: f.key, value: decodeFieldValue(f.value) }, def?.type === 'condition' ? def.label : undefined, f.element.name, null);
+    // In id order, then by key: what is found is listed the same way whenever it is asked.
+    const inOrder = <T extends { key: string }>(rows: readonly T[], idOf: (row: T) => string): T[] =>
+        [...rows].sort((a, b) => (idOf(a) === idOf(b) ? (a.key < b.key ? -1 : 1) : idOf(a) < idOf(b) ? -1 : 1));
+    for (const f of inOrder(fields, (r) => r.elementId)) {
+        const element = holderById.get(f.elementId)!;
+        const def = getFieldDef(element.kind, f.key);
+        add({ entryId: f.elementId, linkId: null, field: f.key, value: decodeFieldValue(f.value) }, def?.type === 'condition' ? def.label : undefined, element.name, null);
     }
-    for (const f of linkFields) {
-        const def = getRelationFieldDef(f.relation.from.kind, f.relation.type, f.key);
-        add({ entryId: f.relation.fromElementId, linkId: f.relationId, field: f.key, value: decodeFieldValue(f.value) }, def?.type === 'condition' ? def.label : undefined, f.relation.from.name, f.relation.to.name);
+    for (const f of inOrder(linkFields, (r) => r.relationId)) {
+        const way = wayById.get(f.relationId)!;
+        const [from, to] = [endById.get(way.fromElementId), endById.get(way.toElementId)];
+        // An end that went while this was read took its link with it.
+        if (!from || !to) continue;
+        const def = getRelationFieldDef(from.kind, way.type, f.key);
+        add({ entryId: way.fromElementId, linkId: f.relationId, field: f.key, value: decodeFieldValue(f.value) }, def?.type === 'condition' ? def.label : undefined, from.name, to.name);
     }
     const standing = new Set((await conditionEntries(db, ctx, bookId, conditions.map((c) => c.value))).filter((e) => isShippedKind(e.kind) && isGameKind(e.kind)).map((e) => e.id));
     const broken = brokenConditions(conditions, standing);
