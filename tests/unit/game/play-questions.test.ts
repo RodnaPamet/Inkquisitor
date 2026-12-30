@@ -140,6 +140,29 @@ describe('the next question', () => {
         expect(nextPlayQuestion(input({ asked: allButWhy, claims: seen }))?.templateKey).toBe('why.like_this');
     });
 
+    it('asks what follows on from an answer only in the sitting of that answer, whose "it" it is', () => {
+        const most = asked('ten.most_often');
+        const cost = asked('ten.cost', 'SKIPPED');
+        // "What did it cost?" skipped: "What did it give?" still follows on, in the same sitting.
+        expect(nextPlayQuestion(input({ asked: [most, cost], sitting: [most, cost], last: cost }))?.templateKey).toBe('ten.gave');
+        // In a later sitting the answer they follow on from is not there: none of them is asked, whatever group comes round.
+        const followOn = PLAY_QUESTION_TEMPLATES.filter((t) => (t.after ?? []).length > 0).map((t) => t.key);
+        expect(followOn).toEqual(expect.arrayContaining(['ten.cost', 'ten.gave', 'learn.first_try', 'see.worked']));
+        const study: AskedBefore[] = [most];
+        for (let i = 0; i < 60; i++) {
+            const next = nextPlayQuestion(input({ asked: study, sitting: study.slice(1), last: study.length > 1 ? study[study.length - 1]! : null }));
+            if (next === null) break;
+            expect([next.templateKey, followOn.includes(next.templateKey)]).toEqual([next.templateKey, false]);
+            study.push({ templateKey: next.templateKey, text: next.text, state: 'SKIPPED' });
+        }
+        expect(study.length).toBeGreaterThan(30);
+    });
+
+    it('a follow-up asked out of turn does not send the circle back to its start', () => {
+        const before = [asked('ten.most_often'), asked('want.before_stop'), asked('follow.part', 'ANSWERED', wordTemplate(playTemplate('follow.part')!, 'the bell tower'))];
+        expect(playTemplate(nextPlayQuestion(input({ asked: before }))!.templateKey)?.group).toBe('LEARNING');
+    });
+
     it('goes round the groups from the last one asked, and the same study gives the same question', () => {
         const a = asked('want.before_stop');
         const once = nextPlayQuestion(input({ asked: [asked('ten.most_often'), a], last: null }));

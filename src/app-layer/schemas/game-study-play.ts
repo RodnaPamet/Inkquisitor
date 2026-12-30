@@ -49,6 +49,8 @@ export const ExperimentInput = z.strictObject({
     steps: z.array(text(400)).min(1).max(20),
     /** What followed, each time: three notes. */
     tries: z.array(text(EVIDENCE_TEXT_MAX)).length(EXPERIMENT_TRIES),
+    /** The day the tries were made, as the author's own clock has it; today in UTC when not given. */
+    on: day.optional(),
 });
 
 export const WebNoteInput = z.strictObject({

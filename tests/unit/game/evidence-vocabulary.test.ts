@@ -20,6 +20,7 @@ import {
     CLAIM_MAKERS,
     EVIDENCE_FOLDER,
     NEVER_PRINTED,
+    PLAY_REFUSALS,
     RIGHTS_HOLDERS,
     RUN_STATES,
     STUDY_BOUND_REFUSALS,
@@ -261,5 +262,13 @@ describe('a study\'s folder', () => {
         expect(EVIDENCE_FOLDER).toBe('evidence');
         expect(evidenceFolder('/data', id)).toBe(path.join('/data', 'evidence', id));
         for (const bad of ['', '..', `../${id}`, `${id}/..`, id.toUpperCase(), id.slice(1), `${id}0`, 'projects']) expect(() => evidenceFolder('/data', bad)).toThrow('not a study folder id');
+    });
+});
+
+describe('the play interview\'s refusals', () => {
+    it('are each worded on the page, and nothing is worded that is not one', () => {
+        const words = (JSON.parse(read('messages/game/en.json')) as { study: { play: { refusals: Record<string, string> } } }).study.play.refusals;
+        // STUDY_TEXT_INVALID is the storage's (both 17.1's and 17.2's writers answer it), worded here for the play pages too.
+        expect(Object.keys(words).sort()).toEqual([...PLAY_REFUSALS, 'STUDY_TEXT_INVALID'].sort());
     });
 });

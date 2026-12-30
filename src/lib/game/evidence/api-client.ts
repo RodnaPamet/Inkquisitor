@@ -47,7 +47,7 @@ export const studiesApi = (slug: string) => {
         webNote: (studyId: string, body: { address: string; readOn: string; words: string; quote?: string }) => post(`${one(studyId)}/web-pages`, body),
         mark: (studyId: string, body: MarkBody) => post(`${one(studyId)}/claims`, body),
         decide: (studyId: string, claimId: string, decision: 'KEPT' | 'REJECTED') => post(`${one(studyId)}/claims/${enc(claimId)}/decision`, { decision }),
-        experiment: (studyId: string, claimId: string, body: { question: string; steps: string[]; tries: string[] }) => post(`${one(studyId)}/claims/${enc(claimId)}/experiment`, body),
+        experiment: (studyId: string, claimId: string, body: { question: string; steps: string[]; tries: string[]; on?: string }) => post(`${one(studyId)}/claims/${enc(claimId)}/experiment`, body),
         download: (studyId: string) => bibleDownload(`${one(studyId)}/notes/download`, 'study-notes.md'),
     };
 };

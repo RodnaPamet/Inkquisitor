@@ -454,7 +454,7 @@ function pickInput(o: Opened, sessionId: string, extra: { asked?: Array<{ templa
     const asked = [...o.asks.map((a) => ({ templateKey: a.templateKey, text: a.text, state: a.state as AskState })), ...(extra.asked ?? [])];
     const inSitting = [...o.asks.filter((a) => a.sessionId === sessionId).map((a) => ({ templateKey: a.templateKey, text: a.text, state: a.state as AskState })), ...(extra.asked ?? [])];
     const discussed = new Set(o.sessions.flatMap((s) => (s.unitId ? [s.unitId] : [])));
-    return { asked, last: inSitting[inSitting.length - 1] ?? null, claims, parts: o.units.map((u) => ({ name: u.name, discussed: discussed.has(u.id) })) };
+    return { asked, sitting: inSitting, last: inSitting[inSitting.length - 1] ?? null, claims, parts: o.units.map((u) => ({ name: u.name, discussed: discussed.has(u.id) })) };
 }
 
 /** Ask the next question of a sitting, or end it DONE when its length is reached or nothing is left to ask. */
@@ -671,7 +671,8 @@ export async function decideStudyClaim(ctx: WorkspaceRequestContext, studyId: st
 
 /**
  * "Do it three times and write what followed": three notes and one EXPERIMENT item over them, cited by the claim. Only
- * for a claim that says one thing leads to another (409 EXPERIMENT_NOT_OFFERED).
+ * for a claim that says one thing leads to another and is not rejected (409 EXPERIMENT_NOT_OFFERED), and once a claim
+ * (409 EXPERIMENT_DONE), so that what it cites stays within 17.1's claim shape (`CLAIM_CITES_MAX`).
  */
 export async function recordStudyExperiment(ctx: WorkspaceRequestContext, studyId: string, claimId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
@@ -681,12 +682,15 @@ export async function recordStudyExperiment(ctx: WorkspaceRequestContext, studyI
         const data = ExperimentInput.parse(body);
         const claim = o.claims.find((c) => c.id === claimId);
         if (!claim) throw new NotFoundError('Claim not found.');
-        if (!saysACause(claim.code, claim.details.slots ?? {})) refuse(409, 'EXPERIMENT_NOT_OFFERED', 'An experiment is for a mark that says one thing leads to another.');
+        if (!saysACause(claim.code, claim.details.slots ?? {}) || claim.decision === 'REJECTED') refuse(409, 'EXPERIMENT_NOT_OFFERED', 'An experiment is for a mark that says one thing leads to another.');
+        // One experiment a mark, as the page offers it: a claim's citations stay within what 17.1's claim shape holds.
+        if (claim.cites.some((id) => o.items.find((i) => i.id === id)?.kind === 'EXPERIMENT')) refuse(409, 'EXPERIMENT_DONE', 'This mark is tested by an experiment already.');
         const noted = claim.details.quote ? o.items.find((i) => i.id === claim.details.quote!.itemId) : undefined;
         const sessionId = noted?.details.evidence.kind === 'PLAY_NOTE' ? noted.details.evidence.locator.sessionId : null;
         if (sessionId === null) refuse(409, 'EXPERIMENT_NOT_OFFERED', 'An experiment is for a mark on a note of play.');
+        if (data.on !== undefined && data.on > latestOwnDay()) refuse(400, 'SESSION_DATE_AHEAD', 'The day of the tries is not ahead of today.');
         await assertItemRoom(db, ctx, studyId, EXPERIMENT_TRIES + 1);
-        const date = today();
+        const date = data.on ?? today();
         const parts: string[] = [];
         for (const tried of data.tries) {
             const id = newNoteId();

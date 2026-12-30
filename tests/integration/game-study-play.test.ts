@@ -333,12 +333,25 @@ describe('an experiment', () => {
         const [cause, lesson] = [w.claims.find((c) => c.move === 'TURN_INTO')!, w.claims.find((c) => c.move === 'SHOW_HOW')!];
         expect([cause.offersExperiment, lesson.offersExperiment]).toEqual([true, false]);
         await expect(recordStudyExperiment(ctx, studyId, lesson.id, { question: 'Does it?', steps: ['tie it'], tries: ['a', 'b', 'c'] })).rejects.toMatchObject({ status: 409, details: { reason: 'EXPERIMENT_NOT_OFFERED' } });
-        w = await recordStudyExperiment(ctx, studyId, cause.id, { question: 'Do reeds always turn into copper there?', steps: ['Bring ten reeds to the jetty', 'Sell them'], tries: ['Ten reeds, four copper.', 'Ten reeds, four copper.', 'Ten reeds, four copper again.'] });
+        const utcDay = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+        await expect(recordStudyExperiment(ctx, studyId, cause.id, { question: 'Later?', steps: ['sell'], tries: ['a', 'b', 'c'], on: utcDay(2) })).rejects.toMatchObject({ status: 400, details: { reason: 'SESSION_DATE_AHEAD' } });
+        w = await recordStudyExperiment(ctx, studyId, cause.id, { question: 'Do reeds always turn into copper there?', steps: ['Bring ten reeds to the jetty', 'Sell them'], tries: ['Ten reeds, four copper.', 'Ten reeds, four copper.', 'Ten reeds, four copper again.'], on: '2026-12-28' });
         const tested = w.claims.find((c) => c.id === cause.id)!;
         expect([tested.hasExperiment, tested.kindsBehind, tested.cites.length]).toEqual([true, 2, 2]);
         const experiment = w.notes.find((n) => n.kind === 'EXPERIMENT')!;
         expect(experiment.experiment).toMatchObject({ question: 'Do reeds always turn into copper there?', steps: ['Bring ten reeds to the jetty', 'Sell them'] });
         expect(experiment.experiment!.parts.map((id) => w.notes.find((n) => n.id === id)?.kind)).toEqual(['PLAY_NOTE', 'PLAY_NOTE', 'PLAY_NOTE']);
+        // The tries are dated by the day the author names: their own clock, not the server's.
+        expect(experiment.experiment!.parts.map((id) => w.notes.find((n) => n.id === id)?.date)).toEqual(['2026-12-28', '2026-12-28', '2026-12-28']);
+        // One experiment a mark: what a claim cites stays within its shape, and a second is refused before it is written.
+        const items = await prisma.evidenceItem.count({ where: { studyId } });
+        await expect(recordStudyExperiment(ctx, studyId, cause.id, { question: 'Again?', steps: ['sell'], tries: ['a', 'b', 'c'] })).rejects.toMatchObject({ status: 409, details: { reason: 'EXPERIMENT_DONE' } });
+        // Nor is a rejected mark tested: it counts for nothing.
+        w = await markStudyNote(ctx, studyId, { itemId: note.id, quote: 'turned into copper at the jetty', move: 'TURN_INTO', slots: { takes: { name: 'reeds', kind: 'RESOURCE' }, gives: { name: 'coin', kind: 'RESOURCE' } } });
+        const dropped = w.claims.find((c) => c.slots.gives?.name === 'coin')!;
+        await decideStudyClaim(ctx, studyId, dropped.id, { decision: 'REJECTED' });
+        await expect(recordStudyExperiment(ctx, studyId, dropped.id, { question: 'Coin?', steps: ['sell'], tries: ['a', 'b', 'c'] })).rejects.toMatchObject({ status: 409, details: { reason: 'EXPERIMENT_NOT_OFFERED' } });
+        expect(await prisma.evidenceItem.count({ where: { studyId } })).toBe(items);
         await deleteGameStudy(ctx, studyId, { appData: null });
     });
 });

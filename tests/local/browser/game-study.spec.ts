@@ -22,7 +22,8 @@ test('declare, answer three, mark one, skip one and stop, by keyboard', async ({
     const slug = await signUp(page);
     const main = page.getByRole('main');
     await page.goto(`/w/${slug}/settings`);
-    await main.locator('#settings-game-studies').click();
+    await tabTo(page, main.locator('#settings-game-studies'));
+    await page.keyboard.press('Enter');
     await expect(main.getByRole('heading', { level: 1, name: 'Studies of games' })).toBeVisible();
     await expect(main.getByTestId('studies-empty')).toBeVisible();
     await expectNoAxeViolations(page, 'no study yet');
@@ -90,7 +91,11 @@ test('declare, answer three, mark one, skip one and stop, by keyboard', async ({
     await expectNoAxeViolations(page, 'a sitting stopped');
 
     // The mark is the author's to keep: until then nothing is found.
-    await main.getByRole('tab', { name: /What I found/ }).click();
+    // The tabs are one stop, moved along by the arrow keys.
+    await tabTo(page, main.getByRole('tab', { name: /Play/ }));
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(main.getByRole('tab', { name: /What I found/ })).toHaveAttribute('aria-selected', 'true');
     await expect(main.getByTestId('found-not-assessed')).toBeVisible();
     await tabTo(page, main.getByTestId('claim-keep'));
     await page.keyboard.press('Enter');

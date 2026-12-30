@@ -2055,6 +2055,7 @@
         },
         "play": {
             "startTitle": "Start a sitting",
+            "sittings": "Your sittings",
             "startHelp": "Play first, then answer. Inkquisitor asks one question at a time.",
             "part": "The part you played",
             "noPart": "I did not name a part",
@@ -2119,6 +2120,7 @@
                 "QUOTE_TOO_LONG": "A quote of published writing is at most twenty-five words. Put the rest in your own words.",
                 "ADDRESS_INVALID": "An address begins with https:// and holds no name or password.",
                 "EXPERIMENT_NOT_OFFERED": "An experiment is for a mark that says one thing leads to another.",
+                "EXPERIMENT_DONE": "This mark is tested by an experiment already.",
                 "CLAIM_DECIDED": "This mark has been kept or rejected already.",
                 "UNIT_UNKNOWN": "That part is not listed in this study.",
                 "NOTHING_TO_ASK": "Every question has been asked in this study. Your notes are all on the Notes tab.",

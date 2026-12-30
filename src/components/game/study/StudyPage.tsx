@@ -188,7 +188,7 @@ function PlayTab({ w, api, run }: { w: StudyWorkbook; api: Api; run: Run }) {
             {w.sessions.length > 0 ? (
                 <section aria-labelledby="sittings-heading" className="space-y-tight">
                     <Heading level={3} id="sittings-heading">
-                        {t('startTitle')}
+                        {t('sittings')}
                     </Heading>
                     <ul className="space-y-tight text-sm text-content-default" data-testid="sittings">
                         {[...w.sessions].reverse().map((s) => (
@@ -567,7 +567,11 @@ function MarkForm({ note, ask, w, onMark, onDone }: { note: NoteView; ask: AskVi
     const def = MOVE_BY_CODE.get(move)!;
     const roles = knownRoles(w.claims);
     const preferred = ask?.leadsTo.roleKinds ?? [];
-    const kindOf = (slot: (typeof def.slots)[number]): string => kinds[slot.key] ?? slot.accepts.find((k) => preferred.includes(k)) ?? slot.accepts[0]!;
+    // A kind picked for a slot of another move counts only where this move's slot takes it too.
+    const kindOf = (slot: (typeof def.slots)[number]): string => {
+        const picked = kinds[slot.key];
+        return picked !== undefined && (slot.accepts as readonly string[]).includes(picked) ? picked : (slot.accepts.find((k) => preferred.includes(k)) ?? slot.accepts[0]!);
+    };
     const groups: Array<{ label: string; moves: string[] }> = [
         ...(suggested.length > 0 ? [{ label: t('suggested'), moves: suggested }] : []),
         ...GAME_MOVE_GROUPS.map((g: GameMoveGroup) => ({ label: tFound(`groups.${g}`), moves: GAME_MOVES.filter((m) => m.group === g && !suggested.includes(m.code)).map((m) => m.code) })),
@@ -849,7 +853,7 @@ function ClaimCard({ claim: c, children }: { claim: ClaimView; children?: ReactN
     );
 }
 
-function ExperimentForm({ claim, onSave }: { claim: ClaimView; onSave: (b: { question: string; steps: string[]; tries: string[] }) => Promise<boolean> }) {
+function ExperimentForm({ claim, onSave }: { claim: ClaimView; onSave: (b: { question: string; steps: string[]; tries: string[]; on: string }) => Promise<boolean> }) {
     const t = useTranslations('game.study.found');
     const [open, setOpen] = useState(false);
     const [question, setQuestion] = useState('');
@@ -869,7 +873,7 @@ function ExperimentForm({ claim, onSave }: { claim: ClaimView; onSave: (b: { que
             onSubmit={async (e) => {
                 e.preventDefault();
                 setBusy(true);
-                const ok = await onSave({ question, steps: lines(steps), tries });
+                const ok = await onSave({ question, steps: lines(steps), tries, on: today() });
                 setBusy(false);
                 if (ok) setOpen(false);
             }}

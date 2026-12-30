@@ -201,3 +201,21 @@ it('the mark form, with every move and kind it offers, prints no banned word', a
     fireEvent.click(screen.getByRole('tab', { name: new RegExp(WORDS.tabs.about) }));
     noBannedWord(container);
 });
+
+it('a kind picked for one move\'s slot is not sent for another move whose slot does not take it', async () => {
+    const { requests } = mockFetch({ [`POST ${API}/claims`]: { json: { workbook: workbook({ notes: [note()] }) } } });
+    await open(workbook({ asks: [ask({ state: 'ANSWERED', noteId: 'n1' })], notes: [note()] }));
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(WORDS.tabs.notes) }));
+    fireEvent.click(screen.getByTestId('note-mark'));
+    const form = screen.getByTestId('mark-form');
+    // EARN's "gives" takes an item; REFILL's "gives" does not.
+    const gives = () => within(form).getAllByTestId('mark-slot').find((s) => s.getAttribute('data-slot') === 'gives')!;
+    fireEvent.click(within(gives()).getByRole('radio', { name: 'item' }));
+    fireEvent.change(within(gives()).getByTestId('mark-slot-name'), { target: { value: 'a lamp' } });
+    fireEvent.click(within(form).getByRole('radio', { name: /^refill/ }));
+    expect(within(gives()).getByRole('radio', { name: 'resource' })).toBeChecked();
+    fireEvent.submit(form);
+    await waitFor(() => expect(requests.some((r) => r.url.endsWith('/claims'))).toBe(true));
+    const sent = requests.find((r) => r.url.endsWith('/claims'))!.body as { move: string; slots: Record<string, { kind: string }> };
+    expect([sent.move, sent.slots.gives?.kind]).toEqual(['REFILL', 'RESOURCE']);
+});

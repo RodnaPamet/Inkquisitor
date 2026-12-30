@@ -8,7 +8,13 @@
  *   2. a FOLLOW-UP about something the study holds, in this order: a resource the author marked as got and never as
  *      given up (UNSPENT), a move nobody has said how they saw (NO_FEEDBACK: no mark of that move was made on an answer to
  *      a SEEING question), a listed part no sitting has been about (PART_UNDISCUSSED);
- *   3. the next group round the circle from the group of the last question asked, its first template that is ready.
+ *   3. another question that follows on from an answer given earlier IN THIS SITTING ("What did it give?" after "What
+ *      did it cost?" was skipped);
+ *   4. the next group round the circle from the group of the last question of the circle asked in the study, its first
+ *      template that is ready.
+ *
+ * A QUESTION THAT FOLLOWS ON is asked only in the sitting whose answer it follows: its "it" and "this" are that answer,
+ * and in a later sitting they would name nothing. One whose answer came in an earlier sitting is not asked again.
  *
  * A question ALREADY ASKED IN THIS STUDY IN THE SAME WORDS IS NEVER ASKED AGAIN, answered or skipped: its words are
  * compared folded (case, spacing and punctuation aside), so a follow-up about the same thing is one question, and one
@@ -40,6 +46,8 @@ export interface PickInput {
     readonly asked: readonly AskedBefore[];
     /** The last question of THIS sitting, if it has one. */
     readonly last: AskedBefore | null;
+    /** Every question of THIS sitting, oldest first; `[last]` when not given. */
+    readonly sitting?: readonly AskedBefore[];
     readonly claims: readonly ClaimSeen[];
     /** The parts the author listed, in their order, and whether any sitting has been about each. */
     readonly parts: readonly { readonly name: string; readonly discussed: boolean }[];
@@ -92,10 +100,13 @@ const MOVE_LABELS = new Map(GAME_MOVES.map((m) => [m.code, m.label]));
 export function nextPlayQuestion(input: PickInput): Picked | null {
     const templates = input.templates ?? PLAY_QUESTION_TEMPLATES;
     const askedWords = new Set(input.asked.map((a) => foldQuestion(a.text)));
-    const answered = new Set(input.asked.filter((a) => a.state === 'ANSWERED').map((a) => a.templateKey));
+    const sitting = input.sitting ?? (input.last ? [input.last] : []);
+    // What a question that follows on may follow: an answer of this sitting, never of an earlier one.
+    const answered = new Set(sitting.filter((a) => a.state === 'ANSWERED').map((a) => a.templateKey));
     const marked = input.claims.some((c) => !c.rejected);
     const fresh = (text: string): boolean => !askedWords.has(foldQuestion(text));
     const ready = (t: PlayQuestionTemplate): boolean => t.follows === undefined && (t.after ?? []).every((k) => answered.has(k)) && (!t.needsAMark || marked) && fresh(t.wording);
+    const followsOn = (t: PlayQuestionTemplate): boolean => (t.after ?? []).length > 0;
 
     // 1. What follows on from the answer just given.
     if (input.last?.state === 'ANSWERED') {
@@ -117,13 +128,19 @@ export function nextPlayQuestion(input: PickInput): Picked | null {
         }
     }
 
-    // 3. Round the groups, from the one after the last question asked in the study.
+    // 3. What follows on from an answer given earlier in this sitting.
+    const later = templates.find((t) => followsOn(t) && ready(t));
+    if (later) return { templateKey: later.key, text: later.wording };
+
+    // 4. Round the groups, from the one after the last question of the circle asked in the study: a follow-up, asked out
+    //    of turn, does not send the circle back to its start.
     const circle = PLAY_QUESTION_GROUPS.filter((g) => g !== 'FOLLOW_UP');
-    const lastGroup = input.asked.length > 0 ? templates.find((t) => t.key === input.asked[input.asked.length - 1]!.templateKey)?.group : undefined;
-    const from = lastGroup && lastGroup !== 'FOLLOW_UP' ? circle.indexOf(lastGroup) + 1 : 0;
+    const groupOf = new Map(templates.map((t) => [t.key, t.group]));
+    const lastGroup = [...input.asked].reverse().map((a) => groupOf.get(a.templateKey)).find((g) => g !== undefined && g !== 'FOLLOW_UP');
+    const from = lastGroup ? circle.indexOf(lastGroup) + 1 : 0;
     for (let i = 0; i < circle.length; i++) {
         const group = circle[(from + i) % circle.length]!;
-        const next = templates.find((t) => t.group === group && ready(t));
+        const next = templates.find((t) => t.group === group && !followsOn(t) && ready(t));
         if (next) return { templateKey: next.key, text: next.wording };
     }
     return null;
