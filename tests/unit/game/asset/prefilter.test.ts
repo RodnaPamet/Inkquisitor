@@ -46,7 +46,7 @@ describe('a file that claims too much', () => {
 
 describe('a file within every bound', () => {
     it('is let in: ours, one with its picture written out, and the largest there may be', () => {
-        expect(read(markerModelGlb())).toEqual({ ok: true, facts: { triangles: MARKER_TRIANGLES, objects: 1, pictures: [], skinned: false } });
+        expect(read(markerModelGlb())).toEqual({ ok: true, facts: { triangles: MARKER_TRIANGLES, objects: 1, pictures: [], skinned: false, moves: false } });
         expect(read(normalPlateGlb())).toMatchObject({ ok: true, facts: { triangles: 2, pictures: [{ type: 'PNG' }] } });
         const png = encodePng(2, 1, 3, () => [0, 0, 0]);
         expect(read(oneBox({ images: [{ uri: `data:image/png;base64,${png.toString('base64')}` }] }))).toMatchObject({ ok: true, facts: { pictures: [{ type: 'PNG', width: 2, height: 1 }] } });

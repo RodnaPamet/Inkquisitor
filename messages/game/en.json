@@ -870,7 +870,7 @@
                 "NOT_CHECKED": "Only a version that passed the checks every file must pass can be made ready.",
                 "ASSET_RETIRED": "This asset was put away.",
                 "NO_ENGINE": "Choose which engines it is for first.",
-                "RIGGED_MODEL": "It has bones, and a model with bones cannot be made ready here yet.",
+                "RIGGED_MODEL": "It has bones or parts that move, and such a model cannot be made ready here yet.",
                 "NO_MODEL": "This version holds no model that could be made ready.",
                 "LEVELS_NOT_ASKED": "No engine it is for asks for smaller versions of it.",
                 "PICTURE_UNKNOWN": "A picture that was named is not one of this version.",

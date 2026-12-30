@@ -72,7 +72,7 @@ it('a version that cannot be made ready says why, and offers no button', async (
     mockFetch({ [`GET ${URL}`]: { json: view({ no: 'RIGGED_MODEL' }) } });
     render(<Shown />);
     await open();
-    expect(screen.getByText(/It has bones/)).toBeInTheDocument();
+    expect(screen.getByText(/It has bones or parts that move/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Make it ready here' })).toBeNull();
 });
 

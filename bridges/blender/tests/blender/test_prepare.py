@@ -476,9 +476,21 @@ def shaped() -> bytes:
     return glb.bytes()
 
 
-@pytest.mark.parametrize("model", [rigged, shaped], ids=["bones", "shapes"])
-def test_a_model_that_moves_is_refused_by_name(tmp_path: Path, model: object) -> None:
+def keyed() -> bytes:
+    """A door that slides: it stands at the origin, and its motion begins five metres off."""
+    glb = models.Glb()
+    glb.node("Door", glb.add(models.CUBE))
+    glb.node("Post", glb.add(models.CUBE), translation=[-3, 0, 0])
+    times = glb._accessor(struct.pack("<2f", 0.0, 1.0), 5126, 2, "SCALAR", min=[0.0], max=[1.0])
+    places = glb._accessor(struct.pack("<6f", 5, 0, 0, 9, 0, 0), 5126, 2, "VEC3")
+    channel = {"sampler": 0, "target": {"node": 0, "path": "translation"}}
+    return glb.bytes(animations=[{"name": "Open", "samplers": [{"input": times, "output": places, "interpolation": "LINEAR"}], "channels": [channel]}])
+
+
+@pytest.mark.parametrize("model", [rigged, shaped, keyed], ids=["bones", "shapes", "keys"])
+@pytest.mark.parametrize("first", [NORMALISE, CLEAN], ids=["normalise", "clean"])
+def test_a_model_that_moves_is_refused_by_name(tmp_path: Path, model: object, first: Mapping[str, object]) -> None:
     assert callable(model)
-    outcome = run(tmp_path / "job", model(), NORMALISE, out())
+    outcome = run(tmp_path / "job", model(), first, out())
     assert (outcome.exit, outcome.code) == (5, "RIGGED_MODEL")
     assert outcome.result["outputs"] == []

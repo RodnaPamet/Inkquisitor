@@ -87,8 +87,8 @@ with several scenes only the one it opens on comes in, and a warning counts the 
 
 ### Making a model ready
 
-The five commands work on everything the job brought in, in the order the job gives. A model with bones or moving shapes
-is refused with `RIGGED_MODEL`. Parts named `UCX_`, `UBX_`, `UCP_` or `USP_` are shapes for collision: they are moved and
+The five commands work on everything the job brought in, in the order the job gives. A model with bones, moving shapes
+or parts that an animation moves is refused with `RIGGED_MODEL`. Parts named `UCX_`, `UBX_`, `UCP_` or `USP_` are shapes for collision: they are moved and
 welded with the rest, and get no UVs, no material and no smaller version.
 
 - `transform.normalise`: `BASE_CENTRE` puts the middle of the model's base at the scene's origin, and `KEEP` leaves each

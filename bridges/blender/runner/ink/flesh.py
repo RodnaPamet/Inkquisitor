@@ -30,13 +30,15 @@ def is_collision(o: Any) -> bool:
 
 def still_meshes(place: scene.Place) -> dict[str, Any]:
     """Every mesh the job brought in, each with a mesh of its own. A model that moves by bones or by shapes is refused: what
-    these commands do to its points would tear it from them."""
+    these commands do to its points would tear it from them. So is one whose parts are moved by keys: Blender stands such a
+    part where its motion begins, and goes on moving it after its place was worked into its points."""
     found = scene.meshes(place.chosen({}))
     rigged = any(o.type == "ARMATURE" for o in place.objects.values()) or any(
         o.data.shape_keys is not None or o.vertex_groups or any(m.type == "ARMATURE" for m in o.modifiers) for o in found.values()
     )
-    if rigged:
-        raise Stop("RIGGED_MODEL", "the model has bones or moving shapes, and only a still one can be prepared")
+    keyed = any(o.animation_data is not None and (o.animation_data.action is not None or len(o.animation_data.nla_tracks) > 0) for o in place.objects.values())
+    if rigged or keyed:
+        raise Stop("RIGGED_MODEL", "the model has bones, moving shapes or parts that are moved, and only a still one can be prepared")
     for o in found.values():
         if o.data.users > 1:
             o.data = o.data.copy()

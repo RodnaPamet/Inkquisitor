@@ -309,8 +309,9 @@ export class BlenderSide {
         const desk = this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS');
         const read = await desk.read({ assetVersionId: args.assetVersionId, sha256: args.sha256, pictures: picturesOf(args.steps) });
         if (!read.ok) return refuse('INVALID_ARGS', read.reason);
-        // Said before anything starts: its bones are not lost by a step that never saw them.
-        if (this.claimsOf(read.asset.model).skinned) return refuse('INVALID_ARGS', 'RIGGED_MODEL');
+        // Said before anything starts: its bones and its motion are not lost by a step that never saw them.
+        const claims = this.claimsOf(read.asset.model);
+        if (claims.skinned || claims.moves) return refuse('INVALID_ARGS', 'RIGGED_MODEL');
         const { inputs, commands } = prepareJob(args, read.asset);
         const done = await this.blender(callId, inputs, commands, asked);
         const made = preparedOf(args, commands, done.result, done.outputs, sha256Of(read.asset.model)) ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
