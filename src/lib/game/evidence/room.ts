@@ -17,7 +17,7 @@
  *
  * LEFT OUT OF EVERY COPY: the local backup and the pre-migration dump (`EVIDENCE_DUMP_EXCLUDE`, below, for 11.6's
  * `BACKUP_EXCLUDED` to read), the workspace export, the bible bundle, the project text folder, word search, the vector
- * store and any sync. "Evidence is not backed up. Your cards are." Going back to a dump loses every study, and a
+ * store and any sync. "Evidence is never backed up or copied off this computer." (the About tab, owner 2026-12-30; 17.1's wording named cards and a backup not built yet) Going back to a dump loses every study, and a
  * restore must say so first.
  */
 import { runInWorkspaceContext, type PrismaTx, type WorkspaceScope } from '@/lib/db/rls-middleware';

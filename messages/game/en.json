@@ -2044,7 +2044,7 @@
         },
         "page": {
             "back": "All studies",
-            "notBackedUp": "Evidence is not backed up. Your cards are.",
+            "notBackedUp": "Evidence is never backed up or copied off this computer.",
             "download": "Download my notes",
             "downloading": "Preparing…",
             "downloadFailed": "Your notes could not be downloaded: {reason}",

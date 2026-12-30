@@ -41,7 +41,7 @@ test('declare, answer three, mark one, skip one and stop, by keyboard', async ({
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(new RegExp(`/w/${slug}/game-studies/[^/]+$`));
     await expect(main.getByRole('heading', { level: 1, name: 'Saltmarsh Lanterns' })).toBeVisible();
-    await expect(main.getByTestId('not-backed-up')).toHaveText('Evidence is not backed up. Your cards are.');
+    await expect(main.getByTestId('not-backed-up')).toHaveText('Evidence is never backed up or copied off this computer.');
     await expectNoAxeViolations(page, 'a study with no sitting');
 
     await tabTo(page, main.getByTestId('start-submit'));
