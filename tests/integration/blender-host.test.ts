@@ -6,13 +6,6 @@
  */
 const sent: Array<{ name: string; payload: Record<string, string> }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: async (name: string, payload: Record<string, string>) => void sent.push({ name, payload }) }));
-/** No engine record of Blender is written yet (the nightly job makes the first), so one case says there is one. */
-let recorded = false;
-jest.mock('@/lib/tools/engine-check', () => {
-    const real = jest.requireActual<typeof import('@/lib/tools/engine-check')>('@/lib/tools/engine-check');
-    return { ...real, engineChecked: (...q: Parameters<typeof real.engineChecked>) => recorded || real.engineChecked(...q) };
-});
-
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { offerTools, type ToolHostDeps } from '@/app-layer/tool-host/deps';
@@ -25,8 +18,10 @@ import { chooseTool } from '@/app-layer/usecases/tools';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
+import { sha256Of } from '@/lib/tools/command';
 import type { Command, ProjectPath } from '@/lib/tools/contract';
 import { runInLocalLane } from '../helpers/edition';
+import { contractNow, factsOf, NO_RECORDS, seenToWork } from '../helpers/engine-records';
 import { fakeRunner, type FakeRunner } from '../helpers/fake-runner';
 import { madeUpMachine, type MadeUp } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders, oneByOne, type HostFolders } from '../helpers/tool-host';
@@ -46,7 +41,6 @@ beforeAll(async () => {
 beforeEach(async () => {
     ctx = workspaceCtx(await createAccount());
     sent.length = 0;
-    recorded = false;
     runner = fakeRunner();
 });
 afterAll(async () => {
@@ -107,12 +101,24 @@ it('a newer one, which nobody has checked, may look and may not plan a change', 
 
 it('a change waits for an engine record of this very version; with one it is asked, copied, written and proved', async () => {
     const at = await linked();
-    const deps = on(says('5.2.6 LTS'), { planner: oneByOne(exporting), checkpoints: countingCheckpoints() });
-    const first = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
-    expect((await hostWorks(deps)).at(-1)).toBe('ENGINE_NOT_CHECKED');
-    expect((await getAgentRun(ctx, at.bookId, first.id)).status).toBe('STOPPED');
+    // The records are the test's own (`ToolHostDeps.records`), so this holds whatever `docs/engine-records` holds.
+    const knowing = (...records: Parameters<typeof factsOf>[0]) => on(says('5.2.6 LTS'), { planner: oneByOne(exporting), checkpoints: countingCheckpoints(), records: factsOf(records) });
+    const notThisOne = {
+        'no record at all': on(says('5.2.6 LTS'), { planner: oneByOne(exporting), checkpoints: countingCheckpoints(), records: NO_RECORDS }),
+        'a record of the version before': knowing(seenToWork('BLENDER', '5.2.5', ['asset.export'])),
+        'a record of another command': knowing(seenToWork('BLENDER', '5.2.6', ['views.capture'])),
+        'a record of another tool': knowing(seenToWork('MAYA', '5.2.6', ['asset.export'])),
+        'a record made with an older add-on': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { bridgeSha256: sha256Of('the bridge as it was') })),
+        'a record that says it failed': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { commands: { 'asset.export': { result: 'FAIL', contractSha256: contractNow('asset.export') } } })),
+    };
+    for (const [why, unchecked] of Object.entries(notThisOne)) {
+        const first = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
+        expect([why, (await hostWorks(unchecked)).at(-1)]).toEqual([why, 'ENGINE_NOT_CHECKED']);
+        expect(await getAgentRun(ctx, at.bookId, first.id)).toMatchObject({ status: 'STOPPED', calls: [{ commandId: 'asset.export', approval: null }] });
+        expect(await readdir(at.root)).not.toContain('Export');
+    }
 
-    recorded = true;
+    const deps = knowing(seenToWork('BLENDER', '5.2.6', ['asset.export']));
     const { id } = await startAgentRun(ctx, at.bookId, { projectLinkId: at.linkId });
     expect((await hostWorks(deps)).at(-1)).toBe('WAITING_APPROVAL');
     const call = (await getAgentRun(ctx, at.bookId, id)).calls[0];

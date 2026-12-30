@@ -17,6 +17,7 @@ import type { DiscoveryHost } from '@/lib/tools/discovery/machine';
 import { offerFakeTool } from '@/lib/tools/fake';
 import type { CapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
+import type { RecordFacts } from '@/lib/tools/records';
 import type { RunAsked } from '@/lib/tools/run-asked';
 
 export interface ToolAsked {
@@ -79,6 +80,8 @@ export interface ToolHostDeps {
     computer?: (of: ComputerDeps) => DiscoveryHost;
     /** A test's; in service `RUN_HEARTBEAT_MS`. */
     beatMs?: number;
+    /** A test's engine records; in service the ones this release carries (`docs/engine-records`, read by `recordStateFor`). */
+    records?: RecordFacts;
 }
 
 /**

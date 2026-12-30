@@ -16,13 +16,6 @@ jest.mock('@/auth', () => ({
 }));
 const sent: Array<{ name: string; payload: Record<string, string> }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({ enqueue: async (name: string, payload: Record<string, string>) => void sent.push({ name, payload }) }));
-/** No engine record of Blender is written yet (the nightly job makes the first), so these say there is one. */
-let recorded = true;
-jest.mock('@/lib/tools/engine-check', () => {
-    const real = jest.requireActual<typeof import('@/lib/tools/engine-check')>('@/lib/tools/engine-check');
-    return { ...real, engineChecked: (...q: Parameters<typeof real.engineChecked>) => recorded || real.engineChecked(...q) };
-});
-
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
@@ -44,8 +37,10 @@ import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { authorsRow, partOf, placeOf, type LevelLayout } from '@/lib/game/layout/schema';
 import { solveLayout } from '@/lib/game/layout/solve';
 import type { ApplyOutcome, EditorAdapter } from '@/lib/tools/contract';
+import type { RecordFacts } from '@/lib/tools/records';
 import { PLENTY } from '../helpers/checkpoints';
 import { LOCAL_LANE, ONLINE, runInLocalLane } from '../helpers/edition';
+import { factsOf, NO_RECORDS, seenToWork } from '../helpers/engine-records';
 import { editScene, fakeRunner, sceneOf, type FakeRunner } from '../helpers/fake-runner';
 import { seedGame, type SeededGame } from '../helpers/game-bible';
 import { madeUpMachine } from '../helpers/made-up-machine';
@@ -64,6 +59,12 @@ let game: SeededGame;
 let root: string;
 let projectLinkId: string;
 let made = 0;
+/**
+ * The engine records the host is handed, never the repository's own folder: this Blender, 5.2.6, was seen to build a level,
+ * until a case says otherwise.
+ */
+const CHECKED = factsOf([seenToWork('BLENDER', '5.2.6', ['level.greybox'])]);
+let records: RecordFacts = CHECKED;
 
 runInLocalLane();
 beforeAll(async () => {
@@ -73,7 +74,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
     session.userId = owner.userId;
-    recorded = true;
+    records = CHECKED;
     runner = fakeRunner();
     game = await seedGame(ctx);
     root = await folders.project(`Vault ${++made}`);
@@ -90,6 +91,7 @@ const deps = (over: Partial<ToolHostDeps> = {}): ToolHostDeps =>
         computer: () => madeUpMachine({ platform: 'linux', files: { [BLENDER]: '' }, path: ['/usr/bin'], answers: { [BLENDER]: { exitCode: 0, text: 'Blender 5.2.6 LTS' } } }),
         offer: offerTools(false, runner.start),
         checkpoints: projectCheckpoints({ appData: folders.appData, disk: { freeBytes: async () => PLENTY } }),
+        records,
         ...over,
     });
 async function hostWorks(d: ToolHostDeps = deps()): Promise<string | undefined> {
@@ -314,11 +316,14 @@ it('an answer that was lost leaves no receipt, and the same one once the project
 
 it('it says why it was not built: a Blender nobody has checked, and a scene that uses other files', async () => {
     const view = await furnished();
-    recorded = false;
-    await ask(view);
-    expect(await hostWorks()).toBe('ENGINE_NOT_CHECKED');
-    expect((await place()).run).toMatchObject({ errorCode: 'ENGINE_NOT_CHECKED', detail: null });
-    recorded = true;
+    // Nobody checked any Blender; somebody checked the one before this; somebody checked this one, and never building a level.
+    for (const known of [NO_RECORDS, factsOf([seenToWork('BLENDER', '5.2.5', ['level.greybox'])]), factsOf([seenToWork('BLENDER', '5.2.6', ['asset.export'])])]) {
+        records = known;
+        await ask(view);
+        expect(await hostWorks()).toBe('ENGINE_NOT_CHECKED');
+        expect((await place()).run).toMatchObject({ errorCode: 'ENGINE_NOT_CHECKED', detail: null });
+    }
+    records = CHECKED;
     await build(view);
     await inBlender((scene) => scene.things.pop());
     runner.next = (_folder, said) => {
