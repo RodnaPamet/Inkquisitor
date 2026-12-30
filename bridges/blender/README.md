@@ -123,7 +123,8 @@ versions each name ends in `_LOD0`, `_LOD1` and on. Smaller versions the model b
 of their part. A `mesh` that itself ends as a level does (`SM_Wall_Lod1`) gets `_LOD0` behind it where there are no smaller
 versions, so that nothing reads the part as one. The shape is `UCX_`, the exact name of the part it is for, and `_00`. What
 else there is, a point or a line, is `SM_Crate_EXTRA_01`; a point named `SOCKET_` keeps its name, since an engine goes by it.
-The materials and pictures of the parts come first, and whatever a shape or a line wears is numbered after them. No file
+The materials and pictures of the parts come first, and whatever a shape or a line wears is numbered after them. A WebP
+picture is written as a PNG, and is called as any other picture is: `T_Crate_01` with `names`, its own name without. No file
 holds a camera or a lamp.
 
 How far a level is from the model, how much of its UVs lies on itself and whether it is closed is not measured here.
