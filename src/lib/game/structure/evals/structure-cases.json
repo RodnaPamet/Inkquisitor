@@ -3892,6 +3892,127 @@
             ],
             "expect": [],
             "nearMiss": ["HITS_CAP", "NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-55",
+            "name": "The player begins with three candles, each one burnt leaves a stub of wax, and nothing gives a candle: three stubs, and no more.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "burn", "kind": "MECHANIC"},
+                {"id": "candle", "kind": "RESOURCE", "start_amount": 3},
+                {"id": "wax", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "burn"},
+                {"from": "burn", "type": "consumes", "to": "candle", "amount": 1},
+                {"from": "burn", "type": "produces", "to": "wax", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["candle"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["wax"]}
+            ],
+            "nearMiss": ["NO_DRAIN", "NEVER_RUNS"]
+        },
+        {
+            "id": "money-56",
+            "name": "The player begins with four hundred eggs that hatch into chicks, and nothing gives an egg: more rounds would end them too.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "egg", "kind": "RESOURCE", "start_amount": 400},
+                {"id": "chick", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "egg", "type": "converts_to", "to": "chick", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_SOURCE", "about": ["egg"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["chick"]}
+            ],
+            "nearMiss": ["NO_DRAIN"]
+        },
+        {
+            "id": "money-57",
+            "name": "A round gives fifty ore, ten make a bar, and a sword costs a thousand bars: a player who makes all the bars they can has them.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE"},
+                {"id": "sword", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 50},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 10},
+                {"from": "bar", "type": "pays_for", "to": "sword", "amount": 1000}
+            ],
+            "expect": [],
+            "nearMiss": ["PRICE_NEVER_PAID", "NO_DRAIN"]
+        },
+        {
+            "id": "money-58",
+            "name": "The great window takes a thousand panes, two sand make a pane, and a round gives twenty sand.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "glaze", "kind": "MECHANIC"},
+                {"id": "sand", "kind": "RESOURCE"},
+                {"id": "pane", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "glaze"},
+                {"from": "round", "type": "pays_out", "to": "sand", "amount": 20},
+                {"from": "sand", "type": "converts_to", "to": "pane", "amount": 2},
+                {"from": "glaze", "type": "consumes", "to": "pane", "amount": 1000}
+            ],
+            "expect": [],
+            "nearMiss": ["NEVER_RUNS", "NO_DRAIN"]
+        },
+        {
+            "id": "money-59",
+            "name": "A round gives fifty ore, ten make a bar, and a palace costs two thousand bars: fifteen hundred is all there can be.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "dig", "kind": "MECHANIC"},
+                {"id": "ore", "kind": "RESOURCE"},
+                {"id": "bar", "kind": "RESOURCE"},
+                {"id": "palace", "kind": "ITEM"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "dig"},
+                {"from": "dig", "type": "produces", "to": "ore", "amount": 50},
+                {"from": "ore", "type": "converts_to", "to": "bar", "amount": 10},
+                {"from": "bar", "type": "pays_for", "to": "palace", "amount": 2000}
+            ],
+            "expect": [
+                {"finding": "PRICE_NEVER_PAID", "about": ["bar>palace"]}
+            ],
+            "nearMiss": ["NO_SOURCE"]
+        },
+        {
+            "id": "money-60",
+            "name": "Yeast makes bread and bread makes yeast, the player begins with one yeast, and every loaf leaves a crumb nobody uses.",
+            "entries": [
+                {"id": "round", "kind": "CORE_LOOP"},
+                {"id": "bake", "kind": "MECHANIC"},
+                {"id": "brew", "kind": "MECHANIC"},
+                {"id": "yeast", "kind": "RESOURCE", "start_amount": 1},
+                {"id": "bread", "kind": "RESOURCE"},
+                {"id": "crumb", "kind": "RESOURCE"}
+            ],
+            "links": [
+                {"from": "round", "type": "runs_through", "to": "bake"},
+                {"from": "round", "type": "runs_through", "to": "brew"},
+                {"from": "bake", "type": "consumes", "to": "yeast", "amount": 1},
+                {"from": "bake", "type": "produces", "to": "bread", "amount": 1},
+                {"from": "bake", "type": "produces", "to": "crumb", "amount": 1},
+                {"from": "brew", "type": "consumes", "to": "bread", "amount": 1},
+                {"from": "brew", "type": "produces", "to": "yeast", "amount": 1}
+            ],
+            "expect": [
+                {"finding": "NO_DRAIN", "about": ["crumb"]},
+                {"finding": "MADE_NEVER_SPENT", "about": ["crumb"]}
+            ],
+            "nearMiss": ["NEVER_RUNS", "NO_SOURCE"]
         }
     ]
 }
