@@ -77,7 +77,7 @@ for v in book element chapter scene game level; do
 done
 
 grep -v '^#' "$HERE/seeds.txt" | grep -v '^[[:space:]]*$' |
-    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{game}|$game|g" -e "s|^|$BASE|" \
+    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{game}|$game|g" -e "s|{level}|$level|g" -e "s|^|$BASE|" \
         >"$OUT/zap-seeds.txt"
 printf '%s\n' "$BASE/api/w/$slug/books" >"$OUT/zap-session-check.url"
 printf '%s\n' "$BASE/w/$slug/books" >"$OUT/zap-target.url"
