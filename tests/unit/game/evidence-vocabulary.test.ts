@@ -5,6 +5,7 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as bibleText from '@/lib/bible/text';
 import { CLAIM_STATUSES, EVIDENCE_KINDS } from '@/lib/game/dissection/evidence';
 import { evidenceFolder, newFolderId } from '@/lib/game/evidence/folders';
 import { STUDY_ACTS, STUDY_BASES } from '@/lib/game/evidence/rights';
@@ -204,6 +205,30 @@ describe('what is sealed is cleaned and bounded first', () => {
         expect(item.text.startsWith(quote)).toBe(true);
         expect(item.text).not.toContain('<');
         expect([claimShapeOk('OBSERVED', []), claimShapeOk('OBSERVED', ['i1']), claimShapeOk('WORKED_OUT', ['i1']), claimShapeOk('WORKED_OUT', ['i1', 'i2']), claimShapeOk('INTENT_UNKNOWN', []), claimShapeOk('GUESSED', ['i1'])]).toEqual([false, true, false, true, true, false]);
+    });
+
+    it('a text inside a piece of evidence or a figure is bounded before it is cleaned: a long one, a deep one and a wide one are refused unread', () => {
+        const clean = jest.spyOn(bibleText, 'plainBlock');
+        try {
+            const at = (quote: unknown) => ({ evidence: { kind: 'PLAY_NOTE', locator: { noteId: 'n1', span: { start: 0, end: 4 }, sessionId: 's1', date: '2026-12-30', quote } } });
+            const problem = (fn: () => unknown): unknown => {
+                try {
+                    fn();
+                } catch (err) {
+                    return err instanceof EvidenceTextError ? err.problem : err;
+                }
+                return null;
+            };
+            expect(problem(() => itemForStorage(at('x'.repeat(1_000_000))))).toBe('TOO_LONG');
+            let deep: unknown = 'the lamps';
+            for (let i = 0; i < 50; i++) deep = [deep];
+            expect(problem(() => itemForStorage(at(deep)))).toBe('SHAPE');
+            expect(problem(() => claimForStorage({ text: 'oil is earned', number: { values: Array.from({ length: 100_000 }, () => 'a') } }))).toBe('SHAPE');
+            // Not one of them reached the sanitiser: only the claim's own text did, which is bounded on its own.
+            expect(clean.mock.calls.map(([v]) => v)).toEqual(['oil is earned']);
+        } finally {
+            clean.mockRestore();
+        }
     });
 
     it('one game is one key however its title is typed, and another workspace\'s key for it is another', () => {

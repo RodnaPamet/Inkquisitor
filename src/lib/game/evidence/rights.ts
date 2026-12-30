@@ -29,7 +29,7 @@ export type StudyBasis = (typeof STUDY_BASES)[number];
 export const STUDY_ACTS = ['PLAY_NOTES', 'SCREEN_CAPTURE', 'PLAIN_FILES', 'MOD_KIT_DATA', 'CONTAINER_DATA', 'METADATA_NAMES', 'DECOMPILED_CODE', 'SAVE_FILES', 'PROTECTED_CONTENT'] as const;
 export type StudyAct = (typeof STUDY_ACTS)[number];
 
-/** From the mildest to the strictest: for a mixed target the strictest cell wins. */
+/** The four states. Which is the stricter is rule 1's, and so `acts.ts`'s (`strictest`), which counsel reviews. */
 export const CELL_STATES = ['ALLOW', 'OWNER', 'COUNSEL', 'REFUSE'] as const;
 export type CellState = (typeof CELL_STATES)[number];
 
@@ -88,8 +88,3 @@ export const RIGHTS_MATRIX: Readonly<Record<StudyBasis, Readonly<Record<StudyAct
 
 /** A cell by its two names, as the sign-off table of counsel's brief writes it: `OBSERVE_ONLY / PLAIN_FILES`. */
 export const cellName = (basis: StudyBasis, act: StudyAct): string => `${basis} / ${act}`;
-
-/** The strictest of several states (rule 1: a game that mixes grounds). */
-export function strictest(states: readonly CellState[]): CellState {
-    return states.reduce<CellState>((worst, s) => (CELL_STATES.indexOf(s) > CELL_STATES.indexOf(worst) ? s : worst), 'ALLOW');
-}

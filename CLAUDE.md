@@ -1282,7 +1282,7 @@ Phase 17.1, second part (studying a game: rights, the evidence tables and the wa
 
 ```
 src/lib/game/evidence/       → rights (THE matrix: five grounds by nine acts; imports nothing), acts (the rules above it,
-                               judgeAct, assertActAllowed and its ActGrant), vocabulary (codes, the 24 refusals, bounds;
+                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant), vocabulary (codes, the 24 refusals, bounds;
                                client-safe), room (EVIDENCE_TABLES, runInEvidenceRoom, THE dump pattern), seal (a study's key),
                                storage (THE sanitisers of what is sealed), folders (`<app data>/evidence/<folderId>/`)
 src/lib/game/{release,studies-offered}.ts → GAME_STUDIES_RELEASED; studiesOffered, evidenceKeptHere (the capability `evidence`)
@@ -4883,7 +4883,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `STUDY_REVIEWED_PATHS`); a cell that waits for the owner only by an owner decision; a file with a lock on it never. EVERY
   ACT ASKS `assertActAllowed` and nothing else decides: its `ActGrant` is what the repository's writers of a part, a piece
   of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time; a writer comes in
-  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back. A refusal is
+  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back; those
+  writers count a study's parts, pieces and claims themselves, under the study's lock (409 `STUDY_FULL`). A refusal is
   a code of `STUDY_REFUSALS`, worded on its own under `game.study.refusals`, audited with the code, ground and act alone; a
   declaration that says the copy was not come by properly, or that a duty not to look stands, is refused and NOT stored. A
   declaration is append-only (grant and trigger); a study's ground, mode and folder never change. TWO LOCKS: the `Evidence…`

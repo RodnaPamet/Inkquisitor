@@ -14,10 +14,12 @@
  * the audit trail's lock last. No bible lock is ever held with them: a study belongs to no book.
  */
 import type { Prisma } from '@prisma/client';
+import { ConflictError } from '@/lib/errors/types';
 import type { EvidenceKind } from '@/lib/game/dissection/evidence';
 import { isActGrant, type ActGrant } from '@/lib/game/evidence/acts';
 import type { StudyAct, StudyBasis } from '@/lib/game/evidence/rights';
 import type { EvidenceTx } from '@/lib/game/evidence/room';
+import { CLAIMS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, UNITS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
 import type { ClaimDecision, ClaimMaker, RightsHolder, RunState, StudyCountry, StudyMode, StudyState, TargetAnswer, TermsAnswer, UnitState } from '@/lib/game/evidence/vocabulary';
 
 type Db = EvidenceTx;
@@ -31,6 +33,15 @@ export class EvidenceNotGrantedError extends Error {
 }
 function held(grant: ActGrant, studyId: string): void {
     if (!isActGrant(grant) || grant.studyId !== studyId) throw new EvidenceNotGrantedError();
+}
+
+/**
+ * A study holds so many parts, pieces of evidence and claims and no more (`vocabulary.ts`): counted in the writer
+ * itself, so no caller can forget it, under the study's lock, which `withActGrant` holds (409 `STUDY_FULL`, naming what
+ * and how many).
+ */
+function roomFor(count: number, what: 'units' | 'items' | 'claims', max: number): void {
+    if (count >= max) throw new ConflictError('This study holds as much as it may.', { reason: 'STUDY_FULL', what, max });
 }
 
 const STUDY_SELECT = { id: true, sealed: true, folderId: true, basis: true, mode: true, state: true, oneGameKey: true, createdAt: true, updatedAt: true } as const;
@@ -119,6 +130,7 @@ export const EvidenceUnitRepository = {
     },
     async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { state: UnitState; position: number; sealed: string }): Promise<EvidenceUnitRow> {
         held(grant, studyId);
+        roomFor(await db.evidenceUnit.count({ where: { workspaceId, studyId } }), 'units', UNITS_PER_STUDY_MAX);
         return db.evidenceUnit.create({ data: { workspaceId, studyId, ...data }, select: UNIT_SELECT });
     },
 };
@@ -136,6 +148,7 @@ export const EvidenceItemRepository = {
     },
     async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { kind: EvidenceKind; sealed: string }): Promise<EvidenceItemRow> {
         held(grant, studyId);
+        roomFor(await db.evidenceItem.count({ where: { workspaceId, studyId } }), 'items', ITEMS_PER_STUDY_MAX);
         return db.evidenceItem.create({ data: { workspaceId, studyId, ...data }, select: ITEM_SELECT });
     },
 };
@@ -154,6 +167,7 @@ export const EvidenceClaimRepository = {
     /** The claim and what it rests on. An item of another study is refused by the citation's own key. */
     async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { code: string; status: string; sealed: string; madeBy: ClaimMaker; itemIds: readonly string[] }): Promise<EvidenceClaimRow> {
         held(grant, studyId);
+        roomFor(await db.evidenceClaim.count({ where: { workspaceId, studyId } }), 'claims', CLAIMS_PER_STUDY_MAX);
         const { itemIds, ...claim } = data;
         const row = await db.evidenceClaim.create({ data: { workspaceId, studyId, ...claim }, select: CLAIM_SELECT });
         if (itemIds.length > 0) await db.evidenceCitation.createMany({ data: itemIds.map((itemId) => ({ workspaceId, studyId, claimId: row.id, itemId })) });

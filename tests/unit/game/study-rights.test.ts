@@ -13,8 +13,8 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { assertActAllowed, closedCells, isActGrant, judgeAct, playTarget, StudyRefusedError, type RightsDeclaration, type StudyTarget } from '@/lib/game/evidence/acts';
-import { CELL_SOURCES, CELL_STATES, cellName, RIGHTS_MATRIX, strictest, STUDY_ACTS, STUDY_BASES, type CellState, type RightsCell, type StudyAct, type StudyBasis } from '@/lib/game/evidence/rights';
+import { assertActAllowed, closedCells, isActGrant, judgeAct, playTarget, strictest, StudyRefusedError, type RightsDeclaration, type StudyTarget } from '@/lib/game/evidence/acts';
+import { CELL_SOURCES, CELL_STATES, cellName, RIGHTS_MATRIX, STUDY_ACTS, STUDY_BASES, type CellState, type RightsCell, type StudyAct, type StudyBasis } from '@/lib/game/evidence/rights';
 import { STUDY_REFUSALS } from '@/lib/game/evidence/vocabulary';
 import { utcToday } from '@/lib/launch/dates';
 import { realGit } from '@/lib/launch/git';
@@ -109,7 +109,11 @@ describe('the matrix', () => {
             const source = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/game/evidence', file), 'utf8');
             expect([file, /process\.env|\benv\.|node:fs|readFile|localStorage|capabilities\(|isTestServer/.test(source)]).toEqual([file, false]);
         }
-        expect(fs.readFileSync(path.join(REPO_ROOT, 'src/lib/game/evidence/rights.ts'), 'utf8')).not.toMatch(/^\s*import\b|\brequire\(|\bimport\(/m);
+        const table = fs.readFileSync(path.join(REPO_ROOT, 'src/lib/game/evidence/rights.ts'), 'utf8');
+        expect(table).not.toMatch(/^\s*import\b|\brequire\(|\bimport\(/m);
+        // A rule is never beside the table, whose edit opens a cell and stales no sign-off: it is in acts.ts, which counsel reviews.
+        expect([...table.matchAll(/export function (\w+)/g)].map((m) => m[1])).toEqual([]);
+        expect(STUDY_REVIEWED_PATHS).toContain('src/lib/game/evidence/acts.ts');
     });
 });
 
@@ -167,6 +171,8 @@ describe('assertActAllowed', () => {
         expect(strictest(['ALLOW', 'OWNER', 'COUNSEL'])).toBe('COUNSEL');
         expect(strictest(['ALLOW', 'REFUSE', 'COUNSEL', 'OWNER'])).toBe('REFUSE');
         expect(strictest([])).toBe('ALLOW');
+        // Every state has its place in the order: one left out of it would never win.
+        for (const s of CELL_STATES) expect([s, strictest(['REFUSE', s]), strictest(['ALLOW', s])]).toEqual([s, 'REFUSE', s]);
         const own = declared('OWN_WORK');
         // A paid plug-in inside the author's own game.
         expect(judgeAct(own, 'PLAIN_FILES', plain({ otherBases: ['OBSERVE_ONLY'] }))).toEqual({ allowed: false, reason: 'RIGHTS_AWAITS_COUNSEL', basis: 'OBSERVE_ONLY', act: 'PLAIN_FILES' });
