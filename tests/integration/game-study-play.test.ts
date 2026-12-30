@@ -486,7 +486,8 @@ describe('the author\'s own copy', () => {
         for (const n of w.notes) for (const line of n.text.split('\n')) expect(markdown).toContain(line.replace(/([\\`*_{}[\]()#+\-.!|<>~=&])/g, '\\$1'));
         expect(markdown).toContain('one lantern of oil');
         expect(markdown).toContain('not checked by Inkquisitor');
-        expect(markdown).not.toMatch(/<b>|(?<!\\)\*beacon|^> ={3}|(?<!\\)&lt;/m);
+        expect(markdown.includes('<b>')).toBe(false);
+        expect(markdown).not.toMatch(/(?<!\\)\*beacon|^> ={3}|(?<!\\)&lt;/m);
         // Nothing is written but the one audit row, which holds counts.
         expect(await roomCounts(a.workspaceId)).toEqual(before[0]);
         const trail = await prisma.auditLog.findMany({ where: { workspaceId: a.workspaceId }, orderBy: { createdAt: 'asc' }, skip: before[1] });
