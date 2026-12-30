@@ -617,7 +617,9 @@
               "fbx",
               "png",
               "jpg",
-              "wav"
+              "wav",
+              "hdr",
+              "exr"
             ],
             "type": "string"
           },

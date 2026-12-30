@@ -163,7 +163,8 @@ it('what is asked is held to what a path is, what may be read, and what the asse
     expect(await ask('crate.glb')).toEqual({ status: 400, reason: 'PATH_INVALID', problem: 'NOT_ABSOLUTE', index: 0 });
     expect(await ask('/home/ana/../crate.glb')).toMatchObject({ reason: 'PATH_INVALID', problem: 'DOT_SEGMENT' });
     expect(await ask('//server/crate.glb')).toMatchObject({ problem: 'NETWORK_PATH' });
-    expect(await ask('/home/ana/crate.fbx')).toEqual({ status: 400, reason: 'NOT_A_GLB', index: 0 });
+    expect(await ask('/home/ana/crate.fbx')).toEqual({ status: 400, reason: 'OPEN_IN_BLENDER', index: 0 });
+    expect(await ask('/home/ana/crate.zip')).toEqual({ status: 400, reason: 'FORMAT_NOT_TAKEN', index: 0 });
     expect(await ask('/home/ana/crate.glb', { parentVersion: 4 })).toEqual({ status: 400, reason: 'PARENT_UNKNOWN' });
     await expect(askForAssetFiles(ctx, game, asset.id, mine([['preview', '/home/ana/crate.glb']]))).rejects.toThrow();
     await expect(askForAssetFiles(ctx, game, asset.id, { ...mine([['master', '/a.glb']]), bytes: 'AAAA' })).rejects.toThrow();
@@ -243,11 +244,13 @@ it('a file is copied as it was when it was opened, and not at all while it grows
     // Another program is still writing it.
     const growing = { aborted: false, throwIfAborted: () => appendFileSync(at, 'more') } as unknown as AbortSignal;
     expect(await takeIn(appData, game, at, growing)).toEqual({ ok: false, reason: 'FILE_CHANGED' });
-    renameSync(at, `${at}.away`);
+    // Moved under a name of a kind that is taken (14.6 refuses an unknown ending before it reads a byte).
+    const away = at.replace(/moving\.glb$/, 'moved-away.glb');
+    renameSync(at, away);
     expect(await takeIn(appData, game, at, signal)).toEqual({ ok: false, reason: 'FILE_MISSING' });
     if (process.getuid?.() !== 0) {
-        chmodSync(`${at}.away`, 0);
-        expect(await takeIn(appData, game, `${at}.away`, signal)).toEqual({ ok: false, reason: 'NOT_ALLOWED_TO_READ' });
+        chmodSync(away, 0);
+        expect(await takeIn(appData, game, away, signal)).toEqual({ ok: false, reason: 'NOT_ALLOWED_TO_READ' });
     }
 });
 

@@ -25,7 +25,8 @@ export const oneProfileAnEngine = (profiles: readonly TargetProfile[]): boolean 
 export const REPRESENTATION_ROLES = ['source', 'master', 'engine-unity', 'engine-unreal', 'preview', 'sheet'] as const;
 export type RepresentationRole = (typeof REPRESENTATION_ROLES)[number];
 export const ENGINE_ROLES: Readonly<Record<Engine, RepresentationRole>> = { unity: 'engine-unity', unreal: 'engine-unreal' };
-export const FILE_FORMATS = ['glb', 'blend', 'fbx', 'png', 'jpg', 'wav'] as const;
+/** `hdr` and `exr` are skies (14.6). */
+export const FILE_FORMATS = ['glb', 'blend', 'fbx', 'png', 'jpg', 'wav', 'hdr', 'exr'] as const;
 
 /** Where a version came from. GENERATED is made by a model; nothing here makes one yet (D87). */
 export const ASSET_ORIGINS = ['IMPORTED', 'LIBRARY', 'GENERATED', 'EDITED'] as const;
@@ -58,6 +59,8 @@ export const ASKED_FILES_MAX = 16;
 /** What a person may add here. A preview and a sheet are made by the application (14.3). */
 export const ASKED_ROLES = ['engine-unreal', 'engine-unity', 'master'] as const satisfies readonly RepresentationRole[];
 export type AskedRole = (typeof ASKED_ROLES)[number];
+/** A loose picture and a sky are what things are made from: no engine takes one as it came (14.6). */
+export const LOOSE_ROLE = 'master' satisfies AskedRole;
 
 export const VERSIONS_PER_ASSET_LISTED_MAX = 50;
 export const ASSETS_PER_GAME_LISTED_MAX = 200;

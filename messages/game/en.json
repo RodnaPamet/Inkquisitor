@@ -714,6 +714,14 @@
                 "WHOLE_DISK": "That is a whole disk, not a program.",
                 "OWN_FOLDER": "That is in a folder of this app."
             }
+        },
+        "library": {
+            "title": "Free library",
+            "help": "Poly Haven is a free library of skies, surfaces and models under CC0. While this is on, the Assets page of a game can search it and bring things in. The app then asks polyhaven.com’s servers for its lists, pictures and files, and tells them it is Inkquisitor. Nothing of your game is sent.",
+            "on": "On: this computer may ask Poly Haven",
+            "off": "Off: nothing is asked of Poly Haven",
+            "turnOn": "Turn it on",
+            "turnOff": "Turn it off"
         }
     },
     "assets": {
@@ -800,11 +808,12 @@
             "READING": "Your files are being read.",
             "REFUSED": "Your files were not taken in.",
             "which": "The file: {path}",
-            "waitingHelp": "If this stays, close the app and open it again."
+            "waitingHelp": "If this stays, close the app and open it again.",
+            "chosenInDialog": "A file chosen in the file dialog"
         },
         "add": {
             "title": "Add files",
-            "help": "All the files you name here become one version. They must be GLB files, with their textures inside.",
+            "help": "All the files you name here become one version. A model is a .glb file, or a .gltf file with its other files beside it. A picture (.png, .jpg) or a sky (.hdr, .exr) is something to make things from.",
             "file": "File {number}",
             "role": "What it is for",
             "path": "Where it is",
@@ -831,7 +840,8 @@
             "obtained": "The day you got or made it",
             "choose": "Choose",
             "picked": "{label}: {value}",
-            "submit": "Add these files"
+            "submit": "Add these files",
+            "byDialog": "In this application files are chosen in its own file dialog. That dialog is not part of this version yet."
         },
         "version": {
             "one": "Version {number}",
@@ -1186,7 +1196,6 @@
                 "DOT_SEGMENT": "Give the path without . or .. in it.",
                 "WHOLE_DISK": "That is a whole disk, not a file."
             },
-            "NOT_A_GLB": "Only files that end in .glb can be read yet.",
             "FILES_BEING_READ": "Other files of this asset are being read. Try again in a moment.",
             "ASSET_TYPE_MISSING": "Say in its bible entry what type of asset it is first.",
             "KEY_TAKEN": "Another asset has that name already. Try again.",
@@ -1251,7 +1260,118 @@
             "CHECK_BROKE": "The check itself broke.",
             "LICENCE_MISSING": "Nobody said what licence it is under.",
             "SOURCE_MISSING": "Nobody said where it came from.",
-            "AUTHOR_MISSING": "Its licence asks for its maker’s name, and none was given."
+            "AUTHOR_MISSING": "Its licence asks for its maker’s name, and none was given.",
+            "OPEN_IN_BLENDER": "That kind of file cannot be read here. Open it in Blender and save it as GLB.",
+            "FORMAT_NOT_TAKEN": "That kind of file cannot be read here. A model is .glb or .gltf, a picture .png or .jpg, a sky .hdr or .exr.",
+            "ROLE_NOT_FOR_FILE": "A picture or a sky is something to make things from. Choose that for it.",
+            "GLTF_LEAVES_FOLDER": "The .gltf file names a file outside its own folder, or by an address. Save it again with its files beside it.",
+            "GLTF_SIDE_FILE_MISSING": "A file the .gltf file names is not beside it.",
+            "HANDLE_UNKNOWN": "That choice from the file dialog was used already, or was never made. Choose the file again.",
+            "HANDLE_OLD": "That choice from the file dialog is too old. Choose the file again.",
+            "HANDLE_NOT_TAKEN": "No file dialog of this application gave that.",
+            "PATH_NOT_TAKEN": "In this application a file is chosen in its file dialog, not by a typed path.",
+            "NOT_A_HANDLE_FOR_A_FILE": "A folder was chosen where a file was asked for.",
+            "NOT_A_HANDLE_FOR_A_FOLDER": "A file was chosen where a folder was asked for.",
+            "NOT_A_FOLDER": "That is not a folder.",
+            "NAME_NOT_KEPT": "Its name, with the folders it is in, cannot be kept as it is: it is too long, or it holds a line break or ends in a space. Rename it, then look in the folder again.",
+            "ALREADY_HERE": "These very files are in this game already, with the same licence, maker and address. No new version was made.",
+            "ASSET_UNKNOWN": "That asset is not there any more.",
+            "LIST_NOT_READY": "That list is gone. Look in the folder again.",
+            "FILE_NOT_OFFERED": "One of those files cannot be taken. Look in the folder again.",
+            "TOO_MANY_FOR_ONE_ASSET": "That is more files than one version holds. Choose fewer for one asset.",
+            "NO_APP_DATA": "This application has no folder of its own to keep files in.",
+            "NOTHING_ASKED": "Nothing was asked. Try again.",
+            "LIBRARY_OFF": "The library is turned off. It is turned on in Settings, under Tools.",
+            "LIBRARY_NOT_THERE": "The library does not have that, or not at that size.",
+            "LIBRARY_TOO_LARGE": "The library sent more than is taken here. Try a smaller size.",
+            "LIBRARY_HASH_MISMATCH": "What came is not the file the library described. Nothing was kept.",
+            "LIBRARY_TOOK_TOO_LONG": "The library took too long to answer.",
+            "NOT_THERE": "Nothing of it could be made into pictures here.",
+            "LIBRARY_ANSWER_UNREADABLE": "The library’s answer could not be read.",
+            "LIBRARY_REDIRECT_REFUSED": "The library sent the app on to another address, which is not followed.",
+            "LIBRARY_ADDRESS_NOT_LISTED": "The library named an address that is not one of its own. Nothing was fetched from it.",
+            "LIBRARY_ID_REFUSED": "The library named something in a way that is not taken here.",
+            "LIBRARY_NOT_ANSWERED": "The library could not be reached."
+        },
+        "bring": {
+            "title": "Bring files in",
+            "credits": "Download the credits",
+            "creditsHelp": "A file that lists every approved asset with its maker, its licence, where it came from and the day, as you recorded them.",
+            "folder": {
+                "title": "From a folder",
+                "help": "Name a folder and see what is in it first. Nothing is copied until you say so.",
+                "path": "Where the folder is",
+                "pathHelp": "Its full path on this computer.",
+                "look": "Look in the folder",
+                "looking": "Looking in the folder…",
+                "refused": "The folder could not be listed. {reason}",
+                "cut": "This folder holds more than {max} files. Only the first {max} are listed.",
+                "heldCut": "This game has more versions than were compared. A file listed as new may be here already.",
+                "empty": "There is no file in that folder.",
+                "caption": "Files in the folder",
+                "name": "File",
+                "is": "What it is",
+                "standing": "Standing",
+                "into": "Bring in as",
+                "kinds": {
+                    "MODEL": "Model",
+                    "TEXTURE": "Picture",
+                    "SKY": "Sky",
+                    "none": "Not known"
+                },
+                "refusedFile": "Cannot be taken: {reason}",
+                "held": "Already in this game: {key}, version {version}, as {path}",
+                "notCompared": "Too large to compare with what is here",
+                "new": "Not in this game yet",
+                "leave": "Leave it",
+                "newVersionOf": "A new version of {key}",
+                "choiceLabel": "What to do with {name}",
+                "noAsset": "No asset is called as this file is.",
+                "makeEntry": "Make an asset entry called {name}",
+                "noAssetsYet": "This game has no asset to bring a file into yet. Make an asset entry in the bible first, and plan its asset here.",
+                "from": "Where all the chosen files came from",
+                "confirm": "Bring in {count, plural, one {# file} other {# files}}",
+                "done": "{count, plural, one {# file was} other {# files were}} handed over to be read into {key}.",
+                "notDone": "{key} could not take its files: {reason}",
+                "away": "Close this list"
+            },
+            "library": {
+                "title": "From Poly Haven",
+                "help": "Poly Haven is a free library of skies, surfaces and models. Everything in it is under CC0: it may be used for anything, and no credit is asked.",
+                "off": "The library is turned off, and nothing is asked of it. It is turned on in Settings, under Tools.",
+                "wordNotSent": "The word you search for stays on this computer. The app fetches the library’s list of that kind and searches it here.",
+                "kind": "Kind",
+                "kinds": {
+                    "SKY": "Skies",
+                    "SURFACE": "Surfaces",
+                    "MODEL": "Models"
+                },
+                "word": "Search for",
+                "search": "Search",
+                "searching": "Asking the library…",
+                "refused": "The library gave nothing. {reason}",
+                "none": "Nothing in the library matches.",
+                "found": "{shown} of {found} shown.",
+                "credit": "From Poly Haven, CC0",
+                "by": "By {makers}",
+                "pictureOf": "Picture of {title}",
+                "size": "Size",
+                "into": "Bring it into {key}",
+                "bring": "Bring it in",
+                "bringNamed": "Bring {title} into {key}",
+                "bringing": "Fetching it…",
+                "brought": "It was fetched and handed over to be read.",
+                "missing": "The library has no {parts} for it.",
+                "parts": {
+                    "BASE_COLOUR": "colour picture",
+                    "NORMAL": "normal map",
+                    "OCCLUSION": "shadow picture",
+                    "ROUGHNESS": "roughness picture",
+                    "METAL": "metal picture"
+                },
+                "openAssetFirst": "Open the asset it is for first.",
+                "page": "Its page at Poly Haven: {page}"
+            }
         }
     },
     "layout": {
@@ -1861,6 +1981,7 @@
             "CARD_HOLDS_TABLE": "This card holds the game's own figures. A card may say how a cost grows, never the numbers themselves.",
             "CARD_NOT_REVIEWED": "Read this card and decide on it yourself before it goes any further.",
             "STUDY_LOCAL_ONLY": "A study of a game is kept only on your own computer, in the desktop application. Nothing was recorded here.",
+            "TERMS_BAR_ANALYSIS": "You said this game's terms do not allow it to be analysed, so nothing is captured from it and none of its files is opened. You can still play it and write notes.",
             "STUDIES_FULL": "This workspace holds as many studies as it may ({max}). Delete one to start another.",
             "STUDY_FULL": "This study holds as much as it may ({max}). Nothing more was added.",
             "STUDY_CLOSED": "This study is closed. Nothing more can be added to it."

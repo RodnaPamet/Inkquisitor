@@ -242,7 +242,7 @@ async function goOn(deps: ToolHostDeps, held: HeldRun, d: Desk, next: Command, s
     const copies = known.ok && needsCheckpoint(mergeEffects(known.value.effects, dryRun?.effects ?? []));
     const checkpoint: CheckpointMeasured | null = copies && !failed && !readOnly && deps.checkpoints ? await deps.checkpoints.measure(placeOfRun(held, d), signal).catch(noCopy(held)) : null;
     signal.throwIfAborted();
-    const proposed = await proposeToolCall(held, { command, dryRun, failed, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoint, readOnly });
+    const proposed = await proposeToolCall(held, { command, dryRun, failed, engine, toolListSha256: d.session.toolListSha256, starting: false, checkpoint, readOnly, records: deps.records });
     if (!proposed.ok) throw new JobIsOver(proposed.code);
     if (proposed.next === 'WAIT') throw new JobIsOver('WAITING_APPROVAL');
     if (proposed.next === 'GO') return carryOut(deps, held, d, proposed.call, signal);

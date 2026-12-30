@@ -44,6 +44,10 @@ A cell's sign-off names a commit. It covers the rules every cell is judged by an
   anti-cheat; a duty not to look overrides everything; an own game held by someone else is no own game).
 - `src/lib/game/evidence/vocabulary.ts`: what an author is asked, the answers they may give, and the refusal codes.
 
+Beside rule 2, the owner made a terms bar a refusal (2026-12-30): when the author says the game's terms bar analysis,
+every act but playing and writing notes, the same acts rule 2 covers, is refused `TERMS_BAR_ANALYSIS`; an answer of no
+or not stated changes nothing.
+
 The sentence each refusal is worded in is in `messages/game/en.json` (`game.study.refusals`), which counsel reads under
 the game review's own sign-off (`docs/launch-reviews/game-review.md`), not under a row here.
 

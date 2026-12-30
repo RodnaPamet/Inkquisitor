@@ -220,6 +220,9 @@ export type AuditAction =
     | 'GAME_ASSET_CREATED'
     | 'GAME_ASSET_CHANGED'
     | 'GAME_ASSET_FILES_ASKED'
+    // 14.6: the free library turned on or off for this computer (`library`, `on`), and the credits file handed out (counts).
+    | 'GAME_ASSET_LIBRARY_SET'
+    | 'GAME_ASSET_CREDITS_EXPORTED'
     | 'GAME_ASSET_VERSION_REGISTERED'
     | 'GAME_ASSET_VERSION_DECIDED'
     // 13.3: a copy of the project before a change, and going back to it. Ids, codes and counts, never a path.

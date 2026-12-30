@@ -90,7 +90,8 @@ const newestOf = async (assetId: string): Promise<VersionView> => (await getGame
 async function checked(over: { targetProfiles?: TargetProfile[]; bytes?: Buffer } = {}): Promise<{ id: string; key: string; version: VersionView }> {
     const asset = await makeAsset(ctx, game, { targetProfiles: over.targetProfiles ?? BOTH, elementId: await assetEntry(ctx, game, `Crate ${++made}`, { asset_type: 'prop', height_metres: 1 }) });
     const file = path.join(folders.top, `crate-${made}.glb`);
-    writeFileSync(file, over.bytes ?? crateGlb());
+    // Each its own file: one that is in the game already makes no new version (14.6).
+    writeFileSync(file, over.bytes ?? crateGlb({ document: { extras: { made } } }));
     await askForAssetFiles(ctx, game, asset.id, { files: [{ role: 'master', path: file }], origin: 'IMPORTED', licence: 'cc-by-4.0', author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-29' });
     await hostWorks();
     return { id: asset.id, key: asset.key, version: await newestOf(asset.id) };
@@ -459,7 +460,7 @@ it('an asset whose name ends as a level does is a model, and is made ready like 
     const asset = await makeAsset(ctx, game, { targetProfiles: ['unity-desktop-urp'], elementId: await assetEntry(ctx, game, 'Wall LOD1', { asset_type: 'prop', height_metres: 1 }) });
     expect(asset.key).toBe('wall_lod1');
     const file = path.join(folders.top, 'wall.glb');
-    writeFileSync(file, crateGlb({ high: [0.38, 1, 0.5] }));
+    writeFileSync(file, crateGlb({ high: [0.385, 1, 0.5] }));
     await askForAssetFiles(ctx, game, asset.id, { files: [{ role: 'master', path: file }], origin: 'IMPORTED', licence: 'cc-by-4.0', author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-29' });
     expect(await hostWorks()).toEqual(['asset-file:REGISTERED', 'asset-check:CHECKED']);
     const first = await newestOf(asset.id);

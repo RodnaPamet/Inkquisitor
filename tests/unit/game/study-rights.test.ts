@@ -51,6 +51,7 @@ const declared = (basis: StudyBasis, over: Partial<RightsDeclaration> = {}): Rig
     protection: 'NO',
     antiCheat: 'NO',
     online: 'NO',
+    termsBarAnalysis: 'NO',
     stale: false,
     permission: null,
     ...over,
@@ -147,7 +148,7 @@ describe('assertActAllowed', () => {
 
     it('nothing declared is RIGHTS_BASIS_MISSING, for every act; so is a file act on a declaration that answered only what play asks', () => {
         for (const act of STUDY_ACTS) expect(judgeAct(null, act, plain())).toEqual({ allowed: false, reason: 'RIGHTS_BASIS_MISSING' });
-        const playOnly = declared('OWN_WORK', { rightsHolder: null, protection: null, antiCheat: null, online: null });
+        const playOnly = declared('OWN_WORK', { rightsHolder: null, protection: null, antiCheat: null, online: null, termsBarAnalysis: null });
         expect(judgeAct(playOnly, 'PLAY_NOTES', playTarget(TODAY))).toMatchObject({ allowed: true });
         expect(judgeAct(playOnly, 'PLAIN_FILES', plain())).toEqual({ allowed: false, reason: 'RIGHTS_BASIS_MISSING', act: 'PLAIN_FILES' });
     });
@@ -198,6 +199,30 @@ describe('assertActAllowed', () => {
         expect(judgeAct(declared('OWN_WORK', { antiCheat: 'YES', online: 'YES', protection: 'YES' }), 'PLAY_NOTES', playTarget(TODAY))).toMatchObject({ allowed: true });
     });
 
+    it('terms that bar analysis refuse every tool act, as online play does, and leave playing and notes alone (the owner, 2026-12-30)', () => {
+        const barred = declared('OWN_WORK', { termsBarAnalysis: 'YES' });
+        // Every act rule 2 applies to: every act but notes of play.
+        for (const act of STUDY_ACTS.filter((a) => a !== 'PLAY_NOTES' && a !== 'PROTECTED_CONTENT')) {
+            expect([act, judgeAct(barred, act, plain())]).toEqual([act, { allowed: false, reason: 'TERMS_BAR_ANALYSIS', act }]);
+            // "No" and "not stated" change nothing: only a yes refuses.
+            expect([act, judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'NOT_STATED' }), act, plain()).allowed]).toEqual([act, true]);
+        }
+        expect(judgeAct(barred, 'SCREEN_CAPTURE', playTarget(TODAY))).toEqual({ allowed: false, reason: 'TERMS_BAR_ANALYSIS', act: 'SCREEN_CAPTURE' });
+        expect(judgeAct(barred, 'PLAY_NOTES', playTarget(TODAY))).toMatchObject({ allowed: true });
+        expect(() => assertActAllowed(barred, 'PLAIN_FILES', plain())).toThrow(StudyRefusedError);
+        // Its place in the order: after the cell, a stale declaration, anti-cheat and online play; before a lock.
+        expect(judgeAct(barred, 'PROTECTED_CONTENT', plain())).toMatchObject({ reason: 'RIGHTS_ACT_NOT_ALLOWED' });
+        expect(judgeAct(declared('OBSERVE_ONLY', { termsBarAnalysis: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'RIGHTS_AWAITS_COUNSEL' });
+        expect(judgeAct(barred, 'PLAIN_FILES', { ...plain(), forUse: true })).toMatchObject({ reason: 'ASSET_EXTRACTION_REFUSED' });
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', stale: true }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'DECLARATION_STALE' });
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', antiCheat: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TARGET_ANTI_CHEAT' });
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', online: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TARGET_ONLINE' });
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', protection: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TERMS_BAR_ANALYSIS' });
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', protection: 'UNKNOWN' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TERMS_BAR_ANALYSIS' });
+        // A declaration that has not answered the question is a declaration a tool act has not got.
+        expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: null }), 'SCREEN_CAPTURE', playTarget(TODAY))).toEqual({ allowed: false, reason: 'RIGHTS_BASIS_MISSING', act: 'SCREEN_CAPTURE' });
+    });
+
     it('a protected file is never opened; not knowing counts as protected; and a file nobody looked at is not opened on the author\'s word', () => {
         const own = declared('OWN_WORK');
         expect(judgeAct(declared('OWN_WORK', { protection: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TARGET_PROTECTED' });
@@ -241,7 +266,7 @@ describe('assertActAllowed', () => {
     it('answers only codes of the list, and reads no clock', () => {
         const reasons = new Set<string>();
         for (const [basis, act] of cells) {
-            for (const d of [null, declared(basis), declared(basis, { lawfulCopy: false }), declared(basis, { noDuty: false }), declared(basis, { protection: 'UNKNOWN' }), declared(basis, { stale: true })]) {
+            for (const d of [null, declared(basis), declared(basis, { lawfulCopy: false }), declared(basis, { noDuty: false }), declared(basis, { protection: 'UNKNOWN' }), declared(basis, { stale: true }), declared(basis, { termsBarAnalysis: 'YES' })]) {
                 const v = judgeAct(d, act, plain());
                 if (!v.allowed) reasons.add(v.reason);
             }

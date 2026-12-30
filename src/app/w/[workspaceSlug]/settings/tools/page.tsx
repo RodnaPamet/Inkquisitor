@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { getAssetLibrary } from '@/app-layer/usecases/asset-errands';
 import { ToolsPage } from '@/components/tools/ToolsPage';
 import { getWorkspacePageCtx } from '@/app-layer/context';
 import { getTools } from '@/app-layer/usecases/tools';
@@ -25,11 +26,12 @@ export default async function SettingsToolsPage({ params }: { params: Promise<{ 
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     if (!ctx.permissions.game.run) notFound();
     const initial = await orNotFound(getTools(ctx));
+    const library = await orNotFound(getAssetLibrary(ctx));
     return (
         <ClientMessages namespaces={['game.tools']}>
             <div className="space-y-section" data-testid="tools-page">
                 <PageHeader title={t('title')} description={t('description')} />
-                <ToolsPage workspaceSlug={ctx.workspaceSlug} initial={initial} />
+                <ToolsPage workspaceSlug={ctx.workspaceSlug} initial={initial} libraryOn={library.on} />
             </div>
         </ClientMessages>
     );
