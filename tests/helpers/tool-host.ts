@@ -13,6 +13,7 @@ import type { ApplyOutcome, Command, EditorAdapter } from '@/lib/tools/contract'
 import { offerFakeTool } from '@/lib/tools/fake';
 import { newCapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
+import { NO_RECORDS } from './engine-records';
 
 /** Nothing here starts a program, so the place on the computer is never asked for. */
 export const NO_PROGRAMS: MachineLock = {
@@ -83,6 +84,8 @@ export function hostDeps(appData: string, over: Partial<ToolHostDeps> & { apply?
         measure: (file) => measureFile({ ...file, bounds: PREFILTER_BOUNDS }),
         show: (file) => showFile({ ...file, bounds: PREFILTER_BOUNDS }),
         signal: new AbortController().signal,
+        // Never the repository's own folder: a test that means a record hands one over (`seenToWork`).
+        records: NO_RECORDS,
         ...rest,
     };
 }

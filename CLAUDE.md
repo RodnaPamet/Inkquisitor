@@ -170,7 +170,7 @@ gates with `--no-config`, no secrets and `contents: read`
 migration or LICENSE changes and on dispatch, not a check; 10.1) checks out on Windows with `core.autocrlf=true` and
 compares every migration with git's own blob (`tests/unit/windows-checkout-workflow.test.ts`). `bridges.yml` (**Bridges**, when `bridges/`
 changes, not a check; 14.2) runs ruff, mypy and pytest over each bridge folder with no tool started, and `blender.yml` (**Blender**, not a check)
-runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, for a person to land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
+runs `bridges/blender` in the `bpy` wheel when it changes and in the program under bubblewrap nightly, where it also runs `npm run test:blender` and leaves the night's engine record as an artifact, and its pictures as another, for a person to look at and land; a later bridge joins `bridges.yml`'s two loops. `local-edition.yml` (**Local**, when the
 edition's own files change and on dispatch, not a check; 10.3) runs `tests/local` over the production build and the integration files that
 depend on the edition in its test lane (`tests/unit/local-edition-workflow.test.ts`). `dast.yml` (**DAST**, nightly and on dispatch, not a check;
 7.H-b) boots this commit's production build on the runner's loopback, signs in through the test sign-in and runs
@@ -1097,7 +1097,8 @@ Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in 
 bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-4.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
-scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
+scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together);
+                               the program from Blender's server or, when it refuses (it answers a GitHub runner 403), one of its mirrors: one hash for all
 .github/workflows/{bridges,blender}.yml; tests/unit/{bridges,blender}-workflow.test.ts
 ```
 
@@ -1264,6 +1265,17 @@ src/lib/game/asset/          → engine-pictures (THE packing for each engine, s
                                the manifest's `prepared.beside` (a file made beside a GLB), blobs' `takeInOurs` (one of ours, by its hash)
 src/lib/tools/               → catalogue version 5: the step `mesh.collision`, `fbx`, and `asset.export` of an approved version
 tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
+```
+
+Phase 17.1, first part (studying a game: the words and the shapes; D81; no table, route or page yet) added:
+
+```
+src/lib/game/dissection/     → vocabulary (role kinds, moves, ties, constraints, the two orders; stored codes `game:`; imports
+                               nothing), role-kinds.json + role-kinds (THE reviewed table, loaded as the story tables are)
+                               over content-hash (its own; nothing of src/lib/patterns is imported, by any path),
+                               input-shape (a studied game as engine relations; gamePatternRule, gameFinding), evidence (the
+                               eight kinds, each locator's check, a claim's three statuses): pure and client-safe
+tests/unit/game/dissection/  → the engine's answers over invented games; the table's review; every locator's refusal
 ```
 
 ## Rules every change obeys
@@ -4659,6 +4671,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
   button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
   whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
+  A TEST HANDS THE HOST ITS ENGINE RECORDS (`ToolHostDeps.records`, `proposeToolCall`'s and `getTools`' `records`; `NO_RECORDS`,
+  `seenToWork` in `tests/helpers/engine-records.ts`; `hostDeps` hands none): only the guard reads `docs/engine-records`,
+  so no verdict moves when a record lands. Never mock `engineChecked` to say a record is there.
 - **Finding the tools (Phase 13.4; D77, D79).** The finder asks only a `DiscoveryHost`, so a new place comes with a made-up
   machine that finds it ALONE and a row in `docs/game/tool-places.md` saying who has checked it. A list, a registry key and
   a publisher's text are claims: a program counts when its file is there and its name and place fit, by its REAL path, and
@@ -4834,6 +4849,17 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   read before the author's `filesTrusted`; what changed is worked out from our own manifest. A write to a READ-ONLY file is
   refused (`NOT_CHECKED_OUT` in Perforce, else `READ_ONLY`) and the flag is never cleared. Whoever leans on a file's
   `kept` reads those bytes back and hashes them.
+- **Studying a game: words and shapes (Phase 17.1; D81).** `src/lib/patterns/vocabulary.ts` is frozen: the game vocabulary
+  is its own module, imports nothing, and every code it stores carries `game:` (a bare code, or a story one, is not ours).
+  The logic engine is UNCHANGED and gets no new mechanic: a loop is CLOSURE over "turns into", derived from an action that
+  fills both `takes` and `gives`. TWO ORDERS, NEVER MIXED: CAPTURED is this player's run; FIXED is only the pairs a
+  dissection cites with the occurrence of a lock, read as their closure, never a captured rank, so an order seen once is
+  never fixed and a pattern that needs it reads NOT_ASSESSED where no lock is cited, on either basis. The lock is ABOUT its
+  pair (`before` names what the way needs, `after` names the way, neither is a barring), or the pair is refused. A recorded study is EXTRACTED over the
+  author's list of parts (READ or CUT): an absence is worded only for NOT_FOUND (`absenceMayBeWorded`), and a "not" is TRUE
+  only over the author's own complete table. A locator is checked against what the application holds (`checkEvidence`); a
+  kind with nothing held is refused, and TELEMETRY counts for the author's own builds alone. `role-kinds.json` names only
+  kinds a game's bible offers, in the bible's order, and an edit after its review reads as unreviewed.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

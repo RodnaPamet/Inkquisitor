@@ -37,12 +37,15 @@ import {
     settleUnknownCall,
 } from '@/app-layer/usecases/tool-call-steps';
 import { AppError } from '@/lib/errors/types';
+import { COMMANDS, type CommandId } from '@/lib/tools/catalogue';
 import { fakeCommand } from '@/lib/tools/fake';
+import type { RecordFacts } from '@/lib/tools/records';
 import { APPROVAL_LIFETIME_MS, isDone, STALE_RUN_MS, TOOL_JSON_MAX_CHARS } from '@/lib/tools/run-vocabulary';
 import { TEST_BILLING_ENV } from '../helpers/fake-stripe';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { refusedBy } from '@/lib/tools/checkpoint-view';
 import { runInLocalLane } from '../helpers/edition';
+import { factsOf, NO_RECORDS, seenToWork } from '../helpers/engine-records';
 import { INK, makeFakeSubject, type FakeSubject } from '../helpers/fake-tool';
 import { aCall, planned } from '../helpers/adapter-contract';
 import { checkpointRow, COUNTED, decide, linkFolder, makeGame, makeRun, silence, TestHost } from '../helpers/tool-runs';
@@ -205,7 +208,8 @@ describe('refused before the author is asked', () => {
 
     it('ENGINE_NOT_CHECKED on a version nobody drove by hand, and TOO_LARGE where the tool showed only a part', async () => {
         for (const [over, code] of [
-            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' } } as const, 'ENGINE_NOT_CHECKED'],
+            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' }, records: NO_RECORDS } as const, 'ENGINE_NOT_CHECKED'],
+            [{ engine: { fake: false, tool: 'BLENDER', toolVersion: '0.0.1' }, records: factsOf([seenToWork('BLENDER', '0.0.2', Object.keys(COMMANDS) as CommandId[])]) } as const, 'ENGINE_NOT_CHECKED'],
             [{}, 'TOO_LARGE'],
         ] as const) {
             const other = await anotherProject();
@@ -219,7 +223,7 @@ describe('refused before the author is asked', () => {
             } else {
                 const plan = await other.host.seen(await planned(other.subject, other.subject.writing(1)));
                 expect(
-                    await proposeToolCall(held, { command: other.subject.reading, dryRun: plan.dryRun, toolListSha256: plan.toolListSha256, starting: false, checkpoint: { ok: true, ...COUNTED }, ...(over as { engine: { fake: false; tool: 'BLENDER'; toolVersion: string } }) }),
+                    await proposeToolCall(held, { command: other.subject.reading, dryRun: plan.dryRun, toolListSha256: plan.toolListSha256, starting: false, checkpoint: { ok: true, ...COUNTED }, ...(over as { engine: { fake: false; tool: 'BLENDER'; toolVersion: string }; records: RecordFacts }) }),
                 ).toEqual({ ok: false, code });
             }
             expect(await callsOf(runId)).toEqual([['REFUSED', code]]);

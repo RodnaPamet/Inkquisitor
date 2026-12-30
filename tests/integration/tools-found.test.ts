@@ -30,6 +30,7 @@ import { prisma } from '@/lib/db';
 import { LOOK_STALE_MS } from '@/lib/tools/found-vocabulary';
 import type { Sha256, Tool } from '@/lib/tools/contract';
 import { ONLINE, runInLocalLane } from '../helpers/edition';
+import { factsOf, seenToWork } from '../helpers/engine-records';
 import { seedEngineRows } from '../helpers/engine-rows';
 import { madeUpMachine, type MadeUp, type MadeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps } from '../helpers/tool-host';
@@ -73,7 +74,10 @@ const trail = async () => (await prisma.auditLog.findMany({ where: { workspaceId
 it('a look finds each version once, a second changes nothing, and a new version is a row beside the old one', async () => {
     expect(await getTools(ctx)).toMatchObject({ look: { status: null, open: false, finishedAt: null }, tools: [{ programs: [] }, { programs: [] }, { programs: [] }, { programs: [] }] });
     const first = of(await look(linux(MAYA(2026))), 'MAYA');
-    expect(first).toMatchObject([{ toolVersion: '2026', executable: MAYA(2026), foundBy: 'FOLDER', state: 'FOUND', publisherChecked: false, chosenByAuthor: false, problem: null, bridge: null, lastAnswerAt: null, checked: { commands: 0 } }]);
+    expect(first).toMatchObject([{ toolVersion: '2026', executable: MAYA(2026), foundBy: 'FOLDER', state: 'FOUND', publisherChecked: false, chosenByAuthor: false, problem: null, bridge: null, lastAnswerAt: null }]);
+    // "Seen to work" is counted from the records the page is handed: none, another version's, this version's.
+    const seen = async (...records: Parameters<typeof factsOf>[0]) => of(await getTools(ctx, { records: factsOf(records) }), 'MAYA')[0].checked.commands;
+    expect([await seen(), await seen(seenToWork('MAYA', '2027', ['project.check', 'views.capture'])), await seen(seenToWork('BLENDER', '2026', ['project.check'])), await seen(seenToWork('MAYA', '2026', ['project.check', 'views.capture']))]).toEqual([0, 0, 0, 2]);
     const again = await look(linux(MAYA(2026), MAYA(2027)));
     expect(of(again, 'MAYA').map((p) => [p.toolVersion, p.id === first[0].id]).sort()).toEqual([['2026', true], ['2027', false]]);
     expect(again.look).toMatchObject({ status: 'DONE', open: false, notes: [] });
