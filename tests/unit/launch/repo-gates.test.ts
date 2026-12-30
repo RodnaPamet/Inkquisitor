@@ -144,6 +144,8 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/asset/licences.ts': 'The loader of the licence rows (14.1): its sentences say what is wrong with an edit of the file. The rows an author reads are `licences.json`, which counsel reviews.',
     'src/lib/game/asset/check-limits.json': 'What each check allows (14.1): its sentences say where a figure is from, for whoever reviews the file. A page shows the figure alone, in words of `messages/game/en.json`.',
     'src/lib/game/asset/check-limits.ts': 'The loader of those rows (14.1): its sentences say what is wrong with an edit of the file.',
+    'src/lib/game/asset/name-rules.json': 'What a model is called in an engine (14.4): its one sentence tells whoever edits the file what reads it. The rest are beginnings and ends of file names.',
+    'src/lib/game/asset/engine-pictures.ts': 'The pictures of each engine (14.4): its sentences are errors that only a mistake of ours raises. What an author reads when a picture is refused is a code, in words of `messages/game/en.json`.',
     'src/lib/game/layout/schema.ts': 'The shape of a level\'s layout file (14.3): the title of a published JSON Schema, read by whoever writes a tool against it.',
     'src/lib/game/layout/check.ts': 'What is refused in a layout (14.3): its one sentence is the error a caller that skipped the check stops with, naming codes only. The page words each code from the catalogue.',
 };

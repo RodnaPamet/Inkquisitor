@@ -25,7 +25,7 @@ const full = (): AssetManifest =>
         targetProfiles: ['unreal-desktop', 'unity-desktop-urp'],
         version: 3,
         parentVersion: 2,
-        representations: [file('source'), file('master'), file('engine-unity'), file('engine-unreal'), { ...file('preview'), format: 'png', path: 'mill/preview.png' }],
+        representations: [file('source'), file('master'), file('engine-unity'), file('engine-unreal'), { ...file('preview'), format: 'png', path: 'mill/preview.png' }, { ...file('engine-unreal'), format: 'fbx', path: 'mill/engine-unreal.fbx', sha256: 'a'.repeat(64) }, { ...file('engine-unreal'), format: 'png', path: 'mill/T_Mill_N.png', sha256: 'a'.repeat(64) }],
         meshes: [{ file: 'mill/engine-unity.glb', name: 'Мелница', triangles: 12_000, vertices: 9_000, placed: 1, size: { x: 6, y: 9, z: 5.5 } }],
         lods: [{ file: 'mill/engine-unity.glb', level: 0, triangles: 12_000, meshes: ['Мелница'] }],
         collision: [{ file: 'mill/engine-unreal.glb', name: 'UCX_mill', vertices: 32, closed: true, convex: true }],
@@ -35,6 +35,14 @@ const full = (): AssetManifest =>
         recipe: { tool: 'BLENDER', toolVersion: '5.2.6', commands: [{ id: 'scene.create', version: 1, argsSha256: 'c'.repeat(64) }], inputs: ['d'.repeat(64)], sha256: 'e'.repeat(64) },
         checkSetVersion: 1,
         results: [sourceCheck(), readyCheck('unreal-desktop', { verdict: 'FAIL', found: 12_000, allowed: 10_000, unit: 'triangles', about: 'Мелница' }), readyCheck('unity-desktop-urp', { verdict: 'NOT_ASSESSED', reason: 'NO_LIMIT_SET' })],
+        prepared: {
+            uvs: 'MADE',
+            notMade: [{ level: 2, reason: 'TOO_SMALL' }],
+            beside: [
+                { is: 'MODEL', file: 'mill/engine-unreal.fbx', sha256: 'a'.repeat(64), glb: 'mill/engine-unreal.glb', triangles: 12, axes: 'UNCONFIRMED' },
+                { is: 'PICTURE', file: 'mill/T_Mill_N.png', sha256: 'a'.repeat(64), glb: 'mill/engine-unreal.glb', map: 'NORMAL', colourSpace: 'LINEAR', green: 'DOWN' },
+            ],
+        },
         approval: { role: 'OWNER', at: '2026-12-29T10:00:00.000Z' },
     });
 
@@ -96,6 +104,11 @@ describe('what only ours can say', () => {
         ['a check for an engine that names none', { checkSetVersion: 1, results: [sourceCheck({ stage: 'READY' })] }],
         ['a device for a key', { key: 'nul' }],
         ['a measurement of a file it does not hold', { checkSetVersion: 1, meshes: [{ ...full().meshes[0], file: 'mill/other.glb' }] }],
+        ['a file beside a GLB that is not there', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, file: 'mill/other.fbx' }] } }],
+        ['a file beside a GLB it does not hold', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, glb: 'mill/other.glb' }] } }],
+        ['a file beside a GLB with the bytes of another', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, sha256: 'b'.repeat(64) }] } }],
+        ['a picture beside a GLB that is called a model', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, file: 'mill/T_Mill_N.png' }] } }],
+        ['one file beside a GLB twice', { prepared: { ...full().prepared!, beside: [full().prepared!.beside[0]!, full().prepared!.beside[0]!] } }],
         ['a check of a file it does not hold', { checkSetVersion: 1, results: [sourceCheck({ file: 'mill/other.glb' })] }],
         ['a check for one engine that looked at the other’s file', { checkSetVersion: 1, representations: [file('engine-unity'), file('engine-unreal')], results: [readyCheck('unity-desktop-urp', { file: 'mill/engine-unreal.glb' })] }],
     ])('%s is refused', (_what, over) => {
@@ -120,7 +133,16 @@ describe('as it is stored', () => {
         expect(versionSha256(read)).toBe('2cd9fbcf553ab9065412c835cdcb05efa1e13b17d9212fd407526e27b51abff0');
         // What the author says of it since changes no byte; whose map it is belongs to how it was made.
         expect(versionSha256({ ...read, solid: true })).toBe(versionSha256(read));
-        expect(versionSha256({ ...read, prepared: { uvs: 'MADE', notMade: [] } })).not.toBe(versionSha256(read));
+        expect(versionSha256({ ...read, prepared: { uvs: 'MADE', notMade: [], beside: [] } })).not.toBe(versionSha256(read));
+    });
+
+    it('a version of before there was a file beside a GLB is read, and is the version it was', () => {
+        const before = manifestOf({ prepared: { uvs: 'MADE', notMade: [], beside: [] } });
+        const read = storedManifest(JSON.stringify({ ...before, prepared: { uvs: 'MADE', notMade: [] } }))!;
+        expect(read.prepared).toEqual(before.prepared);
+        // As the first part of 14.4 worked it out.
+        expect(versionSha256(read)).toBe('e36ff3e68f179493bffb72d369b81832ef30b3674311124d5947223c3c0cfda8');
+        expect(versionSha256({ ...full(), prepared: { ...full().prepared!, beside: [] } })).not.toBe(versionSha256(full()));
     });
 
     it('a file that does not hold to the schema is never stored, and the error says where and never what', () => {

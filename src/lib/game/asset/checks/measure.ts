@@ -156,7 +156,12 @@ function volumeOf(g: Geometry): number {
     return volume;
 }
 
-/** Whether no point stands outside any of its sides, by a thousandth of its own size. */
+/** How much larger a thing is where it stands than in itself: negative where it is mirrored. */
+const grownBy = (m: readonly number[]): number => dot([m[0]!, m[1]!, m[2]!], cross([m[4]!, m[5]!, m[6]!], [m[8]!, m[9]!, m[10]!]));
+
+/** How far a point may stand outside a side of a convex shape, as a part of the shape's own size: a hundredth of a per cent. */
+const CONVEX_WITHIN = 1e-4;
+/** Whether no point stands outside any of its sides. */
 function isConvex(g: Geometry, welded: Uint32Array): boolean {
     // The place each corner is at: the point that stands for it may be one no triangle uses.
     const own = [...new Set(g.corners.map((c) => welded[c]!))].map((i): Point => [g.points[i * 3]!, g.points[i * 3 + 1]!, g.points[i * 3 + 2]!]);
@@ -168,7 +173,7 @@ function isConvex(g: Geometry, welded: Uint32Array): boolean {
         const n = cross(minus(pointAt(g, i + 1), a), minus(pointAt(g, i + 2), a));
         const length = Math.sqrt(dot(n, n));
         if (length === 0) continue;
-        if (own.some((p) => dot(n, minus(p, a)) / length > size * 1e-3)) return false;
+        if (own.some((p) => dot(n, minus(p, a)) / length > size * CONVEX_WITHIN)) return false;
     }
     return true;
 }
@@ -390,6 +395,8 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
     const [noNormals, noTangents, noUvs, uvsOut] = [new Tally(), new Tally(), new Tally(), new Tally()];
     const edges = { open: 0, about: null as string | null };
     const hollow = new Tally();
+    /** By mesh, where it is closed. */
+    const volumes = new Map<Mesh, number>();
     const reversed = { closed: 0, count: 0, about: null as string | null };
     let normalMapped = 0;
     let uvOverlap: FileFacts['uvOverlap'] = null;
@@ -406,6 +413,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
         if (e.open === 0) {
             const [volume, nothing] = [volumeOf(g), NO_VOLUME * reachOf(g.points) ** 3];
             reversed.closed++;
+            volumes.set(mesh, Math.abs(volume));
             if (e.turned > 0 || volume < -nothing) {
                 reversed.count++;
                 reversed.about ??= name;
@@ -490,7 +498,8 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
         const first = weldPoints(g.points);
         const e = edgesOf(g.corners.map((c) => first[c]!));
         const closed = g.corners.length > 0 && e.open === 0 && e.crowded === 0;
-        return { name: orUnnamed(p.node.getName() || mesh.getName(), 'collision', i), vertices: new Set(g.corners.map((c) => first[c]!)).size, closed, convex: closed && isConvex(g, first) };
+        const volume = closed ? Math.abs(volumeOf(g) * grownBy(standsAt(p.node))) : 0;
+        return { name: orUnnamed(p.node.getName() || mesh.getName(), 'collision', i), vertices: new Set(g.corners.map((c) => first[c]!)).size, triangles: g.corners.length / 3, closed, convex: closed && isConvex(g, first), volume: Number.isFinite(volume) ? volume : 0 };
     });
     const used = new Set([...meshes.keys()].flatMap((m) => m.listPrimitives().flatMap((p) => p.getMaterial() ?? [])));
     const materials = [...used].map((m, i) => ({ name: orUnnamed(m.getName(), 'material', i), textures: [...new Set(slotsOf(m).flatMap(([, texture]) => (texture ? [pictures.names.get(texture)!] : [])))] }));
@@ -502,6 +511,8 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
     const levelRows = [...levels]
         .sort(([a], [b]) => a - b)
         .map(([level, l]): Level => ({ level, triangles: l.triangles, meshes: [...l.meshes].slice(0, MANIFEST_ITEMS_MAX), bounds: l.bounds, ...(against === undefined && level === lowest ? { drift: null, notCompared: null } : comparedWith(model, soup(level))) }));
+    const first = shown.filter((p) => p.level === lowest);
+    const inside = first.every((p) => volumes.has(p.mesh)) ? first.reduce((n, p) => n + volumes.get(p.mesh)! * Math.abs(grownBy(standsAt(p.node))) * p.times, 0) : 0;
     const lists = [[...rows.values()], collision, materials, pictures.textures];
     return {
         notFinite: bad.some,
@@ -512,6 +523,7 @@ async function factsOf(document: Document, extensionsUsed: readonly string[], ag
         levels: levelRows,
         meshes: [...rows.values()].slice(0, MANIFEST_ITEMS_MAX),
         collision: collision.slice(0, MANIFEST_ITEMS_MAX),
+        volume: Number.isFinite(inside) && inside > 0 ? inside : null,
         materials: materials.slice(0, MANIFEST_ITEMS_MAX),
         textures: pictures.textures.slice(0, MANIFEST_ITEMS_MAX),
         twoUses: pictures.twoUses.some,

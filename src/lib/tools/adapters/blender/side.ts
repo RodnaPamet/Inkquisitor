@@ -6,9 +6,12 @@
  *   Blender of its own and leaves a report or a picture in the call's folder. Nothing in the project changes.
  *   `asset.prepare` (14.4) opens a model of the game's own assets, and no file of the project, and leaves what it made in the
  *   call's folder: a look too, by what it does here. The host takes the files away before the folder goes (`AssetDesk`).
- *   `asset.export` makes the file in Blender and WE put it into the project: that copy is the write, and the only one. The
- *   dry run really makes it, so that what is approved is known, and the apply puts those bytes there, or makes them again.
- *   ITS PROOF is the hash of what lies there, and then a second Blender, which opens it and counts its triangles.
+ *   `asset.export` makes the file in Blender, out of a model of the project or of an approved version of an asset, and WE put
+ *   it into the project: that copy is the write, and the only one. The dry run really makes it, so that what is approved is
+ *   known, and the apply puts those bytes there, or makes them again.
+ *   ITS PROOF is the hash of what lies there, and then a second Blender, which opens it and counts its triangles. An FBX says
+ *   when it was made, so two of one model are held against each other by the hash of what is in them (`contentSha256`). Its
+ *   proof says nothing of which way it stands in an engine.
  *   `level.greybox` (14.3) builds a layout as a `.blend` and a `.glb` of ours, into the folder of that level. Its dry run
  *   opens the last `.blend` and says what would change, and builds nothing; the apply builds, and copies both in.
  *   ITS PROOF is a second Blender that opens the file that lies there, and our own reading of the GLB (`levels.ts`).
@@ -25,6 +28,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, open, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { prefilterGlb, type PrefilterFacts } from '@/lib/game/asset/prefilter';
+import type { EngineNames } from '@/lib/game/asset/name-rules';
 import { buildRefusal } from '@/lib/game/layout/check';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { answerText, notWritten, planStillHolds, refuse, ToolGone, type ToolRequest } from '../../channel';
@@ -39,7 +43,7 @@ import { SCENE_OBJECTS_MAX } from '../../ink-id';
 import { caseRuleOf, readProjectFile, resolveProjectPath, writeProjectFile, type CaseRule } from '../../paths';
 import { extensionOf } from '../../path-text';
 import { LOCAL_FOLDER } from '../../plan-file';
-import { MODEL_INPUT, picturesOf, prepareJob, preparedOf, type AssetDesk, type PrepareArgs } from './assets';
+import { MODEL_INPUT, picturesOf, prepareJob, preparedOf, PRESET_OF, type AssetDesk, type PrepareArgs } from './assets';
 import { boxGlb, CHECK_BOX } from './check-box';
 import { JOB_LIMITS, type RunnerCommand } from './job';
 import type { StartRunner } from './launch';
@@ -76,6 +80,7 @@ const PICTURE_SIDE_MAX = 16_384;
 const MARGIN_MS = 2_000;
 const INPUT = MODEL_INPUT;
 const SCENE_INPUT = 'in/level.blend';
+const FBX_INPUT = 'in/model.fbx';
 /** What a thing in a level is said to stand in: its name follows. The files are named whole, in `writes`. */
 const IN_SCENE = 'level.blend';
 const LEVEL_OUT = { blend: 'out/level.blend', glb: 'out/level.glb', sheet: 'out/sheet.png' } as const;
@@ -88,6 +93,8 @@ interface Product {
     bytes: Buffer;
     sha256: Sha256;
     triangles: number;
+    /** Of an FBX: the same for the same model at any hour. */
+    content: string | null;
     warnings: string[];
 }
 interface Planned {
@@ -122,6 +129,7 @@ interface Asked {
 }
 
 const figure = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : refuse('TOOL_ERROR', 'RESULT_UNREADABLE'));
+const contentOf = (v: unknown): string => (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v) ? v : refuse('TOOL_ERROR', 'RESULT_UNREADABLE'));
 const readable = (seen: Seen | null): Seen => seen ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
 const rows = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) && v.every((r) => r !== null && typeof r === 'object') ? (v as Record<string, unknown>[]) : refuse('TOOL_ERROR', 'RESULT_UNREADABLE'));
 /** A file has no id of the bible's, so it gets one from its place: the same place is the same thing. */
@@ -209,6 +217,18 @@ export class BlenderSide {
         return read.value;
     }
 
+    /** What we put into the project, brought in again. An FBX is opened only where we wrote it, and by its hash. */
+    private async bringIn(file: ProjectPath, asked: Asked): Promise<{ triangles: number; content: string | null }> {
+        const isFbx = extensionOf(file) === '.fbx';
+        const read = isFbx ? await readProjectFile(this.root!, file, { maxBytes: PRODUCT_MAX_BYTES }) : ({ ok: true, value: await this.model(file) } as const);
+        if (!read.ok) return refuse(read.error.code, read.error.detail);
+        if (isFbx && !(await this.ground!.ledger.isOurs(file, read.value.sha256))) return refuse('INVALID_ARGS', 'NOT_BUILT_HERE');
+        const input = isFbx ? FBX_INPUT : INPUT;
+        const { result } = await this.aside([{ file: input, bytes: read.value.bytes }], [{ id: 'import', name: 'asset.import', version: 2, params: { file: input } }], asked);
+        const { triangles, contentSha256 } = result.commands[0]!.metrics ?? {};
+        return { triangles: figure(triangles), content: isFbx ? contentOf(contentSha256) : null };
+    }
+
     /** What a model says it holds, once that was held to the bounds of a job. */
     private claimsOf(bytes: Buffer): PrefilterFacts {
         const seen = prefilterGlb({ size: bytes.length, read: (at, length) => bytes.subarray(at, at + length) }, { bytes: JOB_LIMITS.inputBytes, triangles: JOB_TRIANGLES_MAX, pictureSide: PICTURE_SIDE_MAX });
@@ -258,7 +278,7 @@ export class BlenderSide {
             const warnings = done.result.commands.flatMap((r) => (r.warnings ?? []).map(firstLine));
             outputs.push(await keep(path.join(this.jobs, callId), name, { ...content, warnings }));
         };
-        const brought: RunnerCommand = { id: 'import', name: 'asset.import', version: 1, params: { file: INPUT } };
+        const brought: RunnerCommand = { id: 'import', name: 'asset.import', version: 2, params: { file: INPUT } };
 
         if (c.id === 'project.check') {
             const done = await this.blender(callId, [{ file: INPUT, bytes: boxGlb(CHECK_BOX.gltf) }], [brought, { id: 'scene', name: 'scene.describe', version: 2, params: {} }], asked);
@@ -313,11 +333,11 @@ export class BlenderSide {
         if (this.claimsOf(read.asset.model).skinned) return refuse('INVALID_ARGS', 'RIGGED_MODEL');
         const { inputs, commands } = prepareJob(args, read.asset);
         const done = await this.blender(callId, inputs, commands, asked);
-        const made = preparedOf(args, commands, done.result, done.outputs, sha256Of(read.asset.model)) ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
-        for (const out of done.outputs.values()) this.claimsOf(out.bytes);
+        const made = preparedOf(args, commands, done.result, done.outputs, read.asset) ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
+        for (const [file, out] of done.outputs) if (extensionOf(file) === '.glb') this.claimsOf(out.bytes);
         desk.made(made);
         const steps = done.result.commands.map(({ name, metrics }) => ({ name, ...metrics }));
-        return { content: { assetVersionId: args.assetVersionId, ...made.prepared, files: made.files, steps }, done, models: made.files.map((f) => ({ kind: 'MODEL', jobPath: f.jobPath, sha256: f.sha256, bytes: f.bytes })) };
+        return { content: { assetVersionId: args.assetVersionId, ...made.prepared, names: made.names, files: made.files, steps }, done, models: made.files.map((f) => ({ kind: 'MODEL', jobPath: f.jobPath, sha256: f.sha256, bytes: f.bytes })) };
     }
 
     // --- Changing ---
@@ -336,23 +356,38 @@ export class BlenderSide {
         const there = now.value.sha256;
         if (there === product.sha256) return { to: args.to, product, there, change: null };
         const ours = await this.ground!.ledger.isOurs(args.to, there);
+        // Made at another hour, and the same all the same.
+        if (ours && product.content !== null && (await this.bringIn(args.to, asked)).content === product.content) return { to: args.to, product, there, change: null };
         return { to: args.to, product, there, change: { op: 'UPDATE', inkId: inkIdOf(args.to), where: args.to, fields: ['file'], editedByHand: !ours } };
     }
 
+    /** What an export is made from: a model of the project, or that of a version the author has approved. */
+    private async toExport({ file, asset }: ExportArgs): Promise<{ bytes: Buffer; sha256: Sha256; names: EngineNames | null }> {
+        if (!asset) return { ...(await this.model(file)), names: null };
+        const read = await (this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS')).read({ ...asset, pictures: [], approved: true });
+        if (!read.ok) return refuse('INVALID_ARGS', read.reason);
+        const { model, names } = read.asset;
+        this.claimsOf(model);
+        return { bytes: model, sha256: sha256Of(model), names };
+    }
+
     private async make(args: ExportArgs, asked: Asked, callId: string | null): Promise<Product> {
-        const model = await this.model(args.file);
-        const key = `${args.format} ${model.sha256}`;
+        const model = await this.toExport(args);
+        const names = model.names ? { names: model.names } : {};
+        const key = canonicalJsonStringify([args.engine, model.sha256, names]);
         const held = this.made.get(key);
         if (held) return held;
         const input = [{ file: INPUT, bytes: model.bytes }];
+        const file = args.engine ? 'out/model.fbx' : 'out/model.glb';
         const commands: RunnerCommand[] = [
-            { id: 'import', name: 'asset.import', version: 1, params: { file: INPUT } },
-            { id: 'export', name: 'export.gltf', version: 2, params: { file: 'out/model.glb' } },
+            { id: 'import', name: 'asset.import', version: 2, params: { file: INPUT } },
+            args.engine ? { id: 'export', name: 'export.fbx', version: 1, params: { file, preset: PRESET_OF[args.engine], ...names } } : { id: 'export', name: 'export.gltf', version: 3, params: { file, ...names } },
         ];
         const done = callId ? await this.blender(callId, input, commands, asked) : await this.aside(input, commands, asked);
-        const { bytes, sha256 } = done.outputs.get('out/model.glb')!;
+        const { bytes, sha256 } = done.outputs.get(file)!;
         if (bytes.length > PRODUCT_MAX_BYTES) return refuse('TOO_LARGE', 'PRODUCT');
-        const product = { bytes, sha256, triangles: figure(done.result.commands[1]!.metrics?.triangles), warnings: done.result.commands.flatMap((r) => (r.warnings ?? []).map(firstLine)) };
+        const { triangles, contentSha256 } = done.result.commands[1]!.metrics ?? {};
+        const product = { bytes, sha256, triangles: figure(triangles), content: args.engine ? contentOf(contentSha256) : null, warnings: done.result.commands.flatMap((r) => (r.warnings ?? []).map(firstLine)) };
         this.made.set(key, product);
         for (const oldest of this.made.keys()) if (oldest !== key && [...this.made.values()].reduce((n, p) => n + p.bytes.length, 0) > KEPT_MAX_BYTES) this.made.delete(oldest);
         return product;
@@ -397,9 +432,7 @@ export class BlenderSide {
         const { to, product, change } = planned;
         let differences = change ? [change] : [];
         if (!change) {
-            const { bytes } = await this.model(to);
-            const second = await this.aside([{ file: INPUT, bytes }], [{ id: 'import', name: 'asset.import', version: 1, params: { file: INPUT } }], asked);
-            if (figure(second.result.commands[0]!.metrics?.triangles) !== product.triangles) differences = [{ op: 'UPDATE', inkId: inkIdOf(to), where: to, fields: ['triangles'], editedByHand: false }];
+            if ((await this.bringIn(to, asked)).triangles !== product.triangles) differences = [{ op: 'UPDATE', inkId: inkIdOf(to), where: to, fields: ['triangles'], editedByHand: false }];
         }
         return { checked: 1, expected: 1, differences, stateSha256: (await this.state(asked)).stateSha256 };
     }

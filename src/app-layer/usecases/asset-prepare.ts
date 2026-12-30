@@ -77,7 +77,7 @@ export async function getAssetPreparing(ctx: WorkspaceRequestContext, bookId: st
 export async function startAssetPreparing(ctx: WorkspaceRequestContext, bookId: string, assetId: string, versionId: string, input: unknown, deps: RunDeps = {}): Promise<RunSummary> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
-    const { projectLinkId, sha256, steps } = AssetPrepareInput.parse(input);
+    const { projectLinkId, sha256, steps, fbx } = AssetPrepareInput.parse(input);
     await runInWorkspaceContext(ctx, async (db) => {
         const { asset, version } = await requireVersionOf(db, ctx, bookId, assetId, versionId);
         const link = await GameProjectLinkRepository.find(db, ctx.workspaceId, bookId, projectLinkId);
@@ -92,5 +92,5 @@ export async function startAssetPreparing(ctx: WorkspaceRequestContext, bookId: 
             if (step.id === 'material.assign_maps' && [step.baseColour, step.normal, step.packed].some((p) => p !== null && !representations.some((r) => r.sha256 === p && r.format === 'png'))) throw refuse('PICTURE_UNKNOWN');
         }
     });
-    return startRun(ctx, bookId, { projectLinkId, changes: false, asked: { do: 'PREPARE', assetId, assetVersionId: versionId, sha256, steps } }, deps);
+    return startRun(ctx, bookId, { projectLinkId, changes: false, asked: { do: 'PREPARE', assetId, assetVersionId: versionId, sha256, steps, fbx } }, deps);
 }

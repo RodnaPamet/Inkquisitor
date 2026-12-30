@@ -3,7 +3,9 @@
  *
  *   asset-file    copy the files the author named into the game's own folder and make one version of them. All of them, or
  *                 none: what was copied for a version that is then refused is taken away again
- *   asset-check   measure every file of one version, each in a worker of its own, judge them, and settle the version
+ *   asset-check   measure every GLB of one version, each in a worker of its own, judge them, and settle the version. A file
+ *                 that was made here beside a GLB (`prepared.beside`, by its hash) is measured with that GLB, and nothing
+ *                 opens it; any other that is no GLB is not read, and holds its version back
  *
  * A log line carries ids, counts and codes: never a path, a name of a part, or a figure of the author's.
  */
@@ -83,12 +85,13 @@ export async function executeAssetCheck(of: AssetCheckPayload, deps: AssetDeps):
             return { against: model ? held(model) : null };
         };
         for (const r of manifest.representations) {
+            const beside = manifest.prepared?.beside.find((b) => b.file === r.path && b.sha256 === r.sha256);
             const measured = r.format === 'glb' ? await deps.measure({ ...held(r), ...modelOf(r) }) : notMeasured('FORMAT_NOT_READ');
             if (deps.signal.aborted) {
                 await giveBackAssetCheck(of.workspaceId, claim);
                 return said('asset-check', ids, { ran: false, outcome: 'HOST_STOPPED' });
             }
-            files.push({ file: r, measured });
+            files.push({ file: r, measured, ...(beside && r.format !== 'glb' ? { beside } : {}) });
         }
         const { targetProfiles, budgetClass, solid, assetType, brief } = claim;
         const judged = judgeAsset({ files, assetType, targetProfiles, budgetClass, solid, unwrapped: manifest.prepared?.uvs === 'MADE', brief, origin: manifest, creditAsked: LICENCES.find(manifest.licence)?.attribution.required === true });

@@ -10,8 +10,8 @@ be or that asks for a file outside itself. The rules a schema cannot say:
   - every file a command reads is one of the inputs, and every file in `in/` is one too;
   - a file's ending fits the command that reads or writes it;
   - a command that opens a `.blend` comes first, because opening one puts the whole scene in place of what was there;
-  - `mesh.lods` stands once in a job, each of its shares smaller than the one before, and an `export.gltf` that names a level
-    comes after it and names one it was asked for; it names a level or objects, never both;
+  - `mesh.lods` stands once in a job, each of its shares smaller than the one before, and an export that names a level comes
+    after it and names one it was asked for; it names a level or objects, never both;
   - `material.assign_maps` brings at least one picture;
   - a place has a size exactly when it is a shape, and stands in the list once.
 """
@@ -25,23 +25,26 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any, Final
 
-from . import blend, glb, pictures, schema, strict_json
+from . import blend, fbx, glb, pictures, schema, strict_json
 from .stop import Stop
 
 JOB_BYTES_MAX: Final = 4 * 1024 * 1024
 """Four thousand places of a level are about one megabyte."""
 
-# Which of a command's parameters name a file, and that file's ending.
-READS: Final[Mapping[str, Mapping[str, str]]] = {
-    "asset.import": {"file": ".glb"},
-    "scene.describe": {"file": ".blend"},
-    "blockout.build": {"earlier": ".blend"},
-    "material.assign_maps": {"baseColour": ".png", "normal": ".png", "packed": ".png"},
+Endings = tuple[str, ...]
+
+# Which of a command's parameters name a file, and the endings that file may have.
+READS: Final[Mapping[str, Mapping[str, Endings]]] = {
+    "asset.import": {"file": (".glb", ".fbx")},
+    "scene.describe": {"file": (".blend",)},
+    "blockout.build": {"earlier": (".blend",)},
+    "material.assign_maps": {"baseColour": (".png",), "normal": (".png",), "packed": (".png",)},
 }
-WRITES: Final[Mapping[str, Mapping[str, str]]] = {
-    "render.sheet": {"file": ".png"},
-    "export.gltf": {"file": ".glb"},
-    "blockout.build": {"blend": ".blend", "glb": ".glb", "sheet": ".png"},
+WRITES: Final[Mapping[str, Mapping[str, Endings]]] = {
+    "render.sheet": {"file": (".png",)},
+    "export.gltf": {"file": (".glb",)},
+    "export.fbx": {"file": (".fbx",)},
+    "blockout.build": {"blend": (".blend",), "glb": (".glb",), "sheet": (".png",)},
 }
 SHAPES: Final = frozenset({"BOX", "RAMP", "CYLINDER", "STAIRS", "MARKER_MODEL"})
 
@@ -62,8 +65,8 @@ class Command:
     name: str
     params: Mapping[str, Any]
 
-    def files(self, table: Mapping[str, Mapping[str, str]]) -> list[tuple[str, str]]:
-        """The files it names in these parameters, each with the ending it has to have."""
+    def files(self, table: Mapping[str, Mapping[str, Endings]]) -> list[tuple[str, Endings]]:
+        """The files it names in these parameters, each with the endings it may have."""
         return [(self.params[key], ending) for key, ending in table.get(self.name, {}).items() if key in self.params]
 
 
@@ -156,10 +159,10 @@ def parse(document: Any, rules: schema.Schema) -> Job:
         reads = command.files(READS)
         for file, ending in [*reads, *command.files(WRITES)]:
             if not file.endswith(ending):
-                raise Stop("JOB_INVALID", f"commands/{place} needs a {ending} file")
+                raise Stop("JOB_INVALID", f"commands/{place} needs a {' or '.join(ending)} file")
         if any(file not in files for file, _ in reads):
             raise Stop("JOB_INVALID", f"commands/{place} reads a file that is not one of the inputs")
-        if place > 0 and (command.name == "blockout.build" or any(ending == ".blend" for _, ending in reads)):
+        if place > 0 and (command.name == "blockout.build" or any(".blend" in ending for _, ending in reads)):
             raise Stop("JOB_INVALID", f"commands/{place} opens a scene, so it has to come first")
         if command.name == "blockout.build":
             _check_places(place, command.params)
@@ -177,7 +180,11 @@ def _check_levels(commands: Sequence[Command]) -> None:
             if levels is not None or any(b >= a for a, b in pairwise(ratios)):
                 raise Stop("JOB_INVALID", f"commands/{place}: levels are made once, each smaller than the one before")
             levels = len(ratios)
-        elif command.name == "export.gltf" and "level" in command.params and (command.params["level"] > (levels or 0) or "objects" in command.params):
+        elif (
+            command.name in ("export.gltf", "export.fbx")
+            and "level" in command.params
+            and (command.params["level"] > (levels or 0) or "objects" in command.params)
+        ):
             raise Stop("JOB_INVALID", f"commands/{place} names a level nothing makes")
 
 
@@ -209,7 +216,7 @@ def _admit_picture(path: str) -> int:
 
 
 def check_inputs(folder: str, job: Job) -> int:
-    """`in/` holds the job's inputs, whole, and nothing else. A GLB, a `.blend` or a picture among them is read for what it claims to be. Answers
+    """`in/` holds the job's inputs, whole, and nothing else. Each of them is read for what it claims to be. Answers
     about how many bytes Blender will make of them, each as often as the job brings it in."""
     held = 0
     if sum(i.bytes for i in job.inputs) > job.input_bytes:
@@ -230,6 +237,9 @@ def check_inputs(folder: str, job: Job) -> int:
             if one.file.endswith(".glb"):
                 times = sum(1 for c in job.commands for file, _ in c.files(READS) if file == one.file)
                 held += glb.admit(path, job.triangles) * times
+            elif one.file.endswith(".fbx"):
+                times = sum(1 for c in job.commands for file, _ in c.files(READS) if file == one.file)
+                held += fbx.admit(path, job.triangles) * times
             elif one.file.endswith(".blend"):
                 held += blend.admit(path)
             elif one.file.endswith(".png"):

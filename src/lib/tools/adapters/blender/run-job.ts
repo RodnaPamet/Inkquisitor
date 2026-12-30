@@ -87,7 +87,7 @@ const CODE_OF: Readonly<Partial<Record<NonNullable<BlenderResult['error']>['code
 export async function runBlenderJob(start: StartRunner, asked: JobAsked): Promise<JobDone> {
     const { folder, signal } = asked;
     const job: BlenderJob = {
-        schema: 'blender-job/3',
+        schema: 'blender-job/4',
         jobId: path.basename(folder),
         budget: { seconds: Math.min(Math.max(1, Math.ceil(asked.seconds)), JOB_LIMITS.seconds), inputBytes: JOB_LIMITS.inputBytes, triangles: JOB_TRIANGLES_MAX },
         inputs: asked.inputs.map((i) => ({ file: i.file, sha256: sha256Of(i.bytes), bytes: i.bytes.byteLength })),

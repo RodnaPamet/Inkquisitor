@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""`asset.import`: brings one GLB in, gives each of its objects an id, and says which name each id stands for.
+"""`asset.import`: brings one GLB in, gives each of its objects an id, and says which name each id stands for. An FBX comes in
+only when it is one this runner writes (`fbx.py`), to be looked at again: that it measures what it should says nothing about
+which way it stands in an engine.
 
 What the file's own claims could not tell is looked at here: the triangles, the pictures, and how large it all stands.
 """
@@ -10,7 +12,7 @@ from typing import Any, Final
 import bpy
 import numpy as np
 
-from .. import glb, ops, pictures, scene
+from .. import fbx, glb, ops, pictures, scene
 from ..result import Report
 from ..stop import Stop
 
@@ -39,18 +41,28 @@ def _stands_too_far(objects: list[Any]) -> bool:
     return not (np.all(np.abs(places) <= METRES_MAX) and (box is None or np.all(np.abs(box) <= METRES_MAX)))
 
 
-def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
-    before, images = set(bpy.data.objects), set(bpy.data.images)
+def _bring_fbx(path: str, report: Report) -> None:
+    ops.call("wm.fbx_import", bpy.ops.wm.fbx_import, report, filepath=path, use_anim=False, validate_meshes=True)
+    report.metrics["contentSha256"] = fbx.content_sha256(fbx.read(path))  # the file's own hash holds the hour it was written
+
+
+def _bring_glb(path: str, report: Report) -> None:
     ops.call(
         "import_scene.gltf",
         bpy.ops.import_scene.gltf,
         report,
-        filepath=place.path(params["file"]),
+        filepath=path,
         import_pack_images=True,
         merge_vertices=False,
         disable_bone_shape=True,  # else the importer adds a mesh of its own beside a skeleton
         import_scene_as_collection=False,
     )
+
+
+def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
+    before, images = set(bpy.data.objects), set(bpy.data.images)
+    file: str = params["file"]
+    (_bring_fbx if file.endswith(".fbx") else _bring_glb)(place.path(file), report)
     bpy.context.view_layer.update()
     # in the file's own order, which the importer makes them in; `bpy.data.objects` would sort them by name
     brought = [o for o in bpy.context.scene.objects if o not in before]

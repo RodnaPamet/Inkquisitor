@@ -5,6 +5,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { AssetDesk, PreparedAsset } from '@/lib/tools/adapters/blender/assets';
+import { engineNames } from '@/lib/game/asset/name-rules';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { COMMANDS, type PrepareStep } from '@/lib/tools/catalogue';
 import { sha256Of } from '@/lib/tools/command';
@@ -23,13 +24,14 @@ const CLEAN: PrepareStep = { id: 'mesh.clean', version: 1, mergeMetres: 0.0001, 
 const UVS: PrepareStep = { id: 'uv.auto', version: 1, angleDegrees: 66, margin: 0.01, where: 'MISSING' };
 const LODS: PrepareStep = { id: 'mesh.lods', version: 1, ratios: [0.5, 0.25] };
 
+const NAMES = engineNames('old_mill');
 function deskOf(over: { model?: Buffer; reason?: string } = {}) {
     const asked: Parameters<AssetDesk['read']>[0][] = [];
     const made: PreparedAsset[] = [];
     const desk: AssetDesk = {
         read: async (a) => {
             asked.push(a);
-            return over.reason ? { ok: false, reason: over.reason } : { ok: true, asset: { model: over.model ?? model, pictures: new Map(a.pictures.map((p) => [p, wood])) } };
+            return over.reason ? { ok: false, reason: over.reason } : { ok: true, asset: { model: over.model ?? model, pictures: new Map(a.pictures.map((p) => [p, wood])), names: NAMES, engines: [{ engine: 'unity', levels: true }, { engine: 'unreal', levels: false }] } };
         },
         made: (one) => void made.push(one),
     };
@@ -40,13 +42,13 @@ const subjects: BlenderSubject[] = [];
 afterEach(async () => {
     for (const s of subjects.splice(0)) await s.dispose();
 });
-async function prepare(steps: readonly PrepareStep[], desk: AssetDesk | null, runner: Partial<Pick<NonNullable<BlenderSubject['runner']>, 'notMade' | 'kept'>> = {}) {
+async function prepare(steps: readonly PrepareStep[], desk: AssetDesk | null, runner: Partial<Pick<NonNullable<BlenderSubject['runner']>, 'notMade' | 'kept'>> = {}, fbx = false) {
     const s = await makeBlenderSubject({ assets: desk ?? undefined });
     subjects.push(s);
     Object.assign(s.runner!, runner);
     const call = aCall();
     const before = await readdir(s.projectRoot);
-    const seen = await s.adapter.observe(await connected(s), { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId: VERSION, sha256: SHOWN, steps }, plan: null } as unknown as Command, call);
+    const seen = await s.adapter.observe(await connected(s), { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId: VERSION, sha256: SHOWN, steps, fbx }, plan: null } as unknown as Command, call);
     expect(await readdir(s.projectRoot)).toEqual(before);
     return { s, seen, said: seen.ok ? null : `${seen.error.code} ${seen.error.detail}`, folder: path.join(s.jobsRoot, call.callId), job: s.runner!.asked.at(-1) };
 }
@@ -65,7 +67,7 @@ it('one job does it all: the model comes in, each step in its order, and a file 
         ['uv.auto', { angleDegrees: 66, margin: 0.01, where: 'MISSING' }],
         ['material.assign_maps', { baseColour: file, packed: file }],
         ['mesh.lods', { ratios: [0.5, 0.25] }],
-        ...[0, 1, 2].map((level) => ['export.gltf', { file: `out/${level}.glb`, level }]),
+        ...[0, 1, 2].map((level) => ['export.gltf', { file: `out/${level}.glb`, level, names: NAMES }]),
     ]);
     expect(made).toHaveLength(1);
     expect(made[0]).toMatchObject({ assetVersionId: VERSION, prepared: { uvs: 'MADE', notMade: [] }, recipe: { tool: 'BLENDER', toolVersion: '5.2.6', inputs: [sha256Of(model), picture] } });
@@ -83,6 +85,28 @@ it('the same model and steps are the same job, and another figure is another rec
     }
     expect(recipes[1]).toBe(recipes[0]);
     expect(recipes[2]).not.toBe(recipes[0]);
+});
+
+it('for each engine there is an FBX of every version beside the GLB, out of the same job and counted alike', async () => {
+    const { desk, made } = deskOf();
+    const { job, seen } = await prepare([CLEAN, LODS, { id: 'mesh.collision', version: 1, shape: 'CONVEX' }], desk, { notMade: { from: 2, reason: 'TOO_SMALL' } }, true);
+    expect(job!.commands.slice(3).map(({ name, params }) => [name, params])).toEqual([
+        ['mesh.collision', { shape: 'CONVEX' }],
+        ...[0, 1, 2].map((level) => ['export.gltf', { file: `out/${level}.glb`, level, names: NAMES }]),
+        ...[0, 1, 2].map((level) => ['export.fbx', { file: `out/unity-${level}.fbx`, preset: 'UNITY', level, names: NAMES }]),
+        // Nanite makes its own.
+        ['export.fbx', { file: 'out/unreal-0.fbx', preset: 'UNREAL', level: 0, names: NAMES }],
+    ]);
+    expect(made[0]!.files.map((f) => [f.format, f.engine, f.level, f.triangles])).toEqual([
+        ['glb', null, 0, 12],
+        ['glb', null, 1, 12],
+        ['fbx', 'unity', 0, 12],
+        ['fbx', 'unity', 1, 12],
+        ['fbx', 'unreal', 0, 12],
+    ]);
+    // A level nobody made is said once, and not once for each file it would have been.
+    expect(made[0]!.prepared.notMade).toEqual([{ level: 2, reason: 'TOO_SMALL' }]);
+    expect(seen).toMatchObject({ ok: true });
 });
 
 it('without smaller versions there is one file, and what its UVs are is what the runner did', async () => {

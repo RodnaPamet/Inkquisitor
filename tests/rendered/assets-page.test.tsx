@@ -48,7 +48,7 @@ const result = (check: string, over: Partial<CheckResult> = {}): CheckResult => 
 const version = (over: Partial<VersionView> = {}, manifest: Record<string, unknown> = {}): VersionView => ({
     id: 'v_1', number: 1, origin: 'IMPORTED', licence: LICENCES.standing('cc-by-4.0'), state: 'CHECKED', checkSetVersion: 1, decidedAt: null, createdAt: '2026-12-29T10:00:00.000Z', sha256: SHA,
     engines: [{ engine: 'unreal', profile: 'unreal-desktop', ready: true, reason: null }], outOfDate: false,
-    manifest: { origin: 'IMPORTED', parentVersion: null, author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-28', representations: [{ role: 'engine-unreal', format: 'glb', sha256: SHA, bytes: 3_400_000, path: 'engine-unreal/crate.glb' }], results: [result('normals', { found: 0, allowed: 0, unit: 'mesh' })], ...manifest } as VersionView['manifest'],
+    manifest: { origin: 'IMPORTED', parentVersion: null, author: 'A Maker', sourceUrl: 'https://models.example/crate', obtainedAt: '2026-12-28', collision: [], representations: [{ role: 'engine-unreal', format: 'glb', sha256: SHA, bytes: 3_400_000, path: 'engine-unreal/crate.glb' }], results: [result('normals', { found: 0, allowed: 0, unit: 'mesh' })], ...manifest } as unknown as VersionView['manifest'],
     ...over,
 });
 const asset = (over: Partial<AssetListItem> = {}): AssetListItem => ({ id: 'as_1', elementId: 'el_1', key: 'crate', assetType: 'prop', budgetClass: null, solid: false, targetProfiles: ['unreal-desktop'], state: 'DRAFT', version: 1, versions: { CHECKED: 1 }, ...over });
@@ -101,6 +101,21 @@ it('says what each check found and allows, what only warns, and what nobody look
     expect(within(decision).queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(decision).toHaveTextContent('It cannot be approved yet: it is not ready for every engine it is for.');
     expect(screen.getByText(/they are not encrypted on disk/)).toBeInTheDocument();
+    expect(await axe(container)).toHaveNoViolations();
+});
+
+it('a file that nothing here opens says whose figures it has, and that nobody saw it stand in its engine', async () => {
+    const [glb, fbx, normal] = ['engine-unreal/crate.glb', 'engine-unreal/crate.fbx', 'engine-unreal/T_Crate_N.png'];
+    const file = (format: string, path: string) => ({ role: 'engine-unreal', format, sha256: SHA, bytes: 3_400_000, path });
+    const prepared = {
+        uvs: 'KEPT', notMade: [], beside: [
+            { is: 'MODEL', file: fbx, sha256: SHA, glb, triangles: 12, axes: 'UNCONFIRMED' },
+            { is: 'PICTURE', file: normal, sha256: SHA, glb, map: 'NORMAL', colourSpace: 'LINEAR', green: 'DOWN' },
+        ],
+    };
+    const { container } = show(pageOf(detail(version({}, { representations: [file('glb', glb), file('fbx', fbx), file('png', normal)], prepared }))));
+    expect(screen.getByTestId('beside-MODEL')).toHaveTextContent('Nothing here opens this file. Its figures are those of the GLB beside it, which was made from the same model at the same time. Which way it stands in the engine is not confirmed: nobody has opened one there yet.');
+    expect(screen.getByTestId('beside-PICTURE')).toHaveTextContent('Normals, from the GLB beside it. Its green means down. It holds figures, not colours (linear).');
     expect(await axe(container)).toHaveNoViolations();
 });
 

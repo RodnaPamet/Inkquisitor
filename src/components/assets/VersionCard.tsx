@@ -55,6 +55,17 @@ export function VersionCard({ version, licences, replaces, canRun, busy, onCheck
               [t('version.obtained'), formatDate(manifest.obtainedAt)],
           ]
         : [];
+    /** A file nothing here opens: what it is, and what nobody knows of it. */
+    const besideOf = (path: string) => {
+        const b = manifest?.prepared?.beside.find((x) => x.file === path);
+        if (!b) return null;
+        const said = b.is === 'MODEL' ? [t('prepared.beside.figures'), t(`prepared.beside.axes.${b.axes}`)] : [t(`prepared.beside.maps.${b.map}`), b.green ? t(`prepared.beside.green.${b.green}`) : null, t(`prepared.beside.space.${b.colourSpace}`)];
+        return (
+            <p className="text-xs text-content-muted" data-testid={`beside-${b.is}`}>
+                {said.filter((s) => s !== null).join(' ')}
+            </p>
+        );
+    };
     return (
         <Card className="space-y-default p-default" data-testid="asset-version">
             <div className="flex flex-wrap items-center justify-between gap-tight">
@@ -89,6 +100,7 @@ export function VersionCard({ version, licences, replaces, canRun, busy, onCheck
                             {manifest.representations.map((r) => (
                                 <li key={r.path} className="break-words">
                                     {t('version.file', { role: t(`roles.${r.role}`), path: shownText(r.path), size: size(r.bytes) })}
+                                    {besideOf(r.path)}
                                 </li>
                             ))}
                         </ul>

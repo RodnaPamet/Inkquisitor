@@ -1,0 +1,11 @@
+{
+  "$comment": "What a model and its parts are called in an engine (14.4), read by src/lib/game/asset/name-rules.ts. The asset's key gives the middle of each name, never a word of the model's own file. Move `version` with any value that changes: files are found again by these names.",
+  "version": 1,
+  "mesh": "SM_",
+  "material": "M_",
+  "materialInstance": "MI_",
+  "texture": "T_",
+  "collision": { "before": "UCX_", "after": "_00" },
+  "level": "_LOD",
+  "maps": { "BASE_COLOUR": "_BC", "NORMAL": "_N", "PACKED": "_ORM", "MASK": "_MASK" }
+}

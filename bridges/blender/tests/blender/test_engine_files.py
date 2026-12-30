@@ -1,0 +1,273 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The shape to bump into, the names, and the two FBX files, in a real Blender. What was written is read here from its bytes.
+
+NOTHING HERE KNOWS AN ENGINE. These tests hold what is in a file: its figures, its unit and the axes it says it has. Which way
+the model stands once Unity or Unreal has read that is seen there, and nowhere else.
+"""
+
+import json
+import math
+from collections.abc import Mapping
+from pathlib import Path
+
+import pytest
+from ink.schema import load as load_rules
+from support import launch, models
+from support.folders import Outcome, command, document, lay_out, load
+
+NORMALISE = command("transform.normalise", pivot="BASE_CENTRE")
+CONVEX = command("mesh.collision", shape="CONVEX")
+NAMES = {"mesh": "SM_OldMill", "material": "M_OldMill", "texture": "T_OldMill"}
+
+
+def glb(level: int = 0, **more: object) -> dict[str, object]:
+    return command("export.gltf", f"glb-{level}", file=f"out/{level}.glb", level=level, names=NAMES, **more)
+
+
+def fbx(preset: str, level: int = 0) -> dict[str, object]:
+    return command("export.fbx", f"{preset}-{level}", file=f"out/{preset}-{level}.fbx", preset=preset, level=level, names=NAMES)
+
+
+def run(folder: Path, model: bytes | Mapping[str, bytes], *commands: Mapping[str, object]) -> Outcome:
+    given = {"a.glb": model} if isinstance(model, bytes) else model
+    outcome = launch.run(lay_out(folder, document(given, load(), *commands), given))
+    load_rules().check(outcome.result, "result")
+    return outcome
+
+
+def of_glb(outcome: Outcome, level: int = 0) -> dict[str, models.Read]:
+    """Each part of the file alone, by its name."""
+    outcome.done(f"glb-{level}")
+    whole = models.read((outcome.folder / "out" / f"{level}.glb").read_bytes())
+    document_ = whole.document
+    nodes, meshes, accessors = (document_[k] for k in ("nodes", "meshes", "accessors"))
+    assert isinstance(nodes, list)
+    assert isinstance(meshes, list)
+    assert isinstance(accessors, list)
+    parts, at, turn = {}, 0, 0
+    for node in nodes:
+        primitives = meshes[node["mesh"]]["primitives"] if "mesh" in node else []
+        points = sum(accessors[p["attributes"]["POSITION"]]["count"] for p in primitives)
+        triangles = sum(accessors[p["indices"]]["count"] for p in primitives) // 3
+        own = [(a - at, b - at, c - at) for a, b, c in whole.triangles[turn : turn + triangles]]
+        parts[node["name"]] = models.Read([node["name"]], whole.points[at : at + points], own, {})
+        at, turn = at + points, turn + triangles
+    return parts
+
+
+def of_fbx(outcome: Outcome, preset: str, level: int = 0) -> models.Fbx:
+    outcome.done(f"{preset}-{level}")
+    return models.read_fbx(str(outcome.folder / "out" / f"{preset}-{level}.fbx"))
+
+
+def outside(shape: models.Read) -> float:
+    """How far the furthest of its own points lies outside one of its faces, as a part of its size."""
+    furthest = 0.0
+    for t in shape.triangles:
+        a, b, c = (shape.points[i] for i in t)
+        u, v = ([q[i] - a[i] for i in range(3)] for q in (b, c))
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        long = math.hypot(*n)
+        furthest = max(furthest, *(sum(n[i] * (p[i] - a[i]) for i in range(3)) / long for p in shape.points))
+    return furthest / max(shape.size)
+
+
+def open_edges(shape: models.Read) -> int:
+    first: dict[tuple[float, ...], int] = {}
+    at = [first.setdefault(p, i) for i, p in enumerate(shape.points)]
+    seen = [(at[t[i]], at[t[(i + 1) % 3]]) for t in shape.triangles for i in range(3)]
+    return sum(1 for a, b in seen if seen.count((b, a)) != 1)
+
+
+def ball(side: int, radius: float = 0.5) -> models.Mesh:
+    rings = [
+        [(radius * math.sin(u) * math.cos(v), radius * math.sin(u) * math.sin(v), radius - radius * math.cos(u)) for v in turns(side)] for u in between(side)
+    ]
+    points: list[models.Point] = [(0, 0, 0), *(p for ring in rings for p in ring), (0, 0, 2 * radius)]
+    last = len(points) - 1
+
+    def at(i: int, j: int) -> int:
+        return 1 + i * side + j % side
+
+    triangles = [t for j in range(side) for t in ((0, at(0, j + 1), at(0, j)), (last, at(side - 2, j), at(side - 2, j + 1)))]
+    triangles += [
+        t for i in range(side - 2) for j in range(side) for t in ((at(i, j), at(i, j + 1), at(i + 1, j + 1)), (at(i, j), at(i + 1, j + 1), at(i + 1, j)))
+    ]
+    return models.Mesh(points, triangles)
+
+
+def turns(side: int) -> list[float]:
+    return [2 * math.pi * j / side for j in range(side)]
+
+
+def between(side: int) -> list[float]:
+    return [math.pi * i / side for i in range(1, side)]
+
+
+@pytest.fixture(scope="module")
+def marker(tmp_path_factory: pytest.TempPathFactory) -> Outcome:
+    model = models.model(models.MARKER, "Cube.001", translation=[5, 0, -4])
+    return run(tmp_path_factory.mktemp("marker") / "job", model, NORMALISE, CONVEX, glb(), fbx("UNITY"), fbx("UNREAL"))
+
+
+def test_the_marker_has_a_hull_that_is_closed_and_convex_and_as_large_as_it_is(marker: Outcome) -> None:
+    parts = of_glb(marker)
+    assert set(parts) == {"SM_OldMill", "UCX_SM_OldMill_00"}
+    model, shape = parts["SM_OldMill"], parts["UCX_SM_OldMill_00"]
+    assert model.size == shape.size == pytest.approx((1, 2, 3))
+    assert model.volume == pytest.approx(2.5)
+    assert 2.5 < shape.volume < 6
+    assert open_edges(shape) == 0
+    assert outside(shape) < 1e-6
+    assert marker.done("mesh-collision")["metrics"] == {"shape": "CONVEX", "triangles": len(shape.triangles), "points": 11, "replaced": 0}
+
+
+@pytest.mark.parametrize(("preset", "unit", "up", "front"), [("UNITY", 1.0, (1, 1), (2, 1)), ("UNREAL", 0.01, (2, 1), (1, -1))])
+def test_an_fbx_holds_the_model_of_the_glb(marker: Outcome, preset: str, unit: float, up: tuple[int, int], front: tuple[int, int]) -> None:
+    read, parts = of_fbx(marker, preset), of_glb(marker)
+    assert (read.unit_metres, read.up, read.front) == (unit, up, front)
+    assert set(read.names) == set(read.meshes) == set(parts)
+    # what a reader that knows no units would take it for: metres for Unity, centimetres for Unreal
+    assert max(read.raw_size) == pytest.approx(3 / unit)
+    for name, part in read.parts.items():
+        assert len(part.triangles) == len(parts[name].triangles)
+        assert part.volume == pytest.approx(parts[name].volume, rel=1e-5)
+        # told by the axes the file says it has, every point stands where the GLB has it: the tower, and on its own side
+        told = {(x, -z, y) if preset == "UNITY" else (x, y, z) for x, y, z in part.points}
+        assert {tuple(round(c, 4) + 0.0 for c in p) for p in told} == {tuple(round(c, 4) + 0.0 for c in p) for p in parts[name].points}
+
+
+def test_the_same_model_an_hour_later_is_another_file_with_the_same_content(marker: Outcome, tmp_path: Path) -> None:
+    model = models.model(models.MARKER, "Cube.001", translation=[5, 0, -4])
+    again = run(tmp_path / "job", model, NORMALISE, CONVEX, glb(), fbx("UNITY"), fbx("UNREAL"))
+    first, second = ({o["file"]: o["sha256"] for o in o_.result["outputs"]} for o_ in (marker, again))
+    assert first["out/0.glb"] == second["out/0.glb"]
+    for preset in ("UNITY", "UNREAL"):
+        one, two = (o.done(f"{preset}-0")["metrics"]["contentSha256"] for o in (marker, again))
+        assert one == two
+    assert marker.done("UNITY-0")["metrics"]["contentSha256"] != marker.done("UNREAL-0")["metrics"]["contentSha256"]
+
+
+def test_no_folder_of_ours_and_no_picture_stands_in_an_fbx(tmp_path: Path) -> None:
+    outcome = run(tmp_path / "job", models.painted(models.png()), fbx("UNREAL"), glb())
+    data = (outcome.folder / "out" / "UNREAL-0.fbx").read_bytes()
+    assert b"Texture" not in data
+    assert b"Video" not in data
+    assert str(tmp_path).encode() not in data
+    assert b"/job" not in data
+    assert of_fbx(outcome, "UNREAL").materials == ["M_OldMill"]
+    # the GLB that is written after it has its picture still
+    whole = models.read((outcome.folder / "out" / "0.glb").read_bytes()).document
+    assert [[one["name"] for one in found] for found in (whole["images"], whole["materials"]) if isinstance(found, list)] == [["T_OldMill_01"], ["M_OldMill"]]
+
+
+def test_a_round_model_gets_a_shape_an_engine_takes(tmp_path: Path) -> None:
+    outcome = run(tmp_path / "job", models.model(ball(24)), CONVEX, glb())
+    parts = of_glb(outcome)
+    model, shape = parts["SM_OldMill"], parts["UCX_SM_OldMill_00"]
+    assert len(model.triangles) == 24 * 2 * 23
+    assert 60 < len(shape.triangles) <= 124
+    assert len(set(shape.points)) <= 64
+    assert open_edges(shape) == 0
+    assert outside(shape) < 1e-4
+    assert model.volume < shape.volume < 1.5 * model.volume
+    # nothing of the model sticks out of it
+    for t in shape.triangles:
+        a, b, c = (shape.points[i] for i in t)
+        u, v = ([q[i] - a[i] for i in range(3)] for q in (b, c))
+        n = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        assert max(sum(n[i] * (p[i] - a[i]) for i in range(3)) / math.hypot(*n) for p in model.points) < 1e-4
+
+
+def test_a_box_and_a_flat_model(tmp_path: Path) -> None:
+    box = of_glb(run(tmp_path / "a", models.model(models.MARKER), command("mesh.collision", shape="BOX"), glb()))["UCX_SM_OldMill_00"]
+    assert len(box.triangles) == 12
+    assert box.size == pytest.approx((1, 2, 3))
+    assert box.volume == pytest.approx(6)
+    sheet = models.Mesh([(0, 0, 0), (2, 0, 0), (2, 0, 1), (0, 0, 1)], [(0, 1, 2), (0, 2, 3)])
+    flat = run(tmp_path / "b", models.model(sheet), CONVEX, glb())
+    assert flat.done("mesh-collision")["metrics"]["shape"] == "BOX"
+    shape = of_glb(flat)["UCX_SM_OldMill_00"]
+    assert shape.size == pytest.approx((2, 0.002, 1), rel=1e-3)
+    assert open_edges(shape) == 0
+
+
+def test_the_shapes_a_model_brought_are_replaced_and_otherwise_kept(tmp_path: Path) -> None:
+    made = models.Glb()
+    cube = made.add(models.CUBE)
+    made.node("Crate", cube)
+    made.node("Lid", cube, translation=[0, 1, 0])
+    made.node("UCX_Lid_01", cube, translation=[0, 1, 0])
+    made.node("UBX_Crate", cube)
+    made.node("SOCKET_Top", None, translation=[0, 2, 0])
+    kept = run(tmp_path / "a", made.bytes(), glb(), fbx("UNREAL"))
+    # each stays with the part it was made for, whatever it was called
+    assert set(of_glb(kept)) == {"SM_OldMill", "SM_OldMill_02", "UCX_SM_OldMill_02_00", "UCX_SM_OldMill_00", "SOCKET_Top"}
+    assert set(of_fbx(kept, "UNREAL").names) == set(of_glb(kept))
+    replaced = run(tmp_path / "b", made.bytes(), CONVEX, glb())
+    assert replaced.done("mesh-collision")["metrics"]["replaced"] == 2
+    parts = of_glb(replaced)
+    assert set(parts) == {"SM_OldMill", "SM_OldMill_02", "UCX_SM_OldMill_00", "SOCKET_Top"}
+    assert parts["UCX_SM_OldMill_00"].size == pytest.approx((1, 1, 2))
+
+
+def test_each_version_of_a_model_is_named_for_its_distance(tmp_path: Path) -> None:
+    lods = command("mesh.lods", ratios=[0.5, 0.25])
+    exports = [e for level in range(3) for e in (glb(level), fbx("UNITY", level), fbx("UNREAL", level))]
+    # two things in the file have the names ours would get
+    model = models.Glb()
+    model.node("SM_OldMill_LOD1", model.add(ball(16)))
+    model.node("SM_OldMill_LOD0", None)
+    refused = run(tmp_path / "a", model.bytes(), lods, glb(1))
+    assert refused.done("glb-1")["metrics"] == {"written": False, "reason": "HAS_LEVELS"}
+    model.nodes[0]["name"] = "Ball"
+    outcome = run(tmp_path / "b", model.bytes(), lods, CONVEX, *exports)
+    for level in range(3):
+        found = of_glb(outcome, level)
+        assert "SM_OldMill_LOD" + str(level) in found
+        assert ("UCX_SM_OldMill_LOD0_00" in found) == (level == 0)
+        for preset in ("UNITY", "UNREAL"):
+            read = of_fbx(outcome, preset, level)
+            assert {n: len(p.triangles) for n, p in read.parts.items()} == {n: len(p.triangles) for n, p in found.items() if p.triangles}
+
+
+def test_an_fbx_of_ours_comes_back_in_and_another_does_not(marker: Outcome, tmp_path: Path) -> None:
+    for preset in ("UNITY", "UNREAL"):
+        data = (marker.folder / "out" / f"{preset}-0.fbx").read_bytes()
+        given = {"m.fbx": data}
+        job = document(given, load("in/m.fbx"), command("scene.describe"))
+        back = launch.run(lay_out(tmp_path / preset, job, given))
+        seen = back.done("load")["metrics"]
+        assert {o["name"] for o in seen["objects"]} == {"SM_OldMill", "UCX_SM_OldMill_00"}
+        written = marker.done(f"{preset}-0")["metrics"]
+        assert (seen["triangles"], seen["contentSha256"]) == (written["triangles"], written["contentSha256"])
+        # its size, and not which way it stands: Blender's importer undoes what its exporter did
+        assert back.done("scene-describe")["metrics"]["sizeMetres"] == pytest.approx([1, 2, 3], abs=1e-3)
+
+
+def test_a_model_with_bones_gets_neither(tmp_path: Path) -> None:
+    for i, step in enumerate((CONVEX, fbx("UNITY"))):
+        outcome = run(tmp_path / str(i), models.rigged(), step)
+        assert (outcome.exit, outcome.code) == (5, "RIGGED_MODEL")
+
+
+def test_a_webp_picture_is_written_as_a_png(tmp_path: Path) -> None:
+    folder = tmp_path / "make"
+    folder.mkdir()
+    launch.scripted(
+        folder,
+        "i = bpy.data.images.new('w', 4, 4)\ni.pixels = [v for p in range(16) for v in (p / 15, 0.5, 1 - p / 15, 1)]\n"
+        "i.file_format = 'WEBP'\ni.filepath_raw = HERE + '/w.webp'\ni.save(quality=100)",
+    )
+    webp = (folder / "w.webp").read_bytes()
+    assert webp[8:12] == b"WEBP"
+    outcome = run(tmp_path / "job", models.painted(webp, "image/webp"), glb())
+    outcome.done("glb-0")
+    data = (outcome.folder / "out" / "0.glb").read_bytes()
+    length = int.from_bytes(data[12:16], "little")
+    written = json.loads(data[20 : 20 + length])
+    [image] = written["images"]
+    assert image["mimeType"] == "image/png"
+    assert "webp" not in json.dumps(written).lower()
+    view = written["bufferViews"][image["bufferView"]]
+    assert data[28 + length + view.get("byteOffset", 0) :][:4] == b"\x89PNG"

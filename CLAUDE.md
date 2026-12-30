@@ -1094,7 +1094,7 @@ tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts �
 Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
 
 ```
-bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-3.schema.json,
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-4.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
@@ -1213,6 +1213,16 @@ src/lib/game/asset/          → prepare (what may be made ready, and why not), 
 src/app-layer/               → usecases/{asset-prepare,asset-prepare-steps (the host's side)}, tool-host/prepare (files kept, and the version)
 src/app/api/w/[workspaceSlug]/books/[bookId]/assets/[assetId]/versions/[versionId]/prepare; src/components/assets/PreparePanel.tsx
 tests/blender/prepare.test.ts; tests/integration/asset-prepare.test.ts; tests/unit/{game/asset/drift,tools/blender/prepare}.test.ts
+```
+
+Phase 14.4, second part (the collision shape, FBX, the pictures and names of each engine; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{mesh_collision,export_fbx}, exporting (names, `staged`), fbx (an FBX read from its bytes; its content hash)
+src/lib/game/asset/          → engine-pictures (THE packing for each engine, sharp), name-rules.json + name-rules (what a model is called there);
+                               the manifest's `prepared.beside` (a file made beside a GLB), blobs' `takeInOurs` (one of ours, by its hash)
+src/lib/tools/               → catalogue version 5: the step `mesh.collision`, `fbx`, and `asset.export` of an approved version
+tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
 ```
 
 ## Rules every change obeys
@@ -4665,6 +4675,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
   the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
   it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways.
+  FOR AN ENGINE (14.4): every name in a file comes from the asset's key through `name-rules.json`, never from the file it was
+  made of; its `version` moves with any value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
+  `beside` its GLB, by path and hash, and has that GLB's figures; any other is `FORMAT_NOT_READ`. NO AXIS IS CLAIMED: the
+  manifest says `UNCONFIRMED`, and only an engine that has been looked at (15.4, 16.4) may change that word. Two FBX of one
+  model are other bytes by the hour in them, so they are held against each other by `contentSha256`. THE MASTERS are base
+  colour, normals with green up, and occlusion, roughness and metal in one; each engine's pictures are made from them by
+  `enginePictures` alone, where green is turned once (`Normals.green`; a second turn throws). An edit of what a pixel becomes
+  moves `PICTURES_VERSION`.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
@@ -4698,7 +4716,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the schema and a README row; it calls operators only through `ops.call` (FINISHED is needed, never enough), looks at what
   came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
   alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
-  BLENDER and never skip; an edit to the folder moves the hash an engine record holds.
+  BLENDER and never skip; an edit to the folder moves the hash an engine record holds. An FBX is let in only when it is one
+  this program wrote (`fbx.py` reads its bytes first; the app hands it none but one the ledger knows).
   IN THE APP: a job is made and a result believed only in `runBlenderJob`: our own check of both, a new folder a try, the
   job's id, every output hashed again from the file itself, never the exit code alone. A model is pre-read
   (`prefilterGlb`) before a start, and Blender gets a copy, never a path of the project; the host writes an output into the

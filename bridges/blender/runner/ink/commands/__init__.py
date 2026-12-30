@@ -10,9 +10,11 @@ from . import (
     asset_import,
     asset_validate,
     blockout_build,
+    export_fbx,
     export_gltf,
     material_assign_maps,
     mesh_clean,
+    mesh_collision,
     mesh_lods,
     render_sheet,
     scene_describe,
@@ -32,6 +34,8 @@ COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], 
     "uv.auto": uv_auto.run,
     "material.assign_maps": material_assign_maps.run,
     "mesh.lods": mesh_lods.run,
+    "mesh.collision": mesh_collision.run,
+    "export.fbx": export_fbx.run,
 }
 
 

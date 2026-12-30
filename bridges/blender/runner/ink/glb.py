@@ -29,7 +29,7 @@ the four gigabytes a host gives it."""
 _TRIANGLES, _STRIPS_AND_FANS = 4, (5, 6)
 # What Blender 5.2 was seen to use at its highest, over an import, a check, a sheet and an export in one job: for a
 # triangle, for each point of each attribute, for each point of each shape, and for each moment of each movement.
-_TRIANGLE_BYTES, _ENTRY_BYTES, _SHAPE_BYTES, _KEY_BYTES = 800, 70, 110, 600
+TRIANGLE_BYTES, _ENTRY_BYTES, _SHAPE_BYTES, _KEY_BYTES = 800, 70, 110, 600
 _NUMBERS: Final[Mapping[str, int]] = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
 _NUMBER_BYTES: Final = 8
 """A number of a list as it was read, and once more as Blender wants it."""
@@ -155,7 +155,7 @@ def _hang_once(document: Mapping[str, Any]) -> None:
 
 def _held(document: Mapping[str, Any]) -> int:
     """About how many bytes Blender makes of the file's lists, each counted as often as something uses it."""
-    total = triangles(document) * _TRIANGLE_BYTES + sum(_list_bytes(a) for a in document.get("accessors", []))
+    total = triangles(document) * TRIANGLE_BYTES + sum(_list_bytes(a) for a in document.get("accessors", []))
     for view in document.get("bufferViews", []):
         for packed in (view.get("extensions", {}).get(name) for name in _MESHOPT):
             total += 0 if packed is None else _whole(packed["count"]) * _whole(packed["byteStride"])

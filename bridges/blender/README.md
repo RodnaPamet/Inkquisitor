@@ -2,7 +2,7 @@
 
 A small program that runs inside [Blender](https://www.blender.org) 5.2, with no window. It takes a folder with a job in
 it and leaves a result there. It imports a 3D model, describes it, checks it, draws a picture of it, makes it ready for an
-engine and writes it out as a GLB file. And it builds a grey level from a list of places.
+engine and writes it out as a GLB file, or as an FBX for Unity or Unreal. And it builds a grey level from a list of places.
 
 It runs only the commands below. It takes no code, reads and writes nothing outside the job's folder, and uses no
 network. Inkquisitor starts it on the author's own computer, in the Blender installed there.
@@ -11,8 +11,8 @@ network. Inkquisitor starts it on the author's own computer, in the Blender inst
 
 GPL-3.0-or-later, in `LICENSE`: a program that imports Blender's `bpy` module has to be. This folder is a program of its
 own. The rest of the repository is under another licence, and neither side imports the other. They exchange files.
-`runner/ink/measure.py`, `runner/ink/commands/uv_auto.py` and `runner/ink/commands/mesh_lods.py` hold work under the MIT
-licence, whose notice is in each of them.
+`runner/ink/measure.py`, `runner/ink/exporting.py` and, in `runner/ink/commands`, `uv_auto.py`, `mesh_lods.py` and
+`mesh_collision.py` hold work under the MIT licence, whose notice is in each of them.
 
 ## Starting it
 
@@ -49,12 +49,12 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 
 ```json
 {
-  "schema": "blender-job/3",
+  "schema": "blender-job/4",
   "jobId": "job-1",
   "budget": { "seconds": 120, "inputBytes": 100000000, "triangles": 1000000 },
   "inputs": [{ "file": "in/a.glb", "sha256": "…", "bytes": 1234 }],
   "commands": [
-    { "id": "load", "name": "asset.import", "version": 1, "params": { "file": "in/a.glb" } },
+    { "id": "load", "name": "asset.import", "version": 2, "params": { "file": "in/a.glb" } },
     { "id": "sheet", "name": "render.sheet", "version": 1, "params": { "file": "out/sheet.png" } }
   ]
 }
@@ -62,7 +62,7 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 
 | Command | What it does | Parameters |
 |---|---|---|
-| `asset.import` | Brings a GLB in. Its metrics say which name each object's id stands for. | `file` |
+| `asset.import` (version 2) | Brings in a GLB, or an FBX this program wrote. Its metrics say which name each object's id stands for, and of an FBX its `contentSha256`: the hash of what is in it, without the times. | `file` |
 | `scene.describe` (version 2) | Every object: its place, size, triangles, parent and `ink_id`. With a `file` it opens that `.blend` first. | `file` |
 | `asset.validate` | Loose points, leftover rotation and scale, a mirror, the pivot, floating parts. | `limits`, `objects` |
 | `render.sheet` | Five views in one PNG. | `file`, `objects`, `cellPixels`, `samples` |
@@ -71,11 +71,13 @@ A new folder for each try. One that already holds a `result.json` or an `out/` i
 | `uv.auto` | Lays the parts out flat for one picture. | `angleDegrees`, `margin`, `where` |
 | `material.assign_maps` | One material from up to three PNG pictures. | `baseColour`, `normal`, `packed` |
 | `mesh.lods` | Up to four smaller versions of the model. | `ratios` |
-| `export.gltf` (version 2) | One GLB, of the model or of one of its smaller versions. | `file`, `objects` or `level` |
+| `mesh.collision` | One closed, convex shape round the whole model, to bump into. | `shape` |
+| `export.gltf` (version 3) | One GLB, of the model or of one of its smaller versions. | `file`, `objects` or `level`, `names` |
+| `export.fbx` | The same as an FBX. | `file`, `preset`, `objects` or `level`, `names` |
 | `blockout.build` (version 2) | A grey level: a `.blend`, a GLB and a contact sheet. | `layoutSha256`, `places`, `release`, `earlier`, `blend`, `glb`, `sheet`, `cellPixels`, `samples` |
 
-`blockout.build` has no version 1, and the numbers of the two commands above are what they are in Inkquisitor's own
-catalogue. A command that opens a `.blend` has to be the first of its job.
+`blockout.build` has no version 1: its number, and `scene.describe`'s, are what they are in Inkquisitor's own catalogue. A
+command that opens a `.blend` has to be the first of its job.
 
 A model is refused before Blender opens it when it names a file outside itself (in an extension too), says it holds more
 than the job may, or is packed with Draco: how large such a mesh is stands only inside the packing.
@@ -87,7 +89,7 @@ with several scenes only the one it opens on comes in, and a warning counts the 
 
 ### Making a model ready
 
-The five commands work on everything the job brought in, in the order the job gives. A model with bones or moving shapes
+The six commands work on everything the job brought in, in the order the job gives. A model with bones or moving shapes
 is refused with `RIGGED_MODEL`. Parts named `UCX_`, `UBX_`, `UCP_` or `USP_` are shapes for collision: they are moved and
 welded with the rest, and get no UVs, no material and no smaller version.
 
@@ -103,11 +105,36 @@ welded with the rest, and get no UVs, no material and no smaller version.
   made when it could end under 64 triangles (`TOO_SMALL`: 60 % of the one before it is under 65) or over 60 % of the level before it (`DID_NOT_REDUCE`), or when
   the model names levels of its own (`HAS_LEVELS`). No level comes after one that was not made.
 
-An `export.gltf` with a `level` writes that version, and 0 is the model itself. For a level that was not made it writes no
-file and says `"written": false` with the reason. That is the one output a job that succeeded may leave out.
+- `mesh.collision`: `BOX` is the box round the model. `CONVEX` is its hull with at most 124 triangles, which is 64 points,
+  grown until every point of the model is inside it. A flat model gets a thin box in place of a hull, and the metrics name
+  the shape that was made. The shapes the model brought are taken away. There is one shape, round all the parts together.
+
+An export with a `level` writes that version, and 0 is the model itself, with its collision shape. For a level that was
+not made it writes no file and says `"written": false` with the reason. That is the one output a job that succeeded may
+leave out.
+
+`names` has a `mesh`, a `material` and a `texture`, and nothing of the model's own names is kept for these three. With
+`SM_Crate`, `M_Crate` and `T_Crate` the first part is `SM_Crate`, the second `SM_Crate_02`, and once there are smaller
+versions each name ends in `_LOD0`, `_LOD1` and on. The shape is `UCX_`, the exact name of the part it is for, and `_00`.
 
 How far a level is from the model, how much of its UVs lies on itself and whether it is closed is not measured here.
 Inkquisitor measures the written files.
+
+### An FBX
+
+An FBX is written of a still model alone. `UNITY` is Blender's own axes with the scale put into the unit, and the numbers in
+the file are metres. `UNREAL` is forward Y, up Z, with no scale, and the numbers are centimetres. In both the turn is baked
+into the points, so no part is turned or stretched.
+
+**Nobody has seen either file in its engine yet.** They follow what others found, and which way the model stands there is not
+confirmed. Bringing the file back into Blender cannot tell: its importer undoes what its exporter did.
+
+An FBX holds the mesh, its normals, its UVs and the names of its materials. It holds no picture, since it would name a file
+by a path. It says when it was made, so two of the same model differ. `contentSha256` in the metrics leaves the time out, and
+is the same for both.
+
+As an input, only an FBX of this kind is taken: `runner/ink/fbx.py` reads the file first, and one with a skeleton, a movement,
+a picture or anything else this program never writes is refused with `INPUT_MISMATCH`.
 
 ### A grey level
 
@@ -138,7 +165,7 @@ triangles, points, shapes, movements and pictures together. A million triangles 
 three 4096-pixel pictures fit. A million triangles beside a 16,384-pixel picture do not, and neither do five million.
 
 `objects` takes ids from an import. Without it a command works on everything the job brought in. The whole of a job and
-of a result, with every bound and every error code, is `runner/ink/blender-job-3.schema.json`. `seconds` is for the
+of a result, with every bound and every error code, is `runner/ink/blender-job-4.schema.json`. `seconds` is for the
 program that starts Blender: the runner cannot stop itself inside an import, so the caller ends it.
 
 Lengths are metres and angles are degrees. Axes are Blender's: Z is up, and the front of a model looks along -Y. `RIGHT`

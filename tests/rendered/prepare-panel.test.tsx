@@ -9,7 +9,7 @@ import { useAssetWords } from '@/components/assets/use-asset-words';
 import { AssetPlan } from '@/components/assets/AssetPlan';
 import { assetsApi, type AssetPreparingView, type AssetView, type PreparePlace, type VersionView } from '@/lib/game/asset/api-client';
 import { PREPARE_REFUSALS } from '@/lib/game/asset/prepare';
-import { LEVEL_NOT_MADE, PREPARED_UVS } from '@/lib/game/asset/vocabulary';
+import { ENGINE_MAPS, GREEN_MEANS, LEVEL_NOT_MADE, PREPARED_UVS } from '@/lib/game/asset/vocabulary';
 import { mockFetch } from '../helpers/bible-ui';
 import messages from '../../messages/game/en.json';
 
@@ -20,8 +20,8 @@ const api = assetsApi('ada', 'game_1');
 const place = (over: Partial<PreparePlace> = {}): PreparePlace => ({ projectLinkId: 'link_1', rootPath: '/home/ada/Models', state: 'LINKED', run: null, ...over });
 const run = (over: Record<string, unknown>) => ({ id: 'run_1', status: 'QUEUED', stopReason: null, errorCode: null, detail: null, ...over }) as unknown as PreparePlace['run'];
 const view = (over: Partial<AssetPreparingView> = {}): AssetPreparingView => ({ no: null, levels: true, places: [place()], ...over });
-function Shown({ solid = false, onMade = () => undefined }: { solid?: boolean; onMade?: () => void }) {
-    return <PreparePanel workspaceSlug="ada" bookId="game_1" api={api} asset={{ ...asset, solid }} version={{ id: 'v_1', sha256: SHA } as VersionView} words={useAssetWords()} onMade={onMade} />;
+function Shown({ solid = false, shapes = 0, onMade = () => undefined }: { solid?: boolean; shapes?: number; onMade?: () => void }) {
+    return <PreparePanel workspaceSlug="ada" bookId="game_1" api={api} asset={{ ...asset, solid }} version={{ id: 'v_1', sha256: SHA, manifest: { collision: Array(shapes).fill({}) } } as unknown as VersionView} words={useAssetWords()} onMade={onMade} />;
 }
 const open = async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Choose what to do' }));
@@ -48,7 +48,9 @@ it('asks nothing until it is opened, and sends what is on show for the version t
             { id: 'mesh.clean', version: 1, mergeMetres: 0.0001, normals: 'KEEP' },
             { id: 'uv.auto', version: 1, angleDegrees: 66, margin: 0.01, where: 'ALL' },
             { id: 'mesh.lods', version: 1, ratios: [0.5, 0.25] },
+            { id: 'mesh.collision', version: 1, shape: 'CONVEX' },
         ],
+        fbx: true,
     });
     expect(await axe(container)).toHaveNoViolations();
 });
@@ -62,8 +64,21 @@ it('smaller versions are offered only where an engine asks for them, and a solid
     fireEvent.click(screen.getByRole('radio', { name: 'Leave them as they are' }));
     fireEvent.click(screen.getByRole('button', { name: 'Make it ready here' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This is not the version that was shown.');
-    expect((requests.find((r) => r.method === 'POST')?.body as { steps: Array<{ id: string; normals?: string }> }).steps.map((s) => s.normals ?? s.id)).toEqual(['transform.normalise', 'OUTWARD']);
+    expect((requests.find((r) => r.method === 'POST')?.body as { steps: Array<{ id: string; normals?: string }> }).steps.map((s) => s.normals ?? s.id)).toEqual(['transform.normalise', 'OUTWARD', 'mesh.collision']);
     expect(document.body).not.toHaveTextContent('SERVER SENTENCE');
+});
+
+it('shapes that came with it stay unless the author says otherwise, and an FBX is the author’s to leave out', async () => {
+    const { requests } = mockFetch({ [`GET ${URL}`]: { json: view({ levels: false }) }, [`POST ${URL}`]: { status: 201, json: { run: {} } } });
+    render(<Shown shapes={1} />);
+    await open();
+    expect(screen.getByRole('radio', { name: 'Leave what it has' })).toBeChecked();
+    expect(screen.getByRole('radiogroup', { name: 'The shape a game bumps into' })).toHaveAccessibleDescription(/in place of any it came with/);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Also write an FBX for each engine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make it ready here' }));
+    await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+    const sent = requests.find((r) => r.method === 'POST')!.body as { fbx: boolean; steps: Array<{ id: string }> };
+    expect([sent.fbx, sent.steps.some((s) => s.id === 'mesh.collision')]).toEqual([false, false]);
 });
 
 it('a version that cannot be made ready says why, and offers no button', async () => {
@@ -124,4 +139,6 @@ it('every code has its words', () => {
     expect(missing(m.prepare.why, PREPARE_REFUSALS)).toEqual([]);
     expect(missing(m.prepared.uvs, PREPARED_UVS)).toEqual([]);
     expect(missing(m.prepared.notMade, LEVEL_NOT_MADE)).toEqual([]);
+    expect(missing(m.prepared.beside.maps, ENGINE_MAPS)).toEqual([]);
+    expect(missing(m.prepared.beside.green, GREEN_MEANS)).toEqual([]);
 });

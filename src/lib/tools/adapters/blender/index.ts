@@ -15,7 +15,7 @@ import { startBlender, type StartRunner } from './launch';
 import { BlenderSide } from './side';
 import { blenderSupport } from './version';
 
-export const BLENDER_ADAPTER_VERSION = '3';
+export const BLENDER_ADAPTER_VERSION = '4';
 /** What this adapter drives. The rest of the catalogue is refused before anything starts. */
 const DRIVEN: readonly CommandId[] = ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export', 'level.greybox', 'asset.prepare'];
 const CATALOGUE = Object.fromEntries(DRIVEN.map((id) => [id, COMMANDS[id]]));
