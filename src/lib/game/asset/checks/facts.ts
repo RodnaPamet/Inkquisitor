@@ -41,7 +41,10 @@ export const fileFactsSchema = z.strictObject({
         }),
     ),
     meshes: z.array(z.strictObject({ name, triangles: count, vertices: count, placed: count, size: point })),
-    collision: z.array(z.strictObject({ name, vertices: count, closed: z.boolean(), convex: z.boolean() })),
+    /** `volume`: in cubic metres, where it stands. */
+    collision: z.array(z.strictObject({ name, vertices: count, triangles: count, closed: z.boolean(), convex: z.boolean(), volume: z.number() })),
+    /** Of what is shown at the first level of detail, in cubic metres. Null where some of it is open, or holds nothing. */
+    volume: z.number().min(0).nullable(),
     materials: z.array(z.strictObject({ name, textures: z.array(name) })),
     textures: z.array(
         z.strictObject({

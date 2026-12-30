@@ -22,6 +22,10 @@ export function versionSha256(manifest: AssetManifest): string {
     for (const member of JUDGED) delete left[member];
     // A version from before there was such a member has the hash it always had.
     if (left.prepared === null) delete left.prepared;
+    else if (left.prepared?.beside.length === 0) {
+        const { uvs, notMade } = left.prepared;
+        return sha256Of(canonicalJsonStringify({ ...left, prepared: { uvs, notMade } }));
+    }
     return sha256Of(canonicalJsonStringify(left));
 }
 

@@ -365,6 +365,118 @@
         {
           "additionalProperties": false,
           "properties": {
+            "beside": {
+              "items": {
+                "oneOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "axes": {
+                        "const": "UNCONFIRMED",
+                        "type": "string"
+                      },
+                      "file": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "glb": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "is": {
+                        "const": "MODEL",
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "type": "string"
+                      },
+                      "triangles": {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "is",
+                      "file",
+                      "sha256",
+                      "glb",
+                      "triangles",
+                      "axes"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "colourSpace": {
+                        "enum": [
+                          "SRGB",
+                          "LINEAR"
+                        ],
+                        "type": "string"
+                      },
+                      "file": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "glb": {
+                        "maxLength": 512,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "green": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "UP",
+                              "DOWN"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "is": {
+                        "const": "PICTURE",
+                        "type": "string"
+                      },
+                      "map": {
+                        "enum": [
+                          "BASE_COLOUR",
+                          "NORMAL",
+                          "PACKED",
+                          "MASK"
+                        ],
+                        "type": "string"
+                      },
+                      "sha256": {
+                        "pattern": "^[0-9a-f]{64}$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "is",
+                      "file",
+                      "sha256",
+                      "glb",
+                      "map",
+                      "colourSpace",
+                      "green"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              },
+              "maxItems": 64,
+              "type": "array"
+            },
             "notMade": {
               "items": {
                 "additionalProperties": false,
@@ -403,7 +515,8 @@
           },
           "required": [
             "uvs",
-            "notMade"
+            "notMade",
+            "beside"
           ],
           "type": "object"
         },
@@ -538,7 +651,7 @@
         ],
         "type": "object"
       },
-      "maxItems": 32,
+      "maxItems": 64,
       "minItems": 1,
       "type": "array"
     },

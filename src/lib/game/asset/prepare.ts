@@ -17,6 +17,16 @@ export type PrepareRefusal = (typeof PREPARE_REFUSALS)[number];
 const FROM = ['source', 'master', ENGINE_ROLES.unreal, ENGINE_ROLES.unity] as const;
 const modelOf = (manifest: AssetManifest): AssetRepresentation | null => FROM.flatMap((role) => manifest.representations.filter((r) => r.role === role && r.format === 'glb' && !levelOf(r.path)))[0] ?? null;
 
+/**
+ * The pictures of a version a material may be given: its PNG files, but for those made for one engine beside a GLB. Those
+ * are no masters: Unreal's normals have their green turned over already and Unity's mask holds other figures in its
+ * channels, so one of them given to a material again would be turned, or packed, a second time.
+ */
+export function masterPictures(manifest: AssetManifest): AssetRepresentation[] {
+    const made = new Set((manifest.prepared?.beside ?? []).map((b) => b.file));
+    return manifest.representations.filter((r) => r.format === 'png' && !made.has(r.path));
+}
+
 /** Of a row of the asset. */
 export interface AssetFor {
     readonly state: string;

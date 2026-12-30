@@ -4,6 +4,7 @@
  */
 import { appendFile, mkdir, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { engineNames } from '@/lib/game/asset/name-rules';
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { blenderProfile, StartRefusedError } from '@/lib/tools/adapters/blender/launch';
@@ -231,6 +232,71 @@ describe('what is ours in the project', () => {
         expect(await s.adapter.apply(session, c, allowed(s, session, c, dry, call), call)).toEqual({ outcome: 'UNKNOWN', reason: 'CONNECTION_LOST' });
         expect(await s.adapter.read(session, { limit: 5 }, aCall())).toMatchObject({ ok: true });
         expect(await readdir(s.projectRoot)).not.toContain('Models');
+    });
+});
+
+describe('an FBX, and an approved version of an asset', () => {
+    const TO = 'Models/gate.fbx' as ProjectPath;
+    const FBX = { ...exportOf(1), args: { ...exportOf(1).args, engine: 'unity', to: TO } } as Command;
+    /** The same content, written down at another hour. */
+    const atAnotherHour = (bytes: Buffer): Buffer => Buffer.from(bytes.toString('utf8').replace(/"hour":\d+/, '"hour":0'));
+
+    it('is written, opened again, and is the same one when it was made at another hour', async () => {
+        const { dry, outcome } = await carriedOut(s, session, await planned(s, FBX));
+        expect(dry).toMatchObject({ effects: ['WRITE_FILE'], writes: [TO], changes: [{ op: 'CREATE', where: TO }] });
+        expect(outcome.outcome).toBe('EXECUTED');
+        expect(runner.asked.at(-1)!.commands.map((c) => [c.name, c.params])).toEqual([['asset.import', { file: 'in/model.glb' }], ['export.fbx', { file: 'out/model.fbx', preset: 'UNITY' }]]);
+        expect(await s.adapter.readBack(session, await planned(s, FBX), aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
+
+        const earlier = atAnotherHour(await readFile(inProject(TO)));
+        await writeFile(inProject(TO), earlier);
+        // Somebody else's, until we know that we wrote it: it is not even opened.
+        const before = runner.jobs.length;
+        expect(await dryRunOf(s, session, await planned(s, FBX))).toMatchObject({ changes: [{ op: 'UPDATE', editedByHand: true }] });
+        expect(runner.jobs).toHaveLength(before);
+        await new WrittenLedger(s.dataFolder, s.projectRoot).note(TO, sha256Of(earlier));
+        session = await connected(s);
+        expect(await dryRunOf(s, session, await planned(s, FBX))).toMatchObject({ changes: [], writes: [] });
+        expect(await s.adapter.readBack(session, await planned(s, FBX), aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
+        // Another model under it is another content.
+        const other = { ...FBX, args: { ...FBX.args, file: 'box-2.glb' } } as Command;
+        expect(await dryRunOf(s, session, await planned(s, other))).toMatchObject({ changes: [{ op: 'UPDATE', editedByHand: false }] });
+    });
+
+    it('is for one engine, and a GLB for none; and one model is named, of the project or of the assets', async () => {
+        const c = await planned(s, FBX);
+        const asset = { assetVersionId: 'version000001', sha256: sha256Of('shown') };
+        for (const args of [{ ...FBX.args, engine: null }, { ...exportOf(1).args, engine: 'unity' }, { ...FBX.args, engine: 'godot' }, { ...FBX.args, asset }, { ...FBX.args, file: null }, { ...FBX.args, file: 'gate.fbx' }])
+            expect(await s.adapter.dryRun(session, { ...c, args } as Command, aCall())).toMatchObject({ ok: false, error: { code: 'INVALID_ARGS' } });
+        expect(runner.jobs).toEqual([]);
+    });
+
+    it('a version is taken by the hash that was shown and only once it is approved, under names of ours', async () => {
+        const asked: unknown[] = [];
+        let no: string | null = null;
+        const of = await makeBlenderSubject({
+            assets: {
+                read: async (a) => {
+                    asked.push(a);
+                    return no ? { ok: false, reason: no } : { ok: true, asset: { model: boxGlb([1, 1, 1], 'evil name'), pictures: new Map(), names: engineNames('old_mill'), engines: [{ engine: 'unreal', levels: true }] } };
+                },
+                made: () => undefined,
+            },
+        });
+        try {
+            const open = await connected(of);
+            const asset = { assetVersionId: 'version000001', sha256: sha256Of('shown') };
+            const c = await planned(of, { ...FBX, args: { file: null, asset, engine: 'unreal', to: TO } } as Command);
+            expect((await carriedOut(of, open, c)).outcome.outcome).toBe('EXECUTED');
+            expect(asked[0]).toEqual({ ...asset, pictures: [], approved: true });
+            expect(of.runner!.asked[0]!.commands[1]).toMatchObject({ name: 'export.fbx', params: { preset: 'UNREAL', names: { mesh: 'SM_Old_Mill', material: 'M_Old_Mill', texture: 'T_Old_Mill' } } });
+            no = 'NOT_APPROVED';
+            expect(await of.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { code: 'INVALID_ARGS', detail: 'NOT_APPROVED' } });
+        } finally {
+            await of.dispose();
+        }
+        // Without the assets of a game there are none to export.
+        expect(await s.adapter.dryRun(session, await planned(s, { ...FBX, args: { file: null, asset: { assetVersionId: 'version000001', sha256: sha256Of('shown') }, engine: 'unreal', to: TO } } as Command), aCall())).toMatchObject({ ok: false, error: { detail: 'NO_ASSETS' } });
     });
 });
 

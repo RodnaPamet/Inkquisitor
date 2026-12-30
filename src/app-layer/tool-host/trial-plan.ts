@@ -23,8 +23,8 @@ const LOOK: Command = { id: 'project.check', version: 1, args: {}, plan: null };
 export const trialPlan: Planner = async ({ fake, asked }, soFar) => {
     const did = (commandId: string): boolean => soFar.some((c) => c.commandId === commandId && c.status === 'EXECUTED');
     if (asked?.do === 'PREPARE') {
-        const { assetVersionId, sha256, steps } = asked;
-        return did('asset.prepare') ? null : { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId, sha256, steps }, plan: null };
+        const { assetVersionId, sha256, steps, fbx } = asked;
+        return did('asset.prepare') ? null : { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId, sha256, steps, fbx }, plan: null };
     }
     if (asked) {
         const { documentId, buildPartly, handEdits } = asked;

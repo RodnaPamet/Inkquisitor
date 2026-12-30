@@ -73,7 +73,7 @@ async function hostWorks(deps: ToolHostDeps): Promise<string[]> {
 }
 const jobsOf = (bookId: string) => path.join(folders.appData, 'projects', bookId, 'jobs');
 const programOf = async (bookId: string) => (await listGameProjects(ctx, bookId)).projects[0].program;
-const exporting: Command = { id: 'asset.export', version: 1, args: { file: 'gate.glb' as ProjectPath, format: 'GLB', to: 'Export/gate.glb' as ProjectPath }, plan: null };
+const exporting: Command = { id: 'asset.export', version: 2, args: { file: 'gate.glb' as ProjectPath, asset: null, engine: null, to: 'Export/gate.glb' as ProjectPath }, plan: null };
 const looking: Command = { id: 'views.capture', version: 1, args: { file: 'gate.glb' as ProjectPath, views: ['FRONT'], width: 64, height: 64 }, plan: null };
 
 it('a trial of a real Blender is one look: it needs no engine record, asks nobody, and leaves nothing behind', async () => {

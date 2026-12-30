@@ -65,7 +65,7 @@ afterAll(() => prisma.$disconnect());
 
 const files = { files: [{ role: 'engine-unity', path: '/home/ada/mill.glb' }], origin: 'EDITED', parentVersion: 1 };
 const bodyOf = (tail: string): unknown =>
-    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 }, 'POST [assetId]/versions/[versionId]/prepare': { projectLinkId: 'nowhere', sha256: version.sha256, steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }] }, 'POST versions/[versionId]/preview': { sha256: 'a'.repeat(64) } })[tail] ?? {};
+    ({ POST: { elementId: spare }, 'PATCH [assetId]': { baseVersion: 1, budgetClass: 'prop.large' }, 'POST [assetId]/files': files, 'POST [assetId]/versions/[versionId]/decision': { decision: 'APPROVED', sha256: version.sha256 }, 'POST [assetId]/versions/[versionId]/prepare': { projectLinkId: 'nowhere', sha256: version.sha256, steps: [{ id: 'mesh.clean', version: 1, mergeMetres: 0, normals: 'KEEP' }], fbx: false }, 'POST versions/[versionId]/preview': { sha256: 'a'.repeat(64) } })[tail] ?? {};
 async function call(r: (typeof routes)[number], bookId: string): Promise<{ status: number; body: Record<string, unknown> }> {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const handler = (require(path.join(REPO_ROOT, r.file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[r.method];
