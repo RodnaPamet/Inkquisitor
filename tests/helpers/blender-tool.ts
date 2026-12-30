@@ -23,7 +23,7 @@ import { FAKE_BLENDER, fakeRunner, type FakeRunner } from './fake-runner';
 
 export const EXPORTED = 'Models/gate.glb';
 /** Turns `box-<n>.glb` of the project into one file: another `n`, another plan over the same thing. */
-export const exportOf = (n: number, to = EXPORTED): Command => ({ id: 'asset.export', version: 1, args: { file: `box-${n}.glb` as ProjectPath, format: 'GLB', to: to as ProjectPath }, plan: null });
+export const exportOf = (n: number, to = EXPORTED): Command => ({ id: 'asset.export', version: 2, args: { file: `box-${n}.glb` as ProjectPath, asset: null, engine: null, to: to as ProjectPath }, plan: null });
 export const lookAt = (over: object = {}): Command => ({ id: 'views.capture', version: 1, args: { file: 'box-1.glb' as ProjectPath, views: ['FRONT', 'RIGHT'], width: 64, height: 64, ...over }, plan: null });
 
 export interface BlenderSubject extends ContractSubject {

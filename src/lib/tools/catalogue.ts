@@ -92,10 +92,12 @@ const prepareStep = z.discriminatedUnion('id', [
             .max(LEVELS_MADE_MAX)
             .refine((r) => r.every((n, i) => i === 0 || n < r[i - 1]!), { message: 'each smaller than the one before' }),
     }),
+    /** One shape round the whole model, for a game to bump into. It takes the place of any the model brought. */
+    z.strictObject({ id: z.literal('mesh.collision'), version: z.literal(1), shape: z.enum(['BOX', 'CONVEX']) }),
 ]);
 export type PrepareStep = z.infer<typeof prepareStep>;
 /** The order they are done in, whatever is left out. */
-export const PREPARE_STEPS = ['transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods'] as const satisfies ReadonlyArray<PrepareStep['id']>;
+export const PREPARE_STEPS = ['transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods', 'mesh.collision'] as const satisfies ReadonlyArray<PrepareStep['id']>;
 
 /** The scene to look at: null for the one that is open, or a model file, which a tool with no window opens by itself. */
 const subject = projectFileSchema(MODEL_EXTENSIONS).nullable();
@@ -160,8 +162,8 @@ export const COMMANDS = {
         readBack: 'Its size in metres, its triangles, its materials and its path.',
     },
     'asset.prepare': {
-        version: 1,
-        does: 'Cleans a mesh and makes its smaller versions, in the job folder.',
+        version: 2,
+        does: 'Makes a model ready for its engines, in the job folder.',
         args: z.strictObject({
             assetVersionId: inkIdSchema,
             /** The version as it was shown (`versionSha256`): another one stops it. */
@@ -173,6 +175,8 @@ export const COMMANDS = {
                 .refine((s) => s.every((step, i) => i === 0 || PREPARE_STEPS.indexOf(step.id) > PREPARE_STEPS.indexOf(s[i - 1]!.id)), { message: 'each step once, in its order' })
                 // A GLB holds one point once for each face with another normal: thinned like that, the surface comes apart.
                 .refine((s) => !s.some((step) => step.id === 'mesh.lods') || s.some((step) => step.id === 'mesh.clean'), { message: 'smaller versions of a mesh nobody cleaned' }),
+            /** An FBX for each engine beside its GLB. */
+            fbx: z.boolean(),
         }),
         effectsOf: reads,
         timeLimitMs: 30 * MINUTE,
@@ -181,17 +185,25 @@ export const COMMANDS = {
         readBack: 'The output is opened in a second process and measured.',
     },
     'asset.export': {
-        version: 1,
-        does: 'Writes an asset as a model file.',
-        // which objects, and FBX for the engines, come with 14.4
+        version: 2,
+        does: 'Writes a model of the project, or an approved version of an asset, as a model file.',
         args: z
-            .strictObject({ file: projectFileSchema(['.glb']), format: z.enum(['GLB']), to: projectFileSchema(['.glb']) })
-            .refine((a) => a.file.toLowerCase() !== a.to.toLowerCase(), { message: 'an export over the file it is made from' }),
+            .strictObject({
+                file: projectFileSchema(['.glb']).nullable(),
+                /** The version as it was shown (`versionSha256`): another one stops it. */
+                asset: z.strictObject({ assetVersionId: inkIdSchema, sha256: fileHash }).nullable(),
+                /** Whom an FBX is for: each engine reads another one. A GLB is the same for all. */
+                engine: z.enum(['unity', 'unreal']).nullable(),
+                to: projectFileSchema(['.glb', '.fbx']),
+            })
+            .refine((a) => (a.file === null) !== (a.asset === null), { message: 'one model, of the project or of the assets' })
+            .refine((a) => (a.engine !== null) === (extensionOf(a.to) === '.fbx'), { message: 'an FBX is for one engine' })
+            .refine((a) => a.file?.toLowerCase() !== a.to.toLowerCase(), { message: 'an export over the file it is made from' }),
         effectsOf: () => ['WRITE_FILE'],
         timeLimitMs: 10 * MINUTE,
         answerMaxBytes: ANSWER_MAX_BYTES,
-        writes: ['.glb'],
-        readBack: 'The file is opened in a second process and measured, and a validator reads it.',
+        writes: ['.glb', '.fbx'],
+        readBack: 'The file is opened in a second process and measured. Which way an FBX stands in an engine is not known from that.',
     },
     'rig.build': {
         version: 1,

@@ -6,6 +6,7 @@ import raw from '@/lib/game/asset/check-limits.json';
 import { CHECK_IDS } from '@/lib/game/asset/check-ids';
 import { CHECK_LIMITS, checkLimits } from '@/lib/game/asset/check-limits';
 import type { JudgeInput } from '@/lib/game/asset/checks/judge';
+import { notMeasured } from '@/lib/game/asset/checks/facts';
 import { measureGlb } from '@/lib/game/asset/checks/measure';
 import { assetContentSchema, checkResultSchema } from '@/lib/game/asset/schema';
 import { checkOutcome, engineVerdicts } from '@/lib/game/asset/states';
@@ -291,7 +292,7 @@ describe('what must hold before an approval', () => {
         expect((await crate({ also: mapped((u) => u.map((n) => n + 2)) }, { unwrapped: true })).one('uv_overlap')).toMatchObject({ verdict: 'PASS', found: 0 });
     });
 
-    it('collision: at most eight parts of sixty-four points, each one closed and with no hollow in it', async () => {
+    it('collision: at most eight parts of a hundred and twenty-four triangles, each one closed and with no hollow in it', async () => {
         const parts = await crate({ collision: false, also: (g) => { for (let i = 0; i < 9; i++) g.node(`UCX_Crate_0${i}`, g.mesh(box(), `Part${i}`)); } });
         expect(parts.one('collision_parts')).toMatchObject({ verdict: 'FAIL', found: 9 });
         // An L, seen from above: closed, and hollow at its corner.
@@ -306,6 +307,87 @@ describe('what must hold before an approval', () => {
         const twice = triangles.map(([a, b, c]) => [a + points.length, b + points.length, c + points.length] as const);
         const spare = await crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh({ points: [...points, ...points], triangles: twice }, 'L')) });
         expect(spare.one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1 });
+    });
+
+    /** Points on a ball, closed and with no hollow: 2 * points - 4 triangles. */
+    const ball = (rings: number, around: number, size = 0.5): Shape => {
+        const points: Array<readonly [number, number, number]> = [[0, size, 0]];
+        for (let r = 1; r <= rings; r++)
+            for (let i = 0; i < around; i++) {
+                const [up, turn] = [(Math.PI * r) / (rings + 1), (2 * Math.PI * i) / around];
+                points.push([size * Math.sin(up) * Math.cos(turn), size * Math.cos(up), size * Math.sin(up) * Math.sin(turn)]);
+            }
+        points.push([0, -size, 0]);
+        const [at, last] = [(r: number, i: number) => 1 + r * around + (i % around), points.length - 1];
+        const triangles: Array<readonly [number, number, number]> = [];
+        for (let i = 0; i < around; i++) {
+            triangles.push([0, at(0, i + 1), at(0, i)], [last, at(rings - 1, i), at(rings - 1, i + 1)]);
+            for (let r = 0; r + 1 < rings; r++) triangles.push([at(r, i), at(r, i + 1), at(r + 1, i + 1)], [at(r, i), at(r + 1, i + 1), at(r + 1, i)]);
+        }
+        return { points, triangles };
+    };
+    const shape = (s: Shape) => crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh(s, 'Ball')) });
+
+    it('collision: a hundred and twenty-four triangles are taken, and two more are not', async () => {
+        const taken = await shape(ball(1, 62));
+        expect(taken.one('collision_triangles')).toMatchObject({ verdict: 'PASS', found: 124, allowed: 124 });
+        expect(['collision_closed', 'collision_convex'].map((c) => taken.one(c)?.verdict)).toEqual(['PASS', 'PASS']);
+        expect((await shape(ball(1, 63))).one('collision_triangles')).toMatchObject({ verdict: 'FAIL', found: 126, allowed: 124, about: 'UCX_Crate_01' });
+    });
+
+    it('collision: a dent of a hundredth of a per cent of its size is the rounding of a file, and a deeper one is a hollow', async () => {
+        const dented = (by: number) => {
+            const { points, triangles } = ball(3, 8);
+            // One point of the middle ring, drawn in behind the four around it.
+            return shape({ points: points.map((p, i) => (i === 9 ? [p[0] * by, p[1], p[2] * by] as const : p)), triangles });
+        };
+        expect((await shape(ball(3, 8))).one('collision_convex')?.verdict).toBe('PASS');
+        expect((await dented(0.6)).one('collision_convex')).toMatchObject({ verdict: 'FAIL', found: 1 });
+    });
+
+    it('collision: one that takes up more than half as much room again warns, and holds nothing back', async () => {
+        const wide = (by: number) => crate({ collision: false, also: (g) => void g.node('UCX_Crate_01', g.mesh(box([-by / 2, 0, -0.5], [by / 2, 1, 0.5]), 'Wide')) });
+        expect((await wide(1.5)).one('collision_volume')).toMatchObject({ verdict: 'PASS', allowed: 150 });
+        expect((await wide(1.6)).one('collision_volume')).toMatchObject({ verdict: 'FAIL', found: 160, blocks: false });
+        // A model that is not closed has no volume to hold it against.
+        const open = await crate({ collision: false, also: (g) => { g.node('UCX_Crate_01', g.mesh(box(), 'Shape')); g.node('Sheet', g.mesh({ ...box(), triangles: box().triangles.slice(2) }, 'Sheet')); } });
+        expect(open.one('collision_volume')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOT_CLOSED', blocks: false });
+    });
+
+    it('a file with nothing in it but a collision shape shows no model, and nothing passes', async () => {
+        const g = new Glb();
+        g.node('UCX_Crate_00', g.mesh(box(), 'Shape'));
+        const { one, results } = await of(g.bytes());
+        expect(one('has_triangles')).toMatchObject({ verdict: 'NOT_ASSESSED', reason: 'NOTHING_IN_IT' });
+        expect(checkOutcome(results)).toBe('CHECK_FAILED');
+        expect(verdictOf(results)).toMatchObject({ ready: false });
+    });
+
+    it('a file made beside a GLB has that GLB’s figures, is as ready as it is, and says that nobody saw it stand in its engine', async () => {
+        const measured = await measureGlb(crateGlb());
+        const glb = { file: { path: 'engine-unity/crate.glb', role: 'engine-unity' as const, format: 'glb' as const }, measured };
+        const [fbx, picture] = [
+            { path: 'engine-unity/crate.fbx', role: 'engine-unity' as const, format: 'fbx' as const },
+            { path: 'engine-unity/T_Crate_BC.png', role: 'engine-unity' as const, format: 'png' as const },
+        ];
+        const nothing = notMeasured('FORMAT_NOT_READ');
+        const model = { is: 'MODEL' as const, file: fbx.path, sha256: 'a'.repeat(64), glb: glb.file.path, triangles: 24, axes: 'UNCONFIRMED' as const };
+        const colour = { is: 'PICTURE' as const, file: picture.path, sha256: 'b'.repeat(64), glb: glb.file.path, map: 'BASE_COLOUR' as const, colourSpace: 'SRGB' as const, green: null };
+        const said = (files: JudgeInput['files']) => {
+            const { results } = judged(measured, { targetProfiles: ['unity-desktop-urp'], files });
+            results.forEach((r) => checkResultSchema.parse(r));
+            return { of: (file: string) => results.filter((r) => r.file === file).map((r) => [r.check, r.verdict, r.reason]), outcome: checkOutcome(results), blocked: results.filter((r) => r.blocks && r.verdict !== 'PASS').map((r) => [r.check, r.file]) };
+        };
+        // Twelve triangles of the crate and twelve of its shape.
+        const good = said([glb, { file: fbx, measured: nothing, beside: model }, { file: picture, measured: nothing, beside: colour }]);
+        expect(good.of(fbx.path)).toEqual([['opens', 'PASS', 'MEASURED_AS_GLB'], ['figures_of_glb', 'PASS', 'MEASURED_AS_GLB'], ['root_transform', 'NOT_ASSESSED', 'AXES_UNCONFIRMED']]);
+        expect(good.of(picture.path)).toEqual([['opens', 'PASS', 'MEASURED_AS_GLB'], ['figures_of_glb', 'PASS', 'MEASURED_AS_GLB']]);
+        expect([good.outcome, good.blocked]).toEqual(['CHECKED', []]);
+        // Another number of triangles is another model.
+        expect(said([glb, { file: fbx, measured: nothing, beside: { ...model, triangles: 12 } }]).blocked).toEqual([['figures_of_glb', fbx.path]]);
+        // Without its GLB it is an FBX like any other, and those are not read.
+        expect(said([{ file: fbx, measured: nothing, beside: model }]).outcome).toBe('CHECK_FAILED');
+        expect(said([glb, { file: fbx, measured: nothing }])).toMatchObject({ outcome: 'CHECK_FAILED', blocked: expect.arrayContaining([['opens', fbx.path]]) });
     });
 
     it('a skin: at most four bones a point, and what they pull adds up to one', async () => {

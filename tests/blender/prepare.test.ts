@@ -8,8 +8,9 @@ import path from 'node:path';
 import { preparedPath } from '@/lib/game/asset/ask';
 import type { Measured } from '@/lib/game/asset/checks/facts';
 import { measureGlb } from '@/lib/game/asset/checks/measure';
-import { MARKER_NAME, MARKER_SIZE, MARKER_TRIANGLES, markerModelGlb } from '@/lib/game/marker-model';
-import type { PreparedAsset } from '@/lib/tools/adapters/blender/assets';
+import { engineNames } from '@/lib/game/asset/name-rules';
+import { MARKER_SIZE, MARKER_TRIANGLES, markerModelGlb } from '@/lib/game/marker-model';
+import type { PreparedAsset, PreparedFile } from '@/lib/tools/adapters/blender/assets';
 import { COMMANDS, type PrepareStep } from '@/lib/tools/catalogue';
 import { sha256Of } from '@/lib/tools/command';
 import type { Command } from '@/lib/tools/contract';
@@ -32,16 +33,21 @@ afterEach(async () => {
     for (const s of open.splice(0)) await s.dispose();
 });
 /** What came of it, and each file with its bytes, by its level. */
-async function prepare(model: Buffer, steps: readonly PrepareStep[]): Promise<{ made: PreparedAsset; files: ReadonlyMap<number, Buffer> }> {
+async function prepare(model: Buffer, steps: readonly PrepareStep[], fbx = false): Promise<{ made: PreparedAsset; files: ReadonlyMap<number, Buffer>; fbx: ReadonlyMap<string, Buffer> }> {
     let made: PreparedAsset | null = null;
-    const s = await makeBlenderSubject({ real: { executable, version: '5.2.6' }, assets: { read: async () => ({ ok: true, asset: { model, pictures: new Map() } }), made: (one) => void (made = one) } });
+    const s = await makeBlenderSubject({ real: { executable, version: '5.2.6' }, assets: { read: async () => ({ ok: true, asset: { model, pictures: new Map(), names: engineNames('thing'), engines: [{ engine: 'unity', levels: true }, { engine: 'unreal', levels: false }] } }), made: (one) => void (made = one) } });
     open.push(s);
     const call = aCall({ deadlineMs: 240_000 });
-    const command = { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId: 'version000001', sha256: sha256Of(model), steps }, plan: null } as unknown as Command;
+    const command = { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId: 'version000001', sha256: sha256Of(model), steps, fbx }, plan: null } as unknown as Command;
     const seen = await s.adapter.observe(await connected(s), command, call);
     if (!seen.ok) throw new Error(`${seen.error.code} ${seen.error.detail ?? ''}`);
     const { files } = made! as PreparedAsset;
-    return { made: made!, files: new Map(await Promise.all(files.map(async (f) => [f.level, await readFile(path.join(s.jobsRoot, call.callId, f.jobPath))] as const))) };
+    const read = (f: PreparedFile) => readFile(path.join(s.jobsRoot, call.callId, f.jobPath));
+    return {
+        made: made!,
+        files: new Map(await Promise.all(files.filter((f) => f.format === 'glb').map(async (f) => [f.level, await read(f)] as const))),
+        fbx: new Map(await Promise.all(files.filter((f) => f.format === 'fbx').map(async (f) => [`${f.engine}-${f.level}`, await read(f)] as const))),
+    };
 }
 /** Judged as the host judges it: every file, a level against the model it was made from. */
 async function judge(files: ReadonlyMap<number, Buffer>, made: PreparedAsset, solid = true) {
@@ -73,9 +79,39 @@ it('the marker goes through every step with its size, its way round and its tria
     const { made, files } = await prepare(markerModelGlb(), [NORMALISE, CLEAN, UVS, LODS]);
     expect(made.prepared).toEqual({ uvs: 'MADE', notMade: [{ level: 1, reason: 'TOO_SMALL' }, { level: 2, reason: 'TOO_SMALL' }] });
     const { bad, content } = await judge(files, made, false);
-    expect(content.meshes).toMatchObject([{ name: MARKER_NAME, triangles: MARKER_TRIANGLES, size: MARKER_SIZE }]);
-    // No shape to bump into comes with it: that is the next step's. Nothing else holds it back.
+    expect(content.meshes).toMatchObject([{ name: 'SM_Thing', triangles: MARKER_TRIANGLES, size: MARKER_SIZE }]);
+    // Nobody asked for a shape to bump into. Nothing else holds it back.
     expect(bad.filter(([check]) => check !== 'collision_parts')).toEqual([]);
+});
+
+it.each(['BOX', 'CONVEX'] as const)('with a shape to bump into (%s) and an FBX for each engine there is nothing left to hold it back', async (shape) => {
+    const { made, files, fbx } = await prepare(eggGlb(), [NORMALISE, CLEAN, UVS, LODS, { id: 'mesh.collision', version: 1, shape }], true);
+    const { bad, content, verdict } = await judge(files, made);
+    expect(bad).toEqual([]);
+    expect(content.meshes.map((m) => m.name)).toEqual(['SM_Thing_LOD0', 'SM_Thing_LOD1', 'SM_Thing_LOD2']);
+    // One shape, in the file of the model itself, named for the mesh it belongs to.
+    expect(content.collision).toMatchObject([{ name: 'UCX_SM_Thing_LOD0_00', closed: true, convex: true }]);
+    // The box of a round thing is a good deal larger than it is, and that is said; the hull is not.
+    expect(verdict('collision_volume')).toEqual([shape === 'BOX' ? 'FAIL' : 'PASS']);
+    expect([...fbx.keys()]).toEqual(['unity-0', 'unity-1', 'unity-2', 'unreal-0']);
+    // As many triangles as our own reader finds in the GLB beside it, the shape counted too.
+    const triangles = (level: number) => content.lods.find((l) => l.level === level)!.triangles;
+    const measured = await measureGlb(files.get(0)!);
+    const shapes = measured.ok ? measured.facts.collision.reduce((n, c) => n + c.triangles, 0) : NaN;
+    expect(made.files.filter((f) => f.format === 'fbx').map((f) => f.triangles)).toEqual([triangles(0) + shapes, triangles(1), triangles(2), triangles(0) + shapes]);
+});
+
+it('a model with levels and a camera of its own keeps the levels, and its FBX holds as much as its GLB', async () => {
+    const g = new Glb();
+    g.node('Egg_LOD0', g.mesh(egg(48), 'Egg'));
+    g.node('Egg_LOD1', g.mesh(egg(24), 'Egg less'));
+    g.node('Shot', null, { camera: 0 });
+    const { made, files } = await prepare(g.bytes({ cameras: [{ type: 'perspective', perspective: { yfov: 0.8, znear: 0.1 } }] }), [NORMALISE, CLEAN, UVS, LODS], true);
+    expect(made.prepared.notMade.map((l) => l.reason)).toEqual(['HAS_LEVELS', 'HAS_LEVELS']);
+    const measured = await measureGlb(files.get(0)!);
+    if (!measured.ok) throw new Error(measured.reason);
+    expect(measured.facts.levels.map((l) => [l.level, l.meshes])).toEqual([[0, ['SM_Thing_LOD0']], [1, ['SM_Thing_LOD1']]]);
+    expect(made.files.filter((f) => f.format === 'fbx').map((f) => f.triangles)).toEqual([measured.facts.triangles, measured.facts.triangles]);
 });
 
 it('a solid with enough triangles gets its levels, and they pass every check an engine asks of them', async () => {

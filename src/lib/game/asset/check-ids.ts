@@ -47,7 +47,9 @@ export const CHECKS = {
     collision_parts: 19,
     collision_closed: 19,
     collision_convex: 19,
-    collision_points: 19,
+    collision_triangles: 19,
+    collision_volume: 19,
+    figures_of_glb: 8,
     skin_influences: 20,
     skin_weights: 20,
     clips: 21,
@@ -57,7 +59,7 @@ export const CHECKS = {
 export type CheckId = keyof typeof CHECKS;
 export const CHECK_IDS = Object.freeze(Object.keys(CHECKS)) as readonly string[] as readonly [CheckId, ...CheckId[]];
 /** What the figure of a check is to the one that was found, where it is not the most there may be. */
-export const ALLOWED_IS: Readonly<Partial<Record<CheckId, 'AT_LEAST' | 'ASKED'>>> = Object.freeze({ has_triangles: 'AT_LEAST', lod_levels: 'AT_LEAST', lod_smallest: 'AT_LEAST', lightmap_gutter: 'AT_LEAST', height: 'ASKED', texel_density: 'ASKED' });
+export const ALLOWED_IS: Readonly<Partial<Record<CheckId, 'AT_LEAST' | 'ASKED'>>> = Object.freeze({ has_triangles: 'AT_LEAST', lod_levels: 'AT_LEAST', lod_smallest: 'AT_LEAST', lightmap_gutter: 'AT_LEAST', height: 'ASKED', texel_density: 'ASKED', figures_of_glb: 'ASKED' });
 export const isCheckId = (text: string): text is CheckId => Object.hasOwn(CHECKS, text);
 
 /** Why a file was refused by its header, its JSON and the first bytes of its pictures alone. */
@@ -87,6 +89,10 @@ export const CHECK_REASONS = [
     'NOT_IN_THE_BRIEF',
     /** No triangle in the scene: nothing to judge, which is not nothing wrong. */
     'NOTHING_IN_IT',
+    /** Nothing here opens it: it was made in one job with the GLB beside it, and that one was measured. */
+    'MEASURED_AS_GLB',
+    /** Nobody has opened an FBX of ours in its engine yet (15.4, 16.4). */
+    'AXES_UNCONFIRMED',
     /** Only Blender or an engine can make this check. */
     'NOT_CHECKED_HERE',
     'NOT_CLOSED',

@@ -34,7 +34,9 @@ export const isAskReason = (code: unknown): code is AskReason => ASK_REASONS.inc
 const LEVEL = /_LOD(\d{1,2})\.glb$/i;
 
 /** What a file made here is called: by its role and the asset's key, and by its level where it is a smaller version. */
-export const preparedPath = (role: string, key: string, level: number): string => `${role}/${key}${level ? `_LOD${level}` : ''}${ASKED_ENDING}`;
+export const preparedPath = (role: string, key: string, level: number, format: 'glb' | 'fbx' = 'glb'): string => `${role}/${key}${level ? `_LOD${level}` : ''}.${format}`;
+/** A picture made for an engine goes by its name in the rules (`name-rules.ts`), which has the asset's key in it. */
+export const picturePath = (role: string, name: string): string => `${role}/${name}.png`;
 
 /**
  * What each file is called in the version: by its role and the asset's key, never by the name it had on the author's disk.

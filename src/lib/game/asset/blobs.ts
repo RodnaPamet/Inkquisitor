@@ -4,7 +4,8 @@
  * no key: this never leaves the author's computer, and a key would only stop them from checking it themselves.
  *
  * TAKING ONE IN: it is opened once and judged by what was opened; copied to `blobs/staging/` and hashed as it is copied;
- * its claims are read (`prefilter.ts`) before anything else is done with it; and only then does it get its name. So what is
+ * its claims are read (`prefilter.ts`) before anything else is done with it, or, of a file made here that nothing here
+ * opens, its hash is held against the one it had when it was made; and only then does it get its name. So what is
  * under a hash is whole, and what is in `staging` is nothing: the tool host empties it as it starts.
  *
  * NOT ENCRYPTED, and the page says so: they are the author's own files on their own disk, and an engine has to read them.
@@ -32,7 +33,15 @@ export function blobPath(appData: string, bookId: string, sha256: string): strin
     return path.join(blobsOf(appData, bookId), 'sha256', sha256.slice(0, 2), sha256);
 }
 
-export type TakenIn = { ok: true; sha256: string; bytes: number; facts: PrefilterFacts; /** It was not here before. */ isNew: boolean } | { ok: false; reason: AskReason };
+interface Kept {
+    ok: true;
+    sha256: string;
+    bytes: number;
+    /** It was not here before. */
+    isNew: boolean;
+}
+type NotKept = { ok: false; reason: AskReason };
+export type TakenIn = (Kept & { facts: PrefilterFacts }) | NotKept;
 
 const codeOf = (err: unknown): string | undefined => (err as NodeJS.ErrnoException).code;
 const CANNOT_OPEN: Readonly<Record<string, AskReason>> = { ENOENT: 'FILE_MISSING', ENOTDIR: 'FILE_MISSING', EACCES: 'NOT_ALLOWED_TO_READ', EPERM: 'NOT_ALLOWED_TO_READ' };
@@ -59,6 +68,21 @@ async function copyHashed(from: FileHandle, to: FileHandle, size: number, signal
 
 /** Copy one file of the author's into the game's own folder. Their file is read, and never touched. */
 export async function takeIn(appData: string, bookId: string, file: string, signal: AbortSignal): Promise<TakenIn> {
+    let facts: PrefilterFacts | null = null;
+    const kept = await copyIn(appData, bookId, file, signal, (staged) => {
+        const claims = claimsOf(staged);
+        if (!claims.ok) return claims.reason;
+        ({ facts } = claims);
+        return null;
+    });
+    return kept.ok ? { ...kept, facts: facts! } : kept;
+}
+
+/** The same for a file that was made here and that no reader of ours opens: it is the one with this hash, or it is not taken. */
+export const takeInOurs = (appData: string, bookId: string, file: string, sha256: string, signal: AbortSignal): Promise<Kept | NotKept> => copyIn(appData, bookId, file, signal, (_, found) => (found === sha256 ? null : 'FILE_CHANGED'));
+
+/** `refuse` looks at the whole copy, before it has a name. */
+async function copyIn(appData: string, bookId: string, file: string, signal: AbortSignal, refuse: (staged: string, sha256: string) => AskReason | null): Promise<Kept | NotKept> {
     let from: FileHandle;
     try {
         // NONBLOCK: a pipe under a file's name would otherwise hold the open for ever.
@@ -75,14 +99,14 @@ export async function takeIn(appData: string, bookId: string, file: string, sign
         const to = await open(staged, 'wx', 0o600);
         const sha256 = await copyHashed(from, to, size, signal).finally(() => to.close());
         if (sha256 === null) return { ok: false, reason: 'FILE_CHANGED' };
-        const claims = claimsOf(staged);
-        if (!claims.ok) return { ok: false, reason: claims.reason };
+        const no = refuse(staged, sha256);
+        if (no) return { ok: false, reason: no };
         const place = blobPath(appData, bookId, sha256);
         await mkdir(path.dirname(place), { recursive: true, mode: 0o700 });
         const isNew = !(await readdir(path.dirname(place))).includes(sha256);
         // Over one that is there already too: the same bytes, unless that one was damaged.
         await rename(staged, place);
-        return { ok: true, sha256, bytes: size, facts: claims.facts, isNew };
+        return { ok: true, sha256, bytes: size, isNew };
     } catch (err) {
         signal.throwIfAborted();
         return { ok: false, reason: codeOf(err) === 'ENOSPC' || codeOf(err) === 'EDQUOT' ? 'NO_ROOM' : 'COULD_NOT_COPY' };

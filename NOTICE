@@ -152,15 +152,19 @@ MIT License
   https://github.com/djeada/blender-mcp-server
   Copyright (c) 2026 Adam Djellouli
 
-  Two steps of making a model ready for an engine (Phase 14.4), adapted from
+  Four parts of making a model ready for an engine (Phase 14.4), adapted from
   version 0.5.0 (commit 28867c7bdf9f48116d62e9b56c3196c7c4e54d24): laying a
   model's surface out flat and looking at what came of it
   (bridges/blender/runner/ink/commands/uv_auto.py, from
-  examples/library/uv_unwrap.py and uv_inspect.py), and the loop that makes
+  examples/library/uv_unwrap.py and uv_inspect.py), the loop that makes
   smaller versions of a model (bridges/blender/runner/ink/commands/
-  mesh_lods.py, from examples/library/generate_lods.py). The project's
-  licence is reproduced in both files, which are part of a program under the
-  GNU General Public License, version 3 or later (bridges/blender/LICENSE).
+  mesh_lods.py, from examples/library/generate_lods.py), the simple shape a
+  game bumps into (bridges/blender/runner/ink/commands/mesh_collision.py,
+  from examples/library/collision_proxy.py), and an export that is read
+  before it gets its name (`staged` in bridges/blender/runner/ink/
+  exporting.py, from examples/library/game_export.py). The project's
+  licence is reproduced in all four files, which are part of a program under
+  the GNU General Public License, version 3 or later (bridges/blender/LICENSE).
   The project is distributed under the MIT License, whose text is reproduced
   above.
 

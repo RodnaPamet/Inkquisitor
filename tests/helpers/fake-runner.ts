@@ -7,7 +7,10 @@
  * author at work in it.
  *
  * A MODEL MADE READY (14.4) is that model again, a file for each level, each with its level among the same words; `notMade`
- * says from which level on there is none.
+ * says from which level on there is none. Its materials get the names of the job. The shape to bump into is the model's own:
+ * none is made here.
+ *
+ * ITS FBX is a line of JSON too, with the hour it was made in it: made twice, two files with one content.
  */
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -30,6 +33,9 @@ interface Params {
     release?: string[];
     level?: number;
     ratios?: number[];
+    names?: { mesh: string; material: string; texture: string };
+    preset?: 'UNITY' | 'UNREAL';
+    shape?: string;
 }
 type Turn = GreyPlace['rotation'];
 export interface FakeThing {
@@ -44,6 +50,11 @@ export interface FakeThing {
 export interface FakeScene {
     things: FakeThing[];
 }
+const FBX = 'FAKE-FBX ';
+let hour = 0;
+export const fbxOf = (model: Buffer, preset: string): Buffer => Buffer.from(FBX + JSON.stringify({ hour: ++hour, triangles: trianglesOf(model), content: sha256Of(`${preset} ${sha256Of(model)}`) }));
+const readFbx = (bytes: Buffer): { triangles: number; content: string } => JSON.parse(bytes.toString('utf8').slice(FBX.length)) as { triangles: number; content: string };
+
 const HEAD = 'FAKE-BLEND ';
 export const sceneOf = (blend: Buffer): FakeScene => JSON.parse(blend.toString('utf8').slice(HEAD.length)) as FakeScene;
 /** What the author does in the scene, and saves. */
@@ -88,10 +99,10 @@ interface Written {
     asLeft?: true;
 }
 
-const jsonOf = (glb: Buffer): { asset: Record<string, unknown>; nodes: { name: string }[]; accessors: { count: number }[]; meshes: { primitives: { indices: number }[] }[] } => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
-const exported = (glb: Buffer, level = 0): Buffer => {
+const jsonOf = (glb: Buffer): { asset: Record<string, unknown>; nodes: { name: string }[]; materials?: { name?: string }[]; accessors: { count: number }[]; meshes: { primitives: { indices: number }[] }[] } => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
+const exported = (glb: Buffer, { level = 0, names }: Params): Buffer => {
     const json = jsonOf(glb);
-    const text = Buffer.from(JSON.stringify({ ...json, asset: { ...json.asset, generator: level ? `fake export, level ${level}` : 'fake export' } }));
+    const text = Buffer.from(JSON.stringify({ ...json, ...(names && json.materials ? { materials: json.materials.map((m, i) => ({ ...m, name: names.material + (i ? `_${String(i + 1).padStart(2, '0')}` : '') })) } : {}), asset: { ...json.asset, generator: level ? `fake export, level ${level}` : 'fake export' } }));
     const padded = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
     const rest = glb.subarray(20 + glb.readUInt32LE(12));
     const head = Buffer.from(glb.subarray(0, 20));
@@ -147,7 +158,10 @@ export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
             for (const { id, name, params } of job.commands) {
                 const metrics: Record<string, unknown> = {};
                 const more: Record<string, unknown> = {};
-                if (name === 'asset.import') {
+                if (name === 'asset.import' && params.file!.endsWith('.fbx')) {
+                    const { triangles, content } = readFbx(await read(params.file!));
+                    Object.assign(metrics, { objects: [], triangles, contentSha256: content });
+                } else if (name === 'asset.import') {
                     model = await read(params.file!);
                     metrics.objects = jsonOf(model).nodes.map((n, i) => ({ id: `o${i}`, name: n.name, type: 'MESH' }));
                     metrics.triangles = trianglesOf(model);
@@ -171,19 +185,22 @@ export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
                 if (name === 'asset.validate') more.checks = [{ id: 'loose-points', result: 'PASS', value: 0, limit: 0 }, { id: 'pivot', result: 'WARN', object: 'o0' }];
                 if (name === 'render.sheet') await leave(params.file!, fakePicture(params.cellPixels! * 5, params.cellPixels!, 0));
                 if (name === 'uv.auto') Object.assign(metrics, { parts: jsonOf(model).nodes.length, kept: runner.kept, islands: 1 });
-                if (name === 'export.gltf') {
+                if (name === 'mesh.collision') Object.assign(metrics, { shape: params.shape, triangles: 12, points: 8, replaced: 1 });
+                if (name === 'export.gltf' || name === 'export.fbx') {
                     const none = runner.notMade !== null && (params.level ?? 0) >= runner.notMade.from;
                     metrics.written = !none;
                     if (none) metrics.reason = runner.notMade!.reason;
                     else {
-                        const bytes = exported(model, params.level);
-                        metrics.triangles = trianglesOf(bytes);
+                        const glb = exported(model, params);
+                        const bytes = name === 'export.fbx' ? fbxOf(glb, params.preset!) : glb;
+                        metrics.triangles = trianglesOf(glb);
+                        if (name === 'export.fbx') metrics.contentSha256 = readFbx(bytes).content;
                         await leave(params.file!, bytes);
                     }
                 }
                 commands.push({ id, name, status: 'DONE', seconds: 0, metrics, ...more });
             }
-            const said: Written = { result: { schema: 'blender-result/3', jobId: job.jobId, status: 'SUCCEEDED', blender: o.blender ?? FAKE_BLENDER, commands, outputs, error: null }, exitCode: 0 };
+            const said: Written = { result: { schema: 'blender-result/4', jobId: job.jobId, status: 'SUCCEEDED', blender: o.blender ?? FAKE_BLENDER, commands, outputs, error: null }, exitCode: 0 };
             const change = runner.next;
             runner.next = null;
             await writeFile(path.join(jobFolder, 'result.json'), JSON.stringify(said.result));
