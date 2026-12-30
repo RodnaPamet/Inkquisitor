@@ -72,7 +72,10 @@ interface MapAnswer {
 const mapOf = async (page: Page, api: string, kind: string) => ((await (await page.request.get(`${api}/maps/${kind}`)).json()) as { map: MapAnswer }).map;
 
 async function centreOf(page: Page, elementId: string) {
-    const box = (await page.locator(`[data-story-node="${elementId}"]`).boundingBox())!;
+    // The canvas measures itself at most every 200 ms: just back from the list, its cards are not drawn until it has.
+    const card = page.locator(`[data-story-node="${elementId}"]`);
+    await expect(card).toBeVisible();
+    const box = (await card.boundingBox())!;
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
