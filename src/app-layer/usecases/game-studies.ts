@@ -70,11 +70,13 @@ async function auditRefusal(ctx: WorkspaceRequestContext, studyId: string | null
 }
 
 /** Every write begins here: studies are offered, the person may, and this edition keeps evidence. */
-async function assertMayWrite(ctx: WorkspaceRequestContext, studyId: string | null): Promise<void> {
+async function assertMayWrite(ctx: WorkspaceRequestContext): Promise<void> {
     assertStudiesOffered();
     await assertPermission(ctx, 'game.study');
     if (!evidenceKeptHere()) {
-        await auditRefusal(ctx, studyId, { reason: 'STUDY_LOCAL_ONLY' });
+        // No study is named: here it is known by the request alone and nothing has looked it up, and no text of a
+        // caller's choosing goes into the trail.
+        await auditRefusal(ctx, null, { reason: 'STUDY_LOCAL_ONLY' });
         throw refusedHere();
     }
 }
@@ -167,6 +169,26 @@ export async function actGrantInRoom(db: EvidenceTx, workspaceId: string, studyI
     return assertActAllowed(rightsOf(study, newest ? declarationView(newest, studyKey) : null), act, target);
 }
 
+/**
+ * THE WAY EVERY WRITER OF EVIDENCE COMES IN (17.2 on), in the request and again in the job: studies are offered, the
+ * person may, this edition keeps evidence; then, in the room and under the study's lock, the grant for `act`, handed to
+ * `work` with the transaction. A REFUSED ACT IS AUDITED: the refusal is found inside the transaction, which rolls back,
+ * and its row (the code, the ground and the act) is written after it, in a transaction of its own. Nothing else is
+ * caught: a 404 for a study that is not there and a 409 for a closed one pass as they are.
+ */
+export async function withActGrant<T>(ctx: WorkspaceRequestContext, studyId: string, act: StudyAct, target: StudyTarget, work: (db: EvidenceTx, grant: ActGrant) => Promise<T>): Promise<T> {
+    await assertMayWrite(ctx);
+    try {
+        return await runInEvidenceRoom(ctx, async (db) => {
+            await EvidenceStudyRepository.lock(db, studyId);
+            return work(db, await actGrantInRoom(db, ctx.workspaceId, studyId, act, target));
+        });
+    } catch (err) {
+        if (err instanceof StudyRefusedError) await auditRefusal(ctx, studyId, err.refusal);
+        throw err;
+    }
+}
+
 export async function listGameStudies(ctx: WorkspaceRequestContext): Promise<{ studies: GameStudyView[]; truncated: boolean; max: number }> {
     assertStudiesOffered();
     await assertPermission(ctx, 'game.study');
@@ -216,7 +238,7 @@ const FILE_STUDY_ACTS = STUDY_ACTS.filter((a) => a !== 'PLAY_NOTES' && a !== 'PR
  * `declareGameStudy`, every act is refused `RIGHTS_BASIS_MISSING`.
  */
 export async function createGameStudy(ctx: WorkspaceRequestContext, input: unknown): Promise<GameStudyView> {
-    await assertMayWrite(ctx, null);
+    await assertMayWrite(ctx);
     const data = GameStudyInput.parse(input);
     const { basis, mode, ...texts } = data;
     if (mode === 'FILES' && !FILE_STUDY_ACTS.some((act) => RIGHTS_MATRIX[basis][act].state === 'ALLOW')) {
@@ -249,7 +271,7 @@ export async function createGameStudy(ctx: WorkspaceRequestContext, input: unkno
  * stored; 409 `STUDY_CLOSED`.
  */
 export async function declareGameStudy(ctx: WorkspaceRequestContext, studyId: string, input: unknown): Promise<GameStudyDeclarationView> {
-    await assertMayWrite(ctx, studyId);
+    await assertMayWrite(ctx);
     const data = GameStudyDeclarationInput.parse(input);
     const answers = { rightsHolder: data.rightsHolder ?? null, protection: data.protection ?? null, antiCheat: data.antiCheat ?? null, online: data.online ?? null, termsBarAnalysis: data.termsBarAnalysis ?? null };
     let details;

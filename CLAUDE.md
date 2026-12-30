@@ -4882,13 +4882,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   THAT cell in `docs/launch-reviews/game-study-review.md`, the rules they read unchanged since (`studyCellRefusals`,
   `STUDY_REVIEWED_PATHS`); a cell that waits for the owner only by an owner decision; a file with a lock on it never. EVERY
   ACT ASKS `assertActAllowed` and nothing else decides: its `ActGrant` is what the repository's writers of a part, a piece
-  of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time. A refusal is
+  of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time; a writer comes in
+  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back. A refusal is
   a code of `STUDY_REFUSALS`, worded on its own under `game.study.refusals`, audited with the code, ground and act alone; a
   declaration that says the copy was not come by properly, or that a duty not to look stands, is refused and NOT stored. A
   declaration is append-only (grant and trigger); a study's ground, mode and folder never change. TWO LOCKS: the `Evidence…`
   tables are reached only through `runInEvidenceRoom` (`EvidenceTx`), the one setter of `app.evidence_room`, which their
   RESTRICTIVE `evidence_room` policy asks; and no model module reaches a module of the room, nor the room a model module
-  (the guard's census: a new module that names an evidence table joins it; the two written exceptions are the files 17.2 and
+  (the guard's census: a new module that names an evidence table joins it; the two written exceptions are the files 17.3 and
   17.4 will add). THE ENCRYPTION EXCEPTION: the room's text is NOT in the encrypted-fields manifest. Each row's words are one
   `sealed` column (`ev1:`, CHECKed), sealed by `seal.ts` under the study's own key, which IS in the manifest
   (`EvidenceKey.studyKey`); only `storage.ts` makes a document that may be sealed (`Sealable`), and every other column is an

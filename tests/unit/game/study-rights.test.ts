@@ -222,6 +222,12 @@ describe('assertActAllowed', () => {
         expect(judgeAct(permitted(['PLAIN_FILES'], '2026-12-29'), 'PLAIN_FILES', plain(), opened)).toEqual({ allowed: false, reason: 'PERMISSION_EXPIRED', basis: 'WRITTEN_PERMISSION', act: 'PLAIN_FILES' });
         expect(judgeAct(permitted(['SAVE_FILES'], null), 'PLAIN_FILES', plain(), opened)).toEqual({ allowed: false, reason: 'PERMISSION_OUT_OF_SCOPE', basis: 'WRITTEN_PERMISSION', act: 'PLAIN_FILES' });
         expect(judgeAct(declared('WRITTEN_PERMISSION'), 'PLAIN_FILES', plain(), opened)).toMatchObject({ reason: 'PERMISSION_OUT_OF_SCOPE' });
+        // What a handed-in table allows is a verdict and no grant: no writer of evidence takes it.
+        const overAnother = judgeAct(permitted(['PLAIN_FILES'], null), 'PLAIN_FILES', plain(), opened);
+        expect(overAnother.allowed && isActGrant(overAnother.grant)).toBe(false);
+        const everythingOpen = Object.fromEntries(STUDY_BASES.map((b) => [b, Object.fromEntries(STUDY_ACTS.map((a) => [a, { state: 'ALLOW', source: 'own' }]))])) as unknown as typeof RIGHTS_MATRIX;
+        const forged = judgeAct(declared('OBSERVE_ONLY'), 'DECOMPILED_CODE', plain(), everythingOpen);
+        expect([forged.allowed, forged.allowed && isActGrant(forged.grant)]).toEqual([true, false]);
         // And over the product's own matrix the same request waits for the owner, whatever the permission says.
         expect(judgeAct(permitted(['PLAIN_FILES'], null), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'RIGHTS_AWAITS_OWNER' });
     });

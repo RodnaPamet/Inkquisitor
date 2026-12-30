@@ -87,7 +87,7 @@ function stricter(said: TargetAnswer, found: TargetAnswer | undefined): TargetAn
     return said === 'UNKNOWN' || found === 'UNKNOWN' ? 'UNKNOWN' : 'NO';
 }
 
-/** The verdict, as a value. `matrix` is the table; only a test hands in another. */
+/** The verdict, as a value. `matrix` is the table; only a test hands in another, and what it is then granted is no grant (`isActGrant`). */
 export function judgeAct(declaration: RightsDeclaration | null, act: StudyAct, target: StudyTarget, matrix: typeof RIGHTS_MATRIX = RIGHTS_MATRIX): ActVerdict {
     const no = (reason: StudyRefusal, named: Partial<StudyRefusalDetails> = {}): ActVerdict => ({ allowed: false, reason, ...named });
     if (declaration === null) return no('RIGHTS_BASIS_MISSING');
@@ -125,7 +125,8 @@ export function judgeAct(declaration: RightsDeclaration | null, act: StudyAct, t
         }
     }
     const grant = Object.freeze({ studyId: declaration.studyId, act, basis }) as ActGrant;
-    issued.add(grant);
+    // Only the product's own table makes a grant a writer takes: a verdict over a table a test handed in opens nothing.
+    if (matrix === RIGHTS_MATRIX) issued.add(grant);
     return { allowed: true, grant };
 }
 

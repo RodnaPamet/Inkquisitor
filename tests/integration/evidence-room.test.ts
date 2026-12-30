@@ -30,7 +30,7 @@ import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { EvidenceItemRepository, EvidenceNotGrantedError, EvidenceStudyRepository } from '@/app-layer/repositories/evidence.repository';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { searchBook } from '@/app-layer/usecases/book-search';
-import { actGrantInRoom, createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies } from '@/app-layer/usecases/game-studies';
+import { actGrantInRoom, createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies, withActGrant } from '@/app-layer/usecases/game-studies';
 import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { playTarget, type ActGrant } from '@/lib/game/evidence/acts';
 import { evidenceFolder } from '@/lib/game/evidence/folders';
@@ -184,6 +184,40 @@ describe('the room', () => {
             details: { reason: 'RIGHTS_AWAITS_COUNSEL', basis: 'OBSERVE_ONLY', act: 'SCREEN_CAPTURE' },
         });
         await deleteGameStudy(ctx, second.id, { appData: null });
+    });
+
+    it('a writer comes in through one door: a granted act writes, a refused one writes nothing and is audited by its code, ground and act', async () => {
+        const ctx = workspaceCtx(a);
+        const bought = await createGameStudy(ctx, { title: 'A game I bought', version: '3', basis: 'OBSERVE_ONLY', mode: 'PLAY' });
+        await declareGameStudy(ctx, bought.id, { lawfulCopy: true, noDuty: true, country: 'OTHER_EU' });
+        const row = { kind: 'PLAY_NOTE' as const, sealed: 'ev1:AAAA' };
+        const note = await withActGrant(ctx, bought.id, 'PLAY_NOTES', playTarget('2026-12-30'), (db, grant) => EvidenceItemRepository.create(db, grant, a.workspaceId, bought.id, row));
+        expect(await prisma.evidenceItem.count({ where: { studyId: bought.id } })).toBe(1);
+        const before = [await counts(a.workspaceId), (await refusals(a.workspaceId)).length];
+        // The work is never reached: the refusal comes first, and what the transaction held is rolled back.
+        let reached = false;
+        await expect(
+            withActGrant(ctx, bought.id, 'SCREEN_CAPTURE', playTarget('2026-12-30'), async (db, grant) => {
+                reached = true;
+                return EvidenceItemRepository.create(db, grant, a.workspaceId, bought.id, row);
+            }),
+        ).rejects.toMatchObject({ status: 403, details: { reason: 'RIGHTS_AWAITS_COUNSEL', basis: 'OBSERVE_ONLY', act: 'SCREEN_CAPTURE' } });
+        expect(reached).toBe(false);
+        expect(await counts(a.workspaceId)).toEqual(before[0]);
+        const audited = await prisma.auditLog.findMany({ where: { workspaceId: a.workspaceId, action: 'GAME_STUDY_REFUSED', entityId: bought.id }, select: { detailsJson: true } });
+        expect(audited.map((r) => r.detailsJson)).toEqual([{ code: 'RIGHTS_AWAITS_COUNSEL', basis: 'OBSERVE_ONLY', act: 'SCREEN_CAPTURE' }]);
+        // A study that is not there, and another workspace's, are a 404 and no refusal of an act: nothing is audited.
+        for (const id of ['cl00000000000000000000000', theirs.studyId]) await expect(withActGrant(ctx, id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => null)).rejects.toMatchObject({ status: 404 });
+        expect((await refusals(a.workspaceId)).length).toBe((before[1] as number) + 1);
+        // A reader comes in nowhere, and the hosted edition keeps nothing: the door asks both before the room is opened.
+        const reader = await createBareUser();
+        await addMember(a.workspaceId, reader.id, 'READER');
+        await expect(withActGrant(workspaceCtx({ ...a, userId: reader.id }, 'READER'), bought.id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => null)).rejects.toMatchObject({ status: 403 });
+        for (const [k, v] of Object.entries(ONLINE)) put(k, v);
+        await expect(withActGrant(ctx, bought.id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => null)).rejects.toMatchObject({ status: 403, details: { reason: 'STUDY_LOCAL_ONLY' } });
+        for (const [k, v] of Object.entries(LOCAL_LANE)) put(k, v);
+        expect(note.id).toBeTruthy();
+        await deleteGameStudy(ctx, bought.id, { appData: null });
     });
 
     it('a citation joins a claim and an item of ONE study: the database refuses any other pair', async () => {
@@ -493,10 +527,15 @@ describe('the routes', () => {
         expect((await ask('GET /', '')).body).toMatchObject({ studies: [], truncated: false });
         const made = await ask('POST /', '', { title: 'Hosted', version: '1', basis: 'OWN_WORK', mode: 'PLAY' });
         expect([made.status, (made.body.error as { details: unknown }).details]).toEqual([403, { reason: 'STUDY_LOCAL_ONLY' }]);
-        const declared = await ask('POST /[studyId]/declaration', 'cl00000000000000000000000', { lawfulCopy: true, noDuty: true, country: 'OTHER' });
+        // The id is whatever the caller typed: nothing has looked it up, so the trail does not hold it.
+        const typed = `${MARKER}-typed-by-the-caller`;
+        const declared = await ask('POST /[studyId]/declaration', typed, { lawfulCopy: true, noDuty: true, country: 'OTHER' });
         expect([declared.status, (declared.body.error as { details: unknown }).details]).toEqual([403, { reason: 'STUDY_LOCAL_ONLY' }]);
         expect(await counts(hosted.workspaceId)).toEqual(EVIDENCE_TABLES.map(() => 0));
         expect(await refusals(hosted.workspaceId)).toEqual([{ code: 'STUDY_LOCAL_ONLY' }, { code: 'STUDY_LOCAL_ONLY' }]);
+        const trail = await prisma.auditLog.findMany({ where: { workspaceId: hosted.workspaceId, action: 'GAME_STUDY_REFUSED' }, select: { entityId: true } });
+        expect(trail.map((r) => r.entityId)).toEqual([null, null]);
+        expect(JSON.stringify(await prisma.auditLog.findMany({ where: { workspaceId: hosted.workspaceId } }))).not.toContain(typed);
     });
 
     it.each([
