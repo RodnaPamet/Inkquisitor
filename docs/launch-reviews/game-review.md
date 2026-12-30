@@ -51,6 +51,10 @@ of these files are still to be written; the subphase that writes each is named:
   for counsel to confirm too);
 - `src/lib/game/asset/credits.ts`: the sentences of the `CREDITS.md` file an author downloads for a game (14.6: what was
   recorded of each approved asset; it says nothing of who owns what);
+- `src/lib/game/dissection/vocabulary.ts`: the words a studied game is described in (17.1: what a thing is in a game,
+  what happens in one and how two things are tied, each with a one-sentence definition of our own);
+- `src/lib/game/dissection/role-kinds.json`: which kinds of the author's own bible each of those may stand for, each
+  with its reason (17.1);
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 

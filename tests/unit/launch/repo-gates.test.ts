@@ -152,6 +152,8 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/asset/library/polyhaven.ts': 'The one free library as it is asked (14.6): its sentences are the name the application gives itself to that server, and nothing a page shows. What an author reads is in `messages/game/en.json`.',
     'src/lib/game/asset/library/setting.ts': 'Whether this computer may ask the library (14.6): its one sentence is the error an id that is none stops with. The page words the setting from the catalogue.',
     'src/lib/game/layout/check.ts': 'What is refused in a layout (14.3): its one sentence is the error a caller that skipped the check stops with, naming codes only. The page words each code from the catalogue.',
+    'src/lib/game/dissection/content-hash.ts': 'The content hash a review of a game table is bound to (17.1): its one sentence is the error a value that is not JSON stops with, which only a mistake of ours raises. No page shows it.',
+    'src/lib/game/dissection/role-kinds.ts': 'The loader of the game role-kinds table (17.1): its sentences say what is wrong with an edit of the file. The rows and their reasons are `role-kinds.json`, which counsel reviews.',
     'src/lib/game/structure/evals/structure-cases.json': 'The small games the structure checks are judged by (12.7): its sentences say what each case plants or nearly plants, for whoever edits the set. No page and no message shows one.',
 };
 
@@ -510,6 +512,8 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/game/wording.ts',
             'src/lib/game/asset/licences.json',
             'src/lib/game/asset/credits.ts',
+            'src/lib/game/dissection/vocabulary.ts',
+            'src/lib/game/dissection/role-kinds.json',
             'docs/user/game.md',
             'docs/user/how-to/game-*.md',
         ]);

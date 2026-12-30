@@ -128,6 +128,8 @@ export const GAME_REVIEWED_PATHS: readonly string[] = [
     'src/lib/game/asset/licences.json',
     // 14.6: the sentences of `CREDITS.md`, which an author hands on with a game.
     'src/lib/game/asset/credits.ts',
+    'src/lib/game/dissection/vocabulary.ts',
+    'src/lib/game/dissection/role-kinds.json',
     'docs/user/game.md',
     'docs/user/how-to/game-*.md',
 ];
