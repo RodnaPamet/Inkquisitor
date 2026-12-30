@@ -600,13 +600,20 @@ describe('lifecycle emails', () => {
         const third = await dispatchWorkspace(owner.workspaceId, now);
         expect(third).toMatchObject({ claimed: [], membersContinued: true });
 
-        // The dispatcher counts the workspace it cut: never silent.
-        const queued: unknown[] = [];
-        let continued = 0;
-        for (let tick = 0; tick < 50 && continued === 0; tick++) {
-            continued += (await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([owner.workspaceId]), now })).membersContinued;
-        }
-        expect(continued).toBe(1);
+        // The dispatcher counts the workspace it cut: never silent. Its own cursor may stand anywhere among however many
+        // workspaces the database holds, so each tick starts right before this one: the workspace whose id comes just
+        // before it is the last one "reached" (none before it is the start), and the tick's first is ours.
+        const before = await runWithoutRls({ reason: 'test' }, (db) => db.workspace.findFirst({ where: { id: { lt: owner.workspaceId } }, orderBy: { id: 'desc' }, select: { id: true } }));
+        const tick = async () => {
+            await runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.upsert({ where: { name: LIFECYCLE_CURSOR }, create: { name: LIFECYCLE_CURSOR, cursor: before?.id ?? '' }, update: { cursor: before?.id ?? '' } }));
+            const queued: unknown[] = [];
+            const { workspaces, failedWorkspaces, membersContinued, claimed } = await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([owner.workspaceId]), now });
+            return { workspaces, failedWorkspaces, membersContinued, claimed, queued: queued.length };
+        };
+        // The third tick above left the members' cursor after the first page: this one serves the rest, and cuts nothing.
+        expect(await tick()).toEqual({ workspaces: 1, failedWorkspaces: 0, membersContinued: 0, claimed: 0, queued: 0 });
+        // And this one the first page again, which it cut: counted, once.
+        expect(await tick()).toEqual({ workspaces: 1, failedWorkspaces: 0, membersContinued: 1, claimed: 0, queued: 0 });
     });
 
     it('records a failed send and never retries it', async () => {
@@ -639,20 +646,27 @@ describe('lifecycle emails', () => {
         expect(JSON.stringify(trail)).not.toContain(account.email);
     });
 
+    /** Stand the dispatcher's cursor right before `workspaceId`, so the next tick's first workspace is that one. */
+    async function cursorJustBefore(workspaceId: string): Promise<void> {
+        const before = await runWithoutRls({ reason: 'test' }, (db) => db.workspace.findFirst({ where: { id: { lt: workspaceId } }, orderBy: { id: 'desc' }, select: { id: true } }));
+        await runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.upsert({ where: { name: LIFECYCLE_CURSOR }, create: { name: LIFECYCLE_CURSOR, cursor: before?.id ?? '' }, update: { cursor: before?.id ?? '' } }));
+    }
+
     it('the dispatcher queues ids only, serves each workspace on its own, and moves its cursor', async () => {
         const a = await idleAuthor();
         const b = await idleAuthor();
         const queued: Array<{ workspaceId: string; emailId: string }> = [];
         const only = new Set([a.account.workspaceId, b.account.workspaceId]);
-        // The cursor may stand anywhere in a shared database: two ticks reach every workspace at most once each way round.
+        // The cursor may stand anywhere among however many workspaces the database holds, so each workspace's tick
+        // starts right before it (see 'pages through every member'): one tick a workspace, whatever else is there.
         let claimed = 0;
-        for (let tick = 0; tick < 50 && claimed < 2; tick++) {
+        for (const workspaceId of [a.account.workspaceId, b.account.workspaceId]) {
+            await cursorJustBefore(workspaceId);
             const result = await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: only, now: later() });
             claimed += result.claimed;
             expect(result.failedWorkspaces).toBe(0);
         }
-        // Seen from some days on, a row claimed by an earlier tick of this loop is old enough to be queued again
-        // (`LIFECYCLE_QUEUED_STALE_MS`): one ledger row a workspace all the same.
+        expect(claimed).toBe(2);
         expect([...new Set(queued.map((q) => q.emailId))]).toHaveLength(2);
         expect([...new Set(queued.map((q) => q.workspaceId))].sort()).toEqual([a.account.workspaceId, b.account.workspaceId].sort());
         for (const q of queued) expect(Object.keys(q).sort()).toEqual(['emailId', 'workspaceId']);
@@ -662,10 +676,10 @@ describe('lifecycle emails', () => {
     it('leaves a deleted workspace alone', async () => {
         const { account } = await idleAuthor();
         await runWithoutRls({ reason: 'test' }, (db) => db.$executeRaw`UPDATE "Workspace" SET "deletedAt" = now(), "deletedById" = ${account.userId} WHERE "id" = ${account.workspaceId}`);
+        // The tick starts right before it, so it is the one the tick reaches, whatever else the database holds.
         const queued: unknown[] = [];
-        for (let tick = 0; tick < 50; tick++) {
-            await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([account.workspaceId]), now: later() });
-        }
+        await cursorJustBefore(account.workspaceId);
+        await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([account.workspaceId]), now: later() });
         expect(queued).toEqual([]);
     });
 

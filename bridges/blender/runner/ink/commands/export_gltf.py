@@ -5,12 +5,14 @@ With a `level` it writes one version of the model that `mesh.lods` made: 0 is th
 it. A level that was not made leaves no file, and the command says so: `written` is false, and why.
 
 With `names` the parts, materials and pictures are called what the job says. A WebP picture is written as a PNG: engines
-read PNG and JPEG alone. A model with a picture of normals is written with its tangents.
+read PNG and JPEG alone. It is called as any other picture is. A model with a picture of normals is written with its tangents.
 
 The exporter says FINISHED over an empty selection too, and writes a file of 132 bytes. So the selection is read back
 before, and the triangles in the file are counted after.
 """
 
+import os
+import re
 from collections.abc import Mapping
 from typing import Any
 
@@ -21,13 +23,36 @@ from ..result import Report
 from ..stop import Stop
 
 
+def _is_webp(image: Any) -> bool:
+    return image.packed_file is not None and bytes(image.packed_file.data[8:12]) == b"WEBP"
+
+
 def _no_webp(objects: Mapping[str, Any]) -> None:
-    """The exporter goes by the ending of a picture's path when it has one, and turns bytes of another kind into that."""
-    for material in exporting.materials_of(objects):
-        for node in material.node_tree.nodes if material.node_tree is not None else ():
-            image = node.image if node.type == "TEX_IMAGE" else None
-            if image is not None and image.packed_file is not None and bytes(image.packed_file.data[8:12]) == b"WEBP":
-                image.filepath_raw = "//picture.png"
+    """The exporter goes by the ending of a picture's path when it has one, and turns bytes of another kind into that.
+
+    It also calls the picture by that path, and no longer by its name. So the path is made of the name, as the exporter itself
+    would have read it (what stands before its last dot): a picture that was a WebP is called as a PNG beside it is, by the
+    job's rule where the job gave names. No two of them get one path, nor the name of a picture that keeps its own.
+    """
+    pictures = list(
+        dict.fromkeys(
+            node.image
+            for material in exporting.materials_of(objects)
+            for node in (material.node_tree.nodes if material.node_tree is not None else ())
+            if node.type == "TEX_IMAGE" and node.image is not None
+        )
+    )
+    taken = {os.path.splitext(image.name)[0].casefold() for image in pictures if not _is_webp(image)}
+    for image in pictures:
+        if not _is_webp(image):
+            continue
+        stem = re.sub(r"[/\\:]", "_", os.path.splitext(image.name)[0]) or "Image"
+        called, count = stem, 1
+        while called.casefold() in taken:
+            count += 1
+            called = f"{stem}-{count}"
+        taken.add(called.casefold())
+        image.filepath_raw = f"//{called}.png"
 
 
 def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
