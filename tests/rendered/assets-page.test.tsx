@@ -229,7 +229,7 @@ it('a refusal is worded from its code, never from the server’s sentence', asyn
 it('every code the server can send has its words', () => {
     const m = messages.assets;
     const has = (table: object, keys: readonly string[]) => expect(keys.filter((k) => !Object.hasOwn(table, k))).toEqual([]);
-    has(m.reasons, [...CHECK_REASONS, ...ASK_REASONS, ...ASSET_REFUSALS, ...LIBRARY_REFUSALS.map((r) => `LIBRARY_${r}`), 'LIBRARY_OFF', 'PATH_NOT_TAKEN', 'HANDLE_NOT_TAKEN', 'NOT_A_HANDLE_FOR_A_FOLDER', 'NOT_A_FOLDER', 'ASSET_UNKNOWN', 'LIST_NOT_READY', 'FILE_NOT_OFFERED', 'TOO_MANY_FOR_ONE_ASSET', 'NO_APP_DATA', 'NOTHING_ASKED', 'NOT_THERE', 'FILES_BEING_READ', 'ASSET_TYPE_MISSING', 'KEY_TAKEN', 'VERSION_CONFLICT', 'NOT_WAITING']);
+    has(m.reasons, [...CHECK_REASONS, ...ASK_REASONS, ...ASSET_REFUSALS, ...LIBRARY_REFUSALS.map((r) => `LIBRARY_${r}`), 'LIBRARY_OFF', 'PATH_NOT_TAKEN', 'HANDLE_NOT_TAKEN', 'NOT_A_HANDLE_FOR_A_FOLDER', 'NOT_A_FOLDER', 'NAME_NOT_KEPT', 'ASSET_UNKNOWN', 'LIST_NOT_READY', 'FILE_NOT_OFFERED', 'TOO_MANY_FOR_ONE_ASSET', 'NO_APP_DATA', 'NOTHING_ASKED', 'NOT_THERE', 'FILES_BEING_READ', 'ASSET_TYPE_MISSING', 'KEY_TAKEN', 'VERSION_CONFLICT', 'NOT_WAITING']);
     has(m.reasons.path, ['EMPTY', 'TOO_LONG', 'NOT_ABSOLUTE', 'NETWORK_PATH', 'CONTROL_CHARACTER', 'DOT_SEGMENT', 'WHOLE_DISK']);
     has(m.bring.library.kinds, LIBRARY_KINDS);
     has(m.bring.library.parts, SURFACE_PARTS);
@@ -296,7 +296,7 @@ it('a folder is listed first: what each file is, what cannot be taken, what is h
     const file = (over: Record<string, unknown>) => ({ name: 'crate.glb', bytes: 2_048, is: 'MODEL', refused: null, sha256: SHA, heldAt: null, match: null, ...over });
     const { requests } = mockFetch({
         [`POST ${API}/errands`]: { status: 202, json: { errandId: 'e2', sent: true } },
-        [`GET ${API}/errands/e2`]: errandOf({ of: 'FOLDER', cut: true, heldCut: false, files: [file({ match: { assetId: 'as_1', key: 'crate' } }), file({ name: 'mill.fbx', is: null, refused: 'OPEN_IN_BLENDER', sha256: null }), file({ name: 'copy.glb', heldAt: { assetId: 'as_1', key: 'crate', version: 2, path: 'engine-unreal/crate.glb' } }), file({ name: 'sub/Wheel \u202Egnp.glb' })] }),
+        [`GET ${API}/errands/e2`]: errandOf({ of: 'FOLDER', cut: true, heldCut: false, files: [file({ match: { assetId: 'as_1', key: 'crate' } }), file({ name: 'mill.fbx', is: null, refused: 'OPEN_IN_BLENDER', sha256: null }), file({ name: 'copy.glb', heldAt: { assetId: 'as_1', key: 'crate', version: 2, path: 'engine-unreal/crate.glb' } }), file({ name: 'sub/Wheel \u202Egnp.glb' }), file({ name: 'line\nbreak.glb', bytes: 0, refused: 'NAME_NOT_KEPT', sha256: null })] }),
         [`POST ${API}/errands/e2/confirm`]: { status: 202, json: { assets: [{ assetId: 'as_1', asked: true, reason: null, files: 1 }] } },
         ...reads(detail(version())),
     });
@@ -311,6 +311,9 @@ it('a folder is listed first: what each file is, what cannot be taken, what is h
     expect(within(rows[1]!).queryByRole('combobox')).not.toBeInTheDocument();
     expect(within(rows[2]!).queryByRole('combobox')).not.toBeInTheDocument();
     expect(rows[3]!.textContent).not.toContain('\u202E');
+    // A file whose path could not be kept is said to be one, in words, and cannot be chosen.
+    expect(rows[4]).toHaveTextContent('Cannot be taken: Its name, with the folders it is in, cannot be kept as it is');
+    expect(within(rows[4]!).queryByRole('combobox')).not.toBeInTheDocument();
     // A file no asset is called after offers the form for a new entry, with its name in the fragment alone.
     expect(within(rows[3]!).getByRole('link', { name: /Make an asset entry called/ })).toHaveAttribute('href', expect.stringMatching(/^\/w\/ada\/books\/game_1#new-asset=Wheel/));
     expect(within(rows[0]!).queryByRole('link')).not.toBeInTheDocument();
