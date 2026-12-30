@@ -23,7 +23,7 @@
         }
     ],
     "tool": "BLENDER",
-    "bridgeSha256": "9e380d961a12e896d20b3186ef5983252b0b5db3685ac87d827a40256d5b24ea",
+    "bridgeSha256": "79277e664ad5546f1c8e1f6a3a3f600259bbfcd75b637b991d8a106a9485ccd2",
     "commands": {
         "project.check": {
             "result": "PASS",
