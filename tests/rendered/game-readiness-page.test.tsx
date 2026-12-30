@@ -174,6 +174,11 @@ describe('milestones', () => {
         expect(document.getElementById('milestone-form')).not.toBeNull();
         expect(screen.queryByRole('button', { name: /^Delete the milestone/ })).toBeNull();
         editor.unmount();
+        // A game read-only on the plan: the owner may still delete one to make room, and marks none (owner, 2026-12-30).
+        const readOnly = mount(view, { milestones: [milestone()], canEdit: false, canDelete: true });
+        expect(document.getElementById('milestone-form')).toBeNull();
+        expect(screen.getByRole('button', { name: 'Delete the milestone First playable design' })).toBeInTheDocument();
+        readOnly.unmount();
 
         jest.useFakeTimers();
         try {

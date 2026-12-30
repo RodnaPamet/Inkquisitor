@@ -11,7 +11,7 @@ The workspace's owner sees the plan, this month's usage and the ways to change i
 | Books | 1 | 5 | Unlimited |
 | Generated questions a month | 150 | 2,000 | Unlimited (within the AI limit) |
 | AI spend a month | $2 | $25 | $100 |
-| Exports | The manuscript and the bible as Markdown | Every export | Every export |
+| Exports | The manuscript and the bible as Markdown, and a game's design document as Markdown | Every export | Every export |
 | Deep checks (the nightly deep continuity check, the synopsis draft) | No | Yes | Yes |
 | The book stress test | No | No | Yes |
 | The reader panel interview | No | No | Yes |
@@ -96,8 +96,9 @@ changed — its bible, its manuscript, its interviews, its materials. Every page
 book list marks it.
 
 - **Making room inside a read-only book.** You can still delete its elements, relations, scenes, chapters and parts
-  (the manuscript's go to **Recently deleted** for 30 days, as ever). Restoring one of them waits until the book is
-  writable again, and so does every other change, including **Check now** on a scene's prose notes.
+  (the manuscript's go to **Recently deleted** for 30 days, as ever), and the workspace's owner a game's milestones.
+  Restoring one of them waits until the book is writable again, and so does every other change, including **Check
+  now** on a scene's prose notes and marking a milestone.
 - **An interview under way** in a book that becomes read-only, or in a session the plan no longer covers (the panel,
   or questions from a stress test on a plan without the deep tier), pauses at its next round and says why. A round
   already being asked finishes. It resumes once the book is writable or the plan includes it again.

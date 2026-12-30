@@ -69,6 +69,8 @@ describe('BillingPanel', () => {
         expect(screen.getByTestId('billing-usage-ai')).toHaveTextContent('$2.00');
         expect(within(screen.getByTestId('billing-offer-PRO')).getByText('$19.00 a month')).toBeInTheDocument();
         expect(within(screen.getByTestId('billing-offer-FREE')).getByText('Current plan')).toBeInTheDocument();
+        // The Free plan's exports, as the plan table has them (a game's Markdown design document among them, owner 2026-12-30).
+        expect(within(screen.getByTestId('billing-offer-FREE')).getByText("Markdown exports of the manuscript, the bible and a game's design document")).toBeInTheDocument();
         expect(document.getElementById('billing-upgrade-AUTHOR')).not.toBeNull();
         expect(document.getElementById('billing-upgrade-PRO')).not.toBeNull();
         expect(document.getElementById('billing-manage')).toBeNull();
@@ -236,7 +238,7 @@ describe('a gated control (D43 item 3: never hidden, names the plan that unlocks
         const dialog = await screen.findByRole('dialog');
         fireEvent.click(within(dialog).getByRole('radio', { name: /^EPUB/ }));
         fireEvent.click(document.getElementById('exports-request-submit')!);
-        expect(await screen.findByText('This export is part of the Author plan. Your Free plan exports the manuscript and the bible as Markdown.')).toBeInTheDocument();
+        expect(await screen.findByText("This export is part of the Author plan. Your Free plan exports the manuscript, the bible and a game's design document as Markdown.")).toBeInTheDocument();
         await waitFor(() => expect(screen.queryByText('server words')).toBeNull());
     });
 });

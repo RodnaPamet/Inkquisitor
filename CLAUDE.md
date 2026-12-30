@@ -1311,8 +1311,11 @@ tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts,
   nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
   RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
   and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
-  `fromMilestone`, a column. THE DESIGN DOCUMENT (GDD_MARKDOWN,
-  GDD_DOCX, GDD_PDF) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
+  `fromMilestone`, a column. A spec from a milestone is newest-of-a-kind only against specs of the same recorded version,
+  a spec of the game now only against its own (`expireOlderOfKind`'s group). The OWNER deletes a milestone of a game
+  read-only on the plan (a part deletion: `assertNotSampleBook`, no plan refusal); marking one asks the seam (owner,
+  2026-12-30). THE DESIGN DOCUMENT (GDD_MARKDOWN, free on every plan;
+  GDD_DOCX, GDD_PDF on `EXPORTS_ALL`) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
   yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
   A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
   copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
@@ -3961,7 +3964,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   file in an encrypted column) at `workspaces/<ws>/exports/<book>/…`. A download is issued (POST) as a URL from
   `publicBaseUrl()`, HMAC-signed for the caller and five minutes, and served (GET) only after the session, the
   membership, `books.export`, the signature, READY, the scan verdict and the file's SHA-256 check. RETENTION: a READY
-  file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once; the
+  file is kept `EXPORT_RETENTION_DAYS` (30); a newer READY export of the kind makes every older one due at once (12.9's group aside); the
   daily `export-retention` job (payload `{}`, discovery under the closed `export-retention-discovery` bypass, each
   workspace through `servedWorkspace`) deletes the object and marks the row EXPIRED; the row and snapshot stay for
   Rebuild; then, last, it deletes the removed covers no export can rebuild with (above), each in one transaction
@@ -4143,7 +4146,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   soft delete, alone or with its chapter or part, leaves its `updatedAt`, and the order reads scene times only, so the
   stamp a chapter's or part's own soft delete takes counts for nothing, audit A-10), up to
   the limit. Reads, search, exports and the book's own deletion stay allowed, and so does deleting a part of it to make
-  room (an element, a relation, a scene, a chapter, a part; owner decision 2026-12-05) — restoring one into it, and
+  room (an element, a relation, a scene, a chapter, a part, a game's milestone; owner decisions 2026-12-05, 2026-12-30) — restoring one into it, and
   prose "check now", stay refused; a new book write route reaches the seam
   or `tests/guards/book-writes-ask-writability.test.ts` fails. A nightly job skips a read-only book (`BOOK_READ_ONLY`),
   never fails. Pages compute `canEdit` with `bookEditAccess`, never `ctx.permissions.bible.edit` alone (and its `canDeleteParts`
