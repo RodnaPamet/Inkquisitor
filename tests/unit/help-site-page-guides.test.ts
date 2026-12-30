@@ -66,6 +66,7 @@ const PAGE_GUIDES: Readonly<Record<string, Guide>> = {
     [`${B}/exports`]: { guide: 'docs/user/exports.md', names: 'Exports' },
     [`${B}/comments`]: { guide: 'docs/user/collaboration.md', names: '## Comments' },
     [`${B}/sharing`]: { guide: 'docs/user/sharing.md', names: 'Making a link' },
+    [`${B}/structure`]: { guide: 'docs/user/how-to/game-structure.md', names: '**Does it hang together** page' },
 };
 
 const EXEMPT: Readonly<Record<string, string>> = {

@@ -1304,5 +1304,137 @@
                 "showMore": "Show more ({shown} of {of})"
             }
         }
+    },
+    "structure": {
+        "title": "Does it hang together",
+        "intro": "Worked out from the game's bible as it stands now: which levels can be reached, what each way and each quest needs, and where things come from. Nothing is changed and nothing is kept, so open the page again after you change something.",
+        "limits": "The checks read links and conditions, never your sentences. They do not know the times something is used up, so what they say of locks is only possible.",
+        "entry": "{name} ({kind})",
+        "found": {
+            "title": "What was found",
+            "nothing": "These checks found nothing",
+            "nothingHelp": "That is all it says: a check looks for one thing, and what was not written is not known.",
+            "notAssessed": "Nothing could be checked yet",
+            "notAssessedHelp": "Each check below says what it is missing.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "partly": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. So nothing that may only be a link that was not read is listed.",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "CERTAIN": "Certain",
+            "POSSIBLE": "Possible",
+            "WRITTEN": "As it is written"
+        },
+        "certaintyHelp": {
+            "CERTAIN": "This holds whatever the player carries.",
+            "POSSIBLE": "The checks do not know the order things are done in, nor what is used up.",
+            "WRITTEN": "This is what the entries and links say, or do not say."
+        },
+        "finding": {
+            "UNREACHABLE": {
+                "title": "Nothing leads here",
+                "help": "No way from a level where play begins ends in this level."
+            },
+            "DEAD_END": {
+                "title": "The game stops here and this is not marked as an ending",
+                "help": "Play begins here, or a way leads here from where it begins, and no way leads out."
+            },
+            "TRAP": {
+                "title": "From here no ending can be reached",
+                "help": "Ways lead on from this level, and none of them comes to an ending."
+            },
+            "LOCKED_BEHIND_ITSELF": {
+                "title": "What opens it may lie behind it",
+                "help": "Everything that could give the player what this way needs seems to lie past the same way."
+            },
+            "QUEST_RING": {
+                "title": "These quests may wait for each other",
+                "help": "Each can only be finished after the next one, all the way round."
+            },
+            "BROKEN_CONDITION": {
+                "title": "It needs something that was deleted",
+                "help": "This can never be met. Open the entry and change what it needs."
+            },
+            "NOT_DECIDED": {
+                "title": "Not decided how it opens",
+                "help": "Whether this opens cannot be worked out from what is written. That alone never makes it, or what lies past it, count as locked."
+            },
+            "SOURCE_NOT_SAID": {
+                "title": "Nothing says where this comes from",
+                "help": "No link says where the player finds, earns, is given or meets it."
+            },
+            "CONDITION_WITHOUT_LINK": {
+                "title": "A condition asks for it, and no link says it opens this",
+                "help": "The condition counts. Without the link, the entry's own page does not show what it is for."
+            },
+            "ABOVE_CAP": {
+                "title": "It asks for more than the player can hold",
+                "help": "The most there can be of the resource is lower than what is asked for."
+            },
+            "USED_NOWHERE": {
+                "title": "Nothing uses this",
+                "help": "No link and no condition gives it a use or a place."
+            },
+            "SPENT_NEVER_MADE": {
+                "title": "It is spent, and nothing gives it",
+                "help": "The player starts with none, and nothing makes it, pays it out or rewards with it. Resources that only turn into each other never begin."
+            },
+            "MADE_NEVER_SPENT": {
+                "title": "It is given, and nothing spends it",
+                "help": "Nothing uses it up, takes it as a price or asks for it."
+            }
+        },
+        "wayFrom": "The way from",
+        "wayTo": "to",
+        "wayName": "the way from {from} to {to}",
+        "detail": {
+            "ONLY_FROM_UNREACHED": "Something leads here, but nothing leads there either:",
+            "OPENED_BUT_NO_WAY": "Something opens it, but no level leads to it:",
+            "SEVERAL_OPEN_IT": "Several things open it, and nothing says whether one is enough or all are needed:",
+            "NEEDS_NO_SOURCE": "It needs something, and nothing says where that comes from:"
+        },
+        "asksFor": "The condition asks for:",
+        "aboveCap": "It asks for {asked}, and there can be at most {cap}, of:",
+        "path": "One way the player may come here",
+        "ring": "How it goes round",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "waits": {
+            "NEEDS": "needs {next}",
+            "REQUIRES": "comes after {next}",
+            "FOUND_IN": "is found in {next}",
+            "EARNED_FROM": "is earned from {next}",
+            "GRANTED_BY": "is granted by {next}",
+            "PAID_WITH": "is bought with {next}",
+            "MADE_FROM": "is made from {next}",
+            "MET_IN": "is met in {next}",
+            "REACHED_BY": "is reached by {next}",
+            "STARTS_IN": "starts in {next}"
+        },
+        "waitsOn": "waits for the next one",
+        "checks": {
+            "title": "What was checked",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "levels": "{count, plural, one {# level} other {# levels}}",
+            "ways": "{count, plural, one {# way that needs something} other {# ways that need something}}",
+            "quests": "{count, plural, one {# quest} other {# quests}}",
+            "conditions": "{count, plural, one {# condition} other {# conditions}}",
+            "capped": "{count, plural, one {# condition that asks for a resource with a limit} other {# conditions that ask for a resource with a limit}}",
+            "waysAndQuests": "{count, plural, one {# way or quest} other {# ways and quests}}",
+            "things": "{count, plural, one {# entry} other {# entries}}",
+            "resources": "{count, plural, one {# resource} other {# resources}}"
+        },
+        "reason": {
+            "NO_LINKS": "No entry is linked to another yet in a way this check reads.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NO_START": "No level is marked as where play begins. Set it in a level's “Place in the game”.",
+            "NO_ENDING": "No level is marked as one where play may end, so any stop may be the ending. Set it in a level's “Place in the game”.",
+            "CUT": "Not everything was read, and what was not read may be the very link this check would miss.",
+            "STOPPED": "The locks are too tangled to follow to the end in the steps one look may take."
+        }
     }
 }

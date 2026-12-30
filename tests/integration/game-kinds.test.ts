@@ -45,6 +45,7 @@ import { bookHoldsElementName } from '@/app-layer/usecases/enrichment-names';
 import { getExportsPage, requestExport } from '@/app-layer/usecases/exports';
 import { executeFactBackfill } from '@/app-layer/usecases/fact-backfill';
 import { getGapHuntPage } from '@/app-layer/usecases/gap-hunts';
+import { getGameStructure } from '@/app-layer/usecases/game-structure';
 import { startInterview } from '@/app-layer/usecases/interviews';
 import { createSampleBook } from '@/app-layer/usecases/onboarding';
 import { createResearchBrief } from '@/app-layer/usecases/research-briefs';
@@ -281,6 +282,33 @@ describe('every reader leaves the entry out and says so', () => {
         expect((await listBookFacts(ctx, gameId)).unknownKindEntries).toBe(1);
         expect((await readAiUseRecord(ctx, gameId)).unknownKindEntries).toBe(1);
         expect((await runInWorkspaceContext(ctx, (db) => bookNamesOf(db, ctx, gameId))).map((x) => x.name).sort()).toEqual(['Mara Quell', 'Oren']);
+    });
+
+    it('the structure checks (12.7): counted and named nowhere, and a link to it is a link that was not read, never a missing one', async () => {
+        const view = await getGameStructure(ctx, gameId);
+        expect(view.unknownKindEntries).toBe(1);
+        expect(JSON.stringify(view)).not.toContain(NAME);
+
+        const mine = await createBook(ctx, { title: 'Keys', medium: 'GAME' });
+        const hall = await createElement(ctx, mine.id, { kind: 'LEVEL', name: 'Hall', fields: [{ key: 'flow_role', value: 'start' }] });
+        const vault = await createElement(ctx, mine.id, { kind: 'LEVEL', name: 'Vault', fields: [{ key: 'flow_role', value: 'ending' }] });
+        const key = await createElement(ctx, mine.id, { kind: 'ITEM', name: 'Brass key' });
+        await addRelation(ctx, mine.id, { fromElementId: hall.id, toElementId: vault.id, type: 'leads_to' });
+        await addRelation(ctx, mine.id, { fromElementId: key.id, toElementId: vault.id, type: 'opens' });
+        const said = async () => (await getGameStructure(ctx, mine.id)).findings.map((f) => `${f.finding} ${f.entry.name}`);
+        expect(await said()).toEqual(['NOT_DECIDED Vault', 'SOURCE_NOT_SAID Brass key']);
+
+        // An entry of that kind beside them changes nothing: no link the checks read leads to it.
+        const screen = await putElement(ctx, mine.id, UNSHIPPED, NAME);
+        expect(await said()).toEqual(['NOT_DECIDED Vault', 'SOURCE_NOT_SAID Brass key']);
+        // The next release may say the key is found there. This one cannot follow that link, so it does not call the key sourceless.
+        await runInWorkspaceContext(ctx, (db) => db.bibleRelation.create({ data: { workspaceId: ctx.workspaceId, bookId: mine.id, fromElementId: key.id, toElementId: screen, type: 'found_in' } }));
+        const after = await getGameStructure(ctx, mine.id);
+        expect(after.findings).toEqual([]);
+        expect(after.unknownKindEntries).toBe(1);
+        expect(after.checks.find((c) => c.id === 'SOURCE_NOT_SAID')).toMatchObject({ state: 'NOT_ASSESSED', reason: 'CUT' });
+        expect(after.checks.find((c) => c.id === 'UNREACHABLE')).toMatchObject({ state: 'NOT_ASSESSED', reason: 'CUT' });
+        expect(JSON.stringify(after)).not.toContain(NAME);
     });
 
     it('stale flags: one on such an entry stands in the database and is not listed; the one beside it is', async () => {

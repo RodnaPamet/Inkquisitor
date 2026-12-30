@@ -150,6 +150,10 @@
       "recorded": 487782,
       "budget": 536576
     },
+    "/w/[workspaceSlug]/books/[bookId]/structure/page": {
+      "recorded": 481257,
+      "budget": 529408
+    },
     "/w/[workspaceSlug]/books/page": {
       "recorded": 433140,
       "budget": 477184
