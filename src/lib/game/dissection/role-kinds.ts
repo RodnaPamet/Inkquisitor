@@ -6,8 +6,9 @@
  *   - parsed with a strict schema and held to its rules WHEN THIS MODULE LOADS, so a bad edit stops every test and the
  *     build, never a request (`gameRoleKindsProblems`);
  *   - REVIEWED only when `reviewedAt`, `reviewedBy` and `reviewedHash` are all set, the reviewer is the owner, and the
- *     hash is the content's own (`tableContentHash`, the story tables' own function: SHA-256 over the canonical JSON of
- *     the table's name, version, provenance and rows). An edit after a review leaves the stored hash behind, and the
+ *     hash is the content's own (`gameTableContentHash` of `./content-hash.ts`, the story tables' rule: SHA-256 over
+ *     the canonical JSON of the table's name, version, provenance and rows). An edit after a review leaves the stored
+ *     hash behind, and the
  *     table reads as unreviewed again (`stale`) until the owner reads the new content. Unreviewed is the committed state.
  *
  * WHAT IT DECIDES, and what it does not. A row answers "may a role of this kind, in a card or a pattern drawn from a
@@ -18,13 +19,14 @@
  * What an unreviewed table does is its consumer's to decide (17.4 and 17.7: nothing is proposed from an unreviewed
  * table in production; development and test accept it, labelled). This module only says which it is.
  *
- * The one import from the story side is the content hash and its plain-code SHA-256 (`relations.ts`), so that a review
- * of either kind of table is bound in one way. Nothing of the story VOCABULARY is read here.
+ * NOTHING OF THE STORY SIDE IS IMPORTED, not even its content hash: `src/lib/patterns/relations.ts` loads the frozen
+ * story vocabulary and every story table with it. The hash is written again in `./content-hash.ts` and held equal to
+ * the story's by a test, so a review of either kind of table is still bound in one way.
  */
 import { z } from 'zod';
 import { kindsForMedium, type ShippedKind } from '@/lib/bible/kinds';
 import { LAUNCH_RECORD_OWNER } from '@/lib/launch/owner';
-import { tableContentHash } from '@/lib/patterns/relations';
+import { gameTableContentHash } from './content-hash';
 import raw from './role-kinds.json';
 import { GAME_ROLE_KINDS, type GameRoleKind } from './vocabulary';
 
@@ -36,7 +38,6 @@ export const GAME_ROLE_KINDS_TABLE = 'game-role-kinds';
  */
 export const GAME_TABLE_OWNER_WORDS = 'The owner';
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const CONTENT_HASH = /^sha256:[0-9a-f]{64}$/;
 
 const row = z.strictObject({
@@ -51,9 +52,9 @@ export const gameRoleKindsTableSchema = z.strictObject({
     table: z.literal(GAME_ROLE_KINDS_TABLE),
     version: z.literal(1),
     provenance: z.string().min(1).max(1000),
-    reviewedAt: z.string().regex(ISO_DATE).nullable(),
+    reviewedAt: z.iso.date().nullable(),
     reviewedBy: z.string().min(1).max(120).nullable(),
-    /** The content hash the owner reviewed (`tableContentHash`). */
+    /** The content hash the owner reviewed (`gameTableContentHash`). */
     reviewedHash: z.string().regex(CONTENT_HASH).nullable(),
     rows: z.array(row).min(1),
 });
@@ -125,7 +126,7 @@ export interface GameTableReview {
 
 /** Whether the table is reviewed, and the hash a review of it as it stands would record. */
 export function gameRoleKindsReview(table: GameRoleKindsTable = GAME_ROLE_KINDS_ROWS): GameTableReview {
-    const contentHash = tableContentHash(table);
+    const contentHash = gameTableContentHash(table);
     const recorded = table.reviewedAt !== null && table.reviewedBy !== null && table.reviewedHash !== null;
     const matches = table.reviewedHash === contentHash;
     return { reviewed: recorded && matches, stale: recorded && !matches, reviewedAt: table.reviewedAt, reviewedBy: table.reviewedBy, reviewedHash: table.reviewedHash, contentHash };

@@ -54,7 +54,21 @@ const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/);
 const whole = z.int().min(0);
 const day = z.iso.date();
-const line = (max: number) => z.string().min(1).max(max);
+/** Words that say something: at least one character that is not blank. A unit of spaces is no unit. */
+const line = (max: number) =>
+    z
+        .string()
+        .min(1)
+        .max(max)
+        .refine((text) => text.trim() !== '');
+/** A page's address: https, and no name or password in it (an address is kept, and a secret is never evidence). */
+const address = z
+    .url({ protocol: /^https$/ })
+    .max(2000)
+    .refine((text) => {
+        const parsed = URL.canParse(text) ? new URL(text) : null;
+        return parsed !== null && parsed.username === '' && parsed.password === '';
+    });
 
 const span = z.strictObject({ start: whole, end: whole }).refine((s) => s.start < s.end);
 
@@ -91,7 +105,7 @@ const manualPage = z.strictObject({
 
 const webPage = z.strictObject({
     kind: z.literal('WEB_PAGE'),
-    locator: z.strictObject({ address: z.url({ protocol: /^https$/ }).max(2000), date: day, quote: z.string().min(FOLDED_QUOTE_MIN_CHARS).max(WEB_QUOTE_MAX_CHARS), pageSha256: sha256 }),
+    locator: z.strictObject({ address, date: day, quote: z.string().min(FOLDED_QUOTE_MIN_CHARS).max(WEB_QUOTE_MAX_CHARS), pageSha256: sha256 }),
 });
 
 /** How sure REA itself says it is. Kept as it was given, never raised. */

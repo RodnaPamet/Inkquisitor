@@ -145,6 +145,16 @@ const SCREEN = 'SCREEN';
 export const GAME_SLOT_TAKES = 'takes';
 export const GAME_SLOT_GIVES = 'gives';
 
+/**
+ * THREE MORE ARE READ BY NAME, on the two moves that are evidence of a lock (`GAME_LOCK_MOVES`), where the input shape
+ * asks what a fixed order rests on:
+ *   opens, bars   the way that was opened, or was barred
+ *   needs         what the way cannot be taken without
+ */
+export const GAME_SLOT_OPENS = 'opens';
+export const GAME_SLOT_BARS = 'bars';
+export const GAME_SLOT_NEEDS = 'needs';
+
 const MOVE_DEFS = [
     // ---- Economy
     {

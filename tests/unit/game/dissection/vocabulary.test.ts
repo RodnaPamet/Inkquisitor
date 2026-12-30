@@ -122,8 +122,17 @@ describe('a namespace of its own', () => {
         expect(story.filter((f) => specifiersOf(f).some((s) => /game\/dissection/.test(s)))).toEqual([]);
     });
 
+    it('nothing of the story side loads with the game side: no dissection module reaches a module of src/lib/patterns, by any path', () => {
+        const mine = fs.readdirSync(DISSECTION).filter((f) => f.endsWith('.ts')).map((f) => path.join(DISSECTION, f));
+        const reach = reachFrom(mine);
+        const story = [...reach.reached.keys()].filter((f) => f.split(path.sep).join('/').includes('/src/lib/patterns/'));
+        expect(story.map((f) => reach.via(f))).toEqual([]);
+        // The walk does follow an import: it reaches the engine the input shape is written for.
+        expect([...reach.reached.keys()].some((f) => f.split(path.sep).join('/').includes('/src/lib/tensor-logic/'))).toBe(true);
+    });
+
     it('the dissection modules stay client-safe: their import closure reaches no Node built-in, and no package but zod', () => {
-        const roots = ['vocabulary.ts', 'role-kinds.ts', 'input-shape.ts', 'evidence.ts'].map((f) => path.join(DISSECTION, f));
+        const roots = ['vocabulary.ts', 'role-kinds.ts', 'content-hash.ts', 'input-shape.ts', 'evidence.ts'].map((f) => path.join(DISSECTION, f));
         const reach = reachFrom(roots);
         const builtins = new Set(builtinModules);
         const outside = reach.unresolved.filter((u) => u.spec !== 'zod').map((u) => `${reach.via(u.module)}: ${u.spec}${u.spec.startsWith('node:') || builtins.has(u.spec) ? ' (a Node built-in)' : ''}`);

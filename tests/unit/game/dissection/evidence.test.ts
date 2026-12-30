@@ -66,6 +66,9 @@ describe('the eight kinds', () => {
         ['frames out of order', { ...items.video, locator: { ...items.video.locator, frames: [3000, 1000] } }],
         ['a web quote that is a page, not a quote', { ...items.web, locator: { ...items.web.locator, quote: 'x'.repeat(WEB_QUOTE_MAX_CHARS + 1) } }],
         ['a web address that is not https', { ...items.web, locator: { ...items.web.locator, address: 'http://example.test/guide' } }],
+        ['a web address with a name and a password in it', { ...items.web, locator: { ...items.web.locator, address: 'https://reader:secret@example.test/guide' } }],
+        ['a quote of blanks', { ...items.note, locator: { ...items.note.locator, quote: '   ' } }],
+        ['a question of blanks', { ...items.experiment, locator: { ...items.experiment.locator, question: '  ' } }],
         ['an REA id of another shape', { ...items.rea, locator: { ...items.rea.locator, evidenceId: 'ev_123' } }],
         ['a confidence REA does not give', { ...items.rea, confidence: 'certain' }],
         ['a row range that runs backwards', { ...items.telemetry, locator: { ...items.telemetry.locator, rows: { from: 9, to: 2 } } }],
@@ -155,6 +158,8 @@ describe('a claim', () => {
             const rest = Object.fromEntries(Object.entries(whole).filter(([key]) => key !== member));
             expect([member, gameNumberSchema.safeParse(rest).success]).toEqual([member, false]);
         }
+        // Blanks are no unit, no version and no platform.
+        for (const member of ['unit', 'gameVersion', 'platform'] as const) expect([member, gameNumberSchema.safeParse({ ...whole, [member]: '  ' }).success]).toEqual([member, false]);
         expect(gameNumberSchema.safeParse({ ...whole, samples: 0 }).success).toBe(false);
         expect(gameNumberSchema.safeParse({ ...whole, value: Number.POSITIVE_INFINITY }).success).toBe(false);
         expect(claimSchema.safeParse({ status: 'OBSERVED', cites: ['n1'], number: whole }).success).toBe(true);

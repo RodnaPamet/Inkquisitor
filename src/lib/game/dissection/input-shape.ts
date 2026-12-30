@@ -25,10 +25,15 @@
  *             page) has no place in it, so a comparison over it is UNKNOWN (UNRANKED), never guessed.
  *   FIXED     the order the game holds everyone to. A study has NO fixed rank: its only fixed order is the pairs it
  *             cites, each naming the occurrence of a LOCK that shows it (`GAME_LOCK_MOVES`: the way was opened, or was
- *             barred; FIXED_NEEDS_A_LOCK otherwise). A FIXED constraint is read as the transitive closure of
- *             `FixedBefore` and nothing else. No captured rank ever feeds it: an order seen once is never fixed, however
- *             often the run shows it. A study that cites no lock at all cannot judge a FIXED constraint, and a pattern
- *             that needs one reads NOT_ASSESSED there (`gameFinding`), never "not found".
+ *             barred; FIXED_NEEDS_A_LOCK otherwise). The lock must be ABOUT the pair: it says "this way needs that"
+ *             (a lock that names no need shows no order, LOCK_NAMES_NO_NEED), `before` is an occurrence that has to do
+ *             with what is needed and `after` one that has to do with the way, each by a slot it fills, and neither is
+ *             a barring (FIXED_PAIR_NOT_OF_THE_LOCK). So a lock seen somewhere fixes nothing elsewhere. This is a check
+ *             of shape: that the evidence truly shows the lock is for whoever reviews the claim. A FIXED constraint is
+ *             read as the transitive closure of `FixedBefore` and nothing else. No captured rank ever feeds it: an
+ *             order seen once is never fixed, however often the run shows it. Where NO lock is cited there is nothing
+ *             to judge a FIXED constraint by, and a pattern that needs one reads NOT_ASSESSED (`gameFinding`), never
+ *             "not found" and never FALSE: in a recorded study and in the author's own complete table alike.
  *
  * LEADS_BACK_TO is the engine's CLOSURE over one derived head. "This turns into that" is not stated by a dissection: it
  * is DERIVED from every occurrence that fills both `takes` and `gives` (`TURNS_INTO_RULE`), whatever its move, and
@@ -83,7 +88,10 @@ import {
     GAME_LOCK_MOVES,
     GAME_MOVES,
     GAME_PART_STATES,
+    GAME_SLOT_BARS,
     GAME_SLOT_GIVES,
+    GAME_SLOT_NEEDS,
+    GAME_SLOT_OPENS,
     GAME_SLOT_TAKES,
     gameMoveOf,
     gameRoleKindOf,
@@ -189,7 +197,9 @@ export type GameShapeProblemCode =
     | 'FIXED_ORDER_SELF'
     | 'FIXED_ORDER_REPEATED'
     | 'FIXED_ORDER_CYCLE'
-    | 'FIXED_NEEDS_A_LOCK';
+    | 'FIXED_NEEDS_A_LOCK'
+    | 'LOCK_NAMES_NO_NEED'
+    | 'FIXED_PAIR_NOT_OF_THE_LOCK';
 
 export interface GameShapeProblem {
     readonly code: GameShapeProblemCode;
@@ -388,7 +398,19 @@ function build(d: GameDissection): { problems: GameShapeProblem[]; input: Evalua
         // The order is fixed only by a lock that was seen: the way was opened, or was barred.
         const lock = typeof p.lock === 'string' ? occIndex.get(p.lock) : undefined;
         const lockMove = lock === undefined ? null : gameMoveOf(d.occurrences[lock]!.move);
-        if (lockMove === null || !lockCodes.includes(lockMove.code)) problems.push({ code: 'FIXED_NEEDS_A_LOCK', path: `${path}.lock` });
+        if (lock === undefined || lockMove === null || !lockCodes.includes(lockMove.code)) problems.push({ code: 'FIXED_NEEDS_A_LOCK', path: `${path}.lock` });
+        else {
+            // The lock says "this way needs that". It fixes an order only between something that has to do with what
+            // is needed and something that has to do with the way; cited for any other pair it shows nothing.
+            const lockArgs = d.occurrences[lock]!.args ?? {};
+            const need = filler(lockArgs, GAME_SLOT_NEEDS);
+            const way = filler(lockArgs, GAME_SLOT_OPENS) ?? filler(lockArgs, GAME_SLOT_BARS);
+            if (need === undefined) problems.push({ code: 'LOCK_NAMES_NO_NEED', path: `${path}.lock` });
+            else {
+                if (a !== undefined && !concerns(d.occurrences[a]!, need)) problems.push({ code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: `${path}.before` });
+                if (b !== undefined && (way === undefined || !concerns(d.occurrences[b]!, way))) problems.push({ code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: `${path}.after` });
+            }
+        }
         if (a === undefined || b === undefined) return;
         if (a === b) {
             problems.push({ code: 'FIXED_ORDER_SELF', path: `${path}.after` });
@@ -464,6 +486,21 @@ function build(d: GameDissection): { problems: GameShapeProblem[]; input: Evalua
         ranks: { [GAME_RANKS.POS]: rank(pos), [GAME_RANKS.SPAN_START]: rank(spanStart), [GAME_RANKS.SPAN_END]: rank(spanEnd) },
     };
     return { problems: [], input, status };
+}
+
+/** A slot's filler, when the occurrence itself names one. */
+function filler(args: Readonly<Record<string, string>>, slot: string): string | undefined {
+    return Object.prototype.hasOwnProperty.call(args, slot) && typeof args[slot] === 'string' ? args[slot] : undefined;
+}
+
+/**
+ * Whether an occurrence has to do with a thing, for a fixed pair: one of its slots is filled by it. Being BARRED is
+ * never an end of a fixed pair: it is what happens to the player who came without, and the game holds nobody to it.
+ */
+function concerns(o: GameDissection['occurrences'][number], entity: string): boolean {
+    if (gameMoveOf(o.move)?.code === 'BAR_THE_WAY') return false;
+    const args = o.args ?? {};
+    return Object.keys(args).some((slot) => filler(args, slot) === entity);
 }
 
 function comparePlace(a: readonly [number, number], b: readonly [number, number]): number {
@@ -893,11 +930,11 @@ export type GameFinding =
 
 /**
  * What a pattern answers: for one tuple of its roles (`keys`), or, without one, whether it holds anywhere. A pattern
- * with a FIXED constraint, asked of a recorded study that cites no lock, is NOT_ASSESSED: the study has nothing to judge
+ * with a FIXED constraint, asked where no lock is cited, is NOT_ASSESSED, whatever the basis: there is nothing to judge
  * a fixed order by, which is not the same as having looked and found none.
  */
 export function gameFinding(a: GameAssessment, pattern: string, keys?: readonly string[]): GameFinding {
-    if (a.basis === 'RECORDED' && a.fixedPairs === 0 && a.needsFixed.includes(pattern)) return { value: 'NOT_ASSESSED', reason: 'NO_FIXED_ORDER' };
+    if (a.fixedPairs === 0 && a.needsFixed.includes(pattern)) return { value: 'NOT_ASSESSED', reason: 'NO_FIXED_ORDER' };
     const found = keys === undefined ? holds(a.evaluation, pattern) : answer(a.evaluation, pattern, keys);
     switch (found.value) {
         case 'TRUE':
