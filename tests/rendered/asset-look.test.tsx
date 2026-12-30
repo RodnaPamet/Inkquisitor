@@ -61,7 +61,7 @@ const [ONE, TWO] = ['1'.repeat(64), '2'.repeat(64)];
 type Ready = Extract<PreviewView, { preview: 'READY' }>;
 const ready = (sha: string, over: Partial<Ready['list']> = {}, simplified = false): Ready => ({
     path: 'engine-unreal/crate.glb', role: 'engine-unreal', sha256: sha, preview: 'READY', simplified,
-    list: { open: `${sha}.gltf`, levels: [{ level: 0, triangles: 1_200, bounds: { low: [-1, 0, -0.25], high: [1, 1.5, 0.25] } }], collision: null, materials: ['Wood'], materialsUnnamed: 0, shown: { triangles: 1_200, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0 }, ...over },
+    list: { open: `${sha}.gltf`, levels: [{ level: 0, triangles: 1_200, bounds: { low: [-1, 0, -0.25], high: [1, 1.5, 0.25] } }], collision: null, materials: ['Wood'], materialsUnnamed: 0, shown: { triangles: 1_200, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0, materialsGathered: 0, partsNotDrawn: 0, animations: 0, shapes: 0 }, ...over },
 });
 const none = (sha: string): PreviewView => ({ path: 'engine-unreal/crate.glb', role: 'engine-unreal', sha256: sha, preview: 'NONE' });
 const failed = (sha: string, at: string, reason: (typeof PREVIEW_REASONS)[number] = 'TOO_MUCH_MEMORY'): PreviewView => ({ path: 'engine-unreal/crate.glb', role: 'engine-unreal', sha256: sha, preview: 'FAILED', reason, at });
@@ -171,13 +171,13 @@ it('somebody who may not start work on the computer is told so, and nothing is a
 });
 
 it('what is drawn with less than the file holds is said, and the figures stay the file’s own', async () => {
-    mockFetch({ [`GET ${BASE}/v_2/preview`]: says([ready(TWO, { levels: [{ level: 0, triangles: 2_000_000, bounds: { low: [0, 0, 0], high: [0.02, 1.23456, 12] } }], materials: ['gnp\u202eexe', 'Oak'], materialsUnnamed: 1, shown: { triangles: 199_000, picturesSmaller: 1, picturesLeftOut: 2, materialsPlainer: 3 } }, true)]) });
+    mockFetch({ [`GET ${BASE}/v_2/preview`]: says([ready(TWO, { levels: [{ level: 0, triangles: 2_000_000, bounds: { low: [0, 0, 0], high: [0.02, 1.23456, 12] } }], materials: ['gnp\u202eexe', 'Oak'], materialsUnnamed: 1, shown: { triangles: 199_000, picturesSmaller: 1, picturesLeftOut: 2, materialsPlainer: 3, materialsGathered: 40, partsNotDrawn: 1, animations: 2, shapes: 1 } }, true)]) });
     look();
     press('Show the model');
     await drawn();
     const less = screen.getByTestId('asset-look-simplified');
     expect(less).toHaveTextContent('Version 2 is simplified for viewing.');
-    expect(within(less).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['199,000 of 2,000,000 triangles are drawn.', '1 picture is drawn smaller.', '2 pictures could not be read and are left out.', '3 materials are drawn plainer: glass, clear coats and the like are not shown.']);
+    expect(within(less).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['199,000 of 2,000,000 triangles are drawn.', '1 picture is drawn smaller.', '2 pictures could not be read and are left out.', '3 materials are drawn plainer: glass, clear coats and the like are not shown.', 'The smallest parts of 40 materials are drawn without them: the model has more parts than are drawn one by one.', '1 part is made of lines or points. It is not drawn, and not in the figures below.', 'Its 2 animations are not played: it is shown standing still.', '1 part can change shape, and is shown unchanged.']);
     const row = (name: string) => screen.getByRole('row', { name: new RegExp(`^${name}`) }).textContent;
     expect([row('Width'), row('Depth'), row('Triangles'), row('Materials')]).toEqual(['Width0.02 m', 'Depth12 m', 'Triangles2,000,000', 'Materials3']);
     expect(screen.getByTestId('asset-look-materials')).toHaveTextContent('Materials of version 2: gnp[U+202E]exe, Oak. 1 more is not named here.');

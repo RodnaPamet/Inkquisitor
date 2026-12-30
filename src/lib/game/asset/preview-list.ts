@@ -53,6 +53,13 @@ export const previewListSchema = z.strictObject({
         picturesLeftOut: count,
         /** Materials that are drawn plainer than they are. */
         materialsPlainer: count,
+        /** Materials some small part of which is drawn without them: a model of more parts than are drawn one by one. */
+        materialsGathered: count,
+        /** Parts made of lines or points, as often as they stand: not drawn, and in no figure. */
+        partsNotDrawn: count,
+        /** Animations, which are not played, and meshes that can change shape, which are shown as they are at rest. */
+        animations: count,
+        shapes: count,
     }),
 });
 export type PreviewList = z.infer<typeof previewListSchema>;
@@ -73,8 +80,7 @@ export const madePreviewSchema = z.discriminatedUnion('ok', [z.strictObject({ ok
 export type MadePreview = z.infer<typeof madePreviewSchema>;
 
 /** Whether what is drawn is less than the file holds: then the page says so. */
-export const isSimplified = ({ levels, collision, shown }: PreviewList): boolean =>
-    shown.picturesSmaller + shown.picturesLeftOut + shown.materialsPlainer > 0 || shown.triangles < levels.reduce((n, l) => n + l.triangles, collision?.triangles ?? 0);
+export const isSimplified = ({ levels, collision, shown: { triangles, ...less } }: PreviewList): boolean => Object.values(less).some((n) => n > 0) || triangles < levels.reduce((n, l) => n + l.triangles, collision?.triangles ?? 0);
 
 /** One file of a version, as the page is told of it. */
 export type PreviewView = { readonly path: string; readonly role: string; readonly sha256: string } & ({ readonly preview: 'NONE' } | { readonly preview: 'FAILED'; readonly reason: PreviewReason; readonly at: string } | { readonly preview: 'READY'; readonly list: Omit<PreviewList, 'files' | 'state' | 'version' | 'of'>; readonly simplified: boolean });

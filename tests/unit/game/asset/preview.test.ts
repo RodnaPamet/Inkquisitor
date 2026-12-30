@@ -10,7 +10,7 @@ import sharp from 'sharp';
 import { encodePng } from '@/lib/png';
 import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
 import { checkWorkerScript, showInWorker } from '@/lib/game/asset/checks/run';
-import { showFile } from '@/lib/game/asset/checks/worker';
+import { measureFile, showFile } from '@/lib/game/asset/checks/worker';
 import { capFor, fewer, PREVIEW_PARTS_MAX } from '@/lib/game/asset/preview';
 import { isSimplified, PREVIEW_PICTURE_SIDE_MAX, PREVIEW_TRIANGLES_MAX, type PreviewList } from '@/lib/game/asset/preview-list';
 import { MARKER_ENDS, markerModelGlb } from '@/lib/game/marker-model';
@@ -169,7 +169,26 @@ describe('its parts', () => {
         expect(of('level_0')).toHaveLength(12_000);
         expect(list).toMatchObject({ materialsUnnamed: 500, shown: { triangles: 12_000 } });
         expect(list.materials).toHaveLength(500);
-        expect(list.shown.materialsPlainer).toBeGreaterThan(700);
+        // Every one of them has its name; those of the gathered parts are said to be drawn without theirs.
+        expect(list.shown).toMatchObject({ materialsPlainer: 0, materialsGathered: 1_000 - (PREVIEW_PARTS_MAX - 1) });
+        expect(isSimplified(list)).toBe(true);
+    });
+    it('a material that is on a large part and on a small one is counted when the small one is drawn without it', async () => {
+        const g = new Glb();
+        const points = g.floats(box().points.flat(), 'VEC3', true);
+        const corners = [12, 1].map((n) => g.corners(box().triangles.slice(0, n).flat()));
+        // The same two hundred materials at both levels: every one of them is still on a part of the first.
+        for (const level of [0, 1]) {
+            g.meshes.push({ name: `Many_LOD${level}`, primitives: Array.from({ length: 200 }, (_, material) => ({ attributes: { POSITION: points }, indices: corners[level], material })) });
+            g.node(`Many_LOD${level}`, level);
+        }
+        const { list, json, of } = await shown(g.bytes({ materials: Array.from({ length: 200 }, (_, i) => ({ name: `m${i}` })) }));
+        expect([of('level_0').length, of('level_1').length]).toEqual([2_400, 200]);
+        const bare = json.meshes!.find((m) => m.name === 'level_1')!.primitives.filter((p) => p.material === undefined);
+        expect(bare).toHaveLength(1);
+        const without = json.accessors![bare[0]!.indices!]!.count / 3;
+        expect(without).toBe(400 - (PREVIEW_PARTS_MAX - 2));
+        expect(list.shown).toMatchObject({ triangles: 2_600, materialsPlainer: 0, materialsGathered: without });
         expect(isSimplified(list)).toBe(true);
     });
     it('a crowded model of three levels loses no triangle of any of them, however its smallest parts are gathered', async () => {
@@ -191,6 +210,40 @@ describe('its parts', () => {
         const { list, json } = await shown(crateGlb({ material: glass, document: { extensionsUsed: ['KHR_materials_transmission', 'KHR_materials_emissive_strength'] } }));
         expect(list.shown.materialsPlainer).toBe(1);
         expect(json.materials![0]!.extensions).toEqual({ KHR_materials_emissive_strength: { emissiveStrength: 4 } });
+    });
+});
+
+describe('what is in the file and not in the picture', () => {
+    it('parts made of lines or points are not drawn, and are counted as often as they stand', async () => {
+        const wires = (g: Glb) => {
+            const mesh = g.mesh(box([3, 0, 0], [4, 9, 1]), 'Wires', { primitive: { mode: 1 } });
+            g.meshes.push({ name: 'Dust', primitives: [{ attributes: { POSITION: (g.meshes[mesh]!.primitives as Array<{ attributes: { POSITION: number } }>)[0]!.attributes.POSITION }, mode: 0 }] });
+            g.node('Wires', mesh);
+            g.node('Dust', g.meshes.length - 1, { extensions: { EXT_mesh_gpu_instancing: { attributes: { TRANSLATION: g.floats([0, 0, 0, 5, 0, 0, 9, 0, 0], 'VEC3') } } } });
+        };
+        const { list, of } = await shown(crateGlb({ also: wires, document: { extensionsUsed: ['EXT_mesh_gpu_instancing'] } }));
+        // The crate alone is measured and drawn: the wires reach nine metres up, and are in no figure.
+        expect(list.levels).toMatchObject([{ triangles: 12, bounds: { low: [-0.5, 0, -0.5], high: [0.5, 1, 0.5] } }]);
+        expect(of('level_0')).toHaveLength(12);
+        expect(list.shown).toMatchObject({ triangles: 24, partsNotDrawn: 4 });
+        expect(isSimplified(list)).toBe(true);
+        expect((await shown(crateGlb())).list.shown).toMatchObject({ materialsGathered: 0, partsNotDrawn: 0, animations: 0, shapes: 0 });
+    });
+    it('animations and the shapes a mesh can change into are counted: it is shown at rest', async () => {
+        const animations: unknown[] = [];
+        const moving = (g: Glb, crate: number) => {
+            const part = (g.meshes[0]!.primitives as Array<Record<string, unknown> & { attributes: { POSITION: number } }>)[0]!;
+            const points = g.accessors[part.attributes.POSITION]!.count as number;
+            part.targets = [{ POSITION: g.floats(Array.from({ length: points * 3 }, (_, i) => (i % 3 === 1 ? 5 : 0)), 'VEC3', true) }];
+            g.meshes[0]!.weights = [1];
+            for (const height of [1, 2]) animations.push({ samplers: [{ input: g.floats([0, 1], 'SCALAR', true), output: g.floats([0, 0, 0, 0, height, 0], 'VEC3') }], channels: [{ sampler: 0, target: { node: crate, path: 'translation' } }] });
+        };
+        const { list, json } = await shown(crateGlb({ also: moving, document: { animations } }));
+        expect(list.shown).toMatchObject({ triangles: 24, animations: 2, shapes: 1 });
+        expect(isSimplified(list)).toBe(true);
+        // As it stands with nothing playing and nothing changed.
+        expect(list.levels).toMatchObject([{ bounds: { low: [-0.5, 0, -0.5], high: [0.5, 1, 0.5] } }]);
+        expect([json.animations, json.meshes!.flatMap((m) => m.primitives.flatMap((p) => p.targets ?? []))]).toEqual([undefined, []]);
     });
 });
 
@@ -299,11 +352,56 @@ describe('its pictures', () => {
         expect(list.shown.picturesLeftOut).toBe(1);
         expect(json.images).toBeUndefined();
     });
+    it('two of the author’s that come to the same bytes are one file, and both materials have it', async () => {
+        const picture = encodePng(64, 64, 3, () => [200, 30, 30]);
+        const g = new Glb();
+        const uv = { TEXCOORD_0: { type: 'VEC2' as const, of: Array.from({ length: 16 }, () => 0) } };
+        g.node('Crate', g.mesh(box(), 'Crate', { attributes: uv, primitive: { material: 0 } }));
+        g.node('Lid', g.mesh(box([-0.5, 1, -0.5], [0.5, 1.1, 0.5]), 'Lid', { attributes: uv, primitive: { material: 1 } }));
+        const images = ['One', 'Two'].map((name) => ({ name, bufferView: g.view(picture), mimeType: 'image/png' }));
+        const material = (name: string, index: number) => ({ name, pbrMetallicRoughness: { baseColorTexture: { index } } });
+        const { list, json } = await shown(g.bytes({ materials: [material('Wood', 0), material('Lid', 1)], textures: [{ source: 0 }, { source: 1 }], images }));
+        expect(list.files.filter((f) => f.name.endsWith('.webp'))).toHaveLength(1);
+        expect(json.images).toHaveLength(1);
+        expect(json.materials!.map((m) => m.pbrMetallicRoughness!.baseColorTexture !== undefined)).toEqual([true, true]);
+        expect(list.shown).toMatchObject({ picturesLeftOut: 0, materialsPlainer: 0 });
+    });
+    it('a picture laid by a list of UVs that is not read is left off, and its material is said to be plainer', async () => {
+        const fifth = (g: Glb) => {
+            const part = (g.meshes[0]!.primitives as Array<{ attributes: Record<string, number> }>)[0]!;
+            part.attributes.TEXCOORD_4 = g.floats(Array.from({ length: (g.accessors[part.attributes.POSITION!]!.count as number) * 2 }, () => 0), 'VEC2');
+        };
+        const { list, json } = await shown(crateGlb({ also: fifth, material: { pbrMetallicRoughness: { baseColorTexture: { index: 0, texCoord: 4 } } } }));
+        expect(json.materials![0]!.pbrMetallicRoughness?.baseColorTexture).toBeUndefined();
+        expect(list.shown.materialsPlainer).toBe(1);
+        expect(isSimplified(list)).toBe(true);
+    });
     it('how a picture is moved over a surface goes with it', async () => {
         const moved = { offset: [0.25, 0], scale: [2, 2] };
         const { json } = await shown(crateGlb({ material: { pbrMetallicRoughness: { baseColorTexture: { index: 0, extensions: { KHR_texture_transform: moved } } } }, document: { extensionsUsed: ['KHR_texture_transform'] } }));
         expect(json.materials![0]!.pbrMetallicRoughness!.baseColorTexture!.extensions).toEqual({ KHR_texture_transform: moved });
     });
+});
+
+it('nothing a file says of itself is said aloud by whoever reads or writes it: an extension nobody knows, by its name', async () => {
+    const said: string[] = [];
+    const heard = (['log', 'info', 'warn', 'error', 'debug'] as const).map((way) => jest.spyOn(console, way).mockImplementation((...words: unknown[]) => void said.push(words.map(String).join(' '))));
+    try {
+        const name = 'THE_AUTHORS_own_word\u001b[31m';
+        const picture = encodePng(64, 64, 3, () => [200, 30, 30]);
+        const g = new Glb();
+        const uv = { TEXCOORD_0: { type: 'VEC2' as const, of: Array.from({ length: 16 }, () => 0) } };
+        for (const material of [0, 1]) g.node(`Box${material}`, g.mesh(box([material * 2, 0, 0], [material * 2 + 1, 1, 1]), `Box${material}`, { attributes: uv, primitive: { material } }));
+        // Two pictures of the same bytes too: the writer has a word for that.
+        const images = [0, 1].map(() => ({ bufferView: g.view(picture), mimeType: 'image/png' }));
+        const bytes = g.bytes({ extensionsUsed: [name], materials: [0, 1].map((index) => ({ name: `m${index}`, extensions: { [name]: {} }, pbrMetallicRoughness: { baseColorTexture: { index } } })), textures: [{ source: 0 }, { source: 1 }], images });
+        const file = placeFor(bytes);
+        expect(await showFile({ ...file, bounds: PREFILTER_BOUNDS })).toMatchObject({ ok: true });
+        expect(await measureFile({ path: file.path, sha256: file.sha256, bounds: PREFILTER_BOUNDS })).toMatchObject({ ok: true });
+        expect(said).toEqual([]);
+    } finally {
+        heard.forEach((h) => h.mockRestore());
+    }
 });
 
 describe('what cannot be shown', () => {

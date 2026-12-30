@@ -22,7 +22,7 @@ const settle = () => act(async () => void (await new Promise((resolve) => setTim
 
 it('a file that did not come is said, the figures stand, and Try again asks for it once more', async () => {
     const quiet = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const list = { open: `${SHA}.gltf`, levels: [{ level: 0, triangles: 12, bounds: { low: [0, 0, 0], high: [1, 1.5, 1] } }], collision: null, materials: [], materialsUnnamed: 0, shown: { triangles: 12, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0 } };
+    const list = { open: `${SHA}.gltf`, levels: [{ level: 0, triangles: 12, bounds: { low: [0, 0, 0], high: [1, 1.5, 1] } }], collision: null, materials: [], materialsUnnamed: 0, shown: { triangles: 12, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0, materialsGathered: 0, partsNotDrawn: 0, animations: 0, shapes: 0 } };
     mockFetch({ 'GET /api/w/ada/books/game_1/assets/versions/v_2/preview': { json: { files: [{ path: 'engine-unreal/crate.glb', role: 'engine-unreal', sha256: SHA, preview: 'READY', simplified: false, list }] } } });
     const version = { id: 'v_2', number: 2, manifest: { representations: [{ role: 'engine-unreal', format: 'glb', sha256: SHA, bytes: 1, path: 'engine-unreal/crate.glb' }] } } as unknown as VersionView;
     render(

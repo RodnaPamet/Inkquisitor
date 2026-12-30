@@ -5,7 +5,7 @@
  *
  * It answers figures and the file's own names for its parts. A file it cannot read is a code, never a parser's message.
  */
-import { WebIO, type Accessor, type Document, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
+import { Logger, WebIO, type Accessor, type Document, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, type InstancedMesh } from '@gltf-transform/extensions';
 import sharp from 'sharp';
 import validator from 'gltf-validator';
@@ -485,9 +485,11 @@ export function extensionsIn(bytes: Uint8Array): { used: string[]; required: str
     return { used: [...names(said.extensionsUsed), ...names(said.extensionsRequired)], required: names(said.extensionsRequired) };
 }
 
+/** The library says what it meets aloud, in the file's own words (an extension it does not know, by its name). Nothing of a file is written to a log. */
+export const quietIo = (): WebIO => new WebIO().setLogger(new Logger(Logger.Verbosity.SILENT)) as WebIO;
 export const isPacked = (required: readonly string[]): boolean => required.some((name) => PACKINGS.includes(name));
 /** With the reader that has no way to the disk: the file is in memory, and it names no other (`prefilter.ts`). */
-export const readGlb = (bytes: Uint8Array): Promise<Document> => new WebIO().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
+export const readGlb = (bytes: Uint8Array): Promise<Document> => quietIo().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
 
 /** `bytes` has passed `prefilterGlb`: nothing here holds a file to a size again. */
 export async function measureGlb(bytes: Uint8Array): Promise<Measured> {

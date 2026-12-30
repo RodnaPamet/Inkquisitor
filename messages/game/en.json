@@ -880,7 +880,11 @@
                 "triangles": "{shown, number} of {whole, number} triangles are drawn.",
                 "smaller": "{count, plural, one {# picture is} other {# pictures are}} drawn smaller.",
                 "leftOut": "{count, plural, one {# picture} other {# pictures}} could not be read and {count, plural, one {is} other {are}} left out.",
-                "plainer": "{count, plural, one {# material is} other {# materials are}} drawn plainer: glass, clear coats and the like are not shown."
+                "plainer": "{count, plural, one {# material is} other {# materials are}} drawn plainer: glass, clear coats and the like are not shown.",
+                "gathered": "The smallest parts of {count, plural, one {# material} other {# materials}} are drawn without {count, plural, one {it} other {them}}: the model has more parts than are drawn one by one.",
+                "notDrawn": "{count, plural, one {# part is} other {# parts are}} made of lines or points. {count, plural, one {It is} other {They are}} not drawn, and not in the figures below.",
+                "animations": "{count, plural, one {Its animation is} other {Its # animations are}} not played: it is shown standing still.",
+                "shapes": "{count, plural, one {# part} other {# parts}} can change shape, and {count, plural, one {is} other {are}} shown unchanged."
             },
             "figures": "Size, triangles and materials",
             "figure": "Figure",

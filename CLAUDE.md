@@ -4669,8 +4669,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   that is damaged is none. A file of one is read only by `readPreviewFile`, by a name on its list, its bytes hashed.
   `three` is named in `viewer/scene.ts` alone, behind `next/dynamic`, and in no first load (`check-build.js`). One drawing
   context a page, given back on leaving; nothing moves by itself; whatever a hand can do a button does. The figures are the
-  author's file's own and stand outside the picture; what is drawn with less is said. A pixel test samples the middle of a
-  flat side, never an edge, at a place worked out in the test.
+  author's file's own and stand outside the picture; what is drawn with less is said, a count of `shown` and a sentence each
+  (a new thing the maker leaves out gets both). The glTF library is made by `quietIo` alone: left to itself it writes a
+  file's own words to the console. A pixel test samples the middle of a flat side, never an edge, at a place worked out in
+  the test.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the

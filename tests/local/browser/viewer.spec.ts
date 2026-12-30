@@ -8,7 +8,7 @@ import { MARKER_ENDS, MARKER_SIZE, markerModelGlb } from '@/lib/game/marker-mode
 import { signUp } from '../../e2e/helpers';
 import { crateGlb } from '../../helpers/asset-files';
 import { expectNoAxeViolations } from '../../helpers/axe-page';
-import { box, groundGlb } from '../../helpers/glb';
+import { box, groundGlb, type Glb } from '../../helpers/glb';
 
 /**
  * A MODEL IN A BROWSER (Phase 14.5, D77), on the local edition's production build and under its own security policy: no
@@ -176,9 +176,13 @@ test('the marker stands the right way up and the right way round, from the front
 test('every button is worked by keyboard alone, and does what it says', async ({ page }) => {
     test.setTimeout(240_000);
     const network = await watched(page);
-    // Two levels, a shape for collision, a picture, and one box that is inside out.
+    // Two levels, a shape for collision, a picture, one box that is inside out, and a part made of lines, which no button shows.
     const inside = box([1, 0, -0.5], [2, 1, 0.5]);
-    await assetWith(page, [crateGlb({ levels: [0, 1], also: (g) => void g.node('Inside_LOD0', g.mesh({ points: inside.points, triangles: inside.triangles.map(([a, b, c]) => [a, c, b] as const) }, 'Inside_LOD0')) })]);
+    const more = (g: Glb): void => {
+        g.node('Inside_LOD0', g.mesh({ points: inside.points, triangles: inside.triangles.map(([a, b, c]) => [a, c, b] as const) }, 'Inside_LOD0'));
+        g.node('Wires', g.mesh(box([3, 0, 0], [4, 9, 1]), 'Wires', { primitive: { mode: 1 } }));
+    };
+    await assetWith(page, [crateGlb({ levels: [0, 1], also: more })]);
     const press = async (name: string): Promise<void> => {
         const button = page.getByRole('main').getByRole('button', { name, exact: true });
         for (let i = 0; i < 120 && !(await button.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
@@ -189,6 +193,9 @@ test('every button is worked by keyboard alone, and does what it says', async ({
     await expect(viewer(page)).toHaveAttribute('data-phase', 'drawn', { timeout: 60_000 });
     const from = page.getByTestId('viewer-from');
     await expect(from).toHaveText('Seen from the front, a little to the side and above.');
+    // What the file holds and the picture does not is said, and is in no figure: the wires reach nine metres up.
+    await expect(page.getByTestId('asset-look-simplified')).toContainText('1 part is made of lines or points. It is not drawn, and not in the figures below.');
+    await expect(page.getByTestId('asset-look-figures')).toContainText('Height1 m');
 
     const start = await seen(page);
     let before = start;

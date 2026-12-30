@@ -55,16 +55,17 @@ function viewOf(list: PreviewList): Extract<PreviewView, { preview: 'READY' }>['
 
 export async function getAssetPreviews(ctx: WorkspaceRequestContext, bookId: string, versionId: string, { appData = appDataRoot() }: AssetPreviewDeps = {}): Promise<PreviewView[]> {
     const files = await filesToRead(ctx, bookId, versionId);
-    return Promise.all(
-        files.map(async ({ path, role, sha256 }): Promise<PreviewView> => {
-            const kept = appData === null ? null : await readPreviewRecord(appData, bookId, sha256);
-            const of = { path, role, sha256 };
-            if (kept?.state === 'FAILED') return { ...of, preview: 'FAILED', reason: kept.reason, at: kept.at };
-            // One that lost a file, or holds a damaged one, is none: whoever asks has it made again.
-            if (!kept || !(await previewStands(appData!, bookId, sha256))) return { ...of, preview: 'NONE' };
-            return { ...of, preview: 'READY', list: viewOf(kept), simplified: isSimplified(kept) };
-        }),
-    );
+    const views: PreviewView[] = [];
+    // One after the other: whether a preview stands is asked of every byte of it, and a version may have many files.
+    for (const { path, role, sha256 } of files) {
+        const kept = appData === null ? null : await readPreviewRecord(appData, bookId, sha256);
+        const of = { path, role, sha256 };
+        if (kept?.state === 'FAILED') views.push({ ...of, preview: 'FAILED', reason: kept.reason, at: kept.at });
+        // One that lost a file, or holds a damaged one, is none: whoever asks has it made again.
+        else if (!kept || !(await previewStands(appData!, bookId, sha256))) views.push({ ...of, preview: 'NONE' });
+        else views.push({ ...of, preview: 'READY', list: viewOf(kept), simplified: isSimplified(kept) });
+    }
+    return views;
 }
 
 /** False when the queue could not be reached. The host makes nothing twice, so asking again does no harm. */

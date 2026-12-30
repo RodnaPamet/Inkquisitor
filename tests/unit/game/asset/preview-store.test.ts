@@ -23,7 +23,7 @@ const made = async (folder: string): Promise<MadePreview> => {
     const list: PreviewList = {
         state: 'READY', version: PREVIEW_VERSION, of: OF, open: nameOf(PARTS[0]!), files: PARTS.map((p) => ({ name: nameOf(p), bytes: p[1].length })),
         levels: [{ level: 0, triangles: 12, bounds: { low: [0, 0, 0], high: [1, 1, 1] } }], collision: null, materials: ['Wood'], materialsUnnamed: 0,
-        shown: { triangles: 12, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0 },
+        shown: { triangles: 12, picturesSmaller: 0, picturesLeftOut: 0, materialsPlainer: 0, materialsGathered: 0, partsNotDrawn: 0, animations: 0, shapes: 0 },
     };
     return { ok: true, list };
 };

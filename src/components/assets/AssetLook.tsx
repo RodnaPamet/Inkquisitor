@@ -229,6 +229,10 @@ function Simplified({ number, view }: { number: number; view: Ready }) {
                 {shown.picturesSmaller > 0 ? <li>{t('less.smaller', { count: shown.picturesSmaller })}</li> : null}
                 {shown.picturesLeftOut > 0 ? <li>{t('less.leftOut', { count: shown.picturesLeftOut })}</li> : null}
                 {shown.materialsPlainer > 0 ? <li>{t('less.plainer', { count: shown.materialsPlainer })}</li> : null}
+                {shown.materialsGathered > 0 ? <li>{t('less.gathered', { count: shown.materialsGathered })}</li> : null}
+                {shown.partsNotDrawn > 0 ? <li>{t('less.notDrawn', { count: shown.partsNotDrawn })}</li> : null}
+                {shown.animations > 0 ? <li>{t('less.animations', { count: shown.animations })}</li> : null}
+                {shown.shapes > 0 ? <li>{t('less.shapes', { count: shown.shapes })}</li> : null}
             </ul>
         </div>
     );

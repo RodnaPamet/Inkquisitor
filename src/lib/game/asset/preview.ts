@@ -17,16 +17,19 @@
  * over where that is too many. HOW LARGE IT IS is measured on all of the author's points, never on what is left of them.
  *
  * It runs in the checks' worker (`checks/run.ts`), on a file that has passed the reading of its claims, and nowhere else.
- * Not shown: movements, shapes a face can take, and a material's rarer effects (glass, clear coat), which are counted.
+ *
+ * WHAT IS NOT SHOWN IS COUNTED (`shown`), and the page says each in a sentence: triangles and pictures that gave way, a
+ * material's rarer effects (glass, clear coat) and a picture laid by a list of UVs three.js does not read, the materials of
+ * the small parts that were gathered, parts made of lines or points, animations, and the shapes a mesh can change into.
  */
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { Document, WebIO, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
+import { Document, Logger, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
 import { EXTTextureWebP, KHRMaterialsEmissiveStrength, KHRMaterialsUnlit, KHRTextureTransform, type EmissiveStrength, type InstancedMesh, type Transform } from '@gltf-transform/extensions';
 import { MeshoptSimplifier } from 'meshoptimizer/simplifier';
 import sharp from 'sharp';
 import { sha256Of } from '@/lib/tools/command';
-import { cornersOf, extensionsIn, isPacked, numbers, orUnnamed, placedIn, readGlb, slotsOf, type Placed, type Use } from './checks/measure';
+import { cornersOf, extensionsIn, isPacked, numbers, orUnnamed, placedIn, quietIo, readGlb, slotsOf, type Placed, type Use } from './checks/measure';
 import { pictureSize } from './picture-size';
 import { PREVIEW_PICTURE_SIDE_MAX, PREVIEW_TRIANGLES_MAX, PREVIEW_VERSION, type MadePreview, type PreviewBounds, type PreviewList } from './preview-list';
 import { MANIFEST_ITEMS_MAX } from './schema';
@@ -39,6 +42,8 @@ export const PREVIEW_PIXELS_MAX = 64 * PREVIEW_PICTURE_SIDE_MAX * PREVIEW_PICTUR
 const UV_SETS = 4;
 /** What stands very often keeps this many of its triangles, or all it has, and fewer of it stand. */
 const STANDING_TRIANGLES = 12;
+/** Triangles, as a list, a strip or a fan (`cornersOf`). Lines and points are no surface, and are not drawn. */
+const DRAWN_MODES: readonly number[] = [4, 5, 6];
 /** What of a material's extensions is written again. Anything else is an effect that is left out. */
 const KEPT_EFFECTS = ['KHR_materials_unlit', 'KHR_materials_emissive_strength'];
 
@@ -274,8 +279,8 @@ interface Gathered {
     readonly parts: Part[];
     readonly levels: PreviewList['levels'];
     readonly collision: PreviewList['collision'];
-    /** Materials that no part is drawn with any more. */
-    readonly lost: number;
+    /** Materials some part of which is drawn without them. */
+    readonly gathered: number;
 }
 function gather(document: Document): Gathered {
     const placed = placedIn(document);
@@ -326,12 +331,12 @@ function gather(document: Document): Gathered {
     }
     const whole = [...parts.values()].filter((p) => p.triangles > 0);
     const drawn = fewParts(whole);
-    const materialsIn = (of: readonly Part[]): number => new Set(of.flatMap((p) => p.material ?? [])).size;
     return {
         parts: drawn,
         levels: drawn.every((p) => p.level === 'collision') ? [] : [...levels].sort(([a], [b]) => a - b).flatMap(([level, { triangles, reach: { bounds } }]) => (bounds ? [{ level, triangles, bounds }] : [])),
         collision: bumped === null ? null : { triangles: bumped },
-        lost: materialsIn(whole) - materialsIn(drawn),
+        // A part that is not drawn as it was is in one of the gathered ones: its material may still be on a larger part.
+        gathered: new Set(whole.flatMap((p) => (drawn.includes(p) ? [] : (p.material ?? [])))).size,
     };
 }
 
@@ -379,6 +384,7 @@ async function picturesFor(materials: readonly Material[], out: Document): Promi
     let side = PREVIEW_PICTURE_SIDE_MAX;
     while (side > 1 && pixels(side) > PREVIEW_PIXELS_MAX) side = Math.floor(side / 2);
     const of = new Map<Texture, Texture>();
+    const named = new Map<string, Texture>();
     const files: Pictures['files'] = [];
     let [shrunk, leftOut] = [0, 0];
     for (const [texture, as] of uses) {
@@ -390,8 +396,12 @@ async function picturesFor(materials: readonly Material[], out: Document): Promi
         }
         if (Math.max(size.width, size.height) > side) shrunk++;
         const name = `${sha256Of(bytes)}.webp`;
-        if (!files.some((f) => f.name === name)) files.push({ name, bytes });
-        of.set(texture, out.createTexture().setURI(name).setMimeType('image/webp').setImage(new Uint8Array(bytes)));
+        // Two of the author's that come to the same bytes are one file here, and one picture.
+        if (!named.has(name)) {
+            files.push({ name, bytes });
+            named.set(name, out.createTexture().setURI(name).setMimeType('image/webp').setImage(new Uint8Array(bytes)));
+        }
+        of.set(texture, named.get(name)!);
     }
     return { of, files, smaller: shrunk, leftOut };
 }
@@ -406,19 +416,24 @@ function materialFor(m: Material, out: Document, pictures: Pictures): { material
         OCCLUSION: (t) => made.setOcclusionTexture(t).getOcclusionTextureInfo(),
         EMISSIVE: (t) => made.setEmissiveTexture(t).getEmissiveTextureInfo(),
     };
+    let unread = false;
     for (const [use, texture, info] of slotsOf(m)) {
         const picture = texture && pictures.of.get(texture);
         if (!picture || !info || use === 'OTHER') continue;
         const moved = info.getExtension<Transform>('KHR_texture_transform');
         const uvSet = moved?.getTexCoord() ?? info.getTexCoord();
-        if (uvSet >= UV_SETS) continue;
+        // Laid by a list three.js does not read: the material is drawn without that picture, and is plainer for it.
+        if (uvSet >= UV_SETS) {
+            unread = true;
+            continue;
+        }
         const own = set[use](picture)!.setTexCoord(uvSet).setWrapS(info.getWrapS()).setWrapT(info.getWrapT()).setMagFilter(info.getMagFilter()).setMinFilter(info.getMinFilter());
         if (moved) own.setExtension('KHR_texture_transform', out.createExtension(KHRTextureTransform).createTransform().setOffset(moved.getOffset()).setRotation(moved.getRotation()).setScale(moved.getScale()));
     }
     const shining = m.getExtension<EmissiveStrength>('KHR_materials_emissive_strength');
     if (shining) made.setExtension('KHR_materials_emissive_strength', out.createExtension(KHRMaterialsEmissiveStrength).createEmissiveStrength().setEmissiveStrength(shining.getEmissiveStrength()));
     if (m.getExtension('KHR_materials_unlit')) made.setExtension('KHR_materials_unlit', out.createExtension(KHRMaterialsUnlit).createUnlit());
-    return { material: made, plainer: m.listExtensions().some((e) => !KEPT_EFFECTS.includes(e.extensionName)) };
+    return { material: made, plainer: unread || m.listExtensions().some((e) => !KEPT_EFFECTS.includes(e.extensionName)) };
 }
 
 // ─── The preview ───────────────────────────────────────────────────
@@ -433,10 +448,10 @@ export async function makePreview(bytes: Uint8Array, of: string, folder: string)
         return { ok: false, reason: 'NOT_READABLE' };
     }
     await MeshoptSimplifier.ready;
-    const { parts, levels, collision, lost } = gather(document);
+    const { parts, levels, collision, gathered } = gather(document);
     if (levels.length === 0) return { ok: false, reason: 'NOTHING_IN_IT' };
 
-    const out = new Document();
+    const out = new Document().setLogger(new Logger(Logger.Verbosity.SILENT));
     out.createBuffer();
     out.createExtension(EXTTextureWebP).setRequired(true);
     const used = [...new Set(parts.flatMap((p) => p.material ?? []))];
@@ -450,7 +465,7 @@ export async function makePreview(bytes: Uint8Array, of: string, folder: string)
         scene.addChild(out.createNode(name).setMesh(mesh));
     }
 
-    const { json, resources } = await new WebIO().registerExtensions([EXTTextureWebP, KHRTextureTransform, KHRMaterialsEmissiveStrength, KHRMaterialsUnlit]).writeJSON(out, { basename: 'preview' });
+    const { json, resources } = await quietIo().registerExtensions([EXTTextureWebP, KHRTextureTransform, KHRMaterialsEmissiveStrength, KHRMaterialsUnlit]).writeJSON(out, { basename: 'preview' });
     const binary = resources[json.buffers![0]!.uri!]!;
     const files = [...pictures.files, { name: `${sha256Of(binary)}.bin`, bytes: binary }];
     json.buffers![0]!.uri = files.at(-1)!.name;
@@ -460,7 +475,9 @@ export async function makePreview(bytes: Uint8Array, of: string, folder: string)
     for (const f of files) writeFileSync(path.join(folder, f.name), f.bytes, { flag: 'wx', mode: 0o600 });
 
     // The names of all of them, those a crowded preview draws without their material too.
-    const names = [...new Set(placedIn(document).filter((p) => !p.collision).flatMap((p) => p.mesh.listPrimitives().flatMap((q) => q.getMaterial() ?? [])))].map((m, i) => orUnnamed(m.getName(), 'material', i));
+    const placed = placedIn(document);
+    const names = [...new Set(placed.filter((p) => !p.collision).flatMap((p) => p.mesh.listPrimitives().flatMap((q) => q.getMaterial() ?? [])))].map((m, i) => orUnnamed(m.getName(), 'material', i));
+    const drawnOf = [...drawnAs.values()];
     return {
         ok: true,
         list: {
@@ -473,7 +490,16 @@ export async function makePreview(bytes: Uint8Array, of: string, folder: string)
             collision,
             materials: names.slice(0, MANIFEST_ITEMS_MAX),
             materialsUnnamed: Math.max(0, names.length - MANIFEST_ITEMS_MAX),
-            shown: { triangles: parts.reduce((n, p) => n + p.triangles, 0), picturesSmaller: pictures.smaller, picturesLeftOut: pictures.leftOut, materialsPlainer: [...drawnAs.values()].filter((d) => d.plainer).length + lost },
+            shown: {
+                triangles: parts.reduce((n, p) => n + p.triangles, 0),
+                picturesSmaller: pictures.smaller,
+                picturesLeftOut: pictures.leftOut,
+                materialsPlainer: drawnOf.filter((d) => d.plainer).length,
+                materialsGathered: gathered,
+                partsNotDrawn: placed.reduce((n, p) => n + p.mesh.listPrimitives().filter((q) => !DRAWN_MODES.includes(q.getMode())).length * p.times, 0),
+                animations: document.getRoot().listAnimations().length,
+                shapes: new Set(placed.filter((p) => p.mesh.listPrimitives().some((q) => q.listTargets().length > 0)).map((p) => p.mesh)).size,
+            },
         },
     };
 }
