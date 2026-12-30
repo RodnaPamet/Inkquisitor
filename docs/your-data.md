@@ -90,7 +90,7 @@ deleted workspace is simply missing from every page but the restore list, and th
 keep working. One of its OWNERs may restore it within 30 days from the page a signed-in person with no
 workspace lands on. Then the daily `workspace-purge` job deletes, in this order: every object under
 `workspaces/<id>/` in storage, what the app keeps on its own disk for each game's engine work
-(`<FILE_STORAGE_ROOT>/projects/<bookId>/`, 13.2: the copies of asset files the author added among them, 14.1, which are not
+(`<FILE_STORAGE_ROOT>/projects/<bookId>/`, 13.2: the copies of asset files the author added among them, 14.1, and the small ones the Assets page draws, 14.5, which are not
 encrypted, and the Assets page says so; the purge of one book deletes its own the same way; the engine project
 itself is the author's and is never touched, but for the marks of ours in its `.git`, 13.3: the purge never starts Git, so
 the tool host takes them away when it is next idle or starts, by the notes in `<FILE_STORAGE_ROOT>/git-marks/`, each of

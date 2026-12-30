@@ -279,6 +279,11 @@ export interface AssetCheckPayload {
     userId: string;
 }
 
+/** Phase 14.5: make the preview of one file of a version. `sha256`: which. `userId`: who wants to see it. */
+export interface AssetPreviewPayload extends AssetCheckPayload {
+    sha256: string;
+}
+
 export interface JobPayloadMap {
     heartbeat: HeartbeatPayload;
     'book-purge': BookPurgePayload;
@@ -312,6 +317,7 @@ export interface JobPayloadMap {
     'tools-discover': ToolsDiscoverPayload;
     'asset-file': AssetFilePayload;
     'asset-check': AssetCheckPayload;
+    'asset-preview': AssetPreviewPayload;
 }
 
 export type JobName = keyof JobPayloadMap;
@@ -568,6 +574,13 @@ export const JOB_DEFAULTS: Record<JobName, JobDefaults> = {
         removeOnComplete: 200,
         removeOnFail: 200,
     },
+    'asset-preview': {
+        // One attempt: what went wrong is kept in the preview's place, and the author asks again.
+        attempts: 1,
+        backoff: { type: 'fixed', delay: 0 },
+        removeOnComplete: 200,
+        removeOnFail: 200,
+    },
 };
 
 /** The queue every job travels on but the exporter's, the tool host's, the long model jobs (`LONG_JOBS`) and the nightly ones (`NIGHTLY_JOBS`). */
@@ -639,7 +652,7 @@ export const EXPORTER_JOBS: readonly JobName[] = Object.freeze(['export-build'])
 export const GAME_QUEUE_NAME = 'inkquisitor-game-runs';
 
 /** The jobs the tool host runs, and the only ones on `GAME_QUEUE_NAME`. */
-export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'tools-discover', 'asset-file', 'asset-check']);
+export const TOOL_HOST_JOBS: readonly JobName[] = Object.freeze(['game-run', 'tool-call-check', 'run-rollback', 'project-folder', 'project-bible', 'tools-discover', 'asset-file', 'asset-check', 'asset-preview']);
 
 /**
  * Every queue a job of this deployment can be on. A new queue, or a job moved to another one, ships in two deploys:

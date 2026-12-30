@@ -4,14 +4,19 @@
  */
 import { randomUUID } from 'node:crypto';
 import { claimAssetCheckInTx, createGameAsset, registerAssetVersion, settleAssetCheckInTx, type AssetView, type VersionView } from '@/app-layer/usecases/game-assets';
+import { getAssetPreviews } from '@/app-layer/usecases/asset-previews';
 import { createElement } from '@/app-layer/usecases/bible-elements';
 import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
+import { makePreview } from '@/lib/game/asset/preview';
+import { keepPreview } from '@/lib/game/asset/preview-keep';
 import { NO_CONTENT, type AssetManifest, type CheckResult } from '@/lib/game/asset/schema';
 import { assetAskForStorage, assetManifestForStorage } from '@/lib/game/asset/storage';
 import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
+import { markerModelGlb } from '@/lib/game/marker-model';
 import { OUR_FRAME } from '@/lib/game/transform';
+import { appDataRoot } from '@/lib/tools/app-data';
 import { sha256Of } from '@/lib/tools/command';
 
 const passed = { verdict: 'PASS', reason: null, found: null, allowed: null, unit: null, about: null, file: null } as const;
@@ -75,6 +80,15 @@ export const assetEntry = async (ctx: WorkspaceRequestContext, bookId: string, n
 
 export const makeAsset = async (ctx: WorkspaceRequestContext, bookId: string, over: { targetProfiles?: TargetProfile[]; elementId?: string } = {}): Promise<AssetView> =>
     createGameAsset(ctx, bookId, { elementId: over.elementId ?? (await assetEntry(ctx, bookId)), budgetClass: 'prop.medium', targetProfiles: over.targetProfiles ?? ['unity-desktop-urp'] });
+
+/** The marker model kept as what is shown of a version's first file (14.5), in the suite's own storage root. Answers the name it opens by. */
+export async function seedPreview(ctx: WorkspaceRequestContext, bookId: string, versionId: string): Promise<string> {
+    const [shown] = await getAssetPreviews(ctx, bookId, versionId);
+    await keepPreview(appDataRoot()!, bookId, shown!.sha256, (folder) => makePreview(markerModelGlb(), shown!.sha256, folder), new AbortController().signal);
+    const [kept] = await getAssetPreviews(ctx, bookId, versionId);
+    if (kept?.preview !== 'READY') throw new Error('the preview was not kept');
+    return kept.list.open;
+}
 
 /** The checks a job would make: claimed and settled with these results. */
 export async function check(ctx: WorkspaceRequestContext, bookId: string, versionId: string, results: readonly CheckResult[]): Promise<'CHECKED' | 'CHECK_FAILED'> {

@@ -46,6 +46,7 @@ on:
       - src/app-layer/usecases/agent-runs.ts
       - src/app-layer/usecases/asset-files.ts
       - src/app-layer/usecases/asset-page.ts
+      - src/app-layer/usecases/asset-previews.ts
       - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-assets.ts
@@ -91,6 +92,7 @@ on:
       - src/app-layer/usecases/agent-runs.ts
       - src/app-layer/usecases/asset-files.ts
       - src/app-layer/usecases/asset-page.ts
+      - src/app-layer/usecases/asset-previews.ts
       - src/app-layer/usecases/checkpoint-steps.ts
       - src/app-layer/usecases/engine-page.ts
       - src/app-layer/usecases/game-assets.ts

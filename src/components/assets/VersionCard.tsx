@@ -2,7 +2,7 @@
 
 /**
  * One version of an asset (Phase 14.1, D77): its files, where they came from, what the checks found, what each engine makes
- * of it, and the author's decision.
+ * of it, how it looks (14.5), and the author's decision.
  *
  * THE DECISION names the hash that is shown here. Approve is never the first button nor the primary one, and it stands only
  * where the server would take it: every engine ready, a licence that may be used. Where that licence is a share-alike one
@@ -17,15 +17,19 @@ import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { StatusBadge, type StatusBadgeVariant } from '@/components/ui/status-badge';
 import { Heading } from '@/components/ui/typography';
-import type { VersionView } from '@/lib/game/asset/api-client';
+import type { AssetsApi, VersionMetaView, VersionView } from '@/lib/game/asset/api-client';
 import type { LicenceChoice } from '@/lib/game/asset/licences';
 import type { AssetDecision, VersionState } from '@/lib/game/asset/states';
 import { shownText } from '@/lib/tools/shown-text';
+import { AssetLook } from './AssetLook';
 import { CheckResults } from './CheckResults';
 
 export const VERSION_VARIANT: Readonly<Record<VersionState, StatusBadgeVariant>> = { REGISTERED: 'info', CHECKING: 'info', CHECKED: 'warning', CHECK_FAILED: 'error', APPROVED: 'success', RETAKE: 'neutral', REJECTED: 'neutral', SUPERSEDED: 'neutral' };
 
 export interface VersionCardProps {
+    api: AssetsApi;
+    /** All of the asset's, to compare it with. */
+    versions: readonly VersionMetaView[];
     version: VersionView;
     licences: readonly LicenceChoice[];
     /** The version that is approved now, when it is another one. */
@@ -36,7 +40,7 @@ export interface VersionCardProps {
     onDecide: (decision: AssetDecision, shareAlikeSeen: boolean) => void;
 }
 
-export function VersionCard({ version, licences, replaces, canRun, busy, onCheck, onDecide }: VersionCardProps) {
+export function VersionCard({ api, versions, version, licences, replaces, canRun, busy, onCheck, onDecide }: VersionCardProps) {
     const t = useTranslations('game.assets');
     const size = useFileSize();
     const id = useId();
@@ -136,11 +140,13 @@ export function VersionCard({ version, licences, replaces, canRun, busy, onCheck
                 </>
             ) : null}
 
+            {manifest ? <AssetLook api={api} version={version} versions={versions} canRun={canRun} /> : null}
+
             {state === 'CHECK_FAILED' ? <p className="text-sm text-content-default">{t('decide.failed')}</p> : null}
             {state === 'CHECKED' && canRun && version.sha256 ? (
                 <section aria-labelledby={`${id}-decide`} className="space-y-compact" data-testid="asset-decision">
                     <Heading level={3} as="h4" id={`${id}-decide`}>
-                        {t('decide.title')}
+                        {t('decide.title', { number: version.number })}
                     </Heading>
                     <p className="max-w-prose text-sm text-content-muted">{t('decide.help')}</p>
                     {approvable ? null : <p className="text-sm text-content-default">{licence.standing === 'ALLOWED' ? t('decide.notReady') : t('decide.noLicence')}</p>}
