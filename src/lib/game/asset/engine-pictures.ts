@@ -16,9 +16,14 @@
  * multiplies its picture by is worked into the pixels, because an FBX does not carry it to an engine; for a colour that is
  * done in linear light.
  *
+ * ONE PICTURE, ONE SET OF UVS. Occlusion that a material reads on other UVs than its roughness and metal, or moved another
+ * way, is left out of the packed picture (it reads as open to the light): packed with them it would shade the wrong places.
+ *
  * It reads the JSON of a GLB that has passed `prefilterGlb`, and takes no name out of it but one of our own rules' making.
  */
 import sharp from 'sharp';
+import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
+import { pictureSize } from './picture-size';
 import { mapName } from './name-rules';
 import { glbDocument } from './prefilter';
 import type { Engine, EngineMap, GreenMeans } from './vocabulary';
@@ -150,6 +155,10 @@ export const pngOf = ({ data, width, height, channels }: Pixels): Promise<Buffer
 export async function pixelsOf(picture: Uint8Array, as: 'COLOUR' | 'FIGURES', size?: Pick<Pixels, 'width' | 'height'> | null): Promise<Pixels> {
     const opened = () => sharp(picture, { failOn: 'warning', ignoreIcc: true, limitInputPixels: ENGINE_PICTURE_SIDE_MAX ** 2 });
     try {
+        // What our own export writes is a PNG or a JPEG. The library opens much else by what the bytes look like (an SVG, which
+        // it would draw; a GIF; a TIFF), and none of that is a picture of a model: its first bytes say so before it is asked.
+        const type = pictureSize((at, n) => picture.subarray(at, at + n))?.type;
+        if (type !== 'PNG' && type !== 'JPEG') throw new PictureRefusedError('PICTURE_UNREADABLE');
         const { width, height } = await opened().metadata();
         if (Math.max(width, height) > ENGINE_PICTURE_SIDE_MAX) throw new PictureRefusedError('PICTURE_TOO_LARGE');
         const image = opened().timeout({ seconds: DECODE_SECONDS }).toColourspace('srgb');
@@ -187,6 +196,9 @@ function pictureOf(glb: Buffer, document: Json, slot: unknown): Uint8Array | nul
     return bytes.length === view.byteLength ? bytes : no();
 }
 
+/** Where a material reads a picture: on which UVs, and moved how. An empty slot reads as the first UVs, unmoved. */
+const drawnAs = (slot: unknown): string => canonicalJsonStringify([number(object(slot).texCoord, 0), object(object(slot).extensions).KHR_texture_transform ?? null]);
+
 async function mastersOf(glb: Buffer, document: Json, material: Json): Promise<Masters> {
     const pbr = object(material.pbrMetallicRoughness);
     const read = async (slot: unknown, as: 'COLOUR' | 'FIGURES' = 'FIGURES', size: Pixels | null = null): Promise<Pixels | null> => {
@@ -196,7 +208,9 @@ async function mastersOf(glb: Buffer, document: Json, material: Json): Promise<M
     const base = await read(pbr.baseColorTexture, 'COLOUR');
     const normal = await read(material.normalTexture);
     const roughMetal = await read(pbr.metallicRoughnessTexture);
-    const occlusion = await read(material.occlusionTexture, 'FIGURES', roughMetal);
+    // One picture is read by one set of UVs. Occlusion that is drawn on others than roughness and metal are (a second set, as
+    // a baked shadow often is) cannot stand in their picture: it is left out, and is right in the GLB alone.
+    const occlusion = drawnAs(material.occlusionTexture) === drawnAs(pbr.metallicRoughnessTexture) ? await read(material.occlusionTexture, 'FIGURES', roughMetal) : null;
     const times = list(pbr.baseColorFactor);
     return {
         baseColour: base && { pixels: base, times: [0, 1, 2, 3].map((k) => number(times[k], 1)) },

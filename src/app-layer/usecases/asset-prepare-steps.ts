@@ -20,7 +20,7 @@ import { picturePath, preparedPath } from '@/lib/game/asset/ask';
 import { blobPath } from '@/lib/game/asset/blobs';
 import { PICTURES_VERSION, type EnginePicture } from '@/lib/game/asset/engine-pictures';
 import { engineNames } from '@/lib/game/asset/name-rules';
-import { enginesWithLevels, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
+import { enginesWithLevels, masterPictures, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
 import { REPRESENTATIONS_MAX, type AssetPrepared, type AssetRepresentation, type MadeBeside } from '@/lib/game/asset/schema';
 import { storedManifest } from '@/lib/game/asset/storage';
 import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
@@ -68,7 +68,8 @@ export function assetDeskOf({ workspaceId, bookId, appData }: { workspaceId: str
             });
             if (found.no !== undefined) return no(found.no);
             const { manifest, model, names, engines } = found;
-            const asked = pictures.map((p) => manifest.representations.find((r) => r.sha256 === p && r.format === 'png'));
+            const masters = masterPictures(manifest);
+            const asked = pictures.map((p) => masters.find((r) => r.sha256 === p));
             if (asked.some((p) => !p)) return no('PICTURE_UNKNOWN');
             if (model.bytes + asked.reduce((n, p) => n + p!.bytes, 0) > JOB_LIMITS.inputBytes) return no('FILE_TOO_LARGE');
             const bytes = bytesOf(model.sha256);

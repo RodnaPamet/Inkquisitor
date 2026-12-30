@@ -983,7 +983,7 @@
               "NONE": "Leave what it has"
             },
             "fbx": "Also write an FBX for each engine",
-            "fbxHelp": "Unity does not read a GLB by itself. The textures stand beside the FBX as pictures. A texture that glows, or that its material moves or turns, is right in the GLB alone.",
+            "fbxHelp": "Unity does not read a GLB by itself. The textures stand beside the FBX as pictures. A texture that glows, one that its material moves or turns, and shading that is drawn on a second set of UVs are right in the GLB alone.",
             "why": {
                 "VERSION_UNKNOWN": "That version is not there any more.",
                 "VERSION_CHANGED": "This is not the version that was shown. Read it again.",
@@ -1110,7 +1110,7 @@
                 "collision_points": "Points in a collision shape",
                 "collision_triangles": "Triangles of a collision shape",
                 "collision_volume": "Room the collision shapes take up, beside that of the model",
-                "figures_of_glb": "It is the same model as the GLB beside it",
+                "figures_of_glb": "It was made from the same model as the GLB beside it",
                 "skin_influences": "Bones on one point",
                 "skin_weights": "Bone weights add up to one",
                 "clips": "Animations",

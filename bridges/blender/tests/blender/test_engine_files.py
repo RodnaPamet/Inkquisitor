@@ -7,6 +7,8 @@ the model stands once Unity or Unreal has read that is seen there, and nowhere e
 
 import json
 import math
+import re
+import struct
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -288,6 +290,77 @@ def test_a_camera_and_a_lamp_stay_out_and_no_name_of_the_file_comes_in(tmp_path:
         read = of_fbx(outcome, preset)
         assert set(read.names) == names
         assert read.parts["SM_OldMill"].size == pytest.approx((1, 1, 1))
+
+
+def test_a_key_that_ends_as_a_level_does_gives_every_file_of_the_job_one_name(tmp_path: Path) -> None:
+    # `wall_lod1` is a key an asset may have: its part is no first level of anything, in the GLB or in an FBX after it
+    called = {"mesh": "SM_Wall_Lod1", "material": "M_Wall_Lod1", "texture": "T_Wall_Lod1"}
+    made = models.Glb()
+    cube = made.add(models.CUBE)
+    made.node("Wall", cube)
+    made.node("Gate", cube, translation=[2, 0, 0])
+    made.node("UCX_Wall_00", cube)
+    exports = [
+        command("export.gltf", "0", file="out/0.glb", names=called),
+        command("export.fbx", "1", file="out/1.fbx", preset="UNITY", names=called),
+        command("export.gltf", "2", file="out/2.glb", names=called),
+        command("export.fbx", "3", file="out/3.fbx", preset="UNREAL", names=called),
+    ]
+    outcome = run(tmp_path / "job", made.bytes(), *exports)
+    names = {"SM_Wall_Lod1_LOD0", "SM_Wall_Lod1_02", "UCX_SM_Wall_Lod1_LOD0_00"}
+    for i in (0, 2):
+        outcome.done(f"{i}")
+        assert set(models.read((outcome.folder / "out" / f"{i}.glb").read_bytes()).names) == names
+    for i in (1, 3):
+        outcome.done(f"{i}")
+        assert set(models.read_fbx(str(outcome.folder / "out" / f"{i}.fbx")).names) == names
+
+
+def test_what_a_shape_or_a_line_wears_is_called_by_the_job_too(tmp_path: Path) -> None:
+    made = models.Glb()
+    cube = made.add(models.CUBE)
+    corners = made._accessor(struct.pack("<16f", *[0, 0, 1, 0, 0, 1, 1, 1] * 2), 5126, 8, "VEC2")
+    for material in (0, 1):
+        made.meshes.append({"name": "Zq9 mesh", "primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": corners}, "indices": 1, "material": material}]})
+    made.meshes.append({"name": "Zq9 lines", "primitives": [{"attributes": {"POSITION": 0}, "mode": 1, "material": 2}]})
+    made.node("Zq9 crate", cube + 1)
+    made.node("UCX_Zq9 crate_00", cube + 2)
+    made.node("Zq9 wire", cube + 3)
+    made.node("SOCKET_Zq9", cube + 3)
+    image = models.png()
+    made._accessor(image, 5121, len(image), "SCALAR")
+    made.accessors.pop()  # an image is a view and no accessor
+    pictures = [{"name": f"Zq9 picture {i}", "bufferView": len(made.views) - 1, "mimeType": "image/png"} for i in range(2)]
+    materials = [
+        {"name": f"Zq9 {worn}", **({} if i == 2 else {"pbrMetallicRoughness": {"baseColorTexture": {"index": i}}})}
+        for i, worn in enumerate(("paint", "padding", "copper"))
+    ]
+    given = made.bytes(images=pictures, textures=[{"name": "Zq9 texture", "source": 0}, {"source": 1}], materials=materials)
+    outcome = run(tmp_path / "job", given, glb(), fbx("UNITY"), fbx("UNREAL"))
+    whole = models.read((outcome.folder / "out" / "0.glb").read_bytes()).document
+    named = {kind: [one.get("name") for one in found] for kind in ("materials", "images", "meshes") if isinstance(found := whole.get(kind), list)}
+    # the part's own first, whatever else the file holds; a line has no surface, and a GLB leaves it out with what it wears
+    assert named == {"materials": ["M_OldMill", "M_OldMill_02"], "images": ["T_OldMill_01", "T_OldMill_02"], "meshes": ["SM_OldMill", "UCX_SM_OldMill_00"]}
+    for preset in ("UNITY", "UNREAL"):
+        read = of_fbx(outcome, preset)
+        assert sorted(read.materials) == ["M_OldMill", "M_OldMill_02", "M_OldMill_03"]
+        assert sorted(read.meshes) == ["SM_OldMill", "SM_OldMill_EXTRA_01", "SOCKET_Zq9", "UCX_SM_OldMill_00"]
+    # nothing in a file is called what the model's own file called it, but the place an engine goes by
+    for output in outcome.result["outputs"]:
+        found = {text.decode() for text in re.findall(rb"Zq9[ A-Za-z0-9_]*", (outcome.folder / output["file"]).read_bytes())}
+        assert found == {"Zq9"}, output["file"]
+
+
+def test_a_mast_gets_a_box_however_thin_it_is(tmp_path: Path) -> None:
+    for i, (thick, long) in enumerate(((1e-4, 10.0), (0.005, 10.0), (0.03, 3.0))):
+        outcome = run(tmp_path / str(i), models.model(models.box((0, 0, 0), (thick, thick, long))), CONVEX, glb())
+        metrics = outcome.done("mesh-collision")["metrics"]
+        shape = of_glb(outcome)["UCX_SM_OldMill_00"]
+        # round one that is a thousandth as thick as it is long, the box has that much depth; a thicker one has its own hull
+        assert (metrics["shape"], metrics["triangles"]) == ("BOX" if thick / long < 1e-3 else "CONVEX", 12)
+        assert shape.size == pytest.approx((max(thick, long / 1000), max(thick, long / 1000), long), rel=1e-3)
+        assert open_edges(shape) == 0
+        assert outside(shape) < 1e-6
 
 
 def test_an_fbx_of_ours_comes_back_in_and_another_does_not(marker: Outcome, tmp_path: Path) -> None:

@@ -216,6 +216,14 @@ it('with an FBX for each engine there are the FBX and the pictures of each besid
     const colour = await pixelsOf(readFileSync(blobPath(folders.appData, game, of.get(`engine-unity/T_${name}_BC.png`)!.sha256)), 'COLOUR');
     expect([colour.width, [...colour.data.subarray(0, 6)]]).toEqual([4, [0, 0, 200, 60, 0, 200]]);
     expect(await jobsLeft()).toEqual([]);
+    // A picture that was made for an engine is no picture to give a material: its green may be turned over already, and it
+    // would be turned a second time. Asked on the page's side and again where the host begins.
+    const made = of.get(`engine-unreal/T_${name}_BC.png`)!.sha256;
+    const again = { id: a.id, version: now };
+    expect(await refusal(prepare(again, [{ id: 'material.assign_maps', version: 1, baseColour: null, normal: made, packed: null }]))).toBe('409 PICTURE_UNKNOWN');
+    const desk = assetDeskOf({ workspaceId: ctx.workspaceId, bookId: game, appData: folders.appData });
+    expect(await desk.read({ assetVersionId: now.id, sha256: now.sha256!, pictures: [made] })).toEqual({ ok: false, reason: 'PICTURE_UNKNOWN' });
+    expect(await desk.read({ assetVersionId: now.id, sha256: now.sha256!, pictures: [] })).toMatchObject({ ok: true });
 });
 
 it('the same work twice has one recipe and the same GLBs, the FBX files are others by the hour in them, and a version with one can be approved', async () => {
@@ -417,7 +425,7 @@ describe('whatever goes wrong, the asset stays as it was', () => {
         const membership = await addMember(ctx.workspaceId, userId, 'EDITOR');
         const editor = workspaceCtx({ userId, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, 'EDITOR');
         const before = blobs();
-        await startAssetPreparing(editor, game, a.id, a.version.id, { projectLinkId: linkId, sha256: a.version.sha256, steps: [CLEAN, UVS] });
+        await startAssetPreparing(editor, game, a.id, a.version.id, { projectLinkId: linkId, sha256: a.version.sha256, steps: [CLEAN, UVS], fbx: false });
         runner.next = async () => void (await prisma.workspaceMembership.update({ where: { id: membership.id }, data: { role: 'READER' } }));
         expect(await hostWorks()).toEqual(['game-run:CALL_FAILED']);
         expect(runner.jobs).toHaveLength(1);

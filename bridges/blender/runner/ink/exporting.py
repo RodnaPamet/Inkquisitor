@@ -133,7 +133,8 @@ def _rename(place: scene.Place, names: Mapping[str, str]) -> None:
     `SM_Crate`, and `SM_Crate_02` for the second part; `_LOD0` and on behind it once a smaller version was made, or where the
     model brought its own; a shape to bump into is `UCX_`, the exact name of the part it is for, and a number. What else it
     holds, a point that marks a place or a line, is `SM_Crate_EXTRA_01`. A `SOCKET_` keeps its name: an engine goes by it. The
-    same names come of it however often it is asked, so every file of a job has them.
+    same names come of it however often it is asked, so every file of a job has them. What a shape or a line wears is named
+    after what the parts wear, and counted on from there.
     """
     parts = flesh.shown(scene.meshes(place.objects))
     versions = [parts, *(level.objects for level in place.levels if level.why_not is None)]
@@ -143,15 +144,22 @@ def _rename(place: scene.Place, names: Mapping[str, str]) -> None:
 
     def called(one: str, version: int) -> str:
         number, own = places[one]
-        return names["mesh"] + (f"_{number:02d}" if number > 1 else "") + (f"_LOD{version}" if len(versions) > 1 else own)
+        name = names["mesh"] + (f"_{number:02d}" if number > 1 else "")
+        level = f"_LOD{version}" if len(versions) > 1 else own
+        # A key may end as a level does (`wall_lod1`): without a level of its own behind it, the part would be read as that
+        # level by whatever reads the file, and by this very function the next time a file of the job is written.
+        return name + (level or ("_LOD0" if flesh.LEVEL_NAME.search(name) else ""))
 
     wanted = {o: called(one, version) for version, objects in zip(turns, versions, strict=True) for one, o in objects.items()}
     shapes: dict[str, int] = {}
     extra = 0
+    sockets = []
     for o in place.objects.values():
-        if o in wanted or o.type not in CARRIED or _SOCKET.fullmatch(o.name):
+        if o in wanted or o.type not in CARRIED:
             continue
-        if o.type == "MESH" and flesh.is_collision(o):
+        if _SOCKET.fullmatch(o.name):
+            sockets.append(o)
+        elif o.type == "MESH" and flesh.is_collision(o):
             if not parts:  # a shape for nothing: it keeps saying what it is
                 continue
             found = _SHAPE.fullmatch(o.name)
@@ -162,9 +170,12 @@ def _rename(place: scene.Place, names: Mapping[str, str]) -> None:
             extra += 1
             wanted[o] = f"{names['mesh']}_EXTRA_{extra:02d}"
     _call(bpy.data.objects, wanted)
-    _call(bpy.data.meshes, {o.data: name for o, name in wanted.items() if o.type == "MESH"})
+    # A mesh goes by its object's name. One of a `SOCKET_` too: its object keeps the name, and its mesh takes it.
+    _call(bpy.data.meshes, {o.data: name for o, name in [*wanted.items(), *((o, o.name) for o in sockets)] if o.type == "MESH"})
 
-    materials = materials_of(parts)
+    # Those of the parts first, so that they have the same numbers whatever else the file holds; then those of anything else
+    # that goes into a file: a shape to bump into or a line may wear one too, and it would keep the name the file gave it.
+    materials = list(dict.fromkeys([*materials_of(parts), *materials_of({o.name: o for o in [*wanted, *sockets]})]))
     _call(bpy.data.materials, {m: names["material"] + (f"_{i:02d}" if i > 1 else "") for i, m in enumerate(materials, 1)})
     pictures = dict.fromkeys(n.image for m in materials if m.node_tree is not None for n in m.node_tree.nodes if n.type == "TEX_IMAGE" and n.image is not None)
     _call(bpy.data.images, {image: f"{names['texture']}_{i:02d}" for i, image in enumerate(pictures, 1)})

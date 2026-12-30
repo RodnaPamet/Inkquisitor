@@ -53,13 +53,13 @@ it('a figure of the material is worked into the pixels: a colour in linear light
 const png = (p: Pixels) => pngOf(p);
 const back = async (p: EnginePicture) => rows(await pixelsOf(p.png, 'COLOUR'));
 /** The crate under the names of a job of ours, wearing four pictures. */
-async function dressed(over: { occlusion?: Buffer; name?: string } = {}): Promise<Buffer> {
+async function dressed(over: { occlusion?: Buffer; name?: string; occlusionSlot?: object; roughMetalSlot?: object } = {}): Promise<Buffer> {
     const pictures = [await png(wood), await png(bumps), await png(roughMetal), over.occlusion ?? (await png(cracks))];
     const views: number[] = [];
     return crateGlb({
         picture: null,
         also: (g: Glb) => void views.push(...pictures.map((p) => g.view(p))),
-        material: { name: over.name ?? 'M_Old_Mill', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 2 } }, normalTexture: { index: 1 }, occlusionTexture: { index: 3 } },
+        material: { name: over.name ?? 'M_Old_Mill', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 2, ...over.roughMetalSlot } }, normalTexture: { index: 1 }, occlusionTexture: { index: 3, ...over.occlusionSlot } },
         document: { textures: pictures.map((_, source) => ({ source })), get images() { return views.map((bufferView, i) => ({ name: `../${i}`, bufferView, mimeType: 'image/png' })); } },
     });
 }
@@ -96,6 +96,20 @@ it('figures under a picture’s own alpha are the figures of the picture, at ano
     expect((await back(made.find((p) => p.map === 'PACKED')!)).map(([o]) => o)).toEqual(Array.from({ length: 16 }, () => 90));
 });
 
+it('occlusion that is drawn on other UVs than roughness and metal is left out of their picture, and one drawn as they are is in it', async () => {
+    const packedOfModel = async (over: Parameters<typeof dressed>[0]) => back((await enginePictures(await dressed(over), ['unreal'], never)).find((p) => p.map === 'PACKED')!);
+    const open = Array.from({ length: 16 }, (_, i) => [255, i * 16, 255 - i * 10]);
+    const shaded = Array.from({ length: 16 }, (_, i) => [240 - i * 5, i * 16, 255 - i * 10]);
+    // A shadow baked on the second UVs, beside roughness on the first: one picture cannot be read by both.
+    expect(await packedOfModel({ occlusionSlot: { texCoord: 1 } })).toEqual(open);
+    expect(await packedOfModel({ occlusionSlot: { extensions: { KHR_texture_transform: { scale: [2, 2] } } } })).toEqual(open);
+    expect(await packedOfModel({ occlusionSlot: { texCoord: 1 }, roughMetalSlot: { texCoord: 1 } })).toEqual(shaded);
+    expect(await packedOfModel({ occlusionSlot: { texCoord: 0 } })).toEqual(shaded);
+    // Unity's mask is made from the same picture: its occlusion, in green, is open too.
+    const mask = await back((await enginePictures(await dressed({ occlusionSlot: { texCoord: 1 } }), ['unity'], never)).find((p) => p.map === 'MASK')!);
+    expect(mask.map(([, o]) => o)).toEqual(Array.from({ length: 16 }, () => 255));
+});
+
 it('a material that stands twice in a file under one name gives its pictures once', async () => {
     const once = await dressed();
     const long = once.readUInt32LE(12);
@@ -127,6 +141,12 @@ it('a picture that is too large, cut off or not there stops the work by name', a
     ] as const)
         await expect(enginePictures(await dressed({ occlusion: Buffer.from(picture) }), ['unity'], never)).rejects.toEqual(new PictureRefusedError(why));
     await expect(enginePictures(Buffer.from('no model'), ['unity'], never)).rejects.toEqual(new PictureRefusedError('PICTURE_UNREADABLE'));
+    // The library would draw an SVG and open a WebP or a GIF by their first bytes. A model of ours holds a PNG or a JPEG.
+    const red = { create: { width: 2, height: 2, channels: 3, background: 'red' } } as const;
+    for (const other of [Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"><rect width="2" height="2" fill="red"/></svg>'), await sharp(red).webp().toBuffer(), await sharp(red).gif().toBuffer(), await sharp(red).tiff().toBuffer()])
+        await expect(pixelsOf(other, 'FIGURES')).rejects.toEqual(new PictureRefusedError('PICTURE_UNREADABLE'));
+    const [r, g, b] = (await pixelsOf(await sharp(red).jpeg({ quality: 100 }).toBuffer(), 'FIGURES')).data;
+    expect([r! > 250, g! < 5, b! < 5]).toEqual([true, true, true]);
     // A material no job of ours named would give a file the name somebody else chose.
     await expect(enginePictures(await dressed({ name: '../../etc' }), ['unity'], never)).rejects.toThrow('without a name of ours');
     await expect(enginePictures(await dressed(), ['unity'], AbortSignal.abort())).rejects.toThrow();

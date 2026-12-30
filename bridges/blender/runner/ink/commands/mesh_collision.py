@@ -70,7 +70,11 @@ def _planes(bm: Any) -> tuple[scene.Floats, scene.Floats]:
     return normals, offsets
 
 
-def _hull(points: scene.Floats) -> Any:
+_FLAT: Final = 1e-6
+"""A hull that holds less than this part of the cube round it is none: its points lie in one plane, or on one line."""
+
+
+def _hull(points: scene.Floats, least: float = _FLAT) -> Any:
     """The hull in triangles, which the caller frees; or None where the points lie in one plane."""
     size = float((points.max(axis=0) - points.min(axis=0)).max())
     bm = bmesh.new()
@@ -83,7 +87,7 @@ def _hull(points: scene.Floats) -> Any:
     bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
     bm.verts.index_update()
-    if len(bm.faces) < 4 or abs(bm.calc_volume()) < 1e-6 * size**3:
+    if len(bm.faces) < 4 or abs(bm.calc_volume()) < least * size**3:
         bm.free()
         return None
     if bm.calc_volume(signed=True) < 0:
@@ -182,7 +186,8 @@ def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
     shape: str = params["shape"]
     bm = _round(points) if shape == "CONVEX" else None
     if bm is None:
-        shape, bm = "BOX", _hull(_box(points))
+        # Our own box has its depth by how it was made: one round a mast or a rope is as thin as `_FLAT` asks, and is a box still.
+        shape, bm = "BOX", _hull(_box(points), _FLAT * _THIN)
     try:
         if bm is None or not _holds(bm, points):
             raise Stop("OUTPUT_MISSING", "no closed and convex shape came of it")
