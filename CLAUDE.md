@@ -4790,7 +4790,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   wrong record, or "I don't know", is put right. A folder is listed first, copies nothing and gives the host a turn after
   every file; its confirmation names files of that list by index, each with the size and hash the list found (`expect`;
   of a `.gltf` the hash is of the GLB it becomes, `kept`), and no request may say `expect`, `map` or origin LIBRARY
-  (`assetAskInput`). What the page asks the host
+  (`assetAskInput`). A listed file whose full path would not be kept as it is (`keptAsItIs`: a control character, a
+  space at its end, past the bound) is refused NAME_NOT_KEPT, unopened. What the page asks the host
   that a payload may not hold (a folder's path, a search word) waits on the disk as an errand; the job carries ids.
   THE LIBRARY has two doors (the guard lists them) and one module that names its three hosts; off until turned on, and
   off asks nobody: each door asks `libraryIsOn` itself before its first request. HTTPS, a listed host, a redirect only to

@@ -1273,6 +1273,7 @@
             "NOT_A_HANDLE_FOR_A_FILE": "A folder was chosen where a file was asked for.",
             "NOT_A_HANDLE_FOR_A_FOLDER": "A file was chosen where a folder was asked for.",
             "NOT_A_FOLDER": "That is not a folder.",
+            "NAME_NOT_KEPT": "Its name, with the folders it is in, cannot be kept as it is: it is too long, or it holds a line break or ends in a space. Rename it, then look in the folder again.",
             "ALREADY_HERE": "These very files are in this game already, with the same licence, maker and address. No new version was made.",
             "ASSET_UNKNOWN": "That asset is not there any more.",
             "LIST_NOT_READY": "That list is gone. Look in the folder again.",

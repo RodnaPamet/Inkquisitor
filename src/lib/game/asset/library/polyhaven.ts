@@ -23,7 +23,7 @@
  * computer; "From Poly Haven, CC0" on every result the page shows; one call for a list, one for an asset's files and one
  * a file, each because a person pressed a button. Nothing is fetched because a file or a model asked for it.
  *
- * EVERYTHING THAT COMES BACK IS HOSTILE. An id is taken only as small letters, digits and underscores; a title and a maker's
+ * EVERYTHING THAT COMES BACK IS HOSTILE. An id is taken only as letters, digits and underscores; a title and a maker's
  * name are cut, drawn as plain text and never sent to a model; no file is ever written under a name of theirs; an address
  * is followed only on the three hosts below, over HTTPS, with no name or password in it and no port; a redirect is followed
  * only to one of the same three, a few times; every answer has a deadline and a byte limit, and a file's size and MD5 are

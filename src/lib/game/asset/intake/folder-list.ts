@@ -10,6 +10,11 @@
  * with a dot) is passed by. Hashing stops at `FOLDER_HASH_BYTES_MAX` in all: a file past that is listed with no hash, and
  * is then not called new or known. Node only; the tool host's.
  *
+ * A FILE IS ASKED FOR AGAIN BY ITS FULL PATH, which is kept as every path the author names is kept (`toolPathForStorage`,
+ * over `cleanRootPath`). That keeps no control character, no space at a path's end and no path past its bound: of such a
+ * file the path that was kept would name nothing, or another file. So one whose path would not be kept as it is, is
+ * listed as refused (NAME_NOT_KEPT) and is never opened; its name is cut where it is too long to list.
+ *
  * THE HOST GOES ON LIVING WHILE IT READS: a list may hash some gigabytes, and the process that does it also keeps its
  * job's claim alive and hears that it is to stop. So the event loop is given a turn after every file and after every
  * `HASH_TURN_BYTES` of one, counted, never timed.
@@ -21,7 +26,9 @@ import path from 'node:path';
 import { PREFILTER_BOUNDS } from '../check-limits';
 import { openedFile } from '../opened-file';
 import { JSON_BYTES_MAX, prefilterGlb } from '../prefilter';
-import { FOLDER_DEPTH_MAX, FOLDER_FILES_MAX, type FolderFile } from './errand-words';
+import { cleanRootPath } from '@/lib/tools/root-path';
+import { truncateGraphemes } from '@/lib/text/truncate';
+import { fileUnder, FOLDER_DEPTH_MAX, FOLDER_FILES_MAX, FOLDER_NAME_MAX, FOLDER_NAME_SHOWN_MAX, type FolderFile } from './errand-words';
 import { packGltf, sideFileReader } from './gltf-pack';
 import { intakeKindOf } from './kinds';
 import { preReadLoose } from './pre-read';
@@ -87,6 +94,13 @@ async function judged(absolute: string, name: string, room: { bytes: number }, s
     }
 }
 
+/** Whether the full path of a listed file is kept as it is: the same text, but for the capital of a drive's letter. */
+export function keptAsItIs(root: string, name: string): boolean {
+    const full = fileUnder(root, name);
+    const kept = cleanRootPath(full);
+    return kept.ok && (kept.path === full || (/^[a-z]:\\/.test(full) && kept.path === full[0]!.toUpperCase() + full.slice(1)));
+}
+
 export type FolderListed = { ok: true; root: string; files: ListedFile[]; cut: boolean } | { ok: false; reason: 'FILE_MISSING' | 'NOT_A_FOLDER' | 'NOT_ALLOWED_TO_READ' };
 
 export async function listFolder(folder: string, signal: AbortSignal): Promise<FolderListed> {
@@ -116,6 +130,12 @@ export async function listFolder(folder: string, signal: AbortSignal): Promise<F
     const room = { bytes: FOLDER_HASH_BYTES_MAX };
     const files: ListedFile[] = [];
     for (const name of names) {
+        if (!keptAsItIs(root, name)) {
+            const named = intakeKindOf(name);
+            // Cut between characters; and once more by length, for a name made of a few characters that are each very long.
+            files.push({ name: truncateGraphemes(name, FOLDER_NAME_SHOWN_MAX).slice(0, FOLDER_NAME_MAX), bytes: 0, is: named.ok ? named.kind.is : null, refused: 'NAME_NOT_KEPT', sha256: null });
+            continue;
+        }
         files.push(await judged(path.join(root, ...name.split('/')), name, room, signal));
         await turn();
         signal.throwIfAborted();

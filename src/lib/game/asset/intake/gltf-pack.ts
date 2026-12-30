@@ -3,8 +3,8 @@
  * judges the model: the GLB that comes of it is read by `prefilterGlb` like any other, and that refuses whatever still
  * points outside itself. Pure but for the reader it is given; `sideFileReader` is the disk's.
  *
- * EVERY `uri` IS CHECKED TO STAY IN THE FOLDER OF THE `.gltf`, twice: as text here (percent-decoded once; no scheme, no
- * drive, no backslash, no `..`, nothing absolute: `projectPathProblem`), and on the disk by `readProjectFile`, which
+ * EVERY `uri` IS CHECKED TO STAY IN THE FOLDER OF THE `.gltf`, twice: as text here (percent-decoded once; a `.` part, which
+ * names the folder it stands in, dropped; no scheme, no drive, no backslash, no `..`, nothing absolute: `projectPathProblem`), and on the disk by `readProjectFile`, which
  * follows no link that leads out and opens the file once. `data:` is taken only as `;base64,`: any other spelling is a
  * path to some readers. A side file is read at most once, however often it is named.
  *
@@ -50,7 +50,9 @@ export function sidePathOf(uri: string): string | null {
     }
     // A scheme, a drive, a second layer of escapes or a question to a server: none of them names a file beside this one.
     if (/[:%?#]/.test(decoded)) return null;
-    return projectPathProblem(decoded) === null ? decoded : null;
+    // `./a.bin` and `a/./b.bin` are the file beside this one, said the long way: some exporters write it so. `..` is never dropped.
+    const plain = decoded.split('/').filter((part) => part !== '.').join('/');
+    return projectPathProblem(plain) === null ? plain : null;
 }
 
 export async function packGltf(gltf: Uint8Array, read: SideFileReader, maxBytes: number): Promise<Packed> {

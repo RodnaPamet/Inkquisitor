@@ -9,10 +9,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { assetAskInput, assetAskSchema, representationPaths } from '@/lib/game/asset/ask';
 import { PREFILTER_BOUNDS } from '@/lib/game/asset/check-limits';
-import { errandAskSchema, fileUnder, FOLDER_FILES_MAX } from '@/lib/game/asset/intake/errand-words';
+import { errandAskSchema, errandResultSchema, fileUnder, FOLDER_FILES_MAX, FOLDER_NAME_MAX } from '@/lib/game/asset/intake/errand-words';
 import { readErrand, settleErrand, sweepErrands, writeErrand, ERRAND_LIFETIME_MS } from '@/lib/game/asset/intake/errands';
 import { HANDLE_LIFETIME_MS, HANDLE_PATTERN, issueFileHandle, redeemFileHandle, sweepFileHandles } from '@/lib/game/asset/intake/file-handle';
-import { keyLike, listFolder } from '@/lib/game/asset/intake/folder-list';
+import { keptAsItIs, keyLike, listFolder } from '@/lib/game/asset/intake/folder-list';
 import { packGltf, sideFileReader, sidePathOf } from '@/lib/game/asset/intake/gltf-pack';
 import { intakeKindOf } from '@/lib/game/asset/intake/kinds';
 import { preReadLoose } from '@/lib/game/asset/intake/pre-read';
@@ -120,6 +120,20 @@ describe('a .gltf packed into one GLB', () => {
         const read = jest.fn(sideFileReader(root));
         expect(await packGltf(gltfOf(uri), read, 1024 * 1024)).toEqual({ ok: false, reason: 'GLTF_LEAVES_FOLDER' });
         expect(read).not.toHaveBeenCalled();
+    });
+
+    it('reads a uri that names its own folder the long way, and still refuses one that climbs out of it', async () => {
+        await mkdir(path.join(root, 'tex'));
+        await writeFile(path.join(root, 'mill.bin'), Buffer.from('12345678'));
+        await writeFile(path.join(root, 'tex', 'wood.png'), pngClaiming(4, 4));
+        expect(sidePathOf('./mill.bin')).toBe('mill.bin');
+        expect(sidePathOf('./tex/./wood.png')).toBe('tex/wood.png');
+        const packed = await packGltf(gltfOf('./mill.bin', './tex/./wood.png'), sideFileReader(root), 1024 * 1024);
+        expect(packed).toMatchObject({ ok: true, sideFiles: 2 });
+        // The same GLB as the short way of saying it gives: the file is the same one.
+        const plain = await packGltf(gltfOf('mill.bin', 'tex/wood.png'), sideFileReader(root), 1024 * 1024);
+        expect(packed.ok && plain.ok && sha(packed.glb) === sha(plain.glb)).toBe(true);
+        for (const uri of ['./../mill.bin', './', '.', 'tex/./../../mill.bin', './/mill.bin']) expect(sidePathOf(uri)).toBeNull();
     });
 
     it('refuses a side file that is a link out of the folder, though its name stays inside', async () => {
@@ -319,6 +333,41 @@ describe("a folder's list", () => {
         expect(bad).toMatchObject({ refused: 'GLTF_LEAVES_FOLDER', sha256: null });
         const packed = await packGltf(gltf('mill.bin'), sideFileReader(root), 1024 * 1024);
         expect(good).toMatchObject({ refused: null, sha256: packed.ok ? sha(packed.glb) : '' });
+    });
+
+    it('refuses a file whose path would not be kept as it is, unopened, and still lists the rest', async () => {
+        // What is asked for after the list is the folder and the name, kept as a path is kept: these three would come back as
+        // another path, or as none, and the confirmation would then name nothing (or stop with a fault).
+        const glb = oneBox();
+        const deep = Array.from({ length: 5 }, (_, n) => `${n}${'d'.repeat(230)}`);
+        await mkdir(path.join(root, ...deep), { recursive: true });
+        await writeFile(path.join(root, ...deep, 'far.glb'), glb);
+        await writeFile(path.join(root, 'line\nbreak.glb'), glb);
+        await writeFile(path.join(root, 'ends in a space.glb '), glb);
+        await writeFile(path.join(root, ' begins with one.glb'), glb);
+        await writeFile(path.join(root, 'plain.glb'), glb);
+        const listed = await listFolder(root, never);
+        if (!listed.ok) throw new Error('not listed');
+        const of = (start: string) => listed.files.find((f) => f.name.startsWith(start))!;
+        expect(of('line')).toMatchObject({ name: 'line\nbreak.glb', refused: 'NAME_NOT_KEPT', sha256: null, is: 'MODEL' });
+        expect(of('ends')).toMatchObject({ refused: 'NAME_NOT_KEPT', sha256: null });
+        expect(of('0ddd')).toMatchObject({ refused: 'NAME_NOT_KEPT', sha256: null });
+        // Longer than a list holds a name: cut, so that the one file does not cost the author the whole list.
+        expect(of('0ddd').name.length).toBeLessThan(deep.join('/').length);
+        expect(of('0ddd').name.length).toBeLessThanOrEqual(FOLDER_NAME_MAX);
+        // A space inside a path is kept, so these two are as good as any.
+        expect(of(' begins')).toMatchObject({ refused: null, sha256: sha(glb) });
+        expect(of('plain')).toMatchObject({ refused: null, sha256: sha(glb) });
+        expect(errandResultSchema.safeParse({ of: 'FOLDER', root: listed.root, files: listed.files.map((f) => ({ ...f, heldAt: null, match: null })), cut: false, heldCut: false }).success).toBe(true);
+    });
+
+    it('takes a Windows folder whatever the case of its drive letter', () => {
+        expect(keptAsItIs('c:\\Models', 'sub/mill.glb')).toBe(true);
+        expect(keptAsItIs('C:\\Models', 'sub/mill.glb')).toBe(true);
+        expect(keptAsItIs('C:\\Models', 'sub/mill.glb ')).toBe(false);
+        expect(keptAsItIs('/home/a/models', 'sub/mill.glb')).toBe(true);
+        expect(keptAsItIs('/home/a/models ', 'sub/mill.glb')).toBe(true);
+        expect(keptAsItIs('/home/a/models', 'sub/mi\tll.glb')).toBe(false);
     });
 
     it('says why a folder cannot be listed', async () => {

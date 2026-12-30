@@ -3,6 +3,7 @@
  * at is said too; an approval stands only where the server would take it, and a share-alike licence asks its one sentence in a
  * box that starts empty. Every code is worded; every name out of a file is drawn with its direction marks as codes; axe.
  */
+import { StrictMode } from 'react';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { axe } from 'jest-axe';
 import { Toaster } from 'sonner';
@@ -346,6 +347,23 @@ it('a model of a folder is for the engine of the asset it is brought into, which
     fireEvent.change(document.getElementById('assets-folder-licence')!, { target: { value: 'own-work' } });
     fireEvent.click(screen.getByRole('button', { name: 'Bring in 1 file' }));
     await waitFor(() => expect(requests.find((r) => r.url.endsWith('/confirm'))?.body).toMatchObject({ files: [{ index: 0, assetId: 'as_2', role: 'engine-unity' }] }));
+}, 15_000);
+
+it('an answer is waited for where React mounts a page twice, as it does when the application runs from source', async () => {
+    // Strict mode runs every effect, its clean-up and the effect again. A flag the clean-up lowers and nothing raises would
+    // end the wait before its first read: the list would never come, and the page would say nothing.
+    const { requests } = mockFetch({ [`POST ${API}/errands`]: { status: 202, json: { errandId: 'e5', sent: true } }, [`GET ${API}/errands/e5`]: errandOf(null, 'REFUSED', 'FILE_MISSING') });
+    render(
+        <StrictMode>
+            <KeyboardShortcutProvider>
+                <AssetsPage workspaceSlug="ada" page={pageOf(detail(version()))} />
+            </KeyboardShortcutProvider>
+        </StrictMode>,
+    );
+    fireEvent.change(screen.getByLabelText('Where the folder is'), { target: { value: '/home/ada/gone' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Look in the folder' }));
+    await waitFor(() => expect(screen.getByTestId('assets-folder-said')).toHaveTextContent('The folder could not be listed. The file is not there.'), { timeout: 4000 });
+    expect(requests.some((r) => r.method === 'GET' && r.url.endsWith('/errands/e5'))).toBe(true);
 }, 15_000);
 
 it('a folder that cannot be listed says why, in words', async () => {

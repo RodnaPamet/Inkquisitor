@@ -146,7 +146,8 @@ export async function confirmAssetFolder(ctx: WorkspaceRequestContext, bookId: s
     const seen = new Set<number>();
     for (const chosen of read.data.files) {
         const file = files[chosen.index];
-        if (!file || seen.has(chosen.index) || file.refused !== null || file.sha256 === null || file.heldAt !== null) throw new ValidationError('That file of the list cannot be taken.', { reason: 'FILE_NOT_OFFERED', index: chosen.index });
+        // The last of these is the list's own to refuse (NAME_NOT_KEPT); asked again here, so that a path that cannot be kept is a refusal and never a fault.
+        if (!file || seen.has(chosen.index) || file.refused !== null || file.sha256 === null || file.heldAt !== null || !cleanRootPath(fileUnder(root, file.name)).ok) throw new ValidationError('That file of the list cannot be taken.', { reason: 'FILE_NOT_OFFERED', index: chosen.index });
         seen.add(chosen.index);
         const named = intakeKindOf(file.name);
         if (named.ok && named.kind.is !== 'MODEL' && chosen.role !== LOOSE_ROLE) throw new ValidationError('A picture or a sky is what things are made from.', { reason: 'ROLE_NOT_FOR_FILE', index: chosen.index });

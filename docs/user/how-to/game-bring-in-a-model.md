@@ -57,6 +57,9 @@ A file that is in the game already cannot be chosen from the list, whatever it i
 recorded of it, add it as one file. If a file changes between the list and the copy, it is refused: look in the folder
 again.
 
+A file whose name, with the folders it is in, is very long, holds a line break or ends in a space is listed as one that
+cannot be taken. Rename it, then look in the folder again.
+
 ## The free library
 
 The application can search one free library, **Poly Haven**, for skies, surfaces and models. Everything in it is under

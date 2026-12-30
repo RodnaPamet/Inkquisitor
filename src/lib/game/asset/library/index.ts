@@ -52,7 +52,7 @@ async function assertOn(door: LibraryDoor): Promise<void> {
 const folded = (text: string): string => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 /** Every word of `word` has to be in the title, the id or one of their tags. No word: the first of the list. */
 export function matchesWord(entry: LibraryEntry, word: string): boolean {
-    const hay = [folded(entry.title), entry.id.replace(/_/g, ' '), ...entry.words.map(folded)].join(' \n ');
+    const hay = [folded(entry.title), folded(entry.id.replace(/_/g, ' ')), ...entry.words.map(folded)].join(' \n ');
     return folded(word).split(/\s+/).filter((w) => w !== '').every((w) => hay.includes(w));
 }
 

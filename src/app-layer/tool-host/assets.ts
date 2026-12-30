@@ -84,7 +84,11 @@ export async function executeAssetFile(of: AssetFilePayload, deps: AssetDeps): P
         // licence, maker or address is how a wrong record, or "I don't know", is put right, and that is a version.
         const { held, recorded } = await filesOfGame(of.workspaceId, bookId);
         const says = ask.origin === 'EDITED' ? null : cameFromKey({ licence: ask.licence, author: cleanAuthor(ask.author), sourceUrl: ask.sourceUrl });
-        if (taken.every((t) => held.has(t.sha256) && (says === null || recorded.get(t.sha256)?.has(says) === true))) return await refuse('ALREADY_HERE');
+        if (taken.every((t) => held.has(t.sha256) && (says === null || recorded.get(t.sha256)?.has(says) === true))) {
+            // A version names every one of them. One that was copied anew was gone from the disk, and is back: it stays.
+            added.length = 0;
+            return await refuse('ALREADY_HERE');
+        }
         const paths = representationPaths(errand.key, ask.files, names);
         for (const [i, t] of taken.entries()) copied.push({ path: paths[i]!, sha256: t.sha256, bytes: t.bytes, format: t.kind.format });
         const models = taken.filter((t) => t.facts !== null);

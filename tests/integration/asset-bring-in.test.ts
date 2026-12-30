@@ -7,7 +7,7 @@ const sentJobs: Array<{ name: string; payload: Record<string, string> }> = [];
 jest.mock('@/app-layer/jobs/queue', () => ({
     enqueue: async (name: string, payload: Record<string, string>) => void sentJobs.push({ name, payload }),
 }));
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -19,7 +19,9 @@ import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
 import { decideAssetVersion, getGameAsset } from '@/app-layer/usecases/game-assets';
 import type { AssetCheckPayload, AssetErrandPayload, AssetFilePayload } from '@/app-layer/jobs/types';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
+import { getAssetsPage } from '@/app-layer/usecases/asset-page';
 import { prisma } from '@/lib/db';
+import * as edition from '@/lib/edition';
 import { AppError } from '@/lib/errors/types';
 import { blobPath } from '@/lib/game/asset/blobs';
 import { issueFileHandle } from '@/lib/game/asset/intake/file-handle';
@@ -31,7 +33,7 @@ import { runInLocalLane } from '../helpers/edition';
 import { assetEntry, makeAsset } from '../helpers/game-assets';
 import { hostDeps } from '../helpers/tool-host';
 import { makeGame } from '../helpers/tool-runs';
-import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 let ctx: WorkspaceRequestContext;
 let game: string;
@@ -173,6 +175,41 @@ describe('from a file', () => {
         expect((await getGameAsset(ctx, game, second.id)).ask).toMatchObject({ state: 'REFUSED', reason: 'ALREADY_HERE' });
     });
 
+    it('a file that is here already, and was lost from the disk, is put back by bringing it in again', async () => {
+        const asset = await prop();
+        const bytes = crateGlb({ high: [0.47, 1, 0.5] });
+        const crate = onDisk('f7/crate.glb', bytes);
+        await askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', crate]]), o());
+        expect(await hostWorks()).toEqual(['asset-file:REGISTERED', 'asset-check:CHECKED']);
+        const kept = blobPath(appData, game, sha256Of(bytes));
+        rmSync(kept);
+
+        // No new version: the one there is names these bytes. But the copy that was just made is the only one, and it stays.
+        await askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', crate]]), o());
+        expect(await hostWorks()).toEqual(['asset-file:ALREADY_HERE']);
+        expect((await getGameAsset(ctx, game, asset.id)).versions).toHaveLength(1);
+        expect(existsSync(kept) && readFileSync(kept).equals(bytes)).toBe(true);
+    });
+
+    it('asks the edition itself whether a shell stands, wherever nobody said', async () => {
+        const asset = await prop();
+        const crate = onDisk('f8/crate.glb', crateGlb({ high: [0.48, 1, 0.5] }));
+        const unsaid = { appData, fetch: NOBODY.fetch };
+        const shell = jest.spyOn(edition, 'hasShell');
+        try {
+            // No build has one today, so a typed path is the road.
+            expect(edition.hasShell()).toBe(false);
+            expect((await getAssetsPage(ctx, game)).shell).toBe(false);
+            shell.mockReturnValue(true);
+            expect(await refusal(askForAssetFiles(ctx, game, asset.id, mine([['engine-unreal', crate]]), {}))).toEqual({ status: 400, reason: 'PATH_NOT_TAKEN', index: 0 });
+            expect(await refusal(askAssetErrand(ctx, game, { do: 'FOLDER', path: at('f8'), handle: null }, unsaid))).toMatchObject({ status: 400, reason: 'PATH_NOT_TAKEN' });
+            expect((await getAssetsPage(ctx, game)).shell).toBe(true);
+            expect(sentJobs).toEqual([]);
+        } finally {
+            shell.mockRestore();
+        }
+    });
+
     it('where a shell stands, a typed path is refused and a handle is good once; with none, a handle is refused', async () => {
         const asset = await prop();
         const bytes = crateGlb({ high: [0.43, 1, 0.5] });
@@ -298,6 +335,37 @@ describe('from a folder', () => {
         await askForAssetFiles(ctx, game, asset.id, { ...mine([]), files: [{ role: 'master', handle: stale }] }, shell);
         expect(await hostWorks()).toEqual(['asset-file:FILE_CHANGED']);
         expect((await getGameAsset(ctx, game, asset.id)).versions).toHaveLength(1);
+    });
+
+    it('a file whose name a path cannot keep is refused in the list, and choosing it all the same is a refusal, not a fault', async () => {
+        const asset = await prop();
+        onDisk('g5/line\nbreak.glb', crateGlb({ high: [0.49, 1, 0.5] }));
+        onDisk('g5/plain.glb', crateGlb({ high: [0.51, 1, 0.5] }));
+        const { errandId, outcomes, view } = await errand({ do: 'FOLDER', path: at('g5'), handle: null });
+        expect(outcomes).toEqual(['asset-errand:DONE']);
+        if (view.result?.of !== 'FOLDER') throw new Error('no list');
+        expect(view.result.files.map((f) => [f.name, f.refused])).toEqual([['line\nbreak.glb', 'NAME_NOT_KEPT'], ['plain.glb', null]]);
+        const from = { licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' };
+        expect(await refusal(confirmAssetFolder(ctx, game, errandId, { files: [{ index: 0, assetId: asset.id, role: 'engine-unreal' }], ...from }, o()))).toMatchObject({ status: 400, reason: 'FILE_NOT_OFFERED', index: 0 });
+        await confirmAssetFolder(ctx, game, errandId, { files: [{ index: 1, assetId: asset.id, role: 'engine-unreal' }], ...from }, o());
+        expect((await hostWorks())[0]).toBe('asset-file:REGISTERED');
+    });
+
+    it('a list is its asker’s alone: another member of the workspace can neither read it nor bring anything in by it', async () => {
+        // A list names the files of a folder on its asker's computer. A member who may edit the same game is still another person.
+        const asset = await prop();
+        onDisk('g6/own.glb', crateGlb({ high: [0.52, 1, 0.5] }));
+        const { errandId, view } = await errand({ do: 'FOLDER', path: at('g6'), handle: null });
+        expect(view.state).toBe('DONE');
+        const other = await createBareUser();
+        await addMember(ctx.workspaceId, other.id, 'EDITOR');
+        const theirs = workspaceCtx({ userId: other.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, 'EDITOR');
+        const from = { licence: 'own-work', author: null, sourceUrl: null, obtainedAt: '2026-12-30' };
+        expect(await refusal(getAssetErrand(theirs, game, errandId, o()))).toMatchObject({ status: 404 });
+        expect(await refusal(confirmAssetFolder(theirs, game, errandId, { files: [{ index: 0, assetId: asset.id, role: 'engine-unreal' }], ...from }, o()))).toMatchObject({ status: 404 });
+        expect(sentJobs).toEqual([]);
+        // And it is still there for the one who asked.
+        expect((await getAssetErrand(ctx, game, errandId, o())).state).toBe('DONE');
     });
 
     it('a folder comes by its path where there is no shell and by a handle where there is one', async () => {

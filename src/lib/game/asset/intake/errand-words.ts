@@ -8,6 +8,9 @@ import { FOLDER_DEPTH_MAX, FOLDER_FILES_MAX } from './kinds';
 import { LIBRARY_ID, LIBRARY_KINDS, LIBRARY_SIZES, LIBRARY_WORD_MAX } from '../library/words';
 
 export { FOLDER_DEPTH_MAX, FOLDER_FILES_MAX };
+/** A listed file's name, as long as a list holds one. Six folders deep a name may be longer: it is then cut, and refused. */
+export const FOLDER_NAME_MAX = 1_024;
+export const FOLDER_NAME_SHOWN_MAX = 512;
 export const ERRAND_ID = /^[0-9a-f]{32}$/;
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const id = z.string().regex(/^[a-z0-9]{8,64}$/);
@@ -24,7 +27,7 @@ export type ErrandAsk = z.infer<typeof errandAskSchema>;
 const heldAt = z.strictObject({ assetId: id, key: z.string().max(64), version: z.int().min(1), path: z.string().max(512) });
 export const folderFileSchema = z.strictObject({
     /** Inside the folder, with `/` between its parts. A name on the author's own disk: drawn as text. */
-    name: z.string().min(1).max(1_024),
+    name: z.string().min(1).max(FOLDER_NAME_MAX),
     bytes: z.int().min(0),
     is: z.enum(['MODEL', 'TEXTURE', 'SKY']).nullable(),
     /** Why it is not taken, by a code the page words; null for one that may be. */

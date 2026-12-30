@@ -42,7 +42,12 @@ type Settled = Exclude<ErrandView, { state: 'WAITING' }>;
 /** Ask, and read the answer until there is one. A refusal by the server is thrown; one by the host is the errand's own. */
 function useErrand(api: Api) {
     const alive = useRef(true);
-    useEffect(() => () => void (alive.current = false), []);
+    // Raised by the effect itself, not only where the ref is made: run from source, React runs every effect, its clean-up and
+    // the effect again, and a flag that only the clean-up touched would stay lowered and end every wait before its first read.
+    useEffect(() => {
+        alive.current = true;
+        return () => void (alive.current = false);
+    }, []);
     return async (ask: ErrandAsk): Promise<{ errandId: string; errand: Settled } | null> => {
         const { errandId, sent } = await api.errand(ask);
         if (!sent) return { errandId, errand: { state: 'REFUSED', reason: 'NOT_SENT', result: null } };
