@@ -213,6 +213,7 @@ describe('assertActAllowed', () => {
         // Its place in the order: after the cell, a stale declaration, anti-cheat and online play; before a lock.
         expect(judgeAct(barred, 'PROTECTED_CONTENT', plain())).toMatchObject({ reason: 'RIGHTS_ACT_NOT_ALLOWED' });
         expect(judgeAct(declared('OBSERVE_ONLY', { termsBarAnalysis: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'RIGHTS_AWAITS_COUNSEL' });
+        expect(judgeAct(barred, 'PLAIN_FILES', { ...plain(), forUse: true })).toMatchObject({ reason: 'ASSET_EXTRACTION_REFUSED' });
         expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', stale: true }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'DECLARATION_STALE' });
         expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', antiCheat: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TARGET_ANTI_CHEAT' });
         expect(judgeAct(declared('OWN_WORK', { termsBarAnalysis: 'YES', online: 'YES' }), 'PLAIN_FILES', plain())).toMatchObject({ reason: 'TARGET_ONLINE' });

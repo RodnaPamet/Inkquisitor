@@ -1861,7 +1861,7 @@
             "CARD_HOLDS_TABLE": "This card holds the game's own figures. A card may say how a cost grows, never the numbers themselves.",
             "CARD_NOT_REVIEWED": "Read this card and decide on it yourself before it goes any further.",
             "STUDY_LOCAL_ONLY": "A study of a game is kept only on your own computer, in the desktop application. Nothing was recorded here.",
-            "TERMS_BAR_ANALYSIS": "You said this game's terms do not allow it to be analysed. No tool is started on it. You can still play it and write notes.",
+            "TERMS_BAR_ANALYSIS": "You said this game's terms do not allow it to be analysed, so nothing is captured from it and none of its files is opened. You can still play it and write notes.",
             "STUDIES_FULL": "This workspace holds as many studies as it may ({max}). Delete one to start another.",
             "STUDY_FULL": "This study holds as much as it may ({max}). Nothing more was added.",
             "STUDY_CLOSED": "This study is closed. Nothing more can be added to it."
