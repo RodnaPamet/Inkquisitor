@@ -65,7 +65,7 @@ it('says each finding in words, with its figures and a link to every entry, and 
     const source = group('Nothing gives any more of it');
     expect(within(source).getByText('As it is written')).toBeInTheDocument();
     // Nobody wrote how much mana the player begins with: that is what it says, and never that they begin with 0.
-    expect(text(within(source).getByTestId('economy-finding'))).toBe('mana (Resource)No start amount is written, so the rounds begin with none. It is taken by:cast (Mechanic)');
+    expect(text(within(source).getByTestId('economy-finding'))).toBe('mana (Resource)No start amount is written, so the player is counted as beginning with none, and it is taken by:cast (Mechanic)');
     expect(within(source).getByRole('link', { name: 'cast (Mechanic)' })).toHaveAttribute('href', '/w/ada/books/game_1/elements/cast');
     expect(text(within(group('The player can never afford to do this')).getByTestId('economy-finding'))).toBe('cast (Mechanic)There was never enough of:mana (Resource)');
     expect(text(within(group('The player is full, and more is given')).getByTestId('economy-finding'))).toBe('coin (Resource)The player can hold 90. More was given than that in 200 of 200 runs.');

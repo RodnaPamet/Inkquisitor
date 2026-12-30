@@ -1512,7 +1512,7 @@
         },
         "says": {
             "NO_SOURCE": "The player begins with {start}, and it is taken by:",
-            "NO_SOURCE_NO_START": "No start amount is written, so the rounds begin with none. It is taken by:",
+            "NO_SOURCE_NO_START": "No start amount is written, so the player is counted as beginning with none, and it is taken by:",
             "NO_DRAIN": "It is given by:",
             "NEVER_RUNS": "There was never enough of:",
             "PRICE_NEVER_PAID": "It costs {price}, and no run ever held more than {most}, of:",
