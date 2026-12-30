@@ -70,7 +70,7 @@ async function auditRefusal(ctx: WorkspaceRequestContext, studyId: string | null
 }
 
 /** Every write begins here: studies are offered, the person may, and this edition keeps evidence. */
-async function assertMayWrite(ctx: WorkspaceRequestContext): Promise<void> {
+export async function assertMayWrite(ctx: WorkspaceRequestContext): Promise<void> {
     assertStudiesOffered();
     await assertPermission(ctx, 'game.study');
     if (!evidenceKeptHere()) {

@@ -23,7 +23,7 @@
 import { runInWorkspaceContext, type PrismaTx, type WorkspaceScope } from '@/lib/db/rls-middleware';
 
 /** Every table of the room. Each name starts `Evidence`, which is what the dump's pattern matches. */
-export const EVIDENCE_TABLES = ['EvidenceStudy', 'EvidenceDeclaration', 'EvidenceUnit', 'EvidenceItem', 'EvidenceClaim', 'EvidenceCitation', 'EvidenceRun', 'EvidenceKey'] as const;
+export const EVIDENCE_TABLES = ['EvidenceStudy', 'EvidenceDeclaration', 'EvidenceUnit', 'EvidenceItem', 'EvidenceClaim', 'EvidenceCitation', 'EvidenceRun', 'EvidenceKey', 'EvidenceSession', 'EvidenceAsk'] as const;
 export type EvidenceTable = (typeof EVIDENCE_TABLES)[number];
 
 /**

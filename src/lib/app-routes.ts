@@ -80,6 +80,10 @@ export const APP_ROUTES = {
     operations: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/operations`,
     /** The programs found on this computer (Phase 13.4, D77). The desktop application's alone. */
     tools: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/tools`,
+    /** The studies of games (Phase 17.2, D81): the list and a new study. Where studies are offered, for whoever may study. */
+    gameStudies: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/game-studies`,
+    /** One study: Play, Notes, What I found, About this study (Phase 17.2). */
+    gameStudy: (workspaceSlug: string, studyId: string) => `/w/${encodeURIComponent(workspaceSlug)}/game-studies/${encodeURIComponent(studyId)}`,
     /** A book's read-only share links (Phase 7.3, D46; the OWNER's). */
     bookSharing: (workspaceSlug: string, bookId: string) => `${bookPath(workspaceSlug, bookId)}/sharing`,
     /** A book's comment threads (Phase 7.3, D46). */

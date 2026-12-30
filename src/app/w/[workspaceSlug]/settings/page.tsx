@@ -18,6 +18,7 @@ import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletio
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
 import { isOperatorContext } from '@/app-layer/usecases/operations';
 import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
+import { studiesOffered } from '@/lib/game/studies-offered';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { currentSessionId } from '@/lib/auth/current-session';
 import { ClientMessages } from '@/lib/i18n/client-messages';
@@ -36,7 +37,8 @@ export const dynamic = 'force-dynamic';
  * two lifecycle emails, off until turned on. Since 2026-12-17 the operator (the OWNERs of `OPERATOR_WORKSPACE_ID`, and
  * nobody else) finds Operations here: the switch for the nightly injection red-team. Since #110 every member finds their
  * in-app notification switches for this workspace, each on until turned off. Since 13.4 whoever may run a tool finds
- * Tools here, in the desktop application alone.
+ * Tools here, in the desktop application alone; since 17.2 whoever may study a game finds Studies of games, where
+ * studies are offered.
  */
 export default async function SettingsPage({ params }: { params: Promise<{ workspaceSlug: string }> }) {
     const t = await getTranslations('pages.settings');
@@ -46,6 +48,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const tCollab = await getTranslations('collaboration.settings');
     const tOps = await getTranslations('operations');
     const tTools = await getTranslations('game.tools');
+    const tStudy = await getTranslations('game.study');
     const { workspaceSlug } = await params;
     const { ctx: workspace, workspaceName } = await getWorkspacePageCtx(workspaceSlug);
     const ctx = await getUserCtx();
@@ -115,6 +118,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                             {tTools('link')}
                         </Link>
                         <p className="text-sm text-content-muted">{tTools('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {studiesOffered() && workspace.permissions.game.study ? (
+                    <Card className="space-y-tight p-4" data-testid="game-studies-link">
+                        <Link href={APP_ROUTES.gameStudies(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-game-studies">
+                            {tStudy('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tStudy('linkHelp')}</p>
                     </Card>
                 ) : null}
             </div>

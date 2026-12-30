@@ -37,6 +37,7 @@
 /w/{slug}/books/{game}/maps/progression
 /w/{slug}/books/{game}/maps/level-flow
 /w/{slug}/books/{game}/maps/quests
+/w/{slug}/game-studies
 # The API's reads
 /api/w/{slug}/books
 /api/w/{slug}/books/{book}

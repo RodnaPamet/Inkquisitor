@@ -111,7 +111,7 @@ async function call(r: (typeof routes)[number], studyId: string, body: unknown =
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const handler = (require(path.join(REPO_ROOT, r.file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[r.method];
     const { url, params } = urlAndParamsFor(r.file, (p) => ({ workspaceSlug: a.workspaceSlug, studyId })[p] ?? `probe-${p}`);
-    const sends = r.method === 'POST' || r.method === 'PUT';
+    const sends = r.method === 'POST' || r.method === 'PUT' || r.method === 'PATCH';
     const res = await handler(new NextRequest(`http://localhost${url}`, { method: r.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.171' }, body: sends ? JSON.stringify(body) : undefined }), { params: Promise.resolve(params) });
     return { status: res.status, body: res.status === 204 ? null : ((await res.json()) as Record<string, unknown>) };
 }
@@ -506,7 +506,30 @@ describe('deleting a study', () => {
 
 describe('the routes', () => {
     it('these are all of them', () => {
-        expect(routes.map((r) => r.tail).sort()).toEqual(['DELETE /[studyId]', 'GET /', 'GET /[studyId]', 'GET /[studyId]/declaration', 'POST /', 'POST /[studyId]/declaration']);
+        expect(routes.map((r) => r.tail).sort()).toEqual(
+            [
+                'DELETE /[studyId]',
+                'GET /',
+                'GET /[studyId]',
+                'GET /[studyId]/declaration',
+                'POST /',
+                'POST /[studyId]/declaration',
+                // 17.2's, the play interview (`game-study-play.test.ts`).
+                'GET /[studyId]/play',
+                'GET /[studyId]/notes/download',
+                'PATCH /[studyId]/units/[unitId]',
+                'POST /[studyId]/asks/[askId]/answer',
+                'POST /[studyId]/asks/[askId]/skip',
+                'POST /[studyId]/claims',
+                'POST /[studyId]/claims/[claimId]/decision',
+                'POST /[studyId]/claims/[claimId]/experiment',
+                'POST /[studyId]/notes/[itemId]/correction',
+                'POST /[studyId]/sessions',
+                'POST /[studyId]/sessions/[sessionId]/stop',
+                'POST /[studyId]/units',
+                'POST /[studyId]/web-pages',
+            ].sort(),
+        );
     });
 
     it('declare, read and delete a study', async () => {

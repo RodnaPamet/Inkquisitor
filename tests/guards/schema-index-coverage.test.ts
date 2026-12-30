@@ -169,6 +169,9 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'EvidenceItem', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s pieces of evidence, oldest first (Phase 17.1)' },
     { model: 'EvidenceClaim', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s claims, oldest first (Phase 17.1)' },
     { model: 'EvidenceRun', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s runs, newest first (Phase 17.1)' },
+    { model: 'EvidenceSession', fields: ['workspaceId', 'studyId', 'position'], justification: 'a study’s sittings of play, in the order played (Phase 17.2)' },
+    { model: 'EvidenceAsk', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s questions of play, in the order asked (Phase 17.2)' },
+    { model: 'EvidenceCitation', fields: ['workspaceId', 'studyId', 'claimId'], justification: 'what a study’s claims cite, claim by claim (Phase 17.2)' },
 ];
 
 /**

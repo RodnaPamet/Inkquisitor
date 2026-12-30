@@ -149,6 +149,7 @@ import { executeGameRun } from '@/app-layer/tool-host/run';
 import { inLocalLane } from '../helpers/edition';
 import { seedEvidence } from '../helpers/evidence';
 import { createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies } from '@/app-layer/usecases/game-studies';
+import { addStudyWebNote, answerStudyQuestion, downloadStudyNotes, getStudyWorkbook, markStudyNote, startStudySession, stopStudySession } from '@/app-layer/usecases/game-study-play';
 import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
@@ -888,7 +889,8 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
     });
 
     // A study of a game (Phase 17.1, D82): its title, version, platform and store, the names, parts, licence and file
-    // paths declared of it, a part, a note and a claim, each carrying the marker and each sealed under the study's own key;
+    // paths declared of it, a part, a note and a claim, each carrying the marker and each sealed under the study's own key
+    // (and, 17.2, a sitting's question, a marked answer with the game's own words, a mark, a page's note, the download);
     // a title too long to keep and a declaration refused with a marked name in it; read back by its author; and deleted.
     // The evidence room is in no sink: its audit rows hold a basis, a country, a code and counts.
     {
@@ -906,8 +908,21 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             expect(refusal.toLowerCase()).not.toContain(MARKER.toLowerCase());
             expect(await (await wrapped(() => getGameStudy(ctx, study.studyId))).text()).toContain(MARKER);
             expect(await (await wrapped(() => listGameStudies(ctx))).text()).toContain(MARKER);
+            // 17.2: a sitting, a marked answer, a mark on it, a note of what a page says and the author's own copy.
+            const started = await startStudySession(ctx, study.studyId, { unitId: null, lengthMode: 'QUESTIONS', questions: 5, captured: '2026-12-30' });
+            const answered = await answerStudyQuestion(ctx, study.studyId, started.open!.ask!.id, { text: `the ${MARKER} bell rang twice`, marks: { gameWords: [`${MARKER} bell`], othersWords: [] }, picture: { at: `${MARKER} 12:00`, file: '' } });
+            const note = answered.notes.find((n) => n.askId === started.open!.ask!.id)!;
+            await markStudyNote(ctx, study.studyId, { itemId: note.id, quote: `the ${MARKER} bell rang twice`, move: 'WARN_OF_AN_ATTACK', slots: { attacker: { name: `${MARKER} tide`, kind: 'RULE' } } });
+            await addStudyWebNote(ctx, study.studyId, { address: `https://example.test/${MARKER}`, readOn: '2026-12-30', words: `a guide says ${MARKER}`, quote: `the ${MARKER} tide comes at dusk` });
+            const notes = await wrapped(() => downloadStudyNotes(ctx, study.studyId));
+            expect(await notes.text()).toContain(MARKER);
+            await stopStudySession(ctx, study.studyId, started.open!.session.id);
+            expect(JSON.stringify(await getStudyWorkbook(ctx, study.studyId))).toContain(MARKER);
+            const refusedMark = await wrapped(() => markStudyNote(ctx, study.studyId, { itemId: note.id, quote: `not in the note ${MARKER}`, move: 'EARN', slots: { gives: { name: `${MARKER} coin`, kind: 'RESOURCE' } } }));
+            expect(refusedMark.status).toBe(400);
+            expect((await refusedMark.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
         });
-        const stored = await prisma.$queryRaw<unknown[]>`SELECT row_to_json(s) AS study, (SELECT json_agg(row_to_json(d)) FROM "EvidenceDeclaration" d WHERE d."studyId" = s."id") AS declarations, (SELECT json_agg(row_to_json(u)) FROM "EvidenceUnit" u WHERE u."studyId" = s."id") AS units, (SELECT json_agg(row_to_json(i)) FROM "EvidenceItem" i WHERE i."studyId" = s."id") AS items, (SELECT json_agg(row_to_json(c)) FROM "EvidenceClaim" c WHERE c."studyId" = s."id") AS claims, (SELECT json_agg(row_to_json(k)) FROM "EvidenceKey" k WHERE k."studyId" = s."id") AS keys FROM "EvidenceStudy" s WHERE s."id" = ${study.studyId}`;
+        const stored = await prisma.$queryRaw<unknown[]>`SELECT row_to_json(s) AS study, (SELECT json_agg(row_to_json(d)) FROM "EvidenceDeclaration" d WHERE d."studyId" = s."id") AS declarations, (SELECT json_agg(row_to_json(u)) FROM "EvidenceUnit" u WHERE u."studyId" = s."id") AS units, (SELECT json_agg(row_to_json(i)) FROM "EvidenceItem" i WHERE i."studyId" = s."id") AS items, (SELECT json_agg(row_to_json(c)) FROM "EvidenceClaim" c WHERE c."studyId" = s."id") AS claims, (SELECT json_agg(row_to_json(k)) FROM "EvidenceKey" k WHERE k."studyId" = s."id") AS keys, (SELECT json_agg(row_to_json(e)) FROM "EvidenceSession" e WHERE e."studyId" = s."id") AS sessions, (SELECT json_agg(row_to_json(a)) FROM "EvidenceAsk" a WHERE a."studyId" = s."id") AS asks FROM "EvidenceStudy" s WHERE s."id" = ${study.studyId}`;
         expect(stored).toHaveLength(1);
         expect(JSON.stringify(stored).toLowerCase()).not.toContain(MARKER.toLowerCase());
         const deleted = await wrapped(async () => {
@@ -916,7 +931,7 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
         });
         expect(deleted.status).toBe(200);
         const trail = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: { startsWith: 'GAME_STUDY_' } }, select: { action: true } });
-        expect([...new Set(trail.map((r) => r.action))].sort()).toEqual(['GAME_STUDY_CREATED', 'GAME_STUDY_DECLARED', 'GAME_STUDY_DELETED', 'GAME_STUDY_REFUSED']);
+        expect([...new Set(trail.map((r) => r.action))].sort()).toEqual(['GAME_STUDY_CREATED', 'GAME_STUDY_DECLARED', 'GAME_STUDY_DELETED', 'GAME_STUDY_NOTES_DOWNLOADED', 'GAME_STUDY_REFUSED', 'GAME_STUDY_SESSION_ENDED', 'GAME_STUDY_SESSION_STARTED']);
     }
 
     // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates

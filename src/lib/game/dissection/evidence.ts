@@ -7,7 +7,9 @@
  *   SCREENSHOT     file SHA-256, optional box, optional OCR span      the file is held; the text is in the OCR output there
  *   VIDEO_SPAN     file SHA-256, start and end in ms, the frames      the frames were cut by us at those times, in the span
  *   MANUAL_PAGE    source chunk, page, the quote                      `locateQuote` finds it, as for any source
- *   WEB_PAGE       address, date, the quote, the page's hash          the page fetched has that hash and holds the quote
+ *   WEB_PAGE       address, date, the quote, the page's hash          the page fetched has that hash and holds the quote;
+ *                                                                     one we never fetched (17.2: the author's own note of
+ *                                                                     a guide or a review) has no hash and is NOT CHECKED
  *   REA_EVIDENCE   `ev_` id, bundle SHA-256, file SHA-256             the bundle is stored under its hash and holds both
  *   TELEMETRY      build id, log hash, row range                      the rows are there; the author's own builds only
  *   EXPERIMENT     the question, the steps, the notes or spans        each part above
@@ -103,9 +105,14 @@ const manualPage = z.strictObject({
     locator: z.strictObject({ chunkId: id, page: z.int().min(1).nullable(), quote: z.string().min(FOLDED_QUOTE_MIN_CHARS).max(EVIDENCE_QUOTE_MAX_CHARS) }),
 });
 
+/**
+ * A page of published writing. `pageSha256` is the hash of the page as WE fetched it; null for a page nobody fetched
+ * (the author wrote down what a guide says: we fetch nothing, 17.2), which no check can pass. The quote is optional
+ * there: the author may give only their own words.
+ */
 const webPage = z.strictObject({
     kind: z.literal('WEB_PAGE'),
-    locator: z.strictObject({ address, date: day, quote: z.string().min(FOLDED_QUOTE_MIN_CHARS).max(WEB_QUOTE_MAX_CHARS), pageSha256: sha256 }),
+    locator: z.strictObject({ address, date: day, quote: z.string().min(FOLDED_QUOTE_MIN_CHARS).max(WEB_QUOTE_MAX_CHARS).optional(), pageSha256: sha256.nullable() }),
 });
 
 /** How sure REA itself says it is. Kept as it was given, never raised. */
@@ -180,6 +187,7 @@ export const EVIDENCE_REFUSALS = [
     'QUOTE_NOT_FOUND',
     'PAGE_NOT_HELD',
     'PAGE_CHANGED',
+    'PAGE_NOT_CHECKED',
     'BUNDLE_NOT_HELD',
     'EVIDENCE_NOT_IN_BUNDLE',
     'FILE_NOT_IN_BUNDLE',
@@ -236,9 +244,11 @@ export function checkEvidence(item: Evidence, held: EvidenceHeld, options: Evide
             return at === null ? refused('QUOTE_NOT_FOUND') : { ok: true, at };
         }
         case 'WEB_PAGE': {
+            if (item.locator.pageSha256 === null) return refused('PAGE_NOT_CHECKED');
             const page = held.page?.(item.locator.address, item.locator.date) ?? null;
             if (page === null) return refused('PAGE_NOT_HELD');
             if (page.sha256 !== item.locator.pageSha256) return refused('PAGE_CHANGED');
+            if (item.locator.quote === undefined) return HELD;
             const at = locateQuote(item.locator.quote, page.text);
             return at === null ? refused('QUOTE_NOT_FOUND') : { ok: true, at };
         }

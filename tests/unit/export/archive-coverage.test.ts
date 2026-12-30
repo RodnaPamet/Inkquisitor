@@ -227,6 +227,8 @@ const CLASSIFIED: Record<string, Classification> = {
     EvidenceCitation: { left: 'evidence' },
     EvidenceRun: { left: 'evidence' },
     EvidenceKey: { left: 'evidence' },
+    EvidenceSession: { left: 'evidence' },
+    EvidenceAsk: { left: 'evidence' },
 
     // The platform's own bookkeeping.
     JobCursor: { internal: 'A background job’s place in its round of workspaces.' },
