@@ -258,13 +258,48 @@ describe('one bible build at a time in the process (audit A-58, A-115, second ro
     it('refuses a second PDF of a large bible 429 STREAM_CAPACITY while one is laying out, and the first completes', async () => {
         const ctx = workspaceCtx(await createAccount());
         const book = await createBook(ctx, { title: 'Busy' });
-        // A PDF of many slices, so the first is still under way while the second is asked for; large by its stored bytes.
+        // A PDF of many slices, large by its stored bytes.
         for (let i = 0; i < 20; i++) await createElement(ctx, book.id, { kind: 'CHARACTER', name: `Person ${i}`, summary: 'word '.repeat(1_000) });
         Object.assign(transfer, { BIBLE_BUILD_UNGATED_MAX_STORED_BYTES: 10_000 });
+        // The first build is HELD OPEN, never raced: its document, opened under the bible build, does not end until this
+        // test lets it. (Asked for while the first was merely "still under way", the second found the build given back
+        // whenever a loaded machine took longer over its own reads than the first took to lay out.)
+        const { createPdfDocument: open } = jest.requireActual<typeof import('@/lib/pdf/pdfKitFactory')>('@/lib/pdf/pdfKitFactory');
+        let letEnd!: () => void;
+        const mayEnd = new Promise<void>((resolve) => (letEnd = resolve));
+        let atItsEnd!: () => void;
+        const laidOut = new Promise<void>((resolve) => (atItsEnd = resolve));
+        opened.mockClear();
+        opened.mockImplementationOnce((...args) => {
+            const doc = open(...args);
+            const end = doc.end.bind(doc);
+            doc.end = () => {
+                atItsEnd();
+                void mayEnd.then(() => end());
+                return doc;
+            };
+            return doc;
+        });
         const first = reasonOf(exportBiblePdf(ctx, book.id));
-        await turnsUntil(() => bibleBuildSnapshot().held === 1);
-        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, reason: 'STREAM_CAPACITY', bound: 'BIBLE_BUILDS_AT_CAPACITY', retryAfterSeconds: expect.any(Number) });
+        // Every page of the first is laid out and held, and its build with them; had it ended already, that is said at once.
+        await Promise.race([
+            laidOut,
+            first.then((ended) => {
+                throw new Error(`the first download ended before its document did: ${JSON.stringify(ended)}`);
+            }),
+        ]);
+        expect(bibleBuildSnapshot()).toEqual({ held: 1, waiting: 0 });
+        try {
+            expect(await reasonOf(exportBiblePdf(ctx, book.id))).toMatchObject({ status: 429, reason: 'STREAM_CAPACITY', bound: 'BIBLE_BUILDS_AT_CAPACITY', retryAfterSeconds: expect.any(Number) });
+            // The refused one opened no document, and took nothing from the first.
+            expect(opened).toHaveBeenCalledTimes(1);
+            expect(bibleBuildSnapshot()).toEqual({ held: 1, waiting: 0 });
+        } finally {
+            letEnd();
+        }
         expect(await first).toBe('exported');
+        // Given back: the next download of the same bible is built.
+        expect(await reasonOf(exportBiblePdf(ctx, book.id))).toBe('exported');
     });
 
     it('builds a small bible’s downloads while another workspace’s large build holds the gate (third round)', async () => {

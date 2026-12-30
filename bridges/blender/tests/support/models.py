@@ -96,8 +96,9 @@ class Glb:
         return pack({k: v for k, v in document.items() if v != []}, self.data)
 
 
-def painted(image: bytes, kind: str = "image/png") -> bytes:
-    """A cube with one material, whose colour is `image`."""
+def painted(image: bytes, kind: str = "image/png", glow: bytes | None = None, called: Sequence[str] = ()) -> bytes:
+    """A cube with one material, whose colour is `image`. With `glow` it has a second picture, for the light it gives; `called`
+    names the pictures in the file."""
     glb = Glb()
     mesh = glb.add(CUBE)
     corners = glb._accessor(struct.pack("<16f", *[0, 0, 1, 0, 0, 1, 1, 1] * 2), 5126, 8, "VEC2")
@@ -106,8 +107,15 @@ def painted(image: bytes, kind: str = "image/png") -> bytes:
     glb.node("Painted", mesh)
     glb._accessor(image, 5121, len(image), "SCALAR")
     glb.accessors.pop()  # an image is a view and no accessor
-    material = {"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}
-    return glb.bytes(images=[{"bufferView": len(glb.views) - 1, "mimeType": kind}], textures=[{"source": 0}], materials=[material])
+    material: dict[str, object] = {"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}
+    images = [{"bufferView": len(glb.views) - 1, "mimeType": kind}]
+    if glow is not None:
+        glb._accessor(glow, 5121, len(glow), "SCALAR")
+        glb.accessors.pop()
+        images.append({"bufferView": len(glb.views) - 1, "mimeType": kind})
+        material |= {"emissiveTexture": {"index": 1}, "emissiveFactor": [1, 1, 1]}
+    named = [{**one, "name": name} for one, name in zip(images, called, strict=True)] if called else images
+    return glb.bytes(images=named, textures=[{"source": i} for i in range(len(images))], materials=[material])
 
 
 def png(width: int = 2, height: int = 1) -> bytes:
