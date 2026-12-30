@@ -11,5 +11,5 @@ import { recordStudyExperiment } from '@/app-layer/usecases/game-study-play';
 type Params = { workspaceSlug: string; studyId: string; claimId: string };
 
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await recordStudyExperiment(ctx, params.studyId, params.claimId, await readJsonBody(req)) }, { status: 201 })),
+    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await recordStudyExperiment(ctx, params.studyId, params.claimId, () => readJsonBody(req)) }, { status: 201 })),
 );

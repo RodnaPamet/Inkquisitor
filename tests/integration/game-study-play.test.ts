@@ -124,13 +124,13 @@ async function designRoom(workspaceId: string): Promise<number[]> {
 const roomCounts = async (workspaceId: string): Promise<Record<string, number>> =>
     Object.fromEntries(await Promise.all(EVIDENCE_TABLES.map(async (t) => [t, Number((await prisma.$queryRawUnsafe<Array<{ n: bigint }>>(`SELECT count(*) AS n FROM "${t}" WHERE "workspaceId" = $1`, workspaceId))[0]!.n)] as const)));
 
-async function call(account: Account, tail: string, studyId: string, body?: unknown): Promise<{ status: number; body: Record<string, unknown> | null; text: string }> {
+async function call(account: Account, tail: string, studyId: string, body?: unknown, raw?: string): Promise<{ status: number; body: Record<string, unknown> | null; text: string }> {
     const r = routes.find((x) => x.tail === tail);
     if (!r) throw new Error(`no route ${tail}`);
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const handler = (require(path.join(REPO_ROOT, r.file)) as Record<string, (req: NextRequest, c: { params: Promise<Record<string, string>> }) => Promise<Response>>)[r.method];
     const { url, params } = urlAndParamsFor(r.file, (p) => ({ workspaceSlug: account.workspaceSlug, studyId })[p] ?? `probe-${p}`);
-    const res = await handler(new NextRequest(`http://localhost${url}`, { method: r.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.181' }, body: body === undefined || r.method === 'GET' ? undefined : JSON.stringify(body) }), { params: Promise.resolve(params) });
+    const res = await handler(new NextRequest(`http://localhost${url}`, { method: r.method, headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.181' }, body: r.method === 'GET' ? undefined : (raw ?? (body === undefined ? undefined : JSON.stringify(body))) }), { params: Promise.resolve(params) });
     const text = await res.text();
     let parsed: Record<string, unknown> | null = null;
     try {
@@ -169,6 +169,10 @@ describe('a sitting', () => {
             const first = askNow(w);
             expect([first.templateKey, first.text]).toEqual(['ten.most_often', 'What did you do most often in the last ten minutes?']);
             await expect(startStudySession(ctx, studyId, { unitId: null, lengthMode: 'UNTIL_STOPPED', captured: DAY })).rejects.toMatchObject({ status: 409, details: { reason: 'SESSION_OPEN' } });
+            // The day of the play is the author's own: UTC's tomorrow is someone's today, the day after is nobody's.
+            const utcDay = (ahead: number) => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+            await expect(addStudyWebNote(ctx, studyId, { address: 'https://example.test/x', readOn: utcDay(2), words: 'ahead' })).rejects.toMatchObject({ status: 400, details: { reason: 'SESSION_DATE_AHEAD' } });
+            expect((await addStudyWebNote(ctx, studyId, { address: 'https://example.test/x', readOn: utcDay(1), words: 'east of here it is already today' })).notes.some((n) => n.kind === 'WEB_PAGE')).toBe(true);
 
             w = await answerStudyQuestion(ctx, studyId, first.id, { text: 'I gathered reeds and sold them at the jetty for copper.' });
             const second = askNow(w);
@@ -197,7 +201,7 @@ describe('a sitting', () => {
             expect(w.sessions.map((s) => s.state)).toEqual(['DONE', 'STOPPED']);
             // The rows are the room's: a sitting, its questions, the notes.
             const counts = await roomCounts(a.workspaceId);
-            expect([counts.EvidenceSession, counts.EvidenceAsk, counts.EvidenceItem]).toEqual([2, 6, 4]);
+            expect([counts.EvidenceSession, counts.EvidenceAsk, counts.EvidenceItem]).toEqual([2, 6, 5]);
             const sealed = await prisma.evidenceAsk.findMany({ where: { studyId }, select: { sealed: true, templateKey: true } });
             expect(sealed.every((r) => r.sealed.startsWith('ev1:') && !r.sealed.includes('ten minutes'))).toBe(true);
             expect(JSON.stringify(await prisma.evidenceItem.findMany({ where: { studyId } }))).not.toContain('reeds');
@@ -251,7 +255,7 @@ describe('a mark', () => {
         await expect(mark({ slots: {} })).rejects.toMatchObject({ status: 400, details: { reason: 'SLOT_REQUIRED', slots: ['takes'] } });
         await expect(mark({ slots: { takes: { name: 'copper', kind: 'PLACE' } } })).rejects.toMatchObject({ status: 400, details: { reason: 'SLOT_KIND_NOT_ACCEPTED' } });
         await expect(mark({ slots: { takes: { name: 'copper', kind: 'RESOURCE' }, nonsense: { name: 'x', kind: 'RESOURCE' } } })).rejects.toMatchObject({ status: 400, details: { reason: 'SLOT_UNKNOWN' } });
-        await expect(mark({ move: 'TURN_INTO', slots: { takes: { name: 'Copper', kind: 'RESOURCE' }, gives: { name: 'copper', kind: 'RESOURCE' } } })).rejects.toMatchObject({ status: 400, details: { reason: 'SAME_TAKES_AND_GIVES' } });
+        await expect(mark({ move: 'TURN_INTO', slots: { takes: { name: 'Copper  coin', kind: 'RESOURCE' }, gives: { name: 'copper coin', kind: 'RESOURCE' } } })).rejects.toMatchObject({ status: 400, details: { reason: 'SAME_TAKES_AND_GIVES' } });
         expect(await prisma.evidenceClaim.count({ where: { studyId } })).toBe(0);
         // Folded, the words are found too (quotes and spaces aside), and the claim's words are the note's own.
         w = await mark({ quote: 'A lantern  refill cost 12 copper', number: { value: 12, unit: 'copper', samples: 3 } });
@@ -407,7 +411,7 @@ describe('the author\'s own copy', () => {
         const studyId = await boughtGame(ctx, 'Copy Marsh');
         let w = await startStudySession(ctx, studyId, { unitId: null, lengthMode: 'QUESTIONS', questions: 5, captured: DAY });
         w = await answerStudyQuestion(ctx, studyId, askNow(w).id, { text: 'I lit the *beacon* and <b>waited</b> for the boat.', marks: { gameWords: ['the boat'], othersWords: [] } });
-        w = await answerStudyQuestion(ctx, studyId, askNow(w).id, { text: 'It cost one lantern of oil.' });
+        w = await answerStudyQuestion(ctx, studyId, askNow(w).id, { text: 'It cost one lantern of oil.\n===\nAnd &lt;b&gt; besides.' });
         w = await markStudyNote(ctx, studyId, { itemId: w.notes[1]!.id, quote: 'one lantern of oil', move: 'SPEND', slots: { takes: { name: 'oil', kind: 'RESOURCE' } } });
         w = await addStudyWebNote(ctx, studyId, { address: 'https://example.test/beacons', readOn: DAY, words: 'A forum says beacons draw the boat.' });
         const before = [await roomCounts(a.workspaceId), await prisma.auditLog.count({ where: { workspaceId: a.workspaceId } })] as const;
@@ -425,10 +429,10 @@ describe('the author\'s own copy', () => {
         }
         const { fileName, markdown } = downloaded;
         expect(fileName).toBe('study-notes.md');
-        for (const n of w.notes) for (const line of n.text.split('\n')) expect(markdown).toContain(line.replace(/([\\`*_{}[\]()#+\-.!|<>~])/g, '\\$1'));
+        for (const n of w.notes) for (const line of n.text.split('\n')) expect(markdown).toContain(line.replace(/([\\`*_{}[\]()#+\-.!|<>~=&])/g, '\\$1'));
         expect(markdown).toContain('one lantern of oil');
         expect(markdown).toContain('not checked by Inkquisitor');
-        expect(markdown).not.toMatch(/<b>|(?<!\\)\*beacon/);
+        expect(markdown).not.toMatch(/<b>|(?<!\\)\*beacon|^> ={3}|(?<!\\)&lt;/m);
         // Nothing is written but the one audit row, which holds counts.
         expect(await roomCounts(a.workspaceId)).toEqual(before[0]);
         const trail = await prisma.auditLog.findMany({ where: { workspaceId: a.workspaceId }, orderBy: { createdAt: 'asc' }, skip: before[1] });
@@ -451,6 +455,9 @@ describe('the hosted edition', () => {
         for (const r of writes) {
             const res = await call(hosted, r.tail, 'cl00000000000000000000000', { anything: 'at all' });
             expect([r.tail, res.status, (res.body?.error as { details?: unknown } | undefined)?.details]).toEqual([r.tail, 403, { reason: 'STUDY_LOCAL_ONLY' }]);
+            // A body that is no JSON at all gets the same answer: the door is asked before the body is read.
+            const unread = await call(hosted, r.tail, 'cl00000000000000000000000', undefined, '{"not json');
+            expect([r.tail, unread.status, (unread.body?.error as { details?: unknown } | undefined)?.details]).toEqual([r.tail, 403, { reason: 'STUDY_LOCAL_ONLY' }]);
         }
         expect(Object.values(await roomCounts(hosted.workspaceId))).toEqual(EVIDENCE_TABLES.map(() => 0));
     });

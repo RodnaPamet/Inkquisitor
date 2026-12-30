@@ -8,5 +8,5 @@ import { setStudyUnitState } from '@/app-layer/usecases/game-study-play';
 type Params = { workspaceSlug: string; studyId: string; unitId: string };
 
 export const PATCH = withApiErrorHandling(
-    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await setStudyUnitState(ctx, params.studyId, params.unitId, await readJsonBody(req)) })),
+    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await setStudyUnitState(ctx, params.studyId, params.unitId, () => readJsonBody(req)) })),
 );

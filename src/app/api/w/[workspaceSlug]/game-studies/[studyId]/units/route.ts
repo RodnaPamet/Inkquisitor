@@ -8,5 +8,5 @@ import { addStudyUnit } from '@/app-layer/usecases/game-study-play';
 type Params = { workspaceSlug: string; studyId: string };
 
 export const POST = withApiErrorHandling(
-    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await addStudyUnit(ctx, params.studyId, await readJsonBody(req)) }, { status: 201 })),
+    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await addStudyUnit(ctx, params.studyId, () => readJsonBody(req)) }, { status: 201 })),
 );

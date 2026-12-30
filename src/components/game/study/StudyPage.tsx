@@ -46,7 +46,11 @@ type Run = (work: () => Promise<StudyWorkbook>) => Promise<boolean>;
 
 const KIND_LABELS = new Map<string, string>(GAME_ROLE_KIND_DEFS.map((k) => [k.code, k.label]));
 const MOVE_BY_CODE = new Map<string, (typeof GAME_MOVES)[number]>(GAME_MOVES.map((m) => [m.code, m]));
-const today = (): string => new Date().toISOString().slice(0, 10);
+/** Today as the author's own clock has it, YYYY-MM-DD: the day they played is theirs, not UTC's. */
+const today = (): string => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const lines = (text: string): string[] =>
     text
         .split('\n')

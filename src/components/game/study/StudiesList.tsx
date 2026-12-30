@@ -82,9 +82,10 @@ function NewStudyForm({ workspaceSlug }: { workspaceSlug: string }) {
         e.preventDefault();
         setBusy(true);
         setError(null);
-        let studyId: string | null = null;
+        // A study made a moment ago whose declaration was refused is declared again, never made a second time.
+        let studyId: string | null = made;
         try {
-            studyId = (await api.create({ title, version, platform, store, basis, mode: 'PLAY' })).study.id;
+            studyId ??= (await api.create({ title, version, platform, store, basis, mode: 'PLAY' })).study.id;
             await api.declare(studyId, { lawfulCopy, noDuty, country });
             router.push(APP_ROUTES.gameStudy(workspaceSlug, studyId));
         } catch (err) {

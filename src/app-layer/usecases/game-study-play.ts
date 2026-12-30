@@ -58,7 +58,7 @@ import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/type
 import { EVIDENCE_QUOTE_MAX_CHARS, FOLDED_QUOTE_MIN_CHARS, WEB_QUOTE_MAX_CHARS, evidenceKindsBehind, type ClaimStatus, type EvidenceKind } from '@/lib/game/dissection/evidence';
 import { GAME_MOVE_GROUPS, gameCode, gameMoveOf, type GameMoveGroup } from '@/lib/game/dissection/vocabulary';
 import { playTarget } from '@/lib/game/evidence/acts';
-import { foundInStudy, type FoundView } from '@/lib/game/evidence/found';
+import { foldRoleName, foundInStudy, type FoundView } from '@/lib/game/evidence/found';
 import { nextPlayQuestion, type ClaimSeen } from '@/lib/game/evidence/next-question';
 import { PLAY_QUESTIONS_HASH, playTemplate, type PlayQuestionGroup } from '@/lib/game/evidence/play-questions';
 import { runInEvidenceRoom, type EvidenceTx } from '@/lib/game/evidence/room';
@@ -102,6 +102,19 @@ import { utcToday } from '@/lib/launch/dates';
 import { locateQuote } from '@/lib/sources/quote';
 
 const today = (): string => utcToday();
+/**
+ * The latest day a person may name as today: UTC's next. The author names the day as their own clock has it, and east
+ * of Greenwich that is tomorrow in UTC for hours of every night (one in Bulgaria at one in the morning).
+ */
+const latestOwnDay = (): string => utcToday(new Date(Date.now() + 24 * 60 * 60 * 1000));
+
+/**
+ * A request's body, read only once the door has said yes: a route hands its reader (`() => readJsonBody(req)`), a test
+ * the value itself. So the hosted edition, and a person who may not study, get the same 403 or 404 whatever was sent,
+ * a body that is not JSON included, and no body is read while the room's transaction is open.
+ */
+export type StudyBody = unknown | (() => Promise<unknown>);
+const bodyOf = async (input: StudyBody): Promise<unknown> => (typeof input === 'function' ? (input as () => Promise<unknown>)() : input);
 /** What the claims of one study cite, read at once: four citations a claim on average, the cut named. */
 const CITATIONS_READ_MAX = CLAIMS_PER_STUDY_MAX * 4;
 const newNoteId = (): string => randomUUID().replace(/-/g, '');
@@ -403,11 +416,12 @@ async function playWrite(ctx: WorkspaceRequestContext, studyId: string, work: (d
 // ─── Parts ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** List a part of the game the author knows of. It is CUT ("not read yet") until the author says it was read. */
-export async function addStudyUnit(ctx: WorkspaceRequestContext, studyId: string, input: unknown): Promise<StudyWorkbook> {
+export async function addStudyUnit(ctx: WorkspaceRequestContext, studyId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = AddUnitInput.parse(input);
+        const data = AddUnitInput.parse(body);
         const count = await EvidenceUnitRepository.count(db, ctx.workspaceId, studyId);
         if (count >= UNITS_PER_STUDY_MAX) throw new ConflictError('This study lists as many parts as it may.', { reason: 'STUDY_FULL', what: 'units', max: UNITS_PER_STUDY_MAX });
         const position = o.units.length === 0 ? 0 : Math.max(...o.units.map((u) => u.position)) + 1;
@@ -415,11 +429,12 @@ export async function addStudyUnit(ctx: WorkspaceRequestContext, studyId: string
     });
 }
 
-export async function setStudyUnitState(ctx: WorkspaceRequestContext, studyId: string, unitId: string, input: unknown): Promise<StudyWorkbook> {
+export async function setStudyUnitState(ctx: WorkspaceRequestContext, studyId: string, unitId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant) => {
-        const { state } = SetUnitInput.parse(input);
+        const { state } = SetUnitInput.parse(body);
         if (!(await EvidenceUnitRepository.setState(db, grant, ctx.workspaceId, studyId, unitId, state))) refuse(400, 'UNIT_UNKNOWN', 'No such part of this study.');
     });
 }
@@ -460,14 +475,15 @@ async function askNext(db: EvidenceTx, grant: Parameters<Parameters<typeof withA
  * RIGHTS_BASIS_MISSING until the study's two questions are answered yes; 409 NOTHING_TO_ASK when every question of the
  * file has been asked in this study, and nothing is written.
  */
-export async function startStudySession(ctx: WorkspaceRequestContext, studyId: string, input: unknown): Promise<StudyWorkbook> {
+export async function startStudySession(ctx: WorkspaceRequestContext, studyId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = StartSessionInput.parse(input);
+        const data = StartSessionInput.parse(body);
         const sittingLength = data.lengthMode === 'QUESTIONS' ? (data.questions ?? 10) : null;
         if (sittingLength !== null && (sittingLength < SESSION_QUESTIONS_MIN || sittingLength > SESSION_QUESTIONS_MAX)) refuse(400, 'SESSION_LENGTH_INVALID', 'A sitting asks five to thirty questions.', { min: SESSION_QUESTIONS_MIN, max: SESSION_QUESTIONS_MAX });
-        if (data.captured > today()) refuse(400, 'SESSION_DATE_AHEAD', 'The day of the play is not ahead of today.');
+        if (data.captured > latestOwnDay()) refuse(400, 'SESSION_DATE_AHEAD', 'The day of the play is not ahead of today.');
         if (await EvidenceSessionRepository.open(db, ctx.workspaceId, studyId)) refuse(409, 'SESSION_OPEN', 'A sitting of this study is still open. Stop it first.');
         if (data.unitId !== null && !o.units.some((u) => u.id === data.unitId)) refuse(400, 'UNIT_UNKNOWN', 'No such part of this study.');
         const count = await EvidenceSessionRepository.count(db, ctx.workspaceId, studyId);
@@ -523,11 +539,12 @@ function noteDocument(input: { text: string; marks?: { gameWords: string[]; othe
 }
 
 /** Answer the question asked now: one note, and the next question (or the sitting's end). */
-export async function answerStudyQuestion(ctx: WorkspaceRequestContext, studyId: string, askId: string, input: unknown): Promise<StudyWorkbook> {
+export async function answerStudyQuestion(ctx: WorkspaceRequestContext, studyId: string, askId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = AnswerInput.parse(input);
+        const data = AnswerInput.parse(body);
         const { ask, session } = openAsk(o, askId);
         await assertItemRoom(db, ctx, studyId, 1);
         const id = newNoteId();
@@ -575,11 +592,12 @@ function noteToChange(o: Opened, itemId: string): Opened['items'][number] {
 }
 
 /** Correct a note: a new note naming the old one. The old one stands, as what was written then. */
-export async function correctStudyNote(ctx: WorkspaceRequestContext, studyId: string, itemId: string, input: unknown): Promise<StudyWorkbook> {
+export async function correctStudyNote(ctx: WorkspaceRequestContext, studyId: string, itemId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = CorrectionInput.parse(input);
+        const data = CorrectionInput.parse(body);
         const old = noteToChange(o, itemId);
         const loc = old.details.evidence.kind === 'PLAY_NOTE' ? old.details.evidence.locator : null;
         await assertItemRoom(db, ctx, studyId, 1);
@@ -595,11 +613,12 @@ export async function correctStudyNote(ctx: WorkspaceRequestContext, studyId: st
  * Mark what a note says: a move, its slots filled from the study's roles or new ones, the exact words it rests on. A
  * claim, made by the AUTHOR, OBSERVED (INTENT_UNKNOWN on an answer to a question about why), PENDING until they keep it.
  */
-export async function markStudyNote(ctx: WorkspaceRequestContext, studyId: string, input: unknown): Promise<StudyWorkbook> {
+export async function markStudyNote(ctx: WorkspaceRequestContext, studyId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = MarkInput.parse(input);
+        const data = MarkInput.parse(body);
         const move = gameMoveOf(gameCode(data.move));
         if (!move) refuse(400, 'MOVE_UNKNOWN', 'That is not a move this product knows.');
         for (const [key, filler] of Object.entries(data.slots)) {
@@ -609,7 +628,7 @@ export async function markStudyNote(ctx: WorkspaceRequestContext, studyId: strin
         }
         const takes = data.slots.takes;
         const gives = data.slots.gives;
-        if (takes && gives && takes.kind === gives.kind && takes.name.trim().toLowerCase() === gives.name.trim().toLowerCase()) refuse(400, 'SAME_TAKES_AND_GIVES', 'A thing does not turn into itself.');
+        if (takes && gives && takes.kind === gives.kind && foldRoleName(takes.name) === foldRoleName(gives.name)) refuse(400, 'SAME_TAKES_AND_GIVES', 'A thing does not turn into itself.');
         const missing = move.slots.filter((s) => s.required && !(s.key in data.slots)).map((s) => s.key);
         if (missing.length > 0) refuse(400, 'SLOT_REQUIRED', 'Fill every slot the move needs.', { slots: missing });
         const note = noteToChange(o, data.itemId);
@@ -637,11 +656,12 @@ export async function markStudyNote(ctx: WorkspaceRequestContext, studyId: strin
     });
 }
 
-export async function decideStudyClaim(ctx: WorkspaceRequestContext, studyId: string, claimId: string, input: unknown): Promise<StudyWorkbook> {
+export async function decideStudyClaim(ctx: WorkspaceRequestContext, studyId: string, claimId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, _grant, o) => {
-        const { decision } = DecideInput.parse(input);
+        const { decision } = DecideInput.parse(body);
         if (!o.claims.some((c) => c.id === claimId)) throw new NotFoundError('Claim not found.');
         if (!(await EvidenceClaimRepository.decide(db, ctx.workspaceId, claimId, decision, new Date()))) refuse(409, 'CLAIM_DECIDED', 'This claim is decided already.');
     });
@@ -651,11 +671,12 @@ export async function decideStudyClaim(ctx: WorkspaceRequestContext, studyId: st
  * "Do it three times and write what followed": three notes and one EXPERIMENT item over them, cited by the claim. Only
  * for a claim that says one thing leads to another (409 EXPERIMENT_NOT_OFFERED).
  */
-export async function recordStudyExperiment(ctx: WorkspaceRequestContext, studyId: string, claimId: string, input: unknown): Promise<StudyWorkbook> {
+export async function recordStudyExperiment(ctx: WorkspaceRequestContext, studyId: string, claimId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = ExperimentInput.parse(input);
+        const data = ExperimentInput.parse(body);
         const claim = o.claims.find((c) => c.id === claimId);
         if (!claim) throw new NotFoundError('Claim not found.');
         if (!saysACause(claim.code, claim.details.slots ?? {})) refuse(409, 'EXPERIMENT_NOT_OFFERED', 'An experiment is for a mark that says one thing leads to another.');
@@ -687,15 +708,16 @@ const words = (text: string): number => text.split(/\s+/).filter((w) => w !== ''
  * fetched (D81): the item carries no page hash and reads "not checked by Inkquisitor". A quote of it is someone else's
  * words, at most PUBLISHED_QUOTE_WORDS_MAX words.
  */
-export async function addStudyWebNote(ctx: WorkspaceRequestContext, studyId: string, input: unknown): Promise<StudyWorkbook> {
+export async function addStudyWebNote(ctx: WorkspaceRequestContext, studyId: string, input: StudyBody): Promise<StudyWorkbook> {
     // Offered, allowed and kept here, before the body is read: the same 404 or 403 whatever was sent.
     await assertMayWrite(ctx);
+    const body = await bodyOf(input);
     return playWrite(ctx, studyId, async (db, grant, o) => {
-        const data = WebNoteInput.parse(input);
+        const data = WebNoteInput.parse(body);
         const address = data.address.trim();
         const parsed = URL.canParse(address) ? new URL(address) : null;
         if (!parsed || parsed.protocol !== 'https:' || parsed.username !== '' || parsed.password !== '') refuse(400, 'ADDRESS_INVALID', 'An address begins with https:// and holds no name or password.');
-        if (data.readOn > today()) refuse(400, 'SESSION_DATE_AHEAD', 'The day it was read is not ahead of today.');
+        if (data.readOn > latestOwnDay()) refuse(400, 'SESSION_DATE_AHEAD', 'The day it was read is not ahead of today.');
         const quote = data.quote === undefined ? undefined : plainBlock(data.quote);
         if (quote !== undefined && quote !== '') {
             if (words(quote) > PUBLISHED_QUOTE_WORDS_MAX || quote.length > WEB_QUOTE_MAX_CHARS) refuse(400, 'QUOTE_TOO_LONG', `A quote of published writing is at most ${PUBLISHED_QUOTE_WORDS_MAX} words.`, { max: PUBLISHED_QUOTE_WORDS_MAX });
@@ -715,7 +737,7 @@ const STATUS_WORDS: Readonly<Record<ClaimStatus, string>> = { OBSERVED: 'seen', 
 const DECISION_WORDS: Readonly<Record<ClaimDecision, string>> = { PENDING: 'not decided', KEPT: 'kept', REJECTED: 'rejected' };
 
 /** A line of Markdown that cannot become markup: every character Markdown reads is escaped. */
-const md = (text: string): string => text.replace(/([\\`*_{}[\]()#+\-.!|<>~])/g, '\\$1');
+const md = (text: string): string => text.replace(/([\\`*_{}[\]()#+\-.!|<>~=&])/g, '\\$1');
 
 /**
  * The author's notes and claims of one study, as Markdown, built in the request from the rows and stored nowhere.

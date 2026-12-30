@@ -157,3 +157,47 @@ it('the list asks both questions before a study is made, and names the countries
     expect(await axe(container)).toHaveNoViolations();
     noBannedWord(container);
 });
+
+it('a study whose declaration was refused is declared again, never made a second time', async () => {
+    const study = { id: 's9', title: 'Copper Fog', version: '2', platform: '', store: '', basis: 'OBSERVE_ONLY', mode: 'PLAY', state: 'OPEN', createdAt: '2026-12-29T09:00:00.000Z' };
+    let declared = 0;
+    const { requests } = mockFetch({
+        'POST /api/w/ada/game-studies': () => ({ status: 201, json: { study } }),
+        'POST /api/w/ada/game-studies/s9/declaration': () =>
+            ++declared === 1 ? { status: 403, json: { error: { code: 'FORBIDDEN', message: 'x', details: { reason: 'DUTY_NOT_TO_LOOK' } } } } : { status: 201, json: { declaration: { id: 'd9' } } },
+    });
+    render(
+        <KeyboardShortcutProvider>
+            <StudiesList workspaceSlug="ada" studies={[]} truncated={false} max={20} />
+        </KeyboardShortcutProvider>,
+    );
+    await act(async () => undefined);
+    fireEvent.change(screen.getByTestId('study-title'), { target: { value: 'Copper Fog' } });
+    fireEvent.change(screen.getByTestId('study-version'), { target: { value: '2' } });
+    fireEvent.click(screen.getByTestId('study-lawful'));
+    fireEvent.click(screen.getByTestId('new-study-submit'));
+    expect(await screen.findByTestId('new-study-error')).toHaveTextContent(WORDS.refusals.DUTY_NOT_TO_LOOK);
+    fireEvent.click(screen.getByTestId('study-no-duty'));
+    fireEvent.click(screen.getByTestId('new-study-submit'));
+    await waitFor(() => expect(declared).toBe(2));
+    expect(requests.filter((r) => r.method === 'POST').map((r) => [r.url, r.body])).toEqual([
+        ['/api/w/ada/game-studies', { title: 'Copper Fog', version: '2', platform: '', store: '', basis: 'OBSERVE_ONLY', mode: 'PLAY' }],
+        ['/api/w/ada/game-studies/s9/declaration', { lawfulCopy: true, noDuty: false, country: 'BULGARIA' }],
+        ['/api/w/ada/game-studies/s9/declaration', { lawfulCopy: true, noDuty: true, country: 'BULGARIA' }],
+    ]);
+});
+
+it('the mark form, with every move and kind it offers, prints no banned word', async () => {
+    mockFetch({});
+    const { container } = await open(workbook({ asks: [ask({ state: 'ANSWERED', noteId: 'n1' })], notes: [note()], claims: [claim({ decision: 'KEPT', offersExperiment: true })], found: { state: 'ASSESSED', groups: [{ group: 'ECONOMY', claimIds: ['c1'] }], loops: [], noLoopFound: false, lessons: [], leftOut: 0, unplaced: true } }));
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(WORDS.tabs.notes) }));
+    fireEvent.click(screen.getByTestId('note-mark'));
+    expect(screen.getByTestId('mark-form')).toBeInTheDocument();
+    noBannedWord(container);
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(WORDS.tabs.found) }));
+    fireEvent.click(screen.getByTestId('claim-experiment'));
+    expect(screen.getByTestId('experiment-form')).toBeInTheDocument();
+    noBannedWord(container);
+    fireEvent.click(screen.getByRole('tab', { name: new RegExp(WORDS.tabs.about) }));
+    noBannedWord(container);
+});

@@ -72,7 +72,9 @@ export type FoundView =
           readonly unplaced: boolean;
       };
 
-const fold = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+/** A role's name as one thing: case and spacing aside. The mark's own check (a thing does not turn into itself) folds alike. */
+export const foldRoleName = (s: string): string => s.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+const fold = foldRoleName;
 
 const USED = ['TURN_INTO', 'SPEND', 'EARN'] as const;
 const loopName = (move: string): string => `Loop${move.replace(/_/g, '')}`;
