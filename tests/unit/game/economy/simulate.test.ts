@@ -75,15 +75,28 @@ describe('a player who buys and one who saves', () => {
         expect(r.played!.paid).toEqual([true, true]);
         expect(r.played!.most).toEqual([10 * ECONOMY_STEPS]);
     });
+    it('makes as many of a thing as the one who saves has ore for, and none of them twice', () => {
+        // Seventy ore a round into a cart for fifty, and ten to a bar: five bars a round, and one for the player who is shown.
+        const smelt: LinkSpec[] = [['round', 'pays_out', 'ore', null, 70], ['ore', 'converts_to', 'bar', null, 10]];
+        const bars = (price: number, more: { cap?: number }) => judge([ROUND, resource('ore', more), resource('bar'), ['sword', 'ITEM']], [...smelt, ['bar', 'pays_for', 'sword', null, price]], { rounds: 20 });
+        const cart = bars(100, { cap: 50 });
+        expect([at(cart, 'bar', 20)!.high, cart.played!.most[1], cart.played!.paid]).toEqual([20, 100, [true]]);
+        expect(bars(101, { cap: 50 }).findings.find((f) => f.finding === 'PRICE_NEVER_PAID')).toMatchObject({ entry: 'sword', figures: { price: 101, most: 100 } });
+        // With no limit to the ore, all fourteen hundred of it, once.
+        expect([140, 141].map((price) => bars(price, {}).played!.paid)).toEqual([[true], [false]]);
+    });
 });
 
 /** The figures are runs that were played: their places in the sorted list, never a mean. */
 it('gives the middle run and the fifth and ninety-fifth of a hundred', () => {
-    const economy = economyOf(gameOf([ROUND, ['rat', 'ENEMY'], resource('bone')], [['bone', 'earned_from', 'rat', null, 3, 500]]));
+    // Rewards of many sizes, so that no two runs near a place in the list hold the same.
+    const sizes = [3, 30, 303, 3_030, 30_303];
+    const economy = economyOf(gameOf([ROUND, resource('bone'), ...sizes.map((n): EntrySpec => [`rat${n}`, 'ENEMY'])], sizes.map((n): LinkSpec => ['bone', 'earned_from', `rat${n}`, null, n, 500])));
     const one = (seed: number) => playedAtOnce(playRounds(economy, { runs: 1, firstSeed: seed, rounds: 40, measure: [0] })).points.get(0)!.at(-1)!.middle;
     const alone = Array.from({ length: ECONOMY_RUNS }, (_, i) => one(i + 1)).sort((a, b) => a - b);
     const together = playedAtOnce(playRounds(economy, { rounds: 40, measure: [0] })).points.get(0)!.at(-1)!;
     expect(together).toEqual({ round: 40, low: alone[9], middle: alone[99], high: alone[189] });
+    expect(new Set([8, 9, 10, 98, 99, 100, 188, 189, 190].map((i) => alone[i])).size).toBe(9);
     expect(together.low % 3).toBe(0);
 });
 
@@ -115,18 +128,21 @@ function randomGame(seed: number): StructureGame {
     return gameOf([ROUND, ['night', 'CORE_LOOP'], ['quest', 'QUEST'], ['item1', 'ITEM'], ['item2', 'ITEM'], ...res, ...mechs], [...links.values()]);
 }
 
-/** One player, read off the links as the page's guide tells it. `saves`: buys nothing, and gives nothing up. */
+/** One player, read off the links as the page's guide tells it. `saves`: buys nothing, makes all they can one at a time, and gives nothing up; but no ore is in two bars. */
 function slowly(game: StructureGame, rounds: number, saves: boolean) {
     const cap = new Map(game.entries.map((e) => [e.id, e.cap ?? Infinity]));
     const purse = new Map(game.entries.filter((e) => e.kind === 'RESOURCE').map((e) => [e.id, Math.min(e.startAmount ?? 0, e.cap ?? Infinity)]));
     const of = (type: string, from?: string) => game.links.filter((l) => l.type === type && (from === undefined || l.fromId === from));
     const lost = new Set<string>();
+    const everHad = new Map(purse);
+    const inBars = new Map<string, number>();
     const ran = new Set<string>();
     const paid = new Set(of('pays_for').filter((l) => purse.get(l.fromId)! >= l.amount!).map((l) => l.id));
     const line = [new Map(purse)];
     const add = (id: string, n: number) => {
         const sum = purse.get(id)! + n;
         if (sum > cap.get(id)!) lost.add(id);
+        everHad.set(id, everHad.get(id)! + Math.min(n, cap.get(id)!));
         purse.set(id, Math.min(sum, cap.get(id)!));
     };
     for (let round = 0; round < rounds; round += 1) {
@@ -143,9 +159,18 @@ function slowly(game: StructureGame, rounds: number, saves: boolean) {
         }
         for (const e of of('earned_from')) add(e.fromId, e.amount!);
         for (const t of of('converts_to')) {
-            if (purse.get(t.fromId)! < t.amount! || purse.get(t.toId)! === cap.get(t.toId)) continue;
-            if (!saves) purse.set(t.fromId, purse.get(t.fromId)! - t.amount!);
-            add(t.toId, 1);
+            if (!saves) {
+                if (purse.get(t.fromId)! < t.amount! || purse.get(t.toId)! === cap.get(t.toId)) continue;
+                purse.set(t.fromId, purse.get(t.fromId)! - t.amount!);
+                add(t.toId, 1);
+                continue;
+            }
+            for (let inHand = purse.get(t.fromId)!; inHand >= t.amount! && purse.get(t.toId)! < cap.get(t.toId)!; inHand -= t.amount!) {
+                const used = inBars.get(t.id) ?? 0;
+                if (everHad.get(t.fromId)! - used < t.amount!) break;
+                inBars.set(t.id, used + t.amount!);
+                add(t.toId, 1);
+            }
         }
         for (const p of of('pays_for')) {
             if (purse.get(p.fromId)! < p.amount!) continue;
@@ -215,7 +240,7 @@ it('counts the figures it takes among its steps, and keeps room for them', () =>
 });
 
 it.each([1, 7, 90, 2_000])('gives the event loop back for every fifty thousand steps, with %i rewards', (n) => {
-    const rounds = playRounds(wide(n));
+    const rounds = playRounds(wide(n), { measure: Array.from({ length: Math.min(n, 50) }, (_, i) => i) });
     let turns = 0;
     let step = rounds.next();
     while (!step.done) {
@@ -243,6 +268,12 @@ it('lets what else is waiting have its turn while it plays', async () => {
 // ─── A seed says it all ──────────────────────────────────────────────────────────────────────────────────────────────
 
 const short = (p: Played) => JSON.stringify({ ...p, points: [...p.points] });
+
+it('throws what mulberry32 throws, so that the figures of a game are the same in the next version', () => {
+    const state = Uint32Array.of(1);
+    // Its published first numbers from the seed 1: 0.62707394…, 0.00273572…, 0.52744703…
+    expect([1, 2, 3].map(() => nextUint32(state, 0))).toEqual([2693262067, 11749833, 2265367787]);
+});
 
 it('the same seed plays the same rounds, and another seed plays others', () => {
     const play = (firstSeed: number) => short(playedAtOnce(playRounds(wide(3), { firstSeed, rounds: 30, measure: [0, 1, 2], runs: 1 })));

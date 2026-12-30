@@ -53,6 +53,7 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
     const n = (value: number) => format.number(value);
     const [economy, setEconomy] = useState(first);
     const played = economy.state !== 'NOT_ASSESSED';
+    const made = economy.checks.some((c) => c.state !== 'NOT_ASSESSED');
     const why = WHY_NOT.find((code) => code === economy.reason);
 
     const entryLink = (e: EntryRef) => (
@@ -110,10 +111,10 @@ export function EconomySection({ workspaceSlug, bookId, economy: first, kindLabe
                     </div>
                     <div className="space-y-default">
                         <Heading level={3}>{t('found.title')}</Heading>
-                        {groups.length === 0 && played ? (
+                        {groups.length === 0 ? (
                             <Card className="space-y-tight p-default" data-testid="economy-nothing">
-                                <p className="font-medium text-content-emphasis">{t('found.nothing')}</p>
-                                <p className="text-sm text-content-muted">{t('found.nothingHelp')}</p>
+                                <p className="font-medium text-content-emphasis">{t(made ? 'found.nothing' : 'found.notAssessed')}</p>
+                                <p className="text-sm text-content-muted">{t(made ? 'found.nothingHelp' : 'found.notAssessedHelp')}</p>
                             </Card>
                         ) : null}
                         {groups.map(({ check, findings }) => {

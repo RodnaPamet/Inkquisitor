@@ -52,6 +52,11 @@ export interface EconomyFlows {
     /** By resource, the entries that give it and those that take it. A reward with a chance of nought gives nothing. */
     givers: ReadonlyMap<string, readonly string[]>;
     takers: ReadonlyMap<string, readonly string[]>;
+    /**
+     * The resources a round can go on giving: by the loop, by a reward, or made of nothing but others of these. What is made
+     * only of a store that nothing fills ends when the store does, however long that takes.
+     */
+    endless: ReadonlySet<string>;
     links: ReadonlyArray<StructureLink & { type: EconomyFlowType }>;
     noAmount: readonly StructureLink[];
     /** The mechanics that give or take something and are part of no core loop. */
@@ -134,6 +139,30 @@ export function economyFlows(graph: StructureGraph): EconomyFlows {
     const trades = written.filter((l) => l.type === 'converts_to').map((l) => ({ from: index(l.fromId), to: index(l.toId), n: l.amount! }));
     const prices = written.filter((l) => l.type === 'pays_for').map((l) => ({ r: index(l.fromId), n: l.amount!, link: l as StructureLink }));
 
+    // ─── What does not run out ───────────────────────────────────────────────────────────────────────────────────
+    const makers = [
+        ...loops.flatMap((l) => [{ of: [] as readonly Amount[], gives: l.pays }, ...l.runs.map((m) => ({ of: mechanics[m]!.takes, gives: mechanics[m]!.gives }))]),
+        ...earnings.map((e) => ({ of: [] as readonly Amount[], gives: [e] })),
+        ...trades.map((t) => ({ of: [{ r: t.from, n: t.n }], gives: [{ r: t.to, n: 1 }] })),
+    ];
+    const left = resources.map(() => 0);
+    const madeOf: number[][] = resources.map(() => []);
+    makers.forEach((m, i) => {
+        for (const g of m.gives) left[g.r]! += 1;
+        for (const a of m.of) madeOf[a.r]!.push(i);
+    });
+    const endless = new Set(resources.map((r) => r.id));
+    const over = new Set<number>();
+    const ended = resources.flatMap((_, r) => (left[r] === 0 ? [r] : []));
+    for (let i = 0; i < ended.length; i += 1) {
+        endless.delete(resources[ended[i]!]!.id);
+        for (const m of madeOf[ended[i]!]!) {
+            if (over.has(m)) continue;
+            over.add(m);
+            for (const g of makers[m]!.gives) if ((left[g.r]! -= 1) === 0) ended.push(g.r);
+        }
+    }
+
     // ─── What hangs on a gap ─────────────────────────────────────────────────────────────────────────────────────
     const noAmount = links.filter((l) => l.amount === null && !never(l));
     for (const l of noAmount) if (l.type !== 'produces' && l.type !== 'consumes') for (const r of ofResource(l)) unknown.add(r);
@@ -175,6 +204,7 @@ export function economyFlows(graph: StructureGraph): EconomyFlows {
         numbered,
         givers,
         takers,
+        endless,
         links,
         noAmount,
         notInARound,

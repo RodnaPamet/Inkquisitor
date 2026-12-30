@@ -180,6 +180,14 @@ it('nothing found says those words, over how many, and never that the money is r
     expect(container.textContent).not.toMatch(/balanc|no problems|all good|passed/i);
 });
 
+it('rounds that could check nothing never say that nothing was found', () => {
+    // The loop is there, and the one mechanic that gives anything is not in it.
+    draw(economyShown(gameOf([ROUND, ['hunt', 'MECHANIC'], resource('hide')], [['hunt', 'produces', 'hide', null, 5]])));
+    expect(screen.getAllByTestId('economy-check').map((li) => li.dataset.state)).toEqual(ECONOMY_FINDINGS.map(() => 'NOT_ASSESSED'));
+    expect(screen.getByTestId('economy-nothing')).toHaveTextContent('Nothing could be checked over these rounds');
+    expect(screen.getByTestId('economy')).not.toHaveTextContent('found nothing');
+});
+
 it('no words of a game say that anything is balanced', () => {
     expect(JSON.stringify(en)).not.toMatch(/balanc|no problems/i);
 });

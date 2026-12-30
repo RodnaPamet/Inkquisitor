@@ -58,8 +58,9 @@ export function economyView({ graph, flows, played, reason, checks, findings, sh
         })),
         resources: { shown: shown.map(resource), leftOut: flows.states.size - shown.length },
         drops: cut(graph.links.filter(byChance), ECONOMY_SHOWN_MAX, (l) => ({ thing: ref(l.fromId), from: ref(l.toId), chance: l.chance!, within: ECONOMY_TRIES.map((tries) => ({ tries, chance: chanceWithin(l.chance!, tries) })) })),
-        noAmount: cut(flows.noAmount, ECONOMY_LIST_MAX, (l) => ({ type: l.type as EconomyFlowType, from: ref(l.fromId), to: ref(l.toId) })),
-        notInARound: cut(flows.notInARound, ECONOMY_LIST_MAX, ref),
+        // Over a cut read neither is known: the number, or the link from the loop, may be what was not read.
+        noAmount: cut(reason === 'CUT' ? [] : flows.noAmount, ECONOMY_LIST_MAX, (l) => ({ type: l.type as EconomyFlowType, from: ref(l.fromId), to: ref(l.toId) })),
+        notInARound: cut(reason === 'CUT' ? [] : flows.notInARound, ECONOMY_LIST_MAX, ref),
         chanceNotSaid: flows.chanceNotSaid,
     };
 }

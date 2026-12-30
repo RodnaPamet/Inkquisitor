@@ -85,14 +85,15 @@ export function* checkEconomy(game: StructureGame, graph: StructureGraph, option
             (r) => ({ entry: r, others: unique(takes(r)), figures: { start: figure(r).startAmount ?? 0 } }),
         );
         if (played) {
-            const came = (r: string) => at.has(r) && played.came[at.get(r)!]!;
+            // Given to the end, and not out of a store that runs out: a few that came once do not pile up.
+            const keepsComing = (r: string) => flows.endless.has(r) && played.came[at.get(r)!]! * 2 > played.rounds;
             check(
                 'NO_DRAIN',
                 resources.filter((r) => gives(r).length > 0),
                 (r) => {
-                    if (!came(r) && !counted(r)) return null;
+                    if (!keepsComing(r) && !counted(r)) return null;
                     const { cap, lostOnFailure } = figure(r);
-                    return came(r) && takes(r).length === 0 && cap === null && lostOnFailure !== 'some' && lostOnFailure !== 'all';
+                    return keepsComing(r) && takes(r).length === 0 && cap === null && lostOnFailure !== 'some' && lostOnFailure !== 'all';
                 },
                 (r) => ({ entry: r, others: unique(gives(r)), figures: null }),
             );

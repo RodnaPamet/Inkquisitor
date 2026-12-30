@@ -1220,7 +1220,7 @@ src/lib/game/economy/        → vocabulary (bounds, codes, what the page is han
                                simulate (THE rounds, all runs together, counted steps), checks (THE five findings), view: pure; api-client
 src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, writes nothing); POST …/books/[bookId]/structure/economy
 src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
-tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…54`
+tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
 ```
 
 ## Rules every change obeys
@@ -4706,7 +4706,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   THE ECONOMY plays the core loop: whole numbers, tenths of a percent, our own `mulberry32`, seeds 1 to 200, 300 rounds, no
   other random source or clock. ALL RUNS STEP TOGETHER and work is counted BEFORE it is done, so past `ECONOMY_WORK_MAX`
   every run holds the same, fewer rounds, and NEVER_RUNS and PRICE_NEVER_PAID are not reported. Each run is read twice over
-  the same throws, for a player who buys and for one who saves: "never" is said only of what neither could do. An amount
+  the same throws, for a player who buys and for one who saves (buys nothing, makes all they can, and counts no ore into two bars): "never"
+  is said only of what neither could do. What is made only of a store that runs out never "piles up for ever". An amount
   nobody wrote is left out and named, never filled in, and what hangs on it is PARTLY and not judged by a check over the
   runs; no core loop, no number on any link and a cut read are each NOT_ASSESSED. An edit of what a round does is an edit
   of the slow second judge in `simulate.test.ts`, of the page's "What is taken for granted" and of the guide too. The times

@@ -4,11 +4,10 @@
  *
  * TWO READINGS OF ONE PLAYER. What a player buys is theirs to choose, and nothing in a bible says it. So each run is played
  * twice, over the same throws of chance:
- *   SPENDING   everything that can be turned into something is, and everything that can be paid for is bought, once a round
- *              each. These are the runs whose figures are shown, and only they say that a purse is full: it is full though
- *              nothing was left unbought.
- *   SAVING     nothing is ever bought, and what a thing is turned into is had without giving the first up. That is more than
- *              any player can keep, so what could not be paid even here cannot be paid.
+ *   SPENDING   one of each thing that something can be turned into is made, and one of each thing that can be paid for is
+ *              bought, every round. These are the runs whose figures are shown, and only they say that a purse is full.
+ *   SAVING     nothing is ever bought, and as many are made as what is held allows, once out of each thing that came, without
+ *              giving it up. So a price is held against what a player could have who saved for that one thing alone.
  * What could be paid in either reading is never called out of reach. With nothing to buy and nothing to turn, the two are
  * the same and one is played.
  *
@@ -39,8 +38,8 @@ export interface Played {
     points: ReadonlyMap<number, EconomyPoint[]>;
     /** By resource: in how many runs, spending, something given was lost for want of room. */
     fullIn: readonly number[];
-    /** By resource: whether any was given in any run. */
-    came: readonly boolean[];
+    /** By resource: the last round in which any was given, in any run; 0 where none ever was. */
+    came: readonly number[];
     /** By resource with a price: the most any run held when it might have bought. */
     most: readonly number[];
     /** By mechanic: whether it ran in any run; and for each thing it takes, whether there was ever enough of that alone. */
@@ -75,7 +74,11 @@ export function* playRounds(economy: Economy, options: PlayOptions = {}): Genera
     const seeds = Uint32Array.from({ length: runs }, (_, i) => firstSeed + i);
     const held = Array.from({ length: readings }, () => resources.map((r) => new Float64Array(runs).fill(r.start)));
     const lost = resources.map(() => new Uint8Array(runs));
-    const came = resources.map(() => false);
+    const came = resources.map(() => 0);
+    // Saving: all of a resource that ever came, and how much of it each trade has already been made of.
+    const had = resources.map((r) => new Float64Array(readings === 2 ? runs : 0).fill(r.start));
+    const turned = trades.map(() => new Float64Array(runs));
+    let round = 0;
     const most = resources.map((r) => r.start);
     const ran = mechanics.map(() => false);
     const enough = mechanics.map((m) => m.takes.map(() => false));
@@ -86,8 +89,9 @@ export function* playRounds(economy: Economy, options: PlayOptions = {}): Genera
     const give = (purse: readonly Float64Array[], reading: number, { r, n }: Amount, run: number) => {
         const sum = purse[r]![run]! + n;
         const { cap } = resources[r]!;
-        came[r] = true;
-        if (sum > cap && reading === 0) lost[r]![run] = 1;
+        came[r] = round;
+        if (reading === 1) had[r]![run]! += n > cap ? cap : n;
+        else if (sum > cap) lost[r]![run] = 1;
         purse[r]![run] = sum > cap ? cap : sum;
     };
     /** One round of one run, both readings over the same throws. */
@@ -118,11 +122,21 @@ export function* playRounds(economy: Economy, options: PlayOptions = {}): Genera
                 for (const p of loop.pays) give(purse, reading, p, run);
             }
             for (const e of earned) if (e.n > 0) give(purse, reading, e, run);
-            for (const t of trades) {
+            for (let k = 0; k < trades.length; k += 1) {
+                const t = trades[k]!;
+                const has = purse[t.from]![run]!;
                 // Nothing is given up for what there is no room for.
-                if (purse[t.from]![run]! < t.n || purse[t.to]![run]! >= resources[t.to]!.cap) continue;
-                if (reading === 0) purse[t.from]![run]! -= t.n;
-                give(purse, reading, { r: t.to, n: 1 }, run);
+                const room = resources[t.to]!.cap - purse[t.to]![run]!;
+                if (has < t.n || room < 1) continue;
+                if (reading === 0) {
+                    purse[t.from]![run] = has - t.n;
+                    give(purse, reading, { r: t.to, n: 1 }, run);
+                    continue;
+                }
+                const made = Math.min(room, Math.floor(has / t.n), Math.floor((had[t.from]![run]! - turned[k]![run]!) / t.n));
+                if (made < 1) continue;
+                turned[k]![run]! += made * t.n;
+                give(purse, reading, { r: t.to, n: made }, run);
             }
             for (let p = 0; p < prices.length; p += 1) {
                 const { r, n } = prices[p]!;
@@ -138,16 +152,20 @@ export function* playRounds(economy: Economy, options: PlayOptions = {}): Genera
     const points = new Map(measure.map((r): [number, EconomyPoint[]] => [r, [figures(held[0]![r]!, 0)]]));
     let steps = measure.length * runs;
     let given = 0;
-    for (let round = 1; round <= rounds; round += 1) {
+    for (round = 1; round <= rounds; round += 1) {
         for (let run = 0; run < runs; run += 1) {
             if (steps + runCost > given + ECONOMY_YIELD_EVERY) {
-                yield;
                 given = steps;
+                yield;
             }
             playRun(run);
             steps += runCost;
         }
         if (round % every !== 0 && round !== rounds) continue;
+        if (steps + measure.length * runs > given + ECONOMY_YIELD_EVERY) {
+            given = steps;
+            yield;
+        }
         for (const r of measure) points.get(r)!.push(figures(held[0]![r]!, round));
         steps += measure.length * runs;
     }

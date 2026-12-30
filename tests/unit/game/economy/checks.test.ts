@@ -36,6 +36,11 @@ describe('not assessed, each with its reason', () => {
         const r = judge(troubled, troubledLinks, {}, { cut: true });
         expect([r.reason, r.played, r.findings]).toEqual(['CUT', null, []]);
         expect(states(r)).toEqual(every('NOT_ASSESSED CUT'));
+        // Nor that a link has no number, or that no loop runs through a mechanic: either may be what was not read.
+        const gaps = judge([ROUND, ['pray', 'MECHANIC'], resource('faith')], [pays('faith'), ['pray', 'consumes', 'faith', null, 5]], {}, { cut: true });
+        const nothing = { shown: [], leftOut: 0 };
+        expect(economyView(gaps, 1)).toMatchObject({ noAmount: nothing, notInARound: nothing });
+        expect(economyView(judge([ROUND, ['pray', 'MECHANIC'], resource('faith')], [pays('faith'), ['pray', 'consumes', 'faith', null, 5]]), 1)).toMatchObject({ noAmount: { shown: [{ type: 'pays_out' }] }, notInARound: { shown: [{ id: 'pray' }] } });
     });
     it('no link that gives or takes a resource', () => {
         const r = judge([ROUND, ['dig', 'MECHANIC'], resource('coin', { startAmount: 5 })], [['round', 'runs_through', 'dig']]);
@@ -87,6 +92,26 @@ describe('what hangs on a gap is not judged', () => {
         const drive = mechanic('drive', { fuel: 1 });
         const r = judge([ROUND, drive.entry, resource('fuel', { startAmount: 1 }), ['pump', 'QUEST']], [...drive.links, ['fuel', 'earned_from', 'pump']]);
         expect(moneyCheck(r, 'NEVER_RUNS')).toEqual({ id: 'NEVER_RUNS', state: 'RAN', reason: null, over: 1, found: 0 });
+    });
+});
+
+describe('it piles up for ever, or it only came', () => {
+    const wax = (r: EconomyReport) => money(r, 'NO_DRAIN').map((f) => f.entry);
+    const burn = mechanic('burn', { candle: 1 }, { wax: 1 });
+    it('a store that runs out leaves what it left, however long it lasts; the same out of what a round gives is without end', () => {
+        for (const startAmount of [3, 100_000]) {
+            const r = judge([ROUND, burn.entry, resource('candle', { startAmount }), resource('wax')], burn.links);
+            expect(wax(r)).toEqual([]);
+            expect(moneyCheck(r, 'NO_DRAIN')).toMatchObject({ state: 'RAN', over: 1 });
+        }
+        expect(wax(judge([ROUND, burn.entry, resource('candle'), resource('wax')], [...burn.links, pays('candle', 1)]))).toEqual(['wax']);
+    });
+    it('two that make each other, a little less each time, come to an end though the links go round', () => {
+        const bake = mechanic('bake', { yeast: 2 }, { bread: 1, crumb: 1 });
+        const brew = mechanic('brew', { bread: 1 }, { yeast: 1 });
+        const r = judge([ROUND, bake.entry, brew.entry, resource('yeast', { startAmount: 40 }), resource('bread'), resource('crumb')], [...bake.links, ...brew.links]);
+        expect(pointsOf(r, 'crumb')!.at(-1)!.middle).toBeGreaterThan(10);
+        expect(wax(r)).toEqual([]);
     });
 });
 

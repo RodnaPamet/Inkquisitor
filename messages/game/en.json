@@ -1455,7 +1455,7 @@
             "round": "In a round, the mechanics of the core loop first take what they use up, all of it or none, then those that could pay give what they make, and then the loop pays out. What is earned comes after that.",
             "times": "{times, plural, one {Every enemy, level, encounter and quest that pays something pays it once a round.} other {Every enemy, level, encounter and quest that pays something pays it # times a round.}}",
             "chance": "{count, plural, one {# reward has no chance written, and pays each time.} other {# rewards have no chance written, and pay each time.}}",
-            "buys": "The player turns into something else what they can, and buys one of each thing they can pay for, every round. Where the page says never, a player who saves everything could not do it either.",
+            "buys": "Every round the player makes one of each thing that something can be turned into, and buys one of each thing they can pay for. Where the page says never, a player who makes all they can and buys nothing could not do it either.",
             "fails": "The player never fails, and nothing you have not linked gives or takes anything."
         },
         "times": {
@@ -1469,6 +1469,8 @@
         },
         "found": {
             "title": "What the rounds showed",
+            "notAssessed": "Nothing could be checked over these rounds",
+            "notAssessedHelp": "Each check below says what it is missing.",
             "nothing": "The checks of the rounds found nothing",
             "nothingHelp": "That is all it says. A check looks for one thing, over the rounds that were played.",
             "more": "Not listed here: {count}"
@@ -1488,7 +1490,7 @@
             },
             "NO_DRAIN": {
                 "title": "It piles up for ever",
-                "help": "Rounds give it, nothing takes any, and there is no limit to how much the player can hold."
+                "help": "Rounds go on giving it, nothing takes any, and there is no limit to how much the player can hold."
             },
             "NEVER_RUNS": {
                 "title": "The player can never afford to do this",

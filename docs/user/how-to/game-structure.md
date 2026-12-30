@@ -73,7 +73,7 @@ always plays the same luck, so the same game gives the same figures.
 
 In a round, each mechanic of the loop first takes what it uses up, all of it or none. Those that could pay give what they
 make, and the loop pays out. Then every enemy, level, encounter and quest that pays something pays it once. Last, the player
-turns into something else what they can, and buys one of each thing they can pay for.
+makes one of each thing that something else **converts to**, and buys one of each thing they can pay for.
 
 Your players may meet more than one enemy in a round. Change **Times a round a reward is paid** and choose **Play the rounds
 again**. The number is only for looking. It is not kept, and the page opens with 1 the next time.
@@ -83,9 +83,9 @@ again**. The number is only for looking. It is not kept, and the page opens with
 | Finding | What it means |
 |---|---|
 | **Nothing gives any more of it** | Something takes the resource and no link gives it, so it only runs out. |
-| **It piles up for ever** | Rounds give it, nothing takes any, and it has no **Most you can hold**. Not said of a resource that failing takes away (**Lost on failure**). |
+| **It piles up for ever** | Rounds go on giving it, nothing takes any, and it has no **Most you can hold**. Not said of a resource that failing takes away (**Lost on failure**), nor of one made only out of a store that runs out. |
 | **The player can never afford to do this** | In no run was there enough for a mechanic to run even once. |
-| **No run can pay this price** | In every run the player held less than the price, to the last round. A player who buys nothing else could not pay it either. |
+| **No run can pay this price** | In every run the player held less than the price, to the last round. A player who makes all they can and buys nothing else could not pay it either. |
 | **The player is full, and more is given** | In more than half the runs, some of what was given was lost because the player could hold no more. |
 
 The first two are **As it is written**. The others are **In these runs**: they rest on what the page takes for granted, which
