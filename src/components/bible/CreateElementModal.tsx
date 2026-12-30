@@ -28,9 +28,11 @@ export interface CreateElementModalProps {
     kinds: KindSummary[];
     /** The kind to start with (a kind card's "add"), or none. */
     initialKind: BibleKind | null;
+    /** A name to begin with (14.6: an asset's file that has no entry yet). The author may change it; nothing is made until they say so. */
+    initialName?: string;
 }
 
-export function CreateElementModal({ open, setOpen, workspaceSlug, bookId, kinds, initialKind }: CreateElementModalProps) {
+export function CreateElementModal({ open, setOpen, workspaceSlug, bookId, kinds, initialKind, initialName = '' }: CreateElementModalProps) {
     const t = useTranslations('bible.createElement');
     const errorMessage = useApiErrorMessage();
     const router = useRouter();
@@ -46,11 +48,11 @@ export function CreateElementModal({ open, setOpen, workspaceSlug, bookId, kinds
         if (!open) return;
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setKind(initialKind);
-        setName('');
+        setName(initialName);
         setCustomLabel('');
         setError(null);
         setTouched(false);
-    }, [open, initialKind]);
+    }, [open, initialKind, initialName]);
 
     const options: ComboboxOption[] = kinds.map((k) => ({ value: k.kind, label: k.label }));
     const selected = options.find((o) => o.value === kind) ?? null;

@@ -3,6 +3,7 @@
  * its own. Nothing here is read from the environment further in.
  */
 import type { AssetCheckPayload } from '@/app-layer/jobs/types';
+import type { LibraryFetch } from '@/lib/game/asset/library/polyhaven';
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
@@ -17,6 +18,7 @@ import type { DiscoveryHost } from '@/lib/tools/discovery/machine';
 import { offerFakeTool } from '@/lib/tools/fake';
 import type { CapabilityKey } from '@/lib/tools/host/capabilities';
 import type { MachineLock } from '@/lib/tools/host/machine-lock';
+import type { RecordFacts } from '@/lib/tools/records';
 import type { RunAsked } from '@/lib/tools/run-asked';
 
 export interface ToolAsked {
@@ -73,12 +75,16 @@ export interface ToolHostDeps {
     show: (file: { path: string; sha256: string; folder: string }) => Promise<MadePreview>;
     /** A test's; in service `asset-check` goes to the host's own queue. */
     sendCheck?: (payload: AssetCheckPayload) => Promise<unknown>;
+    /** A test's own network; in service the platform's `fetch`. Only the free library is ever asked (14.6). */
+    libraryFetch?: LibraryFetch;
     /** The host is going down. */
     signal: AbortSignal;
     /** A test's made-up computer; in service this one (`thisComputer`). */
     computer?: (of: ComputerDeps) => DiscoveryHost;
     /** A test's; in service `RUN_HEARTBEAT_MS`. */
     beatMs?: number;
+    /** A test's engine records; in service the ones this release carries (`docs/engine-records`, read by `recordStateFor`). */
+    records?: RecordFacts;
 }
 
 /**

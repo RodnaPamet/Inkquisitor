@@ -39,7 +39,7 @@ export function storedManifest(text: string): AssetManifest | null {
 
 /** What the author asked to add, as it is kept: the paths as paths (never cleaned as prose), and the maker's name as words. */
 export function assetAskForStorage(ask: AssetAsk): string {
-    const files = ask.files.map((f) => ({ role: f.role, path: toolPathForStorage(f.path) }));
+    const files = ask.files.map((f) => ('handle' in f ? f : { ...f, path: toolPathForStorage(f.path) }));
     return canonicalJsonStringify(assetAskSchema.parse(ask.origin === 'EDITED' ? { ...ask, files } : { ...ask, files, author: cleanAuthor(ask.author) }));
 }
 
