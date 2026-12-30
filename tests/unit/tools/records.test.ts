@@ -214,6 +214,17 @@ describe('the script', () => {
             await writeFile(path.join(at, RECORDS_FOLDER, 'README.md'), 'words');
             expect(readRecords(at)).toEqual([{ name: recordFileName(record), record }]);
             expect(recordStateFor(asked, recordFactsAt(at))).toBe('CURRENT');
+            // Asked with no records handed over, as the tool host asks in service: the folder of the release it runs from is read.
+            const cwd = jest.spyOn(process, 'cwd').mockReturnValue(at);
+            try {
+                jest.isolateModules(() => {
+                    const fresh = jest.requireActual<typeof import('@/lib/tools/records')>('@/lib/tools/records');
+                    expect(fresh.recordStateFor(asked)).toBe('CURRENT');
+                    expect(fresh.recordStateFor({ ...asked, version: '5.9.2' })).toBe('NONE');
+                });
+            } finally {
+                cwd.mockRestore();
+            }
             await writeFile(path.join(at, BRIDGE_FOLDER.UNREAL, 'a.py'), 'y');
             expect(recordStateFor(asked, recordFactsAt(at))).toBe('STALE');
         } finally {

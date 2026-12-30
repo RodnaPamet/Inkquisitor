@@ -20,6 +20,7 @@ import { prisma } from '@/lib/db';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { sha256Of } from '@/lib/tools/command';
 import type { Command, ProjectPath } from '@/lib/tools/contract';
+import { systemHere } from '@/lib/tools/records';
 import { runInLocalLane } from '../helpers/edition';
 import { contractNow, factsOf, NO_RECORDS, seenToWork } from '../helpers/engine-records';
 import { fakeRunner, type FakeRunner } from '../helpers/fake-runner';
@@ -103,11 +104,14 @@ it('a change waits for an engine record of this very version; with one it is ask
     const at = await linked();
     // The records are the test's own (`ToolHostDeps.records`), so this holds whatever `docs/engine-records` holds.
     const knowing = (...records: Parameters<typeof factsOf>[0]) => on(says('5.2.6 LTS'), { planner: oneByOne(exporting), checkpoints: countingCheckpoints(), records: factsOf(records) });
+    const here = systemHere()!;
     const notThisOne = {
         'no record at all': on(says('5.2.6 LTS'), { planner: oneByOne(exporting), checkpoints: countingCheckpoints(), records: NO_RECORDS }),
         'a record of the version before': knowing(seenToWork('BLENDER', '5.2.5', ['asset.export'])),
         'a record of another command': knowing(seenToWork('BLENDER', '5.2.6', ['views.capture'])),
         'a record of another tool': knowing(seenToWork('MAYA', '5.2.6', ['asset.export'])),
+        'a record made on another system': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { os: { system: here.system === 'LINUX' ? 'WINDOWS' : 'LINUX', arch: here.arch, release: '1.0' } })),
+        'a record made on another processor': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { os: { system: here.system, arch: here.arch === 'X64' ? 'ARM64' : 'X64', release: '1.0' } })),
         'a record made with an older add-on': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { bridgeSha256: sha256Of('the bridge as it was') })),
         'a record that says it failed': knowing(seenToWork('BLENDER', '5.2.6', ['asset.export'], { commands: { 'asset.export': { result: 'FAIL', contractSha256: contractNow('asset.export') } } })),
     };
