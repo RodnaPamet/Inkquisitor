@@ -298,13 +298,14 @@ export function gameSpecJsonSchema(): Record<string, unknown> {
  */
 export function specShapes(templateOf: TemplateOf = getTemplate, kinds: readonly ShippedKind[] = SHIPPED_GAME_KINDS): { frame: unknown; kinds: Record<string, unknown>; links: Record<string, unknown> } {
     const defs = (specSchemaFor(templateOf, kinds).json().$defs ?? {}) as Record<string, unknown>;
+    const DEFS = '#/$defs/';
     const withAllItNames = (name: string): Record<string, unknown> => {
         const held: Record<string, unknown> = {};
         const walk = (node: unknown): void => {
             if (Array.isArray(node)) return node.forEach(walk);
             if (typeof node !== 'object' || node === null) return;
             for (const [key, value] of Object.entries(node)) {
-                const named = key === '$ref' && typeof value === 'string' ? value.replace('#/$defs/', '') : null;
+                const named = key === '$ref' && typeof value === 'string' && value.startsWith(DEFS) ? value.slice(DEFS.length) : null;
                 if (named !== null && !(named in held)) {
                     held[named] = defs[named];
                     walk(defs[named]);
