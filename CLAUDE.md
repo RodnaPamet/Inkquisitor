@@ -4664,7 +4664,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   MADE READY (14.4): `asset.prepare` is a list of steps, a LOOK that writes nothing in a project; its files become ONE new
   version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
   the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
-  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways.
+  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways. A model
+  that moves (bones, shapes, parts an animation moves) is refused `RIGGED_MODEL` on both sides. A step never costs the model
+  what is seen: OUTWARD leaves a closed piece inside another standing to it as it did, and turns a normal only with its face.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
