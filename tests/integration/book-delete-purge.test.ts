@@ -50,6 +50,7 @@ import { seedVectors } from '../helpers/vectors';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 import { seedDraftMismatch } from '../helpers/manuscript';
 import { seedMaterials } from '../helpers/materials';
+import { seedMilestone } from '../helpers/milestones';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { issueExportDownload } from '@/app-layer/usecases/exports';
 
@@ -150,6 +151,9 @@ describe('a deleted book', () => {
         const engineValue = (p: string) => ({ bookId: game.id, elementId: level.id, runId: engine.runId, callId: engine.callId, projectLinkId: engine.projectLinkId, assetId: engine.assetId, versionId: engine.versionId, file: preview, errandId, id: 'oak_planks' })[p] ?? value(p);
         // What is one step from an entry (12.6) is asked of a game's maps alone, and in every edition.
         const isGameMapRoute = (f: string) => f.includes('/maps/[kind]/neighbours/');
+        // A milestone (12.9) is a game's too, in every edition: one that stands answers for its routes.
+        const milestone = await seedMilestone(ctx, game.id, 'routes');
+        const isMilestoneRoute = (f: string) => f.includes('/books/[bookId]/milestones/');
         const routes = routeHandlerFiles().filter((f) => f.startsWith('src/app/api/w/[workspaceSlug]/books/[bookId]/'));
         expect(routes.length).toBeGreaterThanOrEqual(10);
         const value = (p: string) =>
@@ -181,7 +185,7 @@ describe('a deleted book', () => {
             // A draft mismatch's routes name a mismatch, not a research proposal (both are `proposalId`).
             // A material's `kind` is a material slug, not a map kind.
             const { url, params } = urlAndParamsFor(file, (p) =>
-                isToolRoute(file) ? engineValue(p) : isGameMapRoute(file) ? (p === 'kind' ? 'level-flow' : engineValue(p)) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
+                isToolRoute(file) ? engineValue(p) : isMilestoneRoute(file) ? (p === 'milestoneId' ? milestone.milestoneId : engineValue(p)) : isGameMapRoute(file) ? (p === 'kind' ? 'level-flow' : engineValue(p)) : p === 'proposalId' && file.includes('/draft-mismatches/') ? mismatchId : p === 'kind' && file.includes('/materials/') ? 'query-letter' : value(p),
             );
             // A VALID request for each: a 404 must be about the deletion, not a malformed body.
             const tail = file.replace('src/app/api/w/[workspaceSlug]/books/[bookId]/', '');
@@ -248,6 +252,7 @@ describe('a deleted book', () => {
                 'POST elements/[elementId]/layout/pins/route.ts': { baseNumber: 0, id: 'afterdeletion', decision: 'REJECT' },
                 'POST elements/[elementId]/layout/builds/route.ts': { projectLinkId: engine.projectLinkId, documentId: 'afterdeletion', buildPartly: false, handEdits: [] },
                 'POST structure/economy/route.ts': { times: 2 },
+                'POST milestones/route.ts': { stage: 'CONCEPT', title: 'After deletion' },
                 'PUT engine/projects/[projectLinkId]/folder/route.ts': { filesAllowed: true, bibleAllowed: true },
                 'PUT engine/projects/[projectLinkId]/checkpoints/route.ts': { folder: null },
                 'POST engine/runs/[runId]/rollback/route.ts': { do: 'LOOK' },

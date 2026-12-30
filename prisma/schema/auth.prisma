@@ -116,6 +116,7 @@ model User {
   agentRunsRequested      AgentRun[]             @relation("AgentRunRequestedBy")
   assetVersionsDecided    GameAssetVersion[]     @relation("AssetVersionDecidedBy")
   assetFilesAsked         GameAsset[]            @relation("GameAssetAskedBy")
+  gameMilestones          GameMilestone[]        @relation("GameMilestoneCreatedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
   rollbacksAsked ProjectCheckpoint[] @relation("ProjectCheckpointRollbackBy")
   /// Phase 17.1 (D81): the runs of a tool over a studied game that this person asked for; cleared with the account.

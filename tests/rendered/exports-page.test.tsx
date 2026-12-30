@@ -39,6 +39,7 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         downloadable: false,
         rebuildable: false,
         rebuildOfId: null,
+        fromMilestone: false,
         createdAt: '2026-12-04T10:00:00.000Z',
         finishedAt: null,
         expiresAt: null,
@@ -263,7 +264,7 @@ it('says how many exports it left out because their kind is one this version doe
 
 describe('a game\'s spec (12.4)', () => {
     const NOTICE = 'This file holds your names and the words players read. In a public repository, everyone can read them.';
-    const game = (over: Partial<ExportsPageView> = {}): ExportsPageView => page({ book: { id: BOOK.id, title: BOOK.title, medium: 'GAME' }, exports: [], game: { specNoticeSeen: false }, ...over });
+    const game = (over: Partial<ExportsPageView> = {}): ExportsPageView => page({ book: { id: BOOK.id, title: BOOK.title, medium: 'GAME' }, exports: [], game: { specNoticeSeen: false, milestones: [] }, ...over });
     const openSpec = async (name: RegExp) => {
         fireEvent.click(document.getElementById('exports-new')!);
         const dialog = await screen.findByRole('dialog');
@@ -294,8 +295,8 @@ describe('a game\'s spec (12.4)', () => {
     });
 
     it('does not ask again once it was read, and still says it', async () => {
-        mockFetch({ [`GET ${API}`]: { json: game({ game: { specNoticeSeen: true } }) } });
-        mount(game({ game: { specNoticeSeen: true } }));
+        mockFetch({ [`GET ${API}`]: { json: game({ game: { specNoticeSeen: true, milestones: [] } }) } });
+        mount(game({ game: { specNoticeSeen: true, milestones: [] } }));
         const dialog = await openSpec(/^Game spec \(Markdown\)/);
         expect(within(dialog).getByText(NOTICE)).toBeInTheDocument();
         expect(within(dialog).queryByRole('checkbox', { name: 'I have read this' })).toBeNull();
@@ -315,6 +316,64 @@ describe('a game\'s spec (12.4)', () => {
         expect(within(list).getByRole('link', { name: 'The Vault to The Gallery: What it needs' })).toHaveAttribute('href', `/w/ada/books/${BOOK.id}/elements/l1`);
         expect(list).toHaveTextContent('Not listed here: 3');
         expect(await axe(dialog)).toHaveNoViolations();
+    });
+
+    it('offers a spec from a milestone once there is one, and the design document in three forms with nothing to choose (12.9)', async () => {
+        const milestones = [{ id: 'ckmilestone00000000000001', stage: 'SYSTEMS' as const, title: 'First playable design', specName: '0123456789ab', createdAt: '2026-12-30T09:00:00.000Z', createdBy: 'Ada Quill' }];
+        const seen = { specNoticeSeen: true, milestones };
+        const { requests } = mockFetch({ [`GET ${API}`]: { json: game({ game: seen }) }, [`POST ${API}`]: { status: 201, json: { export: exportOf({ id: 'spec', kind: 'GAME_SPEC_JSON', status: 'QUEUED' }) } } });
+        const { unmount } = mount(game({ game: seen }));
+        const dialog = await openSpec(/^Game spec \(JSON\)/);
+        // The game as it stands is the choice made beforehand.
+        expect(within(dialog).getByRole('radio', { name: /^The game as it stands now/ })).toBeChecked();
+        fireEvent.click(within(dialog).getByRole('radio', { name: /^First playable design/ }));
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        await waitFor(() => expect(requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'GAME_SPEC_JSON', language: 'en', detail: 'DATA_ONLY', noticeSeen: false, milestoneId: 'ckmilestone00000000000001' });
+        unmount();
+
+        // With no milestone nothing is asked about one; the design document asks for nothing at all.
+        const sent = mockFetch({ [`GET ${API}`]: { json: game() }, [`POST ${API}`]: { status: 201, json: { export: exportOf({ id: 'doc', kind: 'GDD_PDF', status: 'QUEUED' }) } } });
+        mount(game());
+        const again = await openSpec(/^Game spec \(JSON\)/);
+        expect(within(again).queryByRole('radio', { name: /^The game as it stands now/ })).toBeNull();
+        fireEvent.click(within(again).getByRole('radio', { name: /^Design document \(PDF\)/ }));
+        expect(document.getElementById('export-spec-language')).toBeNull();
+        expect(within(again).queryByText(NOTICE)).toBeNull();
+        fireEvent.click(document.getElementById('exports-request-submit')!);
+        await waitFor(() => expect(sent.requests.some((r) => r.method === 'POST')).toBe(true));
+        expect(sent.requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'GDD_PDF' });
+    });
+
+    it('on the Free plan the Markdown design document needs no plan; its Word and PDF forms and the spec name Author (owner, 2026-12-30)', async () => {
+        mockFetch({ [`GET ${API}`]: { json: game() } });
+        render(
+            <KeyboardShortcutProvider>
+                <ExportsPage workspaceSlug="ada" book={{ id: BOOK.id, title: BOOK.title }} initial={game()} planAccess={{ plan: 'FREE', canManageBilling: true }} />
+            </KeyboardShortcutProvider>,
+        );
+        const dialog = await openSpec(/^Design document \(Markdown\)/);
+        expect(document.getElementById('exports-plan-gate')).toBeNull();
+        for (const name of [/^Design document \(Word\)/, /^Design document \(PDF\)/, /^Game spec \(JSON\)/]) {
+            fireEvent.click(within(dialog).getByRole('radio', { name }));
+            expect(document.getElementById('exports-plan-gate')).toHaveTextContent('Needs the Author plan');
+        }
+    });
+
+    it('names a design document in the list, and a spec made from a milestone as one', () => {
+        mount(
+            game({
+                exports: [
+                    exportOf({ id: 'doc', kind: 'GDD_DOCX', status: 'READY', options: {} }),
+                    exportOf({ id: 'spec', kind: 'GAME_SPEC_JSON', status: 'READY', options: { language: 'en', detail: 'DATA_ONLY' }, fromMilestone: true }),
+                    exportOf({ id: 'now', kind: 'GAME_SPEC_JSON', status: 'READY', options: { language: 'en', detail: 'DATA_ONLY' } }),
+                ],
+            }),
+        );
+        expect(screen.getByText('Design document (Word)')).toBeInTheDocument();
+        expect(screen.getByTestId('export-made-with-spec')).toHaveTextContent('from a milestone');
+        // One made of the game as it stood says nothing of a milestone.
+        expect(screen.getByTestId('export-made-with-now')).not.toHaveTextContent('milestone');
     });
 
     it('names a spec in the list by what it was asked to hold, and words each failure of one', () => {

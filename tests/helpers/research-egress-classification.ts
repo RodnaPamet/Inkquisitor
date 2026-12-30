@@ -121,6 +121,8 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'AgentToolCall.dryRun': TOOL_TEXT,
     'AgentToolCall.result': TOOL_TEXT,
     'GameAsset.ask': 'where files are on the author’s computer, and who made them: no sentence of the book',
+    // 12.9: the title the author gives a marked moment of a game's design, as a chapter's title is.
+    'GameMilestone.title': INDEXED,
     'GameAssetVersion.manifest': 'ids, hashes and figures, with the names other people gave to the parts of their files and their own name: no sentence of the book',
     'ProjectCheckpoint.storeRoot': MACHINE_PATH,
     'ProjectCheckpoint.manifest': MACHINE_PATH,

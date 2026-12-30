@@ -58,6 +58,7 @@ import { ThreadSceneLinkRepository } from '@/app-layer/repositories/draft-facts.
 import { sanitiseLinkQuoteForStorage } from '@/lib/draft-facts/storage';
 import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
+import { seedMilestone } from '../helpers/milestones';
 import { createThread as createCommentThread } from '@/app-layer/usecases/comments';
 import { EditorQuestionRepository } from '@/app-layer/repositories/collaboration.repository';
 import { plainLine } from '@/lib/bible/text';
@@ -274,6 +275,8 @@ beforeAll(async () => {
     await runInWorkspaceContext(ctx, (db) =>
         InterviewCompactionRepository.create(db, ctx.workspaceId, { sessionId: ids.Session, throughRound: 1, summary: sanitiseSummaryForStorage(`Round one asked about the ${MARK} want.`), promptVersion: 'rounds-summary.4.3.0', tokensUsed: 1, costMicroUsd: 1 }),
     );
+    // 12.9: a milestone, its title marked.
+    await seedMilestone(ctx, book.id, `Slice ${MARK}`);
     // The engine (Phase 13.2): a row of each of its tables, and a look with what the tool answered, marked.
     const engine = await seedEngineRows(ctx, book.id, MARK);
     // 17.1: a study of a game, whose key is the one column of the evidence room the manifest holds.
@@ -298,7 +301,7 @@ async function rawValues(model: string, field: string): Promise<string[]> {
     const bySource = model === 'SourceChunk' || model === 'StoryFact';
     const byBook =
         model === 'ExportSnapshot' || model === 'StoryFactOverride' || model === 'StoryThread' || model === 'StoryThreadProposal' || model === 'GapHunt' || model === 'ProseBookBaseline' || model === 'StoryThreadSceneLink' || model === 'SceneCard' || model === 'SceneCardVersion' || model === 'MaterialAnswer' || model === 'MaterialVersion' || model === 'QueryLetterVariant' || model === 'Comment' || model === 'EditorQuestion' ||
-        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt';
+        model === 'GameProjectLink' || model === 'GameDocument' || model === 'AgentRun' || model === 'AgentStep' || model === 'AgentToolCall' || model === 'GameAsset' || model === 'GameAssetVersion' || model === 'ProjectCheckpoint' || model === 'EngineReceipt' || model === 'GameMilestone';
     const byWorkspace = model === 'AuthorBioAnswer' || model === 'AuthorBioVersion' || model === 'ToolConnection' || model === 'EvidenceKey';
     if (model === 'ProseFinding') {
         const rows = await prisma.$queryRawUnsafe<Array<{ v: string | null }>>(`SELECT f."${field}" AS v FROM "ProseFinding" f JOIN "SceneProseCheck" c ON c."id" = f."checkId" WHERE c."bookId" = $1`, ids.Book);
@@ -435,6 +438,8 @@ it('the manifest covers the bible, interview, research, interrogation, manuscrip
             'ProjectCheckpoint.manifest',
             'ProjectCheckpoint.rollback',
             'EngineReceipt.enginePath',
+            // 12.9: the title of a marked moment of a game's design.
+            'GameMilestone.title',
             // 17.1 (D82): a study's own key. The room's `sealed` columns are sealed with it, by the room's own module, and
             // are not here: `tests/guards/evidence-columns.test.ts` names each.
             'EvidenceKey.studyKey',

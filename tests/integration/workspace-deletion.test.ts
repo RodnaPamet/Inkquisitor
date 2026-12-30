@@ -33,6 +33,7 @@ import { ForbiddenError, NotFoundError } from '@/lib/errors/types';
 import { parseSchemaModels } from '../helpers/prisma-schema-models';
 import { CHOSEN_CHECKPOINTS } from '@/lib/tools/root-path';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedMilestone } from '../helpers/milestones';
 import { seedEvidence } from '../helpers/evidence';
 import { EVIDENCE_TABLES } from '@/lib/game/evidence/room';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -78,6 +79,7 @@ async function populated() {
     const map = await getStoryMap(ctx, book.id, 'plot');
     await saveStoryMap(ctx, book.id, 'plot', { expectedVersion: map.version, nodes: [{ elementId: beat.id, x: 0, y: 0, w: 200, h: 88, lane: null }], edges: [], freeform: [] });
     await seedEngineRows(ctx, book.id, 'salt');
+    await seedMilestone(ctx, book.id, 'The salt roads, as first drawn');
     // 17.1: a study of a game, with a row in every table of the evidence room, and a folder of its own on the disk.
     const study = await seedEvidence(ctx, 'salt');
     const other = await createBook(ctx, { title: 'Draft two' });
@@ -183,7 +185,7 @@ describe('the purge, 30 days on', () => {
         const neighbour = await populated();
         const before = await rowsOf(owner.workspaceId);
         // The fixture is not empty where it matters (a purge over nothing proves nothing).
-        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'ToolLook', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'ProjectCheckpoint', 'EngineReceipt', 'GameAsset', 'GameAssetVersion', ...EVIDENCE_TABLES]) expect(before[t]).toBeGreaterThan(0);
+        for (const t of ['Book', 'BibleElement', 'BibleEntryVersion', 'ManuscriptScene', 'SceneVersion', 'SceneElementLink', 'SceneBeatLink', 'MapSnapshot', 'WorkspaceMembership', 'ToolConnection', 'ToolLook', 'GameProjectLink', 'GameDocument', 'AgentRun', 'AgentStep', 'AgentToolCall', 'ToolApproval', 'ProjectCheckpoint', 'EngineReceipt', 'GameAsset', 'GameAssetVersion', 'GameMilestone', ...EVIDENCE_TABLES]) expect(before[t]).toBeGreaterThan(0);
         expect(SCOPED.length).toBeGreaterThanOrEqual(60);
 
         const storage = getStorageProvider();

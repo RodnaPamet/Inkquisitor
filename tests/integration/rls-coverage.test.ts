@@ -49,6 +49,7 @@ import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
 import { seedCollaboration } from '../helpers/collaboration';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedMilestone } from '../helpers/milestones';
 import { seedEvidence } from '../helpers/evidence';
 import { EVIDENCE_TABLES, isEvidenceTable } from '@/lib/game/evidence/room';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
@@ -441,6 +442,9 @@ beforeAll(async () => {
     // Engine work (13.2): a tool, a linked folder, a document, a run, its step, its call and the answer to it each.
     await seedEngineRows(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedEngineRows(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // 12.9: a milestone, and the recorded version it names.
+    await seedMilestone(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedMilestone(workspaceCtx(b), bBook.bookId, 'rls-b');
     // The evidence room (17.1): a study, its key, what is declared of it, a part, a note, a claim resting on it and a run each.
     await seedEvidence(workspaceCtx(a), 'rls-a');
     await seedEvidence(workspaceCtx(b), 'rls-b');

@@ -48,9 +48,10 @@ const amount = (value: unknown): number | null => (typeof value === 'number' ? v
 /**
  * The game as the checks read it. The caller has asked for the game. `unknownKinds` is how many of its entries are of a
  * kind this version does not know (12.2): a link the checks read that ends at one of those is a link they cannot follow,
- * so it counts as a link that was not read, and the checks say less.
+ * so it counts as a link that was not read, and the checks say less. (12.9: the game's checklist reads it too, in its own
+ * one moment, and asks `checkStructure` of it; never the economy.)
  */
-async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, unknownKinds: number): Promise<StructureGame> {
+export async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, unknownKinds: number): Promise<StructureGame> {
     const ws = ctx.workspaceId;
     const places = await BibleElementRepository.refsOfKinds(db, ws, bookId, ['LEVEL'], STRUCTURE_PLACES_MAX + 1);
     const things = await BibleElementRepository.refsOfKinds(db, ws, bookId, THING_KINDS, STRUCTURE_THINGS_MAX + 1);

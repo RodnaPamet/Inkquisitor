@@ -131,6 +131,14 @@ describe('SaaS mode: two workspaces on different plans', () => {
         // The Markdown manuscript is every plan's: past the gate, the empty book is the refusal.
         expect(await refusal(requestExport(free, book.id, { kind: 'MANUSCRIPT_MARKDOWN' }, { enqueue: async () => undefined }))).toMatchObject({ status: 409, details: { reason: 'EMPTY_MANUSCRIPT' } });
         expect(await refusal(exportBiblePdf(free, book.id))).toMatchObject({ status: 403, details: { feature: 'EXPORTS_ALL' } });
+        // A game's Markdown design document is every plan's too (owner, 2026-12-30): past the gate, the empty game is the
+        // refusal. Its Word and PDF forms and the spec are a paid plan's.
+        const freeGames = await fresh();
+        const game = await createBook(freeGames, { title: 'Gated game', medium: 'GAME' });
+        expect(await refusal(requestExport(freeGames, game.id, { kind: 'GDD_MARKDOWN' }, { enqueue: async () => undefined }))).toMatchObject({ status: 409, details: { reason: 'EMPTY_GAME' } });
+        for (const kind of ['GDD_DOCX', 'GDD_PDF', 'GAME_SPEC_JSON']) {
+            expect(await refusal(requestExport(freeGames, game.id, { kind }, { enqueue: async () => undefined }))).toMatchObject({ status: 403, details: { reason: 'PLAN_FEATURE_REQUIRED', feature: 'EXPORTS_ALL', plan: 'FREE', unlockedBy: 'AUTHOR' } });
+        }
         expect(await refusal(startStressTest(free, book.id, { confirmWorstCaseMicroUsd: 1 }))).toMatchObject({ status: 403, details: { feature: 'STRESS_TEST', unlockedBy: 'PRO' } });
         const author = await fresh('AUTHOR');
         const authorBook = await createBook(author, { title: 'Author' });

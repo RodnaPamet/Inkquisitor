@@ -125,6 +125,8 @@ import { executeDraftRead } from '@/app-layer/usecases/draft-read';
 import { getSceneDraftNotes } from '@/app-layer/usecases/draft-mismatches';
 import { decideThreadSceneLink } from '@/app-layer/usecases/thread-scene-links';
 import { saveSceneCard } from '@/app-layer/usecases/scene-card';
+import { getGameReadiness } from '@/app-layer/usecases/game-readiness';
+import { deleteGameMilestone, getMilestoneChanges, markGameMilestone } from '@/app-layer/usecases/game-milestones';
 import { createQueryVariant, draftAuthorBio, draftMaterial, editMaterial, getAuthorBio, getMaterialsPage, saveAuthorBioAnswers, saveMaterialAnswers } from '@/app-layer/usecases/materials';
 import { materialDeps, materialModel } from '../helpers/materials';
 import { getExportsPage, issueExportDownload, requestExport, serveExportDownload, uploadExportCover } from '@/app-layer/usecases/exports';
@@ -669,6 +671,18 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             await addRelation(ctx, game.id, { fromElementId: purse.id, toElementId: lamp.id, type: 'pays_for' });
             expect(await (await wrapped(() => getGameEconomy(ctx, game.id, { times: 2 }))).text()).toContain(MARKER);
             expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: late.id }, { storage, scan: CLEAN_SCAN })).toMatchObject({ status: 'FAILED', failureReason: 'SPEC_NOT_READY' });
+            // Phase 12.9: the checklist names the entries to work on, a milestone has a title of the author's, and the
+            // design document holds the whole game; each to the author alone. A refused title is not echoed.
+            expect(await (await wrapped(() => getGameReadiness(ctx, game.id))).text()).toContain(MARKER);
+            const milestone = (await (await wrapped(() => markGameMilestone(ctx, game.id, { stage: 'CONCEPT', title: marked('First drawn') }))).json()) as { id: string };
+            const refusedTitle = await wrapped(() => markGameMilestone(ctx, game.id, { stage: 'CONCEPT', title: `${MARKER} ${'x'.repeat(200)}` }));
+            expect([refusedTitle.status, (await refusedTitle.text()).toLowerCase().includes(MARKER.toLowerCase())]).toEqual([400, false]);
+            expect(await (await wrapped(() => getMilestoneChanges(ctx, game.id, milestone.id))).text()).toContain('"total":0');
+            const doc = (await (await wrapped(() => requestExport(ctx, game.id, { kind: 'GDD_MARKDOWN' }, { enqueue: async () => undefined }))).json()) as { id: string };
+            expect((await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: doc.id }, { storage, scan: CLEAN_SCAN })).status).toBe('READY');
+            const docUrl = new URL((await issueExportDownload(ctx, game.id, doc.id, 'https://app.example')).url);
+            expect(Buffer.from((await serveExportDownload(ctx, game.id, doc.id, { expires: docUrl.searchParams.get('expires'), sig: docUrl.searchParams.get('sig') }, { storage })).bytes).toString('utf8')).toContain(MARKER);
+            await wrapped(() => deleteGameMilestone(ctx, game.id, milestone.id));
         } finally {
             if (switched === undefined) delete process.env.GAME;
             else process.env.GAME = switched;

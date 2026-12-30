@@ -36,8 +36,9 @@ import { APP_ROUTES } from '@/lib/app-routes';
 import { BibleApiError, reasonOf } from '@/lib/bible/api-client';
 import { exportsApi, type ExportsPageView, type ExportView, type SpecProblems } from '@/lib/export/api-client';
 import type { ProjectMedium } from '@/lib/bible/kinds';
-import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
+import { BOOK_FONTS, COVERS_KEPT_PER_BOOK_MAX, DOCX_FONTS, exportKindsForMedium, EXPORT_FAILURE_REASONS, EXPORT_WARNINGS, isDesignDocumentKind, isGameOnlyKind, isSpecKind, STORE_READY_REASONS, type BookFont, type DocxFont, type ExportKindCode, type ExportRequest } from '@/lib/export/options';
 import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from '@/lib/game/spec/vocabulary';
+import type { GameMilestoneView } from '@/lib/game/readiness/vocabulary';
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from '@/lib/export/trim-sizes';
 import { usePlanRefusalText } from '@/components/billing/plan-refusal-message';
 import { AiUseRecordCard } from './AiUseRecordCard';
@@ -311,6 +312,7 @@ function ExportsWorkbench({
                 medium={view.book.medium}
                 bookId={book.id}
                 specNoticeSeen={view.game?.specNoticeSeen ?? false}
+                milestones={view.game?.milestones ?? []}
                 problems={problems}
                 onRequest={async (req) => {
                     setProblems(null);
@@ -389,12 +391,14 @@ function ExportStatus({ e, say }: { e: ExportView; say: (reason: string | null) 
 function KindCell({ e }: { e: ExportView }) {
     const t = useTranslations('exports');
     const tGame = useTranslations('game.exports');
+    if (isDesignDocumentKind(e.kind)) return <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>;
     if (!isSpecKind(e.kind)) return <span className="font-medium">{t(`kinds.${e.kind}`)}</span>;
     return (
         <div className="space-y-tight">
             <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>
             <p className="text-xs text-content-muted" data-testid={`export-made-with-${e.id}`}>
                 {tGame(`madeWith.${e.options.detail ?? 'DATA_ONLY'}`, { language: e.options.language ?? 'en' })}
+                {e.fromMilestone ? <> · {tGame('fromMilestone')}</> : null}
             </p>
         </div>
     );
@@ -469,6 +473,7 @@ function RequestModal({
     medium,
     bookId,
     specNoticeSeen,
+    milestones,
     problems,
     onRequest,
 }: {
@@ -482,6 +487,8 @@ function RequestModal({
     bookId: string;
     /** 12.4: someone has said they read what a spec file of this game holds, so it is not asked again. */
     specNoticeSeen: boolean;
+    /** 12.9: the game's milestones, any of which a spec may be made from. */
+    milestones: readonly GameMilestoneView[];
     /** What the last refused spec needs settled. */
     problems: SpecProblems | null;
     onRequest: (req: ExportRequest) => Promise<void>;
@@ -492,6 +499,8 @@ function RequestModal({
     const [language, setLanguage] = useState('en');
     const [detail, setDetail] = useState<SpecDetail>('DATA_ONLY');
     const [noticeSeen, setNoticeSeen] = useState(false);
+    /** `NOW` is the game as it stands; else a milestone's id (never upper case). */
+    const [from, setFrom] = useState('NOW');
     const languageRight = language.trim().length <= SPEC_LANGUAGE_MAX && SPEC_LANGUAGE.test(language.trim());
     const [docxFont, setDocxFont] = useState<DocxFont>('TIMES_NEW_ROMAN');
     const [bookFont, setBookFont] = useState<BookFont>('EB_GARAMOND');
@@ -512,7 +521,11 @@ function RequestModal({
                 return { kind };
             case 'GAME_SPEC_JSON':
             case 'GAME_SPEC_MARKDOWN':
-                return { kind, language: language.trim(), detail, noticeSeen };
+                return { kind, language: language.trim(), detail, noticeSeen, ...(from === 'NOW' ? {} : { milestoneId: from }) };
+            case 'GDD_MARKDOWN':
+            case 'GDD_DOCX':
+            case 'GDD_PDF':
+                return { kind };
         }
     };
 
@@ -529,7 +542,7 @@ function RequestModal({
             >
                 <Modal.Body>
                     <div className="space-y-default">
-                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={exportKindsForMedium(medium).map((k) => (isSpecKind(k) ? { value: k, label: tGame(`kinds.${k}`), help: tGame(`kindHelp.${k}`) } : { value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
+                        <Choice legend={t('form.kind')} name="export-kind" value={kind} onChange={(v) => setKind(v as ExportKindCode)} options={exportKindsForMedium(medium).map((k) => (isGameOnlyKind(k) ? { value: k, label: tGame(`kinds.${k}`), help: tGame(`kindHelp.${k}`) } : { value: k, label: t(`kinds.${k}`), help: t(`kindHelp.${k}`) }))} />
                         {(() => {
                             // Phase 7.1 (D43 item 3): every kind stays offered; one the plan does not include names the plan that does.
                             const feature = exportKindFeature(kind);
@@ -550,6 +563,17 @@ function RequestModal({
                                 <FormField label={tGame('language')} description={tGame('languageHelp')} error={languageRight ? undefined : tGame('languageInvalid')}>
                                     <Input id="export-spec-language" value={language} onChange={(e) => setLanguage(e.target.value)} autoComplete="off" spellCheck={false} />
                                 </FormField>
+                                {milestones.length > 0 ? (
+                                    <div className="max-h-48 overflow-y-auto">
+                                        <Choice
+                                            legend={tGame('from')}
+                                            name="export-spec-from"
+                                            value={from}
+                                            onChange={setFrom}
+                                            options={[{ value: 'NOW', label: tGame('fromNow') }, ...milestones.map((m) => ({ value: m.id, label: m.title, help: tGame('fromMilestoneHelp', { date: formatDate(m.createdAt) }) }))]}
+                                        />
+                                    </div>
+                                ) : null}
                                 <Choice legend={tGame('detail')} name="export-spec-detail" value={detail} onChange={(v) => setDetail(v as SpecDetail)} options={SPEC_DETAILS.map((d) => ({ value: d, label: tGame(`details.${d}`), help: tGame(`detailHelp.${d}`) }))} />
                                 <div className="space-y-tight rounded-md border border-border-subtle p-default">
                                     <p className="text-sm text-content-default" id="export-spec-notice">

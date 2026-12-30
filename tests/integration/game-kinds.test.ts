@@ -382,7 +382,7 @@ describe('nothing takes one yet', () => {
         );
         expect(res.status).toBe(400);
         for (const slug of ['asset-use', 'asset_use', 'level_flow', 'quest-flow', 'LOOP']) expect((await refusal(getStoryMap(ctx, game.id, slug))).status).toBe(404);
-        for (const kind of ['GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE']) expect((await refusal(requestExport(ctx, game.id, { kind }))).status).toBe(400);
+        for (const kind of ['INK_SOURCE']) expect((await refusal(requestExport(ctx, game.id, { kind }))).status).toBe(400);
         expect((await refusal(createShareLink(ctx, game.id, { subject: 'MAP', mapKind: 'ASSET_USE' } as never))).status).toBeGreaterThanOrEqual(400);
         expect(await prisma.bibleElement.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
         expect(await prisma.export.count({ where: { workspaceId: ctx.workspaceId } })).toBe(0);
@@ -392,7 +392,7 @@ describe('nothing takes one yet', () => {
     it('an export of a kind this version does not build is counted on the page and never listed', async () => {
         const ctx = workspaceCtx(await createAccount());
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
-        await runInWorkspaceContext(ctx, (db) => db.export.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, kind: 'GDD_PDF', options: {}, requestedById: ctx.userId } }));
+        await runInWorkspaceContext(ctx, (db) => db.export.create({ data: { workspaceId: ctx.workspaceId, bookId: game.id, kind: 'INK_SOURCE', options: {}, requestedById: ctx.userId } }));
         const page = await getExportsPage(ctx, game.id);
         expect(page.exports).toEqual([]);
         expect(page.unknownKindExports).toBe(1);

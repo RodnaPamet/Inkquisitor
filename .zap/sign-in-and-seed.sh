@@ -7,7 +7,8 @@
 #    NEXTAUTH_URL are loopback, D13): the CSRF token, then next-auth's test-sign-in callback. The first sign-in makes
 #    the account and its workspace.
 # 2. Creates a book, a character, a chapter and a scene with text, so the workspace pages and API reads have rows, and
-#    a game with one level (12.6: the server runs with GAME=on), so a game's own pages are read too.
+#    a game with one level (12.6: the server runs with GAME=on) and one milestone (12.9), so a game's own pages are
+#    read too.
 # 3. Writes <out-dir>/zap-seeds.txt: .zap/seeds.txt with its placeholders filled, the URLs .zap/hooks.py requests.
 # 4. Hands the session cookie to ZAP: on GitHub Actions it is masked and written to $GITHUB_ENV as
 #    ZAP_AUTH_HEADER / ZAP_AUTH_HEADER_VALUE / ZAP_AUTH_HEADER_SITE (the variables the ZAP container reads); off
@@ -72,12 +73,13 @@ scene="$(send POST "/api/w/$slug/books/$book/manuscript/scenes" "{\"chapterId\":
 send PUT "/api/w/$slug/books/$book/manuscript/scenes/$scene/text" '{"html":"<p>Mara waited at the landing until the tide turned.</p>","baseRevision":0}' >/dev/null
 game="$(send POST "/api/w/$slug/books" '{"title":"The Drowned Bell","medium":"GAME"}' | json book.id)"
 level="$(send POST "/api/w/$slug/books/$game/elements" '{"kind":"LEVEL","name":"The Drowned Vault"}' | json element.id)"
-for v in book element chapter scene game level; do
+milestone="$(send POST "/api/w/$slug/books/$game/milestones" '{"stage":"CONCEPT","title":"First drawing"}' | json milestone.id)"
+for v in book element chapter scene game level milestone; do
     [ -n "${!v}" ] || { echo "sign-in-and-seed: could not create the $v" >&2; exit 1; }
 done
 
 grep -v '^#' "$HERE/seeds.txt" | grep -v '^[[:space:]]*$' |
-    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{game}|$game|g" -e "s|{level}|$level|g" -e "s|^|$BASE|" \
+    sed -e "s|{slug}|$slug|g" -e "s|{book}|$book|g" -e "s|{element}|$element|g" -e "s|{chapter}|$chapter|g" -e "s|{scene}|$scene|g" -e "s|{game}|$game|g" -e "s|{level}|$level|g" -e "s|{milestone}|$milestone|g" -e "s|^|$BASE|" \
         >"$OUT/zap-seeds.txt"
 printf '%s\n' "$BASE/api/w/$slug/books" >"$OUT/zap-session-check.url"
 printf '%s\n' "$BASE/w/$slug/books" >"$OUT/zap-target.url"

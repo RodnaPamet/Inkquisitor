@@ -235,6 +235,9 @@ export type AuditAction =
     | 'PROJECT_ROLLED_BACK'
     // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
     | 'GAME_LAYOUT_SAVED'
+    // Phase 12.9 (D74): a game's milestone marked or deleted. Ids, the stage code and counts only, never its title.
+    | 'GAME_MILESTONE_MARKED'
+    | 'GAME_MILESTONE_DELETED'
     // Phase 17.1 (D81, D82): a study of a game declared, refused or deleted. The basis, the country, a refusal's code and
     // counts only: never a game's, a studio's or a file's name, and never a file's plain hash, which names the game.
     | 'GAME_STUDY_CREATED'

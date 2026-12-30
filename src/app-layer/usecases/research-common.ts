@@ -79,6 +79,8 @@ import {
 } from '@/app-layer/repositories/materials.repository';
 import { AgentRunRepository } from '@/app-layer/repositories/tools.repository';
 import { StoryThreadRepository } from '@/app-layer/repositories/continuity.repository';
+import { GameMilestoneRepository } from '@/app-layer/repositories/game-readiness.repository';
+import { MILESTONES_PER_GAME_MAX } from '@/lib/game/readiness/vocabulary';
 import { ResearchBriefRepository } from '@/app-layer/repositories/research.repository';
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { StoryFactOverrideRepository } from '@/app-layer/repositories/source.repository';
@@ -209,6 +211,8 @@ export async function readBookText(db: PrismaTx, ctx: WorkspaceRequestContext, b
         // Every shape's name, label and text (a frame's title, an arrow's label too), not only the sticky notes (A-30).
         for (const record of parseStoredFreeform(m.freeformJson)) texts.push(...freeformIndexTexts(record));
     }
+    // 12.9: a game's milestones, each a title of the author's (a game holds at most MILESTONES_PER_GAME_MAX, by its writer).
+    for (const m of await GameMilestoneRepository.list(db, ctx.workspaceId, bookId, MILESTONES_PER_GAME_MAX)) texts.push(m.title);
     const overrides = await StoryFactOverrideRepository.listTextsForIndex(db, ctx.workspaceId, bookId, BOOK_INDEX_OVERRIDES_MAX + 1);
     for (const o of overrides.slice(0, BOOK_INDEX_OVERRIDES_MAX)) texts.push(o.text);
     // Phase 5.1: the manuscript, so a brief quoting the prose is refused as one quoting the bible is (D9). A deleted
