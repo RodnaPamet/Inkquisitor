@@ -1954,5 +1954,37 @@
             "NUMBERS_MISSING": "The rest hangs on a number that is not written, or on a mechanic no core loop runs through.",
             "STOPPED": "The rounds stopped early."
         }
+    },
+    "study": {
+        "refusals": {
+            "RIGHTS_BASIS_MISSING": "Say first what your right to study this game rests on. Nothing can be recorded until you have.",
+            "RIGHTS_BASIS_MISMATCH": "You said this game is your own work and that someone else holds the rights to it. Both cannot be so. Start a study on the ground that fits.",
+            "RIGHTS_ACT_NOT_ALLOWED": "Inkquisitor never does this with a game on this ground. There is no setting that changes it.",
+            "RIGHTS_AWAITS_OWNER": "Inkquisitor does not do this yet for a game on this ground. For now, anything beyond playing and writing notes is done only for a game that is your own work.",
+            "RIGHTS_AWAITS_COUNSEL": "Inkquisitor does not do this yet for a game someone else sells. You can still play it and write notes.",
+            "PERMISSION_OUT_OF_SCOPE": "The permission you recorded does not cover this.",
+            "PERMISSION_EXPIRED": "The permission you recorded has run out. Record a new one before going on.",
+            "DECLARATION_STALE": "The game's files have changed since you answered the questions about it. Answer them again for the files as they are now.",
+            "COPY_NOT_LAWFUL": "A game can be studied only from a copy you came by properly. Nothing was recorded.",
+            "DUTY_NOT_TO_LOOK": "You said that a job or an agreement asks you not to look into this game. Inkquisitor will not help with it. Nothing was recorded.",
+            "TARGET_PROTECTED": "These files are encrypted or protected. Inkquisitor never opens such files, whoever owns the game, and has no place to enter a key.",
+            "TARGET_PROTECTION_UNKNOWN": "Inkquisitor could not tell whether these files are protected, so it treats them as protected and leaves them shut.",
+            "TARGET_ANTI_CHEAT": "This game runs with anti-cheat. No tool is started on such a game.",
+            "TARGET_ONLINE": "This is about online play, a server or other people's data. Inkquisitor leaves all of that alone.",
+            "TARGET_CONSOLE_IMAGE": "This is a console or disc image. Inkquisitor does not open those.",
+            "ASSET_EXTRACTION_REFUSED": "Inkquisitor does not take pictures, models, sound or text out of a game for use. A study is for learning how the rules work.",
+            "TOOL_NOT_VERIFIED": "The tool on this computer is not the version Inkquisitor has checked, so it was not started.",
+            "CARD_SHAPE_INVALID": "This card is not in the shape a card must have, so it was not kept.",
+            "CARD_HOLDS_CODE": "This card holds program code. A card says how a rule works in your own words, so it was not kept.",
+            "CARD_COPIES_WORDS": "This card repeats the game's own words. Say it in yours.",
+            "CARD_NAMES_SOURCE": "This card names the game, its maker or something only that game has. A card names none of them.",
+            "CARD_HOLDS_TABLE": "This card holds the game's own figures. A card may say how a cost grows, never the numbers themselves.",
+            "CARD_NOT_REVIEWED": "Read this card and decide on it yourself before it goes any further.",
+            "STUDY_LOCAL_ONLY": "A study of a game is kept only on your own computer, in the desktop application. Nothing was recorded here.",
+            "TERMS_BAR_ANALYSIS": "You said this game's terms do not allow it to be analysed, so nothing is captured from it and none of its files is opened. You can still play it and write notes.",
+            "STUDIES_FULL": "This workspace holds as many studies as it may ({max}). Delete one to start another.",
+            "STUDY_FULL": "This study holds as much as it may ({max}). Nothing more was added.",
+            "STUDY_CLOSED": "This study is closed. Nothing more can be added to it."
+        }
     }
 }

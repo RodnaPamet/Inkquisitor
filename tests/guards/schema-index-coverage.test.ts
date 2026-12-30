@@ -162,6 +162,13 @@ const LIST_QUERY_INDEXES: readonly ListQueryIndex[] = [
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'userId'], justification: 'a workspace’s members' },
     { model: 'WorkspaceMembership', fields: ['workspaceId', 'id'], justification: 'the lifecycle email dispatcher’s pages of a workspace’s members, in id order after its member cursor (issue #106 item 2)' },
     { model: 'UserSession', fields: ['userId', 'revokedAt'], justification: 'a person’s live sessions' },
+    // The evidence room (Phase 17.1, D82): every list is one study's rows, or a workspace's studies.
+    { model: 'EvidenceStudy', fields: ['workspaceId', 'createdAt'], justification: 'a workspace’s studies of games, newest first (Phase 17.1)' },
+    { model: 'EvidenceStudy', fields: ['workspaceId', 'id'], justification: 'a purged workspace’s study folders, a page in id order (its unique key, Phase 17.1)' },
+    { model: 'EvidenceUnit', fields: ['workspaceId', 'studyId', 'position'], justification: 'a study’s parts in the author’s order (Phase 17.1)' },
+    { model: 'EvidenceItem', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s pieces of evidence, oldest first (Phase 17.1)' },
+    { model: 'EvidenceClaim', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s claims, oldest first (Phase 17.1)' },
+    { model: 'EvidenceRun', fields: ['workspaceId', 'studyId', 'createdAt'], justification: 'a study’s runs, newest first (Phase 17.1)' },
 ];
 
 /**

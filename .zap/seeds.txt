@@ -84,3 +84,4 @@
 /api/w/{slug}/notification-preferences
 /api/w/{slug}/books/{game}/maps/level-flow
 /api/w/{slug}/books/{game}/maps/level-flow/neighbours/{level}
+/api/w/{slug}/game-studies

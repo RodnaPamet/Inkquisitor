@@ -48,6 +48,7 @@ import { logger } from '@/lib/observability/logger';
 import { safeErrorMessage } from '@/lib/observability/safe-error';
 import { getPermissionsForRole, hasPermission } from '@/lib/permissions';
 import { deleteWorkspaceObjects } from '@/lib/storage';
+import { removeEvidenceFolder } from '@/lib/game/evidence/folders';
 import { appDataRoot, removeProjectData } from '@/lib/tools/app-data';
 import { workspaceRestorableUntil, workspaceRestoreCutoff } from '@/lib/workspace/workspace-retention';
 import { WorkspaceDeletionRequest } from '@/app-layer/schemas/your-data';
@@ -346,11 +347,24 @@ export async function purgeDeletedWorkspaces(deps: WorkspacePurgeDeps = {}): Pro
         }
     }
 
+    /** 17.1: each study's folder of evidence (no cascade takes a file), a page of ids at a time; the rows go with the workspace. */
+    async function removeEvidenceFiles(workspaceId: string): Promise<void> {
+        const appData = deps.appData === undefined ? appDataRoot() : deps.appData;
+        if (appData === null) return;
+        for (let after = ''; ; ) {
+            const page = await runWithoutRls({ reason: 'workspace-purge' }, (db) => WorkspaceDeletionRepository.evidenceFolders(db, workspaceId, after, BOOK_IDS_PAGE));
+            for (const study of page) await removeEvidenceFolder(study.folderId, appData);
+            if (page.length < BOOK_IDS_PAGE) return;
+            after = page[page.length - 1].id;
+        }
+    }
+
     async function purgeOneWorkspace(id: string): Promise<void> {
         const ws = { id };
         try {
             const objects = await deleteObjects(ws.id);
             await removeEngineFiles(ws.id);
+            await removeEvidenceFiles(ws.id);
             const jobs = await removeJobs(ws.id);
             const purged = await runWithoutRls({ reason: 'workspace-purge' }, (db) =>
                 db.$transaction(

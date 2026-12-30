@@ -1295,6 +1295,24 @@ src/lib/game/dissection/     → vocabulary (role kinds, moves, ties, constraint
 tests/unit/game/dissection/  → the engine's answers over invented games; the table's review; every locator's refusal
 ```
 
+Phase 17.1, second part (studying a game: rights, the evidence tables and the wall; D81, D82; no page, tool or model call yet) added:
+
+```
+src/lib/game/evidence/       → rights (THE matrix: five grounds by nine acts; imports nothing), acts (the rules above it,
+                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant; terms that bar analysis
+                               refuse every tool act, TERMS_BAR_ANALYSIS, owner 2026-12-30), vocabulary (codes, the 25 refusals, bounds;
+                               client-safe), room (EVIDENCE_TABLES, runInEvidenceRoom, THE dump pattern), seal (a study's key),
+                               storage (THE sanitisers of what is sealed), folders (`<app data>/evidence/<folderId>/`)
+src/lib/game/{release,studies-offered}.ts → GAME_STUDIES_RELEASED; studiesOffered, evidenceKeptHere (the capability `evidence`)
+prisma/schema/evidence.prisma, prisma/migrations/20261231140000_evidence_room → the eight Evidence tables, their CHECKs and
+                               triggers, and the RESTRICTIVE policy `evidence_room`
+src/app-layer/               → repositories/evidence.repository.ts, usecases/game-studies.ts, schemas/game-studies.ts
+src/app/api/w/[workspaceSlug]/game-studies/** → list, create, read, delete, declare
+src/lib/launch/study-rights.ts, docs/launch-reviews/game-study-review.md → counsel's sign-off, a row a cell (unsigned)
+tests/guards/{evidence-room-stays-off-the-design-model-path,evidence-columns}.test.ts; tests/integration/evidence-room.test.ts;
+tests/unit/game/{study-rights,evidence-vocabulary}.test.ts; tests/helpers/evidence.ts (seedEvidence: a row of each table)
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4632,7 +4650,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
@@ -4898,6 +4916,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   only over the author's own complete table. A locator is checked against what the application holds (`checkEvidence`); a
   kind with nothing held is refused, and TELEMETRY counts for the author's own builds alone. `role-kinds.json` names only
   kinds a game's bible offers, in the bible's order, and an edit after its review reads as unreviewed.
+- **Studying a game: rights and the evidence room (Phase 17.1; D81, D82).** BUILT DARK (`GAME_STUDIES_RELEASED`): every
+  usecase asks `assertStudiesOffered` first (a 404), and EVIDENCE IS KEPT ONLY ON THE AUTHOR'S OWN COMPUTER (the capability
+  `evidence`): the hosted edition reads and refuses every write 403 `STUDY_LOCAL_ONLY`. `game.study` is the OWNER's and an
+  EDITOR's, never a collaborator's. THE MATRIX is `RIGHTS_MATRIX[basis][act]` in `rights.ts`, a frozen constant that imports
+  nothing; no setting, variable or file changes a cell. A cell that waits for counsel turns ALLOW only with counsel's row for
+  THAT cell in `docs/launch-reviews/game-study-review.md`, the rules they read unchanged since (`studyCellRefusals`,
+  `STUDY_REVIEWED_PATHS`); a cell that waits for the owner only by an owner decision; a file with a lock on it never. EVERY
+  ACT ASKS `assertActAllowed` and nothing else decides: its `ActGrant` is what the repository's writers of a part, a piece
+  of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time; a writer comes in
+  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back; those
+  writers count a study's parts, pieces and claims themselves, under the study's lock (409 `STUDY_FULL`). A refusal is
+  a code of `STUDY_REFUSALS`, worded on its own under `game.study.refusals`, audited with the code, ground and act alone; a
+  declaration that says the copy was not come by properly, or that a duty not to look stands, is refused and NOT stored. A
+  declaration is append-only (grant and trigger); a study's ground, mode and folder never change. TWO LOCKS: the `Evidence…`
+  tables are reached only through `runInEvidenceRoom` (`EvidenceTx`), the one setter of `app.evidence_room`, which their
+  RESTRICTIVE `evidence_room` policy asks; and no model module reaches a module of the room, nor the room a model module
+  (the guard's census: a new module that names an evidence table joins it; the two written exceptions are the files 17.3 and
+  17.4 will add). THE ENCRYPTION EXCEPTION: the room's text is NOT in the encrypted-fields manifest. Each row's words are one
+  `sealed` column (`ev1:`, CHECKed), sealed by `seal.ts` under the study's own key, which IS in the manifest
+  (`EvidenceKey.studyKey`); only `storage.ts` makes a document that may be sealed (`Sealable`), and every other column is an
+  id, a code, a hash or a figure (`tests/guards/evidence-columns.test.ts` classifies each: a new column fails until it is).
+  Deleting a study deletes its key with it, folder first. LEFT OUT OF EVERY COPY: backups (`EVIDENCE_DUMP_EXCLUDE`, the only
+  pg_dump spelling that works), the workspace export (its README says so), the bundle, search, vectors; never say evidence
+  is backed up, or call the room a separate store. No page or message prints a word of `NEVER_PRINTED`.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

@@ -117,6 +117,9 @@ export const NOT_INCLUDED_REASONS = {
         'Where your game engines and their projects are on your computer: a path means nothing on another one, so link the folders again there. The projects themselves, the checkpoints Inkquisitor keeps of them, and the files of your assets, are files on your computer and are not copied into this archive.',
     billing: 'Your plan, billing and usage counts, and which books stay writable on a smaller plan: they are about your subscription, not your writing, and Settings → Plan and billing shows them.',
     notifications: 'In-app notifications and the record of reminder emails sent: each only points at something this archive holds.',
+    // 17.1 (D82): the evidence room is left out of every copy. Said here so that nobody looks for it in the archive.
+    evidence:
+        'Studies of games: the notes you took on a game you studied, what you declared about it and what was worked out from them. They are kept apart from your own projects, only on your own computer, and are left out of every export and backup on purpose.',
 } as const;
 
 export type NotIncludedReason = keyof typeof NOT_INCLUDED_REASONS;
