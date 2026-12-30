@@ -11,7 +11,8 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { CommentRepository } from '@/app-layer/repositories/collaboration.repository';
 import { MembershipRepository } from '@/app-layer/repositories/membership.repository';
-import { isShippedMapKind } from '@/lib/canvas/map-kinds';
+import { mediumOf } from '@/lib/bible/kinds';
+import { isShippedMapKind, mapInMedium } from '@/lib/canvas/map-kinds';
 import { heartbeat, presenceKey } from '@/lib/collaboration/presence-store';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -30,10 +31,10 @@ export async function recordPresence(ctx: WorkspaceRequestContext, bookId: strin
     if (!m) throw new ValidationError('Unknown subject.', { reason: 'PRESENCE_SUBJECT_INVALID' });
     const [, type, id] = m;
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireBook(db, ctx, bookId);
+        const book = await requireBook(db, ctx, bookId);
         const known =
             type === 'map'
-                ? isShippedMapKind(id)
+                ? isShippedMapKind(id) && mapInMedium(id, mediumOf(book.medium))
                 : await CommentRepository.subjectInBook(db, ctx.workspaceId, bookId, type === 'element' ? 'elementId' : 'sceneId', id);
         if (!known) throw new NotFoundError('Not found.');
     });

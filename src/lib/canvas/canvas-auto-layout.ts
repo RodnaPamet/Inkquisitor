@@ -45,16 +45,18 @@ const sizeOr = (v: number | undefined, fallback: number) => (typeof v === 'numbe
  * Hierarchical layout. `nodeIdsFilter` scopes it to a subset (arrange the
  * selection): edges leaving the subset are ignored, other nodes keep their
  * places and are absent from the result, and the subset is re-centred on
- * where it was so it does not jump to the origin.
+ * where it was so it does not jump to the origin. `rankGap` is the room between
+ * one rank and the next, for a map whose edges say more than a word (12.6).
  */
 export function computeAutoLayout(
     nodes: readonly LayoutNode[],
     edges: readonly LayoutEdge[],
     direction: AutoLayoutDirection,
     nodeIdsFilter?: ReadonlySet<string>,
+    rankGap: number = RANKSEP,
 ): AutoLayoutResult {
     const g = new dagre.graphlib.Graph();
-    g.setGraph({ rankdir: direction, ranksep: RANKSEP, nodesep: NODESEP, marginx: 32, marginy: 32 });
+    g.setGraph({ rankdir: direction, ranksep: rankGap, nodesep: NODESEP, marginx: 32, marginy: 32 });
     g.setDefaultEdgeLabel(() => ({}));
 
     const participating = new Map<string, LayoutNode>();

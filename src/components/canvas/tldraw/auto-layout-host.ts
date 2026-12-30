@@ -76,11 +76,11 @@ export async function runAutoLayout(
     editor: Editor,
     direction: AutoLayoutDirection,
     scope: AutoLayoutScope = 'all',
-    options: { createWorker?: LayoutWorkerFactory } = {},
+    options: { createWorker?: LayoutWorkerFactory; rankGap?: number } = {},
 ): Promise<{ moved: number; thread: 'worker' | 'main' | null }> {
     const filter = scope === 'selection' ? selectedNodeIds(editor) : undefined;
     if (filter && filter.size < 2) return { moved: 0, thread: null };
-    const job = { nodes: layoutNodesFrom(editor), edges: layoutEdgesFrom(editor), direction, ...(filter ? { nodeIds: [...filter] } : {}) };
+    const job = { nodes: layoutNodesFrom(editor), edges: layoutEdgesFrom(editor), direction, ...(filter ? { nodeIds: [...filter] } : {}), ...(options.rankGap ? { rankGap: options.rankGap } : {}) };
     const { positions, thread } = await layoutOffMainThread(job, options.createWorker);
     editor.markHistoryStoppingPoint('arrange');
     return { moved: applyLayout(editor, positions), thread };

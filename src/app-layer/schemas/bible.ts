@@ -170,6 +170,8 @@ export const RelationCreateInput = z
         toElementId: id,
         type: identifier,
         note: raw(RELATION_NOTE_MAX).nullish(),
+        /** 12.6: the same relation the other way round too, both or neither (`WAY_BACK_TYPES` alone). */
+        andBack: z.literal(true).optional(),
     })
     .strict();
 export type RelationCreateInput = z.infer<typeof RelationCreateInput>;

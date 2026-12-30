@@ -1247,6 +1247,15 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/assets/[assetId]/versions/[versionI
 tests/blender/prepare.test.ts; tests/integration/asset-prepare.test.ts; tests/unit/{game/asset/drift,tools/blender/prepare}.test.ts
 ```
 
+Phase 12.6 (the game maps; D74) added:
+
+```
+src/lib/canvas/              → map-kinds (`GAME_MAP_KINDS`, `mapsForMedium`, `GAME_MAP_DIRECTION`), place-around (where new cards go)
+src/app-layer/usecases/map-neighbours.ts, …/maps/[kind]/neighbours/[elementId] → what is one step away; `relateElements` (there and back)
+src/components/canvas/       → tldraw/{edge-looks,add-neighbours}, AddNeighboursDialog, use-map-label
+docs/user/how-to/game-maps.md; tests/{unit/canvas,integration}/game-maps.test.ts, tests/rendered/game-maps.test.tsx, tests/e2e/game-maps.spec.ts
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4545,6 +4554,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   before the plan, a price, a charge or a row; 12.10 judges each and takes its refusal away, never sooner. A game kind is
   also left out of what the question, reconcile and research calls are shown (a story entry's links, the lists of
   names), until 12.5 and 12.10. A page offers no interview about a kind with no pack (`isInterviewableKind`).
+- **The game maps (Phase 12.6; D74).** Which maps a project has is `mapsForMedium` and nothing else: another medium's map is
+  a 404 to read and `MAP_NOT_IN_MEDIUM` to save. All four are free, and none is ordered. WHAT A WAY NEEDS IS THE BIBLE'S,
+  NEVER THE MAP'S: an edge's `needs`, `amount` and `broken` are read beside the rows and shown by `showEdges` as a remote
+  change, so no edit, row, version or snapshot ever holds one, and a share link has none of them. The canvas and the list say
+  the one same string (`edgeLookOf`), "broken" in a word and not by dashes alone. A story's map passes no edge words and is
+  drawn as it was: keep every difference behind `isGameMap`. tldraw's Undo puts a line back with the words its step
+  recorded, so `keepEdgesShown` shows them again from the last read: a new derived prop of a line joins `sameLook`
+  (`edge-looks.ts`). Lines the same way between two cards are one line, the words of each in its own `lane`. "And back
+  again" is for `WAY_BACK_TYPES`, two relations or none. A new game map is a row in each table of `map-kinds.ts`, its words in `messages/game/en.json`, and its line in
+  `.zap/seeds.txt`.
 - **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
   a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
   schema, so run `npm run game:schemas` and read the diff in the same change; never edit the generated file (a `tagKey`

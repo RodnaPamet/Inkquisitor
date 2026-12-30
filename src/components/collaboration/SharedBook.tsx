@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { formatDate } from '@inkquisitor/ui/lib/format-date';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
+import { useMapLabel } from '@/components/canvas/use-map-label';
 import { bibleFetch, reasonOf } from '@/lib/bible/api-client';
 import { COLLAB_API, tokenFromHash, type SharedElement, type SharedField, type SharedMapRelationNote, type SharedView } from '@/lib/collaboration/api-client';
 import { SHARE_REFUSALS } from '@/lib/collaboration/vocabulary';
@@ -23,7 +24,7 @@ type State = { kind: 'loading' } | { kind: 'error'; reason: string } | { kind: '
 
 export function SharedBook() {
     const t = useTranslations('collaboration.shared');
-    const tCanvas = useTranslations('canvas');
+    const mapLabel = useMapLabel();
     const [state, setState] = useState<State>({ kind: 'loading' });
 
     useEffect(() => {
@@ -50,7 +51,7 @@ export function SharedBook() {
         );
     }
     const { view } = state;
-    const heading = view.subject === 'MAP' ? t('mapTitle', { title: view.title, map: tCanvas(`kinds.${view.mapKind}`) }) : t('bibleTitle', { title: view.title });
+    const heading = view.subject === 'MAP' ? t('mapTitle', { title: view.title, map: mapLabel(view.mapKind) }) : t('bibleTitle', { title: view.title });
     return (
         <div className="space-y-section" data-testid="shared-view" data-shared-subject={view.subject}>
             <header className="space-y-tight">

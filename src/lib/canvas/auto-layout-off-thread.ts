@@ -33,6 +33,8 @@ export interface AutoLayoutJob {
     direction: AutoLayoutDirection;
     /** Lay out only these node ids (arrange the selection); absent for the whole map. */
     nodeIds?: string[];
+    /** The room between two ranks (12.6); absent for the layout's own. */
+    rankGap?: number;
 }
 
 /** What the worker answers: the job's id and its positions, or that it failed. */
@@ -89,7 +91,7 @@ function positionsOf(reply: unknown, id: number, job: AutoLayoutJob): AutoLayout
 }
 
 function onMainThread(job: AutoLayoutJob): OffThreadLayout {
-    const { positions } = computeAutoLayout(job.nodes, job.edges, job.direction, job.nodeIds ? new Set(job.nodeIds) : undefined);
+    const { positions } = computeAutoLayout(job.nodes, job.edges, job.direction, job.nodeIds ? new Set(job.nodeIds) : undefined, job.rankGap);
     return { positions, thread: 'main' };
 }
 

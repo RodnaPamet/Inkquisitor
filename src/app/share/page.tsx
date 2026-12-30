@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default function SharePage() {
     return (
-        <ClientMessages namespaces={['canvas', 'collaboration.shared']}>
+        <ClientMessages namespaces={['canvas', 'collaboration.shared', 'game.maps.edge', 'game.maps.kinds', 'game.maps.preview']}>
             <main id="shared-book" className="mx-auto w-full max-w-4xl space-y-section px-6 py-page">
                 <SharedBook />
             </main>

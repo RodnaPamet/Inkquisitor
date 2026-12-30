@@ -25,11 +25,12 @@ import { PresenceBadge } from '@/components/collaboration/PresenceBadge';
 import { WorkspaceShell } from '@/components/layout/WorkspaceShell';
 import { APP_ROUTES } from '@/lib/app-routes';
 import type { StoryMapView } from '@/lib/canvas/api-client';
-import { MAP_ELEMENT_KINDS, type ShippedMapKind } from '@/lib/canvas/map-kinds';
+import { MAP_ELEMENT_KINDS, isGameMap, type ShippedMapKind } from '@/lib/canvas/map-kinds';
 import type { AcceptedStructure } from '@/lib/canvas/structure-preview';
 import type { PendingStructureView } from '@/lib/enrichment/api-client';
 import { CanvasErrorBoundary } from './CanvasErrorBoundary';
 import { PendingStructureList } from './PendingStructureList';
+import { useMapLabel } from './use-map-label';
 // Types only (erased): the editor's code arrives through `next/dynamic` below.
 import type { StoryMapEditorProps } from './StoryMapEditor';
 
@@ -73,7 +74,8 @@ export interface StoryMapWorkspaceProps {
 
 export function StoryMapWorkspace({ workspaceSlug, book, kind, kindSlug, initialMap, kindLabels, fieldCounts, relationOptions, fieldDefs, canEdit, showPresence = false }: StoryMapWorkspaceProps) {
     const t = useTranslations('canvas');
-    const mapLabel = t(`kinds.${kind}`);
+    const tAbout = useTranslations('game.maps.about');
+    const mapLabel = useMapLabel()(kind);
     const [structure, setStructure] = useState<readonly PendingStructureView[]>([]);
     const [previewFailed, setPreviewFailed] = useState(false);
     const acceptedHandler = useRef<((accepted: AcceptedStructure) => void) | null>(null);
@@ -89,7 +91,7 @@ export function StoryMapWorkspace({ workspaceSlug, book, kind, kindSlug, initial
                     back={{ href: APP_ROUTES.book(workspaceSlug, book.id), label: t('page.back') }}
                     title={mapLabel}
                     eyebrow={book.title}
-                    description={t(`page.about.${kind}`)}
+                    description={isGameMap(kind) ? tAbout(kind) : t(`page.about.${kind}`)}
                     meta={showPresence ? <PresenceBadge workspaceSlug={workspaceSlug} bookId={book.id} subject={`map:${kind}`} /> : undefined}
                 />
             </WorkspaceShell.Header>

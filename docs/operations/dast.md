@@ -20,7 +20,7 @@ of `ci.yml`.
    until the bind changed, every nightly run stopped at "the sign-in made no workspace".
    `tests/e2e/dast-launch.spec.ts` starts a server as this step does and runs step 3 against it.
 3. `.zap/sign-in-and-seed.sh` signs in as a new author, creates a book, a character, a chapter and a scene with text,
-   writes `zap-seeds.txt` from `.zap/seeds.txt`, and hands ZAP the session cookie, masked, through the
+   and a game with one level, writes `zap-seeds.txt` from `.zap/seeds.txt`, and hands ZAP the session cookie, masked, through the
    `ZAP_AUTH_HEADER*` variables. ZAP adds that header to every request whose HOST is `ZAP_AUTH_HEADER_SITE`: the
    host, never `host:port`, which matches nothing (found by running it).
 4. ZAP 2.17.1 (by digest) runs `zap-baseline.py` from the workspace's books page, through
