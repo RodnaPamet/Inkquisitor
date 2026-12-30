@@ -5,15 +5,14 @@
 import { conditionAtoms, conditionReferenceRefusal } from '@/lib/bible/condition';
 import { isShippedKind, type ShippedKind } from '@/lib/bible/kinds';
 import { getFieldDef, getRelationFieldDef, relationAllowed } from '@/lib/bible/templates';
-import { findingKey, STRUCTURE_CASES_PER_FINDING, structureCases } from '@/lib/game/structure/evals/eval-set';
-import { STRUCTURE_FINDINGS } from '@/lib/game/structure/vocabulary';
+import { findingKey, SET_FINDINGS, STRUCTURE_CASES_PER_FINDING, structureCases } from '@/lib/game/structure/evals/eval-set';
 
 it('holds at least sixty games, each under a name of its own', () => {
     expect(structureCases.length).toBeGreaterThanOrEqual(60);
     expect(new Set(structureCases.map((c) => c.id)).size).toBe(structureCases.length);
 });
 
-it.each(STRUCTURE_FINDINGS)('%s: planted at least five times and nearly raised at least five times', (finding) => {
+it.each(SET_FINDINGS)('%s: planted at least five times and nearly raised at least five times', (finding) => {
     expect(structureCases.filter((c) => c.expect.some((e) => e.finding === finding)).length).toBeGreaterThanOrEqual(STRUCTURE_CASES_PER_FINDING);
     expect(structureCases.filter((c) => c.nearMiss.includes(finding)).length).toBeGreaterThanOrEqual(STRUCTURE_CASES_PER_FINDING);
 });
@@ -31,7 +30,7 @@ it('every game is one the bible could hold: its kinds, its links, where a condit
         if (kind.size !== c.entries.length) wrong.push(`${c.id}: an id twice`);
         for (const e of c.entries) {
             if (!isShippedKind(e.kind)) wrong.push(`${c.id}: ${e.id} is a ${e.kind}`);
-            for (const key of ['flow_role', 'start_amount', 'cap', 'needs'] as const) if (e[key] !== undefined && !getFieldDef(e.kind as ShippedKind, key)) wrong.push(`${c.id}: ${e.id} holds ${key}`);
+            for (const key of ['flow_role', 'start_amount', 'cap', 'lost_on_failure', 'needs'] as const) if (e[key] !== undefined && !getFieldDef(e.kind as ShippedKind, key)) wrong.push(`${c.id}: ${e.id} holds ${key}`);
         }
         const pairs = c.links.map((l) => `${l.from} ${l.type} ${l.to}`);
         if (new Set(pairs).size !== pairs.length) wrong.push(`${c.id}: a link twice`);

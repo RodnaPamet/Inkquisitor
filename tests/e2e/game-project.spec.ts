@@ -69,6 +69,61 @@ test('make a game, find it marked as one, and find none of the pages a game does
 });
 
 /**
+ * "Does the money add up" (12.7): a price no run can pay, found with each reward paid once a round and gone with four; asked
+ * for by keyboard, shown as a picture and as a table, and kept nowhere.
+ */
+test('see that no run can pay for a ship, pay each reward four times a round, and see that one can', async ({ page }) => {
+    test.setTimeout(90_000);
+    const slug = await signUp(page);
+    const economy = page.getByTestId('economy');
+    const post = async (path: string, data: object) => {
+        const res = await page.request.post(`/api/w/${slug}/books${path}`, { data });
+        expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
+        return res.json();
+    };
+    const game = (await post('', { title: 'The Lamp Keeper', medium: 'GAME' })).book.id as string;
+    const make = async (kind: string, name: string) => (await post(`/${game}/elements`, { kind, name })).element.id as string;
+    const flow = async (fromElementId: string, type: string, toElementId: string, amount: number) => {
+        const { id } = (await post(`/${game}/relations`, { fromElementId, toElementId, type })).relation as { id: string };
+        const saved = await page.request.put(`/api/w/${slug}/books/${game}/relations/${id}/fields`, { data: { baseVersion: 1, fields: [{ key: 'amount', value: amount }] } });
+        expect(saved.ok(), await saved.text()).toBe(true);
+    };
+    await make('CORE_LOOP', 'Light the lamp');
+    const [coin, gull, ship] = [await make('RESOURCE', 'Coin'), await make('ENEMY', 'Gull'), await make('ITEM', 'Ship')];
+    await flow(coin, 'earned_from', gull, 1);
+    await flow(coin, 'pays_for', ship, 1_000);
+
+    await page.goto(`/w/${slug}/books/${game}/structure`);
+    const never = economy.getByRole('group', { name: 'No run can pay this price' });
+    await expect(never.getByTestId('economy-finding')).toContainText('It costs 1,000, and no run ever held more than 300, of:');
+    await expect(economy.getByTestId('economy-taken')).toContainText('pays it once a round');
+    await expect(economy.getByTestId('economy-resources').getByRole('row', { name: /Coin/ })).toContainText('300');
+    await expect(economy.getByTestId('economy-spread').locator('path')).toHaveCount(2);
+    await expect(economy.locator('[data-check="PRICE_NEVER_PAID"]')).toContainText('Checked: 1 price. Found: 1.');
+
+    // The box, by keyboard. Sent with Enter, and the place on the page is kept.
+    const box = economy.getByLabel('Times a round a reward is paid');
+    await box.focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.type('4');
+    await page.keyboard.press('Enter');
+    await expect(economy.getByText('Played again, with each reward paid 4 times a round.')).toBeVisible();
+    await expect(box).toBeFocused();
+    await expect(never).toHaveCount(0);
+    await expect(economy.getByTestId('economy-taken')).toContainText('pays it 4 times a round');
+
+    // The same figures as a table, opened by keyboard.
+    await economy.getByText('The same figures as a table').focus();
+    await page.keyboard.press('Enter');
+    await expect(economy.getByTestId('economy-rounds').getByRole('row')).toHaveCount(32);
+
+    // It was only for looking.
+    await page.reload();
+    await expect(box).toHaveValue('1');
+    await expect(never).toBeVisible();
+});
+
+/**
  * "Does it hang together" (12.7): from the game's page, by keyboard, to a key that lies in the vault it opens; to the entry
  * that is changed; and back, where the page says otherwise. A book has no such page and no link to one.
  */

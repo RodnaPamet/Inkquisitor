@@ -64,6 +64,8 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
     const ofKind = (...kinds: StructureKind[]) => entries.filter((e) => kinds.includes(e.kind));
     const locked = [...graph.ways, ...graph.quests];
     const conditions = locked.filter((l) => l.lock.by === 'CONDITION');
+    // That a round runs through a mechanic is no link to any check here.
+    const linkRead = graph.links.some((l) => l.type !== 'runs_through');
     const nameable = (id: string) => graph.entries.has(id) || graph.standing.has(id);
     const found = new Map<StructureFindingId, StructureFinding[]>(STRUCTURE_FINDINGS.map((id) => [id, []] as const));
     const add = (f: StructureFinding) => found.get(f.finding)!.push(f);
@@ -96,7 +98,7 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
     const needsStart = (id: StructureFindingId) => id === 'UNREACHABLE' || id === 'DEAD_END' || id === 'TRAP' || id === 'LOCKED_BEHIND_ITSELF';
     const why = (id: StructureFindingId): StructureReason | null => {
         if (game.cut && RESTS_ON_A_MISSING_LINK.has(id)) return 'CUT';
-        if (graph.links.length === 0 && !READS_NO_LINK.has(id)) return 'NO_LINKS';
+        if (!linkRead && !READS_NO_LINK.has(id)) return 'NO_LINKS';
         if (over[id] === 0) return game.cut ? 'CUT' : 'NOTHING';
         if (needsStart(id) && places.starts.length === 0) return 'NO_START';
         return (id === 'DEAD_END' || id === 'TRAP') && places.endings.length === 0 ? 'NO_ENDING' : null;
@@ -171,7 +173,7 @@ export function checkStructure(game: StructureGame, maxLockSteps = STRUCTURE_LOC
     }
 
     // ─── Things and where they come from and go ──────────────────────────────────────────────────────────────────
-    if (!game.cut && graph.links.length > 0) {
+    if (!game.cut && linkRead) {
         const linked = new Set(graph.links.flatMap((l) => [l.fromId, l.toId]));
         const asked = new Set(conditions.flatMap((l) => conditionAtoms(conditionOf(l)!).map((a) => a.id)));
         for (const e of ofKind('ABILITY', 'ITEM', 'ENEMY', 'ENCOUNTER', 'RESOURCE')) {

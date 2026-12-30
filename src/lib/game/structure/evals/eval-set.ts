@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { parseCondition, type Condition } from '@/lib/bible/condition';
 import type { StructureGame } from '../game';
+import { ECONOMY_FINDINGS, type EconomyFindingId } from '../../economy/vocabulary';
 import { STRUCTURE_FINDINGS, STRUCTURE_KINDS, STRUCTURE_LINK_TYPES, type StructureFindingId, type StructureKind, type StructureLinkType } from '../vocabulary';
 import setJson from './structure-cases.json';
 
@@ -22,17 +23,20 @@ const Needs = z.unknown().transform((raw, ctx): Condition => {
     return z.NEVER;
 });
 const Entry = z
-    .object({ id: Id, kind: z.string(), flow_role: z.enum(['start', 'between', 'ending']).optional(), start_amount: z.number().int().min(0).optional(), cap: z.number().int().min(0).optional(), needs: Needs.optional() })
+    .object({ id: Id, kind: z.string(), flow_role: z.enum(['start', 'between', 'ending']).optional(), start_amount: z.number().int().min(0).optional(), cap: z.number().int().min(0).optional(), lost_on_failure: z.enum(['none', 'some', 'all']).optional(), needs: Needs.optional() })
     .strict();
 const Link = z.object({ from: Id, type: z.string(), to: Id, needs: Needs.optional(), amount: z.number().int().min(1).optional(), chance: z.number().min(0).max(100).optional() }).strict();
+/** The set judges both: the structure's findings and the economy's. */
+export const SET_FINDINGS = [...STRUCTURE_FINDINGS, ...ECONOMY_FINDINGS] as const;
+export type SetFindingId = StructureFindingId | EconomyFindingId;
 const Case = z
     .object({
         id: z.string().regex(/^[a-z]+-\d{2}$/),
         name: z.string().min(1),
         entries: z.array(Entry).min(1),
         links: z.array(Link),
-        expect: z.array(z.object({ finding: z.enum(STRUCTURE_FINDINGS), about: z.array(z.string()).min(1) }).strict()),
-        nearMiss: z.array(z.enum(STRUCTURE_FINDINGS)),
+        expect: z.array(z.object({ finding: z.enum(SET_FINDINGS), about: z.array(z.string()).min(1) }).strict()),
+        nearMiss: z.array(z.enum(SET_FINDINGS)),
     })
     .strict();
 
@@ -40,7 +44,7 @@ export type StructureCase = z.infer<typeof Case>;
 export const structureCases: readonly StructureCase[] = z.object({ format: z.literal(1), about: z.string(), cases: z.array(Case) }).strict().parse(setJson).cases;
 
 /** One finding as the set writes it, whatever the order of what it is about. */
-export function findingKey(finding: StructureFindingId, about: readonly string[]): string {
+export function findingKey(finding: SetFindingId, about: readonly string[]): string {
     return `${finding} ${[...about].sort().join(' ')}`;
 }
 
@@ -49,9 +53,9 @@ export function gameOfCase(c: StructureCase): StructureGame {
     return {
         entries: c.entries
             .filter((e): e is typeof e & { kind: StructureKind } => (STRUCTURE_KINDS as readonly string[]).includes(e.kind))
-            .map((e) => ({ id: e.id, kind: e.kind, name: e.id, flowRole: e.flow_role ?? null, startAmount: e.start_amount ?? null, cap: e.cap ?? null, needs: e.needs ?? null })),
+            .map((e) => ({ id: e.id, kind: e.kind, name: e.id, flowRole: e.flow_role ?? null, startAmount: e.start_amount ?? null, cap: e.cap ?? null, lostOnFailure: e.lost_on_failure ?? null, needs: e.needs ?? null })),
         links: c.links.flatMap((l, i) =>
-            (STRUCTURE_LINK_TYPES as readonly string[]).includes(l.type) ? [{ id: `link-${i}`, type: l.type as StructureLinkType, fromId: l.from, toId: l.to, needs: l.needs ?? null }] : [],
+            (STRUCTURE_LINK_TYPES as readonly string[]).includes(l.type) ? [{ id: `link-${i}`, type: l.type as StructureLinkType, fromId: l.from, toId: l.to, needs: l.needs ?? null, amount: l.amount ?? null, chance: l.chance === undefined ? null : Math.round(l.chance * 10) }] : [],
         ),
         standing: new Set(c.entries.map((e) => e.id)),
         cut: false,

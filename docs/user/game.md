@@ -69,6 +69,10 @@ the game's page. See [Check that a game hangs together](how-to/game-structure.md
 
 A figure you have not decided stays empty. Empty means not decided; it is never read as zero.
 
+To see what these figures come to over many rounds, and whether anything can never be paid for, look under **Does the
+money add up** on the **Does it hang together** page. See [Check that a game hangs
+together](how-to/game-structure.md).
+
 ## The words the player reads
 
 **Name shown** and **Text shown** are the words a player reads on the screen. They are yours: nothing writes them for
