@@ -4713,6 +4713,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   text of a tool, and every path, through `shownText`, words every code, never makes Approve the first or the primary
   button, and says "done" only of `isDone`. A new page of the tools is tested in `tests/local/browser`, never `tests/e2e`,
   whose servers are the hosted edition's. A test that uses the tools runs in the local lane (`runInLocalLane`, `inLocalLane`).
+  A TEST HANDS THE HOST ITS ENGINE RECORDS (`ToolHostDeps.records`, `proposeToolCall`'s and `getTools`' `records`; `NO_RECORDS`,
+  `seenToWork` in `tests/helpers/engine-records.ts`; `hostDeps` hands none): only the guard reads `docs/engine-records`,
+  so no verdict moves when a record lands. Never mock `engineChecked` to say a record is there.
 - **Finding the tools (Phase 13.4; D77, D79).** The finder asks only a `DiscoveryHost`, so a new place comes with a made-up
   machine that finds it ALONE and a row in `docs/game/tool-places.md` saying who has checked it. A list, a registry key and
   a publisher's text are claims: a program counts when its file is there and its name and place fit, by its REAL path, and
