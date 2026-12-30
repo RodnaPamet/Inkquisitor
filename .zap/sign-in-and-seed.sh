@@ -6,8 +6,8 @@
 # 1. Signs in through the TEST sign-in (AUTH_TEST_SIGN_IN=1, which a server registers only when its APP_URL and
 #    NEXTAUTH_URL are loopback, D13): the CSRF token, then next-auth's test-sign-in callback. The first sign-in makes
 #    the account and its workspace.
-# 2. Creates a book, a character, a chapter and a scene with text, and a game with one level, so the workspace pages
-#    and API reads have rows.
+# 2. Creates a book, a character, a chapter and a scene with text, so the workspace pages and API reads have rows, and
+#    a game with one level (12.6: the server runs with GAME=on), so a game's own pages are read too.
 # 3. Writes <out-dir>/zap-seeds.txt: .zap/seeds.txt with its placeholders filled, the URLs .zap/hooks.py requests.
 # 4. Hands the session cookie to ZAP: on GitHub Actions it is masked and written to $GITHUB_ENV as
 #    ZAP_AUTH_HEADER / ZAP_AUTH_HEADER_VALUE / ZAP_AUTH_HEADER_SITE (the variables the ZAP container reads); off

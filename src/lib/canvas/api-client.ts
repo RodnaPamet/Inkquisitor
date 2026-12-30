@@ -18,9 +18,10 @@ import type {
     StoryMapView,
 } from '@/app-layer/usecases/story-maps';
 import type { BoardBeatScenes, BoardSceneCard } from '@/app-layer/usecases/manuscript-board';
+import type { MapNeighbours, MapNeighbourView } from '@/app-layer/usecases/map-neighbours';
 import type { MapEdgeRow, MapNodeRow } from './map-state';
 
-export type { MapRelationView, MapNodeView, MapRestoreResult, MapSnapshotMetaView, MapSnapshotPage, MapSnapshotView, StoryMapSaveResult, StoryMapView, BoardBeatScenes, BoardSceneCard };
+export type { MapRelationView, MapNodeView, MapRestoreResult, MapSnapshotMetaView, MapSnapshotPage, MapSnapshotView, StoryMapSaveResult, StoryMapView, BoardBeatScenes, BoardSceneCard, MapNeighbours, MapNeighbourView };
 
 const enc = encodeURIComponent;
 
@@ -31,6 +32,8 @@ export const MAP_API = {
     snapshotPage: (slug: string, bookId: string, kind: string, before: number | null) =>
         before === null ? MAP_API.snapshots(slug, bookId, kind) : `${MAP_API.snapshots(slug, bookId, kind)}?before=${before}`,
     snapshot: (slug: string, bookId: string, kind: string, version: number) => `${MAP_API.snapshots(slug, bookId, kind)}/${version}`,
+    /** 12.6: what is one relation from this entry and not on the map yet (a game's maps). */
+    neighbours: (slug: string, bookId: string, kind: string, elementId: string) => `${MAP_API.map(slug, bookId, kind)}/neighbours/${enc(elementId)}`,
     restore: (slug: string, bookId: string, kind: string, version: number) => `${MAP_API.snapshot(slug, bookId, kind, version)}/restore`,
 } as const;
 

@@ -7,6 +7,7 @@ import { getWorkspacePageCtx } from '@/app-layer/context';
 import { listShareLinks } from '@/app-layer/usecases/share-links';
 import { requireBookForPage } from '@/app-layer/usecases/source-pages';
 import { getPlanAccess } from '@/app-layer/usecases/billing';
+import { mediumOf } from '@/lib/bible/kinds';
 import { orNotFound } from '@/lib/bible/page-data';
 import { planAllows, planUnlocking } from '@/lib/billing/plans';
 import { APP_ROUTES } from '@/lib/app-routes';
@@ -31,13 +32,14 @@ export default async function BookSharingPage({ params }: { params: Promise<{ wo
     // A full member's page: the plan is always told to one (null only for a collaborator, who never reaches here).
     if (!access) notFound();
     return (
-        <ClientMessages namespaces={['billing', 'canvas', 'collaboration', 'ui.combobox']}>
+        <ClientMessages namespaces={['billing', 'canvas.kinds', 'collaboration', 'game.maps.kinds', 'ui.combobox']}>
             <div className="space-y-section" data-testid="sharing-page">
                 <PageHeader back={{ href: APP_ROUTES.book(ctx.workspaceSlug, bookId), label: book.title }} title={t('title')} description={t('description')} />
                 <ShareLinksPanel
                     workspaceSlug={ctx.workspaceSlug}
                     bookId={bookId}
                     sample={book.sample}
+                    medium={mediumOf(book.medium)}
                     initial={links.links}
                     allowed={planAllows(access.plan, SHARE_LINKS_FEATURE)}
                     unlockedBy={planUnlocking(SHARE_LINKS_FEATURE)}

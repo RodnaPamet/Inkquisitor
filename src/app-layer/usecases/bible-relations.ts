@@ -63,7 +63,8 @@ import {
     type RelationForSave,
 } from './relation-common';
 import { conditionEntryViews, type ConditionEntryView } from './condition-names';
-import { lockMapsForBibleDeletion, recordMapsAfterBibleDeletion } from './story-maps';
+import { WAY_BACK_TYPES } from '@/lib/canvas/relation-picker';
+import { lockMapsForBibleDeletion, lockMapsOfBook, recordMapsAfterBibleDeletion } from './story-maps';
 import { assertNotSampleBook, requireWritableBook } from './book-writability';
 
 export interface CreatedRelationView {
@@ -178,23 +179,47 @@ export function relationExists(): ConflictError {
     return new ConflictError('These two elements are already related that way.', RELATION_EXISTS);
 }
 
-export async function addRelation(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<CreatedRelationView> {
+export interface CreatedRelations {
+    relation: CreatedRelationView;
+    /** The same type the other way round, when it was asked for (12.6). */
+    back?: CreatedRelationView;
+}
+
+/**
+ * Relate two elements, and with `andBack` (12.6) the same way round again from the second: a door walked both ways is two
+ * relations, because each way may need something else. BOTH OR NEITHER: one transaction, so a way back that is already
+ * there (or anything else that refuses it) leaves the first unwritten too. The book's map locks are taken once, before the
+ * first relation's (map → … → relation, CLAUDE.md), and the two audit rows are written last.
+ */
+export async function relateElements(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<CreatedRelations> {
     await assertPermission(ctx, 'bible.edit');
     const parsed = RelationCreateInput.parse(input);
     const note = optionalBlock(parsed.note, RELATION_NOTE_MAX, 'Note') ?? null;
     if (parsed.fromElementId === parsed.toElementId) {
         throw new ValidationError('An element cannot be related to itself.', { reason: 'SELF_RELATION' });
     }
+    if (parsed.andBack && !WAY_BACK_TYPES.includes(parsed.type)) {
+        throw new ValidationError('That relation is not made both ways at once.', { reason: 'RELATION_TYPE_NOT_ALLOWED', type: parsed.type });
+    }
     try {
         return await runInWorkspaceContext(ctx, async (db) => {
             await requireWritableBook(db, ctx, bookId);
-            const { relation } = await createRelationInTx(db, ctx, bookId, { fromElementId: parsed.fromElementId, toElementId: parsed.toElementId, type: parsed.type, note }, { source: 'MANUAL' });
-            return relation;
+            const there = { fromElementId: parsed.fromElementId, toElementId: parsed.toElementId, type: parsed.type, note };
+            if (!parsed.andBack) return { relation: (await createRelationInTx(db, ctx, bookId, there, { source: 'MANUAL' })).relation };
+            await lockMapsOfBook(db, bookId);
+            const first = await createRelationInTx(db, ctx, bookId, there, { source: 'MANUAL' }, { deferAudit: true });
+            const second = await createRelationInTx(db, ctx, bookId, { ...there, fromElementId: parsed.toElementId, toElementId: parsed.fromElementId }, { source: 'MANUAL' }, { deferAudit: true });
+            for (const audit of [first.deferredAudit, second.deferredAudit]) if (audit) await logEvent(ctx, audit, { db });
+            return { relation: first.relation, back: second.relation };
         });
     } catch (err) {
         if (isUniqueViolation(err)) throw relationExists();
         throw err;
     }
+}
+
+export async function addRelation(ctx: WorkspaceRequestContext, bookId: string, input: unknown): Promise<CreatedRelationView> {
+    return (await relateElements(ctx, bookId, input)).relation;
 }
 
 // ─── Relation fields (Phase 3.3, decision D24) ──────────────────────

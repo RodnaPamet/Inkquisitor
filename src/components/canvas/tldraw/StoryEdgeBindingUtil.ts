@@ -11,7 +11,7 @@
  */
 import { BindingUtil, type BindingOnShapeChangeOptions, type BindingOnShapeDeleteOptions, type TLShapeId } from 'tldraw';
 
-import { STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation } from './story-edge-shape';
+import { STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation, type StoryEdgeShape } from './story-edge-shape';
 import { STORY_EDGE_BINDING_TYPE, storyEdgeBindingProps, type StoryEdgeBinding } from './story-edge-binding';
 
 export class StoryEdgeBindingUtil extends BindingUtil<StoryEdgeBinding> {
@@ -48,11 +48,12 @@ export class StoryEdgeBindingUtil extends BindingUtil<StoryEdgeBinding> {
     private repositionLine(binding: StoryEdgeBinding): void {
         const lineId = shapeIdForRelation(binding.props.relationId);
         // No line yet is the normal case during seeding.
-        if (!this.editor.getShape(lineId)) return;
+        const line = this.editor.getShape(lineId) as unknown as StoryEdgeShape | undefined;
+        if (!line) return;
         const from = this.editor.getShapePageBounds(binding.fromId as TLShapeId);
         const to = this.editor.getShapePageBounds(binding.toId as TLShapeId);
         if (!from || !to) return;
-        const g = edgeLineGeometry(from, to);
+        const g = edgeLineGeometry(from, to, line.props.directed);
         this.editor.updateShape({ id: lineId, type: STORY_EDGE_SHAPE_TYPE, x: g.x, y: g.y, props: { dx: g.dx, dy: g.dy } });
     }
 

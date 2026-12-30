@@ -55,11 +55,23 @@ export interface NodeDisplay {
     detail?: string;
 }
 
+/** What a game map's edge shows beside its label (12.6), worded by the host from the bible. */
+export interface EdgeLook {
+    /** What the way needs, how many, that it is broken: '' for nothing written. */
+    note: string;
+    /** Its condition names a deleted entry: the line is dashed, and the note says so. */
+    broken: boolean;
+    /** The relation says the same from either end (`related_to`): its line has no head. */
+    bothWays: boolean;
+}
+
 /** What the canvas shows beside the rows; resolved by the host from the bible. */
 export interface MapDisplay {
     nodes: ReadonlyMap<string, NodeDisplay>;
     /** An edge's label, by relation id. */
     edgeLabels: ReadonlyMap<string, string>;
+    /** 12.6, a game's maps alone: every edge is drawn one way, and some say more than their label. Absent on a story's. */
+    edgeLooks?: ReadonlyMap<string, EdgeLook>;
 }
 
 export const EMPTY_DISPLAY: MapDisplay = { nodes: new Map(), edgeLabels: new Map() };

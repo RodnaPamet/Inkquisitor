@@ -12,6 +12,11 @@ export const MAX_MAP_NODES = 500;
 /** Edges a map holds at most (3.H: 1,500). */
 export const MAX_MAP_EDGES = 1500;
 
+/** "Add everything one step away" (12.6): the entries one press adds at most, the whole number said first. */
+export const MAP_NEIGHBOURS_MAX = 50;
+/** The relations read with them: far more than two kinds can hold between fifty pairs, so none is left undrawn. */
+export const MAP_NEIGHBOUR_RELATIONS_MAX = MAP_NEIGHBOURS_MAX * 20;
+
 /**
  * The freeform layer (sticky notes, drawings, loose text), as serialised
  * JSON. It is copied whole into a snapshot on every save, so its size is

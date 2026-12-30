@@ -38,8 +38,8 @@ it('the client’s map kinds mirror the StoryMapKind enum, and their URL segment
     const block = /enum StoryMapKind \{([^}]*)\}/.exec(enums)?.[1] ?? '';
     expect(block.replace(/\/\/.*/g, '').split(/\s+/).filter(Boolean)).toEqual([...STORED_MAP_KINDS]);
     for (const k of SHIPPED_MAP_KINDS) expect(mapKindFromSlug(mapKindSlug(k))).toBe(k);
-    // 12.2: a map kind the database holds and this version does not draw is named by no URL.
-    for (const slug of ['loop', 'progression', 'level_flow', 'level-flow', 'quest_flow', 'asset_use']) expect(mapKindFromSlug(slug)).toBeNull();
+    // 12.2: a map kind the database holds and this version does not draw is named by no URL (12.6: what uses what, until 12.8).
+    for (const slug of ['asset_use', 'asset-use', 'level_flow', 'quest_flow', 'LOOP']) expect(mapKindFromSlug(slug)).toBeNull();
     expect(mapKindFromSlug('RELATIONSHIP')).toBeNull();
     expect(mapKindFromSlug('scenes')).toBeNull();
 });

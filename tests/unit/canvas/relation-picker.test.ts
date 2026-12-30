@@ -61,7 +61,8 @@ describe('relationPickerChoices', () => {
 
 describe('each map draws its own kinds', () => {
     it('the relationship map characters and factions, the plot board beats, the timeline events', () => {
-        expect(MAP_ELEMENT_KINDS).toEqual({ RELATIONSHIP: ['CHARACTER', 'FACTION'], PLOT: ['PLOT_BEAT'], TIMELINE: ['TIMELINE_EVENT'] });
+        const { RELATIONSHIP, PLOT, TIMELINE } = MAP_ELEMENT_KINDS;
+        expect({ RELATIONSHIP, PLOT, TIMELINE }).toEqual({ RELATIONSHIP: ['CHARACTER', 'FACTION'], PLOT: ['PLOT_BEAT'], TIMELINE: ['TIMELINE_EVENT'] });
         expect(mapTakesKind('PLOT', 'CHARACTER')).toBe(false);
         expect(mapTakesKind('TIMELINE', 'TIMELINE_EVENT')).toBe(true);
         expect(mapsDrawingKind('FACTION')).toEqual(['RELATIONSHIP']);

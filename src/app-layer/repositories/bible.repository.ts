@@ -975,6 +975,16 @@ export const BibleRelationFieldRepository = {
         });
     },
 
+    /** The stored values of these keys of the relations asked for (12.6: what a game map's edges show): at most one row a relation and key. */
+    listOfKeysForRelations(db: Db, workspaceId: string, relationIds: readonly string[], keys: readonly string[]) {
+        if (relationIds.length === 0 || keys.length === 0) return Promise.resolve([]);
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
+            select: { relationId: true, key: true, value: true },
+            take: relationIds.length * keys.length,
+        });
+    },
+
     /** The stored fields of every relation asked for. Bounded by the relations asked for times `perRelation`. */
     listForRelations(db: Db, workspaceId: string, relationIds: readonly string[], perRelation: number) {
         if (relationIds.length === 0) return Promise.resolve([]);

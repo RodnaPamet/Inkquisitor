@@ -55,7 +55,7 @@ export function useCanvasSelection(editor: Editor | null): CanvasSelection {
     }, [key]);
 }
 
-export function GrillThisButton({ selection, onGrill }: { selection: CanvasSelection; onGrill: (selection: CanvasSelection) => void }) {
+export function GrillThisButton({ selection, onGrill, waits = null }: { selection: CanvasSelection; onGrill: (selection: CanvasSelection) => void; /** 12.6: why what is chosen cannot be asked about, in words. */ waits?: string | null }) {
     const t = useTranslations('canvas.interview');
     const count = selection.elementIds.length + selection.relationIds.length;
     const tooLarge = selection.elementIds.length > SELECTION_QUERY_MAX || selection.relationIds.length > SELECTION_QUERY_MAX;
@@ -64,8 +64,8 @@ export function GrillThisButton({ selection, onGrill }: { selection: CanvasSelec
         <Button
             variant="secondary"
             size="sm"
-            disabled={count === 0 || tooLarge}
-            disabledTooltip={count === 0 ? t('selectFirst') : tooLarge ? t('tooMany', { max: SELECTION_QUERY_MAX }) : undefined}
+            disabled={count === 0 || tooLarge || waits !== null}
+            disabledTooltip={waits !== null ? waits : count === 0 ? t('selectFirst') : tooLarge ? t('tooMany', { max: SELECTION_QUERY_MAX }) : undefined}
             onClick={() => onGrill(selection)}
             data-testid="map-grill-this"
             data-selected={count}
