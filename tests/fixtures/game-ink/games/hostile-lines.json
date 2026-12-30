@@ -29,7 +29,8 @@
         "[Take] the {gold} -> DONE",
         "* + - = ~ # | \\",
         "INCLUDE /etc/passwd",
-        "See http://example.com/b // now"
+        "See http://example.com/b // now",
+        "~ about the price"
       ],
       "serves": [
         "ckqst00000000000000000001"
@@ -45,7 +46,7 @@
       "beats": [
         "ckbeat0000000000000000001"
       ],
-      "html": "<p>See http://example.com/a for the map.</p><p>He wrote -&gt; END on the wall.</p><p>The sign said {x} and nothing else.</p><p>INCLUDE /etc/passwd</p><p>= a line that starts with an equals sign</p><p>* a line that starts with a star</p><p>+ a line that starts with a plus</p><p>- a line that starts with a dash</p><p>~ a line that starts with a tilde</p><p>TODO: he never did it</p><p>EXTERNAL forces were at work.</p><p>VAR x = 5</p><p>CONST and LIST were his dogs.</p><p>LIST of debts: three</p><p>A | B | C, she read aloud.</p><p>Room #4 was empty.</p><p>A backslash \\ and two \\\\ in a path C:\\temp\\new.</p><p>Glue &lt;&gt; and a thread &lt;- and an arrow &lt;-&gt; between.</p><p>A comment /* that is not one */ stays.</p><p>// a line that is all comment</p><p>=== knot_name ===</p><p>-&gt; k_ckenc00000000000000000001</p><p>[bracketed] words outside a choice</p><p>Ends with a hash # tag:forged</p><p>{~one|two|three}</p><p>a  b\tc   d</p><p>A | B: a speaker whose name holds a bar.</p>"
+      "html": "<p>See http://example.com/a for the map.</p><p>He wrote -&gt; END on the wall.</p><p>The sign said {x} and nothing else.</p><p>INCLUDE /etc/passwd</p><p>= a line that starts with an equals sign</p><p>* a line that starts with a star</p><p>+ a line that starts with a plus</p><p>- a line that starts with a dash</p><p>~ a line that starts with a tilde</p><p>TODO: he never did it</p><p>TODO he never wrote the letter.</p><p>TODO : a colon after a space</p><p>TODO. Then nothing.</p><p>EXTERNAL forces were at work.</p><p>VAR x = 5</p><p>CONST and LIST were his dogs.</p><p>LIST of debts: three</p><p>A | B | C, she read aloud.</p><p>Room #4 was empty.</p><p>A backslash \\ and two \\\\ in a path C:\\temp\\new.</p><p>Glue &lt;&gt; and a thread &lt;- and an arrow &lt;-&gt; between.</p><p>A comment /* that is not one */ stays.</p><p>// a line that is all comment</p><p>=== knot_name ===</p><p>-&gt; k_ckenc00000000000000000001</p><p>[bracketed] words outside a choice</p><p>Ends with a hash # tag:forged</p><p>{~one|two|three}</p><p>a  b\tc   d</p><p>A | B: a speaker whose name holds a bar.</p>"
     }
   ]
 }

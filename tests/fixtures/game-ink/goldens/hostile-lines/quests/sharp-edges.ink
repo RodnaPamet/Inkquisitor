@@ -13,6 +13,9 @@ The sign said \{x\} and nothing else.
 \- a line that starts with a dash
 \~ a line that starts with a tilde
 \TODO: he never did it
+\TODO he never wrote the letter.
+\TODO : a colon after a space
+\TODO. Then nothing.
 \EXTERNAL forces were at work.
 \VAR x = 5
 \CONST and LIST were his dogs.
@@ -41,5 +44,8 @@ A \| B: a speaker whose name holds a bar. # speaker:ckchr00000000000000000001
     -> DONE
 * [See http:/\/example.com/b /\/ now]
     [to be written: after choice 4]
+    -> DONE
+* [\~ about the price]
+    [to be written: after choice 5]
     -> DONE
 -> DONE

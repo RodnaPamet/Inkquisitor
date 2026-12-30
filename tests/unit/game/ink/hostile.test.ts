@@ -15,13 +15,13 @@ describe('the hostile fixture', () => {
     it('holds at least twenty lines, among them the ones the prompt names', () => {
         const lines = script.scenes.flatMap((s) => s.paragraphs);
         expect(lines.length).toBeGreaterThanOrEqual(20);
-        for (const named of ['See http://example.com/a for the map.', 'He wrote -> END on the wall.', 'The sign said {x} and nothing else.', 'INCLUDE /etc/passwd', '= a line that starts with an equals sign']) expect(lines).toContain(named);
+        for (const named of ['See http://example.com/a for the map.', 'He wrote -> END on the wall.', 'The sign said {x} and nothing else.', 'INCLUDE /etc/passwd', '= a line that starts with an equals sign', 'TODO he never wrote the letter.', 'TODO : a colon after a space', 'TODO. Then nothing.']) expect(lines).toContain(named);
     });
 
     it('every line and every choice is what the author wrote, spaces joined as ink joins them', () => {
         const [knot] = source.knots;
         expect(knot.lines.map((l) => l.text)).toEqual(script.scenes.flatMap((s) => s.paragraphs).map(asInkPrints));
-        expect(knot.choices).toEqual(['[Take] the {gold} -> DONE', '* + - = ~ # | \\', 'INCLUDE /etc/passwd', 'See http://example.com/b // now']);
+        expect(knot.choices).toEqual(['[Take] the {gold} -> DONE', '* + - = ~ # | \\', 'INCLUDE /etc/passwd', 'See http://example.com/b // now', '~ about the price']);
     });
 
     it('comes back word for word after compile and playback, and the compiler asks for no file but ours', () => {

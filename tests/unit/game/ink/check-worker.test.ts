@@ -16,6 +16,9 @@ jest.setTimeout(120_000);
 it('the thread’s file stands beside the program that runs: source by source, bundle by bundle', () => {
     expect(SCRIPT).toBe(path.resolve('scripts/ink-check-worker.ts'));
     expect(inkWorkerScript('/app/dist/exporter.mjs')).toBe('/app/dist/ink-check-worker.mjs');
+    // A relative name of the running program still gives an absolute file: a Worker takes no other.
+    expect(inkWorkerScript('scripts/exporter.ts')).toBe(path.resolve('scripts/ink-check-worker.ts'));
+    expect(inkWorkerScript('dist/exporter.mjs')).toBe(path.resolve('dist/ink-check-worker.mjs'));
 });
 
 it('the bounds are the ones the page and the guide word: 5,000 turns and 30 seconds', () => {

@@ -21,8 +21,11 @@ export const INK_CHECK_MS = 30_000;
 
 export const INK_CHECK_WORKER: ParseWorkerLimits = { timeoutMs: INK_CHECK_MS, heapMb: 256, memoryMb: 512 };
 
-/** The thread's file: beside the bundle that runs, or from source through tsx, as that was started. */
-export const inkWorkerScript = (running: string): string => path.join(path.dirname(running), running.endsWith('.ts') ? 'ink-check-worker.ts' : 'ink-check-worker.mjs');
+/**
+ * The thread's file: beside the bundle that runs, or from source through tsx, as that was started. Always an absolute
+ * path: a worker thread is started by one, never by a name relative to wherever the process stands.
+ */
+export const inkWorkerScript = (running: string): string => path.join(path.dirname(path.resolve(running)), running.endsWith('.ts') ? 'ink-check-worker.ts' : 'ink-check-worker.mjs');
 
 const answerSchema: z.ZodType<InkCheckAnswer> = z.union([
     z.strictObject({ ok: z.literal(true), turns: z.int().min(0), knots: z.int().min(0) }),

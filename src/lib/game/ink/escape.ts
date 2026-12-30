@@ -12,8 +12,13 @@
  *                 `//`  `/*`               a backslash BETWEEN the two: ink removes comments before it reads a line, so
  *                                          one in front (`\//`) still loses the rest of the line
  *   in a choice   `[ ]`                    a backslash in front
+ *                 `~` as its first character   a backslash in front: `* [~ …]` does not compile
  *   line start    `* + - = ~`              a backslash in front
- *                 `TODO:` `INCLUDE` `EXTERNAL` `VAR` `CONST` `LIST`   a backslash in front of the first letter
+ *                 `TODO` `INCLUDE` `EXTERNAL` `VAR` `CONST` `LIST`   a backslash in front of the first letter
+ *
+ * `TODO` IS A NOTE WITH OR WITHOUT ITS COLON: ink drops a line that starts `TODO later`, `TODO : later` or `TODO. later`
+ * as it drops `TODO: later` (any character after the word that could not go on a name). So the word alone is the rule,
+ * and a backslash in front of a letter that needed none changes nothing that is printed (`\TODOS` prints `TODOS`).
  *
  * WHAT INK DOES TO SPACES it does whatever is escaped: a run of spaces and tabs is printed as one space, and a line has
  * none at its ends. `asInkPrints` is that rule, and what the check compares with. A line break cannot be in a line at all,
@@ -46,7 +51,7 @@ export function isOneInkLine(text: string): boolean {
 const ALWAYS = new Set(['{', '}', '|', '#', '\\']);
 const IN_A_CHOICE = new Set(['[', ']']);
 const AT_THE_START = new Set(['*', '+', '-', '=', '~']);
-const WORDS_AT_THE_START = ['TODO:', 'INCLUDE', 'EXTERNAL', 'VAR', 'CONST', 'LIST'];
+const WORDS_AT_THE_START = ['TODO', 'INCLUDE', 'EXTERNAL', 'VAR', 'CONST', 'LIST'];
 
 function escaped(text: string, inChoice: boolean): string {
     let out = '';
@@ -73,5 +78,6 @@ export function escapeInkLine(line: string): string {
 
 /** One choice's text (`asInkPrints` of the author's words), as what stands between the brackets of `* [ ]`. */
 export function escapeInkChoice(text: string): string {
-    return escaped(text, true);
+    const body = escaped(text, true);
+    return text.startsWith('~') ? `\\${body}` : body;
 }

@@ -46,7 +46,7 @@ describe('the escapes', () => {
     });
 
     it('a backslash goes in front of what starts a line of ink', () => {
-        for (const start of ['* a', '+ a', '- a', '= a', '== a ==', '~ a', 'TODO: a', 'INCLUDE a', 'EXTERNAL a', 'VAR a', 'CONST a', 'LIST a']) expect(escapeInkLine(start)).toBe(`\\${start}`);
+        for (const start of ['* a', '+ a', '- a', '= a', '== a ==', '~ a', 'TODO: a', 'TODO a', 'TODO : a', 'TODO. a', 'TODO', 'INCLUDE a', 'EXTERNAL a', 'VAR a', 'CONST a', 'LIST a']) expect(escapeInkLine(start)).toBe(`\\${start}`);
         // Once, where the first character is escaped anywhere.
         expect(escapeInkLine('-> END')).toBe('\\-> END');
         expect(escapeInkLine('{a}')).toBe('\\{a\\}');
@@ -59,6 +59,9 @@ describe('the escapes', () => {
         expect(escapeInkLine('[a] b')).toBe('[a] b');
         expect(escapeInkChoice('[a] b {c}')).toBe('\\[a\\] b \\{c\\}');
         expect(escapeInkChoice('* not a start here')).toBe('* not a start here');
+        // But a choice cannot open with a tilde: `* [~ a]` does not compile.
+        expect(escapeInkChoice('~ a')).toBe('\\~ a');
+        expect(escapeInkChoice('a ~ b')).toBe('a ~ b');
     });
 
     it('adds backslashes and nothing else: taking them away again gives the line', () => {
@@ -89,6 +92,33 @@ describe('the claim the first task tried, with the real compiler', () => {
             expect([line, knot(line, line).ok]).toEqual([line, false]);
             expect([line, knot(escapeInkLine(line), line).ok]).toEqual([line, true]);
         }
+    });
+
+    it('TODO starts a note with or without its colon: the line is dropped as written, and kept once escaped', () => {
+        for (const line of ['TODO: later', 'TODO later', 'TODO : later', 'TODO. later', 'TODO! later']) {
+            expect([line, knot(line, line)]).toEqual([line, expect.objectContaining({ ok: false, reason: 'INK_TEXT_CHANGED' })]);
+            expect([line, knot(escapeInkLine(line), line).ok]).toEqual([line, true]);
+        }
+        // A longer word is no note, and the backslash it gets all the same prints nothing.
+        for (const line of ['TODOS later', 'TODO_list later']) {
+            expect([line, knot(line, line).ok]).toEqual([line, true]);
+            expect([line, knot(escapeInkLine(line), line).ok]).toEqual([line, true]);
+        }
+    });
+
+    it('a choice that opens with a tilde does not compile as written; escaped, it is the author’s choice', () => {
+        const choice = (written: string, expected: string) =>
+            checkInkSource({
+                files: { 'main.ink': `=== k_aaaaaaaa ===\n# ink_id:aaaaaaaa\nA line.\n* [${written}]\n    after\n    -> DONE\n-> DONE\n` },
+                knots: [{ id: 'aaaaaaaa', file: 'main.ink', lines: [{ text: 'A line.', tags: ['ink_id:aaaaaaaa'] }], choices: [expected], after: ['after'] }],
+                turnsMax: 10,
+            });
+        for (const text of ['~ about the price', '~', '~~ twice']) {
+            expect([text, choice(text, text)]).toEqual([text, expect.objectContaining({ ok: false, reason: 'INK_COMPILE_FAILED' })]);
+            expect([text, choice(escapeInkChoice(text), text).ok]).toEqual([text, true]);
+        }
+        // Every other character that starts a line of ink starts a choice as it is.
+        for (const text of ['* a', '+ a', '- a', '= a', 'TODO a', 'INCLUDE a', 'VAR a = 1']) expect([text, choice(escapeInkChoice(text), text).ok]).toEqual([text, true]);
     });
 
     it('a story that does not compile is said so', () => {

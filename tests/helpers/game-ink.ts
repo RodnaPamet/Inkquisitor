@@ -85,13 +85,22 @@ export function inkFixtureSource(fixtureId: string): InkSource {
 export function readInkGolden(fixtureId: string): Map<string, string> {
     const root = path.join(INK_GOLDENS_DIR, fixtureId);
     const files = new Map<string, string>();
+    // A golden that is not there yet is no files: the folder is listed once, and never asked about first.
+    const list = (dir: string): fs.Dirent[] => {
+        try {
+            return fs.readdirSync(dir, { withFileTypes: true });
+        } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [];
+            throw err;
+        }
+    };
     const walk = (dir: string, prefix: string): void => {
-        for (const item of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1))) {
+        for (const item of list(dir).sort((a, b) => (a.name < b.name ? -1 : 1))) {
             if (item.isDirectory()) walk(path.join(dir, item.name), `${prefix}${item.name}/`);
             else files.set(`${prefix}${item.name}`, fs.readFileSync(path.join(dir, item.name), 'utf8'));
         }
     };
-    if (fs.existsSync(root)) walk(root, '');
+    walk(root, '');
     return new Map([...files].sort((a, b) => (a[0] < b[0] ? -1 : 1)));
 }
 
