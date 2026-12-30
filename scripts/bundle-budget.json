@@ -162,6 +162,14 @@
       "recorded": 426490,
       "budget": 470016
     },
+    "/w/[workspaceSlug]/game-studies/[studyId]/page": {
+      "recorded": 367391,
+      "budget": 404480
+    },
+    "/w/[workspaceSlug]/game-studies/page": {
+      "recorded": 351603,
+      "budget": 387072
+    },
     "/w/[workspaceSlug]/page": {
       "recorded": 323012,
       "budget": 355328

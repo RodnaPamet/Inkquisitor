@@ -1328,6 +1328,23 @@ tests/guards/{evidence-room-stays-off-the-design-model-path,evidence-columns}.te
 tests/unit/game/{study-rights,evidence-vocabulary}.test.ts; tests/helpers/evidence.ts (seedEvidence: a row of each table)
 ```
 
+Phase 17.2 (the play interview: the author plays, code asks, the answers are evidence; D81, D75; no model, no file of a game) added:
+
+```
+prisma/migrations/20261231150000_evidence_play → EvidenceSession (a sitting: its part, length, day) and EvidenceAsk (a question
+                               as shown, sealed, and the note its answer became), in the room under its policy; WEB_PAGE may be unfetched
+src/lib/game/evidence/       → play-questions.json + play-questions (THE questions, original, Zod at load, hashed, in GAME_REVIEWED_PATHS),
+                               next-question (THE pick, by code: follow-ups first, never the same words twice in a study), found
+                               (kept marks through the engine: loops, taught before tested), api-client; storage's marks and asks
+src/app-layer/usecases/game-study-play.ts, schemas/game-study-play.ts → sittings, answers (one PLAY_NOTE each, append-only; a
+                               correction a new note), marks (claims on the note's exact words, PENDING until kept), experiments,
+                               a page's note (never fetched), the author's own Markdown copy (built in the request, stored nowhere)
+src/app/api/w/[workspaceSlug]/game-studies/[studyId]/** ; src/app/w/[workspaceSlug]/game-studies/** → src/components/game/study/
+src/components/interview/QuestionFrame.tsx → the visible half of QuestionCard, plain props, used by both
+tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study-found}.test.ts; tests/rendered/game-study-page.test.tsx;
+tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative

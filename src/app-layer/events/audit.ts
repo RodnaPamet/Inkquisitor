@@ -243,7 +243,10 @@ export type AuditAction =
     | 'GAME_STUDY_CREATED'
     | 'GAME_STUDY_DECLARED'
     | 'GAME_STUDY_REFUSED'
-    | 'GAME_STUDY_DELETED';
+    | 'GAME_STUDY_DELETED'
+    | 'GAME_STUDY_SESSION_STARTED'
+    | 'GAME_STUDY_SESSION_ENDED'
+    | 'GAME_STUDY_NOTES_DOWNLOADED';
 
 export interface AuditEventPayload {
     action: AuditAction;

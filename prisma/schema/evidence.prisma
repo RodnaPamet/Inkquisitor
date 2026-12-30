@@ -16,6 +16,8 @@
 //    EvidenceCitation     a claim rests on an item (of the same study).
 //    EvidenceRun          one run of a tool over the author's own game (17.5).
 //    EvidenceKey          the study's own key.
+//    EvidenceSession      one sitting of the play interview (17.2): the part played, how long, the day of play.
+//    EvidenceAsk          one question of a sitting, as it was shown, and the note its answer became (17.2).
 //
 //  TWO LOCKS: FORCE RLS with `workspace_isolation` and `superuser_bypass`,
 //  and beside them the RESTRICTIVE `evidence_room`, which passes only when
@@ -59,6 +61,8 @@ model EvidenceStudy {
   claims       EvidenceClaim[]
   runs         EvidenceRun[]
   key          EvidenceKey?
+  sessions     EvidenceSession[]
+  asks         EvidenceAsk[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
@@ -106,8 +110,10 @@ model EvidenceUnit {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  study    EvidenceStudy     @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  sessions EvidenceSession[]
 
+  @@unique([workspaceId, studyId, id])
   @@index([workspaceId, studyId, position])
 }
 
@@ -124,6 +130,7 @@ model EvidenceItem {
 
   study     EvidenceStudy      @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
   citations EvidenceCitation[]
+  asks      EvidenceAsk[]
 
   @@unique([workspaceId, studyId, id])
   @@index([workspaceId, studyId, createdAt])
@@ -214,4 +221,63 @@ model EvidenceKey {
   study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([workspaceId, studyId])
+}
+
+/// One sitting of the play interview (Phase 17.2): the author plays, then answers what the product asks.
+model EvidenceSession {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  studyId      String
+  /// Which sitting of the study, from 0: the captured order's sessions.
+  position     Int
+  /// The part being played; null when the author named none. A part is never deleted while a sitting names it.
+  unitId       String?
+  /// QUESTIONS (`questionsMax` 5..30) | UNTIL_STOPPED (CHECK).
+  lengthMode   String
+  questionsMax Int?
+  /// The day of the play.
+  captured     DateTime  @db.Date
+  /// OPEN | STOPPED | DONE (CHECK; an ended one has its time).
+  state        String    @default("OPEN")
+  endedAt      DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  unit  EvidenceUnit? @relation(fields: [workspaceId, studyId, unitId], references: [workspaceId, studyId, id], onDelete: NoAction)
+  asks  EvidenceAsk[]
+
+  @@unique([workspaceId, studyId, id])
+  @@unique([studyId, position])
+  @@index([workspaceId, studyId, position])
+  @@index([workspaceId, studyId, unitId])
+}
+
+/// One question of a sitting, as it was shown, and what became of it (Phase 17.2).
+model EvidenceAsk {
+  id          String   @id @default(cuid())
+  workspaceId String
+  studyId     String
+  sessionId   String
+  /// Its place in the sitting, from 0.
+  position    Int
+  /// The template it was worded from (`play-questions.json`, CHECK: its shape).
+  templateKey String
+  /// The question as it was shown: one JSON document under the study's key.
+  sealed      String
+  /// ASKED | ANSWERED | SKIPPED (CHECK). Answered names the note its answer became.
+  state       String   @default("ASKED")
+  /// The newest note the answer became (a correction moves it). NoAction: a note is never deleted under its question.
+  itemId      String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  study   EvidenceStudy   @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  session EvidenceSession @relation(fields: [workspaceId, studyId, sessionId], references: [workspaceId, studyId, id], onDelete: Cascade)
+  item    EvidenceItem?   @relation(fields: [workspaceId, studyId, itemId], references: [workspaceId, studyId, id], onDelete: NoAction)
+
+  @@unique([sessionId, position])
+  @@index([workspaceId, studyId, createdAt])
+  @@index([workspaceId, studyId, sessionId, position])
+  @@index([workspaceId, studyId, itemId])
 }

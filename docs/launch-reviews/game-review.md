@@ -55,6 +55,8 @@ of these files are still to be written; the subphase that writes each is named:
   what happens in one and how two things are tied, each with a one-sentence definition of our own);
 - `src/lib/game/dissection/role-kinds.json`: which kinds of the author's own bible each of those may stand for, each
   with its reason (17.1);
+- `src/lib/game/evidence/play-questions.json`: the questions the play interview asks an author about a game they played
+  (17.2: what they did, what it cost and gave, what they felt), with what each may lead to;
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 

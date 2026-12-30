@@ -19,8 +19,8 @@ import type { EvidenceKind } from '@/lib/game/dissection/evidence';
 import { isActGrant, type ActGrant } from '@/lib/game/evidence/acts';
 import type { StudyAct, StudyBasis } from '@/lib/game/evidence/rights';
 import type { EvidenceTx } from '@/lib/game/evidence/room';
-import { CLAIMS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, UNITS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
-import type { ClaimDecision, ClaimMaker, RightsHolder, RunState, StudyCountry, StudyMode, StudyState, TargetAnswer, TermsAnswer, UnitState } from '@/lib/game/evidence/vocabulary';
+import { ASKS_PER_STUDY_MAX, CLAIMS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, SESSIONS_PER_STUDY_MAX, UNITS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
+import type { AskState, ClaimDecision, ClaimMaker, RightsHolder, RunState, SessionLengthMode, SessionState, StudyCountry, StudyMode, StudyState, TargetAnswer, TermsAnswer, UnitState } from '@/lib/game/evidence/vocabulary';
 
 type Db = EvidenceTx;
 
@@ -40,7 +40,7 @@ function held(grant: ActGrant, studyId: string): void {
  * itself, so no caller can forget it, under the study's lock, which `withActGrant` holds (409 `STUDY_FULL`, naming what
  * and how many).
  */
-function roomFor(count: number, what: 'units' | 'items' | 'claims', max: number): void {
+function roomFor(count: number, what: 'units' | 'items' | 'claims' | 'sessions' | 'asks', max: number): void {
     if (count >= max) throw new ConflictError('This study holds as much as it may.', { reason: 'STUDY_FULL', what, max });
 }
 
@@ -133,6 +133,12 @@ export const EvidenceUnitRepository = {
         roomFor(await db.evidenceUnit.count({ where: { workspaceId, studyId } }), 'units', UNITS_PER_STUDY_MAX);
         return db.evidenceUnit.create({ data: { workspaceId, studyId, ...data }, select: UNIT_SELECT });
     },
+    /** READ or CUT, as the author says (17.2). False when no such part of this study. */
+    async setState(db: Db, grant: ActGrant, workspaceId: string, studyId: string, id: string, state: UnitState): Promise<boolean> {
+        held(grant, studyId);
+        const { count } = await db.evidenceUnit.updateMany({ where: { workspaceId, studyId, id }, data: { state } });
+        return count === 1;
+    },
 };
 
 const ITEM_SELECT = { id: true, studyId: true, kind: true, sealed: true, createdAt: true } as const;
@@ -146,10 +152,13 @@ export const EvidenceItemRepository = {
     async list(db: Db, workspaceId: string, studyId: string, take: number): Promise<EvidenceItemRow[]> {
         return db.evidenceItem.findMany({ where: { workspaceId, studyId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take, select: ITEM_SELECT });
     },
-    async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { kind: EvidenceKind; sealed: string }): Promise<EvidenceItemRow> {
+    async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { kind: EvidenceKind; sealed: string; id?: string }): Promise<EvidenceItemRow> {
         held(grant, studyId);
         roomFor(await db.evidenceItem.count({ where: { workspaceId, studyId } }), 'items', ITEMS_PER_STUDY_MAX);
         return db.evidenceItem.create({ data: { workspaceId, studyId, ...data }, select: ITEM_SELECT });
+    },
+    async find(db: Db, workspaceId: string, studyId: string, id: string): Promise<EvidenceItemRow | null> {
+        return db.evidenceItem.findFirst({ where: { workspaceId, studyId, id }, select: ITEM_SELECT });
     },
 };
 
@@ -173,6 +182,18 @@ export const EvidenceClaimRepository = {
         if (itemIds.length > 0) await db.evidenceCitation.createMany({ data: itemIds.map((itemId) => ({ workspaceId, studyId, claimId: row.id, itemId })) });
         return row;
     },
+    async find(db: Db, workspaceId: string, studyId: string, id: string): Promise<EvidenceClaimRow | null> {
+        return db.evidenceClaim.findFirst({ where: { workspaceId, studyId, id }, select: CLAIM_SELECT });
+    },
+    /** One more piece of evidence the claim rests on (an experiment, 17.2). A citation is written once. */
+    async cite(db: Db, grant: ActGrant, workspaceId: string, studyId: string, claimId: string, itemId: string): Promise<void> {
+        held(grant, studyId);
+        await db.evidenceCitation.createMany({ data: [{ workspaceId, studyId, claimId, itemId }], skipDuplicates: true });
+    },
+    /** What each claim of the study rests on; `take` rows. */
+    async citations(db: Db, workspaceId: string, studyId: string, take: number): Promise<Array<{ claimId: string; itemId: string }>> {
+        return db.evidenceCitation.findMany({ where: { workspaceId, studyId }, orderBy: [{ claimId: 'asc' }, { itemId: 'asc' }], take, select: { claimId: true, itemId: true } });
+    },
     /** Decided once, from PENDING, in the statement itself. */
     async decide(db: Db, workspaceId: string, id: string, decision: Exclude<ClaimDecision, 'PENDING'>, at: Date): Promise<boolean> {
         const { count } = await db.evidenceClaim.updateMany({ where: { workspaceId, id, decision: 'PENDING' }, data: { decision, decidedAt: at } });
@@ -193,5 +214,74 @@ export const EvidenceRunRepository = {
         held(grant, studyId);
         const act: StudyAct = grant.act;
         return db.evidenceRun.create({ data: { workspaceId, studyId, act, ...data }, select: RUN_SELECT });
+    },
+};
+
+// ─── The play interview (17.2) ──────────────────────────────────────────────────────────────────────────────────────
+
+const SESSION_SELECT = { id: true, studyId: true, position: true, unitId: true, lengthMode: true, questionsMax: true, captured: true, state: true, endedAt: true, createdAt: true } as const;
+export type EvidenceSessionRow = Prisma.EvidenceSessionGetPayload<{ select: typeof SESSION_SELECT }>;
+
+export const EvidenceSessionRepository = {
+    async count(db: Db, workspaceId: string, studyId: string): Promise<number> {
+        return db.evidenceSession.count({ where: { workspaceId, studyId } });
+    },
+    /** In the order they were played; `take` rows. */
+    async list(db: Db, workspaceId: string, studyId: string, take: number): Promise<EvidenceSessionRow[]> {
+        return db.evidenceSession.findMany({ where: { workspaceId, studyId }, orderBy: [{ position: 'asc' }, { id: 'asc' }], take, select: SESSION_SELECT });
+    },
+    async find(db: Db, workspaceId: string, studyId: string, id: string): Promise<EvidenceSessionRow | null> {
+        return db.evidenceSession.findFirst({ where: { workspaceId, studyId, id }, select: SESSION_SELECT });
+    },
+    /** The sitting still open, if one is: a study plays one at a time. */
+    async open(db: Db, workspaceId: string, studyId: string): Promise<EvidenceSessionRow | null> {
+        return db.evidenceSession.findFirst({ where: { workspaceId, studyId, state: 'OPEN' }, orderBy: [{ position: 'desc' }], select: SESSION_SELECT });
+    },
+    async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { position: number; unitId: string | null; lengthMode: SessionLengthMode; questionsMax: number | null; captured: Date }): Promise<EvidenceSessionRow> {
+        held(grant, studyId);
+        roomFor(await db.evidenceSession.count({ where: { workspaceId, studyId } }), 'sessions', SESSIONS_PER_STUDY_MAX);
+        return db.evidenceSession.create({ data: { workspaceId, studyId, ...data }, select: SESSION_SELECT });
+    },
+    /** Ended once, from OPEN, in the statement itself. */
+    async end(db: Db, grant: ActGrant, workspaceId: string, studyId: string, id: string, state: Exclude<SessionState, 'OPEN'>, at: Date): Promise<boolean> {
+        held(grant, studyId);
+        const { count } = await db.evidenceSession.updateMany({ where: { workspaceId, studyId, id, state: 'OPEN' }, data: { state, endedAt: at } });
+        return count === 1;
+    },
+};
+
+const ASK_SELECT = { id: true, studyId: true, sessionId: true, position: true, templateKey: true, sealed: true, state: true, itemId: true, createdAt: true } as const;
+export type EvidenceAskRow = Prisma.EvidenceAskGetPayload<{ select: typeof ASK_SELECT }>;
+
+export const EvidenceAskRepository = {
+    async count(db: Db, workspaceId: string, studyId: string): Promise<number> {
+        return db.evidenceAsk.count({ where: { workspaceId, studyId } });
+    },
+    /** Every question of the study, in the order asked; `take` rows. */
+    async list(db: Db, workspaceId: string, studyId: string, take: number): Promise<EvidenceAskRow[]> {
+        return db.evidenceAsk.findMany({ where: { workspaceId, studyId }, orderBy: [{ createdAt: 'asc' }, { position: 'asc' }, { id: 'asc' }], take, select: ASK_SELECT });
+    },
+    async find(db: Db, workspaceId: string, studyId: string, id: string): Promise<EvidenceAskRow | null> {
+        return db.evidenceAsk.findFirst({ where: { workspaceId, studyId, id }, select: ASK_SELECT });
+    },
+    /** The question that became this note, if one did. */
+    async ofItem(db: Db, workspaceId: string, studyId: string, itemId: string): Promise<EvidenceAskRow | null> {
+        return db.evidenceAsk.findFirst({ where: { workspaceId, studyId, itemId }, select: ASK_SELECT });
+    },
+    async create(db: Db, grant: ActGrant, workspaceId: string, studyId: string, data: { sessionId: string; position: number; templateKey: string; sealed: string }): Promise<EvidenceAskRow> {
+        held(grant, studyId);
+        roomFor(await db.evidenceAsk.count({ where: { workspaceId, studyId } }), 'asks', ASKS_PER_STUDY_MAX);
+        return db.evidenceAsk.create({ data: { workspaceId, studyId, ...data }, select: ASK_SELECT });
+    },
+    /** Answered (naming its note) or skipped, once, from ASKED, in the statement itself. */
+    async settle(db: Db, grant: ActGrant, workspaceId: string, studyId: string, id: string, state: Exclude<AskState, 'ASKED'>, itemId: string | null): Promise<boolean> {
+        held(grant, studyId);
+        const { count } = await db.evidenceAsk.updateMany({ where: { workspaceId, studyId, id, state: 'ASKED' }, data: { state, itemId } });
+        return count === 1;
+    },
+    /** A correction of an answer's note: the question now names the new note. */
+    async moveToCorrection(db: Db, grant: ActGrant, workspaceId: string, studyId: string, fromItemId: string, toItemId: string): Promise<void> {
+        held(grant, studyId);
+        await db.evidenceAsk.updateMany({ where: { workspaceId, studyId, itemId: fromItemId, state: 'ANSWERED' }, data: { itemId: toItemId } });
     },
 };

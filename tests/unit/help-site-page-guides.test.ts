@@ -84,6 +84,8 @@ const EXEMPT: Readonly<Record<string, string>> = {
     [`${B}/engine`]: 'the desktop application\'s, and not released (Phase 13.2): a 404 in the hosted service, which this help site is for; its guide comes with the first real tool',
     [`${W}/settings/tools`]: 'the desktop application\'s, and not released (Phase 13.4): a 404 in the hosted service; its guide comes with the first real tool',
     [`${B}/assets`]: 'the desktop application\'s, and not released (Phase 14.1): a 404 in the hosted service, as the Engine page is; its guide comes with the first real tool',
+    [`${W}/game-studies`]: 'the desktop application\'s, and not released (Phase 17.2): a 404 in the hosted service, which keeps no evidence; its guide comes once counsel has read the rights table and studies are released',
+    [`${W}/game-studies/[studyId]`]: 'the desktop application\'s, and not released (Phase 17.2): a 404 in the hosted service, as the studies list is; its guide comes with the release of studies',
     '/dev/kitchen-sink': 'a development page of the interface parts, a 404 in production',
 };
 
