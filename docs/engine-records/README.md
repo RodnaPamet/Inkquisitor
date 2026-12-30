@@ -3,8 +3,9 @@
 What a person saw when our add-on was run inside a real tool. Continuous integration cannot run Unreal, Unity or Maya,
 so this is what stands in its place.
 
-There is no record here yet. Until there is one, a command that writes is refused on every version, and a command that
-reads is marked "not checked on this version".
+The first record is Blender 5.2.6 on Linux, made by the `Blender` workflow on 2026-12-30. For any other tool, version
+or system there is none: there a command that writes is refused, and a command that reads is marked "not checked on
+this version".
 
 ## Making one
 
