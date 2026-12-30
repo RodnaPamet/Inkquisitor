@@ -139,7 +139,8 @@ must be made · Limits · Still open.
 - The only words in it that are not yours are the headings and the labels of the fields.
 - All three forms are made from one recorded version of the game, so they hold the same entries.
 
-A game with no entry of its own has no design document yet. All three forms are on the same plans as the game spec.
+A game with no entry of its own has no design document yet. The Markdown form is on every plan, as a novel's Markdown
+is; the Word and PDF forms are on the same plans as the game spec.
 
 ## Starting a game from a novel
 

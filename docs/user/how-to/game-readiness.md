@@ -79,7 +79,8 @@ Under the list, **Mark a milestone** records the whole design as it stands, unde
 - On the **Exports** page, a game spec can be **made from** a milestone. It is then built from the design as it was
   recorded, byte for byte, however long ago that was.
 - A game holds at most 50 milestones. Anyone who can edit the game can mark one. Only the workspace's owner can delete
-  one, and a deletion can be undone for a few seconds.
+  one, and a deletion can be undone for a few seconds. A game that is read-only on your plan takes no new milestone,
+  but its owner can still delete one to make room.
 - A game with no entry of its own has nothing to record, and the page says so.
 - Marking a milestone and **What changed since** read the whole design. When a great deal is being read at once, the
   page asks you to try again in a moment. Nothing was changed.

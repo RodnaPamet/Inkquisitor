@@ -36,8 +36,11 @@ describe('the plan table (D43 item 1, item 2)', () => {
         expect(planAllowing('QUESTIONS_PER_MONTH', 2_001)).toBe('PRO');
     });
 
-    it('every plan exports the Markdown manuscript and the bible’s Markdown bundle; every other kind needs EXPORTS_ALL', () => {
-        expect([...FREE_EXPORT_KINDS].sort()).toEqual(['BIBLE_MARKDOWN', 'MANUSCRIPT_MARKDOWN']);
+    it('every plan exports the Markdown manuscript, the bible’s Markdown bundle and a game’s Markdown design document; every other kind needs EXPORTS_ALL', () => {
+        // The design document's Markdown form is free as a novel's Markdown is (owner, 2026-12-30); its Word and PDF
+        // forms, and the game spec, stay behind EXPORTS_ALL.
+        expect([...FREE_EXPORT_KINDS].sort()).toEqual(['BIBLE_MARKDOWN', 'GDD_MARKDOWN', 'MANUSCRIPT_MARKDOWN']);
+        for (const kind of ['GDD_DOCX', 'GDD_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN'] as const) expect(exportKindFeature(kind)).toBe('EXPORTS_ALL');
         for (const kind of SHIPPED_EXPORT_KINDS) expect(exportKindFeature(kind)).toBe(FREE_EXPORT_KINDS.includes(kind) ? null : 'EXPORTS_ALL');
     });
 });

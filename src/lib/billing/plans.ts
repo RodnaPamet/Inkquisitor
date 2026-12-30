@@ -15,7 +15,8 @@
  *
  * FEATURES (D43 item 3, as the roadmap maps them):
  *
- *   EXPORTS_ALL     every export kind beyond the Markdown manuscript and the bible's Markdown bundle   AUTHOR, PRO
+ *   EXPORTS_ALL     every export kind beyond the Markdown manuscript, the bible's Markdown bundle and
+ *                   a game's Markdown design document (owner, 2026-12-30)                             AUTHOR, PRO
  *   DEEP_TIER       a deep-tier model call: the nightly deep continuity check, a deep-tier material
  *                   draft (the synopsis)                                                               AUTHOR, PRO
  *   STRESS_TEST     the book-level stress test (4.3)                                                   PRO
@@ -98,10 +99,12 @@ export function planRank(plan: Plan): number {
 }
 
 /**
- * The export kinds every plan may build (D43 item 3): the Markdown manuscript and the bible's Markdown bundle. Every
- * other kind needs `EXPORTS_ALL`. The full workspace export (5.H-a, the author's own data) is never gated.
+ * The export kinds every plan may build (D43 item 3): the Markdown manuscript and the bible's Markdown bundle, and a
+ * game's design document as Markdown (12.9; owner, 2026-12-30: free as a novel's Markdown is). Every other kind needs
+ * `EXPORTS_ALL` (the design document's Word and PDF forms and the game spec among them). The full workspace export
+ * (5.H-a, the author's own data) is never gated.
  */
-export const FREE_EXPORT_KINDS: readonly string[] = ['MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN'];
+export const FREE_EXPORT_KINDS: readonly string[] = ['MANUSCRIPT_MARKDOWN', 'BIBLE_MARKDOWN', 'GDD_MARKDOWN'];
 
 export function exportKindFeature(kind: string): PlanFeature | null {
     return FREE_EXPORT_KINDS.includes(kind) ? null : 'EXPORTS_ALL';

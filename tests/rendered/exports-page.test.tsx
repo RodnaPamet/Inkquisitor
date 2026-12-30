@@ -345,6 +345,21 @@ describe('a game\'s spec (12.4)', () => {
         expect(sent.requests.find((r) => r.method === 'POST')!.body).toEqual({ kind: 'GDD_PDF' });
     });
 
+    it('on the Free plan the Markdown design document needs no plan; its Word and PDF forms and the spec name Author (owner, 2026-12-30)', async () => {
+        mockFetch({ [`GET ${API}`]: { json: game() } });
+        render(
+            <KeyboardShortcutProvider>
+                <ExportsPage workspaceSlug="ada" book={{ id: BOOK.id, title: BOOK.title }} initial={game()} planAccess={{ plan: 'FREE', canManageBilling: true }} />
+            </KeyboardShortcutProvider>,
+        );
+        const dialog = await openSpec(/^Design document \(Markdown\)/);
+        expect(document.getElementById('exports-plan-gate')).toBeNull();
+        for (const name of [/^Design document \(Word\)/, /^Design document \(PDF\)/, /^Game spec \(JSON\)/]) {
+            fireEvent.click(within(dialog).getByRole('radio', { name }));
+            expect(document.getElementById('exports-plan-gate')).toHaveTextContent('Needs the Author plan');
+        }
+    });
+
     it('names a design document in the list, and a spec made from a milestone as one', () => {
         mount(
             game({
