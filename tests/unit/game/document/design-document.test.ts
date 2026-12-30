@@ -92,7 +92,9 @@ describe('the three forms', () => {
             // Markup an author typed into a line is text, never markup of ours.
             expect([form, text.includes('<b>marks</b>') || text.includes('marks')]).toEqual([form, true]);
         }
-        expect(forms.markdown).not.toMatch(/<script|<b>marks<\/b>\s*\n#/);
+        // Never a script tag, and the author's '<b>marks</b>' never followed by a heading of ours on the next line.
+        expect(forms.markdown.includes('<script')).toBe(false);
+        expect(forms.markdown.split('<b>marks</b>').slice(1).some((after) => /^\s*\n#/.test(after))).toBe(false);
     });
 
     it('what an author typed is never read as Markdown: an entity stays its letters, a numbered opening stays a sentence', async () => {
