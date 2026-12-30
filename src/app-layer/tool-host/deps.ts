@@ -3,6 +3,7 @@
  * its own. Nothing here is read from the environment further in.
  */
 import type { AssetCheckPayload } from '@/app-layer/jobs/types';
+import type { LibraryFetch } from '@/lib/game/asset/library/polyhaven';
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
@@ -74,6 +75,8 @@ export interface ToolHostDeps {
     show: (file: { path: string; sha256: string; folder: string }) => Promise<MadePreview>;
     /** A test's; in service `asset-check` goes to the host's own queue. */
     sendCheck?: (payload: AssetCheckPayload) => Promise<unknown>;
+    /** A test's own network; in service the platform's `fetch`. Only the free library is ever asked (14.6). */
+    libraryFetch?: LibraryFetch;
     /** The host is going down. */
     signal: AbortSignal;
     /** A test's made-up computer; in service this one (`thisComputer`). */

@@ -126,3 +126,94 @@ test('name a file, see it checked, and approve it by keyboard once its licence w
     expect(existsSync(crate)).toBe(true);
     await expectNoAxeViolations(page, 'a file that was not taken in');
 });
+
+/**
+ * Bringing files in (Phase 14.6): a folder is listed first and nothing is copied; a file that is here already says where;
+ * one that no asset is named after opens the form for a new entry with its name filled in; and the credits are a file.
+ * The free library is off, and stays off here: no test asks a server on the internet, so nothing is searched.
+ */
+test('look in a folder, bring one file in, make an entry for another, and download the credits', async ({ page }) => {
+    test.setTimeout(180_000);
+    const bytes = crateGlb({ high: [0.37, 1, 0.5] });
+    writeFileSync(path.join(folder, 'crate.glb'), bytes);
+    writeFileSync(path.join(folder, 'old mill.fbx'), 'x');
+    writeFileSync(path.join(folder, 'Water Wheel.glb'), crateGlb({ high: [0.36, 1, 0.5] }));
+    const slug = await signUp(page);
+    const main = page.getByRole('main');
+    const game = await made(page, `/api/w/${slug}/books`, { title: 'The Drowned Tower', medium: 'GAME' });
+    await made(page, `/api/w/${slug}/books/${game}/elements`, { kind: 'ASSET', name: 'Crate', fields: [{ key: 'asset_type', value: 'prop' }, { key: 'height_metres', value: 1 }, { key: 'triangle_limit', value: 100 }] });
+
+    await page.goto(`/w/${slug}/books/${game}/assets`);
+    await main.getByRole('button', { name: 'Start on its files: Crate' }).click();
+    await expect(main.getByRole('heading', { level: 2, name: 'crate' })).toBeVisible();
+    await expect(main.getByTestId('assets-library-off')).toContainText('The library is turned off, and nothing is asked of it.');
+    // What it is for: with no engine chosen, nothing could be approved.
+    await main.getByRole('radio', { name: 'Unreal Engine, desktop, with Nanite' }).check();
+    await main.locator('#asset-plan-save').click();
+    await expect(main.locator('#asset-plan-save')).toBeDisabled();
+
+    // The list, by keyboard: nothing is copied by looking.
+    const from = main.getByTestId('assets-folder');
+    await tabTo(page, from.getByLabel('Where the folder is'));
+    await page.keyboard.type(folder);
+    await page.keyboard.press('Enter');
+    const rows = from.getByTestId('assets-folder-file');
+    await expect(rows).toHaveCount(3, { timeout: 60_000 });
+    await expect(rows.nth(0)).toContainText('Water Wheel.glb');
+    await expect(rows.nth(1)).toContainText('crate.glb');
+    await expect(rows.nth(1)).toContainText('Not in this game yet');
+    await expect(rows.nth(2)).toContainText('Open it in Blender and save it as GLB.');
+    expect(existsSync(path.join(process.env.LOCAL_E2E_APP_DATA!, 'projects', game, 'blobs', 'sha256', sha256Of(bytes).slice(0, 2), sha256Of(bytes)))).toBe(false);
+    await expectNoAxeViolations(page, 'a folder, listed');
+
+    // Nothing was chosen for the author, though the file is called as the asset is.
+    const choice = rows.nth(1).getByRole('combobox', { name: 'What to do with crate.glb' });
+    await expect(choice).toHaveValue('');
+    await expect(from.locator('#assets-folder-confirm')).toBeDisabled();
+    await tabTo(page, choice);
+    await choice.selectOption({ label: 'A new version of crate' });
+    await from.locator('#assets-folder-licence').selectOption({ label: 'Your own work' });
+    await tabTo(page, from.locator('#assets-folder-confirm'));
+    await page.keyboard.press('Enter');
+    await expect(from.getByTestId('assets-folder-said')).toContainText('1 file was handed over to be read into crate.');
+    await expect(main.getByTestId('asset-version-state')).toHaveText('Waiting for you', { timeout: 60_000 });
+    expect(readFileSync(path.join(process.env.LOCAL_E2E_APP_DATA!, 'projects', game, 'blobs', 'sha256', sha256Of(bytes).slice(0, 2), sha256Of(bytes))).equals(bytes)).toBe(true);
+    await main.getByTestId('asset-decision').getByRole('button', { name: 'Approve' }).click();
+    await expect(main.getByTestId('asset-version-state')).toHaveText('Approved');
+
+    // Looked at again, the same file says where it is; and the one no asset is named after offers its entry.
+    await from.getByRole('button', { name: 'Look in the folder' }).click();
+    await expect(rows.nth(1)).toContainText('Already in this game: crate, version 1, as engine-unreal/crate.glb', { timeout: 60_000 });
+    await expect(rows.nth(1).getByRole('combobox')).toHaveCount(0);
+    await expectNoAxeViolations(page, 'a folder, with what is here already');
+
+    // The credits: a file, the same each time.
+    const credits = async (): Promise<string> => {
+        const [download] = await Promise.all([page.waitForEvent('download'), main.getByRole('link', { name: 'Download the credits' }).click()]);
+        expect(download.suggestedFilename()).toBe('CREDITS.md');
+        return readFileSync(await download.path(), 'utf8');
+    };
+    const once = await credits();
+    expect(once).toContain('### crate');
+    expect(once).toContain('Licence: Your own work');
+    expect(once).not.toContain(folder);
+    expect(await credits()).toBe(once);
+
+    // "Make an asset entry": the ordinary form, with the name filled in and nothing made yet.
+    await rows.nth(0).getByRole('link', { name: 'Make an asset entry called Water Wheel' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Name')).toHaveValue('Water Wheel');
+    expect(new URL(page.url()).hash).toBe('');
+    const listed = (await (await page.request.post(`/api/w/${slug}/books/${game}/elements/page`, { data: { kinds: ['ASSET'] } })).json()) as { elements?: unknown[] };
+    expect(listed.elements ?? []).toHaveLength(1);
+
+    // The library's switch is in Settings, under Tools, and starts off. It is turned on and off again; nothing is searched.
+    await page.goto(`/w/${slug}/settings/tools`);
+    const library = page.getByTestId('tools-library');
+    await expect(library.locator('#tools-library-state')).toHaveText('Off: nothing is asked of Poly Haven');
+    await library.locator('#tools-library-switch').click();
+    await expect(library.locator('#tools-library-state')).toHaveText('On: this computer may ask Poly Haven');
+    await expectNoAxeViolations(page, 'the library, on');
+    await library.locator('#tools-library-switch').click();
+    await expect(library.locator('#tools-library-state')).toHaveText('Off: nothing is asked of Poly Haven');
+});
