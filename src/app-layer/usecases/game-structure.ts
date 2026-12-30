@@ -7,6 +7,11 @@
  * no other field and no other word of the author's is decrypted. Every read is bounded and asks for one more than it may
  * hold, so a cut is known, and the checks then say less (`src/lib/game/structure/checks.ts`). The number of statements is
  * the same for a small game and a large one, but for the entries conditions name, which are asked for a thousand at a time.
+ *
+ * ONE MOMENT, AND NO JOIN. The statements run in one `REPEATABLE READ` transaction, so a link is never read without the
+ * entry it ends at because the author saved in between. The fields are asked for by the ids of what was just read, never
+ * by a join to the entries: over a game written a minute ago, which the planner knows nothing of yet, that join looked at
+ * every field of the workspace once for each link, and a game at the bounds outlasted its transaction.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { assertPermission } from '@/app-layer/policies/permission.policy';
@@ -23,8 +28,10 @@ import { conditionEntries } from './condition-names';
 
 const THING_KINDS = STRUCTURE_KINDS.filter((k) => k !== 'LEVEL');
 const FIELD_KEYS = ['flow_role', 'start_amount', 'cap', 'needs'];
-/** An entry holds two of them at the most (a resource: what the player starts with, and the most there can be). */
-const FIELDS_MAX = 2 * (STRUCTURE_PLACES_MAX + STRUCTURE_THINGS_MAX);
+/** The kinds that hold one of them: the others' fields are not asked for. */
+const FIELD_KINDS: ReadonlySet<string> = new Set(['LEVEL', 'RESOURCE', 'QUEST']);
+/** A game at the bounds is some forty thousand rows, each field opened: longer than the default allows on a busy day. */
+const READ_TX_TIMEOUT_MS = 30_000;
 
 const FLOW_ROLES: ReadonlySet<unknown> = new Set(['start', 'between', 'ending']);
 const amount = (value: unknown): number | null => (typeof value === 'number' ? value : null);
@@ -39,8 +46,10 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     const places = await BibleElementRepository.refsOfKinds(db, ws, bookId, ['LEVEL'], STRUCTURE_PLACES_MAX + 1);
     const things = await BibleElementRepository.refsOfKinds(db, ws, bookId, THING_KINDS, STRUCTURE_THINGS_MAX + 1);
     const links = await BibleRelationRepository.endsOfTypes(db, ws, bookId, STRUCTURE_LINK_TYPES, STRUCTURE_LINKS_MAX + 1);
-    const fields = await BibleFieldRepository.listOfKeys(db, ws, bookId, ['LEVEL', 'RESOURCE', 'QUEST'], FIELD_KEYS, FIELDS_MAX + 1);
-    const asked = await BibleRelationFieldRepository.listOfKeys(db, ws, bookId, ['leads_to'], ['needs'], STRUCTURE_LINKS_MAX + 1);
+    const held = [...places.slice(0, STRUCTURE_PLACES_MAX), ...things.slice(0, STRUCTURE_THINGS_MAX)];
+    const ways = links.slice(0, STRUCTURE_LINKS_MAX);
+    const fields = await BibleFieldRepository.valuesOfKeys(db, ws, held.filter((e) => FIELD_KINDS.has(e.kind)).map((e) => e.id), FIELD_KEYS);
+    const asked = await BibleRelationFieldRepository.valuesOfKeys(db, ws, ways.filter((l) => l.type === 'leads_to').map((l) => l.id), ['needs']);
 
     const values = new Map<string, Map<string, FieldValue | null>>();
     for (const f of fields) {
@@ -49,7 +58,7 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
     }
     const needsOf = new Map(asked.map((f) => [f.relationId, decodeFieldValue(f.value)] as const));
     const needs = (value: FieldValue | null | undefined) => (isConditionValue(value) ? value : null);
-    const entries = [...places.slice(0, STRUCTURE_PLACES_MAX), ...things.slice(0, STRUCTURE_THINGS_MAX)].map((e): StructureEntry => {
+    const entries = held.map((e): StructureEntry => {
         const field = (key: string) => values.get(e.id)?.get(key);
         const role = field('flow_role');
         return {
@@ -62,21 +71,26 @@ async function readStructureGame(db: PrismaTx, ctx: WorkspaceRequestContext, boo
             needs: e.kind === 'QUEST' ? needs(field('needs')) : null,
         };
     });
-    const read = links.slice(0, STRUCTURE_LINKS_MAX).map((l) => ({ id: l.id, type: l.type as StructureLinkType, fromId: l.fromElementId, toId: l.toElementId, needs: l.type === 'leads_to' ? needs(needsOf.get(l.id)) : null }));
+    const read = ways.map((l) => ({ id: l.id, type: l.type as StructureLinkType, fromId: l.fromElementId, toId: l.toElementId, needs: l.type === 'leads_to' ? needs(needsOf.get(l.id)) : null }));
     const standing = await conditionEntries(db, ctx, bookId, [...entries.map((e) => e.needs), ...read.map((l) => l.needs)].filter((c) => c !== null));
-    const held = new Set(entries.map((e) => e.id));
-    const pastABound = places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX || fields.length > FIELDS_MAX || asked.length > STRUCTURE_LINKS_MAX;
-    const toUnknownKind = unknownKinds > 0 && read.some((l) => !held.has(l.fromId) || !held.has(l.toId));
+    const known = new Set(entries.map((e) => e.id));
+    // The fields are those of what was read, all of them, so only the entries and the links can be cut.
+    const pastABound = places.length > STRUCTURE_PLACES_MAX || things.length > STRUCTURE_THINGS_MAX || links.length > STRUCTURE_LINKS_MAX;
+    const toUnknownKind = unknownKinds > 0 && read.some((l) => !known.has(l.fromId) || !known.has(l.toId));
     return { entries, links: read, standing: new Set(standing.map((e) => e.id)), cut: pastABound || toUnknownKind };
 }
 
 export async function getGameStructure(ctx: WorkspaceRequestContext, bookId: string): Promise<StructureView> {
     await assertPermission(ctx, 'bible.view');
-    const { game, unknown } = await runInWorkspaceContext(ctx, async (db) => {
-        const book = await requireGame(db, ctx, bookId);
-        const unknown = await unknownKindEntries(db, ctx.workspaceId, book);
-        return { game: await readStructureGame(db, ctx, book.id, unknown), unknown };
-    });
+    const { game, unknown } = await runInWorkspaceContext(
+        ctx,
+        async (db) => {
+            const book = await requireGame(db, ctx, bookId);
+            const unknown = await unknownKindEntries(db, ctx.workspaceId, book);
+            return { game: await readStructureGame(db, ctx, book.id, unknown), unknown };
+        },
+        { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' },
+    );
     // Worked out once the transaction is over: no connection is held while it is.
     return structureView(checkStructure(game), unknown);
 }

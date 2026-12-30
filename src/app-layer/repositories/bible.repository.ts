@@ -603,6 +603,19 @@ export const BibleFieldRepository = {
     },
 
     /**
+     * The stored values of these keys for these entries (12.7: the structure checks), by the ids alone and with no join: the
+     * planner answers it from the entries' own index whatever it knows of the tables, where a join to the entries went
+     * quadratic over a game written a minute ago. An entry holds a key once, so the ids times the keys bound it.
+     */
+    valuesOfKeys(db: Db, workspaceId: string, elementIds: readonly string[], keys: readonly string[]) {
+        return db.bibleField.findMany({
+            where: { workspaceId, elementId: { in: [...elementIds] }, key: { in: [...keys] } },
+            select: { elementId: true, key: true, value: true },
+            take: elementIds.length * keys.length,
+        });
+    },
+
+    /**
      * The stored values of these keys over the book's entries of these kinds (12.4: every condition a game's entries hold),
      * each with its entry's name. In id order; `take` bounds it. No key, no query.
      */
@@ -939,6 +952,15 @@ export const BibleRelationFieldRepository = {
             where: { workspaceId, relationId: { in: [...relationIds] } },
             select: { relationId: true, key: true, value: true },
             take,
+        });
+    },
+
+    /** `BibleFieldRepository.valuesOfKeys` for these links (12.7): by the ids alone, with no join. */
+    valuesOfKeys(db: Db, workspaceId: string, relationIds: readonly string[], keys: readonly string[]) {
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
+            select: { relationId: true, key: true, value: true },
+            take: relationIds.length * keys.length,
         });
     },
 

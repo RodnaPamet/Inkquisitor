@@ -173,6 +173,16 @@ it('one link past what may be read: no “nothing leads here”, and the cut is 
     expect(cut.checks.find((c) => c.id === 'UNREACHABLE')).toMatchObject({ state: 'NOT_ASSESSED', reason: 'CUT' });
 });
 
+it('reads the game at one moment, and asks for the fields by the ids it read, never through a join', async () => {
+    const { statements } = await countStatements(() => getGameStructure(ctx, game.gameId));
+    // One moment: a link is never read without the entry it ends at because somebody saved in between.
+    expect(statements.filter((s) => /ISOLATION LEVEL REPEATABLE READ/i.test(s))).toHaveLength(1);
+    // A join from the fields to the entries is the plan that went quadratic over a game the planner knew nothing of.
+    const fields = statements.filter((s) => /FROM "public"\."Bible(?:Relation)?Field"/.test(s));
+    expect(fields).toHaveLength(2);
+    for (const s of fields) expect(s).not.toMatch(/\bJOIN\b/i);
+});
+
 it('sends the same statements for a small game and a large one', async () => {
     const large = await seedWide('Many rooms', 300, 900);
     const count = (id: string) => countStatements(() => getGameStructure(ctx, id));
