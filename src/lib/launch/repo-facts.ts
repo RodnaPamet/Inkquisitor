@@ -287,6 +287,20 @@ function reviewedCommitStanding(root: string, sha: string, pathspecs: readonly s
     return changed.length ? { standing: 'REVIEWED_PATHS_CHANGED', changed } : { standing: 'COVERS' };
 }
 
+/**
+ * Studying games (Phase 17.1; D81): counsel signs the rights matrix CELL BY CELL, in a brief of its own. What a cell's
+ * sign-off covers is the RULES a cell is judged by and the words an author is refused in, never the matrix itself
+ * (`src/lib/game/evidence/rights.ts`): opening a cell is an edit of that file made AFTER the commit counsel read, so
+ * were it listed here no sign-off could ever stand. `src/lib/launch/study-rights.ts` judges each cell.
+ */
+export const STUDY_REVIEW_PATH = 'docs/launch-reviews/game-study-review.md';
+export const STUDY_REVIEWED_PATHS: readonly string[] = ['src/lib/game/evidence/acts.ts', 'src/lib/game/evidence/vocabulary.ts'];
+
+/** What git says of the commit a cell's sign-off names (`STUDY_REVIEWED_PATHS`): the trademark sign-off's own rules. */
+export function studyCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
+    return reviewedCommitStanding(root, sha, STUDY_REVIEWED_PATHS, (file) => STUDY_REVIEWED_PATHS.includes(file), git);
+}
+
 /** What git says of the commit the trademark sign-off names: neither the pattern wording (D51) nor a game's (D74) is the launch's. */
 export function trademarkCommitStanding(root: string, sha: string, git: GitRunner = realGit): TrademarkCommitStanding {
     return reviewedCommitStanding(root, sha, TRADEMARK_REVIEWED_PATHS, (file) => !isPatternReviewedPath(file) && !isGameReviewedPath(file), git);
