@@ -19,7 +19,8 @@
  * `BACKUP_EXCLUDED` to read; the hosted backup, `deploy/backup/backup.sh`, and the Mac Mini's pre-migration dump,
  * `deploy/vm-apply/remote.sh`, spell the same flag, held equal by `tests/unit/deploy/deploy-scripts.test.ts`), the
  * workspace export, the bible bundle, the project text folder, word search, the vector store and any sync. "Evidence
- * is never backed up or copied off this computer." (the About tab, owner 2026-12-30.) Going back to a dump loses every study, and a restore must say so first.
+ * is never backed up or copied off this computer." (the About tab, owner 2026-12-30.) Going back to a dump loses
+ * every study, and a restore must say so first.
  */
 import { runInWorkspaceContext, type PrismaTx, type WorkspaceScope } from '@/lib/db/rls-middleware';
 
