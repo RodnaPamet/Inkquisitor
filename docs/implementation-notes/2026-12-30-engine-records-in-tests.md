@@ -29,10 +29,10 @@ The tests:
   judge them; nothing is mocked.
 - `tests/helpers/tool-host.ts`: `hostDeps` hands `NO_RECORDS` unless the test says otherwise, so no host test reads the
   repository's folder by default.
-- `blender-host.test.ts`: the mock is gone. The case states six ways of "not this one" (no record; the version before;
-  another command; another tool; an older add-on; a record that says FAIL), each refused `ENGINE_NOT_CHECKED` with no
-  question asked and nothing written, and then a record of this version, with which the change is asked, copied,
-  written and proved as before.
+- `blender-host.test.ts`: the mock is gone. The case states eight ways of "not this one" (no record; the version before;
+  another command; another tool; another system; another processor; an older add-on; a record that says FAIL), each
+  refused `ENGINE_NOT_CHECKED` with no question asked and nothing written, and then a record of this version, with
+  which the change is asked, copied, written and proved as before.
 - `level-builds.test.ts`: the mock is gone. Every case runs on a stated record of Blender 5.2.6 building a level; the
   "nobody has checked" case states three (none, the version before, this version for another command).
 - `tool-runs.test.ts`: its `ENGINE_NOT_CHECKED` case passed already, on a version no record will ever name ("0.0.1");
@@ -40,7 +40,21 @@ The tests:
 - `tools-found.test.ts`: the Tools page's "seen to work" count was asserted as 0 from the real folder; it is now counted
   from stated records (none, another version, another tool, this version: 0, 0, 0, 2).
 
+- `tests/unit/tools/records.test.ts`: the default is proved where no repository's folder is in play. In a made-up
+  release folder with one record, `recordStateFor` asked with no records handed over (as the host asks in service) reads
+  that folder: CURRENT for the recorded version, NONE for another.
+
 `tests/guards/engine-records-current.test.ts` still reads the real folder, and is the only test that does.
+
+## How the review tried it
+
+Each of these was made in the product code, seen to fail at least one of the tests above, and put back: every tool
+counts as checked; no tool does; `engineChecked` ignores the records it is handed; a record of any version, of any
+system, of any processor, or for any command counts; a record whose newest line says FAIL counts; the host hands on no
+records; the Tools page ignores the records it is handed; the folder is never read. With the record of #248 and four
+made-up current records beside it (Blender 0.0.1, 5.2.5, 5.3.0 and 9.8.7, every command PASS) in `docs/engine-records`,
+the unit, rendered and Blender suites and the integration files that reach the tools gave the same verdicts as with the
+folder empty. None of those files is part of the change.
 
 ## Decisions and trade-offs
 
