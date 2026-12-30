@@ -1,0 +1,22 @@
+{
+  "$comment": "Which kinds of a game's bible a role kind of the game vocabulary may be bound to (Phase 17.1, D81): a row lets a role of `roleKind`, in a card or a pattern drawn from a studied game, stand for an entry of one of `bibleKinds` in the author's own game. Exactly one row a role kind, in the vocabulary's order; a role kind with no fitting kind in this version has an empty list and says why. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash`, as for the story tables); an edit after the review leaves the table unreviewed until the owner reviews it again.",
+  "table": "game-role-kinds",
+  "version": 1,
+  "provenance": "Written for Phase 17.1 from the game vocabulary (src/lib/game/dissection/vocabulary.ts) and the kinds a game's bible offers in this version: the game kinds of 12.4 and the story kinds a game shares (src/lib/bible/kinds.ts, src/lib/bible/templates). Each row names only kinds this version has a template for, so a kind that is stored and not yet shipped (a screen of the interface) has no row to stand in until it ships.",
+  "reviewedAt": null,
+  "reviewedBy": null,
+  "reviewedHash": null,
+  "rows": [
+    { "roleKind": "PLAYER", "bibleKinds": ["CHARACTER"], "reason": "The one the person plays as is a person of the story, and the bible keeps people as characters." },
+    { "roleKind": "OPPONENT", "bibleKinds": ["ENEMY", "CHARACTER"], "reason": "What acts against the player is an enemy where the game treats it as a kind to be fought, and a character where it is a person of the story." },
+    { "roleKind": "HELPER", "bibleKinds": ["CHARACTER"], "reason": "Whoever acts for the player without being played is a person of the story." },
+    { "roleKind": "PLACE", "bibleKinds": ["LEVEL", "SETTING"], "reason": "Somewhere the player can be is a level where it is built to be played through, and a setting where it is a place of the story." },
+    { "roleKind": "ITEM", "bibleKinds": ["ITEM", "OBJECT"], "reason": "One thing the player holds is an item where the game gives it a use, and an object where it matters to the story." },
+    { "roleKind": "RESOURCE", "bibleKinds": ["RESOURCE"], "reason": "What the game counts in amounts is a resource in the bible too." },
+    { "roleKind": "ABILITY", "bibleKinds": ["ABILITY"], "reason": "What the one being played can do is an ability in the bible too." },
+    { "roleKind": "SKILL", "bibleKinds": ["MECHANIC"], "reason": "What the person learns to do is learnt on a mechanic: the action, the rule that answers it and what the player sees, which is where the bible says what there is to learn." },
+    { "roleKind": "GOAL", "bibleKinds": ["QUEST"], "reason": "Something the game asks the player to bring about, with a way to tell that it was done, is a quest." },
+    { "roleKind": "RULE", "bibleKinds": ["SYSTEM", "MECHANIC", "WORLD_RULE"], "reason": "A regularity of play belongs to one mechanic, or to a system of several, and a regularity of the world to a world rule." },
+    { "roleKind": "SCREEN", "bibleKinds": [], "reason": "The bible has no kind for a menu or a panel in this version: the kind is stored and has no template yet, so a screen is bound to nothing until it ships." }
+  ]
+}

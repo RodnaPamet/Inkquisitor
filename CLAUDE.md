@@ -1266,6 +1266,16 @@ src/lib/tools/               → catalogue version 5: the step `mesh.collision`,
 tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
 ```
 
+Phase 17.1, first part (studying a game: the words and the shapes; D81; no table, route or page yet) added:
+
+```
+src/lib/game/dissection/     → vocabulary (role kinds, moves, ties, constraints, the two orders; stored codes `game:`; imports
+                               nothing), role-kinds.json + role-kinds (THE reviewed table, loaded as the story tables are),
+                               input-shape (a studied game as engine relations; gamePatternRule, gameFinding), evidence (the
+                               eight kinds, each locator's check, a claim's three statuses): pure and client-safe
+tests/unit/game/dissection/  → the engine's answers over invented games; the table's review; every locator's refusal
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4834,6 +4844,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   read before the author's `filesTrusted`; what changed is worked out from our own manifest. A write to a READ-ONLY file is
   refused (`NOT_CHECKED_OUT` in Perforce, else `READ_ONLY`) and the flag is never cleared. Whoever leans on a file's
   `kept` reads those bytes back and hashes them.
+- **Studying a game: words and shapes (Phase 17.1; D81).** `src/lib/patterns/vocabulary.ts` is frozen: the game vocabulary
+  is its own module, imports nothing, and every code it stores carries `game:` (a bare code, or a story one, is not ours).
+  The logic engine is UNCHANGED and gets no new mechanic: a loop is CLOSURE over "turns into", derived from an action that
+  fills both `takes` and `gives`. TWO ORDERS, NEVER MIXED: CAPTURED is this player's run; FIXED is only the pairs a
+  dissection cites with the occurrence of a lock, read as their closure, never a captured rank, so an order seen once is
+  never fixed and a pattern that needs it reads NOT_ASSESSED where no lock is cited. A recorded study is EXTRACTED over the
+  author's list of parts (READ or CUT): an absence is worded only for NOT_FOUND (`absenceMayBeWorded`), and a "not" is TRUE
+  only over the author's own complete table. A locator is checked against what the application holds (`checkEvidence`); a
+  kind with nothing held is refused, and TELEMETRY counts for the author's own builds alone. `role-kinds.json` names only
+  kinds a game's bible offers, in the bible's order, and an edit after its review reads as unreviewed.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text
