@@ -1,7 +1,8 @@
 /**
  * EXPORT RETENTION (Phase 6.2, D39; the daily `export-retention` job, payload `{}`): a ready file is kept
  * `EXPORT_RETENTION_DAYS` (30) days, and only the NEWEST of its kind per book — when a newer one becomes READY the
- * build makes every older one due at once (`expireOlderOfKind`). This job deletes the stored objects of READY exports
+ * build makes every older one due at once (`expireOlderOfKind`; a spec made from a milestone, 12.9, is judged only
+ * against specs of the same recorded version, and a spec of the game as it stands only against its own kind). This job deletes the stored objects of READY exports
  * past `expiresAt` and marks them EXPIRED (the object key cleared). The ROW stays: its recorded version
  * (`ExportSnapshot`) is kept, so the author can rebuild the same file from it.
  *

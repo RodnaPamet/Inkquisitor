@@ -360,7 +360,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
     const request = parsed.data;
     const row = await runInWorkspaceContext(ctx, async (db): Promise<KnownExportRow> => {
         assertExportKindOfMedium((await requireBook(db, ctx, bookId)).medium, request.kind);
-        // Phase 7.1 (D43): every kind but the Markdown manuscript and the bible's Markdown bundle is a paid plan's.
+        // Phase 7.1 (D43): every kind but the Markdown manuscript, the bible's Markdown bundle and a game's Markdown design document (owner, 2026-12-30) is a paid plan's.
         await assertExportKindAllowed(db, ctx, request.kind);
         const reads = exportReads(request.kind);
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);

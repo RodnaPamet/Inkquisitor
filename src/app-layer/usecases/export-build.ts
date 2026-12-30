@@ -668,7 +668,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 await logEvent(ctx, { action: 'EXPORT_FAILED', entityType: 'Export', entityId: row.id, details: { bookId: row.bookId, kind: row.kind, reason: 'VERSION_GONE' } }, { db, actorType: 'SYSTEM' });
                 return 'VERSION_GONE' as const;
             }
-            const older = await ExportFileRepository.expireOlderOfKind(db, ctx.workspaceId, row.bookId, row.kind, row.id, finishedAt);
+            const older = await ExportFileRepository.expireOlderOfKind(db, ctx.workspaceId, row.bookId, row.kind, { id: row.id, fromMilestone: row.fromMilestone, snapshotId: version.id }, finishedAt);
             await logEvent(
                 ctx,
                 {

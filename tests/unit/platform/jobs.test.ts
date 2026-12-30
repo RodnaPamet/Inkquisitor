@@ -129,7 +129,7 @@ describe('schedules', () => {
         expect([...LONG_JOBS].sort()).toEqual(['research-run', 'source-ingest', 'stress-test']);
         expect([...NIGHTLY_JOBS].sort()).toEqual(['continuity-check', 'draft-read']);
         // What starts a tool on the author's computer (13.2): the tool host's alone, in the desktop application.
-        expect([...TOOL_HOST_JOBS].sort()).toEqual(['asset-check', 'asset-file', 'asset-preview', 'game-run', 'project-bible', 'project-folder', 'run-rollback', 'tool-call-check', 'tools-discover']);
+        expect([...TOOL_HOST_JOBS].sort()).toEqual(['asset-check', 'asset-errand', 'asset-file', 'asset-preview', 'game-run', 'project-bible', 'project-folder', 'run-rollback', 'tool-call-check', 'tools-discover']);
         // The dispatchers that fan the nightly jobs out are short, and stay the main Worker's.
         expect(queueOf('continuity-dispatch')).toBe(QUEUE_NAME);
         expect(queueOf('draft-read-dispatch')).toBe(QUEUE_NAME);

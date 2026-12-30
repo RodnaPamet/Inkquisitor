@@ -32,6 +32,7 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { DOCUMENT_SECTION_IDS, DOCUMENT_WORDS } from '@/lib/game/document/headings';
 import { GAME_ITEM_IDS, MILESTONES_PER_GAME_MAX, type GameItemResult, type GameReadinessView } from '@/lib/game/readiness/vocabulary';
+import { EXPORT_RETENTION_DAYS } from '@/lib/export/options';
 import { acquireStreamSlot, MAX_STREAMS_PER_WORKSPACE, STREAM_RETRY_AFTER_SECONDS, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { withTempStorageRoot } from '../helpers/exports';
@@ -347,6 +348,39 @@ describe('milestones', () => {
         expect((await refusal(requestExport(ctx, other.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, milestoneId: kept.id }, { enqueue: async () => undefined }))).status).toBe(404);
         expect((await refusal(requestExport(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', milestoneId: 'not an id' }, { enqueue: async () => undefined }))).status).toBe(400);
         expect((await getExportsPage(ctx, game.gameId)).game?.milestones.map((x) => x.id)).toEqual([kept.id]);
+    });
+
+    it('the newest-of-a-kind rule judges the game as it stands and each milestone apart (owner, 2026-12-30)', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const game = await seedGame(ctx);
+        const due = async (id: string) => (await prisma.export.findUniqueOrThrow({ where: { id }, select: { expiresAt: true } })).expiresAt!.getTime() <= Date.now() + 1000;
+        const spec = (milestoneId?: string) => made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, ...(milestoneId ? { milestoneId } : {}) });
+
+        const m1 = await markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'One' });
+        const standing1 = await spec();
+        const fromM1 = await spec(m1.id);
+        // A spec of a milestone leaves the game's own spec as it was, and the other way round.
+        expect(await due(standing1.id)).toBe(false);
+        expect(await due(fromM1.id)).toBe(false);
+
+        await updateElementFields(ctx, game.gameId, game.itemId, { baseVersion: 1, fields: [{ key: 'weight_kg', value: 3 }] });
+        const m2 = await markGameMilestone(ctx, game.gameId, { stage: 'SYSTEMS', title: 'Two' });
+        const fromM2 = await spec(m2.id);
+        // Another milestone's spec is no newer copy of this one's.
+        expect(await due(fromM1.id)).toBe(false);
+
+        const standing2 = await spec();
+        // The game's newer spec makes its older one due, and no milestone's.
+        expect(await due(standing1.id)).toBe(true);
+        expect([await due(fromM1.id), await due(fromM2.id), await due(standing2.id)]).toEqual([false, false, false]);
+
+        const fromM1Again = await spec(m1.id);
+        // A newer spec of the SAME milestone is, and makes the older due; nothing else moves.
+        expect(await due(fromM1.id)).toBe(true);
+        expect([await due(fromM2.id), await due(standing2.id), await due(fromM1Again.id)]).toEqual([false, false, false]);
+        // The 30-day window itself is as ever.
+        const kept = await prisma.export.findUniqueOrThrow({ where: { id: fromM2.id }, select: { expiresAt: true, finishedAt: true } });
+        expect(kept.expiresAt!.getTime() - kept.finishedAt!.getTime()).toBe(EXPORT_RETENTION_DAYS * DAY);
     });
 
     it('a game holds at most fifty: the next is refused by name, and marked once its owner has deleted one', async () => {

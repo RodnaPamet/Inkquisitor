@@ -96,7 +96,9 @@ reason). Build a new EPUB instead.
 ## How long files are kept
 
 - The **newest** ready file of each kind for a book is kept for **30 days**.
-- When you build a newer file of the same kind, the older one is deleted.
+- When you build a newer file of the same kind, the older one is deleted. For a game, a spec made from a milestone
+  counts apart: it replaces only an older spec made from the same milestone, and a spec of the game as it stands
+  replaces only an older one of the game as it stands.
 - After 30 days the file is deleted. The row stays, marked **Expired**.
 
 Every export records the exact version of the book it was built from. **Rebuild** makes the same file again from that

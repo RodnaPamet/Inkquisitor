@@ -49,6 +49,14 @@ export const WorkspaceDeletionRepository = {
         return (await db.book.findMany({ where: { workspaceId, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true } })).map((b) => b.id);
     },
 
+    /**
+     * 17.1: the folders of a workspace's studies of games (`<app data>/evidence/<folderId>/`), in id order after `after`. The
+     * purge's one reading of the evidence room, outside row-level security: two random ids a row, never a sealed column.
+     */
+    async evidenceFolders(db: Db, workspaceId: string, after: string, take: number): Promise<Array<{ id: string; folderId: string }>> {
+        return db.evidenceStudy.findMany({ where: { workspaceId, id: { gt: after } }, orderBy: { id: 'asc' }, take, select: { id: true, folderId: true } });
+    },
+
     /** What a workspace holds, counted (an audit row's details: counts only). */
     async contents(db: Db, workspaceId: string): Promise<{ bookCount: number; memberCount: number }> {
         const [bookCount, memberCount] = [await db.book.count({ where: { workspaceId } }), await db.workspaceMembership.count({ where: { workspaceId } })];

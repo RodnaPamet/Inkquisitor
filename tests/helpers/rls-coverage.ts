@@ -19,6 +19,9 @@
  *   - on `WorkspaceMembership` and `WorkspaceInvite` (the rows the scope is computed from), the RESTRICTIVE
  *     `book_scope_insert` / `_update` / `_delete` policies, each limited to its command, admitting a write only from a
  *     context that acts for no person or a full member (`BOOK_SCOPE_WRITER_POLICIES`);
+ *   - on every table of the evidence room (17.1, D82: a table whose name starts `Evidence`, `isEvidenceTable`), an
+ *     `evidence_room` policy that is EXACTLY RESTRICTIVE, TO public, FOR ALL, with USING and WITH CHECK
+ *     `EVIDENCE_ROOM_PRINTED` (the room is open, or the role is not app_user); and on no other table;
  *   - and no other policy (a permissive sibling is OR'd in and could open it).
  *
  * The expressions are compared as PostgreSQL normalises them in
@@ -26,6 +29,7 @@
  * searched for a substring: "reads app.workspace_id" is true of an inverted
  * policy (`!=`) and of a vacuous one (`… IS NOT NULL`) alike.
  */
+import { isEvidenceTable } from '@/lib/game/evidence/room';
 import { BOOK_SCOPE_SOURCE_TABLES, BOOK_SCOPE_WRITER_POLICIES, expectedBookScopePrinted, WRITER_PREDICATE_PRINTED, type BookScopedTable, type BookScopeWriterPolicy } from './book-scope';
 
 export interface PolicyFacts {
@@ -54,7 +58,10 @@ function printedIdentifier(name: string): string {
     return /^[a-z_][a-z0-9_]*$/.test(name) ? name : `"${name}"`;
 }
 
-type PolicyName = 'workspace_isolation' | 'superuser_bypass' | 'book_scope' | BookScopeWriterPolicy;
+type PolicyName = 'workspace_isolation' | 'superuser_bypass' | 'book_scope' | 'evidence_room' | BookScopeWriterPolicy;
+
+/** The evidence room's second lock as `pg_policies` prints it (PostgreSQL 16): both of its terms, and nothing else. */
+export const EVIDENCE_ROOM_PRINTED = "((current_setting('app.evidence_room'::text, true) = 'open'::text) OR (current_setting('role'::text) <> 'app_user'::text))";
 
 /** The policies a table must carry, exactly: `book_scope` too when the table is book-scoped. */
 export function expectedPolicies(table: string, book: BookScopedTable | null = null): Partial<Record<PolicyName, Omit<PolicyFacts, 'name'>>> {
@@ -69,6 +76,7 @@ export function expectedPolicies(table: string, book: BookScopedTable | null = n
                   ]),
               )
             : {}),
+        ...(isEvidenceTable(table) ? { evidence_room: { permissive: 'RESTRICTIVE', roles: ['public'], cmd: 'ALL', qual: EVIDENCE_ROOM_PRINTED, withCheck: EVIDENCE_ROOM_PRINTED } } : {}),
         workspace_isolation: { permissive: 'PERMISSIVE', roles: ['public'], cmd: 'ALL', qual: predicate, withCheck: predicate },
         superuser_bypass: {
             permissive: 'PERMISSIVE',

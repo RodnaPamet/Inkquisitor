@@ -98,6 +98,9 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     'Export.fileKey': NOT_TEXT,
     'Export.validationMessages': NOT_TEXT,
     'ExportCover.fileKey': NOT_TEXT,
+    // 17.1 (D82): a study's key. The words of a studied game are sealed with it, outside the manifest, and are no part of
+    // the author's own book: a brief is never held to them, and no research index reads the evidence room.
+    'EvidenceKey.studyKey': NOT_TEXT,
     'MaterialAnswer.text': INDEXED,
     'MaterialVersion.content': INDEXED,
     'QueryLetterVariant.agentName': 'a literary agent’s name: a real person a brief may research',

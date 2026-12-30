@@ -29,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function BookReadinessPage({ params }: { params: Promise<{ workspaceSlug: string; bookId: string }> }) {
     const { workspaceSlug, bookId } = await params;
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
-    const { canEdit } = await bookEditAccess(ctx, bookId);
+    const { canEdit, canDeleteParts } = await bookEditAccess(ctx, bookId);
     const book = await orNotFound(requireBookForPage(ctx, bookId));
     if (book.medium === 'GAME') {
         const view = await orNotFound(getGameReadiness(ctx, bookId));
@@ -37,7 +37,7 @@ export default async function BookReadinessPage({ params }: { params: Promise<{ 
         const kindLabels = Object.fromEntries(kindSummaries('GAME').map((k) => [k.kind, k.label] as const));
         return (
             <ClientMessages namespaces={['game.milestones']}>
-                <GameReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} view={view} milestones={milestones} milestonesMax={max} kindLabels={kindLabels} canEdit={canEdit} canDelete={canEdit && ctx.permissions.books.delete} />
+                <GameReadinessPage workspaceSlug={ctx.workspaceSlug} book={{ id: book.id, title: book.title }} view={view} milestones={milestones} milestonesMax={max} kindLabels={kindLabels} canEdit={canEdit} canDelete={canDeleteParts && ctx.permissions.books.delete} />
             </ClientMessages>
         );
     }

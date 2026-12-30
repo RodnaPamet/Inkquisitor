@@ -19,3 +19,12 @@ export const GAME_RELEASED: boolean = false;
  * not start, except on a test server. It turns true after 14.H, in a commit of its own, and never before `GAME_RELEASED`.
  */
 export const TOOLS_RELEASED: boolean = false;
+
+/**
+ * WHETHER STUDYING A GAME IS RELEASED (Phase 17.1; D81, D82): the routes and pages of Phase 17. Apart from
+ * `GAME_RELEASED`, because the first desktop release may turn that one on long before counsel has read the brief on
+ * studying games (`docs/launch-reviews/game-study-review.md`). While it is false every one of them is the 404 a page
+ * that does not exist gets, except on a test server (`studiesOffered`, `src/lib/game/studies-offered.ts`). It turns
+ * true in a commit of its own; 17.H holds the test that guards that commit.
+ */
+export const GAME_STUDIES_RELEASED: boolean = false;

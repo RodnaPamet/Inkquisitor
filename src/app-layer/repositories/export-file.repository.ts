@@ -291,10 +291,25 @@ export const ExportFileRepository = {
         return r.count === 1;
     },
 
-    /** A newer export of the kind is ready: every older ready one of the book is due now (D39: the newest is kept). */
-    async expireOlderOfKind(db: Db, workspaceId: string, bookId: string, kind: ExportKind, newerId: string, now: Date): Promise<number> {
+    /**
+     * A newer export of the kind is ready: every older ready one of the book IN ITS GROUP is due now (D39: the newest is
+     * kept). The group is the kind for an export of the book as it stands. A spec made FROM A MILESTONE (12.9; owner,
+     * 2026-12-30) is a group of its own with the other specs of the same recorded version (`snapshotId`, which is how a
+     * row names its milestone: the row holds no milestone id, and two milestones of one version give the same bytes),
+     * so a spec of the game now never makes a milestone's due, nor the other way round, nor one milestone's another's.
+     */
+    async expireOlderOfKind(db: Db, workspaceId: string, bookId: string, kind: ExportKind, newer: { id: string; fromMilestone: boolean; snapshotId: string }, now: Date): Promise<number> {
         const r = await db.export.updateMany({
-            where: { workspaceId, bookId, kind, status: 'READY', id: { not: newerId }, expiresAt: { gt: now } },
+            where: {
+                workspaceId,
+                bookId,
+                kind,
+                status: 'READY',
+                id: { not: newer.id },
+                expiresAt: { gt: now },
+                fromMilestone: newer.fromMilestone,
+                ...(newer.fromMilestone ? { snapshotId: newer.snapshotId } : {}),
+            },
             data: { expiresAt: now },
         });
         return r.count;

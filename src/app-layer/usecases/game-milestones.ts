@@ -8,6 +8,8 @@
  *                         found by its content, else made) and the milestone names it. An empty game is refused
  *                         `EMPTY_GAME` (rule 6). It locks nothing: work goes on.
  *   deleteGameMilestone   `books.delete` (the OWNER). The version it recorded is then the retention's, as any other.
+ *                         Allowed on a game read-only past the plan's book limit, to make room, as a read-only book's
+ *                         parts may be deleted (owner, 2026-12-30); never on the sample book.
  *   getMilestoneChanges   `bible.view`. The game's spec then against its spec now, row by row, the version left out
  *                         (`milestoneChanges`): an edit of a design note alone is no change.
  *
@@ -21,7 +23,7 @@
  * since", are untouched: both are read from the recorded game. A game holding a condition that names a deleted entry may still be marked;
  * a spec of that milestone is then refused by the exporter by name, as one of the game would be.
  *
- * LOCKS: the writability seam first, then `game-milestones:<bookId>`, then the version's content lock; audit last. No
+ * LOCKS: the writability seam first (a deletion: the sample question, then the game), then `game-milestones:<bookId>`, then the version's content lock; audit last. No
  * model is called, and no title reaches a log, an audit row or a job.
  *
  * A WHOLE GAME IN THE WEB PROCESS (audit A-58, A-115, kept for a game): marking a milestone and "what changed since" each
@@ -55,7 +57,7 @@ import { milestoneChanges } from '@/lib/game/readiness/milestone-changes';
 import { sanitiseMilestoneTitle } from '@/lib/game/readiness/storage';
 import { isGameStage, MILESTONES_PER_GAME_MAX, type GameMilestoneView, type MilestoneChangesView } from '@/lib/game/readiness/vocabulary';
 import { requireGame } from './bible-common';
-import { requireWritableGame } from './book-writability';
+import { assertNotSampleBook, requireWritableGame } from './book-writability';
 import { isExportTooLarge } from './bible-export';
 import { readGameSnapshot } from './game-snapshot';
 
@@ -196,7 +198,11 @@ export async function markGameMilestone(ctx: WorkspaceRequestContext, bookId: st
 export async function deleteGameMilestone(ctx: WorkspaceRequestContext, bookId: string, milestoneId: string): Promise<void> {
     await assertPermission(ctx, 'books.delete');
     await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableGame(db, ctx, bookId);
+        // A game read-only past the plan's book limit may lose a milestone to make room, as a read-only book may lose a
+        // part (owner, 2026-12-30): no plan refusal here; marking one still asks the seam. The sample book is read-only
+        // throughout (D44), so it is asked first, as every part deletion asks it.
+        await assertNotSampleBook(db, ctx, bookId);
+        await requireGame(db, ctx, bookId);
         await GameMilestoneRepository.lock(db, bookId);
         const row = await GameMilestoneRepository.find(db, ctx.workspaceId, bookId, milestoneId);
         if (!row || !(await GameMilestoneRepository.delete(db, ctx.workspaceId, bookId, milestoneId))) throw new NotFoundError('Milestone not found.');
