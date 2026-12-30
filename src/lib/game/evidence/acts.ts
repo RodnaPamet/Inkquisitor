@@ -24,7 +24,7 @@
  * cell stale.
  */
 import { ForbiddenError } from '@/lib/errors/types';
-import { CELL_STATES, RIGHTS_MATRIX, strictest, type CellState, type StudyAct, type StudyBasis } from './rights';
+import { RIGHTS_MATRIX, type CellState, type StudyAct, type StudyBasis } from './rights';
 import type { RightsHolder, StudyRefusal, StudyRefusalDetails, TargetAnswer } from './vocabulary';
 
 /** A study's newest declaration, as the rules read it. The texts it holds beside these are sealed and are not asked here. */
@@ -78,6 +78,17 @@ export function isActGrant(value: unknown): value is ActGrant {
 }
 
 export type ActVerdict = { allowed: true; grant: ActGrant } | ({ allowed: false } & StudyRefusalDetails);
+
+/**
+ * Rule 1's order, from the mildest to the strictest. It is here, among the rules counsel reviews, and not beside the
+ * table (`rights.ts`, whose edit opens a cell and stales no sign-off): which state is the stricter is a rule.
+ */
+const STRICTNESS: readonly CellState[] = ['ALLOW', 'OWNER', 'COUNSEL', 'REFUSE'];
+
+/** The strictest of several states (rule 1: a game that mixes grounds). */
+export function strictest(states: readonly CellState[]): CellState {
+    return states.reduce<CellState>((worst, s) => (STRICTNESS.indexOf(s) > STRICTNESS.indexOf(worst) ? s : worst), 'ALLOW');
+}
 
 const CELL_REFUSALS: Readonly<Record<Exclude<CellState, 'ALLOW'>, StudyRefusal>> = { REFUSE: 'RIGHTS_ACT_NOT_ALLOWED', COUNSEL: 'RIGHTS_AWAITS_COUNSEL', OWNER: 'RIGHTS_AWAITS_OWNER' };
 
@@ -152,5 +163,5 @@ export function refusalOf(verdict: Extract<ActVerdict, { allowed: false }>): Stu
 
 /** Every cell that is not ALLOW, as `[basis, act, state]`: what a page lists as closed, and what the tests walk. */
 export function closedCells(matrix: typeof RIGHTS_MATRIX = RIGHTS_MATRIX): Array<[StudyBasis, StudyAct, CellState]> {
-    return (Object.keys(matrix) as StudyBasis[]).flatMap((b) => (Object.keys(matrix[b]) as StudyAct[]).filter((a) => matrix[b][a].state !== CELL_STATES[0]).map((a): [StudyBasis, StudyAct, CellState] => [b, a, matrix[b][a].state]));
+    return (Object.keys(matrix) as StudyBasis[]).flatMap((b) => (Object.keys(matrix[b]) as StudyAct[]).filter((a) => matrix[b][a].state !== 'ALLOW').map((a): [StudyBasis, StudyAct, CellState] => [b, a, matrix[b][a].state]));
 }

@@ -42,6 +42,11 @@ import StudiesPage from '@/app/w/[workspaceSlug]/game-studies/page';
 import StudyPage from '@/app/w/[workspaceSlug]/game-studies/[studyId]/page';
 import SettingsPage from '@/app/w/[workspaceSlug]/settings/page';
 import { prisma } from '@/lib/db';
+import { EvidenceAskRepository, EvidenceKeyRepository, EvidenceSessionRepository } from '@/app-layer/repositories/evidence.repository';
+import { runInEvidenceRoom } from '@/lib/game/evidence/room';
+import { sealEvidence } from '@/lib/game/evidence/seal';
+import { askForStorage } from '@/lib/game/evidence/storage';
+import { ASKS_PER_STUDY_MAX, SESSIONS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
 import { createGameStudy, declareGameStudy, deleteGameStudy, withActGrant } from '@/app-layer/usecases/game-studies';
 import {
     addStudyUnit,
@@ -279,6 +284,39 @@ describe('a mark', () => {
         const note = noteOf(w, why.id);
         w = await markStudyNote(ctx, studyId, { itemId: note.id, quote: 'oil always runs short', move: 'RAISE_THE_PRESSURE', slots: { cause: { name: 'the fog', kind: 'RULE' } }, ownReading: true });
         expect(w.claims.find((c) => c.quote?.itemId === note.id)).toMatchObject({ status: 'INTENT_UNKNOWN', ownReading: true, cites: [note.id] });
+        await deleteGameStudy(ctx, studyId, { appData: null });
+    });
+});
+
+describe('a study\'s bounds', () => {
+    it('holds so many sittings and questions and no more: the writers count, and no sitting starts that could ask nothing', async () => {
+        const ctx = workspaceCtx(a);
+        const studyId = await boughtGame(ctx, 'Crowded Marsh');
+        const own = { workspaceId: a.workspaceId, studyId };
+        const key = await runInEvidenceRoom(ctx, (db) => EvidenceKeyRepository.find(db, a.workspaceId, studyId));
+        const ended = { lengthMode: 'UNTIL_STOPPED', state: 'STOPPED', endedAt: new Date(), captured: new Date(`${DAY}T00:00:00.000Z`) };
+        await prisma.evidenceSession.createMany({ data: Array.from({ length: SESSIONS_PER_STUDY_MAX - 2 }, (_, i) => ({ ...own, ...ended, id: `${studyId}s${i}`, position: i })) });
+        // Every question but one asked already, in the first sitting.
+        const asked = sealEvidence(askForStorage({ text: 'What was asked before?' }), key!);
+        await prisma.evidenceAsk.createMany({ data: Array.from({ length: ASKS_PER_STUDY_MAX - 1 }, (_, i) => ({ ...own, sessionId: `${studyId}s0`, position: i, templateKey: 'ten.most_often', sealed: asked, state: 'SKIPPED' })) });
+        // The last question there is room for is asked; the sitting then ends, and the next is refused before it is written.
+        let w = await startStudySession(ctx, studyId, { unitId: null, lengthMode: 'UNTIL_STOPPED', captured: DAY });
+        expect(w.open?.ask).not.toBeNull();
+        w = await skipStudyQuestion(ctx, studyId, w.open!.ask!.id);
+        expect([w.open, w.sessions.at(-1)?.state]).toEqual([null, 'DONE']);
+        await expect(startStudySession(ctx, studyId, { unitId: null, lengthMode: 'UNTIL_STOPPED', captured: DAY })).rejects.toMatchObject({ status: 409, details: { reason: 'STUDY_FULL', what: 'asks', max: ASKS_PER_STUDY_MAX } });
+        expect(await prisma.evidenceSession.count({ where: own })).toBe(SESSIONS_PER_STUDY_MAX - 1);
+        // The writers themselves: a sitting past its bound, and a question past its, whoever calls.
+        const write = (what: 'session' | 'ask') =>
+            withActGrant(ctx, studyId, 'PLAY_NOTES', playTarget(DAY), async (db, grant) =>
+                what === 'session'
+                    ? EvidenceSessionRepository.create(db, grant, a.workspaceId, studyId, { position: SESSIONS_PER_STUDY_MAX + 5, unitId: null, lengthMode: 'UNTIL_STOPPED', questionsMax: null, captured: new Date(`${DAY}T00:00:00.000Z`) })
+                    : EvidenceAskRepository.create(db, grant, a.workspaceId, studyId, { sessionId: `${studyId}s0`, position: ASKS_PER_STUDY_MAX + 5, templateKey: 'ten.cost', sealed: asked }),
+            );
+        await expect(write('ask')).rejects.toMatchObject({ status: 409, details: { reason: 'STUDY_FULL', what: 'asks', max: ASKS_PER_STUDY_MAX } });
+        await prisma.evidenceSession.updateMany({ where: { ...own, state: 'OPEN' }, data: { state: 'STOPPED', endedAt: new Date() } });
+        await write('session');
+        await expect(write('session')).rejects.toMatchObject({ status: 409, details: { reason: 'STUDY_FULL', what: 'sessions', max: SESSIONS_PER_STUDY_MAX } });
         await deleteGameStudy(ctx, studyId, { appData: null });
     });
 });

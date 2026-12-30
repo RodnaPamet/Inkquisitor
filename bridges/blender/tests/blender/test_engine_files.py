@@ -392,16 +392,49 @@ def test_a_model_with_bones_gets_neither(tmp_path: Path) -> None:
         assert (outcome.exit, outcome.code) == (5, "RIGGED_MODEL")
 
 
-def test_a_webp_picture_is_written_as_a_png(tmp_path: Path) -> None:
+def webps(tmp_path: Path, count: int = 1) -> list[bytes]:
+    """WebP pictures of Blender's own making, no two alike."""
     folder = tmp_path / "make"
     folder.mkdir()
     launch.scripted(
         folder,
-        "i = bpy.data.images.new('w', 4, 4)\ni.pixels = [v for p in range(16) for v in (p / 15, 0.5, 1 - p / 15, 1)]\n"
-        "i.file_format = 'WEBP'\ni.filepath_raw = HERE + '/w.webp'\ni.save(quality=100)",
+        f"for n in range({count}):\n"
+        "    i = bpy.data.images.new('w', 4, 4)\n    i.pixels = [v for p in range(16) for v in (p / 15, n / 2, 1 - p / 15, 1)]\n"
+        "    i.file_format = 'WEBP'\n    i.filepath_raw = HERE + f'/w{n}.webp'\n    i.save(quality=100)",
     )
-    webp = (folder / "w.webp").read_bytes()
-    assert webp[8:12] == b"WEBP"
+    made = [(folder / f"w{n}.webp").read_bytes() for n in range(count)]
+    assert all(one[8:12] == b"WEBP" for one in made)
+    assert len(set(made)) == count
+    return made
+
+
+def images_of(outcome: Outcome) -> list[str]:
+    outcome.done("glb-0")
+    found = models.read((outcome.folder / "out" / "0.glb").read_bytes()).document["images"]
+    assert isinstance(found, list)
+    assert {one["mimeType"] for one in found} == {"image/png"}
+    return [one["name"] for one in found]
+
+
+def test_a_webp_picture_is_named_by_the_job_s_rule_as_a_png_one_is(tmp_path: Path) -> None:
+    colour, glow = webps(tmp_path, 2)
+    outcome = run(tmp_path / "job", models.painted(colour, "image/webp", glow), glb())
+    assert sorted(images_of(outcome)) == ["T_OldMill_01", "T_OldMill_02"]
+    # and where the job gives no names, each keeps its own: none takes a name of ours, and no two take one name
+    own = command("export.gltf", "glb-0", file="out/0.glb")
+    for i, (called, written) in enumerate(
+        [
+            (["Rust", "Ember"], ["Ember", "Rust"]),
+            (["dir/Rust.webp", "dir\\Rust.webp"], ["dir_Rust", "dir_Rust-2"]),
+            (["Same.a", "Same.b"], ["Same", "Same-2"]),
+        ]
+    ):
+        outcome = run(tmp_path / f"own-{i}", models.painted(colour, "image/webp", glow, called), own)
+        assert sorted(images_of(outcome)) == written, called
+
+
+def test_a_webp_picture_is_written_as_a_png(tmp_path: Path) -> None:
+    [webp] = webps(tmp_path)
     outcome = run(tmp_path / "job", models.painted(webp, "image/webp"), glb())
     outcome.done("glb-0")
     data = (outcome.folder / "out" / "0.glb").read_bytes()

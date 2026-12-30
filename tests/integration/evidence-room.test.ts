@@ -27,7 +27,7 @@ import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
-import { EvidenceItemRepository, EvidenceNotGrantedError, EvidenceStudyRepository } from '@/app-layer/repositories/evidence.repository';
+import { EvidenceClaimRepository, EvidenceItemRepository, EvidenceNotGrantedError, EvidenceStudyRepository, EvidenceUnitRepository } from '@/app-layer/repositories/evidence.repository';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { actGrantInRoom, createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies, withActGrant } from '@/app-layer/usecases/game-studies';
@@ -37,7 +37,7 @@ import { evidenceFolder } from '@/lib/game/evidence/folders';
 import { STUDY_BASES } from '@/lib/game/evidence/rights';
 import { EVIDENCE_DUMP_EXCLUDE, EVIDENCE_DUMP_PATTERN, EVIDENCE_TABLES, runInEvidenceRoom, type EvidenceTx } from '@/lib/game/evidence/room';
 import { newStudyKey, openEvidence, SealedFileError } from '@/lib/game/evidence/seal';
-import { STUDIES_PER_WORKSPACE_MAX } from '@/lib/game/evidence/vocabulary';
+import { CLAIMS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, STUDIES_PER_WORKSPACE_MAX, UNITS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
 import { GAME_STUDIES_RELEASED } from '@/lib/game/release';
 import { readAe2Zip } from '../helpers/ae2-zip';
 import { exportsOf, readRoute, routeHandlerFiles, urlAndParamsFor } from '../helpers/api-routes';
@@ -325,6 +325,31 @@ describe('declaring a study', () => {
         await addMember(crowded.workspaceId, reader.id, 'READER');
         await expect(listGameStudies(workspaceCtx({ ...crowded, userId: reader.id }, 'READER'))).rejects.toMatchObject({ status: 403 });
         await expect(createGameStudy(workspaceCtx({ ...crowded, userId: reader.id }, 'READER'), { title: 'x', version: '1', basis: 'OWN_WORK', mode: 'PLAY' })).rejects.toMatchObject({ status: 403 });
+    });
+
+    it('a study holds so many parts, pieces of evidence and claims and no more: the writer itself counts, and the bound names what and how many', async () => {
+        const ctx = workspaceCtx(a);
+        const full = await createGameStudy(ctx, { title: 'A full game', version: '1', basis: 'OBSERVE_ONLY', mode: 'PLAY' });
+        await declareGameStudy(ctx, full.id, { lawfulCopy: true, noDuty: true, country: 'OTHER_EU' });
+        const own = { workspaceId: a.workspaceId, studyId: full.id };
+        // Filled to one short of each bound as the owner, then the last place taken through the door, then one more refused.
+        await prisma.evidenceUnit.createMany({ data: Array.from({ length: UNITS_PER_STUDY_MAX - 1 }, (_, i) => ({ ...own, state: 'READ', position: i, sealed: 'ev1:AAAA' })) });
+        await prisma.evidenceItem.createMany({ data: Array.from({ length: ITEMS_PER_STUDY_MAX - 1 }, () => ({ ...own, kind: 'PLAY_NOTE', sealed: 'ev1:AAAA' })) });
+        await prisma.evidenceClaim.createMany({ data: Array.from({ length: CLAIMS_PER_STUDY_MAX - 1 }, () => ({ ...own, code: 'game:EARN', status: 'INTENT_UNKNOWN', sealed: 'ev1:AAAA', madeBy: 'AUTHOR' })) });
+        const write = (what: 'unit' | 'item' | 'claim') =>
+            withActGrant(ctx, full.id, 'PLAY_NOTES', playTarget('2026-12-30'), async (db, grant): Promise<string> =>
+                what === 'unit'
+                    ? (await EvidenceUnitRepository.create(db, grant, a.workspaceId, full.id, { state: 'READ', position: UNITS_PER_STUDY_MAX, sealed: 'ev1:AAAA' })).id
+                    : what === 'item'
+                      ? (await EvidenceItemRepository.create(db, grant, a.workspaceId, full.id, { kind: 'PLAY_NOTE', sealed: 'ev1:AAAA' })).id
+                      : (await EvidenceClaimRepository.create(db, grant, a.workspaceId, full.id, { code: 'game:EARN', status: 'INTENT_UNKNOWN', sealed: 'ev1:AAAA', madeBy: 'AUTHOR', itemIds: [] })).id,
+            );
+        for (const [what, plural, max] of [['unit', 'units', UNITS_PER_STUDY_MAX], ['item', 'items', ITEMS_PER_STUDY_MAX], ['claim', 'claims', CLAIMS_PER_STUDY_MAX]] as const) {
+            await write(what);
+            await expect(write(what)).rejects.toMatchObject({ status: 409, details: { reason: 'STUDY_FULL', what: plural, max } });
+        }
+        expect([await prisma.evidenceUnit.count({ where: own }), await prisma.evidenceItem.count({ where: own }), await prisma.evidenceClaim.count({ where: own })]).toEqual([UNITS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, CLAIMS_PER_STUDY_MAX]);
+        await deleteGameStudy(ctx, full.id, { appData: null });
     });
 });
 

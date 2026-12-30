@@ -135,12 +135,38 @@ export function unitForStorage(input: { name: string }): Sealable<UnitDetails> {
 }
 export const readUnitDetails = (document: unknown): UnitDetails => z.strictObject({ name: z.string() }).parse(document);
 
-/** Every string of a value through `plainBlock`; a key is never a text. */
+/**
+ * How much a value handed to `cleanTexts` may hold before anything of it is sanitised: the deepest and the largest
+ * document the schemas take (a locator inside a piece of evidence, an experiment's steps, a video's frames) with room to
+ * spare. Past either the value is refused unread, never cleaned first and judged after (CLAUDE.md: raw input is
+ * bounded before it is sanitised).
+ */
+const CLEAN_DEPTH_MAX = 6;
+const CLEAN_NODES_MAX = 512;
+
+/** Every string of a value through `plainBlock`, once the whole value was measured; a key is never a text. */
 function cleanTexts(value: unknown, field: string): unknown {
-    if (typeof value === 'string') return block(value, EVIDENCE_TEXT_MAX, field);
-    if (Array.isArray(value)) return value.map((v) => cleanTexts(v, field));
-    if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, cleanTexts(v, `${field}.${k}`)]));
-    return value;
+    // Measured whole first, nothing sanitised: a value past a bound is refused before its first text is cleaned.
+    let nodes = 0;
+    const measure = (v: unknown, at: string, depth: number): void => {
+        if (++nodes > CLEAN_NODES_MAX || depth > CLEAN_DEPTH_MAX) throw new EvidenceTextError('SHAPE', field);
+        if (typeof v === 'string') {
+            if (v.length > EVIDENCE_TEXT_MAX * RAW) throw new EvidenceTextError('TOO_LONG', at);
+        } else if (Array.isArray(v)) {
+            if (v.length > CLEAN_NODES_MAX) throw new EvidenceTextError('SHAPE', field);
+            for (const x of v) measure(x, at, depth + 1);
+        } else if (v !== null && typeof v === 'object') {
+            for (const [k, x] of Object.entries(v)) measure(x, `${at}.${k}`, depth + 1);
+        }
+    };
+    measure(value, field, 0);
+    const clean = (v: unknown, at: string): unknown => {
+        if (typeof v === 'string') return block(v, EVIDENCE_TEXT_MAX, at);
+        if (Array.isArray(v)) return v.map((x) => clean(x, at));
+        if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, clean(x, `${at}.${k}`)]));
+        return v;
+    };
+    return clean(value, field);
 }
 
 /** A span of a note, in its characters: what the author marked in it. */

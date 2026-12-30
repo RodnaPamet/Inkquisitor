@@ -30,7 +30,8 @@ export type EvidenceTable = (typeof EVIDENCE_TABLES)[number];
  * THE ONE pg_dump SPELLING THAT WORKS. `'Evidence*'` is folded to lower case, and `'"Evidence*"'` takes the star as a
  * letter: both match nothing, print no error and put the evidence in the dump. This one keeps the tables' structure
  * and leaves their rows out. `tests/integration/evidence-room.test.ts` takes a dump each way and looks for a planted
- * row. A backup's row counts leave the same tables out (`isEvidenceTable`).
+ * row. A backup's row counts leave the same tables out (`isEvidenceTable`). `EVIDENCE_DUMP_EXCLUDE` is ONE argument of an
+ * argv array, as `spawn` takes it: through a shell, its quotes are taken away and its star is a file pattern.
  */
 export const EVIDENCE_DUMP_PATTERN = '"Evidence"*';
 export const EVIDENCE_DUMP_EXCLUDE = `--exclude-table-data=${EVIDENCE_DUMP_PATTERN}`;

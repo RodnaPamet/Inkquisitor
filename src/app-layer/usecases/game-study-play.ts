@@ -488,6 +488,8 @@ export async function startStudySession(ctx: WorkspaceRequestContext, studyId: s
         if (data.unitId !== null && !o.units.some((u) => u.id === data.unitId)) refuse(400, 'UNIT_UNKNOWN', 'No such part of this study.');
         const count = await EvidenceSessionRepository.count(db, ctx.workspaceId, studyId);
         if (count >= SESSIONS_PER_STUDY_MAX) throw new ConflictError('This study holds as many sittings as it may.', { reason: 'STUDY_FULL', what: 'sessions', max: SESSIONS_PER_STUDY_MAX });
+        // A study that has asked all it may starts no sitting: one would end at once, with nothing asked.
+        if (o.asks.length >= ASKS_PER_STUDY_MAX) throw new ConflictError('This study has asked as many questions as it may.', { reason: 'STUDY_FULL', what: 'asks', max: ASKS_PER_STUDY_MAX });
         const position = o.sessions.length === 0 ? 0 : Math.max(...o.sessions.map((s) => s.position)) + 1;
         // Asked before anything is written: a sitting that would ask nothing is never started.
         if (nextPlayQuestion(pickInput({ ...o, sessions: [...o.sessions] }, '')) === null) refuse(409, 'NOTHING_TO_ASK', 'Every question has been asked in this study.');
