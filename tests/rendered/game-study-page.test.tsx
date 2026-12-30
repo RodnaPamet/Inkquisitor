@@ -177,6 +177,9 @@ it('a study whose declaration was refused is declared again, never made a second
     fireEvent.click(screen.getByTestId('study-lawful'));
     fireEvent.click(screen.getByTestId('new-study-submit'));
     expect(await screen.findByTestId('new-study-error')).toHaveTextContent(WORDS.refusals.DUTY_NOT_TO_LOOK);
+    // What the study is of was written when it was made: it is not offered to change, so no edit is silently left out.
+    expect(screen.getByTestId('new-study-made')).toHaveTextContent(WORDS.create.made);
+    for (const id of ['study-title', 'study-version', 'study-platform', 'study-store']) expect(screen.getByTestId(id)).toBeDisabled();
     fireEvent.click(screen.getByTestId('study-no-duty'));
     fireEvent.click(screen.getByTestId('new-study-submit'));
     await waitFor(() => expect(declared).toBe(2));

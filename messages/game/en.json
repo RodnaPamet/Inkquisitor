@@ -2032,7 +2032,8 @@
             },
             "submit": "Start the study",
             "submitting": "Starting…",
-            "failed": "The study could not be started: {reason}"
+            "failed": "The study could not be started: {reason}",
+            "made": "The study is made, with the game as you named it above. Answer the two questions again to begin it, or open it to answer them there."
         },
         "outsideEu": "The rules where you live may differ. Ask someone who knows them.",
         "tabs": {

@@ -691,11 +691,12 @@ export async function recordStudyExperiment(ctx: WorkspaceRequestContext, studyI
         if (data.on !== undefined && data.on > latestOwnDay()) refuse(400, 'SESSION_DATE_AHEAD', 'The day of the tries is not ahead of today.');
         await assertItemRoom(db, ctx, studyId, EXPERIMENT_TRIES + 1);
         const date = data.on ?? today();
-        const parts: string[] = [];
-        for (const tried of data.tries) {
-            const id = newNoteId();
+        // The room lists a study's pieces by time and then id. Three tries written in one go may share a millisecond, so
+        // their ids are drawn first and given out in order: they stand in the order they were tried either way.
+        const parts = data.tries.map(() => newNoteId()).sort();
+        for (const [i, tried] of data.tries.entries()) {
+            const id = parts[i]!;
             await EvidenceItemRepository.create(db, grant, ctx.workspaceId, studyId, { id, kind: 'PLAY_NOTE', sealed: sealed(noteDocument({ text: tried }, id, sessionId, date), o.studyKey) });
-            parts.push(id);
         }
         const experiment = await EvidenceItemRepository.create(db, grant, ctx.workspaceId, studyId, {
             kind: 'EXPERIMENT',

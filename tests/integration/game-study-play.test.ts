@@ -341,8 +341,11 @@ describe('an experiment', () => {
         const experiment = w.notes.find((n) => n.kind === 'EXPERIMENT')!;
         expect(experiment.experiment).toMatchObject({ question: 'Do reeds always turn into copper there?', steps: ['Bring ten reeds to the jetty', 'Sell them'] });
         expect(experiment.experiment!.parts.map((id) => w.notes.find((n) => n.id === id)?.kind)).toEqual(['PLAY_NOTE', 'PLAY_NOTE', 'PLAY_NOTE']);
-        // The tries are dated by the day the author names: their own clock, not the server's.
+        // The tries are dated by the day the author names: their own clock, not the server's; and the notes stand in the
+        // order they were tried (ids drawn in order, for a tie of the time they were written).
         expect(experiment.experiment!.parts.map((id) => w.notes.find((n) => n.id === id)?.date)).toEqual(['2026-12-28', '2026-12-28', '2026-12-28']);
+        expect(w.notes.filter((n) => experiment.experiment!.parts.includes(n.id)).map((n) => n.text)).toEqual(['Ten reeds, four copper.', 'Ten reeds, four copper.', 'Ten reeds, four copper again.']);
+        expect(w.notes.filter((n) => experiment.experiment!.parts.includes(n.id)).map((n) => n.id)).toEqual(experiment.experiment!.parts);
         // One experiment a mark: what a claim cites stays within its shape, and a second is refused before it is written.
         const items = await prisma.evidenceItem.count({ where: { studyId } });
         await expect(recordStudyExperiment(ctx, studyId, cause.id, { question: 'Again?', steps: ['sell'], tries: ['a', 'b', 'c'] })).rejects.toMatchObject({ status: 409, details: { reason: 'EXPERIMENT_DONE' } });

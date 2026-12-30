@@ -104,22 +104,22 @@ function NewStudyForm({ workspaceSlug }: { workspaceSlug: string }) {
                     {t('title')}
                 </Heading>
                 <FormField label={t('gameTitle')} required>
-                    <Input value={title} onChange={(e) => setTitle(e.target.value)} data-testid="study-title" />
+                    <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={made !== null} data-testid="study-title" />
                 </FormField>
                 <FormField label={t('version')} description={t('versionHelp')} required>
-                    <Input value={version} onChange={(e) => setVersion(e.target.value)} data-testid="study-version" />
+                    <Input value={version} onChange={(e) => setVersion(e.target.value)} disabled={made !== null} data-testid="study-version" />
                 </FormField>
                 <FormField label={t('platform')}>
-                    <Input value={platform} onChange={(e) => setPlatform(e.target.value)} data-testid="study-platform" />
+                    <Input value={platform} onChange={(e) => setPlatform(e.target.value)} disabled={made !== null} data-testid="study-platform" />
                 </FormField>
                 <FormField label={t('store')}>
-                    <Input value={store} onChange={(e) => setStore(e.target.value)} data-testid="study-store" />
+                    <Input value={store} onChange={(e) => setStore(e.target.value)} disabled={made !== null} data-testid="study-store" />
                 </FormField>
                 <fieldset className="space-y-tight">
                     <legend id="study-basis-legend" className="text-sm font-medium text-content-emphasis">
                         {t('basis')}
                     </legend>
-                    <RadioGroup aria-labelledby="study-basis-legend" value={basis} onValueChange={(v) => setBasis(v as (typeof STUDY_BASES)[number])} data-testid="study-basis">
+                    <RadioGroup aria-labelledby="study-basis-legend" value={basis} onValueChange={(v) => setBasis(v as (typeof STUDY_BASES)[number])} disabled={made !== null} data-testid="study-basis">
                         {STUDY_BASES.map((b) => (
                             <div key={b} className="flex items-center gap-tight">
                                 <RadioGroupItem id={`study-basis-${b}`} value={b} />
@@ -174,9 +174,13 @@ function NewStudyForm({ workspaceSlug }: { workspaceSlug: string }) {
                     </p>
                 ) : null}
                 {made ? (
-                    <Link href={APP_ROUTES.gameStudy(workspaceSlug, made)} className="text-sm font-medium text-content-brand hover:underline" data-testid="new-study-open">
-                        {tList('open')}
-                    </Link>
+                    // The study is made: what it is of stays as it was made, and only the two questions are asked again.
+                    <p className="text-sm text-content-muted" data-testid="new-study-made">
+                        {t('made')}{' '}
+                        <Link href={APP_ROUTES.gameStudy(workspaceSlug, made)} className="font-medium text-content-brand hover:underline" data-testid="new-study-open">
+                            {tList('open')}
+                        </Link>
+                    </p>
                 ) : null}
                 <Button type="submit" variant="primary" loading={busy} disabled={title.trim() === '' || version.trim() === ''} data-testid="new-study-submit">
                     {busy ? t('submitting') : t('submit')}
