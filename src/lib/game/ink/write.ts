@@ -76,6 +76,12 @@ export interface InkSource {
      * written all the same, and the Exports page names the quest (owner, 2026-12-30).
      */
     readonly windowsReservedQuestIds: readonly string[];
+    /**
+     * Beside each of those ids, in the same order, the name its file holds (`con` for `quests/con.ink`): one of Windows'
+     * device names in lower case, a code of a closed list. The page names THE FILE THIS EXPORT HOLDS from it, never from the
+     * quest's address as it stands later, which may have moved to another such name.
+     */
+    readonly windowsReservedNames: readonly string[];
 }
 
 const ID = /^[a-z0-9]{8,40}$/;
@@ -173,13 +179,15 @@ export function writeInkSource(script: GameScript): InkSource {
     }
 
     const included = [...bodies.keys()].sort();
-    const windowsReservedQuestIds = [...quests.values()].filter((q) => bodies.has(questFile(q.slug)) && isWindowsReservedFileName(`${q.slug}.ink`)).map((q) => q.id).sort();
+    const reserved = [...quests.values()].filter((q) => bodies.has(questFile(q.slug)) && isWindowsReservedFileName(`${q.slug}.ink`)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const windowsReservedQuestIds = reserved.map((q) => q.id);
+    const windowsReservedNames = reserved.map((q) => q.slug);
     const files = new Map<string, string>();
     const main = [`// ${inkHeader(blanks)}`, ...included.map((file) => `INCLUDE ${file}`)];
     for (const [name, lines] of [[INK_MAIN_FILE, main] as const, ...included.map((file) => [file, bodies.get(file)!] as const)].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
         files.set(name, `${lines.join('\n')}\n`);
     }
-    return { files, knots, blanks, windowsReservedQuestIds };
+    return { files, knots, blanks, windowsReservedQuestIds, windowsReservedNames };
 }
 
 /** The encounter's choices as the author wrote them; none when the field is empty. */

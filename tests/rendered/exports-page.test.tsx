@@ -418,9 +418,9 @@ describe('a game\'s spec (12.4)', () => {
 
     it('names each quest whose file in an ink source Windows cannot open, by its name, a link to the quest', () => {
         const quests = [
-            { id: 'q_con', name: 'The Con', file: 'quests/con.ink' },
-            { id: 'q_aux', name: 'Auxiliary', file: null },
-            { id: 'q_gone', name: null, file: null },
+            { id: 'q_con', name: 'The Con', file: 'quests/con.ink', addressChanged: false },
+            { id: 'q_aux', name: 'Auxiliary', file: 'quests/aux.ink', addressChanged: true },
+            { id: 'q_gone', name: null, file: 'quests/nul.ink', addressChanged: false },
         ];
         mount(
             game({
@@ -434,13 +434,13 @@ describe('a game\'s spec (12.4)', () => {
         const items = within(list).getAllByRole('listitem');
         expect(items).toHaveLength(3);
         // Its address is still a device's name: the file, the quest's name, and what fixes it.
-        expect(items[0]).toHaveTextContent('Windows cannot open quests/con.ink, the file of the quest The Con: Windows keeps that name for a device. Give the quest another address and export again to fix it.');
+        expect(items[0]).toHaveTextContent('Windows cannot open quests/con.ink, the file of the quest The Con: Windows keeps that name for a device. Change the quest\'s address on its page and export again to fix it.');
         expect(within(items[0]).getByRole('link')).toHaveAttribute('href', '/w/ada/books/book_1/elements/q_con');
-        // Its address changed since: a new export no longer holds the file.
-        expect(items[1]).toHaveTextContent('The quest\'s address has changed since, so a new export does not have this file.');
-        expect(items[1]).toHaveTextContent('Auxiliary');
-        // Deleted since: said with no name and no link.
-        expect(items[2]).toHaveTextContent('Windows cannot open the file of a quest deleted since');
+        // Its address changed since: the file this export holds, still named, and a new export names its file by the new address.
+        expect(items[1]).toHaveTextContent('Windows cannot open quests/aux.ink in this export, the file of the quest Auxiliary');
+        expect(items[1]).toHaveTextContent('The quest\'s address has changed since, so a new export names its file by the new address.');
+        // Deleted since: the file, with no name and no link.
+        expect(items[2]).toHaveTextContent('Windows cannot open quests/nul.ink in this export, the file of a quest deleted since');
         expect(within(items[2]).queryByRole('link')).toBeNull();
         // The warning is worded only here, never as an unknown key, and an export without it says nothing of Windows.
         expect(screen.getByTestId('export-status-held')).not.toHaveTextContent('warnings.');

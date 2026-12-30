@@ -1,4 +1,12 @@
 {
+    "entryAddress": {
+        "label": "Address",
+        "help": "The short name an export gives this entry's files: a quest with the address the-gate has the file quests/the-gate.ink in the ink source. Small letters, digits and single hyphens.",
+        "change": "Change address",
+        "shape": "An address is small letters and digits, with single hyphens between them (at most 80 characters).",
+        "unsaved": "An edit on this page could not be saved, so the address was not changed. Save that edit first.",
+        "taken": "Another entry of this game already has that address. Choose another."
+    },
     "project": {
         "badge": "Game",
         "script": "Script",
@@ -101,9 +109,9 @@
         },
         "inkBlanks": "Blanks left to be written: {count}",
         "windowsReserved": {
-            "file": "Windows cannot open {file}, the file of the quest {quest}: Windows keeps that name for a device. Give the quest another address and export again to fix it.",
-            "renamed": "Windows cannot open the file of the quest {quest} in this export: Windows keeps its name for a device. The quest's address has changed since, so a new export does not have this file.",
-            "deleted": "Windows cannot open the file of a quest deleted since: Windows keeps its name for a device."
+            "file": "Windows cannot open {file}, the file of the quest {quest}: Windows keeps that name for a device. Change the quest's address on its page and export again to fix it.",
+            "renamed": "Windows cannot open {file} in this export, the file of the quest {quest}: Windows keeps that name for a device. The quest's address has changed since, so a new export names its file by the new address.",
+            "deleted": "Windows cannot open {file} in this export, the file of a quest deleted since: Windows keeps that name for a device."
         },
         "from": "Made from",
         "fromNow": "The game as it stands now",

@@ -70,6 +70,7 @@ export const EXPORT_SELECT = {
     uncoveredGlyphs: true,
     inkBlanks: true,
     windowsReservedQuestIds: true,
+    windowsReservedNames: true,
     durationMs: true,
     startedAt: true,
     finishedAt: true,
@@ -101,6 +102,8 @@ export interface ReadyWrite {
     inkBlanks?: number | null;
     /** 12.9, with WINDOWS_RESERVED_NAME: the quests whose file Windows cannot open, by id. */
     windowsReservedQuestIds?: readonly string[];
+    /** Beside each id, the device name its file holds in this export (`con`), one of Windows' names in lower case. */
+    windowsReservedNames?: readonly string[];
     durationMs: number;
     finishedAt: Date;
     expiresAt: Date;
@@ -278,6 +281,7 @@ export const ExportFileRepository = {
                 uncoveredGlyphs: w.uncoveredGlyphs,
                 inkBlanks: w.inkBlanks ?? null,
                 windowsReservedQuestIds: [...(w.windowsReservedQuestIds ?? [])],
+                windowsReservedNames: [...(w.windowsReservedNames ?? [])],
                 durationMs: w.durationMs,
                 finishedAt: w.finishedAt,
                 expiresAt: w.expiresAt,

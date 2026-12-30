@@ -3,6 +3,8 @@
  * lists them: CON, PRN, AUX, NUL, COM1–COM9 and LPT1–LPT9 and the three superscript digits of each, without case, with or
  * without an extension. COM0 and LPT0 are not on the list.
  */
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { SLUG_PATTERN } from '@/lib/bible/slug';
 import { isWindowsReservedFileName, WINDOWS_RESERVED_NAMES, WINDOWS_RESERVED_SLUGS_MAX } from '@/lib/game/ink/windows-names';
 
@@ -26,5 +28,14 @@ describe('isWindowsReservedFileName', () => {
 
     it('22 of them can be a slug, the bound the database holds', () => {
         expect([...WINDOWS_RESERVED_NAMES].filter((n) => SLUG_PATTERN.test(n.toLowerCase()))).toHaveLength(WINDOWS_RESERVED_SLUGS_MAX);
+    });
+
+    it('the database holds the same 22 as the name each file of an export holds (CHECK Export_windows_reserved_names)', () => {
+        const sql = fs.readFileSync(path.join(process.cwd(), 'prisma', 'migrations', '20261231150000_ink_windows_names', 'migration.sql'), 'utf8');
+        const at = sql.indexOf('"Export_windows_reserved_names"');
+        const open = sql.indexOf('<@ ARRAY[', at) + '<@ ARRAY['.length;
+        const listed = sql.slice(open, sql.indexOf(']', open)).split(',').map((v) => v.trim().replace(/^'|'$/g, ''));
+        const slugs = [...WINDOWS_RESERVED_NAMES].map((n) => n.toLowerCase()).filter((n) => SLUG_PATTERN.test(n));
+        expect([...listed].sort()).toEqual(slugs.sort());
     });
 });

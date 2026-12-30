@@ -391,8 +391,9 @@ function ExportStatus({ e, say, workspaceSlug, bookId }: { e: ExportView; say: (
 
 /**
  * A game's ink source that holds a quest's file Windows keeps the name of (12.9; owner, 2026-12-30: "say it on the page"):
- * each quest by its name, as it stands, its sentence a link to the quest's page (as a spec's problems are). Whether its
- * address is still such a name decides what is said.
+ * the file this export holds (as the build named it) and the quest by its name, as it stands, its sentence a link to the
+ * quest's page, where its address is changed (as a spec's problems are). Whether that address moved since decides what is
+ * said.
  */
 function WindowsReservedQuests({ e, workspaceSlug, bookId }: { e: ExportView; workspaceSlug: string; bookId: string }) {
     const t = useTranslations('game.exports.windowsReserved');
@@ -402,10 +403,10 @@ function WindowsReservedQuests({ e, workspaceSlug, bookId }: { e: ExportView; wo
             {e.windowsReservedQuests.map((q) => (
                 <li key={q.id} className="text-xs text-content-warning">
                     {q.name === null ? (
-                        t('deleted')
+                        t('deleted', { file: q.file })
                     ) : (
                         <Link href={APP_ROUTES.bibleElement(workspaceSlug, bookId, q.id)} className="underline">
-                            {q.file === null ? t('renamed', { quest: q.name }) : t('file', { quest: q.name, file: q.file })}
+                            {q.addressChanged ? t('renamed', { quest: q.name, file: q.file }) : t('file', { quest: q.name, file: q.file })}
                         </Link>
                     )}
                 </li>

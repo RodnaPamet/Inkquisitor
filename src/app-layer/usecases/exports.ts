@@ -50,7 +50,6 @@ import { assertPermission } from '@/app-layer/policies/permission.policy';
 import { ExportCoverRepository, ExportFileRepository, ExportReadRepository, ExportSnapshotRepository, type CoverRow, type ExportRow } from '@/app-layer/repositories/export-file.repository';
 import { BibleElementRepository } from '@/app-layer/repositories/bible.repository';
 import { mediumOf, type ProjectMedium } from '@/lib/bible/kinds';
-import { isWindowsReservedFileName } from '@/lib/game/ink/windows-names';
 import { questFile } from '@/lib/game/ink/write';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors/types';
@@ -165,8 +164,8 @@ export interface ExportView {
     inkBlanks: number | null;
     /**
      * 12.9 (owner, 2026-12-30), with WINDOWS_RESERVED_NAME: each quest whose file in this ink source has a name Windows keeps
-     * for a device, read as it stands NOW: its name (null: deleted since) and, while its address is still such a name, the
-     * file (`quests/con.ink`); null once the address changed, when a new export no longer holds the file.
+     * for a device: the file THIS EXPORT HOLDS (`quests/con.ink`, from the name the build stored, never from the address as it
+     * stands now), the quest's name as it stands (null: deleted since) and whether its address has moved since.
      */
     windowsReservedQuests: WindowsReservedQuestView[];
     hasCover: boolean;
@@ -190,8 +189,12 @@ export interface ExportView {
 
 export interface WindowsReservedQuestView {
     id: string;
+    /** The quest's name as it stands; null: deleted since. */
     name: string | null;
-    file: string | null;
+    /** The file this export holds, as the build wrote it (`quests/con.ink`). */
+    file: string;
+    /** The quest's address is no longer the one this file was named by: a new export names its file by the new one. */
+    addressChanged: boolean;
 }
 
 /** The quests the listed rows name, as they stand: their names and addresses (one read for the page). */
@@ -205,11 +208,14 @@ async function questsNamed(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: s
 
 function windowsReservedQuests(row: ExportRow, quests: QuestsNamed): WindowsReservedQuestView[] {
     if (!row.warnings.includes('WINDOWS_RESERVED_NAME')) return [];
-    return row.windowsReservedQuestIds.map((id) => {
+    // The file is the one the build wrote: the name it stored beside each id, never the address as it stands now, which may
+    // have moved to another name Windows keeps (`con` to `nul`) and would name a file this export does not hold.
+    return row.windowsReservedQuestIds.map((id, i) => {
+        const built = row.windowsReservedNames[i];
+        const file = questFile(built);
         const quest = quests.get(id);
-        if (!quest) return { id, name: null, file: null };
-        const file = questFile(quest.slug);
-        return { id, name: quest.name, file: isWindowsReservedFileName(`${quest.slug}.ink`) ? file : null };
+        if (!quest) return { id, name: null, file, addressChanged: false };
+        return { id, name: quest.name, file, addressChanged: quest.slug !== built };
     });
 }
 

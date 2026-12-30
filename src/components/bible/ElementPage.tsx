@@ -55,6 +55,7 @@ import { FieldEditor } from './FieldEditor';
 import { HistoryPanel } from './HistoryPanel';
 import { RelationsPanel } from './RelationsPanel';
 import { useElementAutosave, type AutosaveState } from './use-element-autosave';
+import { EntryAddressField } from '@/components/game/EntryAddressField';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import { BeatScenesList } from '@/components/manuscript/BeatScenesList';
 import type { StoryMapView } from '@/lib/canvas/api-client';
@@ -89,6 +90,11 @@ export interface ElementPageProps {
     layoutLabel?: string;
     /** The viewer may have the level built in the author's tools (14.3). */
     canBuildLevel?: boolean;
+    /**
+     * 12.9 (owner, 2026-12-30): a game's entry shows its address, which names its files in an export, to an editor, who may
+     * change it (a quest's file Windows cannot open is fixed so). Omitted, a book's entry, as it was.
+     */
+    showsAddress?: boolean;
 }
 
 type Tab = 'fields' | 'layout' | 'history';
@@ -104,7 +110,7 @@ const detailsOf = (e: ElementView): Details => ({ name: e.name, status: e.status
 const valuesOf = (e: ElementView) => new Map<string, FieldValue | null>(e.fields.map((f) => [f.key, f.value as FieldValue | null]));
 
 export function ElementPage(props: ElementPageProps) {
-    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration, layoutLabel, canBuildLevel = false } = props;
+    const { workspaceSlug, book, fieldDefs, kindLabels, relationOptions, canEdit, canDelete = canEdit, versionPageSize, mapPreviews = [], collaboration, layoutLabel, canBuildLevel = false, showsAddress = false } = props;
     const t = useTranslations('bible.element');
     const tDetails = useTranslations('bible.details');
     const tStatus = useTranslations('bible.status');
@@ -219,6 +225,25 @@ export function ElementPage(props: ElementPageProps) {
             }
         }
         autosave.setDetail(key, key === 'summary' && value.trim() === '' ? null : value);
+    }
+
+    /**
+     * A game entry's new address (12.9), sent alone once every edit waiting on the page is saved, over the version those
+     * saves left; the answer is the base of the next save. Resolves null, or the refusal's reason.
+     */
+    async function changeAddress(slug: string): Promise<string | null> {
+        if (!(await autosave.flush())) return 'UNSAVED';
+        try {
+            const { element: saved } = await bibleFetch<{ element: ElementView }>(BIBLE_API.element(ids.slug, ids.bookId, ids.elementId), {
+                method: 'PATCH',
+                body: { slug, baseVersion: autosave.baseVersion() },
+            });
+            autosave.setBaseVersion(saved.versionNumber);
+            setElement((cur) => ({ ...cur, versionNumber: saved.versionNumber, updatedAt: saved.updatedAt, slug: saved.slug }));
+            return null;
+        } catch (err) {
+            return reasonOf(err);
+        }
     }
 
     function changeField(key: string, value: FieldValue | null) {
@@ -437,6 +462,7 @@ export function ElementPage(props: ElementPageProps) {
                                 <FormField label={tDetails('summary')} description={tDetails('summaryHelp')}>
                                     <Textarea id="element-summary" value={details.summary} onChange={(e) => changeDetail('summary', e.target.value)} rows={3} />
                                 </FormField>
+                                {showsAddress ? <EntryAddressField address={element.slug} change={changeAddress} /> : null}
                             </>
                         ) : (
                             <dl className="space-y-tight text-sm">

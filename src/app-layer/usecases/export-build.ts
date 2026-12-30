@@ -395,6 +395,8 @@ interface Built {
     inkBlanks?: number;
     /** A game's ink source (12.9), with WINDOWS_RESERVED_NAME: the quests whose file Windows cannot open. */
     windowsReservedQuestIds?: readonly string[];
+    /** Beside each of those ids, the device name its file holds (`con`): the file this export holds, named on the page. */
+    windowsReservedNames?: readonly string[];
 }
 
 /** The warnings an EPUB's or a print interior's embedded fonts leave (a count, never the characters). */
@@ -473,7 +475,7 @@ function inkCheckInThread(source: InkSource, signal?: AbortSignal): Promise<InkC
  * A game's ink source (12.9, D75): written from the recorded game and script alone, then compiled and played back before a
  * byte is handed on. A failure is a code, an id and counts in the log: never a line, never the compiler's own message.
  */
-async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuildDeps): Promise<Pick<Built, 'bytes' | 'inkBlanks' | 'warnings' | 'windowsReservedQuestIds'>> {
+async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuildDeps): Promise<Pick<Built, 'bytes' | 'inkBlanks' | 'warnings' | 'windowsReservedQuestIds' | 'windowsReservedNames'>> {
     // A rebuild's version was asked when it was recorded; asked again, so no path to the writer skips it.
     assertHasEncounters(script.game);
     let source: InkSource;
@@ -494,7 +496,7 @@ async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuil
     }
     // A quest whose file Windows keeps the name of is written all the same, and said (owner, 2026-12-30): a warning, never a failure.
     const reserved = source.windowsReservedQuestIds;
-    return { bytes: inkZip(source), inkBlanks: source.blanks, warnings: reserved.length > 0 ? ['WINDOWS_RESERVED_NAME'] : [], windowsReservedQuestIds: reserved };
+    return { bytes: inkZip(source), inkBlanks: source.blanks, warnings: reserved.length > 0 ? ['WINDOWS_RESERVED_NAME'] : [], windowsReservedQuestIds: reserved, windowsReservedNames: source.windowsReservedNames };
 }
 
 async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: ExportOptions, version: RecordedVersion, deps: ExportBuildDeps, storage: StorageProvider): Promise<Built> {
@@ -666,6 +668,7 @@ export async function executeExportBuild(payload: { workspaceId: string; exportI
                 uncoveredGlyphs: built.uncoveredGlyphs,
                 inkBlanks: built.inkBlanks ?? null,
                 windowsReservedQuestIds: built.windowsReservedQuestIds ?? [],
+                windowsReservedNames: built.windowsReservedNames ?? [],
                 durationMs: Math.round(performance.now() - startedMs),
                 finishedAt,
                 expiresAt,

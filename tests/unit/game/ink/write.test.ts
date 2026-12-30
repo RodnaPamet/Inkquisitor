@@ -225,6 +225,8 @@ describe('a quest whose file Windows keeps the name of (owner, 2026-12-30)', () 
             const source = writeInkSource(script({ choices: ['Knock'], questSlug: slug }));
             expect([...source.files.keys()]).toEqual(['main.ink', `quests/${slug}.ink`]);
             expect(source.windowsReservedQuestIds).toEqual([QUEST]);
+            // Beside it, the name its file holds: what the page names, whatever the quest's address is later.
+            expect(source.windowsReservedNames).toEqual([slug]);
             expect(checkInkSource(inkCheckInput(source))).toMatchObject({ ok: true });
         }
         for (const slug of ['the-gate', 'com0', 'console', 'con-gate']) expect(writeInkSource(script({ choices: ['Knock'], questSlug: slug })).windowsReservedQuestIds).toEqual([]);
@@ -233,7 +235,9 @@ describe('a quest whose file Windows keeps the name of (owner, 2026-12-30)', () 
     it('a quest with no encounter has no file, so nothing to say', () => {
         const base = script({ choices: ['Knock'] });
         const idle = entry({ id: 'ckqst00000000000000000002', kind: 'QUEST', slug: 'con', name: 'Idle' });
-        expect(writeInkSource({ ...base, game: { ...base.game, entries: [...base.game.entries, idle] } }).windowsReservedQuestIds).toEqual([]);
+        const source = writeInkSource({ ...base, game: { ...base.game, entries: [...base.game.entries, idle] } });
+        expect(source.windowsReservedQuestIds).toEqual([]);
+        expect(source.windowsReservedNames).toEqual([]);
     });
 });
 
