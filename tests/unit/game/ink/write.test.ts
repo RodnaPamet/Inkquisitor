@@ -184,6 +184,26 @@ describe('the playback', () => {
         }
     });
 
+    it('a line outside every knot is caught from the top: no knot’s playback would see it', () => {
+        const main = source.files.get('main.ink')!;
+        const file = questFile('the-gate');
+        const outside: Array<(i: ReturnType<typeof input>) => void> = [
+            // A line beside the header, as a name's comment broken in two would leave one.
+            (i) => (i.files['main.ink'] = `${main}A line of nobody.\n`),
+            // The same above the first knot of a quest's file, and a choice there, and a tag alone.
+            (i) => (i.files[file] = `A line of nobody.\n${i.files[file]}`),
+            (i) => (i.files[file] = `* A choice of nobody\n${i.files[file]}`),
+            (i) => (i.files[file] = `# forged\n${i.files[file]}`),
+        ];
+        for (const change of outside) {
+            const i = input();
+            change(i);
+            expect(checkInkSource(i)).toEqual({ ok: false, reason: 'INK_TEXT_CHANGED', knot: null, errors: 0, refused: 0 });
+        }
+        // The top is no turn of the script's: the bound and the count are the knots' own.
+        expect(checkInkSource({ ...input(), turnsMax: 4 })).toEqual({ ok: true, turns: 4, knots: 1 });
+    });
+
     it('stops past its turns, proving nothing', () => {
         expect(checkInkSource({ ...input(), turnsMax: 3 })).toEqual({ ok: false, reason: 'INK_CHECK_STOPPED', knot: null, errors: 0, refused: 0 });
         expect(checkInkSource({ ...input(), turnsMax: 4 })).toMatchObject({ ok: true });

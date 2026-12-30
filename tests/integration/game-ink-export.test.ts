@@ -240,6 +240,19 @@ describe('a check that fails is never a pass', () => {
         expect((await rowOf(id)).objectKey).toBeNull();
     });
 
+    it('a check cut short because the exporter is stopping is INTERRUPTED: it says nothing of the script', async () => {
+        const game = await scripted();
+        const { id } = await ask(game.ctx, game.gameId);
+        const stopping = new AbortController();
+        // The exporter is told to stop while the thread plays: the thread is ended, and all its answer says is that it stopped.
+        const cut: ExportBuildDeps['inkCheck'] = (source, signal) => {
+            stopping.abort();
+            return DEPS.inkCheck!(source, signal);
+        };
+        expect(await build(game.ctx, id, { inkCheck: cut, signal: stopping.signal })).toMatchObject({ status: 'FAILED', failureReason: 'INTERRUPTED' });
+        expect(await rowOf(id)).toMatchObject({ status: 'FAILED', objectKey: null, inkBlanks: null });
+    });
+
     it('a choice that cannot be one line of ink is refused by name, never changed', async () => {
         const game = await scripted();
         // No path of the product stores such a choice (a list's items are single lines); a row from elsewhere might hold one.

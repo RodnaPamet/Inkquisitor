@@ -12,6 +12,11 @@
  * and then the end. Anything else is `INK_TEXT_CHANGED`. A turn is one line played; past `turnsMax` the check stops,
  * `INK_CHECK_STOPPED`, and proves nothing.
  *
+ * AND FROM THE TOP, first: every word we write is inside a knot, so the story played from its start prints nothing, tags
+ * nothing and offers nothing. A line that got outside every knot (the one place a name is written is a comment, above a
+ * knot) is played by no knot's playback, so it is looked for here, and is `INK_TEXT_CHANGED` with no knot named. It is no
+ * turn of the script's: `turns` counts the knots' lines alone.
+ *
  * The answer holds codes, ids and counts. Never a line, and never the compiler's own message, which quotes the source.
  */
 import { Compiler, CompilerOptions, type Story } from 'inkjs/full';
@@ -52,6 +57,9 @@ export type InkCheckAnswer =
 
 /** inkjs's error types: 0 is an author's note, 1 a warning, 2 an error. */
 const INK_ERROR = 2;
+
+/** Steps the story may take from its top before it must have ended: it holds nothing there, so one is already none of ours. */
+const TOP_STEPS_MAX = 4;
 
 class Stopped extends Error {}
 
@@ -109,6 +117,14 @@ export function checkInkSource(input: InkCheckInput): InkCheckAnswer {
     };
 
     try {
+        // From the top (the header): nothing of ours is there to be played.
+        story.ResetState();
+        for (let step = 0; story.canContinue; step++) {
+            if (step >= TOP_STEPS_MAX) return fail('INK_TEXT_CHANGED');
+            const text = story.Continue() ?? '';
+            if (text.trim() !== '' || (story.currentTags ?? []).length > 0) return fail('INK_TEXT_CHANGED');
+        }
+        if (story.currentChoices.length > 0) return fail('INK_TEXT_CHANGED');
         for (const knot of input.knots) {
             story.ResetState();
             story.ChoosePathString(knotName(knot.id));

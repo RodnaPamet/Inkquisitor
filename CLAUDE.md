@@ -1355,7 +1355,9 @@ tests/unit/game/ink/, tests/unit/game/spec-freeze.test.ts, tests/guards/inkjs-si
   `scripts/ink-check-worker.ts` bundles it (`inkjs-single-seam.test.ts`, and the bundle test: no other bundle imports it);
   the compiler is handed our files from memory and refuses any other name, never `PosixFileHandler`. A check that fails,
   or that could not run, fails the export by name (`INK_COMPILE_FAILED`, `INK_TEXT_CHANGED`, `INK_CHECK_STOPPED`); it is
-  never a pass, and its answer is codes, ids and counts. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
+  never a pass, and its answer is codes, ids and counts. The story is played FROM ITS TOP too and must say nothing there:
+  whatever we write outside a knot (a comment, an INCLUDE) is proved by that, so a new thing written there is tried
+  there. A check ended because the exporter is stopping is `INTERRUPTED`, never a word about the script. Built from a GAME_SCRIPT version that lists its `sceneIds`, so
   the purge of one takes it and leaves the game's specs (D36). No encounter is 409 `NO_ENCOUNTERS`, asked again by the
   exporter. A writer change regenerates the goldens (`npm run export:goldens -- --ink`) and the diff is read.
 - **The game spec is frozen at version 1 (12.9; D77).** A new member anywhere, a new value of a closed list or a changed

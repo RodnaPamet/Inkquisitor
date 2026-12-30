@@ -484,6 +484,9 @@ async function buildInkFile(row: ExportRow, script: GameScript, deps: ExportBuil
     }
     const answer = await (deps.inkCheck ?? inkCheckInThread)(source, deps.signal);
     if (!answer.ok) {
+        // The exporter is stopping, so the thread was ended: that says nothing of the script, and is no check that stopped at
+        // a bound. INTERRUPTED, as every other kind ends then, never the reason that speaks of the script's length.
+        if (deps.signal?.aborted === true) throw new BuildFailure('INTERRUPTED');
         logger.warn('export.ink_check_failed', { component: 'export-build', exportId: row.id, reason: answer.reason, encounterId: answer.knot, errors: answer.errors, refused: answer.refused });
         throw new BuildFailure(answer.reason);
     }
