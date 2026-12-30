@@ -104,6 +104,12 @@ it('says what each check found and allows, what only warns, and what nobody look
     expect(await axe(container)).toHaveNoViolations();
 });
 
+it('a check of an earlier set is said in words still', () => {
+    show(pageOf(detail(version({}, { results: [result('collision_points', { found: 80, allowed: 64, unit: 'point', verdict: 'FAIL' })] }))));
+    expect(document.body).toHaveTextContent('Points in a collision shape');
+    expect(document.body).not.toHaveTextContent('collision_points');
+});
+
 it('a file that nothing here opens says whose figures it has, and that nobody saw it stand in its engine', async () => {
     const [glb, fbx, normal] = ['engine-unreal/crate.glb', 'engine-unreal/crate.fbx', 'engine-unreal/T_Crate_N.png'];
     const file = (format: string, path: string) => ({ role: 'engine-unreal', format, sha256: SHA, bytes: 3_400_000, path });

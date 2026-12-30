@@ -2,7 +2,8 @@
 """`mesh.collision`: one closed, convex shape round the whole model, which a game bumps into instead of the model.
 
 BOX is the box round it. CONVEX is its hull, thinned out to at most 124 triangles, which is 64 points, and then grown until
-every point of the model is inside again. A flat model has no hull, and gets a box a thousandth of its size thick.
+every point of the model is inside again. A flat model has no hull, and gets a box a thousandth of its size thick. So does one
+no hull came of that is closed and convex: the metrics say which it is.
 
 Ported from `examples/library/collision_proxy.py` of djeada/blender-mcp-server 0.5.0, commit
 28867c7bdf9f48116d62e9b56c3196c7c4e54d24: the box with its least thickness, the hull, the thinning, and the growing. What is
@@ -47,8 +48,8 @@ from ..stop import Stop
 
 TRIANGLES_MAX: Final = 124
 """A closed shape of 64 points, which is what an engine takes, has 124."""
-_OUTSIDE_MAX: Final = 1e-4
-"""How far a point may lie outside a face of its own shape, as a part of its size: what an engine is said to forgive."""
+_OUTSIDE_MAX: Final = 5e-5
+"""How far a point may lie outside a face of its own shape, as a part of its size: half of what an engine is said to forgive."""
 _THIN: Final = 1e-3
 
 
@@ -60,8 +61,13 @@ def _box(points: scene.Floats) -> scene.Floats:
 
 
 def _planes(bm: Any) -> tuple[scene.Floats, scene.Floats]:
-    """Outward unit normals and offsets of a closed convex shape."""
-    return np.array([f.normal[:] for f in bm.faces], dtype=np.float64), np.array([f.normal.dot(f.verts[0].co) for f in bm.faces], dtype=np.float64)
+    """Outward unit normals and offsets of a closed convex shape of triangles, worked out here: Blender's own are as coarse as
+    its points, and those of a long thin face point anywhere."""
+    corners = np.array([[v.co[:] for v in f.verts] for f in bm.faces], dtype=np.float64)
+    across = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    normals: scene.Floats = np.asarray(across / np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-300), dtype=np.float64)
+    offsets: scene.Floats = np.einsum("ij,ij->i", normals, corners[:, 0])
+    return normals, offsets
 
 
 def _hull(points: scene.Floats) -> Any:
@@ -126,17 +132,21 @@ def _thinned(corners: scene.Floats, faces: Sequence[tuple[int, ...]], limit: int
 
 
 def _round(points: scene.Floats) -> Any:
-    """A hull of at most `TRIANGLES_MAX` triangles that holds every point."""
+    """A hull of at most `TRIANGLES_MAX` triangles that holds every point, or None.
+
+    What Blender's hull makes of points that lie almost in one plane is a side with a shallow dent in it now and then: a crate
+    with rounded edges has six such sides. Another number of triangles is another set of points, so the next one is tried.
+    """
     bm = _hull(points)
-    if bm is None or len(bm.faces) <= TRIANGLES_MAX:
+    if bm is None or (len(bm.faces) <= TRIANGLES_MAX and _holds(bm, points)):
         return bm
     corners = np.array([v.co[:] for v in bm.verts], dtype=np.float64)
     faces = [tuple(v.index for v in f.verts) for f in bm.faces]
     bm.free()
-    target = TRIANGLES_MAX
+    target = min(TRIANGLES_MAX, len(faces))
     while target >= 4:  # the hull of what is left may have a few faces more than what is left
-        bm = _grown(_thinned(corners, faces, target), corners)
-        if bm is None or len(bm.faces) <= TRIANGLES_MAX:
+        bm = _grown(_thinned(corners, faces, target), points)
+        if bm is None or (len(bm.faces) <= TRIANGLES_MAX and _holds(bm, points)):
             return bm
         target -= max(len(bm.faces) - TRIANGLES_MAX, 2)
         bm.free()

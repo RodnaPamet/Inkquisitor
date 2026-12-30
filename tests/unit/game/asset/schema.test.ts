@@ -104,15 +104,25 @@ describe('what only ours can say', () => {
         ['a check for an engine that names none', { checkSetVersion: 1, results: [sourceCheck({ stage: 'READY' })] }],
         ['a device for a key', { key: 'nul' }],
         ['a measurement of a file it does not hold', { checkSetVersion: 1, meshes: [{ ...full().meshes[0], file: 'mill/other.glb' }] }],
-        ['a file beside a GLB that is not there', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, file: 'mill/other.fbx' }] } }],
-        ['a file beside a GLB it does not hold', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, glb: 'mill/other.glb' }] } }],
-        ['a file beside a GLB with the bytes of another', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, sha256: 'b'.repeat(64) }] } }],
-        ['a picture beside a GLB that is called a model', { prepared: { ...full().prepared!, beside: [{ ...full().prepared!.beside[0]!, file: 'mill/T_Mill_N.png' }] } }],
-        ['one file beside a GLB twice', { prepared: { ...full().prepared!, beside: [full().prepared!.beside[0]!, full().prepared!.beside[0]!] } }],
         ['a check of a file it does not hold', { checkSetVersion: 1, results: [sourceCheck({ file: 'mill/other.glb' })] }],
         ['a check for one engine that looked at the other’s file', { checkSetVersion: 1, representations: [file('engine-unity'), file('engine-unreal')], results: [readyCheck('unity-desktop-urp', { file: 'mill/engine-unreal.glb' })] }],
     ])('%s is refused', (_what, over) => {
         expect(assetManifestSchema.safeParse({ ...manifestOf(), ...over }).success).toBe(false);
+    });
+
+    describe('a file beside a GLB', () => {
+        const model = full().prepared!.beside[0]!;
+        const withBeside = (beside: object[]) => assetManifestSchema.safeParse({ ...full(), prepared: { ...full().prepared!, beside } }).success;
+        it('is taken as it was made', () => expect(withBeside([model])).toBe(true));
+        it.each<[string, object[]]>([
+            ['a file beside a GLB that is not there', [{ ...model, file: 'mill/other.fbx' }]],
+            ['a file beside a GLB it does not hold', [{ ...model, glb: 'mill/other.glb' }]],
+            ['a file beside a GLB with the bytes of another', [{ ...model, sha256: 'b'.repeat(64) }]],
+            ['a picture beside a GLB that is called a model', [{ ...model, file: 'mill/T_Mill_N.png' }]],
+            ['one file beside a GLB twice', [model, model]],
+            ['a file beside the GLB of another engine', [{ ...model, glb: 'mill/engine-unity.glb' }]],
+            ['a file whose axes somebody says he knows', [{ ...model, axes: 'CONFIRMED' }]],
+        ])('%s is refused', (_what, beside) => expect(withBeside(beside)).toBe(false));
     });
 });
 

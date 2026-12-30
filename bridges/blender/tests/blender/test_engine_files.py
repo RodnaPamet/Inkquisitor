@@ -179,6 +179,32 @@ def test_a_round_model_gets_a_shape_an_engine_takes(tmp_path: Path) -> None:
         assert max(sum(n[i] * (p[i] - a[i]) for i in range(3)) / math.hypot(*n) for p in model.points) < 1e-4
 
 
+def rounded(size: tuple[float, float, float], radius: float, turn: float, steps: int = 6) -> models.Mesh:
+    """The corners of a box with rounded edges, turned a little about two axes: six sides of many points almost in one plane."""
+    points: list[models.Point] = []
+    for i in range(8):
+        signs = [1 if i >> k & 1 else -1 for k in range(3)]
+        for a, b in ((math.pi / 2 * j / steps, math.pi / 2 * k / steps) for j in range(steps + 1) for k in range(steps + 1)):
+            on = (math.cos(a) * math.cos(b), math.sin(a) * math.cos(b), math.sin(b))
+            x, y, z = (signs[k] * (size[k] / 2 - radius + radius * on[k]) for k in range(3))
+            x, y = x * math.cos(turn) - y * math.sin(turn), x * math.sin(turn) + y * math.cos(turn)
+            points.append((x, y * math.cos(turn) - z * math.sin(turn), y * math.sin(turn) + z * math.cos(turn)))
+    return models.Mesh(points, [(i, i + 1, i + 2) for i in range(len(points) - 2)])
+
+
+@pytest.mark.parametrize(("size", "radius"), [((1.0, 1.0, 1.0), 0.02), ((0.4, 0.4, 4.0), 0.05), ((1.0, 1.0, 1.0), 0.002)])
+def test_a_crate_with_rounded_edges_gets_a_hull_however_it_is_turned(tmp_path: Path, size: tuple[float, float, float], radius: float) -> None:
+    given = {f"{i}.glb": models.model(rounded(size, radius, 0.1 + i * 0.37)) for i in range(6)}
+    for name, model in given.items():
+        outcome = run(tmp_path / name, model, CONVEX, glb())
+        assert outcome.done("mesh-collision")["metrics"]["shape"] == "CONVEX"
+        shape = of_glb(outcome)["UCX_SM_OldMill_00"]
+        assert len(shape.triangles) <= 124
+        assert open_edges(shape) == 0
+        assert outside(shape) < 1e-4
+        assert shape.volume < 1.2 * math.prod(size)
+
+
 def test_a_box_and_a_flat_model(tmp_path: Path) -> None:
     box = of_glb(run(tmp_path / "a", models.model(models.MARKER), command("mesh.collision", shape="BOX"), glb()))["UCX_SM_OldMill_00"]
     assert len(box.triangles) == 12
@@ -231,6 +257,39 @@ def test_each_version_of_a_model_is_named_for_its_distance(tmp_path: Path) -> No
             assert {n: len(p.triangles) for n, p in read.parts.items()} == {n: len(p.triangles) for n, p in found.items() if p.triangles}
 
 
+def test_the_smaller_versions_a_model_brought_stay_versions_of_one_part(tmp_path: Path) -> None:
+    model = models.Glb()
+    for name, side in (("Mill_LOD0", 12), ("Mill_LOD1", 8), ("Wheel", 6), ("Mill_LOD01", 6)):
+        model.node(name, model.add(ball(side)))
+    outcome = run(tmp_path / "job", model.bytes(), command("mesh.lods", ratios=[0.5]), CONVEX, glb(), fbx("UNITY"), fbx("UNREAL"))
+    # under numbers of their own an engine would show all of them at once
+    names = {"SM_OldMill_LOD0", "SM_OldMill_LOD1", "SM_OldMill_02", "SM_OldMill_03_LOD1", "UCX_SM_OldMill_LOD0_00"}
+    found = of_glb(outcome)
+    assert set(found) == names == set(of_fbx(outcome, "UNITY").names) == set(of_fbx(outcome, "UNREAL").names)
+    assert [len(found[n].triangles) for n in ("SM_OldMill_LOD0", "SM_OldMill_LOD1")] == [12 * 2 * 11, 8 * 2 * 7]
+
+
+def test_a_camera_and_a_lamp_stay_out_and_no_name_of_the_file_comes_in(tmp_path: Path) -> None:
+    model = models.Glb()
+    crate = model.node("Crate", model.add(models.CUBE), translation=[1, 0, 0])
+    model.node("The camera", camera=0, translation=[0, 5, 0], children=[crate])
+    model.node("The lamp", extensions={"KHR_lights_punctual": {"light": 0}})
+    model.node("Where it stood", None)
+    model.node("SOCKET_Top", None)
+    given = model.bytes(
+        cameras=[{"type": "perspective", "perspective": {"yfov": 1, "znear": 0.1}}],
+        extensionsUsed=["KHR_lights_punctual"],
+        extensions={"KHR_lights_punctual": {"lights": [{"type": "point"}]}},
+    )
+    outcome = run(tmp_path / "job", given, glb(), fbx("UNITY"), fbx("UNREAL"))
+    names = {"SM_OldMill", "SM_OldMill_EXTRA_01", "SOCKET_Top"}
+    assert set(of_glb(outcome)) == names
+    for preset in ("UNITY", "UNREAL"):
+        read = of_fbx(outcome, preset)
+        assert set(read.names) == names
+        assert read.parts["SM_OldMill"].size == pytest.approx((1, 1, 1))
+
+
 def test_an_fbx_of_ours_comes_back_in_and_another_does_not(marker: Outcome, tmp_path: Path) -> None:
     for preset in ("UNITY", "UNREAL"):
         data = (marker.folder / "out" / f"{preset}-0.fbx").read_bytes()
@@ -271,3 +330,8 @@ def test_a_webp_picture_is_written_as_a_png(tmp_path: Path) -> None:
     assert "webp" not in json.dumps(written).lower()
     view = written["bufferViews"][image["bufferView"]]
     assert data[28 + length + view.get("byteOffset", 0) :][:4] == b"\x89PNG"
+
+
+def test_a_shape_with_no_model_stays_a_shape(tmp_path: Path) -> None:
+    outcome = run(tmp_path / "job", models.model(models.CUBE, "UCX_Crate_01"), glb())
+    assert set(of_glb(outcome)) == {"UCX_Crate_01"}

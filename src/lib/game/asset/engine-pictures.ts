@@ -146,7 +146,7 @@ export async function packedOf({ roughMetal, occlusion, roughness, metal }: Pick
 
 export const pngOf = ({ data, width, height, channels }: Pixels): Promise<Buffer> => sharp(data, { raw: { width, height, channels } }).png().toBuffer();
 
-/** Its pixels at eight bits a channel, by no profile. Of a picture of figures, at another size where one is asked for. */
+/** Its pixels at eight bits a channel, by no profile. Of a picture of figures its first three, at another size where one is asked for. */
 export async function pixelsOf(picture: Uint8Array, as: 'COLOUR' | 'FIGURES', size?: Pick<Pixels, 'width' | 'height'> | null): Promise<Pixels> {
     const opened = () => sharp(picture, { failOn: 'warning', ignoreIcc: true, limitInputPixels: ENGINE_PICTURE_SIDE_MAX ** 2 });
     try {
@@ -154,8 +154,10 @@ export async function pixelsOf(picture: Uint8Array, as: 'COLOUR' | 'FIGURES', si
         if (Math.max(width, height) > ENGINE_PICTURE_SIDE_MAX) throw new PictureRefusedError('PICTURE_TOO_LARGE');
         const image = opened().timeout({ seconds: DECODE_SECONDS }).toColourspace('srgb');
         if (as === 'FIGURES') image.removeAlpha();
-        if (size && (size.width !== width || size.height !== height)) image.resize({ width: size.width, height: size.height, fit: 'fill' });
-        const { data, info } = await image.raw().toBuffer({ resolveWithObject: true });
+        const whole = await image.raw().toBuffer({ resolveWithObject: true });
+        // Only now, with its alpha gone: a picture that has one is weighed by it as it is scaled, and figures would come out black.
+        const another = size && (size.width !== width || size.height !== height);
+        const { data, info } = another ? await sharp(whole.data, { raw: whole.info }).resize({ width: size.width, height: size.height, fit: 'fill' }).raw().toBuffer({ resolveWithObject: true }) : whole;
         if (info.channels !== 3 && info.channels !== 4) throw new PictureRefusedError('PICTURE_UNREADABLE');
         return { width: info.width, height: info.height, channels: info.channels, data };
     } catch (err) {
@@ -211,8 +213,12 @@ export async function enginePictures(glb: Buffer, engines: readonly Engine[], si
     const document = glbDocument({ size: glb.length, read: (at, length) => glb.subarray(at, at + length) });
     if (!document) throw new PictureRefusedError('PICTURE_UNREADABLE');
     const made: EnginePicture[] = [];
+    const done = new Set<unknown>();
     for (const material of list(document.materials).map(object)) {
         signal.throwIfAborted();
+        // Blender writes a material once for each way its parts lie on it, always under its one name and with its pictures.
+        if (done.has(material.name)) continue;
+        done.add(material.name);
         const masters = await mastersOf(glb, document, material);
         const add = (engine: Engine, map: EngineMap, png: Buffer, green: GreenMeans | null = null): void => {
             const name = mapName(typeof material.name === 'string' ? material.name : '', map);

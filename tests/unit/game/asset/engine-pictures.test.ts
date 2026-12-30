@@ -90,6 +90,24 @@ it('pictures of two sizes come to one, and grey is three figures alike', async (
     expect((await back(made.find((p) => p.map === 'PACKED')!)).map(([o]) => o)).toEqual(Array.from({ length: 16 }, () => 90));
 });
 
+it('figures under a picture’s own alpha are the figures of the picture, at another size too', async () => {
+    const clear = await sharp(Buffer.from(Array.from({ length: 4 }, () => [90, 20, 30, 0]).flat()), { raw: { width: 2, height: 2, channels: 4 } }).png().toBuffer();
+    const made = await enginePictures(await dressed({ occlusion: clear }), ['unreal'], never);
+    expect((await back(made.find((p) => p.map === 'PACKED')!)).map(([o]) => o)).toEqual(Array.from({ length: 16 }, () => 90));
+});
+
+it('a material that stands twice in a file under one name gives its pictures once', async () => {
+    const once = await dressed();
+    const long = once.readUInt32LE(12);
+    const json = JSON.parse(once.subarray(20, 20 + long).toString('utf8')) as { materials: object[] };
+    const text = Buffer.from(JSON.stringify({ ...json, materials: [...json.materials, ...json.materials] }));
+    const twice = Buffer.concat([once.subarray(0, 20), text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20), once.subarray(20 + long)]);
+    twice.writeUInt32LE(twice.length, 8);
+    twice.writeUInt32LE(Math.ceil(text.length / 4) * 4, 12);
+    const names = async (glb: Buffer) => (await enginePictures(glb, ['unity', 'unreal'], never)).map((p) => `${p.engine} ${p.name}`);
+    expect(await names(twice)).toEqual(await names(once));
+});
+
 it('no profile inside a picture is followed, and sixteen bits come to eight', async () => {
     const wide = await sharp(Buffer.from(wood.data), { raw: { width: 4, height: 4, channels: 3 } }).withIccProfile('p3').png().toBuffer();
     const kept = await sharp(wide).metadata();

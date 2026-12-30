@@ -1015,6 +1015,7 @@
                 "collision_parts": "Collision shapes",
                 "collision_closed": "Collision shapes that are not closed",
                 "collision_convex": "Collision shapes that are not convex",
+                "collision_points": "Points in a collision shape",
                 "collision_triangles": "Triangles of a collision shape",
                 "collision_volume": "Room the collision shapes take up, beside that of the model",
                 "figures_of_glb": "It is the same model as the GLB beside it",

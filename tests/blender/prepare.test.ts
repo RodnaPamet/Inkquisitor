@@ -101,6 +101,19 @@ it.each(['BOX', 'CONVEX'] as const)('with a shape to bump into (%s) and an FBX f
     expect(made.files.filter((f) => f.format === 'fbx').map((f) => f.triangles)).toEqual([triangles(0) + shapes, triangles(1), triangles(2), triangles(0) + shapes]);
 });
 
+it('a model with levels and a camera of its own keeps the levels, and its FBX holds as much as its GLB', async () => {
+    const g = new Glb();
+    g.node('Egg_LOD0', g.mesh(egg(48), 'Egg'));
+    g.node('Egg_LOD1', g.mesh(egg(24), 'Egg less'));
+    g.node('Shot', null, { camera: 0 });
+    const { made, files } = await prepare(g.bytes({ cameras: [{ type: 'perspective', perspective: { yfov: 0.8, znear: 0.1 } }] }), [NORMALISE, CLEAN, UVS, LODS], true);
+    expect(made.prepared.notMade.map((l) => l.reason)).toEqual(['HAS_LEVELS', 'HAS_LEVELS']);
+    const measured = await measureGlb(files.get(0)!);
+    if (!measured.ok) throw new Error(measured.reason);
+    expect(measured.facts.levels.map((l) => [l.level, l.meshes])).toEqual([[0, ['SM_Thing_LOD0']], [1, ['SM_Thing_LOD1']]]);
+    expect(made.files.filter((f) => f.format === 'fbx').map((f) => f.triangles)).toEqual([measured.facts.triangles, measured.facts.triangles]);
+});
+
 it('a solid with enough triangles gets its levels, and they pass every check an engine asks of them', async () => {
     const { made, files } = await prepare(eggGlb(), [NORMALISE, CLEAN, UVS, LODS]);
     expect(made.prepared).toEqual({ uvs: 'MADE', notMade: [] });

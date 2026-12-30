@@ -43,6 +43,9 @@ from .result import Report
 from .stop import Stop
 
 _SHAPE: Final = re.compile(r"(?:UCX|UBX|UCP|USP)_(.+?)(?:_[0-9]+)?", re.IGNORECASE)
+CARRIED: Final = ("MESH", "EMPTY")
+"""What goes into a file. A camera or a lamp the model brought stays out."""
+_SOCKET: Final = re.compile(r"SOCKET_[A-Za-z0-9_]{1,56}")
 
 
 def chosen(place: scene.Place, params: Mapping[str, Any], report: Report) -> Mapping[str, Any] | None:
@@ -109,33 +112,57 @@ def _call(things: Any, wanted: Mapping[Any, str]) -> None:
             raise Stop("INTERNAL", "a name that is taken")
 
 
+def _turns(parts: Mapping[str, Any], levelled: bool) -> dict[str, tuple[int, str]]:
+    """Each part's number, and what stands behind it: the level it says it is, where the model brought smaller versions of its
+    own. Two levels of one part have one number, or an engine would show them both at once."""
+    turns: dict[str, int] = {}
+    found: dict[str, tuple[int, str]] = {}
+    for one, o in parts.items():
+        level = flesh.LEVEL_NAME.search(o.name)
+        stem = o.name[: level.start()] if level else o.name
+        tail = f"_LOD{int(level.group(1))}" if level and not levelled else ""
+        if stem not in turns or (turns[stem], tail) in found.values():
+            turns[stem] = max(turns.values(), default=0) + 1
+        found[one] = (turns[stem], tail)
+    return found
+
+
 def _rename(place: scene.Place, names: Mapping[str, str]) -> None:
     """The parts, their meshes, their materials and pictures get names made from the job's, never from the file's own.
 
-    `SM_Crate`, and `SM_Crate_02` for the second part; `_LOD0` and on behind it once a smaller version was made; a shape
-    to bump into is `UCX_`, the exact name of the part it is for, and a number. The same names come of it however often it is
-    asked, so every file of a job has them.
+    `SM_Crate`, and `SM_Crate_02` for the second part; `_LOD0` and on behind it once a smaller version was made, or where the
+    model brought its own; a shape to bump into is `UCX_`, the exact name of the part it is for, and a number. What else it
+    holds, a point that marks a place or a line, is `SM_Crate_EXTRA_01`. A `SOCKET_` keeps its name: an engine goes by it. The
+    same names come of it however often it is asked, so every file of a job has them.
     """
     parts = flesh.shown(scene.meshes(place.objects))
     versions = [parts, *(level.objects for level in place.levels if level.why_not is None)]
     turns = [0, *(n for n, level in enumerate(place.levels, 1) if level.why_not is None)]
     before = {o.name: one for one, o in parts.items()}
-    places = {one: turn for turn, one in enumerate(parts)}
+    places = _turns(parts, len(versions) > 1)
 
     def called(one: str, version: int) -> str:
-        number = "" if places[one] == 0 else f"_{places[one] + 1:02d}"
-        return names["mesh"] + number + (f"_LOD{version}" if len(versions) > 1 else "")
+        number, own = places[one]
+        return names["mesh"] + (f"_{number:02d}" if number > 1 else "") + (f"_LOD{version}" if len(versions) > 1 else own)
 
     wanted = {o: called(one, version) for version, objects in zip(turns, versions, strict=True) for one, o in objects.items()}
     shapes: dict[str, int] = {}
+    extra = 0
     for o in place.objects.values():
-        if o.type == "MESH" and flesh.is_collision(o) and parts:
+        if o in wanted or o.type not in CARRIED or _SOCKET.fullmatch(o.name):
+            continue
+        if o.type == "MESH" and flesh.is_collision(o):
+            if not parts:  # a shape for nothing: it keeps saying what it is
+                continue
             found = _SHAPE.fullmatch(o.name)
             one = before.get(found.group(1) if found else "", next(iter(parts)))
             wanted[o] = f"UCX_{called(one, 0)}_{shapes.setdefault(one, 0):02d}"
             shapes[one] += 1
+        else:
+            extra += 1
+            wanted[o] = f"{names['mesh']}_EXTRA_{extra:02d}"
     _call(bpy.data.objects, wanted)
-    _call(bpy.data.meshes, {o.data: name for o, name in wanted.items()})
+    _call(bpy.data.meshes, {o.data: name for o, name in wanted.items() if o.type == "MESH"})
 
     materials = materials_of(parts)
     _call(bpy.data.materials, {m: names["material"] + (f"_{i:02d}" if i > 1 else "") for i, m in enumerate(materials, 1)})

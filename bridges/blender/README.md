@@ -106,16 +106,19 @@ welded with the rest, and get no UVs, no material and no smaller version.
   the model names levels of its own (`HAS_LEVELS`). No level comes after one that was not made.
 
 - `mesh.collision`: `BOX` is the box round the model. `CONVEX` is its hull with at most 124 triangles, which is 64 points,
-  grown until every point of the model is inside it. A flat model gets a thin box in place of a hull, and the metrics name
-  the shape that was made. The shapes the model brought are taken away. There is one shape, round all the parts together.
+  grown until every point of the model is inside it. A flat model, and one no closed and convex hull came of, gets a box in
+  place of it, and the metrics name the shape that was made. The shapes the model brought are taken away. There is one shape,
+  round all the parts together.
 
 An export with a `level` writes that version, and 0 is the model itself, with its collision shape. For a level that was
 not made it writes no file and says `"written": false` with the reason. That is the one output a job that succeeded may
 leave out.
 
-`names` has a `mesh`, a `material` and a `texture`, and nothing of the model's own names is kept for these three. With
+`names` has a `mesh`, a `material` and a `texture`, and they take the place of the names the model came with. With
 `SM_Crate`, `M_Crate` and `T_Crate` the first part is `SM_Crate`, the second `SM_Crate_02`, and once there are smaller
-versions each name ends in `_LOD0`, `_LOD1` and on. The shape is `UCX_`, the exact name of the part it is for, and `_00`.
+versions each name ends in `_LOD0`, `_LOD1` and on. Smaller versions the model brought keep their level and share the number
+of their part. The shape is `UCX_`, the exact name of the part it is for, and `_00`. What else there is, a point or a line, is
+`SM_Crate_EXTRA_01`; a point named `SOCKET_` keeps its name, since an engine goes by it. No file holds a camera or a lamp.
 
 How far a level is from the model, how much of its UVs lies on itself and whether it is closed is not measured here.
 Inkquisitor measures the written files.

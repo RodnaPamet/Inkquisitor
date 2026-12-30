@@ -54,6 +54,7 @@ def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
     objects = exporting.chosen(place, params, report)
     if objects is None:
         return
+    objects = {one: o for one, o in objects.items() if o.type in exporting.CARRIED}
     held = scene.triangle_count(objects.values())
     exporting.select(objects)
     with exporting.staged(place, params["file"]) as path:
@@ -65,7 +66,7 @@ def run(place: scene.Place, params: Mapping[str, Any], report: Report) -> None:
                 filepath=path,
                 check_existing=False,
                 use_selection=True,
-                object_types={"MESH", "EMPTY"},
+                object_types=set(exporting.CARRIED),
                 **_PRESETS[params["preset"]],
                 global_scale=1.0,
                 apply_unit_scale=True,

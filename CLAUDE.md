@@ -4676,7 +4676,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
   it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways.
   FOR AN ENGINE (14.4): every name in a file comes from the asset's key through `name-rules.json`, never from the file it was
-  made of; its `version` moves with any value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
+  made of, but a `SOCKET_`, which an engine goes by, and the `_LODn` of a level the model brought; its `version` moves with any
+  value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
   `beside` its GLB, by path and hash, and has that GLB's figures; any other is `FORMAT_NOT_READ`. NO AXIS IS CLAIMED: the
   manifest says `UNCONFIRMED`, and only an engine that has been looked at (15.4, 16.4) may change that word. Two FBX of one
   model are other bytes by the hour in them, so they are held against each other by `contentSha256`. THE MASTERS are base
