@@ -1,6 +1,6 @@
 {
   "$comment": "What each check of an asset allows (14.1, D77), read by src/lib/game/asset/check-limits.ts, which explains the members. A row without a source does not load. A null value is a limit nobody has set: the check then only warns. Move `version` with any value or check that changes.",
-  "version": 3,
+  "version": 4,
   "limits": [
     {"check": "opens", "stage": "SOURCE", "profiles": null, "assetTypes": null, "budgetClasses": null, "value": 0, "unit": null, "blocks": true, "source": "docs/game/research/asset-pipeline.md, section 11, row 1", "reviewedAt": null, "reviewedBy": null},
     {"check": "validator_errors", "stage": "SOURCE", "profiles": null, "assetTypes": null, "budgetClasses": null, "value": 0, "unit": "error", "blocks": true, "source": "docs/game/research/asset-pipeline.md, section 11, row 1; the format check is Khronos glTF-Validator", "reviewedAt": null, "reviewedBy": null},

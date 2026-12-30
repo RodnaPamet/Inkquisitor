@@ -37,7 +37,7 @@
  * ask about and offers none, and neither does one with no craft pack, 12.4) open the interview setup sheet, for editors
  * only; "Interviews" lists the book's interviews for every viewer.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
@@ -49,7 +49,7 @@ import { DashboardLayout } from '@/components/layout/DashboardLayout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { APP_ROUTES } from '@/lib/app-routes';
+import { APP_ROUTES, newAssetNameIn } from '@/lib/app-routes';
 import { BIBLE_API, bibleFetch, type BoardKindView, type BookView, type ElementListItemView, type ElementPageView } from '@/lib/bible/api-client';
 import { completeness, type Completeness } from '@/lib/bible/completeness';
 import { mapKindSlug, mapsForMedium } from '@/lib/canvas/map-kinds';
@@ -117,7 +117,18 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const tGroups = useTranslations('game.board');
     /** 12.1 (D74): a game has no Readiness page and no materials, and its manuscript is its script. */
     const game = book.medium === 'GAME';
-    const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
+    const [creating, setCreating] = useState<{ kind: BibleKind | null; name?: string } | null>(null);
+    // "Make an ASSET entry" from the Assets page (14.6): the name comes in the address's fragment, which no server is sent,
+    // and only opens the ordinary form with it filled in.
+    useEffect(() => {
+        const name = newAssetNameIn(window.location.hash);
+        if (name === null || !canEdit || !kinds.some((k) => k.kind === 'ASSET')) return;
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setCreating({ kind: 'ASSET', name });
+        // Once, as the page opens.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const download = useExportDownload(workspaceSlug, book.id);
@@ -341,6 +352,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                     bookId={book.id}
                     kinds={kinds}
                     initialKind={creating?.kind ?? null}
+                    initialName={creating?.name ?? ''}
                 />
             ) : null}
             {canEdit ? <ImportModal open={importing} setOpen={setImporting} workspaceSlug={workspaceSlug} bookId={book.id} /> : null}
