@@ -58,6 +58,11 @@ of these files are still to be written; the subphase that writes each is named:
 - `docs/user/game.md` and the game how-tos, the files of `docs/user/how-to/` named `game-<topic>.md`: the help guides
   (each written by the subphase that builds what it explains).
 
+Two claims in those files are for counsel to read in particular (owner's answer, 2026-12-30): what the Assets page
+(`messages/game/en.json`, `assets.bring.library` and `tools.library`) and the guide `docs/user/how-to/game-bring-in-a-model.md`
+say of the free library's CC0 files, that they "may be used for anything, and no credit is asked", and the line every
+result carries, "From Poly Haven, CC0".
+
 Later subphases add their own files to the list and to this section: the study vocabulary and questions (17.1, 17.2), the
 patterns we write (17.7) and the play-test questions (19.1).
 
