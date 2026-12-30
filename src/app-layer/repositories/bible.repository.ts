@@ -188,6 +188,16 @@ export const BibleElementRepository = {
         return written;
     },
 
+    /** The book's entries of these kinds, by id, name and kind alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    refsOfKinds(db: Db, workspaceId: string, bookId: string, kinds: readonly BibleElementKind[], take: number) {
+        return db.bibleElement.findMany({
+            where: { workspaceId, bookId, kind: { in: [...kinds] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, kind: true, name: true },
+        });
+    },
+
     /**
      * The elements of one order holding any of `ranks` (Phase 3.H, issue #50
      * item 3): the bundle import's ORDER_TAKEN check asks for the ranks it
@@ -593,6 +603,19 @@ export const BibleFieldRepository = {
     },
 
     /**
+     * The stored values of these keys for these entries (12.7: the structure checks), by the ids alone and with no join: the
+     * planner answers it from the entries' own index whatever it knows of the tables, where a join to the entries went
+     * quadratic over a game written a minute ago. An entry holds a key once, so the ids times the keys bound it.
+     */
+    valuesOfKeys(db: Db, workspaceId: string, elementIds: readonly string[], keys: readonly string[]) {
+        return db.bibleField.findMany({
+            where: { workspaceId, elementId: { in: [...elementIds] }, key: { in: [...keys] } },
+            select: { elementId: true, key: true, value: true },
+            take: elementIds.length * keys.length,
+        });
+    },
+
+    /**
      * The stored values of these keys over the book's entries of these kinds (12.4: every condition a game's entries hold),
      * each with its entry's name. In id order; `take` bounds it. No key, no query.
      */
@@ -689,6 +712,16 @@ export const BibleRelationRepository = {
             },
         });
         return row && relationEndsKnown(row) ? row : null;
+    },
+
+    /** The book's links of these types by their ends alone (12.7: the structure checks), oldest first, so a cut drops the newest; `take` bounds it. */
+    endsOfTypes(db: Db, workspaceId: string, bookId: string, types: readonly string[], take: number) {
+        return db.bibleRelation.findMany({
+            where: { workspaceId, bookId, type: { in: [...types] } },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+            take,
+            select: { id: true, type: true, fromElementId: true, toElementId: true },
+        });
     },
 
     /** The kinds at the ends of these relations of the book, whatever they are (12.2: what an interview's start asks before it reads one). */
@@ -919,6 +952,15 @@ export const BibleRelationFieldRepository = {
             where: { workspaceId, relationId: { in: [...relationIds] } },
             select: { relationId: true, key: true, value: true },
             take,
+        });
+    },
+
+    /** `BibleFieldRepository.valuesOfKeys` for these links (12.7): by the ids alone, with no join. */
+    valuesOfKeys(db: Db, workspaceId: string, relationIds: readonly string[], keys: readonly string[]) {
+        return db.bibleRelationField.findMany({
+            where: { workspaceId, relationId: { in: [...relationIds] }, key: { in: [...keys] } },
+            select: { relationId: true, key: true, value: true },
+            take: relationIds.length * keys.length,
         });
     },
 

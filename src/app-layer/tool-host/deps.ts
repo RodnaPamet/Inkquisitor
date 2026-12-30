@@ -6,6 +6,7 @@ import type { AssetCheckPayload } from '@/app-layer/jobs/types';
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
+import type { MadePreview } from '@/lib/game/asset/preview-list';
 import type { HeldFile } from '@/lib/game/asset/checks/worker';
 import type { AssetDesk } from '@/lib/tools/adapters/blender/assets';
 import type { LevelDesk } from '@/lib/tools/adapters/blender/levels';
@@ -68,6 +69,8 @@ export interface ToolHostDeps {
     checkpoints: CheckpointStore | null;
     /** One file of an asset, measured in a worker of its own (14.1, `checks/run.ts`). */
     measure: (file: HeldFile & { /** The model a level of detail was made from; null when there is none. */ against?: HeldFile | null }) => Promise<Measured>;
+    /** What the page shows of one file, written to `folder` by that worker (14.5). */
+    show: (file: { path: string; sha256: string; folder: string }) => Promise<MadePreview>;
     /** A test's; in service `asset-check` goes to the host's own queue. */
     sendCheck?: (payload: AssetCheckPayload) => Promise<unknown>;
     /** The host is going down. */

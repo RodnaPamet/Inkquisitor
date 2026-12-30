@@ -22,7 +22,8 @@
  *      tests/guards/client-reachable-modules-import-no-server-env.test.ts; this
  *      reads what was actually shipped.
  *   4. AN ON-DEMAND LIBRARY in a route's first load (Phase 3.1): tldraw, which
- *      the story canvas loads with `next/dynamic` and `ssr: false`, must sit
+ *      the story canvas loads with `next/dynamic` and `ssr: false`, and three.js,
+ *      which the Assets page loads the same way (Phase 14.5), must sit
  *      in no page's client chunks or entry stylesheets (each page's
  *      `*_client-reference-manifest.js`), and must be in some chunk. So must
  *      the story map's layout worker (Phase 3.H), which must also load no
@@ -166,6 +167,8 @@ function filesUnder(dir, ext) {
  */
 const ON_DEMAND_ONLY = [
     { module: 'tldraw', jsNeedle: 'TLDRAW_USER_DATA_v3', cssNeedle: '.tl-container' },
+    // The picture of a model on the Assets page (14.5): what three.js says when a page holds it twice.
+    { module: 'three.js', jsNeedle: 'Multiple instances of Three.js being imported' },
     // The story map's layout worker (Phase 3.H): its script's marker
     // (`LAYOUT_WORKER_MARKER`, src/lib/canvas/auto-layout-worker.ts).
     { module: 'the story map layout worker', jsNeedle: 'inkquisitor:story-map-layout-worker', selfContained: true },
@@ -358,7 +361,7 @@ async function main() {
         process.stderr.write(`\ncheck-build: ${problems.length} problem(s)\n${problems.map((p) => `  - ${p}`).join('\n')}\n`);
         process.exit(1);
     }
-    process.stdout.write('\ncheck-build: no warnings, a clean proxy bundle, no server env in client chunks, tldraw and the layout worker in no first load, every route within its bundle budget\n');
+    process.stdout.write('\ncheck-build: no warnings, a clean proxy bundle, no server env in client chunks, tldraw, three.js and the layout worker in no first load, every route within its bundle budget\n');
 }
 
 if (require.main === module) {

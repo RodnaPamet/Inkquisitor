@@ -155,7 +155,7 @@ export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words
                     <fieldset className="space-y-default" disabled={busy || working}>
                         <legend className="sr-only">{t('title')}</legend>
                         <Choice id={`${id}-pivot`} label={t('pivot.title')} value={pivot} options={[['BASE_CENTRE', t('pivot.BASE_CENTRE')], ['KEEP', t('pivot.KEEP')]]} disabled={busy || working} onChange={setPivot} />
-                        <Choice id={`${id}-uvs`} label={t('unwrap.title')} value={unwrap} options={[['MISSING', t('unwrap.MISSING')], ['ALL', t('unwrap.ALL')], ['NONE', t('unwrap.NONE')]]} disabled={busy || working} onChange={setUnwrap} />
+                        <Choice id={`${id}-uvs`} label={t('unwrap.title')} value={unwrap} options={[['MISSING', t('unwrap.MISSING')], ['ALL', t('unwrap.ALL')], ['NONE', t('unwrap.NONE')]]} disabled={busy || working} onChange={setUnwrap} help={t('unwrapHelp')} />
                         <Tick id={`${id}-outward`} label={t('outward')} help={t('outwardHelp')} checked={outward} disabled={busy || working} onChange={setOutward} />
                         {view.levels ? <Tick id={`${id}-levels`} label={t('levels')} help={t('levelsHelp')} checked={levels} disabled={busy || working} onChange={setLevels} /> : <p className="text-sm text-content-muted">{t('noLevels')}</p>}
                         <Choice id={`${id}-collision`} label={t('collision.title')} help={t('collision.help')} value={collision} options={[['CONVEX', t('collision.CONVEX')], ['BOX', t('collision.BOX')], ['NONE', t('collision.NONE')]]} disabled={busy || working} onChange={setCollision} />

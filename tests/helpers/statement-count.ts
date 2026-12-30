@@ -47,6 +47,8 @@ export interface CountedStatements<T> {
     keyReads: number;
     /** Every statement sent, key reads included (what `count` would have been without the filter). */
     raw: number;
+    /** The text of each counted statement, in the order sent: what a test asks when the SQL itself is the behaviour. */
+    statements: string[];
 }
 
 /**
@@ -69,7 +71,7 @@ export async function countStatements<T>(fn: () => Promise<T>, options: { maxKey
         const result = await fn();
         const texts = spy.mock.calls.map((call) => statementText(call[0]));
         const keyReads = texts.filter(isWorkspaceKeyRead).length;
-        counted = { result, count: texts.length - keyReads, keyReads, raw: texts.length };
+        counted = { result, count: texts.length - keyReads, keyReads, raw: texts.length, statements: texts.filter((text) => !isWorkspaceKeyRead(text)) };
     } finally {
         spy.mockRestore();
     }

@@ -85,6 +85,9 @@ it('a name that is also a product value (12.1: a medium) is found in every form 
     }
 });
 
+/** The last lines of the installed library: a release that says it in other words fails here, and not as a check over nothing. */
+const threeCore = () => fs.readFileSync(path.join(path.dirname(require.resolve('three')), 'three.core.js'), 'utf8').slice(-20_000);
+
 describe('checkBuild over a build folder', () => {
     let dir: string;
     beforeEach(() => {
@@ -95,6 +98,8 @@ describe('checkBuild over a build folder', () => {
         fs.writeFileSync(path.join(dir, 'static', 'chunks', 'a.js'), 'console.log(1)');
         // tldraw, in a chunk of its own that no page loads up front (Phase 3.1).
         fs.writeFileSync(path.join(dir, 'static', 'chunks', '399.js'), 'x="TLDRAW_USER_DATA_v3"');
+        // three.js, the same (Phase 14.5): its marker, as its own build writes it.
+        fs.writeFileSync(path.join(dir, 'static', 'chunks', '512.js'), threeCore());
         // The layout worker, one self-contained chunk no page loads up front (Phase 3.H).
         fs.writeFileSync(path.join(dir, 'static', 'chunks', 'layout-worker.js'), 'postMessage({worker:"inkquisitor:story-map-layout-worker"})');
         writeManifest(dir, '/w/[slug]/books', ['static/chunks/a.js']);
@@ -120,6 +125,7 @@ describe('checkBuild over a build folder', () => {
             expect.stringContaining('no proxy bundle'),
             expect.stringContaining('no client chunks'),
             expect.stringContaining('tldraw is in no client chunk'),
+            expect.stringContaining('three.js is in no client chunk'),
             expect.stringContaining('the story map layout worker is in no client chunk'),
         ]);
     });
@@ -135,6 +141,11 @@ describe('checkBuild over a build folder', () => {
         ]);
     });
 
+    it('fails a page that loads three.js up front (Phase 14.5)', () => {
+        writeManifest(dir, '/w/[slug]/books/[bookId]/assets', ['static/chunks/a.js', 'static/chunks/512.js']);
+        expect(check.findOnDemandInFirstLoad(dir)).toEqual([expect.stringMatching(/assets\/page loads three\.js up front \(static\/chunks\/512\.js\); load it with next\/dynamic/)]);
+    });
+
     it('fails a build with no page manifests to read', () => {
         fs.rmSync(path.join(dir, 'server', 'app'), { recursive: true });
         expect(check.findOnDemandInFirstLoad(dir)).toEqual([expect.stringContaining('no client reference manifests')]);
@@ -147,6 +158,7 @@ describe('the layout worker (Phase 3.H)', () => {
         dir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-build-worker-'));
         fs.mkdirSync(path.join(dir, 'static', 'chunks'), { recursive: true });
         fs.writeFileSync(path.join(dir, 'static', 'chunks', '399.js'), 'x="TLDRAW_USER_DATA_v3"');
+        fs.writeFileSync(path.join(dir, 'static', 'chunks', '512.js'), threeCore());
         writeManifest(dir, '/w/[slug]/books', ['static/chunks/a.js']);
     });
     afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));

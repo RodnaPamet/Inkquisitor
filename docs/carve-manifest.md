@@ -70,7 +70,7 @@ content matches an inflect-compliance file must be listed).
 | `packages/ui/src/components/ui/charts/use-heat-scale.ts` | `packages/ui/src/components/ui/charts/use-heat-scale.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | The `series` doc describes Inkquisitor's chart tokens (series 1 is the accent). |
 | `packages/ui/src/components/ui/charts/use-tooltip.ts` | `packages/ui/src/components/ui/charts/use-tooltip.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `packages/ui/src/components/ui/charts/utils.ts` | `packages/ui/src/components/ui/charts/utils.ts` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
-| `packages/ui/src/components/ui/charts/x-axis.tsx` | `packages/ui/src/components/ui/charts/x-axis.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
+| `packages/ui/src/components/ui/charts/x-axis.tsx` | `packages/ui/src/components/ui/charts/x-axis.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | `tickValues`: a caller may name its own ticks, as on the y-axis (12.7). |
 | `packages/ui/src/components/ui/charts/y-axis.tsx` | `packages/ui/src/components/ui/charts/y-axis.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim. |
 | `packages/ui/src/components/ui/empty-state.tsx` | `packages/ui/src/components/ui/empty-state.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim apart from the `@inflect/ui` → `@inkquisitor/ui` specifier rename. |
 | `packages/ui/src/components/ui/error-state.tsx` | `packages/ui/src/components/ui/error-state.tsx` | `5528464fc54a8681956f3b9ce23ca9c075f0420e` | Verbatim apart from the `@inflect/ui` → `@inkquisitor/ui` specifier rename. |

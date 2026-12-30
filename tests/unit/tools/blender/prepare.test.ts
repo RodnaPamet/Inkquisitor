@@ -136,8 +136,14 @@ it('what is refused is refused by name, before a program starts, and nothing is 
     rigged.node('Body', rigged.mesh(box(), 'Body'), { skin: 0 });
     const riggedBytes = rigged.bytes({ skins: [{ joints: [bone] }] });
     expect(prefilterGlb({ size: riggedBytes.length, read: (at, length) => riggedBytes.subarray(at, at + length) }, PREFILTER_BOUNDS)).toMatchObject({ ok: true, facts: { skinned: true } });
+    // A door that slides. Blender would stand it where its motion begins, and go on moving it after its place was worked into its points.
+    const sliding = new Glb();
+    sliding.node('Door', sliding.mesh(box(), 'Door'));
+    const movingBytes = sliding.bytes({ animations: [{ samplers: [{ input: sliding.floats([0, 1], 'SCALAR', true), output: sliding.floats([5, 0, 0, 9, 0, 0], 'VEC3') }], channels: [{ sampler: 0, target: { node: 0, path: 'translation' } }] }] });
+    expect(prefilterGlb({ size: movingBytes.length, read: (at, length) => movingBytes.subarray(at, at + length) }, PREFILTER_BOUNDS)).toMatchObject({ ok: true, facts: { skinned: false, moves: true } });
     for (const [desk, steps, said] of [
         [deskOf({ model: riggedBytes }).desk, [CLEAN], 'INVALID_ARGS RIGGED_MODEL'],
+        [deskOf({ model: movingBytes }).desk, [CLEAN], 'INVALID_ARGS RIGGED_MODEL'],
         [deskOf({ model: Buffer.from('no model') }).desk, [CLEAN], 'INVALID_ARGS NOT_GLB'],
         [deskOf({ reason: 'VERSION_CHANGED' }).desk, [CLEAN], 'INVALID_ARGS VERSION_CHANGED'],
         [null, [CLEAN], 'INVALID_ARGS NO_ASSETS'],

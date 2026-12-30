@@ -89,15 +89,18 @@ with several scenes only the one it opens on comes in, and a warning counts the 
 
 ### Making a model ready
 
-The six commands work on everything the job brought in, in the order the job gives. A model with bones or moving shapes
-is refused with `RIGGED_MODEL`. Parts named `UCX_`, `UBX_`, `UCP_` or `USP_` are shapes for collision: they are moved and
+The six commands work on everything the job brought in, in the order the job gives. A model with bones, moving shapes
+or parts that an animation moves is refused with `RIGGED_MODEL`. Parts named `UCX_`, `UBX_`, `UCP_` or `USP_` are shapes for collision: they are moved and
 welded with the rest, and get no UVs, no material and no smaller version.
 
 - `transform.normalise`: `BASE_CENTRE` puts the middle of the model's base at the scene's origin, and `KEEP` leaves each
   part's own origin where it is. A mirrored part keeps its faces outward. Groups that only held parts go.
 - `mesh.clean`: `mergeMetres` is at most 0.01. The corners keep their normals and UVs. `OUTWARD` makes every face look out
-  of its part, and `KEEP` leaves them as they are. A face that lies on another and looks the other way is the second side
-  of a leaf, and stays. A triangle of no area is taken up by its neighbours, so that no hole is left.
+  of its piece, and `KEEP` leaves them as they are. A closed piece inside another closed one stands to it as it did: a
+  room in a house goes on looking into the room, and when the house is turned round, so is the room. Which is a room and
+  which is a thing standing in it cannot be told, so neither is guessed. A normal is turned only where its face was. A face
+  that lies on another and looks the other way is the second side of a leaf, and stays. A triangle of no area is taken up
+  by its neighbours, so that no hole is left.
 - `uv.auto`: `MISSING` leaves a part that has UVs as it is, and `ALL` lays out every one. Blender may warn, do nothing and
   say it is finished, so the job fails when a part has no UVs afterwards.
 - `material.assign_maps`: `packed` is glTF's own picture, with occlusion in red, roughness in green and metal in blue.

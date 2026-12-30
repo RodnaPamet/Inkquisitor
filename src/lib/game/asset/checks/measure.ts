@@ -5,7 +5,7 @@
  *
  * It answers figures and the file's own names for its parts. A file it cannot read is a code, never a parser's message.
  */
-import { WebIO, type Accessor, type Document, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
+import { Logger, WebIO, type Accessor, type Document, type Material, type Mesh, type Node, type Primitive, type Texture, type TextureInfo } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, type InstancedMesh } from '@gltf-transform/extensions';
 import sharp from 'sharp';
 import validator from 'gltf-validator';
@@ -35,7 +35,7 @@ const ISSUES_MAX = 100;
 const NO_VOLUME = 1e-7;
 
 type Point = [number, number, number];
-interface Placed {
+export interface Placed {
     readonly node: Node;
     readonly mesh: Mesh;
     readonly name: string;
@@ -45,7 +45,7 @@ interface Placed {
 }
 
 const cut = (text: string): string => text.slice(0, PART_NAME_MAX);
-const orUnnamed = (text: string, what: string, i: number): string => cut(text.trim() === '' ? `${what} ${i}` : text);
+export const orUnnamed = (text: string, what: string, i: number): string => cut(text.trim() === '' ? `${what} ${i}` : text);
 /** Counts, and keeps the first name. */
 class Tally {
     private count = 0;
@@ -62,7 +62,7 @@ class Tally {
 // ─── Triangles ─────────────────────────────────────────────────────
 
 /** Three places in the primitive's lists for each triangle it draws. A corner that is not there makes none. */
-function cornersOf(p: Primitive): Uint32Array {
+export function cornersOf(p: Primitive): Uint32Array {
     const points = p.getAttribute('POSITION')?.getCount() ?? 0;
     const indices = p.getIndices();
     const count = indices ? indices.getCount() : points;
@@ -84,7 +84,7 @@ function cornersOf(p: Primitive): Uint32Array {
 }
 
 /** An attribute's numbers, a point at a time, as floats whatever they are packed as. */
-function numbers(a: Accessor, width: number): Float32Array {
+export function numbers(a: Accessor, width: number): Float32Array {
     const out = new Float32Array(a.getCount() * width);
     const one: number[] = [];
     for (let i = 0; i < a.getCount(); i++) {
@@ -195,8 +195,8 @@ const uvAreaOf = (t: Float32Array): number => {
 
 // ─── Pictures ──────────────────────────────────────────────────────
 
-type Use = FileFacts['textures'][number]['use'];
-const slotsOf = (m: Material): Array<[Use, Texture | null, TextureInfo | null]> => [
+export type Use = FileFacts['textures'][number]['use'];
+export const slotsOf = (m: Material): Array<[Use, Texture | null, TextureInfo | null]> => [
     ['BASE_COLOUR', m.getBaseColorTexture(), m.getBaseColorTextureInfo()],
     ['NORMAL', m.getNormalTexture(), m.getNormalTextureInfo()],
     ['METAL_ROUGH', m.getMetallicRoughnessTexture(), m.getMetallicRoughnessTextureInfo()],
@@ -249,7 +249,7 @@ const levelIn = (name: string): number | null => {
 };
 
 /** What stands in the scene: the one the file opens on, or the first, or every node when it names none. */
-function placedIn(document: Document): Placed[] {
+export function placedIn(document: Document): Placed[] {
     const root = document.getRoot();
     const scene = root.getDefaultScene() ?? root.listScenes()[0];
     const tops = scene ? scene.listChildren() : root.listNodes().filter((n) => !n.getParentNode());
@@ -572,15 +572,18 @@ interface ValidatorReport {
     readonly issues: { readonly numErrors: number; readonly messages: ReadonlyArray<{ readonly code: string; readonly severity: number }> };
 }
 /** What the file says it is written with, and what it cannot be read without. */
-function extensionsIn(bytes: Uint8Array): { used: string[]; required: string[] } {
+export function extensionsIn(bytes: Uint8Array): { used: string[]; required: string[] } {
     const length = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(12, true);
     const said = JSON.parse(Buffer.from(bytes.subarray(20, 20 + length)).toString('utf8')) as { extensionsUsed?: unknown; extensionsRequired?: unknown };
     const names = (of: unknown): string[] => (Array.isArray(of) ? of.filter((n) => typeof n === 'string') : []);
     return { used: [...names(said.extensionsUsed), ...names(said.extensionsRequired)], required: names(said.extensionsRequired) };
 }
 
-// The reader that has no way to the disk: the file is in memory, and it names no other (`prefilter.ts`).
-const documentOf = (bytes: Uint8Array): Promise<Document> => new WebIO().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
+/** The library says what it meets aloud, in the file's own words (an extension it does not know, by its name). Nothing of a file is written to a log. */
+export const quietIo = (): WebIO => new WebIO().setLogger(new Logger(Logger.Verbosity.SILENT)) as WebIO;
+export const isPacked = (required: readonly string[]): boolean => required.some((name) => PACKINGS.includes(name));
+/** With the reader that has no way to the disk: the file is in memory, and it names no other (`prefilter.ts`). */
+export const readGlb = (bytes: Uint8Array): Promise<Document> => quietIo().registerExtensions(ALL_EXTENSIONS.filter((e) => !PACKINGS.includes(e.EXTENSION_NAME))).readBinary(bytes);
 
 /**
  * `bytes` has passed `prefilterGlb`: nothing here holds a file to a size again. `against`, of a file that is one level of
@@ -593,9 +596,9 @@ export async function measureGlb(bytes: Uint8Array, against?: Uint8Array | null)
         const { issues } = (await validator.validateBytes(bytes, { format: 'glb', maxIssues: ISSUES_MAX, writeTimestamp: false })) as ValidatorReport;
         said = { errors: issues.numErrors, code: issues.messages.find((m) => m.severity === 0)?.code.slice(0, 64) ?? null };
         const { used, required } = extensionsIn(bytes);
-        packed = required.some((name) => PACKINGS.includes(name));
-        const model = against && (await documentOf(against).catch(() => null));
-        return { ok: true, validator: said, facts: await factsOf(await documentOf(bytes), used, model) };
+        packed = isPacked(required);
+        const model = against && (await readGlb(against).catch(() => null));
+        return { ok: true, validator: said, facts: await factsOf(await readGlb(bytes), used, model) };
     } catch {
         return { ok: false, reason: packed ? 'PACKED_NOT_READ' : 'NOT_READABLE', found: null, about: null, validator: said };
     }

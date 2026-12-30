@@ -821,6 +821,97 @@
                 "SUPERSEDED": "Replaced by a newer one"
             }
         },
+        "look": {
+            "title": "Look at it",
+            "help": "See the model from every side, beside a figure 1.8 metres tall, with its size and what it is made of. A picture of it is made the first time.",
+            "open": "Show the model",
+            "tryAgain": "Try again",
+            "close": "Close the picture",
+            "file": "Which file",
+            "fileOf": "{role}: {path}",
+            "noFile": "There is no file in it that can be shown.",
+            "making": "The picture is being made.",
+            "makingLong": "The picture is still being made. If this stays, close the app and open it again.",
+            "refused": "Version {number} cannot be shown. {why}",
+            "notMade": "Nobody has had a picture of version {number} made yet, and you may not start one.",
+            "broken": "The picture was there and did not open.",
+            "failed": "The picture could not be drawn.",
+            "noDrawing": "This browser cannot draw it. Its figures are below.",
+            "opening": "Opening it.",
+            "lost": "The picture stopped.",
+            "again": "Show it again",
+            "front": "front",
+            "and": " and ",
+            "picture": "A picture of {names}. {from}",
+            "views": "Look from",
+            "view": {
+                "front": "Front",
+                "side": "Side",
+                "back": "Back",
+                "top": "Top"
+            },
+            "reset": "As at the start",
+            "from": {
+                "start": "Seen from the front, a little to the side and above.",
+                "front": "Seen from the front.",
+                "side": "Seen from the side: its own left.",
+                "back": "Seen from behind.",
+                "top": "Seen from above, its front at the bottom.",
+                "own": "Seen from where you turned it."
+            },
+            "move": "Turn it, and go nearer",
+            "turn": {
+                "left": "Turn left",
+                "right": "Turn right",
+                "up": "Turn up",
+                "down": "Turn down"
+            },
+            "go": {
+                "nearer": "Nearer",
+                "farther": "Farther"
+            },
+            "layers": "Show on it",
+            "layer": {
+                "wrongWay": "Faces the wrong way round",
+                "wire": "Wire",
+                "collision": "Collision shape"
+            },
+            "wrongWayHelp": "A face that is seen from behind is drawn in bright pink. From outside, a sound model shows none.",
+            "levels": "Level of detail",
+            "level": "Level {level}",
+            "simplified": "Version {number} is simplified for viewing. Its file is not changed, and the figures below are the file’s own.",
+            "less": {
+                "triangles": "{shown, number} of {whole, number} triangles are drawn.",
+                "smaller": "{count, plural, one {# picture is} other {# pictures are}} drawn smaller.",
+                "leftOut": "{count, plural, one {# picture} other {# pictures}} could not be read and {count, plural, one {is} other {are}} left out.",
+                "plainer": "{count, plural, one {# material is} other {# materials are}} drawn plainer: glass, clear coats and the like are not shown.",
+                "gathered": "The smallest parts of {count, plural, one {# material} other {# materials}} are drawn without {count, plural, one {it} other {them}}: the model has more parts than are drawn one by one.",
+                "notDrawn": "{count, plural, one {# part is} other {# parts are}} made of lines or points. {count, plural, one {It is} other {They are}} not drawn, and not in the figures below.",
+                "animations": "{count, plural, one {Its animation is} other {Its # animations are}} not played: it is shown standing still.",
+                "shapes": "{count, plural, one {# part} other {# parts}} can change shape, and {count, plural, one {is} other {are}} shown unchanged."
+            },
+            "figures": "Size, triangles and materials",
+            "figure": "Figure",
+            "wide": "Width",
+            "high": "Height",
+            "deep": "Depth",
+            "metres": "{size} m",
+            "triangles": "Triangles",
+            "trianglesOf": "Triangles, level {level}",
+            "trianglesOfCollision": "Triangles, collision shape",
+            "materials": "Materials",
+            "noneOfIt": "None",
+            "materialNames": "Materials of version {number}: {names}.",
+            "noMaterials": "Version {number} names no material.",
+            "moreMaterials": "{count, plural, one {# more is} other {# more are}} not named here.",
+            "compare": "Compare with",
+            "compareHelp": "The two stand side by side and are turned together. A decision is about the version of this card alone.",
+            "alone": "Show this version alone",
+            "difference": "Version {number} has",
+            "same": "The same",
+            "more": "{by} more",
+            "fewer": "{by} less"
+        },
         "prepared": {
             "uvs": {
                 "MADE": "Prepared here. Its texture coordinates were made here.",
@@ -878,6 +969,7 @@
                 "ALL": "Make new ones for every part",
                 "NONE": "Leave them as they are"
             },
+            "unwrapHelp": "New ones take the place of the old. A picture that was painted for the old ones no longer fits.",
             "outward": "Turn every face outward",
             "outwardHelp": "For a closed thing. On cloth or leaves it can turn the wrong side out.",
             "levels": "Make smaller versions",
@@ -898,7 +990,7 @@
                 "NOT_CHECKED": "Only a version that passed the checks every file must pass can be made ready.",
                 "ASSET_RETIRED": "This asset was put away.",
                 "NO_ENGINE": "Choose which engines it is for first.",
-                "RIGGED_MODEL": "It has bones, and a model with bones cannot be made ready here yet.",
+                "RIGGED_MODEL": "It has bones or parts that move, and such a model cannot be made ready here yet.",
                 "NO_MODEL": "This version holds no model that could be made ready.",
                 "LEVELS_NOT_ASKED": "No engine it is for asks for smaller versions of it.",
                 "PICTURE_UNKNOWN": "A picture that was named is not one of this version.",
@@ -920,7 +1012,7 @@
             }
         },
         "decide": {
-            "title": "Your decision",
+            "title": "Your decision on version {number}",
             "help": "A decision is for these very files. A changed file is a new version, and nothing of this carries over to it.",
             "notReady": "It cannot be approved yet: it is not ready for every engine it is for.",
             "noLicence": "It cannot be approved: its licence is not known, or does not allow it.",
@@ -1064,6 +1156,7 @@
             "NOT_ALLOWED_TO_READ": "This computer does not let the app read that file.",
             "FILE_CHANGED": "The file changed while it was being read.",
             "NO_ROOM": "There is not enough room on the disk for a copy.",
+            "NOT_KEPT": "It could not be written to the disk.",
             "COULD_NOT_COPY": "The file could not be copied.",
             "HOST_STOPPED": "The app was closed while it was at work. Add them again.",
             "NOT_SENT": "The part of Inkquisitor that works with files could not be told. Try again in a moment.",
@@ -1408,6 +1501,282 @@
                 "overFiles": "Write over these files, which were changed outside Inkquisitor",
                 "showMore": "Show more ({shown} of {of})"
             }
+        }
+    },
+    "structure": {
+        "title": "Does it hang together",
+        "intro": "Worked out from the game's bible as it stands now: which levels can be reached, what each way and each quest needs, and where things come from. Nothing is changed and nothing is kept, so open the page again after you change something.",
+        "limits": "The checks read links and conditions, never your sentences. They do not know the times something is used up, so what they say of locks is only possible.",
+        "entry": "{name} ({kind})",
+        "found": {
+            "title": "What was found",
+            "nothing": "These checks found nothing",
+            "nothingHelp": "That is all it says: a check looks for one thing, and what was not written is not known.",
+            "notAssessed": "Nothing could be checked yet",
+            "notAssessedHelp": "Each check below says what it is missing.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "partly": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. So nothing that may only be a link that was not read is listed.",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "CERTAIN": "Certain",
+            "POSSIBLE": "Possible",
+            "WRITTEN": "As it is written"
+        },
+        "certaintyHelp": {
+            "CERTAIN": "This holds whatever the player carries.",
+            "POSSIBLE": "The checks do not know the order things are done in, nor what is used up.",
+            "WRITTEN": "This is what the entries and links say, or do not say."
+        },
+        "finding": {
+            "UNREACHABLE": {
+                "title": "Nothing leads here",
+                "help": "No way from a level where play begins ends in this level."
+            },
+            "DEAD_END": {
+                "title": "The game stops here and this is not marked as an ending",
+                "help": "Play begins here, or a way leads here from where it begins, and no way leads out."
+            },
+            "TRAP": {
+                "title": "From here no ending can be reached",
+                "help": "Ways lead on from this level, and none of them comes to an ending."
+            },
+            "LOCKED_BEHIND_ITSELF": {
+                "title": "What opens it may lie behind it",
+                "help": "Everything that could give the player what this way needs seems to lie past the same way."
+            },
+            "QUEST_RING": {
+                "title": "These quests may wait for each other",
+                "help": "Each can only be finished after the next one, all the way round."
+            },
+            "BROKEN_CONDITION": {
+                "title": "It needs something that was deleted",
+                "help": "This can never be met. Open the entry and change what it needs."
+            },
+            "NOT_DECIDED": {
+                "title": "Not decided how it opens",
+                "help": "Whether this opens cannot be worked out from what is written. That alone never makes it, or what lies past it, count as locked."
+            },
+            "SOURCE_NOT_SAID": {
+                "title": "Nothing says where this comes from",
+                "help": "No link says where the player finds, earns, is given or meets it."
+            },
+            "CONDITION_WITHOUT_LINK": {
+                "title": "A condition asks for it, and no link says it opens this",
+                "help": "The condition counts. Without the link, the entry's own page does not show what it is for."
+            },
+            "ABOVE_CAP": {
+                "title": "It asks for more than the player can hold",
+                "help": "The most there can be of the resource is lower than what is asked for."
+            },
+            "USED_NOWHERE": {
+                "title": "Nothing uses this",
+                "help": "No link and no condition gives it a use or a place."
+            },
+            "SPENT_NEVER_MADE": {
+                "title": "It is spent, and nothing gives it",
+                "help": "The player starts with none, and nothing makes it, pays it out or rewards with it. Resources that only turn into each other never begin."
+            },
+            "MADE_NEVER_SPENT": {
+                "title": "It is given, and nothing spends it",
+                "help": "Nothing uses it up, takes it as a price or asks for it."
+            }
+        },
+        "wayFrom": "The way from",
+        "wayTo": "to",
+        "wayName": "the way from {from} to {to}",
+        "detail": {
+            "ONLY_FROM_UNREACHED": "Something leads here, but nothing leads there either:",
+            "OPENED_BUT_NO_WAY": "Something opens it, but no level leads to it:",
+            "SEVERAL_OPEN_IT": "Several things open it, and nothing says whether one is enough or all are needed:",
+            "NEEDS_NO_SOURCE": "It needs something, and nothing says where that comes from:"
+        },
+        "asksFor": "The condition asks for:",
+        "aboveCap": "It asks for {asked}, and there can be at most {cap}, of:",
+        "path": "One way the player may come here",
+        "ring": "How it goes round",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "waits": {
+            "NEEDS": "needs {next}",
+            "REQUIRES": "comes after {next}",
+            "FOUND_IN": "is found in {next}",
+            "EARNED_FROM": "is earned from {next}",
+            "GRANTED_BY": "is granted by {next}",
+            "PAID_WITH": "is bought with {next}",
+            "MADE_FROM": "is made from {next}",
+            "MET_IN": "is met in {next}",
+            "REACHED_BY": "is reached by {next}",
+            "STARTS_IN": "starts in {next}"
+        },
+        "waitsOn": "waits for the next one",
+        "checks": {
+            "title": "What was checked",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "levels": "{count, plural, one {# level} other {# levels}}",
+            "ways": "{count, plural, one {# way that needs something} other {# ways that need something}}",
+            "quests": "{count, plural, one {# quest} other {# quests}}",
+            "conditions": "{count, plural, one {# condition} other {# conditions}}",
+            "capped": "{count, plural, one {# condition that asks for a resource with a limit} other {# conditions that ask for a resource with a limit}}",
+            "waysAndQuests": "{count, plural, one {# way or quest} other {# ways and quests}}",
+            "things": "{count, plural, one {# entry} other {# entries}}",
+            "resources": "{count, plural, one {# resource} other {# resources}}"
+        },
+        "reason": {
+            "NO_LINKS": "No entry is linked to another yet in a way this check reads.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NO_START": "No level is marked as where play begins. Set it in a level's “Place in the game”.",
+            "NO_ENDING": "No level is marked as one where play may end, so any stop may be the ending. Set it in a level's “Place in the game”.",
+            "CUT": "Not everything was read, and what was not read may be the very link this check would miss.",
+            "STOPPED": "The locks are too tangled to follow to the end in the steps one look may take."
+        }
+    },
+    "economy": {
+        "title": "Does the money add up",
+        "intro": "The core loop is played {rounds} rounds over, {runs} times, each time with other luck. What is said here is what those runs showed, not what your players will do.",
+        "stopped": "Stopped early after {rounds} rounds of {asked}: so many links give and take that there is no room for more. Every run was played for the same rounds.",
+        "notPlayed": "Not one round could be played: so many links give and take that there is no room for it.",
+        "entry": "{name} ({kind})",
+        "price": "{thing}, for {resource}",
+        "skipped": "{count, plural, one {# more is not shown} other {# more are not shown}}",
+        "notAssessed": "The rounds were not played",
+        "why": {
+            "CUT": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. What was not read may be what gives or takes a resource.",
+            "NO_FLOWS": "No link says that anything gives or takes a resource.",
+            "NO_NUMBERS": "Links say what gives and takes your resources, and none says how many. Write “How many” on them.",
+            "NO_LOOP": "The game has no core loop, so there is no round to count in. Add one, and link it to the mechanics it runs through."
+        },
+        "taken": {
+            "title": "What is taken for granted",
+            "round": "In a round, the mechanics of the core loop first take what they use up, all of it or none, then those that could pay give what they make, and then the loop pays out. What is earned comes after that.",
+            "times": "{times, plural, one {Every enemy, level, encounter and quest that pays something pays it once a round.} other {Every enemy, level, encounter and quest that pays something pays it # times a round.}}",
+            "chance": "{count, plural, one {# reward has no chance written, and pays each time.} other {# rewards have no chance written, and pay each time.}}",
+            "start": "{count, plural, one {# resource has no start amount written, and begins with none.} other {# resources have no start amount written, and begin with none.}}",
+            "buys": "Every round the player makes one of each thing that something can be turned into, and buys one of each thing they can pay for. Where the page says never, a player who makes all they can and buys nothing could not do it either.",
+            "fails": "The player never fails, and nothing you have not linked gives or takes anything."
+        },
+        "times": {
+            "label": "Times a round a reward is paid",
+            "help": "A whole number from 1 to {max}. It is only for looking, and is not kept.",
+            "refused": "Write a whole number from 1 to {max}.",
+            "play": "Play the rounds again",
+            "playing": "Playing the rounds…",
+            "played": "{times, plural, one {Played again, with each reward paid once a round.} other {Played again, with each reward paid # times a round.}}",
+            "failed": "The rounds could not be played. What is shown is from before. Try again."
+        },
+        "found": {
+            "title": "What the rounds showed",
+            "notAssessed": "Nothing could be checked over these rounds",
+            "notAssessedHelp": "Each check below says what it is missing.",
+            "nothing": "The checks of the rounds found nothing",
+            "nothingHelp": "That is all it says. A check looks for one thing, over the rounds that were played.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "more": "Not listed here: {count}"
+        },
+        "certainty": {
+            "WRITTEN": "As it is written",
+            "RUNS": "In these runs"
+        },
+        "certaintyHelp": {
+            "WRITTEN": "This is what the links say, or do not say.",
+            "RUNS": "It rests on what is taken for granted above."
+        },
+        "finding": {
+            "NO_SOURCE": {
+                "title": "Nothing gives any more of it",
+                "help": "Something takes it, and no link gives it, so it only runs out."
+            },
+            "NO_DRAIN": {
+                "title": "It piles up for ever",
+                "help": "Rounds go on giving it, nothing takes any, and there is no limit to how much the player can hold."
+            },
+            "NEVER_RUNS": {
+                "title": "The player can never afford to do this",
+                "help": "It is part of the round, and in no run was there enough of what it takes."
+            },
+            "PRICE_NEVER_PAID": {
+                "title": "No run can pay this price",
+                "help": "In every run the player held less than it costs, to the last round."
+            },
+            "HITS_CAP": {
+                "title": "The player is full, and more is given",
+                "help": "In more than half the runs some of what was given was lost, because the player could hold no more."
+            }
+        },
+        "says": {
+            "NO_SOURCE": "The player begins with {start}, and it is taken by:",
+            "NO_SOURCE_NO_START": "No start amount is written, so the player is counted as beginning with none, and it is taken by:",
+            "NO_DRAIN": "It is given by:",
+            "NEVER_RUNS": "There was never enough of:",
+            "PRICE_NEVER_PAID": "It costs {price}, and no run ever held more than {most}, of:",
+            "PRICE_ABOVE_CAP": "It costs {price}, and the player can hold {cap} at the most, of:",
+            "HITS_CAP": "The player can hold {cap}. More was given than that in {runs} of {all} runs."
+        },
+        "figures": {
+            "title": "How much the player holds",
+            "help": "Three runs out of {runs}, after each round: the middle one, and the ones a twentieth from the bottom and from the top.",
+            "caption": "What the player holds at the start and after {rounds} rounds",
+            "resource": "Resource",
+            "start": "At the start",
+            "low": "Low run",
+            "middle": "Middle run",
+            "high": "High run",
+            "cap": "Most it can be",
+            "noCap": "No limit written",
+            "noStart": "Not written",
+            "partly": "Only partly known. Some of what gives or takes it is left out.",
+            "none": "Not assessed.",
+            "noneWhy": {
+                "NO_NUMBERS": "No link says how many are given or taken.",
+                "NOT_IN_A_ROUND": "No round gives or takes any of it."
+            },
+            "more": "{count, plural, one {# more resource is not listed} other {# more resources are not listed}}",
+            "choose": "Show the rounds of",
+            "chosen": "Show the rounds of: {name}",
+            "legend": "The line is the middle run. The band goes from the low run to the high one.",
+            "table": "The same figures as a table",
+            "tableCaption": "{name}, round by round",
+            "round": "Round"
+        },
+        "drops": {
+            "title": "The chance of a reward",
+            "help": "Worked out exactly, not played: how likely the player is to have had it at least once within so many tries. Rounded down.",
+            "caption": "The chance of each reward within a number of tries",
+            "thing": "Reward",
+            "from": "Earned from",
+            "tries": "{count, plural, one {# try} other {# tries}}",
+            "percent": "{value} %"
+        },
+        "left": {
+            "title": "What the rounds leave out",
+            "noAmount": "These links do not say how many, so nothing is given or taken by them:",
+            "link": "{from} {label} {to}",
+            "notInARound": "No core loop runs through these, so they are never done:"
+        },
+        "checks": {
+            "title": "What the rounds were checked for",
+            "RAN": "Checked: {over}. Found: {found}.",
+            "PARTLY": "Not fully checked: {over}. Found: {found}.",
+            "NOT_ASSESSED": "Not assessed."
+        },
+        "over": {
+            "resources": "{count, plural, one {# resource} other {# resources}}",
+            "mechanics": "{count, plural, one {# mechanic that takes something} other {# mechanics that take something}}",
+            "prices": "{count, plural, one {# price} other {# prices}}"
+        },
+        "reason": {
+            "CUT": "Not everything of the game was read.",
+            "NO_FLOWS": "No link gives or takes a resource.",
+            "NO_NUMBERS": "No link says how many.",
+            "NO_LOOP": "The game has no core loop.",
+            "NOTHING": "The game holds nothing this check is about.",
+            "NUMBERS_MISSING": "The rest hangs on a number that is not written, or on a mechanic no core loop runs through.",
+            "STOPPED": "The rounds stopped early."
         }
     }
 }

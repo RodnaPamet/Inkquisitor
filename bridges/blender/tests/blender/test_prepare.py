@@ -5,8 +5,9 @@ import json
 import math
 import struct
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import Final
 
 import pytest
 from ink.schema import load as load_rules
@@ -204,6 +205,71 @@ def test_faces_that_look_inward_are_turned_when_it_is_asked(tmp_path: Path) -> N
     assert outward == pytest.approx(2.5)
 
 
+def looking(mesh: models.Mesh, way: Callable[[models.Point], models.Point]) -> bytes:
+    """A model whose normal at each point is the one `way` gives for it, whatever its faces look like."""
+    glb = models.Glb()
+    index = glb.add(mesh)
+    raw = b"".join(struct.pack("<3f", n[0], n[2], -n[1]) for n in map(way, mesh.points))
+    glb.meshes[index]["primitives"][0]["attributes"]["NORMAL"] = glb._accessor(raw, 5126, len(mesh.points), "VEC3")  # type: ignore[index]
+    glb.node("Crown", index)
+    return glb.bytes()
+
+
+@pytest.mark.parametrize("normals", ["KEEP", "OUTWARD"])
+def test_normals_that_were_all_put_one_way_stay_so_in_the_model_and_in_its_levels(tmp_path: Path, normals: str) -> None:
+    # as the leaves of a tree are lit: every normal straight up, on the underside too
+    crown = looking(ball(24), lambda _: (0, 0, 1))
+    outcome = run(tmp_path / "job", crown, command("mesh.clean", mergeMetres=0.0001, normals=normals), LODS, out(), out(1), out(2))
+    for level in range(3):
+        data = (outcome.folder / "out" / f"{level}.glb").read_bytes()
+        assert min(n[2] for n in corner_normals(models.read(data), data)) > 0.99, level
+
+
+def away_from_the_middle(point: models.Point) -> models.Point:
+    return (point[0] * 2, point[1] * 2, (point[2] - 0.5) * 2)
+
+
+@pytest.mark.parametrize("light", ["with the faces", "right already"])
+def test_a_ball_wound_the_wrong_way_ends_with_faces_and_light_outward(tmp_path: Path, light: str) -> None:
+    # its faces look inward; its normals do too, or they were right all along and only the faces were written wrongly
+    sign = -1 if light == "with the faces" else 1
+    model = looking(models.turned_out(ball(12)), lambda p: tuple(sign * c for c in away_from_the_middle(p)))  # type: ignore[arg-type, return-value]
+    outcome = run(tmp_path / "job", model, command("mesh.clean", mergeMetres=0.0001, normals="OUTWARD"), out())
+    data = (outcome.folder / "out" / "0.glb").read_bytes()
+    read = models.read(data)
+    assert read.volume > 0.4
+    for p, n in zip(read.points, corner_normals(read, data), strict=True):
+        assert sum(a * b for a, b in zip(away_from_the_middle(p), n, strict=True)) > 0.99
+
+
+ROOM_OUTSIDE: Final = models.box((-1, -1, 0), (1, 1, 2))
+ROOM_INSIDE: Final = models.box((-0.5, -0.5, 0.5), (0.5, 0.5, 1.5))
+
+
+@pytest.mark.parametrize(
+    ("outside", "inside", "volume"),
+    [
+        # a house with a room in it: the room's walls look into the room, and are seen from there
+        (ROOM_OUTSIDE, models.turned_out(ROOM_INSIDE), 7),
+        # the same house, all of it written the wrong way round
+        (models.turned_out(ROOM_OUTSIDE), ROOM_INSIDE, 7),
+        # a thing that stands inside another one, as an eye in a head
+        (ROOM_OUTSIDE, ROOM_INSIDE, 9),
+        (models.turned_out(ROOM_OUTSIDE), models.turned_out(ROOM_INSIDE), 9),
+    ],
+)
+def test_what_lies_inside_a_closed_thing_stands_to_it_as_it_did(tmp_path: Path, outside: models.Mesh, inside: models.Mesh, volume: float) -> None:
+    model = models.model(models.joined(outside, inside))
+    outcome = run(tmp_path / "job", model, command("mesh.clean", mergeMetres=0.0001, normals="OUTWARD"), out())
+    assert outcome.done("mesh-clean")["warnings"] == []
+    read = written(outcome)
+    assert read.volume == pytest.approx(volume)
+    # the outside looks out either way: its lowest face looks down
+    floor = next(t for t in read.triangles if all(read.points[i][2] == 0 for i in t))
+    a, b, c = (read.points[i] for i in floor)
+    assert (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) < 0
+
+
 def test_what_has_no_size_goes_and_a_model_of_nothing_else_fails(tmp_path: Path) -> None:
     line = models.Mesh([(0, 0, 0), (0, 0, 1), (0, 0, 2)], [(0, 1, 2)])
     outcome = run(tmp_path / "a", models.model(models.joined(models.CUBE, line)), CLEAN, out())
@@ -399,9 +465,21 @@ def shaped() -> bytes:
     return glb.bytes()
 
 
-@pytest.mark.parametrize("model", [models.rigged, shaped], ids=["bones", "shapes"])
-def test_a_model_that_moves_is_refused_by_name(tmp_path: Path, model: object) -> None:
+def keyed() -> bytes:
+    """A door that slides: it stands at the origin, and its motion begins five metres off."""
+    glb = models.Glb()
+    glb.node("Door", glb.add(models.CUBE))
+    glb.node("Post", glb.add(models.CUBE), translation=[-3, 0, 0])
+    times = glb._accessor(struct.pack("<2f", 0.0, 1.0), 5126, 2, "SCALAR", min=[0.0], max=[1.0])
+    places = glb._accessor(struct.pack("<6f", 5, 0, 0, 9, 0, 0), 5126, 2, "VEC3")
+    channel = {"sampler": 0, "target": {"node": 0, "path": "translation"}}
+    return glb.bytes(animations=[{"name": "Open", "samplers": [{"input": times, "output": places, "interpolation": "LINEAR"}], "channels": [channel]}])
+
+
+@pytest.mark.parametrize("model", [models.rigged, shaped, keyed], ids=["bones", "shapes", "keys"])
+@pytest.mark.parametrize("first", [NORMALISE, CLEAN], ids=["normalise", "clean"])
+def test_a_model_that_moves_is_refused_by_name(tmp_path: Path, model: object, first: Mapping[str, object]) -> None:
     assert callable(model)
-    outcome = run(tmp_path / "job", model(), NORMALISE, out())
+    outcome = run(tmp_path / "job", model(), first, out())
     assert (outcome.exit, outcome.code) == (5, "RIGGED_MODEL")
     assert outcome.result["outputs"] == []

@@ -22,7 +22,7 @@ const isTheHosts = (rel: string): boolean =>
     // 14.2: a real tool's adapter; a page reads which versions are taken, and nothing more of it
     (/^src\/lib\/tools\/adapters\//.test(rel) && !rel.endsWith('/version.ts')) ||
     /^src\/lib\/tools\/checkpoint\//.test(rel) || // 13.3: what copies a project and moves its files; a page takes its types alone
-    ['scripts/tool-host.ts', 'src/lib/tools/channel.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/app-layer/usecases/asset-file-steps.ts', 'src/app-layer/usecases/asset-prepare-steps.ts', 'src/lib/game/asset/blobs.ts'].includes(rel) ||
+    ['scripts/tool-host.ts', 'src/lib/tools/channel.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/project-folder.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/app-layer/usecases/asset-file-steps.ts', 'src/app-layer/usecases/asset-prepare-steps.ts', 'src/lib/game/asset/blobs.ts', 'src/lib/game/asset/preview-keep.ts'].includes(rel) ||
     // What starts `git` and what speaks to another tool's server (13.6). `detect.ts` and `perforce.ts` only look at files.
     /^src\/lib\/tools\/(mcp-client|local-fetch|vcs\/(git|objects|lfs|read))\.ts$/.test(rel);
 
@@ -73,7 +73,7 @@ it('the host itself does, so the names above are the ones that exist', () => {
     const files = new Set(GIT_POPULATION.files);
     const seen = new Set<string>(['scripts/tool-host.ts']);
     for (const rel of seen) for (const next of importsOf(GIT_POPULATION, rel, files)) seen.add(next);
-    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/discovery/host.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/tool-host/rollback.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/lib/tools/checkpoint/store.ts', 'src/lib/tools/checkpoint/rollback.ts', 'src/lib/game/asset/blobs.ts']) {
+    for (const rel of ['src/app-layer/tool-host/run.ts', 'src/app-layer/tool-host/folder.ts', 'src/lib/tools/host/machine-lock.ts', 'src/lib/tools/project-folder.ts', 'src/lib/tools/fake/index.ts', 'src/lib/tools/launch.ts', 'src/lib/tools/discovery/host.ts', 'src/app-layer/usecases/tool-call-steps.ts', 'src/app-layer/tool-host/rollback.ts', 'src/app-layer/usecases/checkpoint-steps.ts', 'src/lib/tools/checkpoint/store.ts', 'src/lib/tools/checkpoint/rollback.ts', 'src/lib/game/asset/blobs.ts', 'src/lib/game/asset/preview-keep.ts']) {
         expect([rel, seen.has(rel), isTheHosts(rel)]).toEqual([rel, true, true]);
     }
     // 13.6's: the reader is the host's now, the client is once the first server is (15.x).

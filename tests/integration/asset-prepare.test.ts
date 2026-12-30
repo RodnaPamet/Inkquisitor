@@ -41,7 +41,7 @@ import { box, Glb } from '../helpers/glb';
 import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders, type HostFolders } from '../helpers/tool-host';
 import { makeGame } from '../helpers/tool-runs';
-import { createAccount, workspaceCtx } from '../helpers/workspaces';
+import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
 
 const BLENDER = '/usr/bin/blender';
 const CLEAN: PrepareStep = { id: 'mesh.clean', version: 1, mergeMetres: 0.0001, normals: 'OUTWARD' };
@@ -409,6 +409,22 @@ describe('whatever goes wrong, the asset stays as it was', () => {
         await hostWorks();
         expect(await lastRun(b)).toMatchObject({ errorCode: 'INVALID_ARGS', detail: 'FILE_GONE' });
         expect(runner.jobs).toEqual([]);
+    });
+
+    it('the one who asked may no longer use the tools once Blender is done: what was made is not kept', async () => {
+        const a = await checked({ bytes: crateGlb({ high: [0.38, 1, 0.5] }) });
+        const { id: userId } = await createBareUser();
+        const membership = await addMember(ctx.workspaceId, userId, 'EDITOR');
+        const editor = workspaceCtx({ userId, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug }, 'EDITOR');
+        const before = blobs();
+        await startAssetPreparing(editor, game, a.id, a.version.id, { projectLinkId: linkId, sha256: a.version.sha256, steps: [CLEAN, UVS] });
+        runner.next = async () => void (await prisma.workspaceMembership.update({ where: { id: membership.id }, data: { role: 'READER' } }));
+        expect(await hostWorks()).toEqual(['game-run:CALL_FAILED']);
+        expect(runner.jobs).toHaveLength(1);
+        expect(await lastRun(a)).toMatchObject({ status: 'STOPPED', errorCode: 'TOOL_ERROR', detail: 'NOT_PERMITTED' });
+        expect((await getGameAsset(ctx, game, a.id)).versions.map((v) => [v.number, v.state])).toEqual([[1, 'CHECKED']]);
+        expect(blobs()).toEqual(before);
+        expect(await jobsLeft()).toEqual([]);
     });
 
     it('it was put away while Blender worked: what was made is not kept', async () => {

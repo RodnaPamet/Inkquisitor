@@ -55,6 +55,9 @@ You need both entries only when there is something to say on both sides.
 
 If an entry a door needs is deleted, the door says so. It is never treated as open.
 
+To see whether every level can be reached, and whether a key lies behind its own door, open **Does it hang together** on
+the game's page. See [Check that a game hangs together](how-to/game-structure.md).
+
 ## Finding, earning and paying
 
 - **found in** is for things that lie in a level or an encounter.
@@ -65,6 +68,10 @@ If an entry a door needs is deleted, the door says so. It is never treated as op
 - **Rarity** is how special an item should feel. It never sets how often one turns up.
 
 A figure you have not decided stays empty. Empty means not decided; it is never read as zero.
+
+To see what these figures come to over many rounds, and whether anything can never be paid for, look under **Does the
+money add up** on the **Does it hang together** page. See [Check that a game hangs
+together](how-to/game-structure.md).
 
 ## The words the player reads
 

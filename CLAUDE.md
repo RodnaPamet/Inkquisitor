@@ -1203,6 +1203,38 @@ src/app/api/w/[workspaceSlug]/books/[bookId]/elements/[elementId]/layout/builds;
 tests/integration/level-builds.test.ts, tests/unit/tools/blender/level.test.ts, tests/rendered/level-build-panel.test.tsx
 ```
 
+Phase 14.5 (look at a model on the Assets page; D77) added:
+
+```
+src/lib/game/asset/          → preview (THE maker: one GLB written anew as a plain `.gltf`, its `.bin` and small WebP pictures), preview-list (its
+                               list, bounds and reasons; client-safe), preview-store (where it lies; THE one reader), preview-keep (the host's writer)
+src/app-layer/usecases/asset-previews.ts → the page's side; tool-host/assets.ts: the job `asset-preview`; checks/run.ts: `showInWorker`
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/versions/[versionId]/preview/{.,[file]}
+src/components/game/{AssetViewer.tsx,viewer/{scene,views}.ts} → three.js, on demand; src/components/assets/{AssetLook,PictureBoundary}.tsx
+tests/local/browser/viewer.spec.ts (known pixels), tests/unit/game/{viewer/,asset/preview*.test.ts}, tests/integration/asset-previews.test.ts
+```
+
+Phase 12.7, first part (a game's structure checks and their page; D74; the economy is the second part) added:
+
+```
+src/lib/game/structure/      → evals/ (THE set, 136 games), vocabulary (codes, bounds; client-safe), game (what is read), graph, walk (the two
+                               walks), gates + locks (what keeps itself shut), checks (THE findings and what each check was made over), view: pure
+src/app-layer/usecases/game-structure.ts → getGameStructure (`bible.view`, a game alone, writes nothing)
+src/app/w/[workspaceSlug]/books/[bookId]/structure → src/components/game/structure/StructurePage (drawn on the server); docs/user/how-to/game-structure.md
+tests/unit/game/structure/, tests/integration/game-structure.test.ts, tests/rendered/game-structure-page.test.tsx; tests/helpers/structure-games.ts
+```
+
+Phase 12.7, second part (a game's economy; D74) added:
+
+```
+src/lib/game/economy/        → vocabulary (bounds, codes, what the page is handed; client-safe), random, odds, flows (links → what a round moves),
+                               simulate (THE rounds, all runs together, counted steps), checks (THE five findings), view: pure; api-client
+src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, writes nothing); POST …/books/[bookId]/structure/economy
+src/lib/game/economy-turn.ts → playEconomyInTurn: one game's rounds at a time in a process
+src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
+tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
+```
+
 Phase 14.4, first part (a model made ready: normalised, cleaned, laid out, smaller versions, maps; D77, D80) added:
 
 ```
@@ -4674,7 +4706,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   MADE READY (14.4): `asset.prepare` is a list of steps, a LOOK that writes nothing in a project; its files become ONE new
   version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
   the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
-  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways.
+  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways. A model
+  that moves (bones, shapes, parts an animation moves) is refused `RIGGED_MODEL` on both sides. A step never costs the model
+  what is seen: OUTWARD leaves a closed piece inside another standing to it as it did, and turns a normal only with its face.
   FOR AN ENGINE (14.4): every name in a file comes from the asset's key through `name-rules.json`, never from the file it was
   made of, but a `SOCKET_`, which an engine goes by, and the `_LODn` of a level the model brought; its `version` moves with any
   value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
@@ -4684,6 +4718,19 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   colour, normals with green up, and occlusion, roughness and metal in one; each engine's pictures are made from them by
   `enginePictures` alone, where green is turned once (`Normals.green`; a second turn throws). An edit of what a pixel becomes
   moves `PICTURES_VERSION`.
+- **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
+  `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
+  never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were
+  read: every triangle where it stands, one part a level, material and set of lists, no skeleton, movement or name of the
+  file's, and only the four extensions `preview.ts` writes. It is no part of the version, never moves a hash anybody
+  approves, and an edit that gives another one moves `PREVIEW_VERSION`. No row says how it stands: the folder does, and one
+  that is damaged is none. A file of one is read only by `readPreviewFile`, by a name on its list, its bytes hashed.
+  `three` is named in `viewer/scene.ts` alone, behind `next/dynamic`, and in no first load (`check-build.js`). One drawing
+  context a page, given back on leaving; nothing moves by itself; whatever a hand can do a button does. The figures are the
+  author's file's own and stand outside the picture; what is drawn with less is said, a count of `shown` and a sentence each
+  (a new thing the maker leaves out gets both). The glTF library is made by `quietIo` alone: left to itself it writes a
+  file's own words to the console. A pixel test samples the middle of a flat side, never an edge, at a place worked out in
+  the test.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
@@ -4708,6 +4755,35 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   are the other ones. A layout with an unmet must is built only with `buildPartly`, said for that one document. A plan that is
   refused is kept with its reason, so the page can say why (`proposeToolCall`'s `failed`). What a settled change leaves beside
   its call is a `Landing`, under the locks of the project and the run.
+- **Does it hang together (Phase 12.7; D74).** THE SET IS THE JUDGE: a new finding, or a rule that says more or less, gets its
+  cases in `structure-cases.json` first, in a commit of its own, and no case is edited so that a check passes; precision and
+  recall are 0.9 for each finding alone. Nothing is stored: the page is worked out from the rows it just read. Only the two
+  walks are CERTAIN; what comes of the locks is "possible", in words. WHAT IS NOT WRITTEN IS NEVER HELD AGAINST THE GAME: a
+  thing with no source counts as had, a way is asked about with the player standing before it (one wrong door is one finding),
+  several openers with no condition are read both ways and only what holds in both is said, and a cut read makes no finding
+  that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged there). A check over nothing, with no
+  start or with no ending is NOT_ASSESSED with its reason, never "found nothing", and "found nothing" is never said alone of a
+  read that was cut or a check that stopped. THE CHECKS RUN WHILE THE PAGE IS ANSWERED: their work follows the links read
+  (one lock and one gate for what opens an entry, shared by every way to it; every walk over the gates counted or made
+  once), the reads are one `REPEATABLE READ` moment, and a field is asked for by the ids read, never by a join. A link to an
+  entry of a kind this version does not know counts as a link that was not read. A new link type between two of its kinds is
+  added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine is its test's oracle and no more:
+  never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
+  THE ECONOMY plays the core loop: whole numbers, tenths of a percent, our own `mulberry32`, seeds 1 to 200, 300 rounds, no
+  other random source or clock. ALL RUNS STEP TOGETHER and work is counted BEFORE it is done, so past `ECONOMY_WORK_MAX`
+  every run holds the same, fewer rounds, and NEVER_RUNS and PRICE_NEVER_PAID are not reported. Each run is read twice over
+  the same throws, for a player who buys and for one who saves (buys nothing, makes all they can, and counts no ore into two bars): "never"
+  is said only of what neither could do. What is made only of a store that runs out never "piles up for ever". An amount
+  nobody wrote is left out and named, never filled in, and what hangs on it is PARTLY and not judged by a check over the
+  runs; no core loop, no number on any link and a cut read are each NOT_ASSESSED. An edit of what a round does is an edit
+  of the slow second judge in `simulate.test.ts`, of the page's "What is taken for granted" and of the guide too. The times
+  a round are never stored. A figure is drawn AND given as a table. EVERYTHING A ROUND VISITS IS A COUNTED STEP, a loop and
+  a mechanic that move nothing too (they are left out of the round, and `simulate.test.ts` counts every list read). ONE
+  GAME IS PLAYED AT A TIME in a process (`playEconomyInTurn`, `src/lib/game/economy-turn.ts`): a play holds every run's
+  purse at once and gives the event loop back, so two together would hold it twice. Its amounts and chances are read as
+  the structure's fields are, by id, in the same one read, by the page and by the POST alike. "Found nothing" is said alone
+  only when all the rounds were played and no check is PARTLY. A start amount nobody wrote is said as that (`start: null`,
+  `startNotSaid`), never shown as 0.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims

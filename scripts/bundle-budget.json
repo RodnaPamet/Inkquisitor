@@ -63,8 +63,8 @@
       "budget": 339968
     },
     "/w/[workspaceSlug]/books/[bookId]/assets/page": {
-      "recorded": 499789,
-      "budget": 549888
+      "recorded": 503749,
+      "budget": 555008
     },
     "/w/[workspaceSlug]/books/[bookId]/comments/page": {
       "recorded": 483185,
@@ -149,6 +149,10 @@
     "/w/[workspaceSlug]/books/[bookId]/sources/page": {
       "recorded": 487782,
       "budget": 536576
+    },
+    "/w/[workspaceSlug]/books/[bookId]/structure/page": {
+      "recorded": 481257,
+      "budget": 529408
     },
     "/w/[workspaceSlug]/books/page": {
       "recorded": 433140,

@@ -4,20 +4,21 @@
  *
  *   takeAssetFiles, refuseAssetFiles, registerAssetFiles   before the host copies, and after
  *   takeAssetCheck, settleAssetCheck, giveBackAssetCheck   the same for the checks
+ *   takeAssetPreview                                       before a preview is made (14.5); it is kept on the disk alone
  *   settleAssetsLeftBehind                                 what a host that died was reading or checking
  *
  * WHO MAY was asked of the request, and is asked again of the person who asked, as they stand when the host begins and when
  * it registers. No transaction is open while a file is copied or checked.
  */
-import type { AssetCheckPayload, AssetFilePayload } from '@/app-layer/jobs/types';
-import { GameAssetRepository } from '@/app-layer/repositories/game-asset.repository';
+import type { AssetCheckPayload, AssetFilePayload, AssetPreviewPayload } from '@/app-layer/jobs/types';
+import { GameAssetRepository, GameAssetVersionRepository } from '@/app-layer/repositories/game-asset.repository';
 import { WorkspaceRepository } from '@/app-layer/repositories/workspace.repository';
 import { AssetVersionInput } from '@/app-layer/schemas/assets';
 import { AppError } from '@/lib/errors/types';
 import { isAskReason, type AskReason, type AssetAsk } from '@/lib/game/asset/ask';
 import type { AssetContent, CheckResult } from '@/lib/game/asset/schema';
 import type { VersionState } from '@/lib/game/asset/states';
-import { storedAsk } from '@/lib/game/asset/storage';
+import { storedAsk, storedManifest } from '@/lib/game/asset/storage';
 import type { AssetFileKind } from '@/lib/game/asset/vocabulary';
 import { writeTrail } from './agent-run-common';
 import { forgetAskInTx } from './asset-files';
@@ -95,6 +96,18 @@ export async function takeAssetCheck(of: AssetCheckPayload): Promise<AssetCheckE
 export const settleAssetCheck = (workspaceId: string, claim: AssetCheckClaim, found: { checkSetVersion: number; content: AssetContent; results: readonly CheckResult[] }): Promise<Extract<VersionState, 'CHECKED' | 'CHECK_FAILED'> | null> =>
     inHostScope(workspaceId, (db) => settleAssetCheckInTx(db, workspaceId, claim, found));
 export const giveBackAssetCheck = (workspaceId: string, claim: AssetCheckClaim): Promise<boolean> => inHostScope(workspaceId, (db) => giveBackAssetCheckInTx(db, workspaceId, claim));
+
+/** Whether the file is still one of that version, and the person may still have work done on this computer. */
+export async function takeAssetPreview(of: AssetPreviewPayload): Promise<{ ok: true } | { ok: false; why: 'WORKSPACE_DELETED' | 'NO_SUCH_FILE' | 'NOT_PERMITTED' | 'BOOK_READ_ONLY' }> {
+    return inHostScope(of.workspaceId, async (db) => {
+        if (!(await WorkspaceRepository.isLive(db, of.workspaceId))) return { ok: false, why: 'WORKSPACE_DELETED' };
+        const now = await memberNow(db, of.workspaceId, of.bookId, of.userId);
+        if ('no' in now) return { ok: false, why: now.no };
+        const version = await GameAssetVersionRepository.find(db, of.workspaceId, of.bookId, of.versionId);
+        const files = version && storedManifest(version.manifest)?.representations;
+        return files?.some((r) => r.format === 'glb' && r.sha256 === of.sha256) ? { ok: true } : { ok: false, why: 'NO_SUCH_FILE' };
+    });
+}
 
 /**
  * What a host that is gone was reading or checking, in one workspace: the author is told that their files were not taken in,

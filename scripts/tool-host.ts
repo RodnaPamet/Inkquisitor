@@ -28,7 +28,7 @@ import { initSentry, shutdownSentry } from '../src/lib/observability/sentry';
 import { closeRedisClient, createRedisClient, redactRedisUrl, resolveRedisUrl } from '../src/lib/redis';
 import { isTestServer } from '../src/lib/edition';
 import { appDataRoot } from '../src/lib/tools/app-data';
-import { CHECK_WORKER, checkWorkerScript, measureInWorker } from '../src/lib/game/asset/checks/run';
+import { CHECK_WORKER, checkWorkerScript, measureInWorker, showInWorker } from '../src/lib/game/asset/checks/run';
 import { newCapabilityKey } from '../src/lib/tools/host/capabilities';
 import { HostAlreadyRunningError, takeMachineLock, type MachineLock } from '../src/lib/tools/host/machine-lock';
 import { STALE_RUN_MS } from '../src/lib/tools/run-vocabulary';
@@ -84,7 +84,7 @@ async function bootstrap(): Promise<void> {
     if (left) log.warn({ left }, 'asset files an earlier tool host was working on were given back');
     sweep = setInterval(() => void settle(), STALE_RUN_MS);
 
-    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer() && !process.argv.includes(REAL_TOOLS)), planner: trialPlan, checkpoints, measure: (file) => measureInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), signal: jobShutdownSignal() });
+    registerToolHostJobs({ appData, lock, capabilities: newCapabilityKey(), offer: offerTools(isTestServer() && !process.argv.includes(REAL_TOOLS)), planner: trialPlan, checkpoints, measure: (file) => measureInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), show: (file) => showInWorker(checkWorkerScript(process.argv[1]!), file, { ...CHECK_WORKER, signal: jobShutdownSignal() }), signal: jobShutdownSignal() });
     const url = resolveRedisUrl();
     log.info({ queueName: GAME_QUEUE_NAME, redisUrl: redactRedisUrl(url), jobs: TOOL_HOST_JOBS }, 'starting tool host');
     connection = createRedisClient(url, 'inkquisitor-tool-host');
