@@ -244,11 +244,13 @@ it('a file is copied as it was when it was opened, and not at all while it grows
     // Another program is still writing it.
     const growing = { aborted: false, throwIfAborted: () => appendFileSync(at, 'more') } as unknown as AbortSignal;
     expect(await takeIn(appData, game, at, growing)).toEqual({ ok: false, reason: 'FILE_CHANGED' });
-    renameSync(at, `${at}.away`);
+    // Moved under a name of a kind that is taken (14.6 refuses an unknown ending before it reads a byte).
+    const away = at.replace(/moving\.glb$/, 'moved-away.glb');
+    renameSync(at, away);
     expect(await takeIn(appData, game, at, signal)).toEqual({ ok: false, reason: 'FILE_MISSING' });
     if (process.getuid?.() !== 0) {
-        chmodSync(`${at}.away`, 0);
-        expect(await takeIn(appData, game, `${at}.away`, signal)).toEqual({ ok: false, reason: 'NOT_ALLOWED_TO_READ' });
+        chmodSync(away, 0);
+        expect(await takeIn(appData, game, away, signal)).toEqual({ ok: false, reason: 'NOT_ALLOWED_TO_READ' });
     }
 });
 
