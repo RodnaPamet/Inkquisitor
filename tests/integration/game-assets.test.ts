@@ -43,7 +43,7 @@ describe('an asset', () => {
     it('is made for an asset entry: its type is the entry’s, its key the entry’s name, and the next one of that name another', async () => {
         const entry = await assetEntry(ctx, game, 'Water wheel');
         const first = await createGameAsset(ctx, game, { elementId: entry });
-        expect(first).toEqual({ id: expect.any(String), elementId: entry, key: 'water_wheel', assetType: 'building_piece', budgetClass: null, targetProfiles: [], state: 'DRAFT', version: 1 });
+        expect(first).toEqual({ id: expect.any(String), elementId: entry, key: 'water_wheel', assetType: 'building_piece', budgetClass: null, solid: false, targetProfiles: [], state: 'DRAFT', version: 1 });
         expect((await createGameAsset(ctx, game, { elementId: entry })).key).toBe('water_wheel_2');
         expect(await refusal(createGameAsset(ctx, game, { elementId: entry, key: 'water_wheel' }))).toEqual({ status: 409, reason: 'KEY_TAKEN' });
         expect(await trailOf(first.id)).toEqual([{ action: 'GAME_ASSET_CREATED', detailsJson: { bookId: game, assetType: 'building_piece', targetProfiles: [] } }]);
@@ -204,11 +204,15 @@ describe('the author’s decision', () => {
         const v = await readyVersion(ctx, game, asset.id);
         await updateGameAsset(ctx, game, asset.id, { baseVersion: 1, targetProfiles: ['unity-desktop-urp'], budgetClass: 'prop.small' });
         expect(await refusal(approve(asset.id, v))).toEqual({ status: 409, reason: 'NOT_ENGINE_READY', engines: [{ engine: 'unity', profile: 'unity-desktop-urp', reason: 'NOT_CHECKED' }] });
-        await updateGameAsset(ctx, game, asset.id, { baseVersion: 2, budgetClass: 'prop.medium' });
+        await updateGameAsset(ctx, game, asset.id, { baseVersion: 2, budgetClass: 'prop.medium', solid: true });
+        // Marked as one solid thing since: nobody asked yet whether its surface is closed.
+        expect(await refusal(approve(asset.id, v))).toMatchObject({ reason: 'NOT_ENGINE_READY', engines: [{ reason: 'NOT_CHECKED' }] });
+        expect((await trailOf(asset.id)).at(-1)?.detailsJson).toMatchObject({ solid: true });
+        expect(await updateGameAsset(ctx, game, asset.id, { baseVersion: 3, solid: false })).toMatchObject({ solid: false, version: 4 });
         // Whoever reads the file reads an approval for Unity, and none for Unreal, which nobody could take.
         expect(await approve(asset.id, v)).toMatchObject({ state: 'APPROVED', sha256: v.sha256, manifest: { targetProfiles: ['unity-desktop-urp'], approval: { role: 'OWNER' } } });
         // Picked again afterwards, Unreal is not ready, approved or not.
-        await updateGameAsset(ctx, game, asset.id, { baseVersion: 3, targetProfiles: ['unity-desktop-urp', 'unreal-desktop'] });
+        await updateGameAsset(ctx, game, asset.id, { baseVersion: 4, targetProfiles: ['unity-desktop-urp', 'unreal-desktop'] });
         expect((await getGameAsset(ctx, game, asset.id)).approved!.engines).toEqual([
             { engine: 'unity', profile: 'unity-desktop-urp', ready: true, reason: null },
             { engine: 'unreal', profile: 'unreal-desktop', ready: false, reason: 'NO_FILE' },

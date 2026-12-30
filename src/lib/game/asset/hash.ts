@@ -15,11 +15,13 @@ import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { sha256Of } from '@/lib/tools/command';
 import type { AssetManifest, AssetRecipe } from './schema';
 
-const JUDGED = ['targetProfiles', 'budgetClass', 'meshes', 'lods', 'collision', 'materials', 'textures', 'checkSetVersion', 'results', 'approval'] as const satisfies ReadonlyArray<keyof AssetManifest>;
+const JUDGED = ['targetProfiles', 'budgetClass', 'solid', 'meshes', 'lods', 'collision', 'materials', 'textures', 'checkSetVersion', 'results', 'approval'] as const satisfies ReadonlyArray<keyof AssetManifest>;
 
 export function versionSha256(manifest: AssetManifest): string {
     const left: Partial<AssetManifest> = { ...manifest };
     for (const member of JUDGED) delete left[member];
+    // A version from before there was such a member has the hash it always had.
+    if (left.prepared === null) delete left.prepared;
     return sha256Of(canonicalJsonStringify(left));
 }
 

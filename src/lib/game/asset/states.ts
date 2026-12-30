@@ -35,6 +35,8 @@ export const VERSION_MOVES: Readonly<Record<VersionState, readonly VersionState[
     REJECTED: [],
     SUPERSEDED: [],
 });
+/** A version that passed what every file has to pass, and that nobody turned down since: it may be made ready (14.4). */
+export const PREPARED_FROM: readonly VersionState[] = ['CHECKED', 'APPROVED', 'RETAKE', 'SUPERSEDED'];
 export const ASSET_DECISIONS = ['APPROVED', 'RETAKE', 'REJECTED'] as const satisfies readonly VersionState[];
 export type AssetDecision = (typeof ASSET_DECISIONS)[number];
 /** States a person's decision led to: each holds when, and for which hash. */
@@ -54,7 +56,10 @@ export function checkOutcome(results: readonly CheckResult[]): Extract<VersionSt
 export interface AssetPlan {
     readonly targetProfiles: readonly TargetProfile[];
     readonly budgetClass: string | null;
+    /** The author said it is one solid thing. */
+    readonly solid: boolean;
 }
+type JudgedAs = Pick<AssetManifest, 'representations' | 'results' | 'budgetClass' | 'solid'>;
 
 /** Why an engine cannot take a version yet: it has no file for it, a check of that file failed, or one was never made. */
 export type NotReadyReason = 'NO_FILE' | 'CHECK_FAILED' | 'NOT_CHECKED';
@@ -69,14 +74,14 @@ export interface EngineVerdict {
  * One verdict for each engine the asset is for, each by its own profile, over EVERY file of that engine. None picked is no
  * verdict, and not a pass. Checks made by other limits than the asset has now say nothing of these: that is "not checked".
  */
-export function engineVerdicts(plan: AssetPlan, manifest: Pick<AssetManifest, 'representations' | 'results' | 'budgetClass'>): EngineVerdict[] {
+export function engineVerdicts(plan: AssetPlan, manifest: JudgedAs): EngineVerdict[] {
     return plan.targetProfiles.map((profile) => {
         const engine = TARGET_PROFILES[profile];
         const must = manifest.results.filter((r) => r.stage === 'READY' && r.blocks && r.profile === profile);
         const files = manifest.representations.filter((r) => r.role === ENGINE_ROLES[engine]);
         const why = (): NotReadyReason | null => {
             if (files.length === 0) return 'NO_FILE';
-            if (manifest.budgetClass !== plan.budgetClass) return 'NOT_CHECKED';
+            if (manifest.budgetClass !== plan.budgetClass || manifest.solid !== plan.solid) return 'NOT_CHECKED';
             if (must.some((r) => r.verdict === 'FAIL')) return 'CHECK_FAILED';
             const looked = files.every((f) => must.some((r) => r.file === f.path));
             return looked && must.every((r) => r.verdict === 'PASS') ? null : 'NOT_CHECKED';
@@ -106,7 +111,7 @@ export interface DecisionFacts {
     readonly versionSha256: string;
     readonly state: VersionState;
     readonly plan: AssetPlan;
-    readonly manifest: Pick<AssetManifest, 'representations' | 'results' | 'budgetClass'>;
+    readonly manifest: JudgedAs;
     readonly licence: LicenceStanding;
     /** The author said yes to what a share-alike licence asks of a changed copy. */
     readonly shareAlikeSeen: boolean;

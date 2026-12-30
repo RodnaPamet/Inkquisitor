@@ -7,6 +7,7 @@ import { appendFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/pro
 import os from 'node:os';
 import path from 'node:path';
 import { blenderAdapter, runnerFolder } from '@/lib/tools/adapters/blender';
+import type { AssetDesk } from '@/lib/tools/adapters/blender/assets';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { startBlender } from '@/lib/tools/adapters/blender/launch';
 import { WrittenLedger } from '@/lib/tools/adapters/blender/ledger';
@@ -32,7 +33,7 @@ export interface BlenderSubject extends ContractSubject {
 
 const never = new AbortController().signal;
 
-export async function makeBlenderSubject(o: { real?: { executable: string; version: string }; version?: string; runs?: string; levels?: LevelDesk } = {}): Promise<BlenderSubject> {
+export async function makeBlenderSubject(o: { real?: { executable: string; version: string }; version?: string; runs?: string; levels?: LevelDesk; assets?: AssetDesk } = {}): Promise<BlenderSubject> {
     const top = await realpath(await mkdtemp(path.join(os.tmpdir(), 'ink-blender-')));
     const [projectRoot, dataFolder, appData] = ['Project', 'data', 'app'].map((n) => path.join(top, n)) as [string, string, string];
     const jobsRoot = path.join(dataFolder, 'jobs');
@@ -48,7 +49,7 @@ export async function makeBlenderSubject(o: { real?: { executable: string; versi
     let lock: MachineLock | null = null;
     if (o.real) lock = await takeMachineLock(appData);
     const start = runner?.start ?? startBlender({ runner: runnerFolder(), projectRoot, lock: lock!, mayStart: async () => true });
-    const sideOf = (shownMax?: number) => new BlenderSide({ projectRoot, jobsRoot, dataFolder, runner: runnerFolder(), start, canStart: () => true, levels: o.levels, shownMax });
+    const sideOf = (shownMax?: number) => new BlenderSide({ projectRoot, jobsRoot, dataFolder, runner: runnerFolder(), start, canStart: () => true, levels: o.levels, assets: o.assets, shownMax });
     let side = sideOf();
     let faults: (FakeFault | 'NONE')[] = [];
     let shown: number | undefined;

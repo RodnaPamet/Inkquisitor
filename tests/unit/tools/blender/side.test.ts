@@ -246,7 +246,7 @@ it('it connects only where our own program is', async () => {
     const [installation] = await s.adapter.discover(new AbortController().signal);
     const at = (folder?: string) =>
         offerBlender({ projectRoot: s.projectRoot, jobsRoot: s.jobsRoot, dataFolder: s.dataFolder, verifyMac: () => true, lock: NO_PROGRAMS, find: async () => [], mayStart: async () => true, start: runner.start, runner: folder }).connect({ installation: installation!, projectRoot: s.projectRoot }, aCall());
-    expect(await at()).toMatchObject({ ok: true, value: { mode: 'BATCH', commands: ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export', 'level.greybox'] } });
+    expect(await at()).toMatchObject({ ok: true, value: { mode: 'BATCH', commands: ['project.check', 'scene.describe', 'views.capture', 'asset.validate', 'asset.export', 'level.greybox', 'asset.prepare'] } });
     expect(await at('/nowhere')).toMatchObject({ ok: false, error: { code: 'BRIDGE_MISSING' } });
 });
 

@@ -40,6 +40,12 @@ export type CheckStage = (typeof CHECK_STAGES)[number];
 export const CHECK_VERDICTS = ['PASS', 'FAIL', 'NOT_ASSESSED'] as const;
 export type CheckVerdict = (typeof CHECK_VERDICTS)[number];
 
+/** Whose UVs a version prepared here has: laid out here, all of them or some, or as they came (14.4). */
+export const PREPARED_UVS = ['MADE', 'PARTLY', 'KEPT'] as const;
+/** Why a level of detail that was asked for was not made: too few triangles to take from, or taking more made it no smaller. */
+export const LEVEL_NOT_MADE = ['TOO_SMALL', 'DID_NOT_REDUCE', 'HAS_LEVELS'] as const;
+export type LevelNotMade = (typeof LEVEL_NOT_MADE)[number];
+
 /** One file for each engine and its levels of detail, with room over. */
 export const ASKED_FILES_MAX = 16;
 /** What a person may add here. A preview and a sheet are made by the application (14.3). */

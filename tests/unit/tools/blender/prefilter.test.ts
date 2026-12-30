@@ -31,6 +31,6 @@ it('it names the part that is to blame', () => {
 });
 
 it('a file within every bound is let in, a mesh counted as often as it stands', () => {
-    expect(read(boxGlb([1, 2, 3]))).toEqual({ ok: true, facts: { triangles: 12, objects: 1, pictures: [], skinned: false } });
+    expect(read(boxGlb([1, 2, 3]))).toEqual({ ok: true, facts: { triangles: 12, objects: 1, pictures: [], skinned: false, moves: false } });
     expect(read(placed(30))).toMatchObject({ ok: true, facts: { triangles: 360 } });
 });

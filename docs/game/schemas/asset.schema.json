@@ -360,6 +360,58 @@
         }
       ]
     },
+    "prepared": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "notMade": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "level": {
+                    "maximum": 15,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "enum": [
+                      "TOO_SMALL",
+                      "DID_NOT_REDUCE",
+                      "HAS_LEVELS"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "level",
+                  "reason"
+                ],
+                "type": "object"
+              },
+              "maxItems": 15,
+              "type": "array"
+            },
+            "uvs": {
+              "enum": [
+                "MADE",
+                "PARTLY",
+                "KEPT"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "uvs",
+            "notMade"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "recipe": {
       "anyOf": [
         {
@@ -634,6 +686,9 @@
       "maxItems": 1000,
       "type": "array"
     },
+    "solid": {
+      "type": "boolean"
+    },
     "sourceSha256": {
       "anyOf": [
         {
@@ -747,6 +802,7 @@
     "briefSha256",
     "targetProfiles",
     "budgetClass",
+    "solid",
     "version",
     "parentVersion",
     "frame",
@@ -759,6 +815,7 @@
     "textures",
     "dependsOn",
     "recipe",
+    "prepared",
     "origin",
     "licence",
     "author",

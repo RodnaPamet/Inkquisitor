@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The five commands in a real Blender: the program in its sandbox, or the wheel (`support/launch.py`)."""
+"""The commands that look at a model, or build a level, in a real Blender: the program in its sandbox, or the wheel (`support/launch.py`)."""
 
 import json
 import math
@@ -189,20 +189,21 @@ def test_a_child_exported_without_its_parent_stays_where_it_was(tmp_path: Path) 
     assert node["rotation"] == pytest.approx([math.sqrt(0.5), 0, 0, math.sqrt(0.5)], abs=1e-5)
 
 
-def test_a_model_keeps_its_image_and_one_that_cannot_be_read_is_said(tmp_path: Path) -> None:
-    sound, broken = (
-        run(tmp_path / n, models.painted(i), load(), command("export.gltf", file="out/a.glb")) for n, i in (("a", models.png()), ("b", b"no image"))
-    )
+def test_a_model_keeps_its_image_and_one_that_cannot_be_read_is_refused(tmp_path: Path) -> None:
+    sound = run(tmp_path / "a", models.painted(models.png()), load(), command("export.gltf", file="out/a.glb"))
     assert sound.done("load")["warnings"] == []
     assert len(nodes_and_images(sound, "out/a.glb")[1]) == 1
-    assert broken.done("load")["warnings"] == ["1 of the model's images cannot be read"]
+    broken = run(tmp_path / "b", models.painted(b"no image"), load(), command("export.gltf", file="out/a.glb"))
+    assert failed(broken) == (4, "REFUSED", "INPUT_MISMATCH", None)
 
 
-@pytest.mark.parametrize("sizes", [[(16_385, 1)], [(16_384, 8_193), (16_384, 8_192)]], ids=["one too wide", "two too large together"])
-def test_pictures_that_would_unpack_to_gigabytes_stop_the_job(tmp_path: Path, sizes: list[tuple[int, int]]) -> None:
-    inputs = {f"{i}.glb": models.painted(models.png(*size)) for i, size in enumerate(sizes)}
+def test_pictures_that_would_unpack_to_gigabytes_stop_the_job(tmp_path: Path) -> None:
+    # one model is judged before Blender starts; two that fit alone and not together, by the job that opens both
+    wide = run(tmp_path / "wide", models.painted(models.png(16_385, 1)), load())
+    assert failed(wide) == (4, "REFUSED", "BUDGET_EXCEEDED", None)
+    inputs = {f"{i}.glb": models.painted(models.png(*size)) for i, size in enumerate([(16_384, 8_193), (16_384, 8_192)])}
     outcome = run(tmp_path / "job", inputs, *(load(f"in/{name}", f"load-{name[0]}") for name in inputs))
-    assert failed(outcome) == (5, "FAILED", "BUDGET_EXCEEDED", f"load-{len(sizes) - 1}")
+    assert failed(outcome) == (5, "FAILED", "BUDGET_EXCEEDED", "load-1")
 
 
 @pytest.mark.parametrize("placing", [{"scale": [1e30] * 3}, {"translation": [1e39, 0, 0]}], ids=["too large", "too far off"])

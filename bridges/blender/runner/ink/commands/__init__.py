@@ -6,7 +6,19 @@ from typing import Any, Final
 
 from .. import scene
 from ..result import Report
-from . import asset_import, asset_validate, blockout_build, export_gltf, render_sheet, scene_describe
+from . import (
+    asset_import,
+    asset_validate,
+    blockout_build,
+    export_gltf,
+    material_assign_maps,
+    mesh_clean,
+    mesh_lods,
+    render_sheet,
+    scene_describe,
+    transform_normalise,
+    uv_auto,
+)
 
 COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], None]]] = {
     "scene.describe": scene_describe.run,
@@ -15,6 +27,11 @@ COMMANDS: Final[Mapping[str, Callable[[scene.Place, Mapping[str, Any], Report], 
     "render.sheet": render_sheet.run,
     "export.gltf": export_gltf.run,
     "blockout.build": blockout_build.run,
+    "transform.normalise": transform_normalise.run,
+    "mesh.clean": mesh_clean.run,
+    "uv.auto": uv_auto.run,
+    "material.assign_maps": material_assign_maps.run,
+    "mesh.lods": mesh_lods.run,
 }
 
 

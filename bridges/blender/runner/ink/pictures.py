@@ -14,6 +14,9 @@ BYTES_MAX: Final = 1024 * 1024 * 1024
 PIXEL_BYTES: Final = 13
 """What Blender was seen to use for each pixel at its highest: an export that packs three pictures into one holds them all."""
 
+HEAD_BYTES: Final = 1024 * 1024
+"""Where a picture has to have said its size: a JPEG may put a profile and a small copy of itself before it."""
+
 # The marks of a JPEG that carry its size: every "start of frame", which leaves out DHT, JPG and DAC among them.
 _FRAMES: Final = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 

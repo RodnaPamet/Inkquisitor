@@ -12,7 +12,7 @@ import numpy as np
 from mathutils import Matrix
 from numpy.typing import NDArray
 
-from . import ops
+from . import glb, ops, pictures
 from .names import Ids
 from .result import Report
 from .stop import Stop
@@ -24,6 +24,14 @@ INK_ID: Final = "ink_id"
 INK_KIND: Final = "ink_kind"
 INK_LAYOUT: Final = "ink_layout_sha256"
 _ID = re.compile(r"[a-z0-9]{8,40}")
+
+
+@dataclass(frozen=True)
+class Level:
+    """One smaller version of the model: its objects by the id of the part each was made from, or why there is none."""
+
+    objects: Mapping[str, Any]
+    why_not: str | None
 
 
 @dataclass
@@ -39,6 +47,16 @@ class Place:
     objects: dict[str, Any] = field(default_factory=dict)
     pixels: int = 0
     """Of all the pictures the job has brought in."""
+    levels: list[Level] = field(default_factory=list)
+    """What `mesh.lods` made of it, the first one first."""
+
+    def take_pictures(self, sizes: Iterable[tuple[int, int]]) -> None:
+        """Room for pictures of these sizes beside everything the job holds already, asked before one is unpacked."""
+        known = list(sizes)
+        self.pixels += sum(width * height for width, height in known)
+        too_many = self.pixels * 4 > pictures.BYTES_MAX or self.held_bytes + self.pixels * pictures.PIXEL_BYTES > glb.HELD_BYTES_MAX
+        if too_many or any(max(size) > pictures.SIDE_MAX for size in known):
+            raise Stop("BUDGET_EXCEEDED", "the job's pictures are larger than Blender has room for")
 
     def path(self, file: str) -> str:
         return os.path.join(self.folder, *file.split("/"))

@@ -18,7 +18,7 @@ import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { buildRefusal } from '@/lib/game/layout/check';
 import { readLayout } from '@/lib/game/layout/storage';
 import type { Change } from '@/lib/tools/contract';
-import { runAskedSchema, type RunAsked } from '@/lib/tools/run-asked';
+import { runAskedSchema, type AskedFor } from '@/lib/tools/run-asked';
 import { PROJECT_LINKS_LISTED_MAX, type LinkState, type Verdict } from '@/lib/tools/run-vocabulary';
 import { assertToolsOffered, mayNeedSettling, storedDryRun } from './agent-run-common';
 import { startRun, summaryOf, type RunDeps, type RunSummary } from './agent-runs';
@@ -37,7 +37,7 @@ export interface LevelBuildPlace {
     /** What somebody changed in Blender since, when that is what stopped it. Each needs the author's word. */
     readonly handEdits: readonly Pick<Change, 'op' | 'inkId' | 'where' | 'fields'>[];
     /** What the author had already said for that run, which the next one has to be told again. */
-    readonly answered: RunAsked['handEdits'];
+    readonly answered: AskedFor<'GREYBOX'>['handEdits'];
 }
 export interface LevelBuildsView {
     readonly places: readonly LevelBuildPlace[];
@@ -48,11 +48,11 @@ async function requireLevel(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: 
     if ((await requireElement(db, ctx, bookId, levelId)).kind !== 'LEVEL') throw new NotFoundError('Element not found.');
 }
 
-/** The detail of a refusal, as `tool-call-steps.ts` keeps it and as a failed call says it: a code of ours, before any words of the tool's. */
-function detailOf(result: string | null): string | null {
+/** Why the newest call of a run stopped, as `tool-call-steps.ts` keeps it and as a failed call or a look says it: a code of ours, before any words of the tool's. */
+export function detailOf(result: string | null): string | null {
     if (!result) return null;
-    const { refused, said } = JSON.parse(result) as { refused?: { detail?: unknown }; said?: { error?: { detail?: unknown } } };
-    const detail = refused?.detail ?? said?.error?.detail;
+    const { refused, said, looked } = JSON.parse(result) as { refused?: { detail?: unknown }; said?: { error?: { detail?: unknown } }; looked?: { error?: { detail?: unknown } } };
+    const detail = refused?.detail ?? said?.error?.detail ?? looked?.error?.detail;
     return typeof detail === 'string' ? (/^[A-Z][A-Z0-9_]*/.exec(detail)?.[0] ?? null) : null;
 }
 
@@ -60,8 +60,8 @@ async function lastRunOf(db: PrismaTx, ctx: WorkspaceRequestContext, run: AgentR
     if (!run) return { run: null, handEdits: [], answered: [] };
     const call = await AgentToolCallRepository.newestIn(db, ctx.workspaceId, run.id, ['PROPOSED', 'APPROVED', 'REFUSED', 'INTENDED', 'EXECUTED', 'PARTIAL', 'FAILED', 'UNKNOWN']);
     const handEdits = call?.errorCode === 'EDITED_BY_HAND' ? (storedDryRun(call)?.changes ?? []).filter((c) => c.editedByHand).map(({ op, inkId, where, fields }) => ({ op, inkId, where, fields })) : [];
-    const asked = handEdits.length > 0 ? runAskedSchema.safeParse(await AgentRunRepository.askedOf(db, ctx.workspaceId, run.id)) : null;
-    return { run: { ...summaryOf(run), errorCode: call?.errorCode ?? null, detail: call ? detailOf(call.result) : null }, handEdits, answered: asked?.data?.handEdits ?? [] };
+    const asked = handEdits.length > 0 ? runAskedSchema.safeParse(await AgentRunRepository.askedOf(db, ctx.workspaceId, run.id)).data : null;
+    return { run: { ...summaryOf(run), errorCode: call?.errorCode ?? null, detail: call ? detailOf(call.result) : null }, handEdits, answered: asked?.do === 'GREYBOX' ? asked.handEdits : [] };
 }
 
 export async function getLevelBuilds(ctx: WorkspaceRequestContext, bookId: string, levelId: string): Promise<LevelBuildsView> {

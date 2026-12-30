@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-VERSIONS: Mapping[str, int] = {"scene.describe": 2, "blockout.build": 2}
+VERSIONS: Mapping[str, int] = {"scene.describe": 2, "blockout.build": 2, "export.gltf": 2}
 BUDGET: Mapping[str, int] = {"seconds": 120, "inputBytes": 100_000_000, "triangles": 1_000_000}
 
 
@@ -25,7 +25,7 @@ def listed(inputs: Mapping[str, bytes]) -> list[dict[str, object]]:
 
 
 def document(inputs: Mapping[str, bytes], *commands: Mapping[str, object], **changes: object) -> dict[str, Any]:
-    return {"schema": "blender-job/2", "jobId": "job-1", "budget": dict(BUDGET), "inputs": listed(inputs), "commands": list(commands), **changes}
+    return {"schema": "blender-job/3", "jobId": "job-1", "budget": dict(BUDGET), "inputs": listed(inputs), "commands": list(commands), **changes}
 
 
 def lay_out(folder: Path, job: Mapping[str, object] | bytes, inputs: Mapping[str, bytes]) -> Path:

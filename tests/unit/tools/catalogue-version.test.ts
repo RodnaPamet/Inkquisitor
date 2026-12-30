@@ -23,6 +23,8 @@ const RECORDED: Readonly<Record<number, string>> = {
     2: 'sha256:fe06598f356b196bcd956b4a186113e444037830b4036ef89826170d9675b4d5',
     // Phase 14.3: the arguments of `level.greybox` and what it writes; `scene.describe` opens a `.blend` too.
     3: 'sha256:39d63ae04579695d80ffbcf395ff421e4b6467cf6f478ccc4423b6c534ee0b91',
+    // Phase 14.4: the arguments of `asset.prepare`, its steps each with a version of its own.
+    4: 'sha256:390d5ce62eb5b97ee999915bc9e0689d606e3e860cf421a18d08ae0245e85f7b',
 };
 
 function hashOf(read: (file: string) => string): string {

@@ -1094,7 +1094,7 @@ tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts �
 Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
 
 ```
-bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-2.schema.json,
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-3.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
@@ -1233,6 +1233,18 @@ src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, write
 src/lib/game/economy-turn.ts → playEconomyInTurn: one game's rounds at a time in a process
 src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
 tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
+```
+
+Phase 14.4, first part (a model made ready: normalised, cleaned, laid out, smaller versions, maps; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{transform_normalise,mesh_clean,uv_auto,mesh_lods,material_assign_maps}.py (two of them ports: NOTICE), flesh.py
+prisma/migrations/20261230230000_asset_solid → GameAsset.solid (the author's word)
+src/lib/tools/               → catalogue's `asset.prepare` and its steps; adapters/blender/assets (AssetDesk: the steps as a job, what came of it)
+src/lib/game/asset/          → prepare (what may be made ready, and why not), checks/drift (THE two-way distance), the manifest's `prepared`
+src/app-layer/               → usecases/{asset-prepare,asset-prepare-steps (the host's side)}, tool-host/prepare (files kept, and the version)
+src/app/api/w/[workspaceSlug]/books/[bookId]/assets/[assetId]/versions/[versionId]/prepare; src/components/assets/PreparePanel.tsx
+tests/blender/prepare.test.ts; tests/integration/asset-prepare.test.ts; tests/unit/{game/asset/drift,tools/blender/prepare}.test.ts
 ```
 
 ## Rules every change obeys
@@ -4681,6 +4693,12 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   check says or allows moves its `version`. SHARE-ALIKE: approving asks one sentence, never ticked beforehand
   (`shareAlikeSeen`); no page says what such a licence means for the whole game (counsel's, `game-review.md` 5.6). What a
   host that died was reading or checking is given back ONCE, as the next one starts, never on its timer.
+  MADE READY (14.4): `asset.prepare` is a list of steps, a LOOK that writes nothing in a project; its files become ONE new
+  version, EDITED, with its recipe, in the transaction that settles the call, or none at all. A RESULT IS MEASURED HERE, by
+  the checks, from the file that came out; the runner says only what it did (`prepared`). "Solid" is the author's word: with
+  it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways. A model
+  that moves (bones, shapes, parts an animation moves) is refused `RIGGED_MODEL` on both sides. A step never costs the model
+  what is seen: OUTWARD leaves a closed piece inside another standing to it as it did, and turns a normal only with its face.
 - **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
   `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
   never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were

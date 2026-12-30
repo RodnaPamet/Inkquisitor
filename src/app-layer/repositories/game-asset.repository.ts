@@ -14,7 +14,7 @@ import type { AssetOrigin, AssetType, TargetProfile } from '@/lib/game/asset/voc
 
 type Db = PrismaTx;
 
-const ASSET_SELECT = { id: true, bookId: true, elementId: true, key: true, assetType: true, budgetClass: true, targetProfiles: true, state: true, version: true, createdAt: true, updatedAt: true } as const;
+const ASSET_SELECT = { id: true, bookId: true, elementId: true, key: true, assetType: true, budgetClass: true, targetProfiles: true, solid: true, state: true, version: true, createdAt: true, updatedAt: true } as const;
 export type GameAssetRow = Prisma.GameAssetGetPayload<{ select: typeof ASSET_SELECT }>;
 const ASK_SELECT = { id: true, bookId: true, key: true, ask: true, askState: true, askReason: true, askFile: true, askedById: true } as const;
 export type GameAssetAskRow = Prisma.GameAssetGetPayload<{ select: typeof ASK_SELECT }>;
@@ -45,8 +45,8 @@ export const GameAssetRepository = {
         return db.gameAsset.create({ data: { workspaceId, bookId: data.bookId, elementId: data.elementId, key: data.key, assetType: data.assetType, budgetClass: data.budgetClass, targetProfiles: [...data.targetProfiles] }, select: ASSET_SELECT });
     },
     /** False when it is no longer at `baseVersion`. */
-    async update(db: Db, workspaceId: string, id: string, baseVersion: number, data: { state: AssetState; budgetClass: string | null; targetProfiles: readonly TargetProfile[] }): Promise<boolean> {
-        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, version: baseVersion }, data: { state: data.state, budgetClass: data.budgetClass, targetProfiles: [...data.targetProfiles], version: baseVersion + 1 } });
+    async update(db: Db, workspaceId: string, id: string, baseVersion: number, data: { state: AssetState; budgetClass: string | null; targetProfiles: readonly TargetProfile[]; solid: boolean }): Promise<boolean> {
+        const { count } = await db.gameAsset.updateMany({ where: { workspaceId, id, version: baseVersion }, data: { state: data.state, budgetClass: data.budgetClass, targetProfiles: [...data.targetProfiles], solid: data.solid, version: baseVersion + 1 } });
         return count === 1;
     },
 

@@ -31,6 +31,10 @@ export interface JudgeInput {
     readonly budgetClass: string | null;
     readonly brief: AssetBrief;
     readonly origin: AssetOriginFacts;
+    /** The author said that it is one solid thing, so that it has to be closed and has an inside (14.4). */
+    readonly solid: boolean;
+    /** Whether every UV of it was laid out here (`prepared` in the asset file): only then may no two parts share a place. */
+    readonly unwrapped: boolean;
     /** Whether the licence asks for the maker's name. */
     readonly creditAsked: boolean;
     readonly limits?: CheckLimits;
@@ -50,6 +54,8 @@ const notAssessed = (reason: CheckReason, rest: Omit<Answer, 'verdict' | 'reason
 const atMost = (s: Some, allowed: number): Answer => passIf(s.count <= allowed, { found: s.count, allowed, about: s.about });
 const asked = (value: string | number | null): number | null => (typeof value === 'number' && value > 0 ? value : null);
 
+/** What nobody asked for, set or marked cannot be failed, and holds nothing back. */
+const NEVER_HOLDS: readonly string[] = ['NO_LIMIT_SET', 'NOT_IN_THE_BRIEF', 'NOT_MARKED_SOLID', 'UVS_NOT_MADE_HERE'] satisfies CheckReason[];
 const CHANNELS: Readonly<Record<FileFacts['textures'][number]['use'], number>> = { BASE_COLOUR: 3, NORMAL: 3, METAL_ROUGH: 3, OCCLUSION: 1, EMISSIVE: 3, OTHER: 1 };
 
 export function judgeAsset(input: JudgeInput): Judged {
@@ -61,8 +67,7 @@ export function judgeAsset(input: JudgeInput): Judged {
         const row = limits.find(check, { profile, assetType: input.assetType, budgetClass: input.budgetClass });
         const a = row && answer(row.value, row);
         if (!row || !a) return;
-        // What nobody asked for, and nobody set, cannot be failed.
-        const blocks = row.blocks && a.reason !== 'NO_LIMIT_SET' && a.reason !== 'NOT_IN_THE_BRIEF';
+        const blocks = row.blocks && !(a.reason && NEVER_HOLDS.includes(a.reason));
         results.push({ check, stage: row.stage, blocks, profile, file, verdict: a.verdict, reason: a.reason ?? null, found: tidy(a.found ?? null), allowed: tidy(a.allowed ?? null), unit: row.unit, about: a.about ?? null });
     };
     const must = (check: CheckId, file: string | null, profile: TargetProfile | null, answer: (allowed: number) => Answer | null): void =>
@@ -125,10 +130,19 @@ export function judgeAsset(input: JudgeInput): Judged {
         if (f.normalMapped > 0) ready('tangents', (allowed) => atMost(f.noTangents, allowed));
         ready('uvs', (allowed) => atMost(f.noUvs, allowed));
         ready('uv_range', (allowed) => atMost(f.uvsOut, allowed));
-        if (f.reversed.closed > 0) ready('reversed_faces', (allowed) => atMost(f.reversed, allowed));
-        ready('open_edges', (allowed) => passIf(f.edges.open + f.edges.crowded <= allowed, { found: f.edges.open + f.edges.crowded, allowed, about: f.edges.about }));
+        ready((levelOf(at) ?? 0) > 0 ? 'lod_uv_overlap' : 'uv_overlap', (allowed) => {
+            // What was laid out here lies in one square, all parts together; each mesh of an artist's may have a picture of its own.
+            const o = input.unwrapped ? f.uvTogether : f.uvOverlap;
+            if (!o) return null; // `uvs` has said so
+            if (!input.unwrapped) return notAssessed('UVS_NOT_MADE_HERE', { found: o.percent, allowed, about: o.about });
+            return shareOf(o.percent, o.sampled, o.about, allowed);
+        });
+        // One that is solid has an inside: a closed sheet with nothing between its sides faces no way at all.
+        const inside = input.solid ? { count: f.reversed.count + f.hollow.count, about: f.reversed.about ?? f.hollow.about } : f.reversed;
+        if (f.reversed.closed > 0) ready('reversed_faces', (allowed) => atMost(inside, allowed));
+        ready('open_edges', (allowed) => (input.solid ? passIf(f.edges.open <= allowed, { found: f.edges.open, allowed, about: f.edges.about }) : notAssessed('NOT_MARKED_SOLID', { found: f.edges.open, about: f.edges.about })));
         ready('materials', (allowed) => passIf(f.materials.length <= allowed, { found: f.materials.length, allowed }));
-        ready('lightmap_overlap', (allowed) => (!f.lightmap ? notAssessed('NO_SECOND_UVS') : f.lightmap.overlapping === null ? notAssessed('TOO_MANY_TO_COMPARE') : passIf(f.lightmap.overlapping <= allowed, { found: f.lightmap.overlapping, allowed, about: f.lightmap.about })));
+        ready('lightmap_overlap', (allowed) => (!f.lightmap ? notAssessed('NO_SECOND_UVS') : shareOf(f.lightmap.overlap, f.lightmap.sampled, f.lightmap.about, allowed)));
         ready('lightmap_gutter', (allowed) => (!f.lightmap ? notAssessed('NO_SECOND_UVS') : f.lightmap.margin === null ? notAssessed('TOO_MANY_TO_COMPARE') : passIf(f.lightmap.margin >= allowed, { found: f.lightmap.margin, allowed, about: f.lightmap.about })));
         ready('texel_density', (allowed) => {
             if (!f.density) return notAssessed('NO_TEXTURE');
@@ -177,16 +191,33 @@ export function judgeAsset(input: JudgeInput): Judged {
      * collision stand in one that is shown: a file with nothing but them has no triangle to show, and is not assessed.
      */
     function judgeTogether(read: ReadonlyArray<{ path: string; f: FileFacts }>, profile: TargetProfile): void {
-        const levels = read.flatMap(({ path, f }) => f.levels.map((l) => ({ path, level: levelOf(path) ?? l.level, triangles: l.triangles, bounds: l.bounds }))).sort((a, b) => a.level - b.level);
+        const levels = read.flatMap(({ path, f }) => f.levels.map((l) => ({ ...l, path, level: levelOf(path) ?? l.level }))).sort((a, b) => a.level - b.level);
         const main = levels[0]!.path;
         judgeTriangles(main, levels[0]!.triangles, profile);
-        must('lod_levels', main, profile, (allowed) => passIf(new Set(levels.map((l) => l.level)).size >= allowed, { found: new Set(levels.map((l) => l.level)).size, allowed }));
+        const { triangles: whole } = levels[0]!;
+        const of = { profile, assetType: input.assetType, budgetClass: input.budgetClass };
+        // A level keeps at most so much of the one before it, and may not have fewer than so many: some models are too small for one.
+        // One more, because a step takes two triangles at once: `mesh.lods` draws the line in the same place.
+        const tooSmall = (whole * (limits.find('lod_triangles', of)?.value ?? 100)) / 100 < (limits.find('lod_smallest', of)?.value ?? 0) + 1;
+        must('lod_levels', main, profile, (allowed) => {
+            const found = new Set(levels.map((l) => l.level)).size;
+            return found < allowed && tooSmall ? passIf(true, { reason: 'TOO_SMALL_TO_REDUCE', found, allowed }) : passIf(found >= allowed, { found, allowed });
+        });
         const pairs = levels.slice(1).map((next, i) => ({ before: levels[i]!, next }));
         if (pairs.length > 0) {
             const share = pairs.map(({ before, next }) => (100 * next.triangles) / Math.max(before.triangles, 1));
             must('lod_triangles', main, profile, (allowed) => passIf(Math.max(...share) <= allowed, { found: Math.max(...share), allowed }));
             const off = Math.max(...levels.slice(1).map((l) => differs(levels[0]!.bounds, l.bounds)));
             must('lod_bounds', main, profile, (allowed) => passIf(off <= allowed, { found: off, allowed }));
+            const later = levels.slice(1);
+            must('lod_drift', main, profile, (allowed) => {
+                const silent = later.find((l) => l.drift === null);
+                if (silent) return notAssessed(silent.notCompared ?? 'NOT_COMPARED', { allowed, about: silent.meshes[0] ?? null });
+                const worst = later.reduce((a, b) => (b.drift!.percent > a.drift!.percent ? b : a));
+                return passIf(worst.drift!.percent <= allowed, { found: worst.drift!.percent, allowed, about: worst.drift!.percent > allowed ? (worst.meshes[0] ?? null) : null, ...(later.some((l) => l.drift!.sampled) ? { reason: 'SAMPLED' } : {}) });
+            });
+            const smallest = later.reduce((a, b) => (b.triangles < a.triangles ? b : a));
+            must('lod_smallest', main, profile, (allowed) => passIf(smallest.triangles >= allowed, { found: smallest.triangles, allowed, about: smallest.triangles < allowed ? (smallest.meshes[0] ?? null) : null }));
         }
         const parts = read.flatMap(({ f }) => f.collision);
         const count = (bad: ReadonlyArray<{ name: string }>): Some => ({ count: bad.length, about: bad[0]?.name ?? null });
@@ -218,8 +249,12 @@ export function judgeAsset(input: JudgeInput): Judged {
     return { checkSetVersion: limits.version, results, content: contentOf(input.files) };
 }
 
+/** How much of a UV map may lie on itself. */
+const shareOf = (percent: number | null, sampled: boolean, about: string | null, allowed: number): Answer =>
+    percent === null ? notAssessed('TOO_MANY_TO_COMPARE', { allowed, about }) : passIf(percent <= allowed, { found: percent, allowed, about: percent > allowed ? about : null, ...(sampled ? { reason: 'SAMPLED' as const } : {}) });
+
 /** `mill_LOD1.glb` is a level of its own, whatever the parts in it are called. */
-function levelOf(path: string): number | null {
+export function levelOf(path: string): number | null {
     const found = /_LOD(\d{1,2})\.[a-z]+$/i.exec(path);
     return found ? Math.min(Number(found[1]), 15) : null;
 }
