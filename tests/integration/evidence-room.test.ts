@@ -240,6 +240,22 @@ describe('declaring a study', () => {
         }
     });
 
+    it('a study says whether notes may be taken as a writer would be told: never where no evidence is kept, nor on a closed study', async () => {
+        const ctx = workspaceCtx(a);
+        const study = await createGameStudy(ctx, { title: 'Shut later', version: '1', basis: 'OWN_WORK', mode: 'PLAY' });
+        await declareGameStudy(ctx, study.id, { lawfulCopy: true, noDuty: true, country: 'US' });
+        expect((await getGameStudy(ctx, study.id)).notes).toEqual({ allowed: true });
+        // The same row, read by a hosted server that offers the routes (a test server does) and keeps no evidence.
+        for (const [k, v] of Object.entries(ONLINE)) put(k, v);
+        expect((await getGameStudy(ctx, study.id)).notes).toEqual({ allowed: false, reason: 'STUDY_LOCAL_ONLY' });
+        await expect(withActGrant(ctx, study.id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => 'written')).rejects.toMatchObject({ details: { reason: 'STUDY_LOCAL_ONLY' } });
+        for (const [k, v] of Object.entries(LOCAL_LANE)) put(k, v);
+        await prisma.evidenceStudy.update({ where: { id: study.id }, data: { state: 'CLOSED' } });
+        expect((await getGameStudy(ctx, study.id)).notes).toEqual({ allowed: false, reason: 'STUDY_CLOSED' });
+        await expect(withActGrant(ctx, study.id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => 'written')).rejects.toMatchObject({ details: { reason: 'STUDY_CLOSED' } });
+        await deleteGameStudy(ctx, study.id, { appData: null });
+    });
+
     it('a study of files stands only on a ground a file may be opened on; anything else names its cell, is audited and stores nothing', async () => {
         const ctx = workspaceCtx(a);
         const before = [await counts(a.workspaceId), (await refusals(a.workspaceId)).length];

@@ -204,6 +204,31 @@ async function roomLeaks(table: string, workspaceId: string, setting: string | n
     return problems;
 }
 
+/**
+ * 17.1 (D82): how many rows of `table` a role OTHER than app_user sees with the room never opened, a role row-level
+ * security still binds (not a superuser, NOBYPASSRLS, not the owner): what the purge, run by a role that is not
+ * app_user, must see. The suite's own role is a superuser, which no policy binds, so it cannot show this itself. The
+ * role, its grant and the read are one transaction, rolled back.
+ */
+async function seenByAnotherRole(table: string): Promise<number> {
+    const role = `evidence_probe_${randomBytes(4).toString('hex')}`;
+    let seen = -1;
+    try {
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRawUnsafe(`CREATE ROLE ${role} NOLOGIN NOSUPERUSER NOBYPASSRLS`);
+            await tx.$executeRawUnsafe(`GRANT USAGE ON SCHEMA public TO ${role}`);
+            await tx.$executeRawUnsafe(`GRANT SELECT ON "${table}" TO ${role}`);
+            await tx.$executeRawUnsafe(`SET LOCAL ROLE ${role}`);
+            const [{ n }] = await tx.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${table}"`);
+            seen = n;
+            throw new Error(SENTINEL);
+        });
+    } catch (err) {
+        if (!(err instanceof Error && err.message.includes(SENTINEL))) throw err;
+    }
+    return seen;
+}
+
 const scoped = workspaceScopedModelNames();
 const bookTables = bookScopedTables();
 /** Scratch tables the negative controls register as book-scoped, beside the schema's. */
@@ -560,6 +585,8 @@ it('the evidence room is the schema\'s tables named Evidence…, every one of th
 it.each([...EVIDENCE_TABLES])('%s: an ordinary workspace transaction sees none of its own rows and can write none; only the room\'s own setting, exactly, opens it', async (table) => {
     expect(await roomLeaks(table, a.workspaceId, 'open')).toEqual([]);
     for (const shut of [null, '', 'OPEN', 'open ', 'true', '*']) expect(await roomLeaks(table, a.workspaceId, shut)).toEqual([]);
+    // The policy's second term: a role that is not app_user (the purge's) sees the rows with no room opened.
+    expect(await seenByAnotherRole(table)).toBeGreaterThan(0);
 });
 
 it('every other table in the schema is a declared global model', async () => {
@@ -676,6 +703,7 @@ describe('the checkers (negative controls on scratch tables)', () => {
                 expect(await roomLeaks(probe, a.workspaceId, 'open')).toEqual([]);
                 const [{ n }] = await prisma.$queryRawUnsafe<Array<{ n: number }>>(`SELECT count(*)::int AS n FROM "${probe}"`);
                 expect(n).toBe(2);
+                expect(await seenByAnotherRole(probe)).toBe(2);
             }));
 
         it('catches a table of the room with no second lock: by its policies, and by what an ordinary transaction then reads and writes', () =>
@@ -707,7 +735,8 @@ describe('the checkers (negative controls on scratch tables)', () => {
                 expect(await roomLeaks(probe, a.workspaceId, null)).toEqual(expect.arrayContaining([`${probe}: with the room never opened, app_user sees 1 row(s)`]));
             });
             await withRoomProbe(opened, async (probe) => {
-                // (What it hides cannot be shown here: the suite's own role is a superuser, which no policy binds.)
+                // Without the owner's term, a role that is not app_user (a purge's) sees no row at all.
+                expect(await seenByAnotherRole(probe)).toBe(0);
                 expect(rlsProblems(await factsFor(probe))).toEqual(expect.arrayContaining([expect.stringMatching(/evidence_room USING is /), expect.stringMatching(/evidence_room WITH CHECK is /)]));
             });
         });

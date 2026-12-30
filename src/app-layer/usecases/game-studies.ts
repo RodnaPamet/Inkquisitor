@@ -117,8 +117,11 @@ export interface GameStudyDetail extends GameStudyView {
     declaration: GameStudyDeclarationView | null;
     /** How much the study holds, against its bounds. */
     counts: { units: number; items: number; claims: number };
-    /** Whether notes of play may be taken now, and by which code not. */
-    notes: { allowed: true } | { allowed: false; reason: StudyRefusalDetails['reason'] };
+    /**
+     * Whether notes of play may be taken now, and by which code not: the same answer a writer gets, so a page never offers
+     * what would be refused (an edition that keeps no evidence, a closed study, then the rights).
+     */
+    notes: { allowed: true } | { allowed: false; reason: StudyRefusalDetails['reason'] | 'STUDY_CLOSED' };
 }
 
 function studyView(row: EvidenceStudyRow, studyKey: string): GameStudyView {
@@ -212,6 +215,14 @@ export async function getGameStudy(ctx: WorkspaceRequestContext, studyId: string
         const newest = await EvidenceDeclarationRepository.newest(db, ctx.workspaceId, studyId);
         const declaration = newest ? declarationView(newest, studyKey) : null;
         const verdict = judgeAct(rightsOf(study, declaration), 'PLAY_NOTES', playTarget(utcToday()));
+        // In the order `withActGrant` asks: this edition keeps evidence, the study is open, then the grant.
+        const notes: GameStudyDetail['notes'] = !evidenceKeptHere()
+            ? { allowed: false, reason: 'STUDY_LOCAL_ONLY' }
+            : study.state === 'CLOSED'
+              ? { allowed: false, reason: 'STUDY_CLOSED' }
+              : verdict.allowed
+                ? { allowed: true }
+                : { allowed: false, reason: verdict.reason };
         return {
             ...studyView(study, studyKey),
             declaration,
@@ -220,7 +231,7 @@ export async function getGameStudy(ctx: WorkspaceRequestContext, studyId: string
                 items: await EvidenceItemRepository.count(db, ctx.workspaceId, studyId),
                 claims: await EvidenceClaimRepository.count(db, ctx.workspaceId, studyId),
             },
-            notes: verdict.allowed ? { allowed: true } : { allowed: false, reason: verdict.reason },
+            notes,
         };
     });
 }

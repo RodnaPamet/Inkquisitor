@@ -289,7 +289,8 @@ function reviewedCommitStanding(root: string, sha: string, pathspecs: readonly s
 
 /**
  * Studying games (Phase 17.1; D81): counsel signs the rights matrix CELL BY CELL, in a brief of its own. What a cell's
- * sign-off covers is the RULES a cell is judged by and the words an author is refused in, never the matrix itself
+ * sign-off covers is the RULES a cell is judged by and the codes an author is refused by (their wording is
+ * `messages/game/en.json`, under the game review's sign-off, `GAME_REVIEWED_PATHS`), never the matrix itself
  * (`src/lib/game/evidence/rights.ts`): opening a cell is an edit of that file made AFTER the commit counsel read, so
  * were it listed here no sign-off could ever stand. `src/lib/launch/study-rights.ts` judges each cell.
  */

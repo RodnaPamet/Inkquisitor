@@ -1840,7 +1840,7 @@
             "RIGHTS_BASIS_MISSING": "Say first what your right to study this game rests on. Nothing can be recorded until you have.",
             "RIGHTS_BASIS_MISMATCH": "You said this game is your own work and that someone else holds the rights to it. Both cannot be so. Start a study on the ground that fits.",
             "RIGHTS_ACT_NOT_ALLOWED": "Inkquisitor never does this with a game on this ground. There is no setting that changes it.",
-            "RIGHTS_AWAITS_OWNER": "Inkquisitor does not do this yet for a game on this ground. For now, files are opened only for a game that is your own work.",
+            "RIGHTS_AWAITS_OWNER": "Inkquisitor does not do this yet for a game on this ground. For now, anything beyond playing and writing notes is done only for a game that is your own work.",
             "RIGHTS_AWAITS_COUNSEL": "Inkquisitor does not do this yet for a game someone else sells. You can still play it and write notes.",
             "PERMISSION_OUT_OF_SCOPE": "The permission you recorded does not cover this.",
             "PERMISSION_EXPIRED": "The permission you recorded has run out. Record a new one before going on.",

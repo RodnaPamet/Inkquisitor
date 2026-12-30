@@ -37,12 +37,15 @@ on that ground an author may only play and write notes.
 
 ## What counsel reviews
 
-A cell's sign-off names a commit. It covers the rules every cell is judged by and the words an author is refused in:
+A cell's sign-off names a commit. It covers the rules every cell is judged by and the codes an author is refused by:
 
 - `src/lib/game/evidence/acts.ts`: the one function that answers whether an act may be done, the order of its
   questions, and the five rules above the table (the strictest cell counts; online play is out; no tool where there is
   anti-cheat; a duty not to look overrides everything; an own game held by someone else is no own game).
 - `src/lib/game/evidence/vocabulary.ts`: what an author is asked, the answers they may give, and the refusal codes.
+
+The sentence each refusal is worded in is in `messages/game/en.json` (`game.study.refusals`), which counsel reads under
+the game review's own sign-off (`docs/launch-reviews/game-review.md`), not under a row here.
 
 A change to either file after the commit a row names means that row no longer covers what ships, and the cell closes
 until counsel reviews again. The table itself is not in the list: opening a cell is the edit a row allows.
