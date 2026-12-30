@@ -1,6 +1,6 @@
 # Inkquisitor — product roadmap
 
-*Written 2026-11-18. Status: Phases 0–7 built, their launch gates open (the launch checklist, `npm run launch:check`); Phase 8, story patterns, planned on 2026-12-27 with its build specification in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md), 8.0 built; Phases 10–19, the desktop application and game development, planned on 2026-12-28 with their build specification in [`docs/game/ROADMAP.md`](game/ROADMAP.md), nothing built.*
+*Written 2026-11-18. Status: Phases 0–7 built, their launch gates open (the launch checklist, `npm run launch:check`); Phase 8, story patterns, planned on 2026-12-27 with its build specification in [`docs/patterns/ROADMAP.md`](patterns/ROADMAP.md), 8.0 built; Phases 10–19, the desktop application and game development, planned on 2026-12-28 with their build specification in [`docs/game/ROADMAP.md`](game/ROADMAP.md), being built, nothing released: each phase file there says which subphases are built.*
 
 Inkquisitor takes an author from a book concept to publishing readiness by **reverse prompting**: the product asks, the author answers. Every book element (plot, characters, setting, theme, mood, texture, prose style, and so on) has a **bible entry**. Clicking **Enrich** on an entry starts an interview about it, and the answers are folded back into the bible as changes the author accepts or rejects. The author sets how deep, how detailed and in what manner the questions come.
 
