@@ -21,6 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { repoRelativeFiles } from '../helpers/repo-files';
 import { GLOBAL_MODELS, workspaceScopedModelNames } from '@/lib/db/rls-tripwire';
+import { EVIDENCE_TABLES, isEvidenceTable } from '@/lib/game/evidence/room';
 import { BOOK_SCOPE_SOURCE_TABLES, BOOK_SCOPE_WRITER_POLICIES, GRANT_TABLE_MODEL, bookScopedTables, bookScopePredicateSql, expectedBookScopeStatement, expectedWriterStatement, type BookScopeWriterPolicy, NULL_BOOK_MEANS_NO_BOOK, NULL_BOOK_PLACED_BY, nullableBookIdLinkers, unclassifiedBookLinks, type BookScopedTable } from '../helpers/book-scope';
 
 const ROOT = path.resolve(__dirname, '../..');
@@ -70,6 +71,15 @@ export function expectedBypassStatement(table: string): string {
     return `CREATE POLICY superuser_bypass ON "${table}" USING (current_setting('role') != 'app_user')`;
 }
 
+/**
+ * The evidence room's second lock (17.1, D82), exactly: the one statement a table whose name starts `Evidence` must
+ * carry, and no other table may. Both terms: without the second, the tables' owner (a purge) would see no rows.
+ */
+export function expectedEvidenceRoomStatement(table: string): string {
+    const pred = `current_setting('app.evidence_room', true) = 'open' OR current_setting('role') != 'app_user'`;
+    return `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE USING (${pred}) WITH CHECK (${pred})`;
+}
+
 /** The LAST statement of the given policy on the table, normalised (a later CREATE replaces an earlier one). */
 function lastPolicyStatement(policy: string, t: string, sql: string): { stmt: string; index: number } | null {
     const re = new RegExp(`CREATE POLICY ${policy} ON "${t}"[^;]*;`, 'g');
@@ -97,6 +107,7 @@ export function migrationProblems(table: string, sql: string, book: BookScopedTa
         ['workspace_isolation', expectedIsolationStatement(table)],
         ['superuser_bypass', expectedBypassStatement(table)],
         ...(book ? [['book_scope', expectedBookScopeStatement(book)] as const] : []),
+        ...(isEvidenceTable(table) ? [['evidence_room', expectedEvidenceRoomStatement(table)] as const] : []),
         ...(BOOK_SCOPE_SOURCE_TABLES.includes(table)
             ? (Object.keys(BOOK_SCOPE_WRITER_POLICIES) as BookScopeWriterPolicy[]).map((w) => [w, expectedWriterStatement(table, w)] as const)
             : []),
@@ -372,6 +383,47 @@ describe('the checker (negative controls)', () => {
         it('flags a book_scope on a table that is not a book table, and one dropped after it is created', () => {
             expect(migrationProblems('Chapter', `${base}\n${exact}`, null)).toEqual(['Chapter: unexpected policy book_scope']);
             expect(migrationProblems('Chapter', `${base}\n${exact}\nDROP POLICY book_scope ON "Chapter";`, direct)).toEqual(['Chapter: book_scope is dropped after it is created']);
+        });
+    });
+
+    describe('evidence_room (17.1, D82)', () => {
+        const table = 'EvidenceProbe';
+        const wsPred = `"workspaceId" = current_setting('app.workspace_id', true)::text`;
+        const base = [
+            `ALTER TABLE "${table}" ENABLE ROW LEVEL SECURITY;`,
+            `ALTER TABLE "${table}" FORCE ROW LEVEL SECURITY;`,
+            `CREATE POLICY workspace_isolation ON "${table}" USING (${wsPred}) WITH CHECK (${wsPred});`,
+            `CREATE POLICY superuser_bypass ON "${table}" USING (current_setting('role') != 'app_user');`,
+        ].join('\n');
+        const open = `current_setting('app.evidence_room', true) = 'open'`;
+        const pred = `${open} OR current_setting('role') != 'app_user'`;
+        const exact = `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE\n    USING (${pred})\n    WITH CHECK (${pred});`;
+
+        it('every table of the room is one the schema holds, and the schema holds no other table of that name', () => {
+            expect(models.filter((m) => isEvidenceTable(m.table)).map((m) => m.table).sort()).toEqual([...EVIDENCE_TABLES].sort());
+            expect(models.filter((m) => isEvidenceTable(m.table) && !m.hasWorkspaceId)).toEqual([]);
+        });
+
+        it('flags an evidence table with no second lock, and passes it with the exact statement (reflowed)', () => {
+            expect(migrationProblems(table, base)).toEqual([`${table}: no evidence_room policy`]);
+            expect(migrationProblems(table, `${base}\n${exact}`)).toEqual([]);
+        });
+
+        it('flags a PERMISSIVE one, one without its owner term, one without WITH CHECK, a vacuous one and another setting', () => {
+            const permissive = `CREATE POLICY evidence_room ON "${table}" USING (${pred}) WITH CHECK (${pred});`;
+            const noOwner = `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE USING (${open}) WITH CHECK (${open});`;
+            const readsOnly = `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE USING (${pred});`;
+            const vacuous = `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE USING (current_setting('app.evidence_room', true) IS NOT NULL OR current_setting('role') != 'app_user') WITH CHECK (${pred});`;
+            const inverted = `CREATE POLICY evidence_room ON "${table}" AS RESTRICTIVE USING (${pred.replace("= 'open'", "!= 'open'")}) WITH CHECK (${pred});`;
+            for (const wrong of [permissive, noOwner, readsOnly, vacuous, inverted]) {
+                expect(migrationProblems(table, `${base}\n${wrong}`).filter((p) => p.startsWith(`${table}: evidence_room is \``))).toHaveLength(1);
+            }
+        });
+
+        it('flags the lock on a table outside the room, and one dropped after it is created', () => {
+            const elsewhere = `${base}\n${exact}`.split(table).join('Chapter');
+            expect(migrationProblems('Chapter', elsewhere)).toEqual(['Chapter: unexpected policy evidence_room']);
+            expect(migrationProblems(table, `${base}\n${exact}\nDROP POLICY evidence_room ON "${table}";`)).toEqual([`${table}: evidence_room is dropped after it is created`]);
         });
     });
 });

@@ -81,6 +81,8 @@ model Workspace {
   /// Phase 13.2 (D77): the tools found on this computer.
   toolConnections   ToolConnection[]
   toolLook          ToolLook?
+  /// Phase 17.1 (D81, D82): the studies of games, in the evidence room.
+  evidenceStudies   EvidenceStudy[]
 
   /// The purge's scan (5.H-a): workspaces deleted at or before the cutoff.
   @@index([deletedAt])

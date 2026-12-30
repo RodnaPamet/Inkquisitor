@@ -150,6 +150,11 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/layout/check.ts': 'What is refused in a layout (14.3): its one sentence is the error a caller that skipped the check stops with, naming codes only. The page words each code from the catalogue.',
     'src/lib/game/dissection/content-hash.ts': 'The content hash a review of a game table is bound to (17.1): its one sentence is the error a value that is not JSON stops with, which only a mistake of ours raises. No page shows it.',
     'src/lib/game/dissection/role-kinds.ts': 'The loader of the game role-kinds table (17.1): its sentences say what is wrong with an edit of the file. The rows and their reasons are `role-kinds.json`, which counsel reviews.',
+    'src/lib/game/evidence/acts.ts': 'The one function every act of a study asks (17.1): its one sentence is the message of the 403 a refusal is thrown as. A page words a refusal from its code, in `messages/game/en.json`, and never shows a server\'s message.',
+    'src/lib/game/evidence/folders.ts': 'Where a study\'s files lie (17.1): its one sentence is the error a folder id that is not one stops with, which only a mistake of ours raises.',
+    'src/lib/game/evidence/room.ts': 'The one way into the evidence tables (17.1): what reads as a sentence is the SQL statement that opens the room for one transaction.',
+    'src/lib/game/evidence/storage.ts': 'What is sealed in the evidence room (17.1): its one sentence is the error a text that is empty or too long stops with, naming a field and a problem. The usecase answers a code, which the page words.',
+    'src/lib/game/evidence/vocabulary.ts': 'The codes and bounds of a study (17.1): what reads as a sentence is the list of words NO page may print, held against the catalogue by a test. Counsel reads this file under the study brief\'s own sign-off.',
     'src/lib/game/structure/evals/structure-cases.json': 'The small games the structure checks are judged by (12.7): its sentences say what each case plants or nearly plants, for whoever edits the set. No page and no message shows one.',
 };
 

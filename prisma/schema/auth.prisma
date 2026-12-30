@@ -118,6 +118,8 @@ model User {
   assetFilesAsked         GameAsset[]            @relation("GameAssetAskedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
   rollbacksAsked ProjectCheckpoint[] @relation("ProjectCheckpointRollbackBy")
+  /// Phase 17.1 (D81): the runs of a tool over a studied game that this person asked for; cleared with the account.
+  evidenceRunsRequested   EvidenceRun[]          @relation("EvidenceRunRequestedBy")
 }
 
 /// An OAuth identity linked to a user (Google, Microsoft as `azure-ad`, or

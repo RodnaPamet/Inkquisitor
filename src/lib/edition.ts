@@ -137,6 +137,8 @@ export interface EditionCapabilities {
     readonly launchGate: boolean;
     /** Whether an editor on the author's own computer is driven (13.2). The hosted service has nobody's project beside it. */
     readonly tools: boolean;
+    /** Whether evidence of a studied game is kept here (17.1, D82): on the author's own computer only, where no backup of ours holds it. */
+    readonly evidence: boolean;
 }
 
 export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>> = Object.freeze({
@@ -153,6 +155,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         modelKeySource: 'ENVIRONMENT',
         launchGate: true,
         tools: false,
+        evidence: false,
     }),
     local: Object.freeze({
         signIn: 'LOCAL_OWNER',
@@ -167,6 +170,7 @@ export const EDITION_CAPABILITIES: Readonly<Record<Edition, EditionCapabilities>
         modelKeySource: 'KEYCHAIN',
         launchGate: false,
         tools: true,
+        evidence: true,
     }),
 });
 

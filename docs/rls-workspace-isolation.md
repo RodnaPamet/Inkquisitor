@@ -273,6 +273,36 @@ back past deploy 1 needs the policies dropped first, by a forward migration in
 a NEW release that is applied and serving before the rollback (a rollback runs
 no migration; `docs/deployment.md`, "Releasing").
 
+## The evidence room: a second lock (Phase 17.1, D82)
+
+What an author records of a game they study (the `Evidence…` tables: a study, its declarations, its parts, its pieces
+of evidence, its claims, their citations, its runs and its key) is kept apart from everything the design side reads.
+Each of those tables has the two policies every workspace table has, and a third, RESTRICTIVE one:
+
+```sql
+CREATE POLICY evidence_room ON "EvidenceItem" AS RESTRICTIVE
+    USING (current_setting('app.evidence_room', true) = 'open' OR current_setting('role') != 'app_user')
+    WITH CHECK (current_setting('app.evidence_room', true) = 'open' OR current_setting('role') != 'app_user');
+```
+
+`runInEvidenceRoom` (`src/lib/game/evidence/room.ts`) is the only place that sets `app.evidence_room`: it is
+`runInWorkspaceContext` with the setting made `open` for that one transaction. So an ordinary workspace transaction
+that names one of these tables, by mistake, reads no row and can insert none, in its own workspace as in any other.
+The second term is there for the tables' owner: without it a purge that runs as the owning role would see no rows
+either. A bound workspace is still needed inside the room; the room widens nothing.
+
+What the lock does not bind is what no policy binds: `runWithoutRls` and the plain client. The main proof is therefore
+the import guard, `tests/guards/evidence-room-stays-off-the-design-model-path.test.ts`, which lists every module that
+names an evidence table or reaches one and refuses a model module among them; the lock is the backstop. Both coverage
+tests hold the policy exactly, on every table whose name starts `Evidence` and on no other, and the live one proves per
+table that a transaction with the room shut sees nothing and writes nothing.
+
+The room is a logical wall in the same PostgreSQL, and is called that. Its rows are left out of every copy: the dump
+pattern is `EVIDENCE_DUMP_EXCLUDE` (`--exclude-table-data="Evidence"*`, the one spelling pg_dump honours; the two
+natural ones match nothing and print no error), and the workspace export, the bible bundle, word search and the
+vector store never read them. A new table of the room starts `Evidence`, joins `EVIDENCE_TABLES`, and gets the three
+policies in its migration.
+
 ## Vectors are derivatives of encrypted text (Phase 4.H-a)
 
 Every vector in `VectorEmbedding` is computed from author text whose only

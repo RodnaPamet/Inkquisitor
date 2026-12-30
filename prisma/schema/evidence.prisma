@@ -1,0 +1,217 @@
+// ─────────────────────────────────────────────────────────────────
+//  THE EVIDENCE ROOM (Phase 17.1; D81, D82;
+//  docs/game/phases/17-study-a-game.md, "17.1").
+//
+//  What an author recorded of a game they studied. A study belongs to the
+//  AUTHOR, not to one game of theirs: every table is workspace-scoped, none
+//  has a `bookId`, and none holds a key to a book's row. Nothing of the
+//  design room holds a key into these tables either.
+//
+//    EvidenceStudy        one studied game: on what ground, in which way.
+//    EvidenceDeclaration  what the author declared of it. Append-only; the
+//                         newest counts.
+//    EvidenceUnit         a part of the game the author knows of: READ or CUT.
+//    EvidenceItem         one piece of evidence, with its locator.
+//    EvidenceClaim        one claim about the game, and what was decided of it.
+//    EvidenceCitation     a claim rests on an item (of the same study).
+//    EvidenceRun          one run of a tool over the author's own game (17.5).
+//    EvidenceKey          the study's own key.
+//
+//  TWO LOCKS: FORCE RLS with `workspace_isolation` and `superuser_bypass`,
+//  and beside them the RESTRICTIVE `evidence_room`, which passes only when
+//  `app.evidence_room` is `open` (set by `runInEvidenceRoom` alone,
+//  `src/lib/game/evidence/room.ts`) or the role is not app_user.
+//
+//  EVERY String COLUMN IS A CODE, A HASH, AN ID OR `sealed`
+//  (`tests/guards/evidence-columns.test.ts`): every word of the game, a
+//  file's plain hash included, is in ONE JSON document a row, sealed with the
+//  study's own key by `src/lib/game/evidence/seal.ts`. `studyKey` alone is in
+//  the encrypted manifest. Deleting a study deletes its rows and its key.
+//
+//  LEFT OUT of every backup, dump, export, bundle, search and vector
+//  (`EVIDENCE_DUMP_EXCLUDE`). States are TEXT under a CHECK, mirrored in
+//  `src/lib/game/evidence/vocabulary.ts`.
+// ─────────────────────────────────────────────────────────────────
+
+/// One studied game.
+model EvidenceStudy {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// Title, version, platform, store: one JSON document under the study's key.
+  sealed      String
+  /// Random (32 hex): the study's folder under `<app data>/evidence/`. Never changes (trigger).
+  folderId    String   @unique
+  /// `STUDY_BASES` (CHECK). Never changes (trigger): another ground is another study.
+  basis       String
+  /// PLAY | FILES (CHECK). Never changes (trigger).
+  mode        String
+  /// OPEN | STALE | CLOSED (CHECK).
+  state       String   @default("OPEN")
+  /// A keyed hash of the folded title (`oneGameKey`), so that cards out of one game can be counted.
+  oneGameKey  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace    Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  declarations EvidenceDeclaration[]
+  units        EvidenceUnit[]
+  items        EvidenceItem[]
+  claims       EvidenceClaim[]
+  runs         EvidenceRun[]
+  key          EvidenceKey?
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, oneGameKey])
+}
+
+/// What the author declared of a study. Append-only (trigger; app_user holds no UPDATE or DELETE); the newest counts.
+model EvidenceDeclaration {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  studyId          String
+  /// Both must be true for a declaration to exist at all (CHECK): a "no" is refused and audited, never stored.
+  lawfulCopy       Boolean
+  noDuty           Boolean
+  /// ME | MY_COMPANY | SOMEONE_ELSE (CHECK). Null in a play study, which does not ask.
+  rightsHolder     String?
+  /// YES | NO | UNKNOWN each (CHECK); null in a play study.
+  protection       String?
+  antiCheat        String?
+  online           String?
+  /// YES | NO | NOT_STATED (CHECK); null in a play study.
+  termsBarAnalysis String?
+  /// BULGARIA | OTHER_EU | US | OTHER (CHECK). It unlocks nothing.
+  country          String
+  /// Names, dates, permission and licence texts, other people's parts, the file list: one JSON document under the study's key.
+  sealed           String
+  createdAt        DateTime @default(now())
+
+  study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, studyId, createdAt])
+}
+
+/// A part of the game the author knows of (an area, a system, a menu): READ or CUT.
+model EvidenceUnit {
+  id          String   @id @default(cuid())
+  workspaceId String
+  studyId     String
+  /// READ | CUT (CHECK).
+  state       String
+  /// Where it stands in the author's list, from 0.
+  position    Int
+  /// Its name: one JSON document under the study's key.
+  sealed      String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, studyId, position])
+}
+
+/// One piece of evidence.
+model EvidenceItem {
+  id          String   @id @default(cuid())
+  workspaceId String
+  studyId     String
+  /// `EVIDENCE_KINDS` (CHECK).
+  kind        String
+  /// Its text, its locator and the file's hash: one JSON document under the study's key.
+  sealed      String
+  createdAt   DateTime @default(now())
+
+  study     EvidenceStudy      @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  citations EvidenceCitation[]
+
+  @@unique([workspaceId, studyId, id])
+  @@index([workspaceId, studyId, createdAt])
+}
+
+/// One claim about the studied game.
+model EvidenceClaim {
+  id          String    @id @default(cuid())
+  workspaceId String
+  studyId     String
+  /// A code of the game vocabulary, `game:…` (CHECK: its shape).
+  code        String
+  /// OBSERVED | WORKED_OUT | INTENT_UNKNOWN (CHECK).
+  status      String
+  /// The claim in the words of whoever made it, and its figure: one JSON document under the study's key.
+  sealed      String
+  /// AUTHOR | MODEL | TOOL (CHECK).
+  madeBy      String
+  /// PENDING | KEPT | REJECTED (CHECK; decided has its time).
+  decision    String    @default("PENDING")
+  decidedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  study     EvidenceStudy      @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  citations EvidenceCitation[]
+
+  @@unique([workspaceId, studyId, id])
+  @@index([workspaceId, studyId, createdAt])
+}
+
+/// A claim rests on an item. Both of one study: the study is in each key.
+model EvidenceCitation {
+  workspaceId String
+  studyId     String
+  claimId     String
+  itemId      String
+  createdAt   DateTime @default(now())
+
+  claim EvidenceClaim @relation(fields: [workspaceId, studyId, claimId], references: [workspaceId, studyId, id], onDelete: Cascade)
+  item  EvidenceItem  @relation(fields: [workspaceId, studyId, itemId], references: [workspaceId, studyId, id], onDelete: Cascade)
+
+  @@id([claimId, itemId])
+  @@index([workspaceId, studyId, claimId])
+  @@index([workspaceId, studyId, itemId])
+}
+
+/// One run of a tool over the author's own game (17.5 starts the first).
+model EvidenceRun {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  studyId       String
+  /// `STUDY_ACTS` (CHECK).
+  act           String
+  /// The tool and its exact version, as codes (CHECK: their shape).
+  tool          String
+  toolVersion   String
+  /// QUEUED | RUNNING | STOPPED | FAILED | DONE (CHECK).
+  state         String    @default("QUEUED")
+  /// Why it ended as it did: a code (CHECK: its shape). Null while it is not over.
+  outcome       String?
+  /// Who asked. SET NULL with the account.
+  requestedById String?
+  startedAt     DateTime?
+  heartbeatAt   DateTime?
+  finishedAt    DateTime?
+  fileCount     Int       @default(0)
+  itemCount     Int       @default(0)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  study       EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+  requestedBy User?         @relation("EvidenceRunRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, studyId, createdAt])
+  @@index([requestedById])
+}
+
+/// The study's own key. Deleted with the study, after which no `sealed` column of it opens.
+model EvidenceKey {
+  id          String   @id @default(cuid())
+  workspaceId String
+  studyId     String
+  /// A random 256-bit key, base64 (in the encrypted manifest: sealed under the workspace's data key).
+  studyKey    String
+  createdAt   DateTime @default(now())
+
+  study EvidenceStudy @relation(fields: [workspaceId, studyId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([workspaceId, studyId])
+}
