@@ -341,8 +341,13 @@ check_not_exposed() {
 # first deletes every dump older than DUMP_MAX_AGE_DAYS, then takes the new one, then keeps only the newest DUMPS_KEEP.
 # The privacy policy states exactly that rule (legal.privacy.sections.retention.i11 in messages/en.json, its figures
 # from src/lib/legal/backups.ts; tests/unit/launch/backups-in-service.test.ts holds them equal to these). A failed dump
-# stops the apply before anything is migrated.
+# stops the apply before anything is migrated. THE EVIDENCE ROOM'S ROWS ARE LEFT OUT (17.1, D82): the dump keeps those
+# tables' structure and none of their rows, so going back to it loses every study (and a restore says so).
 readonly DUMPS_KEEP=3
+# ONE argv word, exactly src/lib/game/evidence/room.ts's EVIDENCE_DUMP_EXCLUDE (tests/unit/deploy/deploy-scripts.test.ts
+# holds the two equal): single-quoted here and double-quoted where it is passed, so no shell takes its quotes away or
+# expands its star.
+readonly EVIDENCE_DUMP_EXCLUDE='--exclude-table-data="Evidence"*'
 readonly DUMP_MAX_AGE_DAYS=35
 dump_recipients() { printf '%s/env/dump-recipients.txt' "$INKQ_ROOT"; }
 check_dump_key() {
@@ -368,7 +373,7 @@ pre_migration_dump() {
     tmp="${out}.partial"
     if ! (
         umask 077
-        compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom inkquisitor | age -R "$recipients" -o "$tmp"
+        compose_in "$env" "$release" "$commit" exec -T postgres pg_dump -U postgres --format=custom "$EVIDENCE_DUMP_EXCLUDE" inkquisitor | age -R "$recipients" -o "$tmp"
     ); then
         rm -f "${tmp:?}"
         die "the pre-migration dump failed: nothing was migrated or rolled"

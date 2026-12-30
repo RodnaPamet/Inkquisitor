@@ -10,6 +10,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, sy
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
+import { EVIDENCE_DUMP_EXCLUDE, EVIDENCE_DUMP_PATTERN, EVIDENCE_TABLES, isEvidenceTable } from '@/lib/game/evidence/room';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
 const read = (rel: string) => readFileSync(path.join(REPO_ROOT, rel), 'utf8');
@@ -409,5 +410,67 @@ describe('the deploy set is read from the commit, never from the checkout', () =
         expect(r.stderr).toBe('');
         expect(r.status).toBe(0);
         expect(r.stdout).toMatch(new RegExp(`would upload .* \\(${DEPLOY_SET.length} files, sha256 [0-9a-f]{64}\\)`));
+    });
+});
+
+/**
+ * THE EVIDENCE ROOM'S ROWS ARE IN NO DUMP (17.1, D82): the hosted backup and the Mac Mini's pre-migration dump pass
+ * pg_dump the same exclusion as `EVIDENCE_DUMP_EXCLUDE`, as one argv word, and the backup's row counts leave the same
+ * tables out. The pattern is spelt once in each script and once in TypeScript; this holds the three equal. That a dump
+ * taken so holds no evidence row, and that its counts agree with a restore of it, is
+ * `tests/integration/evidence-room.test.ts`'s (a real PostgreSQL); the Mac's own run, `mac-host.test.ts`'s.
+ */
+describe('the dumps leave the evidence room\'s rows out', () => {
+    const DUMPERS = ['deploy/backup/backup.sh', 'deploy/vm-apply/remote.sh'];
+    const code = (rel: string) => read(rel).split('\n').filter((l) => !/^\s*#/.test(l));
+
+    it.each(DUMPERS)('%s spells the exclusion exactly as room.ts does, once', (rel) => {
+        const spelt = code(rel).filter((l) => /^readonly EVIDENCE_DUMP_EXCLUDE=/.test(l));
+        expect(spelt).toEqual([`readonly EVIDENCE_DUMP_EXCLUDE='${EVIDENCE_DUMP_EXCLUDE}'`]);
+        expect(EVIDENCE_DUMP_EXCLUDE).toBe(`--exclude-table-data=${EVIDENCE_DUMP_PATTERN}`);
+        // Single quotes hold it literally: nothing in it a single-quoted word would end at.
+        expect(EVIDENCE_DUMP_EXCLUDE.includes("'")).toBe(false);
+    });
+
+    it.each(DUMPERS)('%s passes it, double-quoted, to every pg_dump it runs', (rel) => {
+        // Every line that runs pg_dump (the backup's through db_pg_dump, whose definition only forwards "$@").
+        const runs = code(rel).filter((l) => /\bpg_dump\b/.test(l) && !/^\s*db_pg_dump\(\)/.test(l) && !/^\s*readonly /.test(l));
+        expect(runs.length).toBeGreaterThan(0);
+        for (const line of runs) expect([line.trim(), line.includes('"$EVIDENCE_DUMP_EXCLUDE"')]).toEqual([line.trim(), true]);
+        // Never bare, never inside other quotes or braces that would change what reaches pg_dump.
+        expect(code(rel).filter((l) => /EVIDENCE_DUMP_EXCLUDE/.test(l) && !/^readonly /.test(l)).every((l) => !/(^|[^"])\$\{?EVIDENCE_DUMP_EXCLUDE\}?(?!")/.test(l))).toBe(true);
+    });
+
+    it('the backup\'s counts leave out exactly the tables isEvidenceTable names', () => {
+        const counting = code('deploy/backup/backup.sh').filter((l) => /string_agg\(format\('SELECT %L/.test(l));
+        expect(counting).toHaveLength(1);
+        const like = /c\.relname NOT LIKE '([^'%_]+)%'/.exec(counting[0]);
+        expect(like).not.toBeNull();
+        const prefix = like![1];
+        // LIKE is case-sensitive in PostgreSQL, as startsWith is: the two leave out the same names.
+        for (const name of [...EVIDENCE_TABLES, 'Evidence', 'EvidenceLater', 'evidenceitem', 'Export', 'EngineReceipt', 'BookEvidence']) {
+            expect([name, name.startsWith(prefix)]).toEqual([name, isEvidenceTable(name)]);
+        }
+    });
+
+    it('backup.sh hands pg_dump the exclusion as one word, its quotes and star intact, and counts with the room left out, all of them read when psql ends first', () => {
+        const dir = mkdtempSync(path.join(os.tmpdir(), 'evidence-dump-'));
+        // A file an unquoted star would match: the word would then be this name, not the pattern.
+        writeFileSync(path.join(dir, `${EVIDENCE_DUMP_EXCLUDE.slice(0, -1)}1`), '');
+        const script = [
+            'set -euo pipefail',
+            `source "${path.join(REPO_ROOT, 'deploy/backup/backup.sh')}"`,
+            // pg_dump: each argument on its own line. psql: the snapshot, then the counts the query would answer.
+            `db_pg_dump() { printf '%s\\n' "$@" > "${dir}/pg_dump.args"; printf PGDMP; }`,
+            // It ends at `\\q` at once, as psql may before its last lines are read: those lines are still the script's.
+            `db_psql() { local l; while IFS= read -r l; do case "$l" in *pg_export_snapshot*) echo 00000003-0000001B-1 ;; *gexec*) printf '%s\\n' "$l" > "${dir}/count.sql" ;; *__END__*) printf 'Workspace\\t2\\nmigrations\\t9\\n__END__\\n' ;; '\\q') return 0 ;; esac; done; }`,
+            `snapshot_dump "${dir}/db.dump" "${dir}/counts.tsv"`,
+        ].join('\n');
+        const r = spawnSync('bash', ['-c', script], { cwd: dir, encoding: 'utf8' });
+        expect(r.stderr).toBe('');
+        expect(r.status).toBe(0);
+        expect(readFileSync(path.join(dir, 'pg_dump.args'), 'utf8').split('\n').filter(Boolean)).toEqual(['--snapshot=00000003-0000001B-1', EVIDENCE_DUMP_EXCLUDE]);
+        expect(readFileSync(path.join(dir, 'count.sql'), 'utf8')).toContain("AND c.relname NOT LIKE 'Evidence%'");
+        expect(readFileSync(path.join(dir, 'counts.tsv'), 'utf8')).toBe('Workspace\t2\nmigrations\t9\n');
     });
 });
