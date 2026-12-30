@@ -90,7 +90,7 @@ describe('the lists the code reads are the lists the database holds', () => {
 describe('the refusals', () => {
     const catalogue = (JSON.parse(read('messages/game/en.json')) as { study: { refusals: Record<string, string> } }).study.refusals;
 
-    it('are the codes of the settlement\'s section 7.2, in its order, and STUDY_LOCAL_ONLY', () => {
+    it('are the codes of the settlement\'s section 7.2, in its order, then STUDY_LOCAL_ONLY and TERMS_BAR_ANALYSIS (the owner, 2026-12-30)', () => {
         const report = read('docs/game/research/re-rights-lanes-settlement.md');
         const section = report.slice(report.indexOf('### 7.2 Refusal codes'), report.indexOf('The matrix itself is'));
         const theirs = section
@@ -98,7 +98,7 @@ describe('the refusals', () => {
             .filter((l) => l.startsWith('| `'))
             .flatMap((l) => [...l.split('|')[1].matchAll(/`([A-Z_]+)`/g)].map((m) => m[1]));
         expect(theirs.length).toBeGreaterThan(20);
-        expect([...STUDY_REFUSALS]).toEqual([...theirs, 'STUDY_LOCAL_ONLY']);
+        expect([...STUDY_REFUSALS]).toEqual([...theirs, 'STUDY_LOCAL_ONLY', 'TERMS_BAR_ANALYSIS']);
         expect(new Set([...STUDY_REFUSALS, ...STUDY_BOUND_REFUSALS]).size).toBe(STUDY_REFUSALS.length + STUDY_BOUND_REFUSALS.length);
     });
 

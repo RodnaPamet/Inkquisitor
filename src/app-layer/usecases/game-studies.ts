@@ -148,8 +148,8 @@ function declarationView(row: EvidenceDeclarationRow, studyKey: string): GameStu
 /** The declaration as the rules read it. */
 function rightsOf(study: EvidenceStudyRow, declaration: GameStudyDeclarationView | null): RightsDeclaration | null {
     if (declaration === null) return null;
-    const { lawfulCopy, noDuty, rightsHolder, protection, antiCheat, online, details } = declaration;
-    return { studyId: study.id, basis: study.basis as StudyBasis, lawfulCopy, noDuty, rightsHolder, protection, antiCheat, online, stale: study.state === 'STALE', permission: details.permission ? { acts: details.permission.acts, endsOn: details.permission.endsOn } : null };
+    const { lawfulCopy, noDuty, rightsHolder, protection, antiCheat, online, termsBarAnalysis, details } = declaration;
+    return { studyId: study.id, basis: study.basis as StudyBasis, lawfulCopy, noDuty, rightsHolder, protection, antiCheat, online, termsBarAnalysis, stale: study.state === 'STALE', permission: details.permission ? { acts: details.permission.acts, endsOn: details.permission.endsOn } : null };
 }
 
 async function requireStudy(db: EvidenceTx, workspaceId: string, studyId: string): Promise<{ study: EvidenceStudyRow; studyKey: string }> {
@@ -299,7 +299,7 @@ export async function declareGameStudy(ctx: WorkspaceRequestContext, studyId: st
         if (missing.length > 0) throw new ValidationError('A study of files needs every answer.', { reason: 'DECLARATION_INCOMPLETE', missing });
     }
     const basis = study.basis as StudyBasis;
-    const asked: RightsDeclaration = { studyId, basis, lawfulCopy: data.lawfulCopy, noDuty: data.noDuty, rightsHolder: answers.rightsHolder, protection: answers.protection, antiCheat: answers.antiCheat, online: answers.online, stale: false, permission: null };
+    const asked: RightsDeclaration = { studyId, basis, lawfulCopy: data.lawfulCopy, noDuty: data.noDuty, rightsHolder: answers.rightsHolder, protection: answers.protection, antiCheat: answers.antiCheat, online: answers.online, termsBarAnalysis: answers.termsBarAnalysis, stale: false, permission: null };
     const verdict = judgeAct(asked, 'PLAY_NOTES', playTarget(utcToday()));
     if (!verdict.allowed) {
         const refusal = refusalOf(verdict);

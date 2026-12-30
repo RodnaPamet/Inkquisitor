@@ -8,6 +8,10 @@
  *   1. THE STRICTEST CELL WINS for a target that mixes grounds (a paid plug-in inside the author's own game): the cell
  *      is read for the declaration's basis and for every other ground the target names, and the strictest counts.
  *   2. ONLINE PLAY, A SERVER AND OTHER PEOPLE'S DATA ARE OUT: no tool act on a target that is online, found or said.
+ *      Beside it, by the owner's decision of 2026-12-30: TERMS THAT BAR ANALYSIS REFUSE EVERY TOOL ACT (the same acts,
+ *      every one but playing and writing notes), when the declaration says they do (`termsBarAnalysis` YES,
+ *      `TERMS_BAR_ANALYSIS`). "No" and "not stated" change nothing: no scan reads terms, and only the author's yes
+ *      counts. Playing and notes stay open, since terms are not asked of them.
  *   3. ANTI-CHEAT PRESENT MEANS NO TOOL RUNS, on any ground.
  *   4. A DUTY NOT TO LOOK OVERRIDES EVERY ALLOW, playing included: `noDuty` must be true, and so must `lawfulCopy`.
  *   5. AN EMPLOYEE'S GAME IS THE EMPLOYER'S: it is WRITTEN_PERMISSION, never OWN_WORK. "Own work" held by someone else
@@ -17,7 +21,7 @@
  * THE ORDER, so that each refusal has one code: no declaration; an answer that was no; the basis against its holder; the
  * cell (REFUSE, then COUNSEL, then OWNER); and then, for every act but playing, what the act needs to have been said,
  * a request to take things for use, a stale declaration, and the target as it was said and as it was found, the
- * stricter of the two. What nobody could tell is refused: an unknown never reads as a no.
+ * stricter of the two (a console image, anti-cheat, online play, terms that bar analysis, a lock). What nobody could tell is refused: an unknown never reads as a no.
  *
  * It never says that something is allowed by law. It says what this product does with the answers it was given.
  * Counsel reviews this file and `vocabulary.ts` (`STUDY_REVIEWED_PATHS`): a change to either makes every sign-off of a
@@ -25,7 +29,7 @@
  */
 import { ForbiddenError } from '@/lib/errors/types';
 import { RIGHTS_MATRIX, type CellState, type StudyAct, type StudyBasis } from './rights';
-import type { RightsHolder, StudyRefusal, StudyRefusalDetails, TargetAnswer } from './vocabulary';
+import type { RightsHolder, StudyRefusal, StudyRefusalDetails, TargetAnswer, TermsAnswer } from './vocabulary';
 
 /** A study's newest declaration, as the rules read it. The texts it holds beside these are sealed and are not asked here. */
 export interface RightsDeclaration {
@@ -38,6 +42,8 @@ export interface RightsDeclaration {
     readonly protection: TargetAnswer | null;
     readonly antiCheat: TargetAnswer | null;
     readonly online: TargetAnswer | null;
+    /** Whether the game's terms bar analysis, as the author read them. Null in a play study. Only YES refuses (rule 2's neighbour). */
+    readonly termsBarAnalysis: TermsAnswer | null;
     /** A listed file's hash, or the game's version, changed since it was made. */
     readonly stale: boolean;
     /** With written permission: the acts it names and the day it ends, if it does (`YYYY-MM-DD`). */
@@ -115,9 +121,9 @@ export function judgeAct(declaration: RightsDeclaration | null, act: StudyAct, t
         return no(CELL_REFUSALS[state], { basis: named, act });
     }
     if (act !== 'PLAY_NOTES') {
-        const { rightsHolder, protection, antiCheat, online } = declaration;
+        const { rightsHolder, protection, antiCheat, online, termsBarAnalysis } = declaration;
         // A play study's declaration says nothing of the files: the act has no declaration of its own yet.
-        if (rightsHolder === null || protection === null || antiCheat === null || online === null) return no('RIGHTS_BASIS_MISSING', { act });
+        if (rightsHolder === null || protection === null || antiCheat === null || online === null || termsBarAnalysis === null) return no('RIGHTS_BASIS_MISSING', { act });
         if (target.forUse === true) return no('ASSET_EXTRACTION_REFUSED', { act });
         if (declaration.stale) return no('DECLARATION_STALE', { act });
         const opensFiles = FILE_ACTS.includes(act);
@@ -127,6 +133,7 @@ export function judgeAct(declaration: RightsDeclaration | null, act: StudyAct, t
         const locked = stricter(protection, target.scan?.protection);
         if (cheat === 'YES') return no('TARGET_ANTI_CHEAT', { act });
         if (net === 'YES') return no('TARGET_ONLINE', { act });
+        if (termsBarAnalysis === 'YES') return no('TERMS_BAR_ANALYSIS', { act });
         if (locked === 'YES') return no('TARGET_PROTECTED', { act });
         if (cheat === 'UNKNOWN' || net === 'UNKNOWN' || locked === 'UNKNOWN' || (opensFiles && target.scan === null)) return no('TARGET_PROTECTION_UNKNOWN', { act });
         if (bases.includes('WRITTEN_PERMISSION')) {

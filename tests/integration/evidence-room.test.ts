@@ -290,6 +290,34 @@ describe('declaring a study', () => {
         await deleteGameStudy(ctx, play.id, { appData: null });
     });
 
+    it('terms that bar analysis refuse a tool act by their own code, audited, and leave notes of play open; a newer declaration that does not say so opens it again', async () => {
+        const ctx = workspaceCtx(a);
+        const study = await createGameStudy(ctx, { title: `${MARKER} barred`, version: '1', basis: 'OWN_WORK', mode: 'FILES' });
+        const files = { lawfulCopy: true, noDuty: true, country: 'BULGARIA', rightsHolder: 'ME', protection: 'NO', antiCheat: 'NO', online: 'NO' };
+        // Declaring it is stored: the yes is an answer the rules read, not a reason to keep nothing.
+        const declared = await declareGameStudy(ctx, study.id, { ...files, termsBarAnalysis: 'YES' });
+        expect(declared.termsBarAnalysis).toBe('YES');
+        const before = [await counts(a.workspaceId), (await refusals(a.workspaceId)).length];
+        let reached = false;
+        // Capturing the screen opens no file, so nothing but the terms stands in its way here.
+        await expect(
+            withActGrant(ctx, study.id, 'SCREEN_CAPTURE', playTarget('2026-12-30'), async () => {
+                reached = true;
+                return null;
+            }),
+        ).rejects.toMatchObject({ status: 403, details: { reason: 'TERMS_BAR_ANALYSIS', act: 'SCREEN_CAPTURE' } });
+        expect(reached).toBe(false);
+        expect(await counts(a.workspaceId)).toEqual(before[0]);
+        expect((await refusals(a.workspaceId)).slice(before[1] as number)).toEqual([{ code: 'TERMS_BAR_ANALYSIS', act: 'SCREEN_CAPTURE' }]);
+        expect((await getGameStudy(ctx, study.id)).notes).toEqual({ allowed: true });
+        await expect(withActGrant(ctx, study.id, 'PLAY_NOTES', playTarget('2026-12-30'), async () => 'written')).resolves.toBe('written');
+        for (const answer of ['NO', 'NOT_STATED']) {
+            await declareGameStudy(ctx, study.id, { ...files, termsBarAnalysis: answer });
+            await expect(withActGrant(ctx, study.id, 'SCREEN_CAPTURE', playTarget('2026-12-30'), async (_db, grant) => grant.act)).resolves.toBe('SCREEN_CAPTURE');
+        }
+        await deleteGameStudy(ctx, study.id, { appData: null });
+    });
+
     it('a declaration is appended and the newest counts; none is ever edited, and a study\'s ground, way and folder never change', async () => {
         const ctx = workspaceCtx(a);
         const study = await createGameStudy(ctx, { title: 'Twice declared', version: '1', basis: 'OWN_WORK', mode: 'PLAY' });

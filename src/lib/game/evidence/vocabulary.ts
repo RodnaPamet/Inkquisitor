@@ -24,7 +24,7 @@ export type RightsHolder = (typeof RIGHTS_HOLDERS)[number];
 export const TARGET_ANSWERS = ['YES', 'NO', 'UNKNOWN'] as const;
 export type TargetAnswer = (typeof TARGET_ANSWERS)[number];
 
-/** Whether the game's terms bar analysis, as the author read them. */
+/** Whether the game's terms bar analysis, as the author read them. YES refuses every tool act (`TERMS_BAR_ANALYSIS`); NO and NOT_STATED change nothing. */
 export const TERMS_ANSWERS = ['YES', 'NO', 'NOT_STATED'] as const;
 export type TermsAnswer = (typeof TERMS_ANSWERS)[number];
 
@@ -60,7 +60,8 @@ export const DECLARED_FILES_MAX = 2_000;
 export const DECLARED_PARTS_MAX = 100;
 
 /**
- * THE REFUSALS (`details.reason`; section 7.2 of the settlement, and STUDY_LOCAL_ONLY), each worded on its own in
+ * THE REFUSALS (`details.reason`; section 7.2 of the settlement, then STUDY_LOCAL_ONLY and TERMS_BAR_ANALYSIS, the
+ * owner's of 2026-12-30: terms that bar analysis refuse every tool act), each worded on its own in
  * `messages/game/en.json` under `game.study.refusals`. No workspace setting overrides one. The CARD_ codes are the
  * concept-card gate's (17.4); they are named here so that the list is whole from the first day.
  */
@@ -89,6 +90,7 @@ export const STUDY_REFUSALS = [
     'CARD_HOLDS_TABLE',
     'CARD_NOT_REVIEWED',
     'STUDY_LOCAL_ONLY',
+    'TERMS_BAR_ANALYSIS',
 ] as const;
 export type StudyRefusal = (typeof STUDY_REFUSALS)[number];
 
