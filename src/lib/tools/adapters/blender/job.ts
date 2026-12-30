@@ -8,6 +8,8 @@
  * opens a `.blend` is the job's first; in a grey level a thing has a size exactly when it is a shape; and the smaller
  * versions of a model are made once, each smaller than the one before, before one is exported by its level.
  *
+ * AN FBX comes in only where the runner wrote it: its own reader refuses any other.
+ *
  * Pure.
  */
 import { z } from 'zod';
@@ -47,21 +49,32 @@ const placeSchema = z.strictObject({
 });
 export type GreyPlace = z.infer<typeof placeSchema>;
 const cellPixels = z.int().min(JOB_LIMITS.sheetCell.min).max(JOB_LIMITS.sheetCell.max).optional();
+/** What the parts, materials and pictures of a file are called: a number, a level or a shape's mark is put behind or before it. */
+const word = z.string().regex(/^[A-Z][A-Za-z0-9_]{0,63}$/);
+const called = z.strictObject({ mesh: word, material: word, texture: word });
+export type NamesInFile = z.infer<typeof called>;
+export const COLLISION_SHAPES = ['BOX', 'CONVEX'] as const;
+/** How an FBX is written, by the engine it is for. */
+export const FBX_PRESETS = ['UNITY', 'UNREAL'] as const;
+export type FbxPreset = (typeof FBX_PRESETS)[number];
+/** A level it is asked for by is one `mesh.lods` made (0: the model itself); one that was not made leaves no file. */
+const exported = { objects, level: z.int().min(0).max(4).optional(), file: outFile, names: called.optional() };
 const samples = z.int().min(1).max(JOB_LIMITS.samples).optional();
 
 const command = <N extends string, V extends number, P extends z.ZodType>(name: N, version: V, params: P) => z.strictObject({ id, name: z.literal(name), version: z.literal(version), params });
 const commandSchema = z.discriminatedUnion('name', [
     command('scene.describe', 2, z.strictObject({ file: inFile.optional() })),
-    command('asset.import', 1, z.strictObject({ file: inFile })),
+    command('asset.import', 2, z.strictObject({ file: inFile })),
     command('asset.validate', 1, z.strictObject({ objects, limits: checkLimits })),
     command('render.sheet', 1, z.strictObject({ objects, file: outFile, cellPixels, samples })),
-    // A level it is asked for by is one `mesh.lods` made (0: the model itself); one that was not made leaves no file.
-    command('export.gltf', 2, z.strictObject({ objects, level: z.int().min(0).max(4).optional(), file: outFile })),
+    command('export.gltf', 3, z.strictObject(exported)),
+    command('export.fbx', 1, z.strictObject({ ...exported, preset: z.enum(FBX_PRESETS) })),
     command('transform.normalise', 1, z.strictObject({ pivot: z.enum(['KEEP', 'BASE_CENTRE']) })),
     command('mesh.clean', 1, z.strictObject({ mergeMetres: z.number().min(0).max(0.01), normals: z.enum(['KEEP', 'OUTWARD']) })),
     command('uv.auto', 1, z.strictObject({ angleDegrees: z.number().min(1).max(89), margin: z.number().min(0).max(0.1), where: z.enum(['MISSING', 'ALL']) })),
     command('material.assign_maps', 1, z.strictObject({ baseColour: inFile.optional(), normal: inFile.optional(), packed: inFile.optional() })),
     command('mesh.lods', 1, z.strictObject({ ratios: z.array(z.number().min(0.01).max(0.95)).min(1).max(4) })),
+    command('mesh.collision', 1, z.strictObject({ shape: z.enum(COLLISION_SHAPES) })),
     command(
         'blockout.build',
         2,
@@ -71,7 +84,7 @@ const commandSchema = z.discriminatedUnion('name', [
 export type RunnerCommand = z.infer<typeof commandSchema>;
 
 const jobSchema = z.strictObject({
-    schema: z.literal('blender-job/3'),
+    schema: z.literal('blender-job/4'),
     jobId: id,
     budget: z.strictObject({ seconds: z.int().min(1).max(JOB_LIMITS.seconds), inputBytes: z.int().min(1).max(JOB_LIMITS.inputBytes), triangles: z.int().min(1).max(JOB_LIMITS.triangles) }),
     inputs: z.array(z.strictObject({ file: inFile, sha256: sha256Schema, bytes: z.int().min(0).max(JOB_LIMITS.inputBytes) })).max(JOB_LIMITS.inputs),
@@ -79,11 +92,12 @@ const jobSchema = z.strictObject({
 });
 export type BlenderJob = z.infer<typeof jobSchema>;
 
-/** The files a command names: those it reads, and those it writes, each with the ending it has to have. */
-function filesOf(c: RunnerCommand): { reads: [string, string][]; writes: [string, string][] } {
+/** The files a command names: those it reads, and those it writes, each with an ending it may have. */
+type Named = [file: string, ...endings: string[]];
+function filesOf(c: RunnerCommand): { reads: Named[]; writes: Named[] } {
     switch (c.name) {
         case 'asset.import':
-            return { reads: [[c.params.file, '.glb']], writes: [] };
+            return { reads: [[c.params.file, '.glb', '.fbx']], writes: [] };
         case 'scene.describe':
             return { reads: c.params.file ? [[c.params.file, '.blend']] : [], writes: [] };
         case 'asset.validate':
@@ -91,13 +105,16 @@ function filesOf(c: RunnerCommand): { reads: [string, string][]; writes: [string
         case 'mesh.clean':
         case 'uv.auto':
         case 'mesh.lods':
+        case 'mesh.collision':
             return { reads: [], writes: [] };
         case 'material.assign_maps':
-            return { reads: Object.values(c.params).map((file) => [file, '.png']), writes: [] };
+            return { reads: Object.values(c.params).map((file): Named => [file, '.png']), writes: [] };
         case 'render.sheet':
             return { reads: [], writes: [[c.params.file, '.png']] };
         case 'export.gltf':
             return { reads: [], writes: [[c.params.file, '.glb']] };
+        case 'export.fbx':
+            return { reads: [], writes: [[c.params.file, '.fbx']] };
         case 'blockout.build': {
             const { earlier, blend, glb, sheet } = c.params;
             return { reads: earlier ? [[earlier, '.blend']] : [], writes: [[blend, '.blend'], [glb, '.glb'], [sheet, '.png']] };
@@ -110,6 +127,7 @@ function placesHold({ places, release, earlier }: Extract<RunnerCommand, { name:
     const ids = [...places.map((p) => p.inkId), ...release];
     return new Set(ids).size === ids.length && places.every((p) => (p.size !== null) === (LAYOUT_SHAPES as readonly string[]).includes(p.kind)) && (earlier !== undefined || (release.length === 0 && !places.some((p) => p.keep)));
 }
+export const isExport = (c: RunnerCommand): c is Extract<RunnerCommand, { name: 'export.gltf' | 'export.fbx' }> => c.name === 'export.gltf' || c.name === 'export.fbx';
 /** Whether every level that is exported was made before, and no job makes them twice. */
 function levelsHold(commands: readonly RunnerCommand[]): boolean {
     let made: number | null = null;
@@ -121,7 +139,7 @@ function levelsHold(commands: readonly RunnerCommand[]): boolean {
             return ok;
         }
         if (c.name === 'material.assign_maps') return Object.values(c.params).some((file) => file !== undefined);
-        return c.name !== 'export.gltf' || c.params.level === undefined || (made !== null && c.params.level <= made && c.params.objects === undefined);
+        return !isExport(c) || c.params.level === undefined || (made !== null && c.params.level <= made && c.params.objects === undefined);
     });
 }
 /** Names a Windows disk takes for a device, whatever stands behind them. */
@@ -146,7 +164,7 @@ export function readJob(bytes: Uint8Array): { ok: true; job: BlenderJob } | { ok
     if (!once(inputs) || !once(outputs) || new Set(job.commands.map((c) => c.id)).size !== job.commands.length) return no('JOB_INVALID');
     for (const [at, c] of job.commands.entries()) {
         const { reads, writes } = filesOf(c);
-        if ([...reads, ...writes].some(([file, ending]) => !file.endsWith(ending)) || reads.some(([file]) => !inputs.includes(file))) return no('JOB_INVALID');
+        if ([...reads, ...writes].some(([file, ...endings]) => !endings.some((e) => file.endsWith(e))) || reads.some(([file]) => !inputs.includes(file))) return no('JOB_INVALID');
         if ((at > 0 && opensScene(c)) || (c.name === 'blockout.build' && !placesHold(c.params))) return no('JOB_INVALID');
     }
     if (!levelsHold(job.commands)) return no('JOB_INVALID');
@@ -158,7 +176,7 @@ const TEXT_MAX = 2_000;
 const checkSchema = z.strictObject({ id, result: z.enum(['PASS', 'WARN', 'FAIL', 'NOT_APPLICABLE', 'NOT_ASSESSED']), object: id.optional(), value: z.number().nullable().optional(), limit: z.number().nullable().optional(), reason: id.optional() });
 export type RunnerCheck = z.infer<typeof checkSchema>;
 const resultSchema = z.strictObject({
-    schema: z.literal('blender-result/3'),
+    schema: z.literal('blender-result/4'),
     jobId: id.nullable(),
     status: z.enum(['SUCCEEDED', 'REFUSED', 'FAILED']),
     blender: z.string().max(64),
@@ -166,7 +184,7 @@ const resultSchema = z.strictObject({
         .array(
             z.strictObject({
                 id,
-                name: z.enum(['scene.describe', 'asset.import', 'asset.validate', 'render.sheet', 'export.gltf', 'blockout.build', 'transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods']),
+                name: z.enum(['scene.describe', 'asset.import', 'asset.validate', 'render.sheet', 'export.gltf', 'export.fbx', 'blockout.build', 'transform.normalise', 'mesh.clean', 'uv.auto', 'material.assign_maps', 'mesh.lods', 'mesh.collision']),
                 status: z.enum(['DONE', 'FAILED']),
                 seconds: z.number().min(0),
                 metrics: z.record(z.string(), z.unknown()).optional(),
@@ -202,7 +220,7 @@ export function readResult(bytes: Uint8Array, job: BlenderJob, exitCode: number 
     if (exitCode !== EXIT_OF[result.status] || (result.error === null) !== (result.status === 'SUCCEEDED')) return no('RESULT_DISAGREES');
     if (result.status !== 'SUCCEEDED') return { ok: true, result };
     const done = result.commands.length === job.commands.length && result.commands.every((c, i) => c.id === job.commands[i]!.id && c.name === job.commands[i]!.name && c.status === 'DONE');
-    const notMade = new Set(job.commands.flatMap((c, i) => (c.name === 'export.gltf' && (c.params.level ?? 0) > 0 && result.commands[i]?.metrics?.written === false ? [c.params.file] : [])));
+    const notMade = new Set(job.commands.flatMap((c, i) => (isExport(c) && (c.params.level ?? 0) > 0 && result.commands[i]?.metrics?.written === false ? [c.params.file] : [])));
     const files = result.outputs.map((o) => o.file).sort().join('\n') === outputsOf(job).filter((f) => !notMade.has(f)).sort().join('\n');
     return done && files ? { ok: true, result } : no('RESULT_DISAGREES');
 }

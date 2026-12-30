@@ -13,7 +13,7 @@
  *
  * WHAT THE PUBLISHED FILE CANNOT SAY, and `assetManifestSchema` does: target profiles are at most one an engine; a file's
  * path stays inside its folder on every system (`projectPathProblem`); no two files share a path; whatever was measured or
- * checked names a file that is there; a check that was not assessed says why, and one that must hold before an approval names
+ * checked names a file that is there, and so does what is said of a file beside a GLB; a check that was not assessed says why, and one that must hold before an approval names
  * the profile it judges for and no file of another engine; an edited version has a parent.
  *
  * UNTIL A FILE IS WRITTEN INTO A PROJECT (15.4) nothing outside this application has read one, so a later subphase may add a
@@ -26,13 +26,14 @@ import { OUR_FRAME, OUR_METRES_PER_UNIT } from '@/lib/game/transform';
 import { TOOLS } from '@/lib/tools/contract';
 import { PROJECT_PATH_MAX_CHARS, projectPathProblem } from '@/lib/tools/path-text';
 import { ASSET_KEY_MAX, ASSET_KEY_PATTERN, isAssetKey } from './names';
-import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, ENGINE_ROLES, FILE_FORMATS, LEVEL_NOT_MADE, oneProfileAnEngine, PREPARED_UVS, REPRESENTATION_ROLES, TARGET_PROFILE_IDS, TARGET_PROFILES } from './vocabulary';
+import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, ENGINE_MAPS, ENGINE_ROLES, FILE_FORMATS, GREEN_MEANS, LEVEL_NOT_MADE, oneProfileAnEngine, PREPARED_UVS, REPRESENTATION_ROLES, TARGET_PROFILE_IDS, TARGET_PROFILES } from './vocabulary';
 
 export const ASSET_FORMAT = 'inkquisitor-asset';
 export const ASSET_FORMAT_VERSION = 1;
 export const ASSET_SCHEMA_ID = `urn:inkquisitor:asset:${ASSET_FORMAT_VERSION}`;
 
-export const REPRESENTATIONS_MAX = 32;
+/** A GLB and an FBX for each engine and level, and the pictures beside them. */
+export const REPRESENTATIONS_MAX = 64;
 export const MANIFEST_ITEMS_MAX = 500;
 export const RESULTS_MAX = 1_000;
 export const DEPENDS_ON_MAX = 50;
@@ -104,13 +105,29 @@ export const recipeSchema = z.strictObject({
 });
 export type AssetRecipe = z.infer<typeof recipeSchema>;
 
+const madeBeside = { file: filePath, sha256, glb: filePath };
 /**
- * What `asset.prepare` said of a version it made (14.4), where the files themselves do not say it: whose UVs these are, and
- * which levels of detail were asked for and not made. No check believes it but for what it leaves unasked.
+ * A file no check opens, made beside a GLB of the same engine: `glb` is that one, and its figures are this file's. An FBX is
+ * out of the same mesh and the same job; a picture is made from those in the GLB. It is known by its HASH, so another file
+ * under its name is another file. `axes`: which way the model stands in its engine is not confirmed. Nobody has opened one
+ * there, and neither Blender nor a validator can tell. 15.4 and 16.4 look, and only they may say otherwise.
+ */
+export const besideSchema = z.discriminatedUnion('is', [
+    z.strictObject({ is: z.literal('MODEL'), ...madeBeside, triangles: count, axes: z.literal('UNCONFIRMED') }),
+    /** `green`: which way a picture of normals means by it. Null for any other picture. */
+    z.strictObject({ is: z.literal('PICTURE'), ...madeBeside, map: z.enum(ENGINE_MAPS), colourSpace: z.enum(['SRGB', 'LINEAR']), green: z.enum(GREEN_MEANS).nullable() }),
+]);
+export type MadeBeside = z.infer<typeof besideSchema>;
+
+/**
+ * What `asset.prepare` said of a version it made (14.4), where the files themselves do not say it: whose UVs these are,
+ * which levels of detail were asked for and not made, and which files stand beside a GLB. No check believes it but for what
+ * it leaves unasked.
  */
 export const preparedSchema = z.strictObject({
     uvs: z.enum(PREPARED_UVS),
     notMade: list(z.strictObject({ level: z.int().min(1).max(15), reason: z.enum(LEVEL_NOT_MADE) }), 15),
+    beside: list(besideSchema, REPRESENTATIONS_MAX),
 });
 export type AssetPrepared = z.infer<typeof preparedSchema>;
 
@@ -193,8 +210,15 @@ export type AssetManifest = z.infer<typeof shape>;
 /** Every file a measurement or a check names is one of the version's, and a check for an engine looks at no other engine's. */
 function namesItsFiles(m: AssetManifest): boolean {
     const roles = new Map(m.representations.map((r) => [r.path, r.role]));
+    const files = new Map(m.representations.map((r) => [r.path, r]));
+    const beside = m.prepared?.beside ?? [];
+    const besides = new Set(beside.map((b) => b.file)).size === beside.length && beside.every((b) => {
+        const [own, glb] = [files.get(b.file), files.get(b.glb)];
+        return own?.sha256 === b.sha256 && own.format === (b.is === 'MODEL' ? 'fbx' : 'png') && glb?.format === 'glb' && glb.role === own.role;
+    });
     const measured = [...m.meshes, ...m.lods, ...m.collision, ...m.materials, ...m.textures];
     return (
+        besides &&
         measured.every((row) => roles.has(row.file)) &&
         m.results.every((r) => r.file === null || (roles.has(r.file) && (r.stage !== 'READY' || r.profile === null || roles.get(r.file) === ENGINE_ROLES[TARGET_PROFILES[r.profile]])))
     );

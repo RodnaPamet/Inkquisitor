@@ -978,7 +978,27 @@
                 "TOO_SMALL": "Smaller version {level} was not made: the model has too few triangles to take any away.",
                 "DID_NOT_REDUCE": "Smaller version {level} was not made: not enough triangles could be taken away without spoiling the shape.",
                 "HAS_LEVELS": "Smaller version {level} was not made: the model brought smaller versions of its own."
-            }
+            },
+              "beside": {
+                "figures": "Nothing here opens this file. Its figures are those of the GLB beside it, which was made from the same model at the same time.",
+                "axes": {
+                  "UNCONFIRMED": "Which way it stands in the engine is not confirmed: nobody has opened one there yet."
+                },
+                "maps": {
+                  "BASE_COLOUR": "Base colour, from the GLB beside it.",
+                  "NORMAL": "Normals, from the GLB beside it.",
+                  "PACKED": "Occlusion, roughness and metal in one picture, from the GLB beside it.",
+                  "MASK": "Metal, occlusion and smoothness in one picture, from the GLB beside it."
+                },
+                "green": {
+                  "UP": "Its green means up.",
+                  "DOWN": "Its green means down."
+                },
+                "space": {
+                  "SRGB": "It is a colour (sRGB).",
+                  "LINEAR": "It holds figures, not colours (linear)."
+                }
+              }
         },
         "prepare": {
             "title": "Make it ready for its engines",
@@ -1011,6 +1031,15 @@
             "levels": "Make smaller versions",
             "levelsHelp": "One with half of the triangles and one with a quarter, for when it is far away. A small model gets none.",
             "noLevels": "No engine it is for asks for smaller versions of it.",
+            "collision": {
+              "title": "The shape a game bumps into",
+              "help": "One simple shape round the whole model, in place of any it came with. A thing with a hole in it is closed by it.",
+              "CONVEX": "Close round it, as if wrapped",
+              "BOX": "A plain box",
+              "NONE": "Leave what it has"
+            },
+            "fbx": "Also write an FBX for each engine",
+            "fbxHelp": "Unity does not read a GLB by itself. The textures stand beside the FBX as pictures. A texture that glows, one that its material moves or turns, and shading that is drawn on a second set of UVs are right in the GLB alone.",
             "why": {
                 "VERSION_UNKNOWN": "That version is not there any more.",
                 "VERSION_CHANGED": "This is not the version that was shown. Read it again.",
@@ -1023,7 +1052,8 @@
                 "PICTURE_UNKNOWN": "A picture that was named is not one of this version.",
                 "FILE_TOO_LARGE": "Its files are larger than can be worked on here.",
                 "FILE_GONE": "Its file is no longer in this app’s folder, or it was damaged. Add it again.",
-                "BUDGET_EXCEEDED": "The model, with its smaller versions, holds more than can be worked on here."
+                "BUDGET_EXCEEDED": "The model, with its smaller versions, holds more than can be worked on here.",
+                "TOO_MANY_FILES": "It has too many materials: more pictures would come of it than one version can hold."
             }
         },
         "engines": {
@@ -1134,6 +1164,9 @@
                 "collision_closed": "Collision shapes that are not closed",
                 "collision_convex": "Collision shapes that are not convex",
                 "collision_points": "Points in a collision shape",
+                "collision_triangles": "Triangles of a collision shape",
+                "collision_volume": "Room the collision shapes take up, beside that of the model",
+                "figures_of_glb": "It was made from the same model as the GLB beside it",
                 "skin_influences": "Bones on one point",
                 "skin_weights": "Bone weights add up to one",
                 "clips": "Animations",
@@ -1198,6 +1231,8 @@
             "NO_LIMIT_SET": "No limit has been set for this.",
             "NOT_IN_THE_BRIEF": "Its bible entry does not ask for one.",
             "NOTHING_IN_IT": "There is no triangle in it, so there was nothing to judge.",
+            "MEASURED_AS_GLB": "Its figures are those of the GLB beside it, made from the same model at the same time.",
+            "AXES_UNCONFIRMED": "Which way it stands in the engine is not confirmed: nobody has opened one there yet. It holds nothing back.",
             "NOT_CHECKED_HERE": "Only Blender or the engine can check this. It holds nothing back.",
             "NOT_CLOSED": "It is not closed.",
             "NO_SECOND_UVS": "It has no second set of texture coordinates.",

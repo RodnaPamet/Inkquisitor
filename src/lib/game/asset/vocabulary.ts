@@ -46,6 +46,13 @@ export const PREPARED_UVS = ['MADE', 'PARTLY', 'KEPT'] as const;
 export const LEVEL_NOT_MADE = ['TOO_SMALL', 'DID_NOT_REDUCE', 'HAS_LEVELS'] as const;
 export type LevelNotMade = (typeof LEVEL_NOT_MADE)[number];
 
+/** The pictures made for an engine beside an FBX (14.4). PACKED: occlusion, roughness, metal. MASK: metal, occlusion, detail, smoothness. */
+export const ENGINE_MAPS = ['BASE_COLOUR', 'NORMAL', 'PACKED', 'MASK'] as const;
+export type EngineMap = (typeof ENGINE_MAPS)[number];
+/** Which way a picture of normals means by green. glTF, Blender and Unity mean up, Unreal down. */
+export const GREEN_MEANS = ['UP', 'DOWN'] as const;
+export type GreenMeans = (typeof GREEN_MEANS)[number];
+
 /** One file for each engine and its levels of detail, with room over. */
 export const ASKED_FILES_MAX = 16;
 /** What a person may add here. A preview and a sheet are made by the application (14.3). */

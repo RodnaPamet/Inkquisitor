@@ -42,6 +42,7 @@ export interface PreparePanelProps {
 }
 
 type Unwrap = 'MISSING' | 'ALL' | 'NONE';
+type Collision = 'CONVEX' | 'BOX' | 'NONE';
 
 export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words, onMade }: PreparePanelProps) {
     const t = useTranslations('game.assets.prepare');
@@ -58,6 +59,9 @@ export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words
     const [outward, setOutward] = useState(asset.solid);
     const [unwrap, setUnwrap] = useState<Unwrap>('MISSING');
     const [levels, setLevels] = useState(true);
+    // Shapes somebody made by hand are not taken away without being asked.
+    const [collision, setCollision] = useState<Collision>(version.manifest?.collision.length ? 'NONE' : 'CONVEX');
+    const [fbx, setFbx] = useState(true);
     const live = useRef(new Set<string>());
     const made = useRef(onMade);
     useEffect(() => {
@@ -98,11 +102,12 @@ export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words
             { id: 'mesh.clean', version: 1, mergeMetres: 0.0001, normals: outward ? 'OUTWARD' : 'KEEP' },
             ...(unwrap === 'NONE' ? [] : [{ id: 'uv.auto' as const, version: 1 as const, angleDegrees: 66, margin: 0.01, where: unwrap }]),
             ...(view?.levels && levels ? [{ id: 'mesh.lods' as const, version: 1 as const, ratios: RATIOS }] : []),
+            ...(collision === 'NONE' ? [] : [{ id: 'mesh.collision' as const, version: 1 as const, shape: collision }]),
         ];
         setBusy(true);
         setError(null);
         try {
-            await api.prepare(asset.id, version.id, { projectLinkId: place.projectLinkId, sha256: version.sha256!, steps });
+            await api.prepare(asset.id, version.id, { projectLinkId: place.projectLinkId, sha256: version.sha256!, steps, fbx });
             setLooks(0);
         } catch (err) {
             const code = String(reasonOf(err));
@@ -153,6 +158,8 @@ export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words
                         <Choice id={`${id}-uvs`} label={t('unwrap.title')} value={unwrap} options={[['MISSING', t('unwrap.MISSING')], ['ALL', t('unwrap.ALL')], ['NONE', t('unwrap.NONE')]]} disabled={busy || working} onChange={setUnwrap} help={t('unwrapHelp')} />
                         <Tick id={`${id}-outward`} label={t('outward')} help={t('outwardHelp')} checked={outward} disabled={busy || working} onChange={setOutward} />
                         {view.levels ? <Tick id={`${id}-levels`} label={t('levels')} help={t('levelsHelp')} checked={levels} disabled={busy || working} onChange={setLevels} /> : <p className="text-sm text-content-muted">{t('noLevels')}</p>}
+                        <Choice id={`${id}-collision`} label={t('collision.title')} help={t('collision.help')} value={collision} options={[['CONVEX', t('collision.CONVEX')], ['BOX', t('collision.BOX')], ['NONE', t('collision.NONE')]]} disabled={busy || working} onChange={setCollision} />
+                        <Tick id={`${id}-fbx`} label={t('fbx')} help={t('fbxHelp')} checked={fbx} disabled={busy || working} onChange={setFbx} />
                     </fieldset>
                 ) : null}
                 {error ? (
@@ -212,7 +219,7 @@ function Tick({ id, label, help, checked, disabled, onChange }: { id: string; la
     );
 }
 
-function Choice<T extends string>({ id, label, value, options, disabled, onChange, help }: { id: string; label: string; value: T; options: readonly (readonly [T, string])[]; disabled: boolean; onChange: (value: T) => void; help?: string }) {
+function Choice<T extends string>({ id, label, help, value, options, disabled, onChange }: { id: string; label: string; help?: string; value: T; options: readonly (readonly [T, string])[]; disabled: boolean; onChange: (value: T) => void }) {
     return (
         <div className="space-y-tight">
             <p id={`${id}-of`} className="text-sm text-content-default">

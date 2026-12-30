@@ -125,6 +125,10 @@ HOSTILE_JOBS: list[tuple[str, Callable[[], bytes | Mapping[str, object]], str]] 
     ("an ending that is not the export's", lambda: document(CUBE, load(), command("export.gltf", file="out/a.png")), "JOB_INVALID"),
     ("a level nothing makes", lambda: document(CUBE, load(), command("export.gltf", file="out/a.glb", level=1)), "JOB_INVALID"),
     ("a level past the last", lambda: document(CUBE, load(), LODS, command("export.gltf", file="out/a.glb", level=3)), "JOB_INVALID"),
+    ("an FBX of a level nothing makes", lambda: document(CUBE, load(), command("export.fbx", file="out/a.fbx", preset="UNITY", level=1)), "JOB_INVALID"),
+    ("a GLB from the other export", lambda: document(CUBE, load(), command("export.fbx", file="out/a.glb", preset="UNITY")), "JOB_INVALID"),
+    ("an engine nobody knows", lambda: document(CUBE, load(), command("export.fbx", file="out/a.fbx", preset="GODOT")), "JOB_INVALID"),
+    ("a shape nobody makes", lambda: document(CUBE, load(), command("mesh.collision", shape="CONCAVE")), "JOB_INVALID"),
     ("a level and objects", lambda: document(CUBE, load(), LODS, command("export.gltf", file="out/a.glb", level=1, objects=["x"])), "JOB_INVALID"),
     ("levels made twice", lambda: document(CUBE, load(), LODS, {**LODS, "id": "again"}), "JOB_INVALID"),
     ("a level no smaller than the one before", lambda: document(CUBE, load(), command("mesh.lods", ratios=[0.5, 0.5])), "JOB_INVALID"),
@@ -385,3 +389,8 @@ def test_the_command_line_takes_a_job_folder_and_nothing_else(arguments: list[st
 
 def test_the_exit_codes_are_the_five_the_host_knows() -> None:
     assert (EXIT_DONE, EXIT_USAGE, EXIT_REFUSED, EXIT_FAILED) == (0, 2, 4, 5)  # 3 is Blender's own, for a Python error
+
+
+def test_an_fbx_nobody_here_wrote_is_refused_before_blender_sees_it(tmp_path: Path) -> None:
+    given = {"a.fbx": b"Kaydara FBX Binary\x20\x20\x00\x1a\x00" + bytes(200)}
+    assert refused(tmp_path, document(given, load("in/a.fbx")), given)[2] == "INPUT_MISMATCH"

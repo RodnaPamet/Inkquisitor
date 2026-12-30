@@ -8,7 +8,7 @@ from ink import job, schema, stop
 from support.folders import command, document, load
 
 RULES = schema.load()
-FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-3.schema.json").read_text("utf-8"))
+FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-4.schema.json").read_text("utf-8"))
 
 
 def test_every_word_of_the_file_is_one_the_checker_knows() -> None:
@@ -51,7 +51,7 @@ def test_the_commands_of_the_schema_are_the_ones_the_reader_and_the_result_know(
         ("/budget/seconds", {"budget": {"seconds": 0, "inputBytes": 1, "triangles": 1}}),
         ("/budget/triangles", {"budget": {"seconds": 1, "inputBytes": 1}}),
         ("/inputs/0/sha256", {"inputs": [{"file": "in/a.glb", "sha256": "A" * 64, "bytes": 1}]}),
-        ("/commands/0/version", {"commands": [{**load(), "version": 2}]}),
+        ("/commands/0/version", {"commands": [{**load(), "version": 9}]}),
         ("/commands/0/name", {"commands": [{**load(), "name": "$defs"}]}),
         ("/commands", {"commands": [load()] * 65}),
         ("/commands/0/params/objects", {"commands": [command("export.gltf", file="out/a.glb", objects=["a", "a"])]}),

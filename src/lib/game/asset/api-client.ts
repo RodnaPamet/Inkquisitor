@@ -31,7 +31,7 @@ export const assetsApi = (slug: string, bookId: string) => {
         makePreview: (versionId: string, sha256: string) => post<{ sent: boolean }>(preview(versionId), { sha256 }),
         previewFile: (versionId: string, name: string) => `${preview(versionId)}/${enc(name)}`,
         preparing: (id: string, versionId: string) => bibleFetch<AssetPreparingView>(`${version(id, versionId)}/prepare`),
-        prepare: (id: string, versionId: string, body: { projectLinkId: string; sha256: string; steps: PrepareStep[] }) => post<unknown>(`${version(id, versionId)}/prepare`, body),
+        prepare: (id: string, versionId: string, body: { projectLinkId: string; sha256: string; steps: PrepareStep[]; fbx: boolean }) => post<unknown>(`${version(id, versionId)}/prepare`, body),
         decide: (id: string, versionId: string, body: { decision: AssetDecision; sha256: string; shareAlikeSeen?: boolean }) => post<unknown>(`${version(id, versionId)}/decision`, body),
     };
 };

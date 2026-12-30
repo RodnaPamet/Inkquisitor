@@ -9,12 +9,14 @@ import path from 'node:path';
 import { boxGlb } from '@/lib/tools/adapters/blender/check-box';
 import { BLENDER_MEMORY_MAX_BYTES, blenderProfile, startBlender } from '@/lib/tools/adapters/blender/launch';
 import { CRATE, checkLayout, checkPart, memoryDesk, type MemoryDesk } from '@/lib/tools/adapters/blender/check-level';
+import { WrittenLedger } from '@/lib/tools/adapters/blender/ledger';
 import { COMMANDS } from '@/lib/tools/catalogue';
-import type { Command, Session } from '@/lib/tools/contract';
+import { sha256Of } from '@/lib/tools/command';
+import type { Command, ProjectPath, Session } from '@/lib/tools/contract';
 import { RECORDERS, runRecorder } from '@/lib/tools/record-run';
 import { takeMachineLock, type MachineLock } from '@/lib/tools/host/machine-lock';
 import { askTool, launchTool } from '@/lib/tools/launch';
-import { aCall, carriedOut, connected, CONTRACT_CHECKS, planned } from '../helpers/adapter-contract';
+import { aCall, carriedOut, connected, CONTRACT_CHECKS, dryRunOf, planned } from '../helpers/adapter-contract';
 import { EXPORTED, exportOf, makeBlenderSubject, type BlenderSubject } from '../helpers/blender-tool';
 
 jest.setTimeout(300_000);
@@ -83,6 +85,30 @@ describe('the contract of a tool adapter: Blender itself', () => {
         }
         // nothing of a dry run or a read-back is left behind
         expect((await readdir(s.jobsRoot)).filter((n) => n.startsWith('own-') || n.endsWith('.home'))).toEqual([]);
+    });
+});
+
+describe('an FBX, on Blender itself', () => {
+    const TO = 'Models/gate.fbx' as ProjectPath;
+    it.each(['unity', 'unreal'] as const)('one for %s is written, opens again, and is known for the same one when it was made at another time', async (engine) => {
+        const s = await makeBlenderSubject({ real: { executable, version } });
+        const other = await makeBlenderSubject({ real: { executable, version } });
+        try {
+            const command = { ...exportOf(1), args: { ...exportOf(1).args, engine, to: TO } } as Command;
+            const session = await connected(s);
+            expect((await carriedOut(s, session, await planned(s, command))).outcome.outcome).toBe('EXECUTED');
+            expect(await s.adapter.readBack(session, await planned(s, command), aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
+            // Another Blender, a while later: other bytes, and nothing to change.
+            expect((await carriedOut(other, await connected(other), await planned(other, command))).outcome.outcome).toBe('EXECUTED');
+            const [one, two] = await Promise.all([s, other].map((o) => readFile(path.join(o.projectRoot, TO))));
+            expect(one!.equals(two!)).toBe(false);
+            await writeFile(path.join(s.projectRoot, TO), two!);
+            await new WrittenLedger(s.dataFolder, s.projectRoot).note(TO, sha256Of(two!));
+            expect(await dryRunOf(s, await connected(s), await planned(s, command))).toMatchObject({ changes: [], writes: [] });
+        } finally {
+            await s.dispose();
+            await other.dispose();
+        }
     });
 });
 

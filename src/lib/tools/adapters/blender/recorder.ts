@@ -7,6 +7,7 @@
  */
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { engineNames } from '@/lib/game/asset/name-rules';
 import { COMMANDS, type CommandId } from '../../catalogue';
 import { sha256Of } from '../../command';
 import type { Command, ProjectPath } from '../../contract';
@@ -23,15 +24,18 @@ import { blenderSupport } from './version';
 const CELL = 128;
 const file = 'box.glb' as ProjectPath;
 const look = (id: Command['id'], args: object, outputsHold?: RecordCase['outputsHold']): RecordCase => ({ command: { id, version: COMMANDS[id as CommandId].version, args, plan: null } as unknown as Command, effects: ['READ'], outputsHold });
-const write = (from: string): RecordCase => ({ command: { id: 'asset.export', version: 1, args: { file: from, format: 'GLB', to: 'Export/box.glb' }, plan: null } as unknown as Command, effects: ['WRITE_FILE'] });
+const write = (from: { file: string } | { asset: object }, engine: 'unity' | 'unreal' | null = null): RecordCase => ({
+    command: { id: 'asset.export', version: COMMANDS['asset.export'].version, args: { file: null, asset: null, ...from, engine, to: engine ? `Export/box-${engine}.fbx` : 'Export/box.glb' }, plan: null } as unknown as Command,
+    effects: ['WRITE_FILE'],
+});
 
 /** A crate of the game's own, not of the project: each of its sides is a square metre. */
 const CRATE_VERSION = 'checkassetversion1';
 const crate = boxGlb([1, 1, 1], 'Crate');
-/** The box is laid out, its smaller version is too small to be of use, and so there is one file and a report. */
+/** The box is laid out, its smaller version is too small to be of use, and so there is one GLB, an FBX for each engine and a report. */
 const isReady: RecordCase['outputsHold'] = (outputs) => {
     const report = JSON.parse(outputs.at(-1)!.bytes.toString('utf8')) as { uvs: string; notMade: Array<{ reason: string }> };
-    return outputs.length === 2 && report.uvs === 'MADE' && report.notMade.map((l) => l.reason).join() === 'TOO_SMALL';
+    return outputs.length === 4 && report.uvs === 'MADE' && report.notMade.map((l) => l.reason).join() === 'TOO_SMALL';
 };
 
 const [FIRST, SECOND] = ['checkdocument001', 'checkdocument002'];
@@ -58,7 +62,7 @@ export const blenderRecorder: Recorder = {
             dataFolder: own,
             verifyMac,
             lock,
-            assets: { read: async () => ({ ok: true, asset: { model: crate, pictures: new Map() } }), made: () => undefined },
+            assets: { read: async () => ({ ok: true, asset: { model: crate, pictures: new Map(), names: engineNames('crate'), engines: [{ engine: 'unity', levels: true }, { engine: 'unreal', levels: true }] } }), made: () => undefined },
             levels: memoryDesk({ [FIRST]: checkLayout(), [SECOND]: checkLayout(wider(), 2) }),
             find: async (signal) => {
                 const { found } = await lookForTools(computer(signal), { tools: ['BLENDER'], known: [], apart: [projectRoot] });
@@ -83,13 +87,17 @@ export const blenderRecorder: Recorder = {
                     { id: 'mesh.clean', version: 1, mergeMetres: 0.0001, normals: 'OUTWARD' },
                     { id: 'uv.auto', version: 1, angleDegrees: 66, margin: 0.01, where: 'MISSING' },
                     { id: 'mesh.lods', version: 1, ratios: [0.5] },
+                    { id: 'mesh.collision', version: 1, shape: 'CONVEX' },
                 ],
+                fbx: true,
             },
             isReady,
         ),
-        write(file),
+        write({ file }),
         // over the one it has just written
-        write('other.glb'),
+        write({ file: 'other.glb' }),
+        write({ file }, 'unity'),
+        write({ asset: { assetVersionId: CRATE_VERSION, sha256: sha256Of(crate) } }, 'unreal'),
         build(FIRST),
         build(SECOND),
         look('scene.describe', { file: 'Inkquisitor/levels/check/level.blend', inkIds: [CRATE], limit: 10 }),

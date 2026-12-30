@@ -10,6 +10,8 @@ import zlib
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from ink import fbx
+
 Point = tuple[float, float, float]
 Triangle = tuple[int, int, int]
 
@@ -94,7 +96,7 @@ class Glb:
         return pack({k: v for k, v in document.items() if v != []}, self.data)
 
 
-def painted(image: bytes) -> bytes:
+def painted(image: bytes, kind: str = "image/png") -> bytes:
     """A cube with one material, whose colour is `image`."""
     glb = Glb()
     mesh = glb.add(CUBE)
@@ -105,7 +107,7 @@ def painted(image: bytes) -> bytes:
     glb._accessor(image, 5121, len(image), "SCALAR")
     glb.accessors.pop()  # an image is a view and no accessor
     material = {"name": "Paint", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}
-    return glb.bytes(images=[{"bufferView": len(glb.views) - 1, "mimeType": "image/png"}], textures=[{"source": 0}], materials=[material])
+    return glb.bytes(images=[{"bufferView": len(glb.views) - 1, "mimeType": kind}], textures=[{"source": 0}], materials=[material])
 
 
 def png(width: int = 2, height: int = 1) -> bytes:
@@ -179,6 +181,17 @@ def grid(side: int) -> bytes:
     return glb.bytes()
 
 
+def rigged() -> bytes:
+    glb = Glb()
+    mesh = glb.add(CUBE)
+    joints = glb._accessor(bytes(4 * 8), 5121, 8, "VEC4")
+    weights = glb._accessor(struct.pack("<32f", *([1, 0, 0, 0] * 8)), 5126, 8, "VEC4")
+    glb.meshes[mesh]["primitives"][0]["attributes"].update({"JOINTS_0": joints, "WEIGHTS_0": weights})  # type: ignore[index]
+    bone = glb.node("Bone")
+    glb.node("Body", mesh, skin=0)
+    return glb.bytes(skins=[{"joints": [bone]}])
+
+
 @dataclass(frozen=True)
 class Read:
     """What a GLB holds, read here and not by Blender: each node's points where they stand, in Blender's axes."""
@@ -236,3 +249,72 @@ def read(data: bytes) -> Read:
             corners = [int(v[0]) + first for v in values(primitive["indices"], form, 1)]
             triangles += [(corners[i], corners[i + 1], corners[i + 2]) for i in range(0, len(corners), 3)]
     return Read(names, points, triangles, document)
+
+
+def _numbers(node: fbx.Node | None, form: str) -> list[float]:
+    raw: bytes = node.values[0][1] if node is not None else b""
+    return list(struct.unpack(f"<{len(raw) // struct.calcsize(form)}{form}", raw))
+
+
+def _settings(node: fbx.Node | None) -> dict[str, list[float]]:
+    rows = node.child("Properties70") if node is not None else None
+    return {row.values[0][1].decode(): [v for _, v in row.values[4:]] for row in (rows.children if rows is not None else ())}
+
+
+@dataclass(frozen=True)
+class Fbx:
+    """What an FBX holds, worked out here from the numbers in it: metres, on whatever axes it says it has. `up` and `front` are
+    those axes' numbers and signs."""
+
+    names: Sequence[str]
+    meshes: Sequence[str]
+    materials: Sequence[str]
+    parts: Mapping[str, Read]
+    up: tuple[float, float]
+    front: tuple[float, float]
+    unit_metres: float
+    raw_size: Point
+    """As the numbers stand in the file, before its unit."""
+
+
+def read_fbx(path: str) -> Fbx:
+    top = fbx.read(path)
+    fbx.refuse_what_is_not_ours(top)
+    by_name = {n.name: n for n in top}
+    whole = _settings(by_name["GlobalSettings"])
+    unit = whole["UnitScaleFactor"][0] / 100
+    things = by_name["Objects"].children
+
+    def called(thing: fbx.Node) -> str:
+        return str(thing.values[1][1].split(b"\0")[0].decode())
+
+    geometry = {t.values[0][1]: t for t in things if t.name == "Geometry"}
+    models_ = {t.values[0][1]: t for t in things if t.name == "Model"}
+    parts: dict[str, Read] = {}
+    every: list[Point] = []
+    for link in by_name["Connections"].children:
+        child, parent = link.values[1][1], link.values[2][1]
+        if child not in geometry or parent not in models_:
+            continue
+        stands = _settings(models_[parent])
+        assert not any(stands.get("Lcl Rotation", [])), "a part that is turned"
+        assert all(abs(s - 1) < 1e-6 for s in stands.get("Lcl Scaling", [])), "a part that is stretched"
+        dx, dy, dz = stands.get("Lcl Translation", [0, 0, 0])
+        flat = _numbers(geometry[child].child("Vertices"), "d")
+        raw = [(flat[i] + dx, flat[i + 1] + dy, flat[i + 2] + dz) for i in range(0, len(flat), 3)]
+        every += raw
+        corners = [int(c) for c in _numbers(geometry[child].child("PolygonVertexIndex"), "i")]
+        assert all((c < 0) == (i % 3 == 2) for i, c in enumerate(corners)), "a face that is no triangle"
+        triangles = [(corners[i], corners[i + 1], -corners[i + 2] - 1) for i in range(0, len(corners), 3)]
+        name = called(models_[parent])
+        parts[name] = Read([name], [(x * unit, y * unit, z * unit) for x, y, z in raw], triangles, {})
+    return Fbx(
+        names=[called(t) for t in things if t.name == "Model"],
+        meshes=[called(t) for t in things if t.name == "Geometry"],
+        materials=[called(t) for t in things if t.name == "Material"],
+        parts=parts,
+        up=(whole["UpAxis"][0], whole["UpAxisSign"][0]),
+        front=(whole["FrontAxis"][0], whole["FrontAxisSign"][0]),
+        unit_metres=unit,
+        raw_size=Read([], every, [], {}).size,
+    )

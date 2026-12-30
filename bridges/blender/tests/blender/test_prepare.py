@@ -457,17 +457,6 @@ def test_a_model_of_many_small_parts_does_not_get_smaller_and_says_so(tmp_path: 
     assert [one["reason"] for one in outcome.done("mesh-lods")["metrics"]["levels"]] == ["DID_NOT_REDUCE"] * 2
 
 
-def rigged() -> bytes:
-    glb = models.Glb()
-    mesh = glb.add(models.CUBE)
-    joints = glb._accessor(bytes(4 * 8), 5121, 8, "VEC4")
-    weights = glb._accessor(struct.pack("<32f", *([1, 0, 0, 0] * 8)), 5126, 8, "VEC4")
-    glb.meshes[mesh]["primitives"][0]["attributes"].update({"JOINTS_0": joints, "WEIGHTS_0": weights})  # type: ignore[index]
-    bone = glb.node("Bone")
-    glb.node("Body", mesh, skin=0)
-    return glb.bytes(skins=[{"joints": [bone]}])
-
-
 def shaped() -> bytes:
     glb = models.Glb()
     mesh = glb.add(models.CUBE)
@@ -487,7 +476,7 @@ def keyed() -> bytes:
     return glb.bytes(animations=[{"name": "Open", "samplers": [{"input": times, "output": places, "interpolation": "LINEAR"}], "channels": [channel]}])
 
 
-@pytest.mark.parametrize("model", [rigged, shaped, keyed], ids=["bones", "shapes", "keys"])
+@pytest.mark.parametrize("model", [models.rigged, shaped, keyed], ids=["bones", "shapes", "keys"])
 @pytest.mark.parametrize("first", [NORMALISE, CLEAN], ids=["normalise", "clean"])
 def test_a_model_that_moves_is_refused_by_name(tmp_path: Path, model: object, first: Mapping[str, object]) -> None:
     assert callable(model)

@@ -1094,7 +1094,7 @@ tests/unit/tools/checkpoint/, tests/helpers/{checkpoints,checkpoint-child}.ts �
 Phase 14.2 (the Blender runner, part one: the program and its CI; no adapter in the app yet; D77, D80) added:
 
 ```
-bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-3.schema.json,
+bridges/blender/             → A PROGRAM OF ITS OWN, GPL-3.0-or-later: runner/runner.py, runner/ink/ (job, schema + blender-job-4.schema.json,
                                glb and blend (the pre-reads), pictures, names, ops, measure (a port), run, result, commands/); tests/{unit,blender,program}; check-libs.sh
 bridges/checks.{in,lock}, bridges/blender/requirements.{in,lock} → the checkers and what the bpy wheel needs, by hash
 scripts/fetch-bpy.sh, scripts/fetch-blender.sh → Blender 5.2.6 as a wheel and as the program, pinned by SHA-256 (they move together)
@@ -1254,6 +1254,16 @@ src/lib/canvas/              → map-kinds (`GAME_MAP_KINDS`, `mapsForMedium`, `
 src/app-layer/usecases/map-neighbours.ts, …/maps/[kind]/neighbours/[elementId] → what is one step away; `relateElements` (there and back)
 src/components/canvas/       → tldraw/{edge-looks,add-neighbours}, AddNeighboursDialog, use-map-label
 docs/user/how-to/game-maps.md; tests/{unit/canvas,integration}/game-maps.test.ts, tests/rendered/game-maps.test.tsx, tests/e2e/game-maps.spec.ts
+```
+
+Phase 14.4, second part (the collision shape, FBX, the pictures and names of each engine; D77, D80) added:
+
+```
+bridges/blender/runner/ink/  → commands/{mesh_collision,export_fbx}, exporting (names, `staged`), fbx (an FBX read from its bytes; its content hash)
+src/lib/game/asset/          → engine-pictures (THE packing for each engine, sharp), name-rules.json + name-rules (what a model is called there);
+                               the manifest's `prepared.beside` (a file made beside a GLB), blobs' `takeInOurs` (one of ours, by its hash)
+src/lib/tools/               → catalogue version 5: the step `mesh.collision`, `fbx`, and `asset.export` of an approved version
+tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
 ```
 
 ## Rules every change obeys
@@ -4718,6 +4728,16 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   it an open edge blocks, without it none is looked at. A level of detail is held against its own model, both ways. A model
   that moves (bones, shapes, parts an animation moves) is refused `RIGGED_MODEL` on both sides. A step never costs the model
   what is seen: OUTWARD leaves a closed piece inside another standing to it as it did, and turns a normal only with its face.
+  FOR AN ENGINE (14.4): every name in a file comes from the asset's key through `name-rules.json`, never from the file it was
+  made of, but a `SOCKET_`, which an engine goes by, and the `_LODn` of a level the model brought; its `version` moves with any
+  value. NOTHING OF OURS OPENS AN FBX: one that this version's own job wrote stands
+  `beside` its GLB, by path and hash, and has that GLB's figures; any other is `FORMAT_NOT_READ`. NO AXIS IS CLAIMED: the
+  manifest says `UNCONFIRMED`, and only an engine that has been looked at (15.4, 16.4) may change that word. Two FBX of one
+  model are other bytes by the hour in them, so they are held against each other by `contentSha256`. THE MASTERS are base
+  colour, normals with green up, and occlusion, roughness and metal in one; each engine's pictures are made from them by
+  `enginePictures` alone, where green is turned once (`Normals.green`; a second turn throws). An edit of what a pixel becomes
+  moves `PICTURES_VERSION`. A picture made for an engine is no master: a material is given only one of `masterPictures`. A
+  path's level is `_LOD<n>` IN CAPITALS, as we write it (`levelOf`): a key is in small letters and may end as a level does.
 - **Looking at a model (Phase 14.5; D77).** THE SECURITY POLICY STAYS AS IT IS: no WebAssembly in a page and no `fetch` of a
   `blob:`, so what a page draws is a plain `.gltf` with its files beside it, never a packed or a self-contained one, and
   never the author's file. A PREVIEW IS WRITTEN ANEW by `makePreview`, in the checks' worker, after the file's claims were
@@ -4793,7 +4813,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   the schema and a README row; it calls operators only through `ops.call` (FINISHED is needed, never enough), looks at what
   came of it, and answers in ids, names and figures, never a path or Blender's own text past a scrubbed first line. Rendering is Cycles on the processor
   alone. The schema has one copy, there; the app's side checks a result with its own. ITS TESTS RUN IN BOTH FORMS OF
-  BLENDER and never skip; an edit to the folder moves the hash an engine record holds.
+  BLENDER and never skip; an edit to the folder moves the hash an engine record holds. An FBX is let in only when it is one
+  this program wrote (`fbx.py` reads its bytes first; the app hands it none but one the ledger knows).
   IN THE APP: a job is made and a result believed only in `runBlenderJob`: our own check of both, a new folder a try, the
   job's id, every output hashed again from the file itself, never the exit code alone. A model is pre-read
   (`prefilterGlb`) before a start, and Blender gets a copy, never a path of the project; the host writes an output into the

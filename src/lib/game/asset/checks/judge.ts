@@ -8,6 +8,9 @@
  *   READY    of each engine's own file, by that engine's profile, before an approval. A limit nobody has set, a figure the
  *            entry does not ask for and a check that does not apply to such an asset never hold a version back: the first two
  *            are said, and the third is left out. What must be true of a file and could not be found out does
+ *            A FILE MADE HERE BESIDE A GLB (`beside`) is opened by nothing: its figures are that GLB's, which are measured and
+ *            judged once, there. Here it passes where that GLB was read and, for an FBX, holds as many triangles as the job
+ *            counted in it. Which way it stands in its engine is said to be unconfirmed (TOOL)
  *   TOOL     what only Blender or an engine can find out. It is named, so that nobody takes its silence for a pass
  *
  * A figure the ENTRY asks for (its triangles, its picture side) takes the place of the row's own.
@@ -15,14 +18,16 @@
 import type { AssetBrief } from '../hash';
 import { CHECK_LIMITS, type CheckLimit, type CheckLimits } from '../check-limits';
 import type { CheckId, CheckReason } from '../check-ids';
-import { MANIFEST_ITEMS_MAX, NO_CONTENT, type AssetContent, type AssetOriginFacts, type AssetRepresentation, type CheckResult } from '../schema';
+import { MANIFEST_ITEMS_MAX, NO_CONTENT, type AssetContent, type AssetOriginFacts, type AssetRepresentation, type CheckResult, type MadeBeside } from '../schema';
 import { OWN_WORK } from '../licences';
 import { ENGINE_ROLES, TARGET_PROFILES, type AssetType, type TargetProfile } from '../vocabulary';
-import type { Bounds, FileFacts, Measured, Some } from './facts';
+import { notMeasured, type Bounds, type FileFacts, type Measured, type Some } from './facts';
 
 export interface JudgedFile {
     readonly file: Pick<AssetRepresentation, 'path' | 'role' | 'format'>;
     readonly measured: Measured;
+    /** It was made here beside a GLB of the same engine, and its bytes are those (14.4): it has no measure of its own. */
+    readonly beside?: MadeBeside;
 }
 export interface JudgeInput {
     readonly files: readonly JudgedFile[];
@@ -79,8 +84,16 @@ export function judgeAsset(input: JudgeInput): Judged {
         return passIf(lacking === null, { reason: lacking });
     });
 
-    for (const { file, measured } of input.files) {
+    /** The GLB a file was made beside, as it was measured. */
+    const glbOf = (b: MadeBeside): Measured => input.files.find((x) => x.file.path === b.glb && x.file.format === 'glb')?.measured ?? notMeasured('FILE_MISSING');
+
+    for (const { file, measured, beside } of input.files) {
         const at = file.path;
+        if (beside) {
+            const glb = glbOf(beside);
+            say('opens', at, null, () => (glb.ok ? passIf(true, { reason: 'MEASURED_AS_GLB' }) : notAssessed(glb.reason)));
+            continue;
+        }
         if (!measured.ok) {
             // A bound it passed is a failure; what could not be found out is not assessed. Both hold the version back.
             const unknown: readonly CheckReason[] = ['FORMAT_NOT_READ', 'PACKED_NOT_READ', 'TOOK_TOO_LONG', 'TOO_MUCH_MEMORY', 'CHECK_BROKE'];
@@ -115,13 +128,22 @@ export function judgeAsset(input: JudgeInput): Judged {
         const role = ENGINE_ROLES[TARGET_PROFILES[profile]];
         const own = input.files.filter((x) => x.file.role === role);
         const read: Array<{ path: string; f: FileFacts }> = [];
-        for (const { file, measured } of own) {
-            if (measured.ok && measured.facts.triangles > 0) read.push({ path: file.path, f: measured.facts });
+        for (const { file, measured, beside } of own) {
+            if (beside) say('figures_of_glb', file.path, profile, () => besideAnswer(beside, glbOf(beside)));
+            else if (measured.ok && measured.facts.triangles > 0) read.push({ path: file.path, f: measured.facts });
             // A file that could not be read is not ready by having nothing said of it.
             else say('normals', file.path, profile, () => notAssessed(measured.ok ? 'NOTHING_IN_IT' : measured.reason));
         }
         for (const { path, f } of read) judgeForEngine(path, f, profile);
         if (read.length > 0) judgeTogether(read, profile);
+    }
+
+    /** An FBX holds everything its GLB does, the shapes to bump into among them. */
+    function besideAnswer(beside: MadeBeside, glb: Measured): Answer {
+        if (!glb.ok) return notAssessed(glb.reason);
+        if (beside.is === 'PICTURE') return passIf(true, { reason: 'MEASURED_AS_GLB' });
+        const allowed = glb.facts.triangles + glb.facts.collision.reduce((n, c) => n + c.triangles, 0);
+        return passIf(beside.triangles === allowed, { reason: 'MEASURED_AS_GLB', found: beside.triangles, allowed });
     }
 
     function judgeForEngine(at: string, f: FileFacts, profile: TargetProfile): void {
@@ -225,9 +247,14 @@ export function judgeAsset(input: JudgeInput): Judged {
         if (parts.length > 0) {
             must('collision_closed', main, profile, (allowed) => atMost(count(parts.filter((p) => !p.closed)), allowed));
             must('collision_convex', main, profile, (allowed) => atMost(count(parts.filter((p) => !p.convex)), allowed));
-            must('collision_points', main, profile, (allowed) => {
-                const most = parts.reduce((a, b) => (b.vertices > a.vertices ? b : a));
-                return passIf(most.vertices <= allowed, { found: most.vertices, allowed, about: most.name });
+            must('collision_triangles', main, profile, (allowed) => {
+                const most = parts.reduce((a, b) => (b.triangles > a.triangles ? b : a));
+                return passIf(most.triangles <= allowed, { found: most.triangles, allowed, about: most.name });
+            });
+            must('collision_volume', main, profile, (allowed) => {
+                const model = read.find((x) => x.path === main)!.f.volume;
+                const found = model === null ? null : rounded((100 * parts.reduce((n, p) => n + p.volume, 0)) / model);
+                return found === null ? notAssessed('NOT_CLOSED', { allowed }) : passIf(found <= allowed, { found, allowed });
             });
         }
     }
@@ -241,7 +268,8 @@ export function judgeAsset(input: JudgeInput): Judged {
         results.push({ check: 'triangles' satisfies CheckId, stage: 'READY', blocks: allowed !== null, profile, file, verdict: answer.verdict, reason: answer.reason ?? null, found, allowed, unit: 'triangle', about: null });
     }
 
-    for (const { file, measured } of input.files) {
+    for (const { file, measured, beside } of input.files) {
+        if (beside?.is === 'MODEL') say('root_transform', file.path, null, () => notAssessed('AXES_UNCONFIRMED'));
         if (!measured.ok || !Object.values(ENGINE_ROLES).includes(file.role)) continue;
         say('root_transform', file.path, null, () => notAssessed('NOT_CHECKED_HERE'));
         say('round_trip', file.path, null, () => notAssessed('NOT_CHECKED_HERE'));
@@ -253,9 +281,13 @@ export function judgeAsset(input: JudgeInput): Judged {
 const shareOf = (percent: number | null, sampled: boolean, about: string | null, allowed: number): Answer =>
     percent === null ? notAssessed('TOO_MANY_TO_COMPARE', { allowed, about }) : passIf(percent <= allowed, { found: percent, allowed, about: percent > allowed ? about : null, ...(sampled ? { reason: 'SAMPLED' as const } : {}) });
 
-/** `mill_LOD1.glb` is a level of its own, whatever the parts in it are called. */
+/**
+ * `mill_LOD1.glb` is a level of its own, whatever the parts in it are called. In capitals, as we write it ourselves (`ask.ts`):
+ * a path of a version is the asset's key, which is in small letters, and a key may end as a level does. `wall_lod1.glb` is
+ * the model of the asset "Wall LOD1", and no first level of anything.
+ */
 export function levelOf(path: string): number | null {
-    const found = /_LOD(\d{1,2})\.[a-z]+$/i.exec(path);
+    const found = /_LOD(\d{1,2})\.[a-z]+$/.exec(path);
     return found ? Math.min(Number(found[1]), 15) : null;
 }
 /** How far the origin is from under the middle of it, in metres. */
@@ -275,7 +307,7 @@ function contentOf(files: readonly JudgedFile[]): AssetContent {
     return {
         meshes: rows((f) => f.meshes, ({ size: [x, y, z], ...m }, file) => ({ file, ...m, size: { x: rounded(x), y: rounded(y), z: rounded(z) } })),
         lods: rows((f) => f.levels, (l, file) => ({ file, level: levelOf(file) ?? l.level, triangles: l.triangles, meshes: l.meshes }), 16),
-        collision: rows((f) => f.collision, (c, file) => ({ file, ...c })),
+        collision: rows((f) => f.collision, ({ name, vertices, closed, convex }, file) => ({ file, name, vertices, closed, convex })),
         materials: rows((f) => f.materials, (m, file) => ({ file, name: m.name, textures: m.textures.slice(0, 16) })),
         textures: rows((f) => f.textures, (t, file) => ({ file, name: t.name, use: t.use, colourSpace: t.use === 'BASE_COLOUR' || t.use === 'EMISSIVE' ? ('SRGB' as const) : ('LINEAR' as const), width: t.width, height: t.height, sha256: t.sha256 })),
     };

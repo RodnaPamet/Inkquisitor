@@ -16,7 +16,7 @@ import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError } from '@/lib/errors/types';
 import { versionSha256 } from '@/lib/game/asset/hash';
-import { enginesWithLevels, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
+import { enginesWithLevels, masterPictures, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
 import { storedManifest } from '@/lib/game/asset/storage';
 import { PROJECT_LINKS_LISTED_MAX, type LinkState } from '@/lib/tools/run-vocabulary';
 import { assertToolsOffered, mayNeedSettling } from './agent-run-common';
@@ -77,7 +77,7 @@ export async function getAssetPreparing(ctx: WorkspaceRequestContext, bookId: st
 export async function startAssetPreparing(ctx: WorkspaceRequestContext, bookId: string, assetId: string, versionId: string, input: unknown, deps: RunDeps = {}): Promise<RunSummary> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
-    const { projectLinkId, sha256, steps } = AssetPrepareInput.parse(input);
+    const { projectLinkId, sha256, steps, fbx } = AssetPrepareInput.parse(input);
     await runInWorkspaceContext(ctx, async (db) => {
         const { asset, version } = await requireVersionOf(db, ctx, bookId, assetId, versionId);
         const link = await GameProjectLinkRepository.find(db, ctx.workspaceId, bookId, projectLinkId);
@@ -85,12 +85,12 @@ export async function startAssetPreparing(ctx: WorkspaceRequestContext, bookId: 
         const refuse = (reason: PrepareRefusal) => new ConflictError('This version is not made ready as it stands.', { reason });
         const said = prepareProblem(asset, { state: version.state, manifest: storedManifest(version.manifest) }, sha256);
         if ('no' in said) throw refuse(said.no);
-        const { representations } = said.manifest;
+        const pictures = new Set(masterPictures(said.manifest).map((r) => r.sha256));
         for (const step of steps) {
             // An engine with a detail system of its own, or a kind of thing that needs none: nobody asked for them.
             if (step.id === 'mesh.lods' && enginesWithLevels(asset).length === 0) throw refuse('LEVELS_NOT_ASKED');
-            if (step.id === 'material.assign_maps' && [step.baseColour, step.normal, step.packed].some((p) => p !== null && !representations.some((r) => r.sha256 === p && r.format === 'png'))) throw refuse('PICTURE_UNKNOWN');
+            if (step.id === 'material.assign_maps' && [step.baseColour, step.normal, step.packed].some((p) => p !== null && !pictures.has(p))) throw refuse('PICTURE_UNKNOWN');
         }
     });
-    return startRun(ctx, bookId, { projectLinkId, changes: false, asked: { do: 'PREPARE', assetId, assetVersionId: versionId, sha256, steps } }, deps);
+    return startRun(ctx, bookId, { projectLinkId, changes: false, asked: { do: 'PREPARE', assetId, assetVersionId: versionId, sha256, steps, fbx } }, deps);
 }
