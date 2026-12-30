@@ -209,25 +209,75 @@ describe('two orders, never mixed', () => {
         expect(built.input.ranks!.Pos!.entries.length).toBe(d.occurrences.length);
     });
 
-    it('a lock that was seen fixes exactly the pair it is cited for, and no other pair', () => {
-        const withLock = mine({
-            occurrences: [...mine().occurrences, { key: 'barred', move: M('BAR_THE_WAY'), part: 'quarry', at: { session: 'evening-1', offset: 400 }, args: { bars: 'gate', needs: 'dodging' } }],
-            fixedOrder: [{ before: 'lesson', after: 'trial', lock: 'barred' }],
-        });
-        const a = assess([TAUGHT_THEN_TESTED('FIXED')], withLock);
-        expect(gameFinding(a, 'TaughtThenTested', ['dodging']).value).toBe('TRUE');
+    /** The gate cannot be passed without dodging: the way was opened to the one who could. */
+    const OPENED = { key: 'opened', move: M('OPEN_THE_WAY'), part: 'quarry', at: { session: 'evening-1', offset: 400 }, args: { opens: 'gate', needs: 'dodging' } };
+    const BEYOND = { key: 'beyond', move: M('TELL_IN_A_SCENE'), part: 'quarry', at: { session: 'evening-1', offset: 500 }, args: { about: 'gate' } };
+    const gated = (fixedOrder: GameDissection['fixedOrder'], more: GameDissection['occurrences'] = []): GameDissection => mine({ occurrences: [...mine().occurrences, OPENED, BEYOND, ...more], fixedOrder });
+    const TAUGHT_BEFORE = (move: 'OPEN_THE_WAY' | 'TELL_IN_A_SCENE', slot: string): GamePatternDef => ({
+        name: 'TaughtBefore',
+        roles: ['skill', 'place'],
+        steps: [
+            { key: 'taught', move: M('SHOW_HOW'), slots: { skill: 'skill' } },
+            { key: 'there', move: M(move), slots: { [slot]: 'place' } },
+        ],
+        constraints: [{ kind: 'BEFORE', a: 'taught', b: 'there', order: 'FIXED' }],
+    });
 
-        // The same lock cited for another pair says nothing of this one: looked for, and not found.
-        const elsewhere = mine({
-            occurrences: [...mine().occurrences, { key: 'barred', move: M('BAR_THE_WAY'), part: 'quarry', at: { session: 'evening-1', offset: 400 }, args: { bars: 'gate', needs: 'dodging' } }],
-            fixedOrder: [{ before: 'sell', after: 'buy', lock: 'barred' }],
-        });
-        expect(gameFinding(assess([TAUGHT_THEN_TESTED('FIXED')], elsewhere), 'TaughtThenTested', ['dodging'])).toEqual({ value: 'NOT_FOUND' });
+    it('a lock that was seen fixes the pair it is about, and no other pair', () => {
+        const d = gated([{ before: 'lesson', after: 'opened', lock: 'opened' }]);
+        expect(gameInputProblems(d)).toEqual([]);
+        expect(gameFinding(assess([TAUGHT_BEFORE('OPEN_THE_WAY', 'opens')], d), 'TaughtBefore', ['dodging', 'gate']).value).toBe('TRUE');
+        // The lesson and its test were seen in that order too, and the lock says nothing of them: looked for among
+        // the locks cited, and not found.
+        expect(gameFinding(assess([TAUGHT_THEN_TESTED('FIXED')], d), 'TaughtThenTested', ['dodging'])).toEqual({ value: 'NOT_FOUND' });
+    });
+
+    it('what a lock fixes carries on: before the way opened, and so before what lies past it', () => {
+        const d = gated([
+            { before: 'lesson', after: 'opened', lock: 'opened' },
+            { before: 'opened', after: 'beyond', lock: 'opened' },
+        ]);
+        expect(gameInputProblems(d)).toEqual([]);
+        expect(gameFinding(assess([TAUGHT_BEFORE('TELL_IN_A_SCENE', 'about')], d), 'TaughtBefore', ['dodging', 'gate']).value).toBe('TRUE');
+    });
+
+    it('a lock cited for a pair it is not about is refused: one lock seen somewhere fixes nothing elsewhere', () => {
+        // Neither end has to do with the gate or with dodging.
+        expect(gameInputProblems(gated([{ before: 'sell', after: 'buy', lock: 'opened' }]))).toEqual([
+            { code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].after' },
+            { code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].before' },
+        ]);
+        // The test of dodging is not at the gate: the lesson comes before the GATE for everyone, not before the test.
+        expect(gameInputProblems(gated([{ before: 'lesson', after: 'trial', lock: 'opened' }]))).toEqual([{ code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].after' }]);
+        // The pair the wrong way round.
+        expect(gameInputProblems(gated([{ before: 'beyond', after: 'lesson', lock: 'opened' }]))).toEqual([
+            { code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].after' },
+            { code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].before' },
+        ]);
+    });
+
+    it('a lock that names no need shows no order, and being barred is never an end of a fixed pair', () => {
+        const blank = { key: 'blank', move: M('BAR_THE_WAY'), part: 'quarry', args: { bars: 'gate' } };
+        expect(gameInputProblems(gated([{ before: 'lesson', after: 'beyond', lock: 'blank' }], [blank]))).toEqual([{ code: 'LOCK_NAMES_NO_NEED', path: 'fixedOrder[0].lock' }]);
+        const barred = { key: 'barred', move: M('BAR_THE_WAY'), part: 'quarry', args: { bars: 'gate', needs: 'dodging' } };
+        // A barring is evidence of the lock, and fixes the lesson before what lies past the gate.
+        expect(gameInputProblems(gated([{ before: 'lesson', after: 'beyond', lock: 'barred' }], [barred]))).toEqual([]);
+        // It is what happened to the one who came without: nobody is held to it, before or after.
+        expect(gameInputProblems(gated([{ before: 'lesson', after: 'barred', lock: 'barred' }], [barred]))).toEqual([{ code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].after' }]);
+        expect(gameInputProblems(gated([{ before: 'barred', after: 'beyond', lock: 'barred' }], [barred]))).toEqual([{ code: 'FIXED_PAIR_NOT_OF_THE_LOCK', path: 'fixedOrder[0].before' }]);
     });
 
     it('a fixed pair with no lock, or one whose "lock" is some other move, is refused', () => {
         expect(gameInputProblems(mine({ fixedOrder: [{ before: 'lesson', after: 'trial', lock: 'sell' }] }))).toEqual([{ code: 'FIXED_NEEDS_A_LOCK', path: 'fixedOrder[0].lock' }]);
         expect(gameInputProblems(mine({ fixedOrder: [{ before: 'lesson', after: 'trial', lock: 'nothing' }] }))).toEqual([{ code: 'FIXED_NEEDS_A_LOCK', path: 'fixedOrder[0].lock' }]);
+    });
+
+    it('the author\'s own complete table is no different: with no lock entered, a fixed order is NOT_ASSESSED, never FALSE', () => {
+        const a = assess([TAUGHT_THEN_TESTED('FIXED')], mine({ basis: 'OWN_TABLE' }));
+        expect(gameFinding(a, 'TaughtThenTested', ['dodging'])).toEqual({ value: 'NOT_ASSESSED', reason: 'NO_FIXED_ORDER' });
+        // With a lock entered, the table is complete: a pair it does not fix is not fixed.
+        const withLock = assess([TAUGHT_THEN_TESTED('FIXED')], { ...gated([{ before: 'lesson', after: 'opened', lock: 'opened' }]), basis: 'OWN_TABLE' });
+        expect(gameFinding(withLock, 'TaughtThenTested', ['dodging'])).toEqual({ value: 'FALSE' });
     });
 
     it('an occurrence known from outside the run has no place in it: a comparison over it is UNKNOWN, never guessed', () => {
@@ -305,14 +355,14 @@ describe('a dissection is checked against the vocabulary, every problem at once'
     });
 
     it('a fixed order that turns back on itself is refused', () => {
-        const locked = [...mine().occurrences, { key: 'barred', move: M('BAR_THE_WAY'), part: 'quarry', args: { bars: 'gate' } }];
+        const open = (key: string) => ({ key, move: M('OPEN_THE_WAY'), part: 'quarry', args: { opens: 'gate', needs: 'dodging' } });
         expect(
             gameInputProblems(
                 mine({
-                    occurrences: locked,
+                    occurrences: [...mine().occurrences, open('first'), open('second')],
                     fixedOrder: [
-                        { before: 'lesson', after: 'trial', lock: 'barred' },
-                        { before: 'trial', after: 'lesson', lock: 'barred' },
+                        { before: 'first', after: 'second', lock: 'first' },
+                        { before: 'second', after: 'first', lock: 'first' },
                     ],
                 }),
             ),
