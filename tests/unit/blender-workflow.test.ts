@@ -4,7 +4,9 @@
  * the job reads the repository and leaves nothing but the night's engine record, no test is skipped, and neither job is a
  * required check.
  */
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 import { REPO_ROOT, repoRelativeFiles } from '../helpers/repo-files';
@@ -118,6 +120,85 @@ it('fetches both forms of one version, pinned by the hashes the proof recorded, 
     }
     expect(program.indexOf('sha256sum -c -')).toBeGreaterThan(0);
     expect(program.indexOf('tar -xJf')).toBeGreaterThan(program.indexOf('sha256sum -c -'));
+});
+
+const BLENDER = /^BLENDER_VERSION=(\S+)$/m.exec(read('scripts/fetch-blender.sh'))?.[1] ?? '';
+const ARCHIVE = `blender-${BLENDER}-linux-x64.tar.xz`;
+
+/**
+ * The script itself, with a `curl` of our own in front of the real one: Blender's server refuses, as it refuses a GitHub
+ * runner, and every other server gives a file that is not Blender. `given` is what a server hands over.
+ */
+function fetchWith(given: string, kept?: string) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-blender-'));
+    try {
+        const bin = path.join(dir, 'bin');
+        const asked = path.join(dir, 'asked.txt');
+        const downloads = path.join(dir, 'kept');
+        fs.mkdirSync(bin);
+        fs.mkdirSync(downloads);
+        fs.writeFileSync(asked, '');
+        fs.writeFileSync(
+            path.join(bin, 'curl'),
+            [
+                '#!/usr/bin/env bash',
+                'url="${!#}"',
+                `printf '%s\\n' "$*" >> '${asked}'`,
+                'case "$url" in https://download.blender.org/*) exit 22 ;; esac',
+                'out=""',
+                'while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done',
+                `printf '%s' '${given}' > "$out"`,
+                '',
+            ].join('\n'),
+            { mode: 0o755 },
+        );
+        const archive = ARCHIVE;
+        if (kept !== undefined) fs.writeFileSync(path.join(downloads, archive), kept);
+        const run = spawnSync('bash', [path.join(REPO_ROOT, 'scripts/fetch-blender.sh'), path.join(dir, 'out', 'blender'), downloads], {
+            env: { PATH: `${bin}${path.delimiter}${process.env.PATH ?? ''}` },
+            encoding: 'utf8',
+        });
+        return {
+            status: run.status,
+            said: run.stderr,
+            calls: fs.readFileSync(asked, 'utf8').split('\n').filter(Boolean),
+            unpacked: fs.existsSync(path.join(dir, 'out', 'blender')),
+            left: fs.readdirSync(downloads),
+        };
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+
+it('asks the next server when one refuses, each over HTTPS for the same file, and unpacks nothing that is not the pinned file', () => {
+    const program = read('scripts/fetch-blender.sh');
+    const servers = /^SERVERS=\(\n([\s\S]*?)\n\)$/m.exec(program)?.[1].split('\n').map((l) => l.trim()) ?? [];
+    expect(BLENDER).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(servers.length).toBeGreaterThan(2);
+    expect(servers[0]).toBe('https://download.blender.org');
+    for (const s of servers) expect(s).toMatch(/^https:\/\/[a-z0-9.-]+(?:\/[a-z0-9/-]+)?$/);
+    expect(new Set(servers).size).toBe(servers.length);
+
+    const run = fetchWith('not blender');
+    // Blender's own server refused, and that did not end it: every server after it was asked, in the order of the list.
+    expect(run.calls.map((c) => c.split(' ').pop())).toEqual(servers.map((s) => `${s}/release/Blender${BLENDER.split('.').slice(0, 2).join('.')}/${ARCHIVE}`));
+    for (const c of run.calls) expect(c).toContain("--proto =https --proto-redir =https");
+    // What they gave is not the file: nothing is kept, nothing unpacked, and the job fails.
+    expect(run.status).toBe(1);
+    expect(run.said).toContain('no server gave');
+    expect(run.said).toContain('https://download.blender.org did not give the file');
+    expect(run.said).toContain(`what ${servers[1]} gave is not the file this script names`);
+    expect(run.unpacked).toBe(false);
+    expect(run.left).toEqual([]);
+});
+
+it('does not trust a file its cache kept: one that is not the pinned file is removed and fetched again', () => {
+    const run = fetchWith('still not blender', 'something a cache kept');
+    expect(run.said).toContain(`the kept ${ARCHIVE} is not the file this script names`);
+    expect(run.calls.length).toBeGreaterThan(1);
+    expect(run.status).toBe(1);
+    expect(run.unpacked).toBe(false);
+    expect(run.left).toEqual([]);
 });
 
 it('installs by hash alone, names its Python, and keeps only the two downloads in a cache', () => {
