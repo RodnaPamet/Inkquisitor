@@ -8,6 +8,8 @@
  *   - no word of a studied game is in a column as itself, in the audit trail, the workspace export, a book's bundle or
  *     its search;
  *   - a dump taken with the one spelling that works holds no evidence row, and with either wrong spelling holds them;
+ *     the backup script's own dump holds none either, its row counts leave the same tables out, and a restore of it
+ *     agrees with them;
  *   - deleting a study removes its rows, its key and its folder, keeps its audit rows, and leaves an old copy of a
  *     sealed column that nothing can open;
  *   - the hosted edition refuses every write, and where studies are not offered every route is a 404.
@@ -25,7 +27,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { NextRequest } from 'next/server';
-import { prisma } from '@/lib/db';
+import { createDatabase, prisma } from '@/lib/db';
 import { runInWorkspaceContext } from '@/lib/db/rls-middleware';
 import { EvidenceClaimRepository, EvidenceItemRepository, EvidenceNotGrantedError, EvidenceStudyRepository, EvidenceUnitRepository } from '@/app-layer/repositories/evidence.repository';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
@@ -35,7 +37,7 @@ import { startWorkspaceExport } from '@/app-layer/usecases/workspace-export';
 import { playTarget, type ActGrant } from '@/lib/game/evidence/acts';
 import { evidenceFolder } from '@/lib/game/evidence/folders';
 import { STUDY_BASES } from '@/lib/game/evidence/rights';
-import { EVIDENCE_DUMP_EXCLUDE, EVIDENCE_DUMP_PATTERN, EVIDENCE_TABLES, runInEvidenceRoom, type EvidenceTx } from '@/lib/game/evidence/room';
+import { EVIDENCE_DUMP_EXCLUDE, EVIDENCE_DUMP_PATTERN, EVIDENCE_TABLES, isEvidenceTable, runInEvidenceRoom, type EvidenceTx } from '@/lib/game/evidence/room';
 import { newStudyKey, openEvidence, SealedFileError } from '@/lib/game/evidence/seal';
 import { CLAIMS_PER_STUDY_MAX, ITEMS_PER_STUDY_MAX, STUDIES_PER_WORKSPACE_MAX, UNITS_PER_STUDY_MAX } from '@/lib/game/evidence/vocabulary';
 import { GAME_STUDIES_RELEASED } from '@/lib/game/release';
@@ -496,6 +498,86 @@ describe('a dump', () => {
         // And the right spelling over the same narrowed dump holds none: the two differ in the pattern alone.
         const right = textOf(tool('pg_dump', ['--format=custom', '--no-password', '--table="Evidence"*', EVIDENCE_DUMP_EXCLUDE, `--dbname=${url}`]));
         for (const id of rows) expect([id.slice(0, 24), right.includes(id)]).toEqual([id.slice(0, 24), false]);
+    });
+
+    /**
+     * deploy/backup/backup.sh's own `snapshot_dump`, run with its database tools pointed here: the dump it takes holds no
+     * evidence row, its row counts name no evidence table, and a restore of the dump holds exactly the counted rows (what
+     * the restore drill's scripts/restore-verify.ts compares) with every evidence table there and empty.
+     */
+    it('taken by the backup script holds none of their rows, its counts leave the same tables out, and a restore of it agrees with the counts', async () => {
+        const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ink-evidence-backup-'));
+        const scratch = `${new URL(process.env.DATABASE_URL!).pathname.slice(1)}_evidence_${process.pid}`;
+        const scratchUrl = (() => {
+            const u = new URL(url);
+            u.pathname = `/${scratch}`;
+            return u.toString();
+        })();
+        let restored: ReturnType<typeof createDatabase>['client'] | null = null;
+        try {
+            const dumpFile = path.join(dir, 'db.dump');
+            // The tools as the other tests take them (PATH, or CI's container), the dump read from its file: pg_restore stops
+            // reading a large dump on a pipe once it has what it needs.
+            const bash = (body: string, ...args: string[]) => {
+                const tools = 'tool() { if [[ -n "${PG_TOOLS_CONTAINER:-}" ]]; then docker exec -i "$PG_TOOLS_CONTAINER" "$@"; else "$@"; fi; }';
+                const run = spawnSync('bash', ['-c', ['set -euo pipefail', tools, body].join('\n'), 'evidence', ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, DUMP_URL: url } });
+                expect([run.status, run.stderr]).toEqual([0, '']);
+            };
+            bash(
+                [
+                    `source "${path.join(REPO_ROOT, 'deploy/backup/backup.sh')}"`,
+                    // The script's own two, as it defines them but for where they connect.
+                    'db_psql() { tool psql -X -q -A -t -v ON_ERROR_STOP=1 "--dbname=$DUMP_URL"; }',
+                    'db_pg_dump() { tool pg_dump --format=custom --no-password "--dbname=$DUMP_URL" "$@"; }',
+                    'snapshot_dump "$1" "$2"',
+                ].join('\n'),
+                dumpFile,
+                path.join(dir, 'counts.tsv'),
+            );
+            const counts = new Map(
+                (await fs.readFile(path.join(dir, 'counts.tsv'), 'utf8'))
+                    .split('\n')
+                    .filter(Boolean)
+                    .map((l) => l.split('\t'))
+                    .map(([t, n]) => [t, Number(n)] as const),
+            );
+            const migrations = counts.get('migrations');
+            counts.delete('migrations');
+            expect(migrations).toBeGreaterThan(0);
+
+            // The counts name every table of the schema but the room's, and none of the room's.
+            const tables = (await prisma.$queryRaw<Array<{ t: string }>>`SELECT c.relname AS t FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') ORDER BY 1`).map((x) => x.t);
+            expect([...counts.keys()].sort()).toEqual(tables.filter((t) => !isEvidenceTable(t)).sort());
+            expect(tables.filter(isEvidenceTable).sort()).toEqual([...EVIDENCE_TABLES].sort());
+            expect(counts.get('Workspace')).toBeGreaterThan(1);
+
+            bash('tool pg_restore --file=- < "$1" > "$2"', dumpFile, path.join(dir, 'dump.sql'));
+            const text = await fs.readFile(path.join(dir, 'dump.sql'), 'utf8');
+            for (const table of EVIDENCE_TABLES) expect([table, new RegExp(`^COPY public\\."${table}" `, 'm').test(text)]).toEqual([table, false]);
+            const rows = await planted();
+            for (const id of rows) expect([id.slice(0, 24), text.includes(id)]).toEqual([id.slice(0, 24), false]);
+
+            // Restored, as the drill restores it: every counted table holds its count, and the room's tables are there, empty.
+            await prisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${scratch}" WITH (FORCE)`);
+            await prisma.$executeRawUnsafe(`CREATE DATABASE "${scratch}"`);
+            bash('tool pg_restore --exit-on-error --no-password "--dbname=$2" < "$1"', dumpFile, scratchUrl);
+            restored = createDatabase(`${scratchUrl}?schema=public`).client;
+            for (const [table, n] of counts) {
+                const [{ c }] = await restored.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "${table}"`);
+                expect([table, c]).toEqual([table, n]);
+            }
+            for (const table of EVIDENCE_TABLES) {
+                const [{ c }] = await restored.$queryRawUnsafe<Array<{ c: number }>>(`SELECT count(*)::int AS c FROM "${table}"`);
+                expect([table, c]).toEqual([table, 0]);
+            }
+            // While the database dumped holds the planted study.
+            const [{ here }] = await prisma.$queryRaw<Array<{ here: number }>>`SELECT count(*)::int AS here FROM "EvidenceStudy" WHERE "id" = ${mine.studyId}`;
+            expect(here).toBe(1);
+        } finally {
+            await restored?.$disconnect();
+            await prisma.$executeRawUnsafe(`DROP DATABASE IF EXISTS "${scratch}" WITH (FORCE)`);
+            await fs.rm(dir, { recursive: true, force: true });
+        }
     });
 });
 

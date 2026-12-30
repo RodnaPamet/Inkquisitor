@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, cpSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { EVIDENCE_DUMP_EXCLUDE } from '@/lib/game/evidence/room';
 import { REPO_ROOT } from '../../helpers/repo-files';
 
 /** A file's inode, read through a descriptor, so a test that later writes the file never stats the path first. */
@@ -129,6 +130,8 @@ case "$1" in
     fi
     if [[ "$*" == *" exec -T postgres pg_dump "* ]]; then
       [[ -n "\${FAKE_FAIL_DUMP:-}" ]] && { echo 'pg_dump: error: connection failed' >&2; exit 1; }
+      # Each argument on a line of its own: what pg_dump would be handed, word by word.
+      printf '%s\\n' "$@" > "$FAKE_LOG.pg_dump"
       printf 'PGDMP-fake-dump'; exit 0
     fi
     if [[ "$*" == *" run --rm --no-deps migrate"* && -n "\${FAKE_FAIL_MIGRATE:-}" ]]; then echo 'Error: P3009 migrate found failed migrations' >&2; exit 1; fi
@@ -440,11 +443,18 @@ describe('deploy/apply.sh on the Mac Mini (a BSD userland, fake Docker)', () => 
         plant('20261201T000000Z-before-000000000008.dump', 1);
         plant('20261201T000000Z-before-000000000007.dump.age.partial', 1);
         f.clearCalls();
+        // A file an unquoted star would match in the apply's own directory: the word pg_dump gets would be this name.
+        const trap = path.join(f.repo, `${EVIDENCE_DUMP_EXCLUDE.slice(0, -1)}1`);
+        writeFileSync(trap, '');
         const r = f.run('deploy/apply.sh', { CONFIRM: '1' });
+        rmSync(trap);
         expect(r.stderr).toBe('');
         expect(r.stdout).toContain('pre-migration dump: kept, encrypted (the newest 3 are kept; one older than 35 days goes at the next apply)');
         const calls = f.calls();
-        const dump = calls.findIndex((c) => / exec -T postgres pg_dump -U postgres --format=custom inkquisitor$/.test(c));
+        const dump = calls.findIndex((c) => / exec -T postgres pg_dump -U postgres --format=custom --exclude-table-data="Evidence"\* inkquisitor$/.test(c));
+        // The evidence room's rows are left out (17.1, D82), by ONE word, exactly room.ts's, its quotes and star intact.
+        const words = readFileSync(`${f.log}.pg_dump`, 'utf8').split('\n').filter(Boolean);
+        expect(words.slice(words.indexOf('pg_dump'))).toEqual(['pg_dump', '-U', 'postgres', '--format=custom', EVIDENCE_DUMP_EXCLUDE, 'inkquisitor']);
         const migrate = calls.findIndex((c) => / run --rm --no-deps migrate$/.test(c));
         expect(dump).toBeGreaterThan(0);
         expect(dump).toBeLessThan(migrate);
