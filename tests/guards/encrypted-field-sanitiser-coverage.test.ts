@@ -197,6 +197,14 @@ const COVERAGE: Readonly<Record<string, Classification>> = {
         sanitiser: 'newFileKey',
         derived: 'A random 256-bit key, base64, made by newFileKey: no author text.',
     },
+    // Phase 17.1 (D82): a study's own key. The `sealed` columns it seals are not in the manifest: each is named, with its
+    // sanitiser, in `tests/guards/evidence-columns.test.ts`.
+    'EvidenceKey.studyKey': {
+        repository: 'EvidenceKeyRepository',
+        writeMethods: ['create'],
+        sanitiser: 'newStudyKey',
+        derived: 'A random 256-bit key, base64, made by newStudyKey (file-seal\'s newFileKey): no author text.',
+    },
     // Phase 6.3 (D40): the materials. An answer is plain text (one line an item for a list question); a version's
     // items are one JSON string, each item's text one plain line; an agent's name one line, the personal line paragraphs.
     'MaterialAnswer.text': { repository: 'MaterialAnswerRepository', writeMethods: ['create'], sanitiser: 'sanitiseMaterialAnswerForStorage' },
@@ -275,6 +283,7 @@ const REPOSITORIES: Readonly<Record<string, { file: string; model: string }>> = 
     ExportSnapshotRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportSnapshot' },
     ExportFileRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'Export' },
     ExportCoverRepository: { file: 'src/app-layer/repositories/export-file.repository.ts', model: 'ExportCover' },
+    EvidenceKeyRepository: { file: 'src/app-layer/repositories/evidence.repository.ts', model: 'EvidenceKey' },
     MaterialAnswerRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialAnswer' },
     MaterialVersionRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'MaterialVersion' },
     QueryLetterVariantRepository: { file: 'src/app-layer/repositories/materials.repository.ts', model: 'QueryLetterVariant' },

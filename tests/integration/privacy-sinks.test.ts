@@ -149,6 +149,8 @@ import { executeRunRollback } from '@/app-layer/tool-host/rollback';
 import { askForLook, chooseTool, getTools } from '@/app-layer/usecases/tools';
 import { executeGameRun } from '@/app-layer/tool-host/run';
 import { inLocalLane } from '../helpers/edition';
+import { seedEvidence } from '../helpers/evidence';
+import { createGameStudy, declareGameStudy, deleteGameStudy, getGameStudy, listGameStudies } from '@/app-layer/usecases/game-studies';
 import { madeUpMachine } from '../helpers/made-up-machine';
 import { hostDeps, hostFolders } from '../helpers/tool-host';
 import { INK, makeFakeSubject } from '../helpers/fake-tool';
@@ -898,6 +900,38 @@ it('a marker planted in every author-text path reaches no log line, span, Sentry
             await subject.dispose();
         }
     });
+
+    // A study of a game (Phase 17.1, D82): its title, version, platform and store, the names, parts, licence and file
+    // paths declared of it, a part, a note and a claim, each carrying the marker and each sealed under the study's own key;
+    // a title too long to keep and a declaration refused with a marked name in it; read back by its author; and deleted.
+    // The evidence room is in no sink: its audit rows hold a basis, a country, a code and counts.
+    {
+        const study = await seedEvidence(ctx, MARKER);
+        await inLocalLane(async () => {
+            const tooLong = await wrapped(() => createGameStudy(ctx, { title: `${MARKER} ${'t'.repeat(5_000)}`, version: '1', basis: 'OWN_WORK', mode: 'PLAY' }));
+            expect(tooLong.status).toBe(400);
+            expect((await tooLong.text()).toLowerCase()).not.toContain(MARKER.toLowerCase());
+            const refused = await wrapped(() =>
+                declareGameStudy(ctx, study.studyId, { lawfulCopy: false, noDuty: true, country: 'OTHER', rightsHolder: 'ME', protection: 'NO', antiCheat: 'NO', online: 'NO', termsBarAnalysis: 'NO', details: { rightsHolderName: marked('A studio'), files: [{ path: `${MARKER}/game.pak`, sha256: 'cd'.repeat(32) }] } }),
+            );
+            expect(refused.status).toBe(403);
+            const refusal = await refused.text();
+            expect(refusal).toContain('COPY_NOT_LAWFUL');
+            expect(refusal.toLowerCase()).not.toContain(MARKER.toLowerCase());
+            expect(await (await wrapped(() => getGameStudy(ctx, study.studyId))).text()).toContain(MARKER);
+            expect(await (await wrapped(() => listGameStudies(ctx))).text()).toContain(MARKER);
+        });
+        const stored = await prisma.$queryRaw<unknown[]>`SELECT row_to_json(s) AS study, (SELECT json_agg(row_to_json(d)) FROM "EvidenceDeclaration" d WHERE d."studyId" = s."id") AS declarations, (SELECT json_agg(row_to_json(u)) FROM "EvidenceUnit" u WHERE u."studyId" = s."id") AS units, (SELECT json_agg(row_to_json(i)) FROM "EvidenceItem" i WHERE i."studyId" = s."id") AS items, (SELECT json_agg(row_to_json(c)) FROM "EvidenceClaim" c WHERE c."studyId" = s."id") AS claims, (SELECT json_agg(row_to_json(k)) FROM "EvidenceKey" k WHERE k."studyId" = s."id") AS keys FROM "EvidenceStudy" s WHERE s."id" = ${study.studyId}`;
+        expect(stored).toHaveLength(1);
+        expect(JSON.stringify(stored).toLowerCase()).not.toContain(MARKER.toLowerCase());
+        const deleted = await wrapped(async () => {
+            await deleteGameStudy(ctx, study.studyId, { appData: null });
+            return { deleted: true };
+        });
+        expect(deleted.status).toBe(200);
+        const trail = await prisma.auditLog.findMany({ where: { workspaceId: ctx.workspaceId, action: { startsWith: 'GAME_STUDY_' } }, select: { action: true } });
+        expect([...new Set(trail.map((r) => r.action))].sort()).toEqual(['GAME_STUDY_CREATED', 'GAME_STUDY_DECLARED', 'GAME_STUDY_DELETED', 'GAME_STUDY_REFUSED']);
+    }
 
     // The AI-use record (Phase 7.4): the book's record, exported after every marked path above, holds counts and dates
     // only — not the marked title, entries, answers, scenes or materials — and its audit row counts.

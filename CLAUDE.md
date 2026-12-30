@@ -1267,6 +1267,23 @@ src/lib/tools/               → catalogue version 5: the step `mesh.collision`,
 tests/unit/game/asset/{engine-pictures,name-rules}.test.ts; bridges/blender/tests/{blender/test_engine_files,unit/test_fbx}.py
 ```
 
+Phase 14.6 (bringing files in: a file, a folder, the one free library, the credits; D77, D85, D87) added:
+
+```
+src/lib/edition.ts           → `hasShell`: whether a shell (and its file dialog) stands round this process; no today
+src/lib/game/asset/intake/   → kinds (what a file is by its name; client-safe), pre-read (a picture's and a sky's claims), gltf-pack (a
+                               `.gltf` and its side files as one GLB), file-handle (a dialog's one-use handle), folder-list, errand-words
+                               (client-safe) + errands (what the page asked the host, on the disk)
+src/lib/game/asset/library/  → polyhaven (THE one module that names its hosts; what was read of its terms), index (search, the small
+                               picture), setting (on or off, on this computer), words (client-safe)
+src/lib/game/asset/          → loose-pictures (a surface's pictures as our three masters), credits (`CREDITS.md`, pure)
+src/app-layer/               → tool-host/errands (the job `asset-errand`), usecases/{asset-errands,asset-credits}
+src/app/api/w/[workspaceSlug]/{books/[bookId]/assets/{errands/**,library/pictures/[id],credits},tools/library}
+src/components/assets/BringIn.tsx; docs/user/how-to/game-bring-in-a-model.md
+tests/guards/asset-library-two-doors.test.ts; tests/helpers/asset-intake.ts (`fakeLibrary`); tests/integration/asset-bring-in.test.ts;
+tests/unit/game/asset/{intake/intake,library,credits}.test.ts
+```
+
 Phase 17.1, first part (studying a game: the words and the shapes; D81; no table, route or page yet) added:
 
 ```
@@ -1292,33 +1309,24 @@ docs/user/how-to/game-readiness.md; tests/helpers/milestones.ts (`seedMilestone`
 tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts, tests/rendered/game-readiness-page.test.tsx
 ```
 
-- **A game's Readiness, milestones and design document (12.9; D74, D77).** THE READINESS PAGE PICKS ITS CHECKLIST BY MEDIUM: a
-  game's is `getGameReadiness` over `src/lib/game/readiness` (never `src/lib/readiness`, the launch review's), under 6.1's
-  rules: computed on read, never cached (both are in `readiness-never-cached.test.ts`), no score, an item over nothing NOT
-  ASSESSED with a worded reason, every item defined in `docs/user/how-to/game-readiness.md` by its label. The book's
-  readiness API stays a 404 for a game. Its last item reads the game as 12.7's page does (`readStructureGame`, then
-  `checkStructure`) and NEVER calls `getGameStructure`, which plays the economy; "certain" is `CERTAIN_FINDINGS` and no
-  other, all three made over a read that was not cut. A new item reads by aggregate or joins a statement that is there:
-  the statements are the same at 50 entries and at 2,000. A MILESTONE records the whole game in the request: read first, in
-  a RepeatableRead transaction of its own (`readGameSnapshot`), then stored as a GAME `ExportSnapshot` under its content
-  lock, behind the writability seam. Marking one, and "what changed since", hold the whole game in the web process, so each
-  takes a process `export` stream slot first and, for a large game or a large recorded version (measured before anything
-  is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
-  the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
-  `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
-  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change; it compares rows, links and `refs` (a story
-  entry a link points at, renamed), and a new part of the spec a tool reads joins that comparison, since the page says of
-  nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
-  RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
-  and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
-  `fromMilestone`, a column. A spec from a milestone is newest-of-a-kind only against specs of the same recorded version,
-  a spec of the game now only against its own (`expireOlderOfKind`'s group). The OWNER deletes a milestone of a game
-  read-only on the plan (a part deletion: `assertNotSampleBook`, no plan refusal); marking one asks the seam (owner,
-  2026-12-30). THE DESIGN DOCUMENT (GDD_MARKDOWN, free on every plan;
-  GDD_DOCX, GDD_PDF on `EXPORTS_ALL`) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
-  yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
-  A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
-  copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
+
+Phase 17.1, second part (studying a game: rights, the evidence tables and the wall; D81, D82; no page, tool or model call yet) added:
+
+```
+src/lib/game/evidence/       → rights (THE matrix: five grounds by nine acts; imports nothing), acts (the rules above it,
+                               `strictest` among them, judgeAct, assertActAllowed and its ActGrant; terms that bar analysis
+                               refuse every tool act, TERMS_BAR_ANALYSIS, owner 2026-12-30), vocabulary (codes, the 25 refusals, bounds;
+                               client-safe), room (EVIDENCE_TABLES, runInEvidenceRoom, THE dump pattern), seal (a study's key),
+                               storage (THE sanitisers of what is sealed), folders (`<app data>/evidence/<folderId>/`)
+src/lib/game/{release,studies-offered}.ts → GAME_STUDIES_RELEASED; studiesOffered, evidenceKeptHere (the capability `evidence`)
+prisma/schema/evidence.prisma, prisma/migrations/20261231140000_evidence_room → the eight Evidence tables, their CHECKs and
+                               triggers, and the RESTRICTIVE policy `evidence_room`
+src/app-layer/               → repositories/evidence.repository.ts, usecases/game-studies.ts, schemas/game-studies.ts
+src/app/api/w/[workspaceSlug]/game-studies/** → list, create, read, delete, declare
+src/lib/launch/study-rights.ts, docs/launch-reviews/game-study-review.md → counsel's sign-off, a row a cell (unsigned)
+tests/guards/{evidence-room-stays-off-the-design-model-path,evidence-columns}.test.ts; tests/integration/evidence-room.test.ts;
+tests/unit/game/{study-rights,evidence-vocabulary}.test.ts; tests/helpers/evidence.ts (seedEvidence: a row of each table)
+```
 
 ## Rules every change obeys
 
@@ -4642,6 +4650,33 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   built spec before a byte is stored (`SPEC_INVALID` is our fault, never the author's). The Markdown is made from the
   spec object alone. The first spec of a game needs `noticeSeen` (409 `SPEC_NOTICE_NOT_SEEN`). Both kinds are named by
   the first twelve characters of the JSON's SHA-256.
+- **A game's Readiness, milestones and design document (12.9; D74, D77).** THE READINESS PAGE PICKS ITS CHECKLIST BY MEDIUM: a
+  game's is `getGameReadiness` over `src/lib/game/readiness` (never `src/lib/readiness`, the launch review's), under 6.1's
+  rules: computed on read, never cached (both are in `readiness-never-cached.test.ts`), no score, an item over nothing NOT
+  ASSESSED with a worded reason, every item defined in `docs/user/how-to/game-readiness.md` by its label. The book's
+  readiness API stays a 404 for a game. Its last item reads the game as 12.7's page does (`readStructureGame`, then
+  `checkStructure`) and NEVER calls `getGameStructure`, which plays the economy; "certain" is `CERTAIN_FINDINGS` and no
+  other, all three made over a read that was not cut. A new item reads by aggregate or joins a statement that is there:
+  the statements are the same at 50 entries and at 2,000. A MILESTONE records the whole game in the request: read first, in
+  a RepeatableRead transaction of its own (`readGameSnapshot`), then stored as a GAME `ExportSnapshot` under its content
+  lock, behind the writability seam. Marking one, and "what changed since", hold the whole game in the web process, so each
+  takes a process `export` stream slot first and, for a large game or a large recorded version (measured before anything
+  is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
+  the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
+  `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
+  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change; it compares rows, links and `refs` (a story
+  entry a link points at, renamed), and a new part of the spec a tool reads joins that comparison, since the page says of
+  nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
+  RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
+  and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
+  `fromMilestone`, a column. A spec from a milestone is newest-of-a-kind only against specs of the same recorded version,
+  a spec of the game now only against its own (`expireOlderOfKind`'s group). The OWNER deletes a milestone of a game
+  read-only on the plan (a part deletion: `assertNotSampleBook`, no plan refusal); marking one asks the seam (owner,
+  2026-12-30). THE DESIGN DOCUMENT (GDD_MARKDOWN, free on every plan;
+  GDD_DOCX, GDD_PDF on `EXPORTS_ALL`) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
+  yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
+  A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
+  copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
 - **Figures and conditions (Phase 12.3; D74).** A `number` field (unit, min, max, decimals, all in the template) holds a
   plain number, refused by code (`numberRefusal`) and never rounded or clamped; empty is no value, never 0. A
   `condition` is `{ all }` / `{ any }` over atoms `{ is, id, atLeast }` (three deep, 8 to a list, 16 in all), stored as
@@ -4657,7 +4692,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the
@@ -4808,6 +4843,27 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (a new thing the maker leaves out gets both). The glTF library is made by `quietIo` alone: left to itself it writes a
   file's own words to the console. A pixel test samples the middle of a flat side, never an edge, at a place worked out in
   the test.
+- **Bringing files in (Phase 14.6; D77, D85, D87).** WHAT A FILE IS comes from `intakeKindOf` and nowhere else, and each
+  kind has its own reader of what the file claims before anything opens it (`prefilterGlb`, `preReadLoose`); a `.gltf` is
+  packed by `packGltf`, which reads no side file whose name leaves the folder. A picture or a sky is role `master` alone.
+  A PATH OR A HANDLE: where `hasShell()` says yes a route takes the dialog's one-use handle and refuses a typed path, and
+  the other way about where it says no (today, everywhere); 11.5 builds the shell that issues a handle. A FILE THAT IS IN
+  THE GAME ALREADY MAKES NO NEW VERSION (`ALREADY_HERE`, by hash, over every version of the game), unless the ask
+  records another licence, maker or address than every version that holds it (`cameFromKey`): that is the only way a
+  wrong record, or "I don't know", is put right. A folder is listed first, copies nothing and gives the host a turn after
+  every file; its confirmation names files of that list by index, each with the size and hash the list found (`expect`;
+  of a `.gltf` the hash is of the GLB it becomes, `kept`), and no request may say `expect`, `map` or origin LIBRARY
+  (`assetAskInput`). A listed file whose full path would not be kept as it is (`keptAsItIs`: a control character, a
+  space at its end, past the bound) is refused NAME_NOT_KEPT, unopened. What the page asks the host
+  that a payload may not hold (a folder's path, a search word) waits on the disk as an errand; the job carries ids.
+  THE LIBRARY has two doors (the guard lists them) and one module that names its three hosts; off until turned on, and
+  off asks nobody: each door asks `libraryIsOn` itself before its first request. HTTPS, a listed host, a redirect only to
+  a listed host, a deadline, a byte limit, the size and hash the answer stated; an id or a name of theirs is never a path,
+  and what is fetched is written under names of ours. Its text is data on a result, drawn through `shownText`, and reaches
+  no prompt. The search word is not sent: the list of one kind is fetched and searched here. No new origin joins the
+  page's policy: a picture comes through our own route. A TEST NEVER ASKS THE REAL ONE: the fetch is `fakeLibrary`.
+  `CREDITS.md` is made by `creditsFile` from the rows, the same bytes each time, and says what was recorded, never who
+  owns anything; its sentences are counsel's (`GAME_REVIEWED_PATHS`). Bringing files in never writes the bible.
 - **A level's layout (Phase 14.3; D77).** The author owns the rows, the rules and the pins; `solved` is code's and nobody
   sends it. It is no bible entry and writes nothing there: each save is the level's next `GameDocument`, over the number the
   page read (409 `VERSION_CONFLICT`), solved with no transaction open. THE SOLVER (`solve.ts`): the same rows and seed give the
@@ -4902,6 +4958,30 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   only over the author's own complete table. A locator is checked against what the application holds (`checkEvidence`); a
   kind with nothing held is refused, and TELEMETRY counts for the author's own builds alone. `role-kinds.json` names only
   kinds a game's bible offers, in the bible's order, and an edit after its review reads as unreviewed.
+- **Studying a game: rights and the evidence room (Phase 17.1; D81, D82).** BUILT DARK (`GAME_STUDIES_RELEASED`): every
+  usecase asks `assertStudiesOffered` first (a 404), and EVIDENCE IS KEPT ONLY ON THE AUTHOR'S OWN COMPUTER (the capability
+  `evidence`): the hosted edition reads and refuses every write 403 `STUDY_LOCAL_ONLY`. `game.study` is the OWNER's and an
+  EDITOR's, never a collaborator's. THE MATRIX is `RIGHTS_MATRIX[basis][act]` in `rights.ts`, a frozen constant that imports
+  nothing; no setting, variable or file changes a cell. A cell that waits for counsel turns ALLOW only with counsel's row for
+  THAT cell in `docs/launch-reviews/game-study-review.md`, the rules they read unchanged since (`studyCellRefusals`,
+  `STUDY_REVIEWED_PATHS`); a cell that waits for the owner only by an owner decision; a file with a lock on it never. EVERY
+  ACT ASKS `assertActAllowed` and nothing else decides: its `ActGrant` is what the repository's writers of a part, a piece
+  of evidence, a claim and a run take, so a write with no grant does not type-check and is refused at run time; a writer comes in
+  through `withActGrant` (`usecases/game-studies.ts`), which audits a refused act after its transaction rolled back; those
+  writers count a study's parts, pieces and claims themselves, under the study's lock (409 `STUDY_FULL`). A refusal is
+  a code of `STUDY_REFUSALS`, worded on its own under `game.study.refusals`, audited with the code, ground and act alone; a
+  declaration that says the copy was not come by properly, or that a duty not to look stands, is refused and NOT stored. A
+  declaration is append-only (grant and trigger); a study's ground, mode and folder never change. TWO LOCKS: the `Evidence…`
+  tables are reached only through `runInEvidenceRoom` (`EvidenceTx`), the one setter of `app.evidence_room`, which their
+  RESTRICTIVE `evidence_room` policy asks; and no model module reaches a module of the room, nor the room a model module
+  (the guard's census: a new module that names an evidence table joins it; the two written exceptions are the files 17.3 and
+  17.4 will add). THE ENCRYPTION EXCEPTION: the room's text is NOT in the encrypted-fields manifest. Each row's words are one
+  `sealed` column (`ev1:`, CHECKed), sealed by `seal.ts` under the study's own key, which IS in the manifest
+  (`EvidenceKey.studyKey`); only `storage.ts` makes a document that may be sealed (`Sealable`), and every other column is an
+  id, a code, a hash or a figure (`tests/guards/evidence-columns.test.ts` classifies each: a new column fails until it is).
+  Deleting a study deletes its key with it, folder first. LEFT OUT OF EVERY COPY: backups (`EVIDENCE_DUMP_EXCLUDE`, the only
+  pg_dump spelling that works), the workspace export (its README says so), the bundle, search, vectors; never say evidence
+  is backed up, or call the room a separate store. No page or message prints a word of `NEVER_PRINTED`.
 - **Sanitising author text.** Every author-text write sanitises at the
   usecase layer before it is stored: plain text through `plainLine` /
   `plainBlock` (`src/lib/bible/text.ts`, over `sanitizePlainText`), rich text

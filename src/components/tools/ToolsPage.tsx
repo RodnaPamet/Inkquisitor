@@ -46,7 +46,7 @@ function useRefusal(): (err: unknown) => string {
     );
 }
 
-export function ToolsPage({ workspaceSlug, initial }: { workspaceSlug: string; initial: ToolsView }) {
+export function ToolsPage({ workspaceSlug, initial, libraryOn = false }: { workspaceSlug: string; initial: ToolsView; libraryOn?: boolean }) {
     const t = useTranslations('game.tools');
     const refusal = useRefusal();
     const api = useMemo(() => toolsApi(workspaceSlug), [workspaceSlug]);
@@ -54,6 +54,7 @@ export function ToolsPage({ workspaceSlug, initial }: { workspaceSlug: string; i
     const [busy, setBusy] = useState(false);
     const [reads, setReads] = useState(0);
     const [choosing, setChoosing] = useState<Tool | null>(null);
+    const [library, setLibrary] = useState(libraryOn);
 
     const reload = useCallback(async () => {
         try {
@@ -154,6 +155,16 @@ export function ToolsPage({ workspaceSlug, initial }: { workspaceSlug: string; i
                     </Button>
                 </Card>
             ))}
+            <Card className="space-y-default p-default" data-testid="tools-library">
+                <Heading level={2}>{t('library.title')}</Heading>
+                <p className="max-w-prose text-sm text-content-muted">{t('library.help')}</p>
+                <p aria-live="polite" className="text-sm text-content-default" id="tools-library-state">
+                    {t(library ? 'library.on' : 'library.off')}
+                </p>
+                <Button variant="secondary" disabled={busy} onClick={() => void act(async () => setLibrary((await api.library(!library)).on))} id="tools-library-switch">
+                    {t(library ? 'library.turnOff' : 'library.turnOn')}
+                </Button>
+            </Card>
             {choosing ? <ChooseDialog key={choosing} tool={choosing} busy={busy} onClose={() => setChoosing(null)} onChoose={(path) => act(() => api.choose(choosing, path))} /> : null}
         </div>
     );

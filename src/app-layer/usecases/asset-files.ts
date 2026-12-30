@@ -14,7 +14,10 @@ import { GameAssetRepository, GameAssetVersionRepository } from '@/app-layer/rep
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
-import { ASKED_ENDING, assetAskSchema } from '@/lib/game/asset/ask';
+import { hasShell } from '@/lib/edition';
+import { assetAskInput, type AskedFile, type AssetAsk } from '@/lib/game/asset/ask';
+import { intakeKindOf } from '@/lib/game/asset/intake/kinds';
+import { LOOSE_ROLE } from '@/lib/game/asset/vocabulary';
 import { assetAskForStorage } from '@/lib/game/asset/storage';
 import { logger } from '@/lib/observability/logger';
 import { safeErrorMeta } from '@/lib/observability/safe-error';
@@ -24,6 +27,8 @@ import { requireWritableGame } from './book-writability';
 import { refusal, requireAsset } from './game-assets';
 
 export interface AssetFileDeps {
+    /** A test's; in service `hasShell()` (`src/lib/edition.ts`). */
+    shell?: boolean;
     send?: (name: 'asset-file' | 'asset-check', payload: AssetFilePayload | AssetCheckPayload) => Promise<unknown>;
 }
 const send = (deps: AssetFileDeps, name: 'asset-file' | 'asset-check', payload: AssetFilePayload | AssetCheckPayload): Promise<unknown> => (deps.send ? deps.send(name, payload) : name === 'asset-file' ? enqueue(name, payload as AssetFilePayload) : enqueue(name, payload as AssetCheckPayload));
@@ -42,16 +47,37 @@ async function sent(deps: AssetFileDeps, name: 'asset-file' | 'asset-check', pay
 
 // ─── What the author asks for ──────────────────────────────────────
 
+/**
+ * HOW A FILE MAY BE NAMED (14.6). Where a shell stands round the application its own dialog chose the file, and the
+ * request brings that dialog's one-use handle: a typed path is refused there (400 PATH_NOT_TAKEN), since any page script
+ * could write one. Where there is no shell the typed path is the only road, and a handle is refused (HANDLE_NOT_TAKEN):
+ * nothing could have issued it. A path's name also says what the file is, so a model in a format that is not read, and a
+ * loose picture or a sky asked for an engine, are refused here, before anything is written; of a handle the tool host
+ * asks the same of the name it stands for.
+ */
+export function assertFilesAskable(files: readonly AskedFile[], shell: boolean): void {
+    for (const [index, f] of files.entries()) {
+        if ('handle' in f) {
+            if (!shell) throw new ValidationError('No file dialog of the application gave that.', { reason: 'HANDLE_NOT_TAKEN', index });
+            continue;
+        }
+        if (shell) throw new ValidationError('Choose the file in the dialog.', { reason: 'PATH_NOT_TAKEN', index });
+        const clean = cleanRootPath(f.path);
+        if (!clean.ok) throw new ValidationError('That is not a file this computer could have.', { reason: 'PATH_INVALID', problem: clean.problem, index });
+        const named = intakeKindOf(clean.path);
+        if (!named.ok) throw new ValidationError('That kind of file is not read here.', { reason: named.reason, index });
+        if (named.kind.is !== 'MODEL' && f.role !== LOOSE_ROLE) throw new ValidationError('A picture or a sky is what things are made from.', { reason: 'ROLE_NOT_FOR_FILE', index });
+    }
+}
+
 /** Files to become the next version. What was asked before and not begun gives way to it. */
 export async function askForAssetFiles(ctx: WorkspaceRequestContext, bookId: string, assetId: string, input: unknown, deps: AssetFileDeps = {}): Promise<void> {
     assertToolsOffered();
     await assertPermission(ctx, 'game.run');
-    const ask = assetAskSchema.parse(input);
-    for (const [index, f] of ask.files.entries()) {
-        const clean = cleanRootPath(f.path);
-        if (!clean.ok) throw new ValidationError('That is not a file this computer could have.', { reason: 'PATH_INVALID', problem: clean.problem, index });
-        if (!clean.path.toLowerCase().endsWith(ASKED_ENDING)) throw new ValidationError('Only GLB files are read.', { reason: 'NOT_A_GLB', index });
-    }
+    const read = assetAskInput.safeParse(input);
+    if (!read.success) throw new ValidationError('That is not a list of files to add.', { reason: 'INVALID' });
+    const ask = read.data;
+    assertFilesAskable(ask.files, deps.shell ?? hasShell());
     await runInWorkspaceContext(ctx, async (db) => {
         await requireWritableGame(db, ctx, bookId);
         await GameAssetRepository.lock(db, assetId);
@@ -64,6 +90,14 @@ export async function askForAssetFiles(ctx: WorkspaceRequestContext, bookId: str
     if (await sent(deps, 'asset-file', { workspaceId: ctx.workspaceId, assetId, userId: ctx.userId })) return;
     await runInWorkspaceContext(ctx, (db) => GameAssetRepository.refuseAsk(db, ctx.workspaceId, assetId, 'WAITING', { reason: 'NOT_SENT', file: null }));
 }
+
+/**
+ * Write what is asked on the asset's row, sanitised: false when other files of it are being read. Here, with the other
+ * writes of the column (the sanitiser guard), for the two callers 14.6 added: a folder's confirmation, and the host's own
+ * ask for what it fetched from the library.
+ */
+export const askInTx = async (db: PrismaTx, workspaceId: string, assetId: string, ask: AssetAsk, askedById: string): Promise<boolean> =>
+    GameAssetRepository.askFor(db, workspaceId, assetId, { ask: assetAskForStorage(ask), askedById, askedAt: await GameAssetRepository.now(db) });
 
 /** It became a version: nothing is asked any more. Here, with the other write of the column (the sanitiser guard). */
 export const forgetAskInTx = (db: PrismaTx, workspaceId: string, assetId: string): Promise<void> => GameAssetRepository.clearAsk(db, workspaceId, assetId);

@@ -10,6 +10,7 @@ import {
     EDITION_CAPABILITIES,
     editionVariables,
     EDITIONS,
+    hasShell,
     isLocalEdition,
     isTestServer,
     pageCapabilities,
@@ -77,6 +78,20 @@ describe('isTestServer()', () => {
     });
 });
 
+describe('hasShell()', () => {
+    it('is a packaged local application and nothing else: no server that runs today has one', () => {
+        const local = { INKQUISITOR_EDITION: 'local' };
+        expect(hasShell({ ...local, INKQUISITOR_PACKAGED: '1' })).toBe(true);
+        expect(hasShell(local)).toBe(false);
+        expect(hasShell({ ...local, INKQUISITOR_LOCAL_TEST_LANE: '1' })).toBe(false);
+        expect(hasShell({ ...local, INKQUISITOR_PACKAGED: '0' })).toBe(false);
+        expect(hasShell({})).toBe(false);
+        expect(hasShell({ INKQUISITOR_EDITION: 'online' })).toBe(false);
+        // The hosted service has none, whatever else is said.
+        expect(hasShell({ INKQUISITOR_EDITION: 'online', INKQUISITOR_PACKAGED: '1' })).toBe(false);
+    });
+});
+
 describe('capabilities()', () => {
     it('is one table with a row an edition, each row answering every question', () => {
         expect(Object.keys(EDITION_CAPABILITIES).sort()).toEqual([...EDITIONS].sort());
@@ -88,11 +103,11 @@ describe('capabilities()', () => {
     it('the online row is what the hosted service does today; the local one reaches nobody and nothing outside this computer', () => {
         expect(EDITION_CAPABILITIES.online).toEqual({
             signIn: 'SOCIAL', collaboration: true, shareLinks: true, email: true, billing: true, publicPages: true, operations: true,
-            sharedStore: 'SHARED', transportSecurity: true, modelKeySource: 'ENVIRONMENT', launchGate: true, tools: false,
+            sharedStore: 'SHARED', transportSecurity: true, modelKeySource: 'ENVIRONMENT', launchGate: true, tools: false, evidence: false,
         });
         expect(EDITION_CAPABILITIES.local).toEqual({
             signIn: 'LOCAL_OWNER', collaboration: false, shareLinks: false, email: false, billing: false, publicPages: false, operations: false,
-            sharedStore: 'PROCESS', transportSecurity: false, modelKeySource: 'KEYCHAIN', launchGate: false, tools: true,
+            sharedStore: 'PROCESS', transportSecurity: false, modelKeySource: 'KEYCHAIN', launchGate: false, tools: true, evidence: true,
         });
     });
 

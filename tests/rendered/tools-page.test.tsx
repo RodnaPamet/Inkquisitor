@@ -198,3 +198,20 @@ it('"Turn off" names the version, and one that is off can be turned on again', a
     fireEvent.click(screen.getByRole('button', { name: 'Turn on again: Maya 2027' }));
     await waitFor(() => expect(requests.filter((r) => r.method === 'PUT').map((r) => [r.url, r.body])).toEqual([[`${API}/c1`, { use: false }], [`${API}/m1`, { use: true }]]));
 });
+
+it('the free library is off until it is turned on here, and the switch says what turning it on does', async () => {
+    let on = false;
+    const { requests } = serve(view(), { [`PUT ${API}/library`]: (_url, body) => ({ json: { on: (on = (body as { on: boolean }).on) } }) });
+    await open(view());
+    const library = within(screen.getByTestId('tools-library'));
+    expect(library.getByText('Off: nothing is asked of Poly Haven')).toBeInTheDocument();
+    expect(library.getByText(/asks polyhaven\.com’s servers for its lists, pictures and files, and tells them it is Inkquisitor\. Nothing of your game is sent\./)).toBeInTheDocument();
+    // Opening the page turned nothing on.
+    expect(requests.filter((r) => r.method === 'PUT')).toEqual([]);
+    fireEvent.click(library.getByRole('button', { name: 'Turn it on' }));
+    expect(await library.findByText('On: this computer may ask Poly Haven')).toBeInTheDocument();
+    expect(requests.find((r) => r.method === 'PUT')?.body).toEqual({ on: true });
+    fireEvent.click(library.getByRole('button', { name: 'Turn it off' }));
+    expect(await library.findByText('Off: nothing is asked of Poly Haven')).toBeInTheDocument();
+    expect(on).toBe(false);
+});

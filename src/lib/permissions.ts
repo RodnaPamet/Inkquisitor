@@ -75,6 +75,11 @@
  *                      what a tool would change (Phase 13.2,
  *                      D77; never a collaborator, Q31: it acts
  *                      on this computer, outside any one book)
+ *   game.study         declare a study of a game, read it,      OWNER, EDITOR
+ *                      record evidence in it and delete it
+ *                      (Phase 17.1, D81, D82; never a
+ *                      collaborator: a study belongs to the
+ *                      author, not to one book)
  *
  * The owner's answers (D46, 2026-12-10), each a constant in `src/lib/collaboration/vocabulary.ts`: a BETA_READER comments
  * and does not resolve (`BETA_READER_MAY_COMMENT`); a CO_AUTHOR exports its granted books (`books.export`,
@@ -101,7 +106,7 @@ export interface PermissionSet {
     comments: { view: boolean; write: boolean; resolve: boolean; moderate: boolean };
     interview: { ask: boolean };
     /** Phase 13.2 (D77, Q31): the engine work of a game. */
-    game: { run: boolean };
+    game: { run: boolean; study: boolean };
 }
 
 /** `'members.manage'`, … — every leaf of `PermissionSet`, compile-time exhaustive. */
@@ -120,7 +125,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         audit: { view: true },
         comments: { view: true, write: true, resolve: true, moderate: true },
         interview: { ask: true },
-        game: { run: true },
+        game: { run: true, study: true },
     },
     EDITOR: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -132,7 +137,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         audit: { view: false },
         comments: { view: true, write: true, resolve: true, moderate: false },
         interview: { ask: true },
-        game: { run: true },
+        game: { run: true, study: true },
     },
     READER: {
         workspace: { view: true, manage: false, export: false, delete: false, billing: false, shared: true },
@@ -144,7 +149,7 @@ const ROLE_PERMISSIONS: Readonly<Record<WorkspaceRole, PermissionSet>> = {
         audit: { view: false },
         comments: { view: true, write: false, resolve: false, moderate: false },
         interview: { ask: false },
-        game: { run: false },
+        game: { run: false, study: false },
     },
 };
 
@@ -183,7 +188,8 @@ export function permissionsFor(role: WorkspaceRole, collaboratorKind: Collaborat
         comments: { view: base.comments.view && grant.comments.view, write: grant.comments.write && grant.comments.view, resolve: grant.comments.resolve, moderate: false },
         interview: { ask: grant.ask },
         // What a tool changes is on this computer, and belongs to no one book (Q31).
-        game: { run: false },
+        // Nor does a collaborator study a game here: the evidence room is the workspace's own (17.1).
+        game: { run: false, study: false },
     };
 }
 
