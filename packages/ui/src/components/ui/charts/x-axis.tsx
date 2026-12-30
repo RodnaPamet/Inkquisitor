@@ -15,6 +15,9 @@ export type XAxisProps = {
     /** Maximum number of ticks to generate. Falls back to a width-aware default. */
     maxTicks?: number;
 
+    /** Tick values to override dynamic tick generation. */
+    tickValues?: Date[];
+
     /** Whether to render dashed grid lines across the chart area. */
     showGridLines?: boolean;
 
@@ -37,6 +40,7 @@ export type XAxisProps = {
  */
 export function XAxis({
     maxTicks: maxTicksProp,
+    tickValues: tickValuesProp,
     showGridLines = false,
     highlightLast = true,
     showAxisLine = true,
@@ -48,9 +52,10 @@ export function XAxis({
     const { tooltipData } = useChartTooltipContext();
 
     const tickValues = useMemo(() => {
+        if (tickValuesProp) return tickValuesProp;
         const maxTicks = maxTicksProp ?? pickXAxisTickCount(width);
         return pickXAxisTickValues(data, maxTicks);
-    }, [width, maxTicksProp, data]);
+    }, [tickValuesProp, width, maxTicksProp, data]);
 
     return (
         <>

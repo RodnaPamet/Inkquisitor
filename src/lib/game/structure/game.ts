@@ -14,6 +14,8 @@ export interface StructureEntry {
     /** A RESOURCE's; null when it is not said, which is never nought. */
     startAmount: number | null;
     cap: number | null;
+    /** Whether the player loses some of it on failing; null when it is not said. */
+    lostOnFailure: 'none' | 'some' | 'all' | null;
     /** A QUEST's condition. */
     needs: Condition | null;
 }
@@ -25,6 +27,10 @@ export interface StructureLink {
     toId: string;
     /** A `leads_to`'s condition. */
     needs: Condition | null;
+    /** How many the link gives or takes, a whole number; null when it is not written, which is never nought (the economy's). */
+    amount: number | null;
+    /** An `earned_from`'s, in tenths of a percent; null when it is not written. */
+    chance: number | null;
 }
 
 export interface StructureGame {

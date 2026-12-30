@@ -193,7 +193,7 @@ test('axe finds no WCAG 2.1 AA violation on the manuscript, its prose-check sett
     }
 });
 
-test('axe finds no WCAG 2.1 AA violation on a game’s structure checks, with a path and a ring on show (Phase 12.7)', async ({ page }) => {
+test('axe finds no WCAG 2.1 AA violation on a game’s structure checks, with a path, a ring and the economy’s figures on show (Phase 12.7)', async ({ page }) => {
     const slug = await signUp(page);
     const post = async (path: string, data: object) => (await page.request.post(`/api/w/${slug}/books${path}`, { data })).json();
     const game = (await post('', { title: 'The Lamp Keeper', medium: 'GAME' })).book.id as string;
@@ -202,9 +202,23 @@ test('axe finds no WCAG 2.1 AA violation on a game’s structure checks, with a 
     const [quay, stair, lamp] = [await level('The Quay', 'start'), await level('The Stair', 'between'), await level('The Lamp Room', 'ending')];
     const key = (await post(`/${game}/elements`, { kind: 'ITEM', name: 'Brass Key' })).element.id as string;
     for (const [from, type, to] of [[quay, 'leads_to', stair], [quay, 'leads_to', lamp], [key, 'opens', lamp], [key, 'found_in', lamp]] as const) await link(from, type, to);
+    const thing = async (kind: string, name: string) => (await post(`/${game}/elements`, { kind, name })).element.id as string;
+    const [round, coin, wood, gull, ship] = [await thing('CORE_LOOP', 'Light the lamp'), await thing('RESOURCE', 'Coin'), await thing('RESOURCE', 'Wood'), await thing('ENEMY', 'Gull'), await thing('ITEM', 'Ship')];
+    for (const [from, type, to, fields] of [
+        [round, 'pays_out', wood, { amount: 2 }],
+        [coin, 'earned_from', gull, { amount: 1, chance: 40 }],
+        [coin, 'pays_for', ship, { amount: 1_000 }],
+    ] as const) {
+        const { id } = (await link(from, type, to)).relation as { id: string };
+        await page.request.put(`/api/w/${slug}/books/${game}/relations/${id}/fields`, { data: { baseVersion: 1, fields: Object.entries(fields).map(([key, value]) => ({ key, value })) } });
+    }
     await page.goto(`/w/${slug}/books/${game}/structure`);
     await expect(page.getByRole('list', { name: 'How it goes round' })).toBeVisible();
     await expect(page.getByRole('list', { name: 'One way the player may come here' })).toBeVisible();
+    await expect(page.getByTestId('economy-spread')).toBeVisible();
+    await expect(page.getByRole('group', { name: 'It piles up for ever' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'No run can pay this price' })).toBeVisible();
+    await page.getByText('The same figures as a table').click();
     await expectNoAxeViolations(page, 'structure checks');
 });
 

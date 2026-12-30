@@ -1224,6 +1224,17 @@ src/app/w/[workspaceSlug]/books/[bookId]/structure → src/components/game/struc
 tests/unit/game/structure/, tests/integration/game-structure.test.ts, tests/rendered/game-structure-page.test.tsx; tests/helpers/structure-games.ts
 ```
 
+Phase 12.7, second part (a game's economy; D74) added:
+
+```
+src/lib/game/economy/        → vocabulary (bounds, codes, what the page is handed; client-safe), random, odds, flows (links → what a round moves),
+                               simulate (THE rounds, all runs together, counted steps), checks (THE five findings), view: pure; api-client
+src/app-layer/usecases/game-structure.ts → getGameEconomy (`bible.view`, writes nothing); POST …/books/[bookId]/structure/economy
+src/lib/game/economy-turn.ts → playEconomyInTurn: one game's rounds at a time in a process
+src/components/game/economy/ → EconomySection (the page's one client part), EconomyChart (loaded by itself, on the chart platform)
+tests/unit/game/economy/, tests/rendered/game-economy.test.tsx; tests/helpers/economy-games.ts; the set's cases `money-01…60`
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4721,6 +4732,21 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   entry of a kind this version does not know counts as a link that was not read. A new link type between two of its kinds is
   added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine is its test's oracle and no more:
   never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
+  THE ECONOMY plays the core loop: whole numbers, tenths of a percent, our own `mulberry32`, seeds 1 to 200, 300 rounds, no
+  other random source or clock. ALL RUNS STEP TOGETHER and work is counted BEFORE it is done, so past `ECONOMY_WORK_MAX`
+  every run holds the same, fewer rounds, and NEVER_RUNS and PRICE_NEVER_PAID are not reported. Each run is read twice over
+  the same throws, for a player who buys and for one who saves (buys nothing, makes all they can, and counts no ore into two bars): "never"
+  is said only of what neither could do. What is made only of a store that runs out never "piles up for ever". An amount
+  nobody wrote is left out and named, never filled in, and what hangs on it is PARTLY and not judged by a check over the
+  runs; no core loop, no number on any link and a cut read are each NOT_ASSESSED. An edit of what a round does is an edit
+  of the slow second judge in `simulate.test.ts`, of the page's "What is taken for granted" and of the guide too. The times
+  a round are never stored. A figure is drawn AND given as a table. EVERYTHING A ROUND VISITS IS A COUNTED STEP, a loop and
+  a mechanic that move nothing too (they are left out of the round, and `simulate.test.ts` counts every list read). ONE
+  GAME IS PLAYED AT A TIME in a process (`playEconomyInTurn`, `src/lib/game/economy-turn.ts`): a play holds every run's
+  purse at once and gives the event loop back, so two together would hold it twice. Its amounts and chances are read as
+  the structure's fields are, by id, in the same one read, by the page and by the POST alike. "Found nothing" is said alone
+  only when all the rounds were played and no check is PARTLY. A start amount nobody wrote is said as that (`start: null`,
+  `startNotSaid`), never shown as 0.
 - **The Blender runner (Phase 14.2; D77, D80).** A folder in, a folder out: `job.json` and `in/`, then `out/` and
   `result.json`, written LAST. Nothing is imported across its licence line, either way. A job is refused (exit 4) before
   Blender reads a byte: the schema, one key once, every input listed and hashed, no link, and each GLB's own claims
