@@ -8,7 +8,7 @@ import { COMMANDS, type CatalogueEntry } from '@/lib/tools/catalogue';
 import { sha256Of } from '@/lib/tools/command';
 import { TOOLS, type EditorAdapter } from '@/lib/tools/contract';
 import { FAKE_VERSION, fakeCommand, offerFakeTool } from '@/lib/tools/fake';
-import { readRecordArgs, RECORDER_COMES_WITH, recordOf, runRecorder, type Recorder } from '@/lib/tools/record-run';
+import { keepPictures, makePicturesFolder, readRecordArgs, RECORDER_COMES_WITH, recordOf, runRecorder, type Recorder } from '@/lib/tools/record-run';
 import { bridgeHashOf, contractHashFrom, contractHashOf, engineRecordSchema, entrySource, filesHash, isRecordFileName, readFolder, readRecord, readRecords, recordFactsAt, recordFileName, recordStateFor, RECORDS_FOLDER, staleLines, systemHere, type RecordQuery } from '@/lib/tools/records';
 import { BRIDGE_FOLDER } from '@/lib/tools/records';
 import { BRIDGE_FOLDERS } from '../../helpers/bridge-folders';
@@ -134,9 +134,20 @@ describe('what is pinned', () => {
 
 describe('the script', () => {
     it('takes a tool, a role and a version, and no project', () => {
-        expect(readRecordArgs(['--tool', 'unreal', '--role', 'TESTER'])).toEqual({ ok: true, tool: 'UNREAL', role: 'TESTER', version: null });
+        expect(readRecordArgs(['--tool', 'unreal', '--role', 'TESTER'])).toEqual({ ok: true, tool: 'UNREAL', role: 'TESTER', version: null, pictures: null });
         for (const bad of [[], ['--tool', 'unreal'], ['--tool', 'fake', '--role', 'OWNER'], ['--tool', 'constructor', '--role', 'OWNER'], ['--tool', 'unreal', '--role', 'Someone'], ['--tool', 'unreal', '--role', 'OWNER', '--project', '/x'], ['--tool'], ['--tool', 'unreal', '--tool', 'unity', '--role', 'OWNER']]) expect([bad, readRecordArgs(bad).ok]).toEqual([bad, false]);
         expect(Object.keys(RECORDER_COMES_WITH).sort()).toEqual([...TOOLS, 'desktop'].sort());
+    });
+
+    it('takes a folder for the pictures: under the working directory, never among the records, and nowhere else', () => {
+        const at = { cwd: path.resolve('/work/repo'), recordsFolder: path.resolve('/work/repo', RECORDS_FOLDER) };
+        const asked = (folder: string) => readRecordArgs(['--tool', 'blender', '--role', 'NIGHTLY_JOB', '--pictures', folder], at);
+        expect(asked('engine-pictures')).toEqual({ ok: true, tool: 'BLENDER', role: 'NIGHTLY_JOB', version: null, pictures: path.join(at.cwd, 'engine-pictures') });
+        expect(asked(path.join(at.cwd, 'out', 'pictures'))).toMatchObject({ ok: true, pictures: path.join(at.cwd, 'out', 'pictures') });
+        expect(asked('..records')).toMatchObject({ ok: true }); // a name that only begins with two dots is under it
+        for (const bad of ['', '.', '..', '../elsewhere', 'a/../../elsewhere', path.resolve('/tmp/pictures'), path.resolve('/work/repo-2/pictures'), path.resolve('/work'), RECORDS_FOLDER, `${RECORDS_FOLDER}/pictures`, path.join(at.recordsFolder, 'a', 'b')]) expect([bad, asked(bad).ok]).toEqual([bad, false]);
+        expect(readRecordArgs(['--tool', 'blender', '--role', 'OWNER', '--pictures']).ok).toBe(false);
+        expect(readRecordArgs(['--tool', 'blender', '--role', 'OWNER', '--pictures', 'a', '--pictures', 'b'], at).ok).toBe(false);
     });
 
     /** Every project the runs of this file were given. */
@@ -170,6 +181,12 @@ describe('the script', () => {
             expect(Object.fromEntries(run.results)).toEqual({ 'project.check': 'PASS', 'views.capture': 'PASS', 'asset.validate': 'FAIL', 'nav.bake': 'NOT_RUN', 'fake.place': 'PASS' });
             expect(run.pictures).toEqual([{ name: 'views.capture-1.png', sha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
             expect(existsSync(run.jobsRoot)).toBe(true); // the pictures stay for the person
+            // and the run says where each lies: under its own folder, the very bytes it hashed
+            expect([...run.pictureFiles.keys()]).toEqual(run.pictures.map((p) => p.name));
+            for (const p of run.pictures) {
+                expect(path.relative(run.jobsRoot, run.pictureFiles.get(p.name)!)).not.toMatch(/^\.\./);
+                expect(sha256Of(await readFile(run.pictureFiles.get(p.name)!))).toBe(p.sha256);
+            }
             const about = { os: { system: 'LINUX', arch: 'X64' } as const, release: '6.18', date: '2027-02-01', role: 'TESTER' as const };
             expect(recordOf(run, about, factsOf([]))).toBeNull(); // the fake's own command is in no catalogue
             const known = { ...run, results: new Map([...run.results].filter(([id]) => id !== 'fake.place')) };
@@ -178,6 +195,62 @@ describe('the script', () => {
             expect(recordOf(known, about, { ...factsOf([]), bridgeSha256: () => null })).toBeNull();
         } finally {
             await rm(run.jobsRoot, { recursive: true, force: true });
+        }
+    });
+
+    it("keeps the pictures under the record's names, each copy held to the record's hash, and with no folder asked for copies nothing", async () => {
+        const run = (await runRecorder(recorder(), (found) => found[0], options))!;
+        const cwd = await mkdtemp(path.join(os.tmpdir(), 'ink-pictures-'));
+        const at = { cwd, recordsFolder: path.join(cwd, RECORDS_FOLDER) };
+        try {
+            const [picture] = run.pictures;
+            const bytes = await readFile(run.pictureFiles.get(picture.name)!);
+
+            // no option, no folder: the script is given null and nothing is made
+            expect(readRecordArgs(['--tool', 'blender', '--role', 'TESTER'], at)).toMatchObject({ ok: true, pictures: null });
+            expect(readdirSync(cwd)).toEqual([]);
+
+            // the folder is made by us, new or empty, and only where it may be
+            const folder = (await makePicturesFolder(path.join(cwd, 'out', 'pictures'), at))!;
+            expect(readdirSync(folder)).toEqual([]);
+            expect(await makePicturesFolder(folder, at)).toBe(folder); // there and empty
+            expect(await keepPictures(run, run, folder)).toEqual([{ ...picture, kept: 'KEPT' }]);
+            expect(readdirSync(folder)).toEqual(['views.capture-1.png']);
+            expect((await readFile(path.join(folder, picture.name))).equals(bytes)).toBe(true);
+            expect(await makePicturesFolder(folder, at)).toBeNull(); // no longer empty
+            expect((await keepPictures(run, run, folder))[0].kept).toBe('MISSING'); // and never written over
+            expect((await readFile(path.join(folder, picture.name))).equals(bytes)).toBe(true);
+            for (const bad of [cwd, os.tmpdir(), at.recordsFolder, path.join(at.recordsFolder, 'pictures')]) expect([bad, await makePicturesFolder(bad, at)]).toEqual([bad, null]);
+            expect(existsSync(at.recordsFolder)).toBe(false);
+            if (process.platform !== 'win32') {
+                // a link that leads out of the working directory is followed before it is believed
+                const outside = await mkdtemp(path.join(os.tmpdir(), 'ink-pictures-outside-'));
+                try {
+                    await symlink(outside, path.join(cwd, 'linked'));
+                    expect(await makePicturesFolder(path.join(cwd, 'linked', 'pictures'), at)).toBeNull();
+                } finally {
+                    await rm(outside, { recursive: true, force: true });
+                }
+            }
+
+            // a picture that is not the one the record names by hash: said, and no copy of it stays
+            const other = (await makePicturesFolder(path.join(cwd, 'other'), at))!;
+            const wrong = { pictures: [{ name: picture.name, sha256: sha256Of(Buffer.from('another picture')) }] };
+            expect(await keepPictures(run, wrong, other)).toEqual([{ ...wrong.pictures[0], kept: 'DIFFERS' }]);
+            expect(readdirSync(other)).toEqual([]);
+            // a file that changed after the run hashed it
+            await writeFile(run.pictureFiles.get(picture.name)!, 'changed since');
+            expect((await keepPictures(run, run, other))[0].kept).toBe('DIFFERS');
+            // a picture the run has no file for, or whose file is gone; the next one is still kept
+            await writeFile(run.pictureFiles.get(picture.name)!, bytes);
+            const two = { pictures: [{ name: 'views.capture-9.png', sha256: picture.sha256 }, picture] };
+            expect((await keepPictures(run, two, other)).map((p) => p.kept)).toEqual(['MISSING', 'KEPT']);
+            expect(readdirSync(other)).toEqual(['views.capture-1.png']);
+            await rm(run.pictureFiles.get(picture.name)!);
+            expect((await keepPictures(run, run, (await makePicturesFolder(path.join(cwd, 'third'), at))!))[0].kept).toBe('MISSING');
+        } finally {
+            await rm(run.jobsRoot, { recursive: true, force: true });
+            await rm(cwd, { recursive: true, force: true });
         }
     });
 
@@ -197,7 +270,7 @@ describe('the script', () => {
     });
 
     it('leaves none of those projects behind', () => {
-        expect(projects).toHaveLength(5);
+        expect(projects).toHaveLength(6);
         for (const p of projects) expect([path.basename(p).startsWith('inkquisitor-record-project-'), existsSync(p)]).toEqual([true, false]);
     });
 

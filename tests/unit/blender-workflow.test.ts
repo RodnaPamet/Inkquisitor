@@ -1,7 +1,7 @@
 /**
  * The `Blender` workflow keeps its shape (Phase 14.2): the runner in a real Blender, as the `bpy` wheel when the bridge
  * changes and as the program in bubblewrap every night. Each download is pinned by hash and checked before it is used,
- * the job reads the repository and leaves nothing but the night's engine record, no test is skipped, and neither job is a
+ * the job reads the repository and leaves nothing but the night's engine record and its pictures, no test is skipped, and neither job is a
  * required check.
  */
 import { spawnSync } from 'node:child_process';
@@ -54,7 +54,7 @@ it('runs when the bridge, a script it fetches with or this file changes: each a 
     expect(wf.on.pull_request.paths.filter((p) => !files.some((f) => f === p || (p.endsWith('/**') && f.startsWith(p.slice(0, -2)))))).toEqual([]);
 });
 
-it('reads the repository and nothing more: no secret, nothing uploaded but the record of the night, no token kept', () => {
+it('reads the repository and nothing more: no secret, nothing uploaded but the record of the night and its pictures, no token kept', () => {
     expect(wf.permissions).toEqual({ contents: 'read' });
     for (const job of jobs) {
         expect(job.permissions).toBeUndefined();
@@ -62,7 +62,14 @@ it('reads the repository and nothing more: no secret, nothing uploaded but the r
     }
     expect(text).not.toMatch(/\bsecrets\.|\bvars\.|GITHUB_TOKEN|github\.token|pull_request_target/);
     const uploads = jobs.flatMap((j) => j.steps).filter((s) => s.uses?.startsWith('actions/upload-artifact@'));
-    expect(uploads.map((s) => s.with)).toEqual([{ name: 'blender-engine-record', path: 'engine-record', 'if-no-files-found': 'error', 'retention-days': 30 }]);
+    expect(uploads.map((s) => s.with)).toEqual([
+        { name: 'blender-engine-record', path: 'engine-record', 'if-no-files-found': 'error', 'retention-days': 30 },
+        { name: 'blender-engine-pictures', path: 'engine-pictures', 'if-no-files-found': 'error', 'retention-days': 30 },
+    ]);
+    // one action at one commit for both, the last two steps of the program's job, the record first
+    expect(new Set(uploads.map((s) => s.uses)).size).toBe(1);
+    expect(wf.jobs.program.steps.slice(-2)).toEqual(uploads);
+    expect(text.split('\n').filter((l) => l.includes('actions/upload-artifact@')).map((l) => l.trim())).toEqual(Array(2).fill(`- uses: ${uploads[0].uses} # v7.0.2`));
 });
 
 it('lets nothing pass by not running: no step has a condition, no failure is swallowed, no test is ever skipped', () => {
@@ -89,7 +96,7 @@ it('drives our own adapter on that Blender, and makes the record of the night as
         'node scripts/check-lock.js',
         'npm ci',
         'npm run test:blender -- --ci',
-        'PATH="$GITHUB_WORKSPACE/.tools/blender:$PATH" npm run engine:record -- --tool blender --role NIGHTLY_JOB',
+        'PATH="$GITHUB_WORKSPACE/.tools/blender:$PATH" npm run engine:record -- --tool blender --role NIGHTLY_JOB --pictures engine-pictures',
         "mkdir engine-record && git ls-files -z --others --exclude-standard -- docs/engine-records | xargs -0 -I '{}' cp '{}' engine-record/",
     ]);
     const bwrap = '${{ github.workspace }}/.tools/bubblewrap/usr/bin/bwrap';
@@ -219,6 +226,6 @@ it('installs by hash alone, names its Python, and keeps only the two downloads i
 
 it('runs every action by full commit SHA with its release in a comment', () => {
     const uses = text.split('\n').filter((l) => /^\s*(-\s+)?uses:/.test(l));
-    expect(uses).toHaveLength(8);
+    expect(uses).toHaveLength(9);
     for (const l of uses) expect(l.replace(/^\s*-?\s*/, '')).toMatch(/^uses: actions\/[a-z0-9-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
 });
