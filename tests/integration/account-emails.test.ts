@@ -600,13 +600,20 @@ describe('lifecycle emails', () => {
         const third = await dispatchWorkspace(owner.workspaceId, now);
         expect(third).toMatchObject({ claimed: [], membersContinued: true });
 
-        // The dispatcher counts the workspace it cut: never silent.
-        const queued: unknown[] = [];
-        let continued = 0;
-        for (let tick = 0; tick < 50 && continued === 0; tick++) {
-            continued += (await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([owner.workspaceId]), now })).membersContinued;
-        }
-        expect(continued).toBe(1);
+        // The dispatcher counts the workspace it cut: never silent. Its own cursor may stand anywhere among however many
+        // workspaces the database holds, so each tick starts right before this one: the workspace whose id comes just
+        // before it is the last one "reached" (none before it is the start), and the tick's first is ours.
+        const before = await runWithoutRls({ reason: 'test' }, (db) => db.workspace.findFirst({ where: { id: { lt: owner.workspaceId } }, orderBy: { id: 'desc' }, select: { id: true } }));
+        const tick = async () => {
+            await runWithoutRls({ reason: 'test' }, (db) => db.jobCursor.upsert({ where: { name: LIFECYCLE_CURSOR }, create: { name: LIFECYCLE_CURSOR, cursor: before?.id ?? '' }, update: { cursor: before?.id ?? '' } }));
+            const queued: unknown[] = [];
+            const { workspaces, failedWorkspaces, membersContinued, claimed } = await runLifecycleEmailDispatch({ enqueue: async (p) => void queued.push(p), onlyWorkspaces: new Set([owner.workspaceId]), now });
+            return { workspaces, failedWorkspaces, membersContinued, claimed, queued: queued.length };
+        };
+        // The third tick above left the members' cursor after the first page: this one serves the rest, and cuts nothing.
+        expect(await tick()).toEqual({ workspaces: 1, failedWorkspaces: 0, membersContinued: 0, claimed: 0, queued: 0 });
+        // And this one the first page again, which it cut: counted, once.
+        expect(await tick()).toEqual({ workspaces: 1, failedWorkspaces: 0, membersContinued: 1, claimed: 0, queued: 0 });
     });
 
     it('records a failed send and never retries it', async () => {
