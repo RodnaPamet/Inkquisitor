@@ -12,6 +12,8 @@ import { newCredentials, signUp } from './helpers';
  *   - deleting what a way needs shows it broken on the canvas and in the list, and the map's version does not move;
  *   - "Add everything one step away" says how many first;
  *   - Arrange runs in the layout worker, in the map's one direction;
+ *   - two ways that go the same way between two levels each say their own words where the other's are not, and the
+ *     canvas's own Undo of a card's move leaves a broken way saying it is broken;
  *   - every action of each of the four from the list view, by keyboard alone, and axe finds nothing.
  */
 
@@ -78,6 +80,58 @@ async function centreOf(page: Page, elementId: string) {
     const box = (await card.boundingBox())!;
     return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
+
+test('two ways the same way between two levels: the words of each stand clear of the other’s, and Undo of a move leaves a broken way broken', async ({ page }) => {
+    test.setTimeout(120_000);
+    const slug = await signUp(page, newCredentials('game-maps-same-way'));
+    const game = await project(page, slug, 'The Drowned Bell', 'GAME');
+    const api = `/api/w/${slug}/books/${game}`;
+    const vault = await element(page, api, 'LEVEL', 'The Drowned Vault');
+    const gallery = await element(page, api, 'LEVEL', 'The Bell Gallery');
+    const key = await element(page, api, 'ITEM', 'Bell Key');
+    // The picker's first two offers between two levels, both taken, the same way.
+    const door = await relate(page, api, vault, gallery, 'leads_to');
+    const opens = await relate(page, api, vault, gallery, 'opens');
+    expect((await page.request.put(`${api}/relations/${door}/fields`, { data: { baseVersion: 1, fields: [{ key: 'needs', value: { all: [{ is: 'HAS', id: key, atLeast: 1 }] } }] } })).status()).toBe(200);
+    const edge = (relationId: string) => ({ relationId, sourceElementId: vault, targetElementId: gallery });
+    for (const [at, version] of [[{ x: 520, y: 0 }, 0], [{ x: 0, y: 420 }, 1], [{ x: -520, y: 60 }, 2]] as const) {
+        // Running right, then straight down, then left: wherever the gallery stands, neither label is over the other.
+        expect((await page.request.put(`${api}/maps/level-flow`, { data: { expectedVersion: version, nodes: [node(vault, 0), node(gallery, at.x, at.y)], edges: [edge(door), edge(opens)], freeform: [] } })).status()).toBe(200);
+        await page.goto(`/w/${slug}/books/${game}/maps/level-flow`);
+        await canvasReady(page);
+        const words = (relationId: string) => page.locator(`[data-story-canvas] [data-story-edge-label="${relationId}"]`);
+        await expect(words(door)).toContainText('leads to');
+        await expect(words(door)).toContainText('needs Bell Key');
+        await expect(words(opens)).toHaveText('opens');
+        const [a, b] = [(await words(door).boundingBox())!, (await words(opens).boundingBox())!];
+        const apart = a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+        expect(apart, `the two labels with the gallery at ${at.x}, ${at.y}: ${JSON.stringify([a, b])}`).toBe(true);
+    }
+
+    // A card moved and saved; then what the way needs is deleted, and another move's save says so.
+    const note = page.locator(`[data-story-canvas] [data-story-edge-note="${door}"]`);
+    const drag = async (elementId: string, dx: number, dy: number) => {
+        await page.locator('[data-story-canvas] [data-testid="tools.select"]').click();
+        const at = await centreOf(page, elementId);
+        await page.mouse.move(at.x, at.y);
+        await page.mouse.down();
+        await page.mouse.move(at.x + dx, at.y + dy, { steps: 8 });
+        await page.mouse.up();
+    };
+    await drag(gallery, 30, 60);
+    await saved(page);
+    expect((await page.request.delete(`${api}/elements/${key}`)).ok()).toBe(true);
+    await drag(vault, 40, -50);
+    await expect(note).toContainText('broken', { timeout: 15_000 });
+    await saved(page);
+    // Undo both moves: the first one's step holds the line as it was while the key was there.
+    await page.locator('[data-story-canvas]').click({ position: { x: 8, y: 300 } });
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await expect(note).toHaveText('broken · needs something that was deleted');
+    await saved(page);
+    await expect(note).toHaveText('broken · needs something that was deleted');
+});
 
 test('ways through: draw a way and back again, say what one needs, break it, move a card, add what is one step away, arrange', async ({ page }) => {
     test.setTimeout(240_000);

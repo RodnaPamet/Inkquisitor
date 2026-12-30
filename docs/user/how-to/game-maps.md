@@ -26,6 +26,10 @@ What a way needs is written on the link itself, on either level's page. The map 
 If you delete an entry that a way needs, the arrow is drawn as a dashed line with the word **broken**. A broken way is
 never treated as open. Change what it needs, and the word goes.
 
+Two links that go the same way between the same two cards, such as a level that both leads to the next and opens it,
+are drawn as one arrow. Each link's words stand beside it in a place of their own, so you can read which link needs
+what. To pick one of the two, use the list.
+
 Between a level and a quest there are two links to choose from: the level opens the quest, or the quest opens the level.
 Read the sentence before you choose.
 

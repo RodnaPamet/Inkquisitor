@@ -88,7 +88,7 @@ import { addNeighbourNodes } from './tldraw/add-neighbours';
 import { drawRelationEdge, type RelationRequest } from './tldraw/arrow-to-edge';
 import { runAutoLayout } from './tldraw/auto-layout-host';
 import { serializeEditorCanvas } from './tldraw/editor-canvas';
-import { edgeLookFor, showEdges } from './tldraw/edge-looks';
+import { edgeLookFor, keepEdgesShown, showEdges } from './tldraw/edge-looks';
 import type { KnownRelation } from './tldraw/edge-validation';
 import { placeCards, showNodes } from './tldraw/lane-host';
 import type { FreeformRecord } from './tldraw/serializer';
@@ -218,8 +218,11 @@ export default function StoryMapEditor({
     useEffect(() => {
         if (!editor) return;
         showNodes(editor, buildMapDisplay(map.nodes, [], kindLabels, words).nodes);
-        if (edgeWords) showEdges(editor, buildMapDisplay([], map.edges, kindLabels, words, edgeWords));
+        const edgesShown = edgeWords ? buildMapDisplay([], map.edges, kindLabels, words, edgeWords) : null;
+        if (edgesShown) showEdges(editor, edgesShown);
         if (lanes) placeCards(editor, lanes.positions);
+        // 12.6: an Undo puts a line back with the words it had when the step was made; they are read again from this view.
+        return edgesShown ? keepEdgesShown(editor, edgesShown) : undefined;
     }, [editor, map, lanes, kindLabels, words, edgeWords]);
 
     // The book's relations as the arrow converter reads them (the latest view's, and any made here since).

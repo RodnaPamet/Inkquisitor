@@ -32,16 +32,20 @@ import StoryMapEditor from '@/components/canvas/StoryMapEditor';
 import { StoryMapListView, type StoryMapListViewProps } from '@/components/canvas/StoryMapListView';
 import { StoryMapPreview } from '@/components/canvas/StoryMapPreview';
 import type { StoryEdgeShapeUtil } from '@/components/canvas/tldraw/StoryEdgeShapeUtil';
-import { showEdges } from '@/components/canvas/tldraw/edge-looks';
+import { drawRelationEdge } from '@/components/canvas/tldraw/arrow-to-edge';
+import { keepEdgesShown, showEdges } from '@/components/canvas/tldraw/edge-looks';
 import { serializeEditorCanvas } from '@/components/canvas/tldraw/editor-canvas';
-import { STORY_EDGE_SHAPE_TYPE, shapeIdForRelation, type StoryEdgeShapeProps } from '@/components/canvas/tldraw/story-edge-shape';
+import type { GraphRows, MapDisplay } from '@/components/canvas/tldraw/serializer';
+import { EDGE_WORDS_HEIGHT, STORY_EDGE_SHAPE_TYPE, edgeDrawing, shapeIdForRelation, type StoryEdgeShapeProps } from '@/components/canvas/tldraw/story-edge-shape';
 import { shapeIdForElement } from '@/components/canvas/tldraw/story-node-shape';
 import { fieldDefsFor, relationOptionsFor } from '@/lib/bible/ui-model';
 import type { MapNeighbours, StoryMapView } from '@/lib/canvas/api-client';
 import { buildMapDisplay } from '@/lib/canvas/display';
 import { MAX_MAP_EDGES, MAX_MAP_NODES } from '@/lib/canvas/limits';
+import { canonicalMapState } from '@/lib/canvas/map-state';
 import { relationPickerChoices } from '@/lib/canvas/relation-picker';
 import { API, BOOK, SLUG, mockFetch } from '../helpers/bible-ui';
+import { randomGraph, rng } from '../helpers/random-graph';
 
 jest.setTimeout(60_000);
 
@@ -314,6 +318,153 @@ describe('what an edge shows, in a live store', () => {
     });
 });
 
+describe('rows to the canvas and back, on a game’s map', () => {
+    const WORDS = { needs: (what: string) => `needs ${what}`, broken: 'broken' };
+    const BADGE = { notAssessed: 'Not assessed', percent: (n: number) => `${n}%` };
+    const canonical = (rows: GraphRows) => canonicalMapState({ ...rows, freeform: [] });
+    /** Every edge with something to say, as a game's map has it: what it needs, a figure, some of them broken. */
+    const said = (rows: GraphRows, needs: string) =>
+        buildMapDisplay([], rows.edges.map((e, i) => ({ relationId: e.relationId, label: 'leads to', needs: `${needs} ${i}`, ...(i % 7 === 0 ? { broken: true as const } : {}), ...(i % 3 === 0 ? { amount: '3' } : {}) })), LABELS, BADGE, WORDS);
+    async function mount(rows: GraphRows, display: MapDisplay): Promise<Editor> {
+        let editor: Editor | undefined;
+        await act(async () => {
+            render(
+                <div style={{ width: 1000, height: 700 }}>
+                    <StoryMapCanvas rows={rows} display={display} relations={() => []} onEditorReady={(e) => (editor = e)} />
+                </div>,
+            );
+        });
+        return editor!;
+    }
+
+    it.each([0x1261, 0x1262, 0x1263, 0x1264, 0x1265, 0x1266])('seed %i: what a live canvas gives back is the rows it was seeded from, whatever its ways say', async (seed) => {
+        // The random graph draws two relations between one pair, both directions, and cards in one place.
+        const { rows: drawn } = randomGraph(rng(seed), { maxNodes: 40 });
+        const rows: GraphRows = { nodes: drawn.nodes.map((n) => ({ ...n, lane: null })), edges: drawn.edges };
+        const editor = await mount(rows, said(rows, 'Key'));
+        expect(canonical(serializeEditorCanvas(editor).rows)).toEqual(canonical(rows));
+        // Every way is a line of its own, one way, with its words.
+        const lines = editor.getCurrentPageShapes().filter((s) => s.type === STORY_EDGE_SHAPE_TYPE);
+        expect(lines).toHaveLength(rows.edges.length);
+        for (const l of lines) expect(l.props).toMatchObject({ directed: true, note: expect.stringContaining('needs Key') });
+    });
+
+    it('at 500 cards and 1,500 ways, there and back: the same rows come back, and new words are one pass over the canvas that changes no row and is no edit', async () => {
+        const nodes = Array.from({ length: MAX_MAP_NODES }, (_, i) => ({ elementId: `el${String(i).padStart(4, '0')}`, x: (i % 25) * 260, y: Math.floor(i / 25) * 140, w: 220, h: 88, lane: null }));
+        // 750 pairs, each walked both ways: two relations, two lines.
+        const edges = Array.from({ length: MAX_MAP_EDGES }, (_, i) => {
+            const pair = Math.floor(i / 2);
+            const [a, b] = [pair % MAX_MAP_NODES, (pair + 1 + Math.floor(pair / MAX_MAP_NODES)) % MAX_MAP_NODES];
+            const [from, to] = i % 2 === 0 ? [a, b] : [b, a];
+            return { relationId: `rel${String(i).padStart(4, '0')}`, sourceElementId: nodes[from].elementId, targetElementId: nodes[to].elementId };
+        });
+        const rows: GraphRows = { nodes, edges };
+        const editor = await mount(rows, said(rows, 'Key'));
+        const before = serializeEditorCanvas(editor).rows;
+        expect(canonical(before)).toEqual(canonical(rows));
+
+        const undoable = editor.getCanUndo();
+        const reads = jest.spyOn(editor, 'getCurrentPageShapes');
+        const writes = jest.spyOn(editor, 'updateShapes');
+        act(() => showEdges(editor, said(rows, 'Lantern')));
+        // Counted, never timed: one read of the page and one write for every line, at any size.
+        expect([reads.mock.calls.length, writes.mock.calls.length]).toEqual([1, 1]);
+        expect(writes.mock.calls[0][0]).toHaveLength(MAX_MAP_EDGES);
+        reads.mockRestore();
+        writes.mockRestore();
+        expect((editor.getShape(shapeIdForRelation('rel0007'))!.props as unknown as StoryEdgeShapeProps).note).toBe('broken · needs Lantern 7');
+        expect(serializeEditorCanvas(editor).rows).toEqual(before);
+        expect(editor.getCanUndo()).toBe(undoable);
+    });
+});
+
+describe('two ways that go the same way between two cards', () => {
+    const WORDS = { needs: (what: string) => `needs ${what}`, broken: 'broken' };
+    const BADGE = { notAssessed: 'Not assessed', percent: (n: number) => `${n}%` };
+    const node = (elementId: string, x: number, y = 0) => ({ elementId, x, y, w: 220, h: 88, lane: null });
+    const edge = (relationId: string, from: string, to: string) => ({ relationId, sourceElementId: from, targetElementId: to });
+    const ROWS: GraphRows = { nodes: [node('vault', 0), node('gallery', 400), node('tower', 0, 400)], edges: [edge('door', 'vault', 'gallery'), edge('back', 'gallery', 'vault'), edge('opens', 'vault', 'gallery'), edge('up', 'tower', 'vault')] };
+    const FACTS = [
+        { relationId: 'door', label: 'leads to', type: 'leads_to', needs: 'Bell Key' },
+        { relationId: 'back', label: 'leads to', type: 'leads_to' },
+        { relationId: 'opens', label: 'opens', type: 'opens' },
+        { relationId: 'up', label: 'leads to', type: 'leads_to' },
+    ];
+    const display = buildMapDisplay([], FACTS, LABELS, BADGE, WORDS);
+    async function mount(): Promise<Editor> {
+        let editor: Editor | undefined;
+        await act(async () => {
+            render(
+                <div style={{ width: 1000, height: 700 }}>
+                    <StoryMapCanvas rows={ROWS} display={display} relations={() => []} onEditorReady={(e) => (editor = e)} />
+                </div>,
+            );
+        });
+        return editor!;
+    }
+    const line = (editor: Editor, id: string) => editor.getShape(shapeIdForRelation(id)) as unknown as { x: number; y: number; props: StoryEdgeShapeProps } | undefined;
+    const lanes = (editor: Editor, ...ids: string[]) => ids.map((id) => line(editor, id)?.props.lane);
+    /** Where a line's words are held, on the page. */
+    const wordsAt = (editor: Editor, id: string) => {
+        const l = line(editor, id)!;
+        const at = edgeDrawing(l.props).label;
+        return { x: l.x + at.x, y: l.y + at.y };
+    };
+
+    it('are one line, and the words of the second stand a full height from the first’s, on the line’s own side; the way back is not counted with them', async () => {
+        const editor = await mount();
+        expect(lanes(editor, 'door', 'opens', 'back', 'up')).toEqual([0, 1, 0, 0]);
+        const [door, opens] = [line(editor, 'door')!, line(editor, 'opens')!];
+        expect([opens.x, opens.y, opens.props.dx, opens.props.dy]).toEqual([door.x, door.y, door.props.dx, door.props.dy]);
+        // The line runs right, its words are under it: the second's are one full height further down, never over the first's.
+        expect(wordsAt(editor, 'opens')).toEqual({ x: wordsAt(editor, 'door').x, y: wordsAt(editor, 'door').y + EDGE_WORDS_HEIGHT });
+        // No lane is in a row: the same rows come back.
+        expect(canonicalMapState({ ...serializeEditorCanvas(editor).rows, freeform: [] })).toEqual(canonicalMapState({ ...ROWS, freeform: [] }));
+    });
+
+    it('a third drawn now takes the next place; when one goes the others move up; brought back by Undo, no two share a place; and none of it is an edit', async () => {
+        const editor = await mount();
+        const stop = keepEdgesShown(editor, display);
+        act(() => {
+            drawRelationEdge(editor, edge('third', 'vault', 'gallery'), 'related to', undefined, { directed: true, bothWays: true });
+            // The other way round it is the first of its own.
+            drawRelationEdge(editor, edge('down', 'vault', 'tower'), 'leads to', undefined, { directed: true });
+        });
+        expect(lanes(editor, 'door', 'opens', 'third', 'down')).toEqual([0, 1, 2, 0]);
+
+        act(() => {
+            editor.markHistoryStoppingPoint('remove');
+            editor.deleteShapes([shapeIdForRelation('door') as TLShapeId]);
+        });
+        expect(lanes(editor, 'door', 'opens', 'third')).toEqual([undefined, 0, 1]);
+        // One step back is the removal and nothing else: the lanes moved as words do, outside the history.
+        act(() => {
+            editor.undo();
+        });
+        expect(new Set(lanes(editor, 'door', 'opens', 'third'))).toEqual(new Set([0, 1, 2]));
+        act(() => {
+            editor.redo();
+        });
+        expect(lanes(editor, 'door', 'opens', 'third')).toEqual([undefined, 0, 1]);
+        stop();
+    });
+
+    it('a story’s map gives every line lane 0 and its words the middle of the line, as before', async () => {
+        let editor: Editor | undefined;
+        await act(async () => {
+            render(
+                <div style={{ width: 1000, height: 700 }}>
+                    <StoryMapCanvas rows={ROWS} display={{ nodes: new Map(), edgeLabels: new Map(FACTS.map((f) => [f.relationId, f.label])) }} relations={() => []} onEditorReady={(e) => (editor = e)} />
+                </div>,
+            );
+        });
+        expect(lanes(editor!, 'door', 'opens', 'back', 'up')).toEqual([0, 0, 0, 0]);
+        const opens = line(editor!, 'opens')!;
+        expect(opens.props).toMatchObject({ directed: false, note: '', dx: 400, dy: 0 });
+        expect(edgeDrawing(opens.props)).toEqual({ start: { x: 0, y: 0 }, end: { x: 400, y: 0 }, label: { x: 200, y: 0 }, side: { x: 0, y: 0 }, head: null });
+    });
+});
+
 describe('the editor on a game’s map', () => {
     const open = async (kind: 'LEVEL_FLOW' | 'RELATIONSHIP', map: StoryMapView, routes: Parameters<typeof mockFetch>[0] = {}) => {
         const mock = mockFetch(routes);
@@ -396,6 +547,35 @@ describe('the editor on a game’s map', () => {
         });
         await waitFor(() => expect(line()).toEqual(before));
         expect(requests.filter((r) => r.method === 'DELETE')).toEqual([]);
+    });
+
+    it('tldraw’s own Undo and Redo of a card’s move leave a way saying what the bible says now, not what it said when the card moved', async () => {
+        // The save after the move answers with the map as the bible then has it: the key was deleted meanwhile.
+        const now = mapView({ version: 4 });
+        now.edges[0] = { ...now.edges[0], needs: 'something that was deleted', broken: true };
+        await open('LEVEL_FLOW', mapView(), { [`PUT ${API}/maps/level-flow`]: { json: { saved: true, map: now, snapshot: null } } });
+        const editor = jest.mocked(showEdges).mock.calls.at(-1)![0];
+        const door = () => editor.getShape(shapeIdForRelation('door'))!.props as unknown as StoryEdgeShapeProps;
+        expect(door()).toMatchObject({ note: 'needs Bell Key or Deep Breath', broken: false, dx: 180 });
+        await act(async () => {
+            editor.markHistoryStoppingPoint('move');
+            editor.updateShapes([{ id: shapeIdForElement('gallery') as TLShapeId, type: 'story-node', x: 600, y: 0 }]);
+        });
+        await waitFor(() => expect(door()).toMatchObject({ note: 'broken · needs something that was deleted', broken: true, dx: 380 }), { timeout: 10_000 });
+        // Undo puts the whole line back as the step recorded it. Its place is the map's; its words are the bible's.
+        act(() => {
+            editor.undo();
+        });
+        expect(door()).toMatchObject({ note: 'broken · needs something that was deleted', broken: true, dx: 180 });
+        act(() => {
+            editor.redo();
+        });
+        expect(door()).toMatchObject({ note: 'broken · needs something that was deleted', broken: true, dx: 380 });
+        // And the words were no edit: one step back is still the move, not the words.
+        act(() => {
+            editor.undo();
+        });
+        expect(door()).toMatchObject({ broken: true, dx: 180 });
     });
 
     it('a story’s map keeps its two Arrange buttons and has no step-away button', async () => {

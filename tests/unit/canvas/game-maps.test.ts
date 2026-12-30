@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { rowsToTldraw, tldrawToRows, type GraphRows } from '@/components/canvas/tldraw/serializer';
 import { edgeLookFor } from '@/components/canvas/tldraw/edge-looks';
-import { PLAIN_EDGE, edgeDrawing, edgeLineGeometry } from '@/components/canvas/tldraw/story-edge-shape';
+import { EDGE_WORDS_HEIGHT, PLAIN_EDGE, edgeDrawing, edgeLineGeometry, freeLane } from '@/components/canvas/tldraw/story-edge-shape';
 import { BOOK_KINDS, INTERVIEWABLE_GAME_KINDS, SHIPPED_GAME_KINDS, isOrderedKind, kindInMedium } from '@/lib/bible/kinds';
 import { getTemplate } from '@/lib/bible/templates';
 import { relationOptionsFor } from '@/lib/bible/ui-model';
@@ -74,6 +74,45 @@ describe('which maps a project has', () => {
 
     it('none of its kinds can be asked about yet; when one can (12.5), the wording that says so is looked at again', () => {
         expect(GAME_MAP_KINDS.flatMap((k) => [...MAP_ELEMENT_KINDS[k]]).filter((k) => (INTERVIEWABLE_GAME_KINDS as readonly string[]).includes(k))).toEqual([]);
+    });
+});
+
+describe('the words of lines that go the same way', () => {
+    /** The box a line's words take, as the shape draws it: held at `label`, the whole of it on `side`. */
+    const box = (d: ReturnType<typeof edgeDrawing>, w: number, h: number) => {
+        const [cx, cy] = [d.label.x + (d.side.x * w) / 2, d.label.y + (d.side.y * h) / 2];
+        return { left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 };
+    };
+    const apart = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) => a.right <= b.left + 1e-9 || b.right <= a.left + 1e-9 || a.bottom <= b.top + 1e-9 || b.bottom <= a.top + 1e-9;
+
+    it('never share a place, at any angle and any length of line, however much each says', () => {
+        for (let degrees = 0; degrees < 360; degrees += 5) {
+            for (const length of [1, 40, 180, 900]) {
+                const [dx, dy] = [Math.cos((degrees * Math.PI) / 180) * length, Math.sin((degrees * Math.PI) / 180) * length];
+                const boxes = [0, 1, 2, 3].flatMap((lane) => [[180, EDGE_WORDS_HEIGHT], [40, 16]].map(([w, h]) => ({ lane, box: box(edgeDrawing({ dx, dy, directed: true, lane }), w, h) })));
+                for (const a of boxes) for (const b of boxes) if (a.lane !== b.lane) expect([degrees, length, a.lane, b.lane, apart(a.box, b.box)]).toEqual([degrees, length, a.lane, b.lane, true]);
+            }
+        }
+    });
+
+    it('the first is where every one-way line’s words were, the line itself is the same for all of them, and a line with no direction has no lanes', () => {
+        const first = edgeDrawing({ dx: 300, dy: 0, directed: true });
+        expect(edgeDrawing({ dx: 300, dy: 0, directed: true, lane: 0 })).toEqual(first);
+        const second = edgeDrawing({ dx: 300, dy: 0, directed: true, lane: 1 });
+        expect({ ...second, label: first.label }).toEqual(first);
+        // Running right the words are under the line and go on down; running left they are over it and go on up, away from the way back.
+        expect(second.label).toEqual({ x: first.label.x, y: first.label.y + EDGE_WORDS_HEIGHT });
+        const left = [0, 1].map((lane) => edgeDrawing({ dx: -300, dy: 0, directed: true, lane }).label);
+        expect(left[1]).toEqual({ x: left[0].x, y: left[0].y - EDGE_WORDS_HEIGHT });
+        // Running down or up they go on towards the line's end.
+        expect(edgeDrawing({ dx: 0, dy: 300, directed: true, lane: 1 }).label.y - edgeDrawing({ dx: 0, dy: 300, directed: true }).label.y).toBe(EDGE_WORDS_HEIGHT);
+        expect(edgeDrawing({ dx: 0, dy: -300, directed: true, lane: 1 }).label.y - edgeDrawing({ dx: 0, dy: -300, directed: true }).label.y).toBe(-EDGE_WORDS_HEIGHT);
+        expect(edgeDrawing({ dx: 300, dy: 40, directed: false, lane: 3 })).toEqual(edgeDrawing({ dx: 300, dy: 40, directed: false }));
+        expect(PLAIN_EDGE.lane).toBe(0);
+    });
+
+    it('the next lane is the first one free', () => {
+        expect([freeLane([]), freeLane([0]), freeLane([0, 1]), freeLane([1]), freeLane([0, 2]), freeLane([2, 0, 1, 0])]).toEqual([0, 1, 2, 0, 1, 3]);
     });
 });
 

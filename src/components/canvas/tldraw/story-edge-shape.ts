@@ -17,10 +17,11 @@
  *
  * `dx` / `dy` (the offset to the far endpoint) and `label` are derived too,
  * which is why resize is refused: a capability whose result cannot be saved
- * reports success and discards. So are the four a game's maps set (12.6):
- * `note` and `broken`, what the bible keeps on the relation, `directed` and
- * `bothWays`.
- * A story's edge has none of them ('' and false) and is drawn as it always was.
+ * reports success and discards. So are the five a game's maps set (12.6):
+ * `note` and `broken`, what the bible keeps on the relation, `directed`,
+ * `bothWays`, and `lane`, which of the lines from the same card to the same
+ * card this one is.
+ * A story's edge has none of them ('', false and 0) and is drawn as it always was.
  */
 import { T, type RecordProps, type TLBaseShape, type TLShapeId } from 'tldraw';
 
@@ -44,6 +45,12 @@ export type StoryEdgeShapeProps = {
     directed: boolean;
     /** 12.6: the relation says the same from either end, so a directed line has no head. Derived. */
     bothWays: boolean;
+    /**
+     * 12.6: which of the lines from the SAME card to the SAME card this is, the first 0. Two relations may go the same
+     * way between two cards ("leads to" and "opens"): they are one line on the canvas, and each says its words in a place
+     * of its own (`edgeDrawing`), or the one's words would cover the other's name and read as its own. Derived.
+     */
+    lane: number;
 };
 
 export type StoryEdgeShape = TLBaseShape<typeof STORY_EDGE_SHAPE_TYPE, StoryEdgeShapeProps>;
@@ -57,15 +64,30 @@ export const storyEdgeShapeProps: RecordProps<StoryEdgeShape> = {
     broken: T.boolean,
     directed: T.boolean,
     bothWays: T.boolean,
+    lane: T.number,
 };
 
 /** What an edge shows on a map without the game's four: exactly what every edge showed before them. */
-export const PLAIN_EDGE = { note: '', broken: false, directed: false, bothWays: false } as const;
+export const PLAIN_EDGE = { note: '', broken: false, directed: false, bothWays: false, lane: 0 } as const;
 
 /** How far a one-way line stands to the right of the straight line between its two cards, in page units. */
 const LANE_OFFSET = 5;
 /** Half the width of its head, which is twice as long as that. */
 const HEAD = 7;
+/**
+ * The most a line's words are high, in page units: its relation's name on one row and two rows of its note, 16 each
+ * (`StoryEdgeShapeUtil`: `leading-4`, `truncate`, `line-clamp-2`). The words of the next line the same way stand this
+ * far on, so no two of them share a place whichever way the line runs.
+ */
+export const EDGE_WORDS_HEIGHT = 48;
+
+/** The smallest lane none of `taken` has: where the next line the same way between two cards goes. */
+export function freeLane(taken: Iterable<number>): number {
+    const held = new Set(taken);
+    let lane = 0;
+    while (held.has(lane)) lane += 1;
+    return lane;
+}
 
 export interface EdgeDrawing {
     start: { x: number; y: number };
@@ -84,8 +106,14 @@ export interface EdgeDrawing {
  * its head at its end and its label beside it, nearer its start, so a way there and the way back are two lines, each of which can be
  * read and pointed at. A relation that says the same from either end (`bothWays`) runs like that with no head: an arrow
  * would claim a direction the bible does not hold.
+ *
+ * TWO RELATIONS THE SAME WAY between the same two cards are the same line, and their words must not be: the words of
+ * `lane` n stand n times `EDGE_WORDS_HEIGHT` further up or down the page than the first's. Up or down, because the
+ * words are rows whatever the line's angle, so one full height apart they never touch; and to the side the line keeps
+ * its words on (down for a line running right, up for one running left, whose way back has the other side), or, for a
+ * line nearer upright, on towards its end.
  */
-export function edgeDrawing({ dx, dy, directed, bothWays = false }: Pick<StoryEdgeShapeProps, 'dx' | 'dy' | 'directed'> & { bothWays?: boolean }): EdgeDrawing {
+export function edgeDrawing({ dx, dy, directed, bothWays = false, lane = 0 }: Pick<StoryEdgeShapeProps, 'dx' | 'dy' | 'directed'> & { bothWays?: boolean; lane?: number }): EdgeDrawing {
     const length = Math.hypot(dx, dy);
     if (!directed || length === 0) return { start: { x: 0, y: 0 }, end: { x: dx, y: dy }, label: { x: dx / 2, y: dy / 2 }, side: { x: 0, y: 0 }, head: null };
     const along = { x: dx / length, y: dy / length };
@@ -94,7 +122,7 @@ export function edgeDrawing({ dx, dy, directed, bothWays = false }: Pick<StoryEd
     return {
         start: at(0, LANE_OFFSET),
         end: at(1, LANE_OFFSET),
-        label: at(0.38, LANE_OFFSET + 3),
+        label: { x: at(0.38, LANE_OFFSET + 3).x, y: at(0.38, LANE_OFFSET + 3).y + lane * EDGE_WORDS_HEIGHT * Math.sign(Math.abs(aside.y) >= Math.abs(aside.x) ? aside.y : along.y) },
         side: aside,
         head: bothWays ? null : [at(1, LANE_OFFSET), at(1, LANE_OFFSET + HEAD, -2 * HEAD), at(1, LANE_OFFSET - HEAD, -2 * HEAD)],
     };

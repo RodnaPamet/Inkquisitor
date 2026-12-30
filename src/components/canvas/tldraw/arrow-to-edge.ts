@@ -35,7 +35,7 @@
 import type { Editor, TLShapeId } from 'tldraw';
 
 import { STORY_EDGE_BINDING_TYPE, bindingIdForRelation, edgeEndpointIds, type StoryEdgeBinding } from './story-edge-binding';
-import { PLAIN_EDGE, STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, shapeIdForRelation, type StoryEdgeShapeProps } from './story-edge-shape';
+import { PLAIN_EDGE, STORY_EDGE_SHAPE_TYPE, edgeLineGeometry, freeLane, shapeIdForRelation, type StoryEdgeShape, type StoryEdgeShapeProps } from './story-edge-shape';
 import { STORY_NODE_SHAPE_TYPE } from './story-node-shape';
 import { validateEdge, type EdgeRefusal, type KnownRelation } from './edge-validation';
 
@@ -167,6 +167,15 @@ export function drawRelationEdge(
     // relation already drawn is not drawn twice.
     const bindingId = bindingIdForRelation(relation.relationId);
     if (editor.getBinding(bindingId as never)) return false;
+    // 12.6: a one-way line takes the first lane no line from this card to that one has, so its words get a place of their own.
+    const sameWay = look.directed
+        ? (editor.getBindingsFromShape(fromId as TLShapeId, STORY_EDGE_BINDING_TYPE) as unknown as StoryEdgeBinding[])
+              .filter((b) => String(b.toId) === toId)
+              .flatMap((b) => {
+                  const line = editor.getShape(shapeIdForRelation(b.props.relationId)) as StoryEdgeShape | undefined;
+                  return line ? [line.props.lane] : [];
+              })
+        : [];
     editor.run(
         () => {
             editor.createBindings([
@@ -188,7 +197,7 @@ export function drawRelationEdge(
                         type: STORY_EDGE_SHAPE_TYPE,
                         x: g.x,
                         y: g.y,
-                        props: { relationId: relation.relationId, label, dx: g.dx, dy: g.dy, ...PLAIN_EDGE, ...look },
+                        props: { relationId: relation.relationId, label, dx: g.dx, dy: g.dy, ...PLAIN_EDGE, ...look, lane: freeLane(sameWay) },
                     },
                 ] as never);
             }

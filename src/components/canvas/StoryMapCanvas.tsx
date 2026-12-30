@@ -215,19 +215,24 @@ export function seedEditor(editor: Editor, rows: GraphRows, display: MapDisplay,
         );
         // The drawn lines, derived from the bindings just created (their
         // geometry needs both endpoints' bounds).
+        // 12.6: on a game's map, how many lines already go from this card to that one.
+        const sameWay = new Map<string, number>();
         const lines = graph.bindings.flatMap((b) => {
             const from = editor.getShapePageBounds(asShapeId(b.fromId));
             const to = editor.getShapePageBounds(asShapeId(b.toId));
             if (!from || !to) return [];
             const look = edgeLookFor(display, b.props.relationId);
             const g = edgeLineGeometry(from, to, look.directed);
+            const way = `${b.fromId}>${b.toId}`;
+            const lane = look.directed ? (sameWay.get(way) ?? 0) : 0;
+            if (look.directed) sameWay.set(way, lane + 1);
             return [
                 {
                     id: shapeIdForRelation(b.props.relationId),
                     type: STORY_EDGE_SHAPE_TYPE,
                     x: g.x,
                     y: g.y,
-                    props: { relationId: b.props.relationId, label: display.edgeLabels.get(b.props.relationId) ?? '', dx: g.dx, dy: g.dy, ...look },
+                    props: { relationId: b.props.relationId, label: display.edgeLabels.get(b.props.relationId) ?? '', dx: g.dx, dy: g.dy, ...look, lane },
                 },
             ];
         });

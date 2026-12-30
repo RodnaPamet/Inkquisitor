@@ -4515,8 +4515,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NEVER THE MAP'S: an edge's `needs`, `amount` and `broken` are read beside the rows and shown by `showEdges` as a remote
   change, so no edit, row, version or snapshot ever holds one, and a share link has none of them. The canvas and the list say
   the one same string (`edgeLookOf`), "broken" in a word and not by dashes alone. A story's map passes no edge words and is
-  drawn as it was: keep every difference behind `isGameMap`. "And back again" is for `WAY_BACK_TYPES`, two relations or
-  none. A new game map is a row in each table of `map-kinds.ts`, its words in `messages/game/en.json`, and its line in
+  drawn as it was: keep every difference behind `isGameMap`. tldraw's Undo puts a line back with the words its step
+  recorded, so `keepEdgesShown` shows them again from the last read: a new derived prop of a line joins `sameLook`
+  (`edge-looks.ts`). Lines the same way between two cards are one line, the words of each in its own `lane`. "And back
+  again" is for `WAY_BACK_TYPES`, two relations or none. A new game map is a row in each table of `map-kinds.ts`, its words in `messages/game/en.json`, and its line in
   `.zap/seeds.txt`.
 - **The game spec (Phase 12.4; D74, D75, D77; a draft, `formatVersion` 0).** A bridge reads this file and nothing else of
   a game. THE TEMPLATES ARE THE FORMAT: a field, unit or option changed in `templates/game/` changes the
