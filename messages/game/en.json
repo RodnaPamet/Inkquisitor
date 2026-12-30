@@ -858,6 +858,7 @@
                 "ALL": "Make new ones for every part",
                 "NONE": "Leave them as they are"
             },
+            "unwrapHelp": "New ones take the place of the old. A picture that was painted for the old ones no longer fits.",
             "outward": "Turn every face outward",
             "outwardHelp": "For a closed thing. On cloth or leaves it can turn the wrong side out.",
             "levels": "Make smaller versions",

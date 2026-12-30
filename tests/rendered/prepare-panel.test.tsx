@@ -37,6 +37,8 @@ it('asks nothing until it is opened, and sends what is on show for the version t
     expect(screen.getByRole('radio', { name: 'Under its middle, on the ground' })).toBeChecked();
     // Turning faces is for a closed thing, and nobody said that this is one.
     expect(screen.getByRole('checkbox', { name: 'Turn every face outward' })).not.toBeChecked();
+    // New coordinates cost the model the pictures that were painted for its old ones, and the choice says so.
+    expect(screen.getByRole('radiogroup', { name: 'Texture coordinates' })).toHaveAccessibleDescription(/A picture that was painted for the old ones no longer fits\./);
     fireEvent.click(screen.getByRole('radio', { name: 'Make new ones for every part' }));
     fireEvent.click(screen.getByRole('button', { name: 'Make it ready here' }));
     await waitFor(() => expect(requests.filter((r) => r.method === 'GET')).toHaveLength(2));

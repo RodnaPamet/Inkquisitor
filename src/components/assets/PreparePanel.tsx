@@ -150,7 +150,7 @@ export function PreparePanel({ workspaceSlug, bookId, api, asset, version, words
                     <fieldset className="space-y-default" disabled={busy || working}>
                         <legend className="sr-only">{t('title')}</legend>
                         <Choice id={`${id}-pivot`} label={t('pivot.title')} value={pivot} options={[['BASE_CENTRE', t('pivot.BASE_CENTRE')], ['KEEP', t('pivot.KEEP')]]} disabled={busy || working} onChange={setPivot} />
-                        <Choice id={`${id}-uvs`} label={t('unwrap.title')} value={unwrap} options={[['MISSING', t('unwrap.MISSING')], ['ALL', t('unwrap.ALL')], ['NONE', t('unwrap.NONE')]]} disabled={busy || working} onChange={setUnwrap} />
+                        <Choice id={`${id}-uvs`} label={t('unwrap.title')} value={unwrap} options={[['MISSING', t('unwrap.MISSING')], ['ALL', t('unwrap.ALL')], ['NONE', t('unwrap.NONE')]]} disabled={busy || working} onChange={setUnwrap} help={t('unwrapHelp')} />
                         <Tick id={`${id}-outward`} label={t('outward')} help={t('outwardHelp')} checked={outward} disabled={busy || working} onChange={setOutward} />
                         {view.levels ? <Tick id={`${id}-levels`} label={t('levels')} help={t('levelsHelp')} checked={levels} disabled={busy || working} onChange={setLevels} /> : <p className="text-sm text-content-muted">{t('noLevels')}</p>}
                     </fieldset>
@@ -212,13 +212,13 @@ function Tick({ id, label, help, checked, disabled, onChange }: { id: string; la
     );
 }
 
-function Choice<T extends string>({ id, label, value, options, disabled, onChange }: { id: string; label: string; value: T; options: readonly (readonly [T, string])[]; disabled: boolean; onChange: (value: T) => void }) {
+function Choice<T extends string>({ id, label, value, options, disabled, onChange, help }: { id: string; label: string; value: T; options: readonly (readonly [T, string])[]; disabled: boolean; onChange: (value: T) => void; help?: string }) {
     return (
         <div className="space-y-tight">
             <p id={`${id}-of`} className="text-sm text-content-default">
                 {label}
             </p>
-            <RadioGroup value={value} onValueChange={(v) => onChange(v as T)} disabled={disabled} aria-labelledby={`${id}-of`} className="flex flex-wrap gap-default">
+            <RadioGroup value={value} onValueChange={(v) => onChange(v as T)} disabled={disabled} aria-labelledby={`${id}-of`} aria-describedby={help ? `${id}-help` : undefined} className="flex flex-wrap gap-default">
                 {options.map(([v, text]) => (
                     <label key={v} htmlFor={`${id}-${v}`} className="flex items-center gap-tight text-sm text-content-default">
                         <RadioGroupItem value={v} id={`${id}-${v}`} />
@@ -226,6 +226,11 @@ function Choice<T extends string>({ id, label, value, options, disabled, onChang
                     </label>
                 ))}
             </RadioGroup>
+            {help ? (
+                <p id={`${id}-help`} className="max-w-prose text-xs text-content-muted">
+                    {help}
+                </p>
+            ) : null}
         </div>
     );
 }
