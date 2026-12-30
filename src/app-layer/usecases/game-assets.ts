@@ -2,7 +2,7 @@
  * A GAME'S ASSETS (Phase 14.1, D77, D85, D87): the plan of each, its versions, and the author's decision on one.
  *
  *   createGameAsset        an asset for one ASSET entry of the bible, with its key and what it is for
- *   updateGameAsset        its budget, its engines and its state, over the version it was read at
+ *   updateGameAsset        its budget, its engines, whether it is solid, and its state, over the version it was read at
  *   listGameAssets, getGameAsset, getGameAssetVersion   what stands, with every verdict worked out as it is read
  *   registerAssetVersion   a new set of files, by their hashes; never a change to an old one
  *   claimAssetCheckInTx, settleAssetCheckInTx, releaseLostAssetChecksInTx   the checks' steps, for the job that makes them
@@ -61,6 +61,8 @@ export interface AssetView {
     readonly assetType: AssetType;
     readonly budgetClass: string | null;
     readonly targetProfiles: readonly TargetProfile[];
+    /** The author said it is one solid thing. */
+    readonly solid: boolean;
     readonly state: AssetState;
     readonly version: number;
 }
@@ -114,10 +116,11 @@ const assetView = (a: GameAssetRow): AssetView => ({
     assetType: a.assetType as AssetType,
     budgetClass: a.budgetClass,
     targetProfiles: a.targetProfiles as TargetProfile[],
+    solid: a.solid,
     state: a.state as AssetState,
     version: a.version,
 });
-const planOf = (a: GameAssetRow): AssetPlan => ({ targetProfiles: a.targetProfiles as TargetProfile[], budgetClass: a.budgetClass });
+const planOf = (a: GameAssetRow): AssetPlan => ({ targetProfiles: a.targetProfiles as TargetProfile[], budgetClass: a.budgetClass, solid: a.solid });
 const metaView = (v: GameAssetVersionMeta, licences: LicenceTable): VersionMetaView => ({
     id: v.id,
     number: v.number,
@@ -245,7 +248,7 @@ export async function createGameAsset(ctx: WorkspaceRequestContext, bookId: stri
 }
 
 /**
- * Its budget, its engines, its state. A LOCKED asset changes only once it was opened again, which one request may do with
+ * Its budget, its engines, whether it is one solid thing, its state. A LOCKED asset changes only once it was opened again, which one request may do with
  * the change. One whose entry was deleted stays put away. The engines and the budget may change under a checked or approved
  * version: what it is ready for is worked out on every read, never carried over, and a file the new limits have not judged is
  * "not checked" until it is registered again.
@@ -259,14 +262,14 @@ export async function updateGameAsset(ctx: WorkspaceRequestContext, bookId: stri
         await GameAssetRepository.lock(db, assetId);
         const asset = await requireAsset(db, ctx, bookId, assetId);
         if (asset.version !== said.baseVersion) throw new ConflictError('This asset was changed by someone else since.', { reason: 'VERSION_CONFLICT', currentVersion: asset.version, baseVersion: said.baseVersion });
-        const next = { state: said.state ?? (asset.state as AssetState), budgetClass: said.budgetClass === undefined ? asset.budgetClass : said.budgetClass, targetProfiles: said.targetProfiles ?? (asset.targetProfiles as TargetProfile[]) };
-        const planChanged = next.budgetClass !== asset.budgetClass || next.targetProfiles.join() !== asset.targetProfiles.join();
+        const next = { state: said.state ?? (asset.state as AssetState), budgetClass: said.budgetClass === undefined ? asset.budgetClass : said.budgetClass, targetProfiles: said.targetProfiles ?? (asset.targetProfiles as TargetProfile[]), solid: said.solid ?? asset.solid };
+        const planChanged = next.budgetClass !== asset.budgetClass || next.solid !== asset.solid || next.targetProfiles.join() !== asset.targetProfiles.join();
         if (!planChanged && next.state === asset.state) return assetView(asset);
         if (asset.state === 'RETIRED' && (asset.elementId === null || next.state === 'RETIRED')) throw refusal('ASSET_RETIRED');
         if (asset.state === 'LOCKED' && planChanged && next.state !== 'DRAFT') throw refusal('ASSET_LOCKED');
         // The entry's deletion does not wait for the asset's lock, and it moves the version: then there is nothing left to change.
         if (!(await GameAssetRepository.update(db, ctx.workspaceId, assetId, asset.version, next))) throw refusal('ASSET_RETIRED');
-        await writeTrail(db, ctx, [{ action: 'GAME_ASSET_CHANGED', entityType: 'GameAsset', entityId: assetId, details: { bookId, state: next.state, targetProfiles: [...next.targetProfiles], budgetChanged: next.budgetClass !== asset.budgetClass } }]);
+        await writeTrail(db, ctx, [{ action: 'GAME_ASSET_CHANGED', entityType: 'GameAsset', entityId: assetId, details: { bookId, state: next.state, targetProfiles: [...next.targetProfiles], budgetChanged: next.budgetClass !== asset.budgetClass, solid: next.solid } }]);
         return assetView({ ...asset, ...next, targetProfiles: [...next.targetProfiles], version: asset.version + 1 });
     });
 }
@@ -314,6 +317,7 @@ export async function registerAssetVersionInTx(db: PrismaTx, ctx: WorkspaceReque
         briefSha256: briefSha256(await briefOf(db, ctx.workspaceId, asset.elementId)),
         targetProfiles: asset.targetProfiles as TargetProfile[],
         budgetClass: asset.budgetClass,
+        solid: asset.solid,
         version: number,
         parentVersion: parent?.number ?? null,
         frame: OUR_FRAME,
@@ -322,6 +326,7 @@ export async function registerAssetVersionInTx(db: PrismaTx, ctx: WorkspaceReque
         ...NO_CONTENT,
         dependsOn,
         recipe,
+        prepared: (said.origin === 'EDITED' && said.prepared) || null,
         origin: said.origin,
         licence,
         author: cleanAuthor(cameFrom.author),
@@ -357,6 +362,7 @@ export interface AssetCheckClaim {
     /** What the READY checks judge by: the asset's own, as they are now. */
     readonly targetProfiles: readonly TargetProfile[];
     readonly budgetClass: string | null;
+    readonly solid: boolean;
     readonly assetType: AssetType;
     /** What the entry asks for now, in figures; nothing where it was deleted. */
     readonly brief: AssetBrief;
@@ -371,7 +377,7 @@ export async function claimAssetCheckInTx(db: PrismaTx, workspaceId: string, boo
     const manifest = version && storedManifest(version.manifest);
     // Thrown, so that the claim goes back with the transaction.
     if (!asset || !manifest) throw new Error('an asset version that was claimed cannot be read');
-    return { versionId, at, manifest, targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, assetType: asset.assetType as AssetType, brief: await briefOf(db, workspaceId, asset.elementId) };
+    return { versionId, at, manifest, targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, solid: asset.solid, assetType: asset.assetType as AssetType, brief: await briefOf(db, workspaceId, asset.elementId) };
 }
 
 /**
@@ -385,7 +391,7 @@ export async function settleAssetCheckInTx(
     found: { checkSetVersion: number; content: AssetContent; results: readonly CheckResult[] },
 ): Promise<Extract<VersionState, 'CHECKED' | 'CHECK_FAILED'> | null> {
     const state = checkOutcome(found.results);
-    const manifest = assetManifestForStorage({ ...claim.manifest, ...found.content, targetProfiles: [...claim.targetProfiles], budgetClass: claim.budgetClass, checkSetVersion: found.checkSetVersion, results: [...found.results] });
+    const manifest = assetManifestForStorage({ ...claim.manifest, ...found.content, targetProfiles: [...claim.targetProfiles], budgetClass: claim.budgetClass, solid: claim.solid, checkSetVersion: found.checkSetVersion, results: [...found.results] });
     return (await GameAssetVersionRepository.settleCheck(db, workspaceId, claim.versionId, claim.at, { state, checkSetVersion: found.checkSetVersion, manifest })) ? state : null;
 }
 

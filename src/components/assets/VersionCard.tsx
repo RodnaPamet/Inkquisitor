@@ -100,6 +100,15 @@ export function VersionCard({ api, versions, version, licences, replaces, canRun
                 </>
             ) : null}
 
+            {manifest?.prepared ? (
+                <ul className="space-y-tight text-sm text-content-default" data-testid="asset-prepared">
+                    <li>{t(`prepared.uvs.${manifest.prepared.uvs}`)}</li>
+                    {manifest.prepared.notMade.map((l) => (
+                        <li key={l.level}>{t(`prepared.notMade.${l.reason}`, { level: l.level })}</li>
+                    ))}
+                </ul>
+            ) : null}
+
             {state === 'REGISTERED' ? (
                 <div className="space-y-tight">
                     <p className="text-sm text-content-muted">{t('version.waiting')}</p>

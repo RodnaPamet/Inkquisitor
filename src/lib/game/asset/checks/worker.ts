@@ -12,10 +12,14 @@ import { isPreviewReason, type MadePreview } from '../preview-list';
 import { notMeasured, type Measured } from './facts';
 import { measureGlb } from './measure';
 
-export interface FileToMeasure {
+export interface HeldFile {
     readonly path: string;
     readonly sha256: string;
+}
+export interface FileToMeasure extends HeldFile {
     readonly bounds: PrefilterBounds;
+    /** Of a file that is one level of detail: the model it was made from (14.4). Null: there is none beside it. */
+    readonly against?: HeldFile | null;
 }
 
 /** What is made of it, where only a preview has a place to be written. */
@@ -24,7 +28,7 @@ export interface FileToShow extends FileToMeasure {
 }
 
 type Opened = { bytes: Uint8Array } | { no: { reason: Extract<Measured, { ok: false }>['reason']; found: number | null; about: string | null } };
-function opened({ path, sha256, bounds }: FileToMeasure): Opened {
+function opened({ path, sha256 }: HeldFile, bounds: PrefilterBounds): Opened {
     const no = (reason: 'FILE_MISSING' | 'FILE_CHANGED'): Opened => ({ no: { reason, found: null, about: null } });
     let fd: number;
     try {
@@ -43,12 +47,15 @@ function opened({ path, sha256, bounds }: FileToMeasure): Opened {
     }
 }
 
-export async function measureFile(of: FileToMeasure): Promise<Measured> {
-    const file = opened(of);
-    return 'no' in file ? notMeasured(file.no.reason, file.no.found, file.no.about) : measureGlb(file.bytes);
+export async function measureFile({ bounds, against, ...held }: FileToMeasure): Promise<Measured> {
+    const file = opened(held, bounds);
+    if ('no' in file) return notMeasured(file.no.reason, file.no.found, file.no.about);
+    // What is wrong with the other file is said where that one is measured.
+    const model = against && opened(against, bounds);
+    return measureGlb(file.bytes, model && 'bytes' in model ? model.bytes : against === undefined ? undefined : null);
 }
-export async function showFile(of: FileToShow): Promise<MadePreview> {
-    const file = opened(of);
-    if ('bytes' in file) return makePreview(file.bytes, of.sha256, of.folder);
+export async function showFile({ bounds, folder, ...held }: FileToShow): Promise<MadePreview> {
+    const file = opened(held, bounds);
+    if ('bytes' in file) return makePreview(file.bytes, held.sha256, folder);
     return { ok: false, reason: isPreviewReason(file.no.reason) ? file.no.reason : 'NOT_READABLE' };
 }

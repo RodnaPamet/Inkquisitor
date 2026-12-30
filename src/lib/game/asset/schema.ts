@@ -26,7 +26,7 @@ import { OUR_FRAME, OUR_METRES_PER_UNIT } from '@/lib/game/transform';
 import { TOOLS } from '@/lib/tools/contract';
 import { PROJECT_PATH_MAX_CHARS, projectPathProblem } from '@/lib/tools/path-text';
 import { ASSET_KEY_MAX, ASSET_KEY_PATTERN, isAssetKey } from './names';
-import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, ENGINE_ROLES, FILE_FORMATS, oneProfileAnEngine, REPRESENTATION_ROLES, TARGET_PROFILE_IDS, TARGET_PROFILES } from './vocabulary';
+import { ASSET_FILE_KINDS, ASSET_ORIGINS, CHECK_STAGES, CHECK_VERDICTS, ENGINE_ROLES, FILE_FORMATS, LEVEL_NOT_MADE, oneProfileAnEngine, PREPARED_UVS, REPRESENTATION_ROLES, TARGET_PROFILE_IDS, TARGET_PROFILES } from './vocabulary';
 
 export const ASSET_FORMAT = 'inkquisitor-asset';
 export const ASSET_FORMAT_VERSION = 1;
@@ -104,6 +104,16 @@ export const recipeSchema = z.strictObject({
 });
 export type AssetRecipe = z.infer<typeof recipeSchema>;
 
+/**
+ * What `asset.prepare` said of a version it made (14.4), where the files themselves do not say it: whose UVs these are, and
+ * which levels of detail were asked for and not made. No check believes it but for what it leaves unasked.
+ */
+export const preparedSchema = z.strictObject({
+    uvs: z.enum(PREPARED_UVS),
+    notMade: list(z.strictObject({ level: z.int().min(1).max(15), reason: z.enum(LEVEL_NOT_MADE) }), 15),
+});
+export type AssetPrepared = z.infer<typeof preparedSchema>;
+
 const figure = z.union([z.number(), z.string().max(PART_NAME_MAX)]).nullable();
 export const checkResultSchema = z
     .strictObject({
@@ -158,6 +168,8 @@ const shape = z
         briefSha256: sha256,
         targetProfiles: targetProfilesSchema,
         budgetClass: budgetClassSchema.nullable(),
+        /** The author said it is one solid thing: closed, with an inside. The checks judged it so. */
+        solid: z.boolean(),
         version: number,
         parentVersion: number.nullable(),
         frame: z.literal(OUR_FRAME),
@@ -168,6 +180,8 @@ const shape = z
         dependsOn: list(z.strictObject({ assetId: id, version: number, sha256 }), DEPENDS_ON_MAX),
         /** Null for a file that came as it is. */
         recipe: recipeSchema.nullable(),
+        /** Null for a version that was not prepared here. */
+        prepared: preparedSchema.nullable(),
         ...assetOriginSchema.shape,
         /** Both empty until the version has been checked. */
         checkSetVersion: number.nullable(),

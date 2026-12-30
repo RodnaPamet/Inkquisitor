@@ -33,6 +33,9 @@ export const isAskReason = (code: unknown): code is AskReason => ASK_REASONS.inc
 /** `mill_LOD1.glb` says which level it is, and keeps saying it under the name we give it. */
 const LEVEL = /_LOD(\d{1,2})\.glb$/i;
 
+/** What a file made here is called: by its role and the asset's key, and by its level where it is a smaller version. */
+export const preparedPath = (role: string, key: string, level: number): string => `${role}/${key}${level ? `_LOD${level}` : ''}${ASKED_ENDING}`;
+
 /**
  * What each file is called in the version: by its role and the asset's key, never by the name it had on the author's disk.
  * Two that would be called alike are numbered.

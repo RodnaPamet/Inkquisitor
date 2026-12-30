@@ -71,7 +71,7 @@ import type { VersionControlSummary } from '@/lib/tools/vcs/summary';
 import { readBibleBundle } from './bible-export';
 import { memberMayStillAct } from './entitlements';
 import { bookIsWritable } from './book-writability';
-import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, refusedForStorage, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Landing, type Trail } from './agent-run-common';
+import { argsAsPlanned, callCommandSha256, callDetails, lapse, offerAgain, refusedEvent, refusedForStorage, settleProject, stopRun, storedArgs, storedCommand, storedDryRun, writeTrail, type Landing, type LookLanding, type Trail } from './agent-run-common';
 
 /** A test's clock; in service every time is the database's. */
 export interface StepClock {
@@ -716,8 +716,11 @@ export async function settleToolCall(held: HeldRun, callId: string, said: ApplyO
     });
 }
 
-/** What a look brought back. It changed nothing, so the trail holds no line for it; the call's own row does. */
-export async function settleReadCall(held: HeldRun, callId: string, looked: { ok: true; value: unknown } | { ok: false; error: AdapterError }, clock: StepClock = {}): Promise<Settled> {
+/**
+ * What a look brought back. It changed nothing in the project, so the trail holds no line for it; the call's own row does.
+ * What it made in its own folder is kept with it, or neither is (`landing`).
+ */
+export async function settleReadCall(held: HeldRun, callId: string, looked: { ok: true; value: unknown } | { ok: false; error: AdapterError }, clock: StepClock = {}, landing: LookLanding | null = null): Promise<Settled> {
     const { workspaceId } = held;
     const result = resultForStorage({ looked });
     return inHostScope(held.workspaceId, async (db, scope): Promise<Settled> => {
@@ -727,7 +730,10 @@ export async function settleReadCall(held: HeldRun, callId: string, looked: { ok
         const at = await clockOf(db, clock);
         const done = await AgentToolCallRepository.settle(db, workspaceId, call.id, { from: ['PROPOSED'], status: looked.ok ? 'EXECUTED' : 'FAILED', errorCode: looked.ok ? null : looked.error.code, verdict: null, result, settledAt: at });
         if (!done) return { settled: false };
-        if (looked.ok) return { settled: true, goesOn: true, stopped: null };
+        if (looked.ok) {
+            if (landing) await writeTrail(db, scope, await landing(db, { workspaceId, bookId: run.bookId, requestedById: run.requestedById }), 'SYSTEM');
+            return { settled: true, goesOn: true, stopped: null };
+        }
         const trail: Trail = [];
         await stopRun(db, workspaceId, run, { reason: 'CALL_FAILED', at, claim: held.claim }, trail);
         await writeTrail(db, scope, trail, 'SYSTEM');

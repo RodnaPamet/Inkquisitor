@@ -55,6 +55,8 @@ export interface PrefilterFacts {
     /** By the place of each picture in the file's list. */
     readonly pictures: readonly PictureSize[];
     readonly skinned: boolean;
+    /** Whether it holds an animation: something of it is moved by keys. */
+    readonly moves: boolean;
 }
 export type Prefiltered = { ok: true; facts: PrefilterFacts } | { ok: false; reason: PrefilterReason; found: number | null; about: string | null };
 
@@ -288,7 +290,7 @@ export function prefilterGlb(file: ByteSource, bounds: PrefilterBounds): Prefilt
         assertTree(l.nodes, objects(document.scenes));
         const held = heldBytes(l, document);
         if (held > HELD_BYTES_MAX) throw new Refused('TOO_MUCH_TO_HOLD', held);
-        return { ok: true, facts: { triangles, objects: standing, pictures: pictures(file, document, binary, bounds.pictureSide), skinned: l.nodes.some((n) => n.skin !== undefined) } };
+        return { ok: true, facts: { triangles, objects: standing, pictures: pictures(file, document, binary, bounds.pictureSide), skinned: l.nodes.some((n) => n.skin !== undefined), moves: objects(document.animations).length > 0 } };
     } catch (err) {
         if (err instanceof Refused) return { ok: false, reason: err.reason, found: err.found, about: err.about };
         throw err;

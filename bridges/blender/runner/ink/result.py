@@ -42,6 +42,8 @@ class Report:
     metrics: dict[str, Any] = field(default_factory=dict)
     checks: list[Check] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    left_out: list[str] = field(default_factory=list)
+    """Files the command names and did not write, as it may, and said so in its metrics."""
 
     def warn(self, line: str) -> None:
         if len(self.warnings) < WARNINGS_MAX:

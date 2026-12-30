@@ -29,7 +29,8 @@ export function storedManifest(text: string): AssetManifest | null {
     } catch {
         return null;
     }
-    const read = assetManifestSchema.safeParse(raw);
+    // Of a version from before 14.4 nobody had said that it is solid, and it was not prepared here.
+    const read = assetManifestSchema.safeParse(raw !== null && typeof raw === 'object' ? { solid: false, prepared: null, ...raw } : raw);
     return read.success ? read.data : null;
 }
 

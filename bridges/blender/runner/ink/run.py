@@ -45,6 +45,7 @@ def run_job(folder: str) -> int:
     status = "REFUSED"
     error: dict[str, object] | None = None
     current: str | None = None
+    left_out: set[str] = set()
     try:
         if os.path.lexists(os.path.join(folder, "out")):
             raise Stop("JOB_INVALID", "the job folder already holds an out/")
@@ -68,6 +69,7 @@ def run_job(folder: str) -> int:
                 try:
                     known.COMMANDS[command.name](place, command.params, report)
                     done = "DONE"
+                    left_out.update(report.left_out)
                 finally:
                     commands.append(
                         {
@@ -81,7 +83,7 @@ def run_job(folder: str) -> int:
                         }
                     )
             current = None
-            outputs = result.outputs_of(folder, job.outputs)
+            outputs = result.outputs_of(folder, [file for file in job.outputs if file not in left_out])
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
         status = "SUCCEEDED"
@@ -93,7 +95,7 @@ def run_job(folder: str) -> int:
         error["commandId"] = current
 
     answer = {
-        "schema": "blender-result/2",
+        "schema": "blender-result/3",
         "jobId": job_id,
         "status": status,
         "blender": _blender_version(),

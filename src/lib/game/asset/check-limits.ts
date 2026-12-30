@@ -86,5 +86,8 @@ export function checkLimits(content: unknown): CheckLimits {
 
 export const CHECK_LIMITS: CheckLimits = checkLimits(raw);
 
+/** Whether an engine wants smaller versions of a model of this kind; one with a detail system of its own does not. */
+export const wantsLevels = (of: LimitFor, limits: CheckLimits = CHECK_LIMITS): boolean => limits.find('lod_levels', of) !== null;
+
 /** What a file may claim before anything opens it (`prefilter.ts`). */
 export const PREFILTER_BOUNDS = Object.freeze({ bytes: CHECK_LIMITS.always('file_bytes'), triangles: CHECK_LIMITS.always('declared_triangles'), pictureSide: CHECK_LIMITS.always('picture_side') });

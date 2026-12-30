@@ -8,7 +8,7 @@ from ink import job, schema, stop
 from support.folders import command, document, load
 
 RULES = schema.load()
-FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-2.schema.json").read_text("utf-8"))
+FILE: dict[str, Any] = json.loads((Path(schema.__file__).parent / "blender-job-3.schema.json").read_text("utf-8"))
 
 
 def test_every_word_of_the_file_is_one_the_checker_knows() -> None:

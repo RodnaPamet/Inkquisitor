@@ -4,6 +4,8 @@
  *
  *   A LOOK (`project.check`, `scene.describe`, `views.capture`, `asset.validate`) opens one `.glb` of the project in a
  *   Blender of its own and leaves a report or a picture in the call's folder. Nothing in the project changes.
+ *   `asset.prepare` (14.4) opens a model of the game's own assets, and no file of the project, and leaves what it made in the
+ *   call's folder: a look too, by what it does here. The host takes the files away before the folder goes (`AssetDesk`).
  *   `asset.export` makes the file in Blender and WE put it into the project: that copy is the write, and the only one. The
  *   dry run really makes it, so that what is approved is known, and the apply puts those bytes there, or makes them again.
  *   ITS PROOF is the hash of what lies there, and then a second Blender, which opens it and counts its triangles.
@@ -22,7 +24,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, open, realpath, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import { prefilterGlb } from '@/lib/game/asset/prefilter';
+import { prefilterGlb, type PrefilterFacts } from '@/lib/game/asset/prefilter';
 import { buildRefusal } from '@/lib/game/layout/check';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
 import { answerText, notWritten, planStillHolds, refuse, ToolGone, type ToolRequest } from '../../channel';
@@ -37,6 +39,7 @@ import { SCENE_OBJECTS_MAX } from '../../ink-id';
 import { caseRuleOf, readProjectFile, resolveProjectPath, writeProjectFile, type CaseRule } from '../../paths';
 import { extensionOf } from '../../path-text';
 import { LOCAL_FOLDER } from '../../plan-file';
+import { MODEL_INPUT, picturesOf, prepareJob, preparedOf, type AssetDesk, type PrepareArgs } from './assets';
 import { boxGlb, CHECK_BOX } from './check-box';
 import { JOB_LIMITS, type RunnerCommand } from './job';
 import type { StartRunner } from './launch';
@@ -58,6 +61,8 @@ export interface BlenderSideOptions {
     readonly canStart: () => boolean;
     /** The layouts and what was built from them; without it no level is built, and no `.blend` opened. */
     readonly levels?: LevelDesk;
+    /** The files of the game's assets; without it none is made ready. */
+    readonly assets?: AssetDesk;
     /** A test's: how many of our files a look can show. */
     readonly shownMax?: number;
 }
@@ -69,7 +74,7 @@ const KEPT_MAX_BYTES = 512 * 1_024 * 1_024;
 const PICTURE_SIDE_MAX = 16_384;
 /** Blender's own time is up before the caller stops waiting. */
 const MARGIN_MS = 2_000;
-const INPUT = 'in/model.glb';
+const INPUT = MODEL_INPUT;
 const SCENE_INPUT = 'in/level.blend';
 /** What a thing in a level is said to stand in: its name follows. The files are named whole, in `writes`. */
 const IN_SCENE = 'level.blend';
@@ -200,10 +205,14 @@ export class BlenderSide {
         if (extensionOf(file) !== '.glb') return refuse('INVALID_ARGS', 'FORMAT');
         const read = await readProjectFile(this.root!, file, { maxBytes: JOB_LIMITS.inputBytes });
         if (!read.ok) return refuse(read.error.code, read.error.detail);
-        const { bytes } = read.value;
-        const seen = prefilterGlb({ size: bytes.length, read: (at, length) => bytes.subarray(at, at + length) }, { bytes: JOB_LIMITS.inputBytes, triangles: JOB_TRIANGLES_MAX, pictureSide: PICTURE_SIDE_MAX });
-        if (!seen.ok) return refuse(/TOO_/.test(seen.reason) ? 'TOO_LARGE' : 'INVALID_ARGS', seen.reason);
+        this.claimsOf(read.value.bytes);
         return read.value;
+    }
+
+    /** What a model says it holds, once that was held to the bounds of a job. */
+    private claimsOf(bytes: Buffer): PrefilterFacts {
+        const seen = prefilterGlb({ size: bytes.length, read: (at, length) => bytes.subarray(at, at + length) }, { bytes: JOB_LIMITS.inputBytes, triangles: JOB_TRIANGLES_MAX, pictureSide: PICTURE_SIDE_MAX });
+        return seen.ok ? seen.facts : refuse(/TOO_/.test(seen.reason) ? 'TOO_LARGE' : 'INVALID_ARGS', seen.reason);
     }
 
     /** A `.blend` of the project. Only the last build of a level is ever opened. */
@@ -286,8 +295,30 @@ export class BlenderSide {
             const { checks, metrics } = done.result.commands[1]!;
             if (!checks?.length) refuse('TOOL_ERROR', 'NO_CHECKS');
             await report('asset.json', { file, sha256, bytes: bytes.length, triangles: metrics?.triangles, checks: checks!.map(({ object, ...k }) => ({ ...k, object: object === undefined ? null : (nameOf.get(object) ?? null) })) }, done);
+        } else if (c.id === 'asset.prepare') {
+            const { content, done, models } = await this.prepare(c.args as PrepareArgs, callId, asked);
+            outputs.push(...models);
+            await report('prepared.json', content, done);
         } else refuse('UNSUPPORTED_COMMAND');
         return { outputs, stateSha256: (await this.state(asked)).stateSha256, truncated };
+    }
+
+    // --- An asset (14.4) ---
+
+    private async prepare(args: PrepareArgs, callId: string, asked: Asked): Promise<{ content: object; done: JobDone; models: Output[] }> {
+        const desk = this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS');
+        const read = await desk.read({ assetVersionId: args.assetVersionId, sha256: args.sha256, pictures: picturesOf(args.steps) });
+        if (!read.ok) return refuse('INVALID_ARGS', read.reason);
+        // Said before anything starts: its bones and its motion are not lost by a step that never saw them.
+        const claims = this.claimsOf(read.asset.model);
+        if (claims.skinned || claims.moves) return refuse('INVALID_ARGS', 'RIGGED_MODEL');
+        const { inputs, commands } = prepareJob(args, read.asset);
+        const done = await this.blender(callId, inputs, commands, asked);
+        const made = preparedOf(args, commands, done.result, done.outputs, sha256Of(read.asset.model)) ?? refuse('TOOL_ERROR', 'RESULT_UNREADABLE');
+        for (const out of done.outputs.values()) this.claimsOf(out.bytes);
+        desk.made(made);
+        const steps = done.result.commands.map(({ name, metrics }) => ({ name, ...metrics }));
+        return { content: { assetVersionId: args.assetVersionId, ...made.prepared, files: made.files, steps }, done, models: made.files.map((f) => ({ kind: 'MODEL', jobPath: f.jobPath, sha256: f.sha256, bytes: f.bytes })) };
     }
 
     // --- Changing ---
@@ -317,7 +348,7 @@ export class BlenderSide {
         const input = [{ file: INPUT, bytes: model.bytes }];
         const commands: RunnerCommand[] = [
             { id: 'import', name: 'asset.import', version: 1, params: { file: INPUT } },
-            { id: 'export', name: 'export.gltf', version: 1, params: { file: 'out/model.glb' } },
+            { id: 'export', name: 'export.gltf', version: 2, params: { file: 'out/model.glb' } },
         ];
         const done = callId ? await this.blender(callId, input, commands, asked) : await this.aside(input, commands, asked);
         const { bytes, sha256 } = done.outputs.get('out/model.glb')!;

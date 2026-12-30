@@ -222,7 +222,7 @@ it('every command the engine recorder drives holds on this Blender (no record is
     try {
         const run = await runRecorder(await RECORDERS.BLENDER!(), (found) => found.find((i) => i.toolVersion === version) ?? null, { signal: never, deadlineMs: 120_000 });
         expect(run?.installation).toMatchObject({ tool: 'BLENDER', toolVersion: version, supported: 'YES' });
-        expect(Object.fromEntries(run!.results)).toEqual({ 'project.check': 'PASS', 'scene.describe': 'PASS', 'views.capture': 'PASS', 'asset.validate': 'PASS', 'asset.export': 'PASS', 'level.greybox': 'PASS' });
+        expect(Object.fromEntries(run!.results)).toEqual({ 'project.check': 'PASS', 'scene.describe': 'PASS', 'views.capture': 'PASS', 'asset.validate': 'PASS', 'asset.prepare': 'PASS', 'asset.export': 'PASS', 'level.greybox': 'PASS' });
         // the sheet of a model, and of the level it built twice
         expect(run!.pictures).toHaveLength(3);
         await rm(run!.jobsRoot, { recursive: true, force: true });

@@ -23,7 +23,7 @@ export default async function BookAssetsPage({ params }: { params: Promise<{ wor
     const { ctx } = await getWorkspacePageCtx(workspaceSlug);
     const page = await orNotFound(getAssetsPage(ctx, bookId));
     return (
-        <ClientMessages namespaces={['game.assets', 'ui.combobox', 'ui.recordStepper']}>
+        <ClientMessages namespaces={['game.assets', 'game.engine.errors', 'ui.combobox', 'ui.recordStepper']}>
             <AssetsPage workspaceSlug={ctx.workspaceSlug} page={page} />
         </ClientMessages>
     );

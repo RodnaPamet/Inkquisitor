@@ -4,7 +4,8 @@
  * or a model is there: since 13.3 the copy before a change, and the way back, are among them. The file is ours, says so,
  * and holds nothing of the author's. 13.5 puts a model's turn in its place.
  *
- * A RUN THE AUTHOR ASKED FOR SOMETHING is no trial (14.3): a level's grey shape is one command, and that is the whole plan.
+ * A RUN THE AUTHOR ASKED FOR SOMETHING is no trial: a level's grey shape (14.3) is one command, and so is a model made ready
+ * (14.4), and that is the whole plan.
  */
 import { COMMANDS } from '@/lib/tools/catalogue';
 import type { Command } from '@/lib/tools/contract';
@@ -21,6 +22,10 @@ const LOOK: Command = { id: 'project.check', version: 1, args: {}, plan: null };
 /** A real tool is looked at and nothing more, unless the author asked for something. */
 export const trialPlan: Planner = async ({ fake, asked }, soFar) => {
     const did = (commandId: string): boolean => soFar.some((c) => c.commandId === commandId && c.status === 'EXECUTED');
+    if (asked?.do === 'PREPARE') {
+        const { assetVersionId, sha256, steps } = asked;
+        return did('asset.prepare') ? null : { id: 'asset.prepare', version: COMMANDS['asset.prepare'].version, args: { assetVersionId, sha256, steps }, plan: null };
+    }
     if (asked) {
         const { documentId, buildPartly, handEdits } = asked;
         return did('level.greybox') ? null : { id: 'level.greybox', version: COMMANDS['level.greybox'].version, args: { documentId, buildPartly, handEdits }, plan: null };

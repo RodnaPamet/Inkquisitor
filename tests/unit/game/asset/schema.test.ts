@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import assetTemplate from '@/lib/bible/templates/game/asset.json';
-import { BRIEF_FIELDS } from '@/lib/game/asset/hash';
+import { BRIEF_FIELDS, versionSha256 } from '@/lib/game/asset/hash';
 import { ASSET_KEY_MAX, assetKeyCandidate, assetKeyCandidates, isAssetKey } from '@/lib/game/asset/names';
 import { ASSET_SCHEMA_ID, assetManifestSchema, type AssetManifest } from '@/lib/game/asset/schema';
 import { assetManifestForStorage, storedManifest } from '@/lib/game/asset/storage';
@@ -110,6 +110,17 @@ describe('as it is stored', () => {
         expect(back.author).toBe('Ana Petrova');
         expect(assetManifestForStorage(back)).toBe(text);
         expect(storedManifest(assetManifestForStorage({ ...full(), author: '<img src=x>' }))!.author).toBeNull();
+    });
+
+    it('a file of before there was a word for solid or prepared is read, and is the version it was: an approval names its hash', () => {
+        const { solid: _s, prepared: _p, ...before } = manifestOf();
+        const read = storedManifest(JSON.stringify(before))!;
+        expect([read.solid, read.prepared]).toEqual([false, null]);
+        // As 14.1 worked it out.
+        expect(versionSha256(read)).toBe('2cd9fbcf553ab9065412c835cdcb05efa1e13b17d9212fd407526e27b51abff0');
+        // What the author says of it since changes no byte; whose map it is belongs to how it was made.
+        expect(versionSha256({ ...read, solid: true })).toBe(versionSha256(read));
+        expect(versionSha256({ ...read, prepared: { uvs: 'MADE', notMade: [] } })).not.toBe(versionSha256(read));
     });
 
     it('a file that does not hold to the schema is never stored, and the error says where and never what', () => {

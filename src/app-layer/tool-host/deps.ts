@@ -2,10 +2,13 @@
  * WHAT THE TOOL HOST WORKS WITH (Phase 13.2), made once by `scripts/tool-host.ts` and handed to every job; a test makes
  * its own. Nothing here is read from the environment further in.
  */
+import type { AssetCheckPayload } from '@/app-layer/jobs/types';
 import { offerBlender } from '@/lib/tools/adapters/blender';
 import type { StartRunner } from '@/lib/tools/adapters/blender/launch';
 import type { Measured } from '@/lib/game/asset/checks/facts';
 import type { MadePreview } from '@/lib/game/asset/preview-list';
+import type { HeldFile } from '@/lib/game/asset/checks/worker';
+import type { AssetDesk } from '@/lib/tools/adapters/blender/assets';
 import type { LevelDesk } from '@/lib/tools/adapters/blender/levels';
 import type { CheckpointStore } from '@/lib/tools/checkpoint-slot';
 import type { Capability, Command, EditorAdapter, Installation, Tool } from '@/lib/tools/contract';
@@ -38,6 +41,8 @@ export interface ToolAsked {
     mayStart: (executable: string, signal: AbortSignal) => Promise<boolean>;
     /** The layouts of this game, and what was built from them in this project (14.3). */
     levels: LevelDesk;
+    /** The files of this game's assets (14.4). */
+    assets: AssetDesk;
 }
 export interface OfferedTool {
     adapter: EditorAdapter;
@@ -63,9 +68,11 @@ export interface ToolHostDeps {
     /** The copies (13.3, `checkpoints.ts`). Null: a change that needs one is refused when it is planned. */
     checkpoints: CheckpointStore | null;
     /** One file of an asset, measured in a worker of its own (14.1, `checks/run.ts`). */
-    measure: (file: { path: string; sha256: string }) => Promise<Measured>;
+    measure: (file: HeldFile & { /** The model a level of detail was made from; null when there is none. */ against?: HeldFile | null }) => Promise<Measured>;
     /** What the page shows of one file, written to `folder` by that worker (14.5). */
     show: (file: { path: string; sha256: string; folder: string }) => Promise<MadePreview>;
+    /** A test's; in service `asset-check` goes to the host's own queue. */
+    sendCheck?: (payload: AssetCheckPayload) => Promise<unknown>;
     /** The host is going down. */
     signal: AbortSignal;
     /** A test's made-up computer; in service this one (`thisComputer`). */

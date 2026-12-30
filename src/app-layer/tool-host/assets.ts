@@ -18,14 +18,15 @@ import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { representationPaths, type AskReason } from '@/lib/game/asset/ask';
 import { blobPath, clearStaging, dropBlobs, takeIn } from '@/lib/game/asset/blobs';
 import { notMeasured } from '@/lib/game/asset/checks/facts';
-import { judgeAsset, type JudgedFile } from '@/lib/game/asset/checks/judge';
+import { judgeAsset, levelOf, type JudgedFile } from '@/lib/game/asset/checks/judge';
 import { LICENCES } from '@/lib/game/asset/licences';
 import { clearPreviewStaging, keepPreview } from '@/lib/game/asset/preview-keep';
 import { previewStands } from '@/lib/game/asset/preview-store';
+import type { AssetRepresentation } from '@/lib/game/asset/schema';
 import { logger } from '@/lib/observability/logger';
 import type { ToolHostDeps } from './deps';
 
-export type AssetDeps = Pick<ToolHostDeps, 'appData' | 'signal' | 'measure' | 'show'> & { sendCheck?: (payload: AssetCheckPayload) => Promise<unknown> };
+export type AssetDeps = Pick<ToolHostDeps, 'appData' | 'signal' | 'measure' | 'show' | 'sendCheck'>;
 type Outcome = { ran: boolean; outcome: string };
 
 const said = (job: 'asset-file' | 'asset-check' | 'asset-preview', ids: Record<string, string>, r: Outcome, counts: Record<string, number> = {}): Outcome => {
@@ -77,16 +78,23 @@ export async function executeAssetCheck(of: AssetCheckPayload, deps: AssetDeps):
     const { manifest } = claim;
     try {
         const files: JudgedFile[] = [];
+        const held = (r: AssetRepresentation) => ({ path: blobPath(deps.appData, of.bookId, r.sha256), sha256: r.sha256 });
+        /** What a file of one level of detail was made from: the same engine's own file without a level. */
+        const modelOf = (r: AssetRepresentation) => {
+            if (!levelOf(r.path)) return {};
+            const model = manifest.representations.find((m) => m.role === r.role && m.format === 'glb' && !levelOf(m.path));
+            return { against: model ? held(model) : null };
+        };
         for (const r of manifest.representations) {
-            const measured = r.format === 'glb' ? await deps.measure({ path: blobPath(deps.appData, of.bookId, r.sha256), sha256: r.sha256 }) : notMeasured('FORMAT_NOT_READ');
+            const measured = r.format === 'glb' ? await deps.measure({ ...held(r), ...modelOf(r) }) : notMeasured('FORMAT_NOT_READ');
             if (deps.signal.aborted) {
                 await giveBackAssetCheck(of.workspaceId, claim);
                 return said('asset-check', ids, { ran: false, outcome: 'HOST_STOPPED' });
             }
             files.push({ file: r, measured });
         }
-        const { targetProfiles, budgetClass, assetType, brief } = claim;
-        const judged = judgeAsset({ files, assetType, targetProfiles, budgetClass, brief, origin: manifest, creditAsked: LICENCES.find(manifest.licence)?.attribution.required === true });
+        const { targetProfiles, budgetClass, solid, assetType, brief } = claim;
+        const judged = judgeAsset({ files, assetType, targetProfiles, budgetClass, solid, unwrapped: manifest.prepared?.uvs === 'MADE', brief, origin: manifest, creditAsked: LICENCES.find(manifest.licence)?.attribution.required === true });
         const state = await settleAssetCheck(of.workspaceId, claim, judged);
         return said('asset-check', ids, { ran: state !== null, outcome: state ?? 'CLAIM_LOST' }, { files: files.length, failed: judged.results.filter((r) => r.verdict === 'FAIL').length });
     } catch (err) {

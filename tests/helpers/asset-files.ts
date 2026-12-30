@@ -78,6 +78,8 @@ export const judged = (measured: Measured, over: Partial<JudgeInput> = {}) =>
         budgetClass: null,
         brief: NO_BRIEF,
         origin: OWN_WORK,
+        solid: false,
+        unwrapped: false,
         creditAsked: false,
         ...over,
     });

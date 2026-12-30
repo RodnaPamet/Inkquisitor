@@ -21,11 +21,12 @@ import { Heading } from '@/components/ui/typography';
 import { APP_ROUTES } from '@/lib/app-routes';
 import { assetsApi, type AskView, type AssetDetail, type AssetListItem, type AssetsPageData, type VersionView } from '@/lib/game/asset/api-client';
 import type { AssetAsk } from '@/lib/game/asset/ask';
-import type { AssetDecision } from '@/lib/game/asset/states';
+import { PREPARED_FROM, type AssetDecision } from '@/lib/game/asset/states';
 import { ASSETS_PER_GAME_LISTED_MAX, ENGINE_ROLES, TARGET_PROFILES, VERSIONS_PER_ASSET_LISTED_MAX } from '@/lib/game/asset/vocabulary';
 import { shownText } from '@/lib/tools/shown-text';
 import { AddFiles } from './AddFiles';
 import { AssetPlan } from './AssetPlan';
+import { PreparePanel } from './PreparePanel';
 import { useAssetWords } from './use-asset-words';
 import { VERSION_VARIANT, VersionCard } from './VersionCard';
 
@@ -190,6 +191,7 @@ export function AssetsPage({ workspaceSlug, page }: AssetsPageProps) {
                         ) : (
                             <p className="text-sm text-content-muted">{t('version.none')}</p>
                         )}
+                        {version?.sha256 && canRun && open.asset.state !== 'RETIRED' && PREPARED_FROM.includes(version.state) ? <PreparePanel key={`prepare-${version.id}-${open.asset.version}`} workspaceSlug={workspaceSlug} bookId={book.id} api={api} asset={open.asset} version={version} words={words} onMade={() => void reload().then(() => setPicked(null))} /> : null}
                         <Versions detail={open} current={version?.id ?? null} busy={busy} onPick={pick} />
                         {canRun && open.asset.state !== 'RETIRED' ? (
                             <Card className="space-y-default p-default">

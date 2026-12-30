@@ -3,9 +3,10 @@
  * hash of a recipe, an asset's version number, what the bible entry asks, and what a check found.
  */
 import { z } from 'zod';
-import { assetKeySchema, assetOriginSchema, budgetClassSchema, DEPENDS_ON_MAX, recipeSchema, REPRESENTATIONS_MAX, representationSchema, targetProfilesSchema } from '@/lib/game/asset/schema';
+import { assetKeySchema, assetOriginSchema, budgetClassSchema, DEPENDS_ON_MAX, preparedSchema, recipeSchema, REPRESENTATIONS_MAX, representationSchema, targetProfilesSchema } from '@/lib/game/asset/schema';
 import { ASSET_DECISIONS, ASSET_STATES } from '@/lib/game/asset/states';
 import { ASSET_FILE_KINDS } from '@/lib/game/asset/vocabulary';
+import { COMMANDS } from '@/lib/tools/catalogue';
 
 const rowId = z.string().min(1).max(64);
 const number = z.int().min(1).max(2_147_483_647);
@@ -22,6 +23,7 @@ export const GameAssetInput = z.strictObject({
 export const GameAssetChange = z.strictObject({
     baseVersion: number,
     state: z.enum(ASSET_STATES).optional(),
+    solid: z.boolean().optional(),
     budgetClass: budgetClassSchema.nullable().optional(),
     targetProfiles: targetProfilesSchema.optional(),
 });
@@ -38,7 +40,7 @@ const files = {
  */
 export const AssetVersionInput = z.union([
     z.strictObject({ ...files, ...assetOriginSchema.shape, origin: z.enum(['IMPORTED', 'LIBRARY']), parentVersion: number.nullable().optional() }),
-    z.strictObject({ ...files, origin: z.literal('EDITED'), parentVersion: number }),
+    z.strictObject({ ...files, origin: z.literal('EDITED'), parentVersion: number, prepared: preparedSchema.optional() }),
 ]);
 export type AssetVersionInput = z.infer<typeof AssetVersionInput>;
 
@@ -49,3 +51,6 @@ export const AssetDecisionInput = z.strictObject({
     /** Yes to what a share-alike licence asks of a changed copy. Asked for only where the licence is one. */
     shareAlikeSeen: z.boolean().optional(),
 });
+
+/** Make this version ready for its engines, over the linked folder of this project (14.4). `sha256`: as the page showed it. */
+export const AssetPrepareInput = z.strictObject({ projectLinkId: rowId, ...COMMANDS['asset.prepare'].args.omit({ assetVersionId: true }).shape });

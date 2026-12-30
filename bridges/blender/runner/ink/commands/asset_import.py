@@ -25,10 +25,7 @@ def _unreadable(place: scene.Place, images: list[Any]) -> int:
     """
     sizes = {image: pictures.size_of(image.packed_file.data) if image.packed_file else None for image in images}
     known = {image: size for image, size in sizes.items() if size is not None}
-    place.pixels += sum(width * height for width, height in known.values())
-    too_many = place.pixels * 4 > pictures.BYTES_MAX or place.held_bytes + place.pixels * pictures.PIXEL_BYTES > glb.HELD_BYTES_MAX
-    if too_many or any(max(size) > pictures.SIDE_MAX for size in known.values()):
-        raise Stop("BUDGET_EXCEEDED", "the model's pictures are larger than Blender has room for")
+    place.take_pictures(known.values())
     opened = 0
     for image in known:
         opened += image.size[0] > 0

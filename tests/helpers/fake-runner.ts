@@ -5,6 +5,9 @@
  *
  * ITS `.blend` is a line of JSON (`FakeScene`, 14.3): what stands in the scene, ours and the author's. `editScene` is the
  * author at work in it.
+ *
+ * A MODEL MADE READY (14.4) is that model again, a file for each level, each with its level among the same words; `notMade`
+ * says from which level on there is none.
  */
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -25,6 +28,8 @@ interface Params {
     sheet?: string;
     places?: GreyPlace[];
     release?: string[];
+    level?: number;
+    ratios?: number[];
 }
 type Turn = GreyPlace['rotation'];
 export interface FakeThing {
@@ -71,7 +76,7 @@ function built({ places, release }: Params, earlier: FakeScene | null, mirrored:
     return { things: [...ours, ...theirs] };
 }
 
-interface GivenJob {
+export interface GivenJob {
     jobId: string;
     inputs: { file: string }[];
     commands: { id: string; name: string; params: Params }[];
@@ -84,9 +89,9 @@ interface Written {
 }
 
 const jsonOf = (glb: Buffer): { asset: Record<string, unknown>; nodes: { name: string }[]; accessors: { count: number }[]; meshes: { primitives: { indices: number }[] }[] } => JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString('utf8'));
-const exported = (glb: Buffer): Buffer => {
+const exported = (glb: Buffer, level = 0): Buffer => {
     const json = jsonOf(glb);
-    const text = Buffer.from(JSON.stringify({ ...json, asset: { ...json.asset, generator: 'fake export' } }));
+    const text = Buffer.from(JSON.stringify({ ...json, asset: { ...json.asset, generator: level ? `fake export, level ${level}` : 'fake export' } }));
     const padded = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 0x20)]);
     const rest = glb.subarray(20 + glb.readUInt32LE(12));
     const head = Buffer.from(glb.subarray(0, 20));
@@ -103,22 +108,33 @@ export interface FakeRunner {
     readonly start: StartRunner;
     /** The job folders it was given, in order. */
     readonly jobs: string[];
+    /** What each of them asked. */
+    readonly asked: GivenJob[];
     /** Between the work and the answer: the folder may be changed, and what is said of it. Once. */
     next: ((folder: string, said: Written) => Promise<void> | void) | null;
     /** A fault: it takes left for right when it builds, in both files or in the GLB alone. */
     mirrored: boolean | 'GLB';
+    /** The first smaller version of a model that is not made, and why. */
+    notMade: { from: number; reason: string } | null;
+    /** How many parts had UVs and kept them. */
+    kept: number;
 }
 
 export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
     const jobs: string[] = [];
+    const asked: GivenJob[] = [];
     const runner: FakeRunner = {
         jobs,
+        asked,
         next: null,
         mirrored: false,
+        notMade: null,
+        kept: 0,
         start: async (_executable, { jobFolder, privateFolder }, { signal }) => {
             jobs.push(jobFolder);
             if ((await readdir(privateFolder)).length > 0) throw new Error('the private folder is not empty');
             const job = JSON.parse(await readFile(path.join(jobFolder, 'job.json'), 'utf8')) as GivenJob;
+            asked.push(job);
             await mkdir(path.join(jobFolder, 'out'));
             let model = Buffer.alloc(0);
             const read = (file: string) => readFile(path.join(jobFolder, file));
@@ -154,14 +170,20 @@ export function fakeRunner(o: { blender?: string } = {}): FakeRunner {
                 }
                 if (name === 'asset.validate') more.checks = [{ id: 'loose-points', result: 'PASS', value: 0, limit: 0 }, { id: 'pivot', result: 'WARN', object: 'o0' }];
                 if (name === 'render.sheet') await leave(params.file!, fakePicture(params.cellPixels! * 5, params.cellPixels!, 0));
+                if (name === 'uv.auto') Object.assign(metrics, { parts: jsonOf(model).nodes.length, kept: runner.kept, islands: 1 });
                 if (name === 'export.gltf') {
-                    const bytes = exported(model);
-                    metrics.triangles = trianglesOf(bytes);
-                    await leave(params.file!, bytes);
+                    const none = runner.notMade !== null && (params.level ?? 0) >= runner.notMade.from;
+                    metrics.written = !none;
+                    if (none) metrics.reason = runner.notMade!.reason;
+                    else {
+                        const bytes = exported(model, params.level);
+                        metrics.triangles = trianglesOf(bytes);
+                        await leave(params.file!, bytes);
+                    }
                 }
                 commands.push({ id, name, status: 'DONE', seconds: 0, metrics, ...more });
             }
-            const said: Written = { result: { schema: 'blender-result/2', jobId: job.jobId, status: 'SUCCEEDED', blender: o.blender ?? FAKE_BLENDER, commands, outputs, error: null }, exitCode: 0 };
+            const said: Written = { result: { schema: 'blender-result/3', jobId: job.jobId, status: 'SUCCEEDED', blender: o.blender ?? FAKE_BLENDER, commands, outputs, error: null }, exitCode: 0 };
             const change = runner.next;
             runner.next = null;
             await writeFile(path.join(jobFolder, 'result.json'), JSON.stringify(said.result));

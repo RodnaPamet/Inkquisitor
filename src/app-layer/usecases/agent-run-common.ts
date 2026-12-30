@@ -31,6 +31,9 @@ export type Trail = AuditEventPayload[];
  */
 export type Landing = (db: PrismaTx, call: { workspaceId: string; bookId: string; projectLinkId: string; toolCallId: string; back: ReadBack }) => Promise<Trail>;
 
+/** The same for a look that made something (14.4: an asset's new version), in the transaction that settles it. It throws where nothing may be kept, and then nothing is. */
+export type LookLanding = (db: PrismaTx, call: { workspaceId: string; bookId: string; requestedById: string | null }) => Promise<Trail>;
+
 export async function writeTrail(db: PrismaTx, ctx: AuditContext, trail: Trail, actorType?: 'SYSTEM'): Promise<void> {
     for (const event of trail) await logEvent(ctx, event, { db, ...(actorType ? { actorType } : {}) });
 }
