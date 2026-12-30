@@ -1316,7 +1316,9 @@
             "nothingHelp": "That is all it says: a check looks for one thing, and what was not written is not known.",
             "notAssessed": "Nothing could be checked yet",
             "notAssessedHelp": "Each check below says what it is missing.",
-            "partly": "Not fully checked. The game has more levels, entries or links than are read at once, so nothing that may only be a link that was not read is listed.",
+            "nothingPartly": "Nothing was found, and not everything was checked",
+            "notMade": "{count, plural, one {# check was not made at all. It says why below.} other {# checks were not made at all. Each says why below.}}",
+            "partly": "Not fully checked. Not every level, entry or link was read: the game has more than are read at once, or a link leads to an entry of a kind this version does not know. So nothing that may only be a link that was not read is listed.",
             "more": "Not listed here: {count}"
         },
         "certainty": {
@@ -1336,7 +1338,7 @@
             },
             "DEAD_END": {
                 "title": "The game stops here and this is not marked as an ending",
-                "help": "A way leads here from where play begins, and no way leads out."
+                "help": "Play begins here, or a way leads here from where it begins, and no way leads out."
             },
             "TRAP": {
                 "title": "From here no ending can be reached",
@@ -1376,7 +1378,7 @@
             },
             "SPENT_NEVER_MADE": {
                 "title": "It is spent, and nothing gives it",
-                "help": "The player starts with none, and nothing makes it, pays it out or turns into it."
+                "help": "The player starts with none, and nothing makes it, pays it out or rewards with it. Resources that only turn into each other never begin."
             },
             "MADE_NEVER_SPENT": {
                 "title": "It is given, and nothing spends it",
@@ -1431,8 +1433,8 @@
             "NOTHING": "The game holds nothing this check is about.",
             "NO_START": "No level is marked as where play begins. Set it in a level's “Place in the game”.",
             "NO_ENDING": "No level is marked as one where play may end, so any stop may be the ending. Set it in a level's “Place in the game”.",
-            "CUT": "The game has more than is read at once, and what was not read may be the very link this check would miss.",
-            "STOPPED": "The locks are too tangled to tell apart in the steps one look may take."
+            "CUT": "Not everything was read, and what was not read may be the very link this check would miss.",
+            "STOPPED": "The locks are too tangled to follow to the end in the steps one look may take."
         }
     },
     "economy": {

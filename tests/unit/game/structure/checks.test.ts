@@ -105,6 +105,15 @@ it('no link at all: only what a condition alone answers is asked', () => {
     expect(check(r, 'BROKEN_CONDITION')).toEqual({ id: 'BROKEN_CONDITION', state: 'RAN', reason: null, over: 1, found: 1 });
 });
 
+it('no link at all: quests that wait for each other in their conditions alone are still a ring, and a cap is still held', () => {
+    const r = checkGame([['oath', 'QUEST', { needs: done('vow') }], ['vow', 'QUEST', { needs: done('oath') }], ['coin', 'RESOURCE', { cap: 3 }], ['toll', 'QUEST', { needs: has('coin', 5) }]], []);
+    expect(r.findings.map((f) => f.finding).sort()).toEqual(['ABOVE_CAP', 'QUEST_RING']);
+    expect(said(r, 'QUEST_RING')[0]!.ring!.map((p) => p.entry).sort()).toEqual(['oath', 'vow']);
+    expect(check(r, 'QUEST_RING')).toEqual({ id: 'QUEST_RING', state: 'RAN', reason: null, over: 3, found: 1 });
+    expect(check(r, 'ABOVE_CAP')).toMatchObject({ state: 'RAN', reason: null, found: 1 });
+    expect(check(r, 'NOT_DECIDED')).toMatchObject({ state: 'NOT_ASSESSED', reason: 'NO_LINKS' });
+});
+
 it('an empty game: nothing is assessed, and nothing is said to be fine', () => {
     const r = checkGame([], []);
     expect(r.findings).toEqual([]);
@@ -141,4 +150,25 @@ it('every link between two entries the checks read is read, or named here with w
 it('the game’s wording never calls a game balanced, nor says that it has no problems', () => {
     const wording = readFileSync('messages/game/en.json', 'utf8') + readFileSync('docs/user/how-to/game-structure.md', 'utf8');
     expect(wording).not.toMatch(/balanced|no problems/i);
+});
+
+it('what opens a level is read once for the level, however many ways to it carry a condition', () => {
+    const graphModule = jest.requireActual<typeof import('@/lib/game/structure/graph')>('@/lib/game/structure/graph');
+    const asked = jest.spyOn(graphModule, 'openersFor');
+    try {
+        const counts = [50, 200].map((ways) => {
+            asked.mockClear();
+            const entries: EntrySpec[] = [['room', 'LEVEL', ENDING], ['key', 'ITEM']];
+            const links: LinkSpec[] = [['key', 'opens', 'room'], ['key', 'found_in', 'level0']];
+            for (let i = 0; i < ways; i += 1) {
+                entries.push([`level${i}`, 'LEVEL', START]);
+                links.push([`level${i}`, 'leads_to', 'room', has('key')]);
+            }
+            expect(checkGame(entries, links).findings).toEqual([]);
+            return asked.mock.calls.length;
+        });
+        expect(counts).toEqual([1, 1]);
+    } finally {
+        asked.mockRestore();
+    }
 });

@@ -4700,7 +4700,11 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   thing with no source counts as had, a way is asked about with the player standing before it (one wrong door is one finding),
   several openers with no condition are read both ways and only what holds in both is said, and a cut read makes no finding
   that rests on a missing link (`RESTS_ON_A_MISSING_LINK`; a new finding is triaged there). A check over nothing, with no
-  start or with no ending is NOT_ASSESSED with its reason, never "found nothing". A new link type between two of its kinds is
+  start or with no ending is NOT_ASSESSED with its reason, never "found nothing", and "found nothing" is never said alone of a
+  read that was cut or a check that stopped. THE CHECKS RUN WHILE THE PAGE IS ANSWERED: their work follows the links read
+  (one lock and one gate for what opens an entry, shared by every way to it; every walk over the gates counted or made
+  once), the reads are one `REPEATABLE READ` moment, and a field is asked for by the ids read, never by a join. A link to an
+  entry of a kind this version does not know counts as a link that was not read. A new link type between two of its kinds is
   added to `STRUCTURE_LINK_TYPES` or to the test's `NOT_READ` with why. The logic engine is its test's oracle and no more:
   never import it, or `reasoning/reach.ts`, there. The word "balanced" is on no page.
   THE ECONOMY plays the core loop: whole numbers, tenths of a percent, our own `mulberry32`, seeds 1 to 200, 300 rounds, no

@@ -41,6 +41,9 @@ export interface StructureGame {
      * naming any other id names something that was deleted.
      */
     standing: ReadonlySet<string>;
-    /** Entries or links were left unread past a bound: no finding that rests on a link that is not there may be said. */
+    /**
+     * Entries or links were left unread, past a bound or because a link ends at an entry of a kind this version does not
+     * know: no finding that rests on a link that is not there may be said.
+     */
     cut: boolean;
 }

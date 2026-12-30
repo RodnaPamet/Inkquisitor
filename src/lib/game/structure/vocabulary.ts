@@ -73,7 +73,8 @@ export const STRUCTURE_LINKS_MAX = 10_000;
  * The steps the lock checks may take to tell the rings apart (one step is one link looked at). Finding what stays shut
  * takes one look at each link; naming each ring takes more in a game that is one great knot, and past this the page says
  * it stopped. They are taken while the request is answered, so there are only as many as keep a page quick: enough for
- * some hundreds of levels that all wait for each other.
+ * some hundreds of levels that all wait for each other. Naming what each way and quest rests on that has no source has as
+ * many steps of its own, and past them says the same.
  */
 export const STRUCTURE_LOCK_STEPS_MAX = 1_000_000;
 /** The findings of one kind the page is given; the count says how many there are. */
@@ -91,9 +92,9 @@ export const STRUCTURE_REASONS = [
     'NO_START',
     /** No level is marked as an ending, so any stop may be one. */
     'NO_ENDING',
-    /** The game is larger than what is read at once. */
+    /** Not everything was read: the game is larger than what is read at once, or a link ends at an entry of a kind this version does not know. */
     'CUT',
-    /** The rings are too many and too tangled to tell apart within the steps allowed. */
+    /** The rings, or the things with no source that ways and quests rest on, are too tangled to follow within the steps allowed. */
     'STOPPED',
 ] as const;
 export type StructureReason = (typeof STRUCTURE_REASONS)[number];

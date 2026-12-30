@@ -75,10 +75,13 @@ export function StructurePage({ workspaceSlug, book, view, kindLabels, flowLabel
     const groups = view.checks.filter((c) => c.found > 0).map((c) => ({ check: c, findings: view.findings.filter((f) => f.finding === c.id) }));
     const cut = view.checks.some((c) => c.reason === 'CUT');
     const made = view.checks.some((c) => c.state !== 'NOT_ASSESSED');
+    // "Found nothing" is said of the checks that were made in full, and never alone where one was not (rule 6).
+    const partly = view.checks.some((c) => c.state === 'PARTLY');
+    const notMade = view.checks.filter((c) => c.state === 'NOT_ASSESSED').length;
 
     const findingBody = (f: StructureFindingView) => (
         <>
-            <p className="font-medium text-content-emphasis">{f.way ? wayLinks(f.way) : f.ring ? null : entryLink(f.entry)}</p>
+            {f.way || !f.ring ? <p className="font-medium text-content-emphasis">{f.way ? wayLinks(f.way) : entryLink(f.entry)}</p> : null}
             {f.detail ? <p>{t(`detail.${f.detail}`)}</p> : f.figures ? <p>{t('aboveCap', f.figures)}</p> : f.others.shown.length > 0 ? <p>{t('asksFor')}</p> : null}
             {f.others.shown.length > 0 ? entryList(f.others) : null}
             {f.path && f.path.first.length > 1 ? (
@@ -131,8 +134,13 @@ export function StructurePage({ workspaceSlug, book, view, kindLabels, flowLabel
                     ) : null}
                     {groups.length === 0 ? (
                         <Card className="space-y-tight p-default" data-testid="structure-nothing">
-                            <p className="font-medium text-content-emphasis">{t(made ? 'found.nothing' : 'found.notAssessed')}</p>
+                            <p className="font-medium text-content-emphasis">{t(!made ? 'found.notAssessed' : partly ? 'found.nothingPartly' : 'found.nothing')}</p>
                             <p className="text-sm text-content-muted">{t(made ? 'found.nothingHelp' : 'found.notAssessedHelp')}</p>
+                            {made && notMade > 0 ? (
+                                <p className="text-sm text-content-muted" data-testid="structure-not-made">
+                                    {t('found.notMade', { count: notMade })}
+                                </p>
+                            ) : null}
                         </Card>
                     ) : null}
                     {groups.map(({ check, findings }) => {

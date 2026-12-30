@@ -25,7 +25,7 @@ game's rounds and says whether the money adds up. Anyone who can read the game c
 | Finding | What it means |
 |---|---|
 | **Nothing leads here** | No way from a level where play begins ends in this level. |
-| **The game stops here and this is not marked as an ending** | A way leads to the level and none leads out. Add a way, or mark it as an ending. |
+| **The game stops here and this is not marked as an ending** | Play begins in the level or a way leads to it, and none leads out. Add a way, or mark it as an ending. |
 | **From here no ending can be reached** | Ways lead on from the level, and none of them comes to an ending. The page shows one way the player may come there. |
 | **What opens it may lie behind it** | What a way needs seems to lie past that same way. The page shows how it goes round. |
 | **These quests may wait for each other** | Each can only be finished after the next one, all the way round. |
@@ -52,7 +52,8 @@ A level the page does not list is one the player may be able to reach. The page 
 ## When it says "These checks found nothing"
 
 It means only that. A check looks for one thing, and what you have not written is not known. If a check says **Not
-assessed**, it was not made at all, and the page says what it is missing.
+assessed**, it was not made at all, and the page says what it is missing. Under the words it says how many checks were
+not made.
 
 ## Does the money add up
 
@@ -105,7 +106,10 @@ all 300. It then says nothing about what can never be afforded or paid.
 
 ## A very large game
 
-In a very large game, some links may not be read. The page then says **Not fully checked**, and leaves out every finding
-that may only be a link it did not read. The rounds are then not played.
+In a very large game, some links may not be read, and a link to an entry of a kind this version does not know cannot be
+followed. The page then says **Not fully checked**, and leaves out every finding that may only be a link it did not read.
+Where the locks of a game are so tangled that following them would take too long, the checks of locks stop and say so.
+With nothing found, the page then says **Nothing was found, and not everything was checked**. Where links were not read,
+the rounds are not played.
 
 More: [Planning a game](../game.md).
