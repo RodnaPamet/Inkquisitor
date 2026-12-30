@@ -1,7 +1,7 @@
 /**
  * A GAME'S CHECKLIST (12.9, D74): each item as data, its id, its stage and a pure compute function over the read model
  * (`read-model.ts`). Every item is computed from stored data, never declared by the author; each is defined for authors
- * in `docs/user/game.md`, and a new item is added there too.
+ * in `docs/user/how-to/game-readiness.md`, and a new item is added there too.
  *
  * RULE 6, ONE WAY: an item whose population is empty is NOT_ASSESSED with a reason, never DONE. A ratio is DONE only as
  * `total > 0 && done === total`, in one expression (`ratio`). A READ THAT WAS CUT is a reason too: an item that rests on

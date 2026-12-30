@@ -74,7 +74,8 @@ Under the list, **Mark a milestone** records the whole design as it stands, unde
 
 - It locks nothing. You go on working.
 - **What changed since** lists the entries and links added, removed or changed since then. It compares what a tool reads:
-  figures, names a player reads, states, links and what they need. A change to a design note alone is not listed.
+  figures, names a player reads, states, links and what they need, and the name of a story entry a link points at. A
+  change to a design note alone is not listed.
 - On the **Exports** page, a game spec can be **made from** a milestone. It is then built from the design as it was
   recorded, byte for byte, however long ago that was.
 - A game holds at most 50 milestones. Anyone who can edit the game can mark one. Only the workspace's owner can delete

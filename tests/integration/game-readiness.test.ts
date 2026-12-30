@@ -255,6 +255,36 @@ describe('milestones', () => {
         expect((await refusal(getMilestoneChanges(ctx, game.gameId, 'ckzzzzzzzzzzzzzzzzzzzzzzz'))).status).toBe(404);
     });
 
+    it('a story entry a link of the game points at, renamed, is a change a tool reads; a game broken since still gives the milestone\'s spec, and a broken milestone gives none', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const game = await seedGame(ctx);
+        const whole = await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Whole' });
+
+        // The level is set in the chapel, so the spec names the chapel (its name and key, no more). Renaming it changes
+        // the file a tool reads, and "since" says so; no row or link of the game itself moved.
+        await updateElement(ctx, game.gameId, game.settingId, { baseVersion: 1, name: 'The sunken chapel' });
+        const since = await getMilestoneChanges(ctx, game.gameId, whole.id);
+        expect([since.added.total, since.changed.total, since.removed.total]).toEqual([0, 1, 0]);
+        expect(since.changed.shown).toEqual([{ id: game.settingId, what: 'entry', kind: 'SETTING', name: 'The sunken chapel', to: null }]);
+        expect((await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Renamed' })).specName).not.toBe(whole.specName);
+
+        // The key the door needs is deleted: the game as it stands makes no spec, and says what is broken.
+        await deleteElement(ctx, game.gameId, game.itemId);
+        const now = await refusal(requestExport(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true }, { enqueue: async () => undefined }));
+        expect([now.status, now.details.reason]).toEqual([409, 'SPEC_NOT_READY']);
+        // The milestone recorded it whole, and its spec is still made, named as the milestone is.
+        expect((await made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, milestoneId: whole.id })).fileName).toContain(whole.specName);
+
+        // A milestone may be marked of the broken game (it records what there is), and no spec comes of it: the exporter
+        // asks the recorded game what the request asks the standing one, and names it.
+        const broken = await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Broken' });
+        const { id } = await requestExport(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', milestoneId: broken.id }, { enqueue: async () => undefined });
+        expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: id }, DEPS)).toMatchObject({ status: 'FAILED' });
+        expect(await getExport(ctx, game.gameId, id)).toMatchObject({ status: 'FAILED', failureReason: 'SPEC_NOT_READY', fromMilestone: true });
+        // What changed since is still read of a broken game.
+        expect((await getMilestoneChanges(ctx, game.gameId, whole.id)).removed.shown.map((r) => r.id)).toContain(game.itemId);
+    });
+
     it('its spec is built again byte for byte after a year of retention runs, while a version no milestone names goes', async () => {
         const ctx = workspaceCtx(await createAccount());
         const game = await seedGame(ctx);

@@ -6,13 +6,20 @@
  * entry and changes nothing a tool would read, so it is no change here. Both specs are built the same way (the same
  * language, no design text), so what differs is what the game's data says: a name, a state, a figure, a condition, a tag, a
  * word a player reads, a link's ends.
+ *
+ * A STORY ENTRY A GAME'S LINK POINTS AT is in the file too (`refs`: its name and its key, and no more), so a tool reads a
+ * rename of it. It is compared like a row and listed under "changed". One that came or went did so with the link that
+ * names it, which is listed.
+ *
+ * WHAT IS NOT COMPARED: the counts of what the file leaves out (`leftOut`), which no entry or link of it holds. So the
+ * page says that no entry or link a tool reads changed, never that the two files are the same.
  */
 import { serialiseSorted } from '@/lib/game/spec/build';
-import type { GameSpec, GameSpecLink, GameSpecRow } from '@/lib/game/spec/schema';
+import type { GameSpec, GameSpecLink, GameSpecRef, GameSpecRow } from '@/lib/game/spec/schema';
 import { MILESTONE_CHANGES_SHOWN_MAX, type MilestoneChangeRow, type MilestoneChangesView } from './vocabulary';
 
-/** A row or a link as it is compared: everything but the version it came from. */
-function comparable(item: GameSpecRow | GameSpecLink): string {
+/** A row, a link or a story entry a link points at, as it is compared: everything but the version it came from. */
+function comparable(item: GameSpecRow | GameSpecLink | GameSpecRef): string {
     const rest: Record<string, unknown> = { ...item };
     delete rest.source;
     return serialiseSorted(rest);
@@ -35,7 +42,7 @@ function listed(rows: MilestoneChangeRow[]): { shown: MilestoneChangeRow[]; tota
 export function milestoneChanges(milestoneId: string, then: GameSpec, now: GameSpec): MilestoneChangesView {
     const thenName = nameOf(then);
     const nowName = nameOf(now);
-    const entry = (r: GameSpecRow): MilestoneChangeRow => ({ id: r.id, what: 'entry', kind: r.kind, name: r.name, to: null });
+    const entry = (r: GameSpecRow | GameSpecRef): MilestoneChangeRow => ({ id: r.id, what: 'entry', kind: r.kind, name: r.name, to: null });
     const link = (l: GameSpecLink, name: (id: string) => string): MilestoneChangeRow => ({ id: l.id, what: 'link', kind: l.type, name: name(l.from), to: name(l.to) });
     const added: MilestoneChangeRow[] = [];
     const removed: MilestoneChangeRow[] = [];
@@ -49,6 +56,13 @@ export function milestoneChanges(milestoneId: string, then: GameSpec, now: GameS
         else if (comparable(was) !== comparable(r)) changed.push(entry(r));
     }
     for (const r of then.rows) if (!rowsNow.has(r.id)) removed.push(entry(r));
+
+    // A story entry both files name: its name or its key changed. (An entry is a row or a ref, never both.)
+    const refsThen = new Map(then.refs.map((r) => [r.id, r] as const));
+    for (const r of now.refs) {
+        const was = refsThen.get(r.id);
+        if (was && comparable(was) !== comparable(r)) changed.push(entry(r));
+    }
 
     const linksThen = new Map(then.links.map((l) => [l.id, l] as const));
     const linksNow = new Map(now.links.map((l) => [l.id, l] as const));

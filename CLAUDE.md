@@ -1306,7 +1306,9 @@ tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts,
   is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
   the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
   `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
-  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change. A STORED `Export.options` HOLDS ONLY WHAT THE
+  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change; it compares rows, links and `refs` (a story
+  entry a link points at, renamed), and a new part of the spec a tool reads joins that comparison, since the page says of
+  nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
   RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
   and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
   `fromMilestone`, a column. THE DESIGN DOCUMENT (GDD_MARKDOWN,

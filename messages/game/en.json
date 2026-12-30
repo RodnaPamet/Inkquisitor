@@ -1971,7 +1971,7 @@
         "deleteLabel": "Delete the milestone {title}",
         "deleted": "Milestone deleted.",
         "undo": "Undo",
-        "unchanged": "Nothing a tool reads has changed since this milestone. Changes to design notes alone are not counted.",
+        "unchanged": "No entry or link a tool reads has changed since this milestone. Changes to design notes alone are not counted.",
         "added": "Added ({count})",
         "removed": "Removed ({count})",
         "changed": "Changed ({count})",

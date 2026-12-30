@@ -7,7 +7,7 @@ import { milestoneChanges } from '@/lib/game/readiness/milestone-changes';
 import { sanitiseMilestoneTitle } from '@/lib/game/readiness/storage';
 import { MILESTONE_TITLE_MAX } from '@/lib/game/readiness/vocabulary';
 import type { GameSnapshot } from '@/lib/game/snapshot';
-import { changed, entry, EXAMPLE_GAME, HALL, HOOK, link, SWIM } from '../../../helpers/game-spec';
+import { changed, entry, EXAMPLE_GAME, HALL, HOOK, link, OLD_ARCHIVE, SWIM } from '../../../helpers/game-spec';
 
 const spec = (game: GameSnapshot) => buildGameSpec(game, { language: 'en', detail: 'DATA_ONLY' });
 const since = (now: GameSnapshot) => milestoneChanges('m1', spec(EXAMPLE_GAME), spec(now));
@@ -46,6 +46,22 @@ it('an entry or a link added or taken away is named, a link by its two ends', ()
     const back = milestoneChanges('m1', spec(more), spec(EXAMPLE_GAME));
     expect(back.removed.total).toBe(2);
     expect(back.removed.shown.map((r) => r.name)).toEqual(['The Eel', 'The Eel']);
+});
+
+it('a story entry a link points at is in the file by its name and key, so renaming it is a change; a note on it is none', () => {
+    // The setting is no row of the spec: it is there as a ref, because a level is set in it.
+    expect(spec(EXAMPLE_GAME).refs.map((r) => r.id)).toContain(OLD_ARCHIVE);
+    expect(spec(EXAMPLE_GAME).rows.map((r) => r.id)).not.toContain(OLD_ARCHIVE);
+    const renamed = changed(EXAMPLE_GAME, OLD_ARCHIVE, (e) => ({ name: 'The Sunken Archive', version: e.version + 1 }));
+    // The two files differ, and no row or link of them does.
+    expect(spec(renamed).refs).not.toEqual(spec(EXAMPLE_GAME).refs);
+    expect(spec(renamed).rows).toEqual(spec(EXAMPLE_GAME).rows);
+    const v = since(renamed);
+    expect(totals(v)).toEqual([0, 1, 0]);
+    expect(v.changed.shown).toEqual([{ id: OLD_ARCHIVE, what: 'entry', kind: 'SETTING', name: 'The Sunken Archive', to: null }]);
+    expect(totals(since(changed(EXAMPLE_GAME, OLD_ARCHIVE, (e) => ({ slug: 'the-sunken-archive', version: e.version + 1 }))))).toEqual([0, 1, 0]);
+    // Its summary and its version are not in the file at all.
+    expect(totals(since(changed(EXAMPLE_GAME, OLD_ARCHIVE, (e) => ({ summary: 'Shelves to the ceiling, and all of it under water.', version: e.version + 4 }))))).toEqual([0, 0, 0]);
 });
 
 describe('a milestone\'s title', () => {

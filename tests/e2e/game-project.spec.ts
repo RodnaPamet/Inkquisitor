@@ -78,9 +78,9 @@ test('make a game, find it marked as one, read its checklist, mark a milestone, 
     await expect(marked).toHaveCount(1);
     await expect(marked).toContainText('First drawing');
     await expect(marked).toContainText('Systems · marked on');
-    // Nothing a tool reads has changed since; then the level gets a figure, and it is the one change.
+    // No entry or link a tool reads has changed since; then the level gets a figure, and it is the one change.
     await marked.getByRole('button', { name: 'What changed since' }).click();
-    await expect(marked.getByTestId('milestone-changes')).toContainText('Nothing a tool reads has changed since this milestone.');
+    await expect(marked.getByTestId('milestone-changes')).toContainText('No entry or link a tool reads has changed since this milestone.');
     await marked.getByRole('button', { name: 'Hide' }).click();
     expect((await page.request.put(`/api/w/${slug}/books/${game}/elements/${level.id}/fields`, { data: { baseVersion: 1, fields: [{ key: 'play_minutes', value: 12 }] } })).status()).toBe(200);
     await marked.getByRole('button', { name: 'What changed since' }).click();

@@ -154,7 +154,7 @@ describe('milestones', () => {
         expect(within(read).getByTestId('milestone-changed')).toHaveTextContent('Changed (3)The Vault (Level)Not listed here: 2');
         expect(within(read).getByTestId('milestone-removed')).toHaveTextContent('The Vault — leads to — The Gallery');
         fireEvent.click(within(second!).getByRole('button', { name: 'What changed since' }));
-        expect(await within(second!).findByTestId('milestone-changes')).toHaveTextContent('Nothing a tool reads has changed since this milestone.');
+        expect(await within(second!).findByTestId('milestone-changes')).toHaveTextContent('No entry or link a tool reads has changed since this milestone.');
         expect(second).toHaveTextContent('Systems · marked on 30 Dec 2026 · Spec');
         expect(await axe(container)).toHaveNoViolations();
         // And it closes again.

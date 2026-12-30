@@ -86,3 +86,4 @@
 /api/w/{slug}/books/{game}/maps/level-flow
 /api/w/{slug}/books/{game}/maps/level-flow/neighbours/{level}
 /api/w/{slug}/books/{game}/milestones
+/api/w/{slug}/books/{game}/milestones/{milestone}/changes
