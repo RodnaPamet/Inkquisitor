@@ -398,7 +398,7 @@ function KindCell({ e }: { e: ExportView }) {
             <span className="font-medium">{tGame(`kinds.${e.kind}`)}</span>
             <p className="text-xs text-content-muted" data-testid={`export-made-with-${e.id}`}>
                 {tGame(`madeWith.${e.options.detail ?? 'DATA_ONLY'}`, { language: e.options.language ?? 'en' })}
-                {e.options.milestoneId !== undefined ? <> · {tGame('fromMilestone')}</> : null}
+                {e.fromMilestone ? <> · {tGame('fromMilestone')}</> : null}
             </p>
         </div>
     );

@@ -1944,8 +1944,7 @@
             "stale": "{name}, since {upstream} changed",
             "staleUnnamed": "An entry, since another changed",
             "finding": "{title}: {count}",
-            "more": "Not listed here: {count}",
-            "open": "Open: {count}"
+            "more": "Not listed here: {count}"
         },
         "link": {
             "bible": "Open the bible",
@@ -1993,6 +1992,7 @@
             "MILESTONE_INVALID": "Choose a stage and give the milestone a title.",
             "MILESTONES_FULL": "This game holds as many milestones as it may. Its owner can delete one.",
             "GAME_TOO_LARGE": "This game is too large to record in one piece.",
+            "STREAM_CAPACITY": "Too much is being read at once just now. Nothing was changed. Try again in a moment.",
             "readOnly": "This game is read-only, so no milestone can be marked or deleted.",
             "generic": "That did not work. Nothing was changed."
         }

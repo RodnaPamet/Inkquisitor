@@ -75,6 +75,10 @@ model Export {
   /// be rebuilt, and a book keeps at most `COVERS_KEPT_PER_BOOK_MAX` covers). Set with `coverId` NULL in one statement
   /// (CHECK `Export_cover_gone_names_no_cover`); a rebuild of it fails `COVER_GONE`.
   coverGone          Boolean      @default(false)
+  /// 12.9: a game's spec that was asked "from a milestone": built from the version that milestone recorded, not from
+  /// the game as it stood. A column, never a member of `options`: the release before 12.9 refuses an options row with
+  /// a member it does not know, and a rollback must still read every row.
+  fromMilestone      Boolean      @default(false)
   /// The export this one rebuilt (a plain reference: the earlier row may be gone).
   rebuildOfId        String?
   requestedById      String?

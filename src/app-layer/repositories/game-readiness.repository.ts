@@ -77,6 +77,19 @@ export const GameMilestoneRepository = {
         return db.gameMilestone.findFirst({ where: { workspaceId, bookId, id }, select: MILESTONE_SELECT });
     },
 
+    /**
+     * How large the version a milestone recorded is, as it lies stored (its envelope's bytes), asked BEFORE it is opened:
+     * a large one is read under the process's one bible build. Null for no such milestone.
+     */
+    async recordedBytes(db: Db, workspaceId: string, bookId: string, id: string): Promise<number | null> {
+        const rows = await db.$queryRaw<Array<{ bytes: number }>>`
+            SELECT octet_length(s."payload")::int AS "bytes"
+            FROM "GameMilestone" m
+            JOIN "ExportSnapshot" s ON s."workspaceId" = m."workspaceId" AND s."id" = m."snapshotId"
+            WHERE m."workspaceId" = ${workspaceId} AND m."bookId" = ${bookId} AND m."id" = ${id}`;
+        return rows[0] ? Number(rows[0].bytes) : null;
+    },
+
     /** `title` sanitised by the caller (`sanitiseMilestoneTitle`). */
     create(db: Db, workspaceId: string, input: { bookId: string; stage: string; title: string; snapshotId: string; specSha256: string; createdById: string }): Promise<GameMilestoneRow> {
         return db.gameMilestone.create({ data: { workspaceId, ...input }, select: MILESTONE_SELECT });

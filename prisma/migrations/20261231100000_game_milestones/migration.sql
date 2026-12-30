@@ -38,6 +38,11 @@ ALTER TABLE "GameMilestone" ADD CONSTRAINT "GameMilestone_workspaceId_snapshotId
 -- AddForeignKey
 ALTER TABLE "GameMilestone" ADD CONSTRAINT "GameMilestone_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 
+-- An export asked "from a milestone" says so in a column of its own, never in `options`: the release before this one
+-- reads `options` strictly and refuses a member it does not know, and a rollback must still read every row. A constant
+-- default, so no row is rewritten.
+ALTER TABLE "Export" ADD COLUMN "fromMilestone" BOOLEAN NOT NULL DEFAULT false;
+
 -- ═══════════════════════════════════════════════════════════════════
 -- What the columns may hold. (`GAME_STAGES`, src/lib/game/readiness/vocabulary.ts.)
 

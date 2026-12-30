@@ -1289,9 +1289,15 @@ tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts,
   other, all three made over a read that was not cut. A new item reads by aggregate or joins a statement that is there:
   the statements are the same at 50 entries and at 2,000. A MILESTONE records the whole game in the request: read first, in
   a RepeatableRead transaction of its own (`readGameSnapshot`), then stored as a GAME `ExportSnapshot` under its content
-  lock, behind the writability seam. The retention never takes a version a milestone names (`snapshotDueWhere`), a spec
-  request may name a `milestoneId` and is built from that version, and "what changed since" compares two specs without
-  `source` (`MILESTONE_SPEC`: English, data only), so a design note alone is no change. THE DESIGN DOCUMENT (GDD_MARKDOWN,
+  lock, behind the writability seam. Marking one, and "what changed since", hold the whole game in the web process, so each
+  takes a process `export` stream slot first and, for a large game or a large recorded version (measured before anything
+  is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
+  the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
+  `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
+  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change. A STORED `Export.options` HOLDS ONLY WHAT THE
+  RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
+  and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
+  `fromMilestone`, a column. THE DESIGN DOCUMENT (GDD_MARKDOWN,
   GDD_DOCX, GDD_PDF) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
   yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
   A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a

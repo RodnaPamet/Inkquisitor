@@ -65,8 +65,8 @@ not passed.
 ## When something could not be read
 
 A very large game is not read whole, and an entry made by a newer version of Inkquisitor may be of a kind this version does
-not know. The page then says how many entries it left out. An item that would need what was not read says **Not
-assessed**, with that reason. It never says done over part of the game.
+not know. The page says how many entries of such a kind it left out. An item that would need what was not read says
+**Not assessed**, with that reason. It never says done over part of the game.
 
 ## Milestones
 
@@ -80,5 +80,7 @@ Under the list, **Mark a milestone** records the whole design as it stands, unde
 - A game holds at most 50 milestones. Anyone who can edit the game can mark one. Only the workspace's owner can delete
   one, and a deletion can be undone for a few seconds.
 - A game with no entry of its own has nothing to record, and the page says so.
+- Marking a milestone and **What changed since** read the whole design. When a great deal is being read at once, the
+  page asks you to try again in a moment. Nothing was changed.
 
 A milestone's title is kept encrypted, like the rest of your text. It is in your full export.

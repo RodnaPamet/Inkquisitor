@@ -5,32 +5,37 @@
  *     the very next read, in the same number of statements for 50 entries and for 2,000;
  *   - a milestone records the game as it stands: an empty game is refused, the OWNER alone deletes one, a design note
  *     edited afterwards changes no line of "since", and its spec is built again byte for byte once its version is a year
- *     old and the retention has run, while a version no milestone names goes;
+ *     old and the retention has run, while a version no milestone names goes; a spec asked from one stores nothing the
+ *     release before this one cannot read; a game holds at most fifty; and marking one, like reading what changed since,
+ *     holds one of the process's export slots, a large game the one bible build;
  *   - the design document is built in three forms from one recorded version, each holding the same entries;
  *   - a novel's bundle goes into a game that holds no entry, bringing every entry, field and relation, and is refused,
  *     writing nothing, by a game that holds one; a game's bundle into a book stays refused; the novel is as it was.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
-import { createElement, getElement, listElements, updateElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
+import { createElement, deleteElement, getElement, listElements, updateElement, updateElementFields } from '@/app-layer/usecases/bible-elements';
 import { exportBibleBundle } from '@/app-layer/usecases/bible-export';
 import { importBibleBundle } from '@/app-layer/usecases/bible-import';
 import { addRelation, getRelation, saveRelationFields } from '@/app-layer/usecases/bible-relations';
 import { createBook, getBook, updateBook } from '@/app-layer/usecases/books';
 import { executeExportBuild, type ExportBuildDeps } from '@/app-layer/usecases/export-build';
 import { runExportRetention } from '@/app-layer/usecases/export-retention';
-import { getExportsPage, issueExportDownload, requestExport, serveExportDownload } from '@/app-layer/usecases/exports';
+import { getExport, getExportsPage, issueExportDownload, rebuildExport, requestExport, serveExportDownload } from '@/app-layer/usecases/exports';
 import { deleteGameMilestone, getMilestoneChanges, listGameMilestones, markGameMilestone } from '@/app-layer/usecases/game-milestones';
 import { getGameReadiness } from '@/app-layer/usecases/game-readiness';
 import { getBookReadiness } from '@/app-layer/usecases/readiness';
 import { readZip } from '@/lib/archive/zip';
+import { bibleBuildSnapshot, tryTakeBibleBuild } from '@/lib/bible/build-gate';
 import { prisma } from '@/lib/db';
 import { runWithoutRls } from '@/lib/db/rls-middleware';
 import { AppError } from '@/lib/errors/types';
 import { DOCUMENT_SECTION_IDS, DOCUMENT_WORDS } from '@/lib/game/document/headings';
 import { GAME_ITEM_IDS, MILESTONES_PER_GAME_MAX, type GameItemResult, type GameReadinessView } from '@/lib/game/readiness/vocabulary';
+import { acquireStreamSlot, MAX_STREAMS_PER_WORKSPACE, STREAM_RETRY_AFTER_SECONDS, streamCapacitySnapshot } from '@/lib/http/stream-capacity';
 import { LocalStorageProvider } from '@/lib/storage/local-provider';
 import { withTempStorageRoot } from '../helpers/exports';
 import { seedGame } from '../helpers/game-bible';
+import { seedMilestone } from '../helpers/milestones';
 import { pdfText } from '../helpers/pdf-text';
 import { countStatements } from '../helpers/statement-count';
 import { addMember, createAccount, createBareUser, workspaceCtx } from '../helpers/workspaces';
@@ -256,6 +261,17 @@ describe('milestones', () => {
         const kept = await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Kept' });
         const first = await made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, milestoneId: kept.id });
         expect(first.fileName).toContain(kept.specName);
+        // READABLE BY THE RELEASE BEFORE THIS ONE: that release reads a stored options row with a strict schema of its
+        // own, so the row holds exactly the members a spec's options held before 12.9. That it came from a milestone is a
+        // column, which an older release does not select, and a rebuild carries it.
+        const stored = await prisma.export.findUniqueOrThrow({ where: { id: first.id }, select: { options: true, fromMilestone: true, snapshotId: true } });
+        expect(Object.keys(stored.options as object).sort()).toEqual(['detail', 'language', 'noticeSeen']);
+        expect(stored.fromMilestone).toBe(true);
+        expect((await getExport(ctx, game.gameId, first.id)).fromMilestone).toBe(true);
+        const rebuilt = await rebuildExport(ctx, game.gameId, first.id, { enqueue: async () => undefined });
+        expect(rebuilt.fromMilestone).toBe(true);
+        expect(await prisma.export.findUniqueOrThrow({ where: { id: rebuilt.id }, select: { options: true, snapshotId: true } })).toEqual({ options: stored.options, snapshotId: stored.snapshotId });
+        expect(await executeExportBuild({ workspaceId: ctx.workspaceId, exportId: rebuilt.id }, DEPS)).toMatchObject({ status: 'READY' });
 
         // The game moves on, and a second moment is marked and then let go.
         await updateElementFields(ctx, game.gameId, game.itemId, { baseVersion: 1, fields: [{ key: 'weight_kg', value: 3 }] });
@@ -263,6 +279,7 @@ describe('milestones', () => {
         expect(dropped.specName).not.toBe(kept.specName);
         const now = await made(ctx, game.gameId, { kind: 'GAME_SPEC_JSON' });
         expect(now.text).not.toBe(first.text);
+        expect((await getExport(ctx, game.gameId, now.id)).fromMilestone).toBe(false);
         await deleteGameMilestone(ctx, game.gameId, dropped.id);
 
         // A year and more: every file expired, every version unused for longer than it is kept.
@@ -288,6 +305,83 @@ describe('milestones', () => {
         expect((await refusal(requestExport(ctx, other.gameId, { kind: 'GAME_SPEC_JSON', noticeSeen: true, milestoneId: kept.id }, { enqueue: async () => undefined }))).status).toBe(404);
         expect((await refusal(requestExport(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', milestoneId: 'not an id' }, { enqueue: async () => undefined }))).status).toBe(400);
         expect((await getExportsPage(ctx, game.gameId)).game?.milestones.map((x) => x.id)).toEqual([kept.id]);
+    });
+
+    it('a game holds at most fifty: the next is refused by name, and marked once its owner has deleted one', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const game = await seedGame(ctx);
+        const seeded = [];
+        for (let i = 0; i < MILESTONES_PER_GAME_MAX; i++) seeded.push(await seedMilestone(ctx, game.gameId, `Marked ${i}`));
+        expect(await refusal(markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'One too many' }))).toMatchObject({ status: 409, details: { reason: 'MILESTONES_FULL', max: MILESTONES_PER_GAME_MAX } });
+        expect(await prisma.gameMilestone.count({ where: { bookId: game.gameId } })).toBe(MILESTONES_PER_GAME_MAX);
+        // Nothing was recorded for the one refused.
+        expect(await prisma.exportSnapshot.count({ where: { bookId: game.gameId } })).toBe(MILESTONES_PER_GAME_MAX);
+        await deleteGameMilestone(ctx, game.gameId, seeded[0]!.milestoneId);
+        expect((await markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'Room again' })).title).toBe('Room again');
+    });
+
+    /**
+     * Audit A-58 and A-115, kept for a game: marking a milestone and reading what changed since each hold the whole game
+     * decrypted in the web process, as a bible's download does. So each is under one of the process's export slots, and
+     * a large game, or a large recorded version, under its one bible build; either taken is a named 429 and nothing is
+     * read or written. (The counters are this file's own module state: nothing else in the process moves them.)
+     */
+    it('marking and "what changed since" hold an export slot, and a large game or a large recorded version the one bible build', async () => {
+        const ctx = workspaceCtx(await createAccount());
+        const game = await seedGame(ctx);
+        const small = await markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'Small' });
+        const rows = async () => [await prisma.gameMilestone.count({ where: { bookId: game.gameId } }), await prisma.exportSnapshot.count({ where: { bookId: game.gameId } })];
+        const busy = (bound: string) => ({ status: 429, details: { reason: 'STREAM_CAPACITY', bound, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS } });
+        const free = () => [streamCapacitySnapshot().workspaces[ctx.workspaceId] ?? 0, bibleBuildSnapshot().held];
+        expect(free()).toEqual([0, 0]);
+
+        // Every slot of the workspace held: refused before a single statement, and nothing is written.
+        const slots = Array.from({ length: MAX_STREAMS_PER_WORKSPACE }, () => acquireStreamSlot(ctx.workspaceId, 'export'));
+        try {
+            expect(slots.filter((s) => typeof s === 'string')).toEqual([]);
+            const marked = await countStatements(() => refusal(markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'No room' })));
+            expect([marked.result, marked.count]).toEqual([expect.objectContaining(busy('WORKSPACE_AT_CAPACITY')), 0]);
+            const read = await countStatements(() => refusal(getMilestoneChanges(ctx, game.gameId, small.id)));
+            expect([read.result, read.count]).toEqual([expect.objectContaining(busy('WORKSPACE_AT_CAPACITY')), 0]);
+            expect(await rows()).toEqual([1, 1]);
+        } finally {
+            for (const s of slots) if (typeof s !== 'string') s.release();
+        }
+
+        let build = tryTakeBibleBuild();
+        expect(build).not.toBeNull();
+        const deep: string[] = [];
+        try {
+            // A small game is read without the bible build: both work while somebody else holds it.
+            await markGameMilestone(ctx, game.gameId, { stage: 'CONCEPT', title: 'Small again' });
+            expect((await getMilestoneChanges(ctx, game.gameId, small.id)).changed.total).toBe(0);
+            // The game grows past what is read without it (its stored bytes, measured before a value is opened).
+            for (let i = 0; i < 12; i++) deep.push((await createElement(ctx, game.gameId, { kind: 'LEVEL', name: `Deep ${i}`, fields: [{ key: 'path', value: `<p>${'water '.repeat(16_000)}</p>` }] })).id);
+            const before = await rows();
+            expect(await refusal(markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Large' }))).toMatchObject(busy('BIBLE_BUILDS_AT_CAPACITY'));
+            expect(await refusal(getMilestoneChanges(ctx, game.gameId, small.id))).toMatchObject(busy('BIBLE_BUILDS_AT_CAPACITY'));
+            expect(await rows()).toEqual(before);
+        } finally {
+            build!.release();
+        }
+        // The build free again: the large game is marked under it, and both are given back.
+        const large = await markGameMilestone(ctx, game.gameId, { stage: 'CONTENT', title: 'Large' });
+        expect((await getMilestoneChanges(ctx, game.gameId, small.id)).added.total).toBe(12);
+        expect(free()).toEqual([0, 0]);
+
+        // The game shrinks again; the version the large milestone recorded does not, and it is measured before it is opened.
+        for (const id of deep) await deleteElement(ctx, game.gameId, id);
+        build = tryTakeBibleBuild();
+        try {
+            expect(await refusal(getMilestoneChanges(ctx, game.gameId, large.id))).toMatchObject(busy('BIBLE_BUILDS_AT_CAPACITY'));
+            expect((await getMilestoneChanges(ctx, game.gameId, small.id)).added.total).toBe(0);
+        } finally {
+            build!.release();
+        }
+        expect((await getMilestoneChanges(ctx, game.gameId, large.id)).removed.total).toBe(12);
+        // A refusal for any other reason gives both back too.
+        expect((await refusal(getMilestoneChanges(ctx, game.gameId, 'ckzzzzzzzzzzzzzzzzzzzzzzz'))).status).toBe(404);
+        expect(free()).toEqual([0, 0]);
     });
 });
 

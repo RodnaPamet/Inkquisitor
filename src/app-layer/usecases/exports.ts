@@ -159,6 +159,8 @@ export interface ExportView {
     /** It recorded a version and the cover it carried is still stored, so it can be built again exactly. */
     rebuildable: boolean;
     rebuildOfId: string | null;
+    /** 12.9: a game's spec asked from a milestone: made of the design as that milestone recorded it, not as it stood. */
+    fromMilestone: boolean;
     createdAt: string;
     finishedAt: string | null;
     expiresAt: string | null;
@@ -254,6 +256,7 @@ export function exportView(row: KnownExportRow, sentences: string[], now: number
         // the view never offers one; the rebuild route still answers a direct call with that named failure.
         rebuildable: row.snapshotId !== null && !row.coverGone && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
         rebuildOfId: row.rebuildOfId,
+        fromMilestone: row.fromMilestone,
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -370,6 +373,7 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
             options: options as Prisma.InputJsonValue,
             requestedById: ctx.userId,
             coverId: cover?.id ?? null,
+            fromMilestone: fromMilestone !== null,
             snapshotId,
             rebuildOfId: null,
         });
@@ -416,6 +420,7 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             options: storedOptions(original.kind, original.options) as Prisma.InputJsonValue,
             requestedById: ctx.userId,
             coverId: original.coverId,
+            fromMilestone: original.fromMilestone,
             snapshotId: original.snapshotId,
             rebuildOfId: original.id,
         });

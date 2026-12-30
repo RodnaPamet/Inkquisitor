@@ -30,7 +30,7 @@ export interface MilestonesPanelProps {
     canDelete: boolean;
 }
 
-const WORDED = ['EMPTY_GAME', 'TITLE_INVALID', 'MILESTONE_INVALID', 'MILESTONES_FULL', 'GAME_TOO_LARGE'] as const;
+const WORDED = ['EMPTY_GAME', 'TITLE_INVALID', 'MILESTONE_INVALID', 'MILESTONES_FULL', 'GAME_TOO_LARGE', 'STREAM_CAPACITY'] as const;
 const READ_ONLY = ['BOOK_READ_ONLY_ON_PLAN', 'SAMPLE_BOOK_READ_ONLY'];
 
 function without<T>(record: Record<string, T>, id: string): Record<string, T> {

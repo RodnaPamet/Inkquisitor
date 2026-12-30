@@ -39,6 +39,7 @@ function exportOf(over: Partial<ExportView> & Pick<ExportView, 'id' | 'kind' | '
         downloadable: false,
         rebuildable: false,
         rebuildOfId: null,
+        fromMilestone: false,
         createdAt: '2026-12-04T10:00:00.000Z',
         finishedAt: null,
         expiresAt: null,
@@ -345,9 +346,19 @@ describe('a game\'s spec (12.4)', () => {
     });
 
     it('names a design document in the list, and a spec made from a milestone as one', () => {
-        mount(game({ exports: [exportOf({ id: 'doc', kind: 'GDD_DOCX', status: 'READY', options: {} }), exportOf({ id: 'spec', kind: 'GAME_SPEC_JSON', status: 'READY', options: { language: 'en', detail: 'DATA_ONLY', milestoneId: 'ckmilestone00000000000001' } })] }));
+        mount(
+            game({
+                exports: [
+                    exportOf({ id: 'doc', kind: 'GDD_DOCX', status: 'READY', options: {} }),
+                    exportOf({ id: 'spec', kind: 'GAME_SPEC_JSON', status: 'READY', options: { language: 'en', detail: 'DATA_ONLY' }, fromMilestone: true }),
+                    exportOf({ id: 'now', kind: 'GAME_SPEC_JSON', status: 'READY', options: { language: 'en', detail: 'DATA_ONLY' } }),
+                ],
+            }),
+        );
         expect(screen.getByText('Design document (Word)')).toBeInTheDocument();
         expect(screen.getByTestId('export-made-with-spec')).toHaveTextContent('from a milestone');
+        // One made of the game as it stood says nothing of a milestone.
+        expect(screen.getByTestId('export-made-with-now')).not.toHaveTextContent('milestone');
     });
 
     it('names a spec in the list by what it was asked to hold, and words each failure of one', () => {

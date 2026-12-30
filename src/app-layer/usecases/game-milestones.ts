@@ -20,6 +20,14 @@
  *
  * LOCKS: the writability seam first, then `game-milestones:<bookId>`, then the version's content lock; audit last. No
  * model is called, and no title reaches a log, an audit row or a job.
+ *
+ * A WHOLE GAME IN THE WEB PROCESS (audit A-58, A-115, kept for a game): marking a milestone and "what changed since" each
+ * hold the whole bible decrypted, then its serialised form and the spec built of it, as a bible download does. So each
+ * takes one of the process's `export` stream slots first, before any query, and a LARGE game (its stored bytes past
+ * `BIBLE_BUILD_UNGATED_MAX_STORED_BYTES`, its links past `BIBLE_BUILD_UNGATED_MAX_RELATIONS`, or the recorded version
+ * past `RECORDED_UNGATED_MAX_BYTES`; all three measured before anything is decrypted) also the process's ONE bible build
+ * (`src/lib/bible/build-gate.ts`). Either taken is 429 `STREAM_CAPACITY` with `Retry-After`: nothing was read and
+ * nothing written, and the author's next click is the retry. The reads of `readGameSnapshot` are its own, untouched.
  */
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { logEvent } from '@/app-layer/events/audit';
@@ -29,7 +37,11 @@ import { GameMilestoneRepository, type GameMilestoneRow } from '@/app-layer/repo
 import { MilestoneInput } from '@/app-layer/schemas/milestones';
 import { runInWorkspaceContext, type PrismaTx } from '@/lib/db/rls-middleware';
 
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors/types';
+import { BibleElementRepository, BibleRelationRepository } from '@/app-layer/repositories/bible.repository';
+import { BIBLE_BUILD_UNGATED_MAX_RELATIONS, BIBLE_BUILD_UNGATED_MAX_STORED_BYTES } from '@/app-layer/schemas/bible-transfer';
+import { tryTakeBibleBuild, type BibleBuildLease } from '@/lib/bible/build-gate';
+import { ConflictError, NotFoundError, RateLimitedError, ValidationError } from '@/lib/errors/types';
+import { acquireStreamSlot, STREAM_RETRY_AFTER_SECONDS } from '@/lib/http/stream-capacity';
 import { isGameKind } from '@/lib/bible/kinds';
 import { parseGamePayload, serialiseGamePayload, snapshotContentHash } from '@/lib/export/snapshot';
 import { SPEC_NAME_HEX } from '@/lib/export/options';
@@ -60,13 +72,61 @@ function view(row: GameMilestoneRow): GameMilestoneView {
     };
 }
 
+/**
+ * The stored bytes of a recorded version read WITHOUT the process's one bible build: 1 MiB, the measure a stored bundle
+ * is re-zipped under (`BUNDLE_STRIP_UNGATED_MAX_INFLATED_BYTES`). A version is its game serialised and sealed, so a game
+ * within the ungated bounds records well under it.
+ */
+export const RECORDED_UNGATED_MAX_BYTES = 1024 * 1024;
+
+/** A read begun without the bible build that found the game, or the recorded version, large. Never answered to a request. */
+class NeedsBibleBuild extends Error {
+    constructor() {
+        super('This game is read under the process’s bible build.');
+        this.name = 'NeedsBibleBuild';
+    }
+}
+
+function busy(bound: string): RateLimitedError {
+    return new RateLimitedError('Too much is being read at once.', { reason: 'STREAM_CAPACITY', bound, retryAfterSeconds: STREAM_RETRY_AFTER_SECONDS });
+}
+
+/**
+ * Work that holds a whole game in this process: under one export slot for all of it and, when its read finds the game
+ * large (`NeedsBibleBuild`, before anything is decrypted), begun again under the bible build, or refused while that is
+ * taken. `asDownload` (`bible-export.ts`) is the same rule for a bible's download.
+ */
+async function holdingAGame<T>(ctx: WorkspaceRequestContext, work: (ungated: boolean) => Promise<T>): Promise<T> {
+    const lease = acquireStreamSlot(ctx.workspaceId, 'export');
+    if (typeof lease === 'string') throw busy(lease);
+    let build: BibleBuildLease | null = null;
+    try {
+        try {
+            return await work(true);
+        } catch (err) {
+            if (!(err instanceof NeedsBibleBuild)) throw err;
+        }
+        build = tryTakeBibleBuild();
+        if (!build) throw busy('BIBLE_BUILDS_AT_CAPACITY');
+        return await work(false);
+    } finally {
+        lease.release();
+        build?.release();
+    }
+}
+
 /** The game at one moment: a save made while it is read is wholly in it or wholly out. */
-async function readGameNow(ctx: WorkspaceRequestContext, bookId: string): Promise<GameSnapshot> {
+async function readGameNow(ctx: WorkspaceRequestContext, bookId: string, ungated: boolean): Promise<GameSnapshot> {
     try {
         return await runInWorkspaceContext(
             ctx,
             async (db) => {
                 const book = await requireGame(db, ctx, bookId);
+                if (ungated) {
+                    // Measured before a value is decrypted, as a bible's download measures itself.
+                    if ((await BibleElementRepository.storedBytesOfBook(db, ctx.workspaceId, bookId)) > BIBLE_BUILD_UNGATED_MAX_STORED_BYTES) throw new NeedsBibleBuild();
+                    if ((await BibleRelationRepository.countForBook(db, ctx.workspaceId, bookId, BIBLE_BUILD_UNGATED_MAX_RELATIONS)) > BIBLE_BUILD_UNGATED_MAX_RELATIONS) throw new NeedsBibleBuild();
+                }
                 return readGameSnapshot(db, ctx, { id: book.id, title: book.title });
             },
             { timeout: READ_TX_TIMEOUT_MS, isolationLevel: 'RepeatableRead' },
@@ -97,33 +157,36 @@ export async function markGameMilestone(ctx: WorkspaceRequestContext, bookId: st
     const title = sanitiseMilestoneTitle(parsed.data.title);
     if (title === null) throw new ValidationError('Give the milestone a title of at most 120 characters.', { reason: 'TITLE_INVALID' });
 
-    // 1. The whole game, at one moment, with no lock held: nothing is written yet.
-    const game = await readGameNow(ctx, bookId);
-    if (!game.entries.some((e) => isGameKind(e.kind))) throw new ConflictError('The game has no entries of its own to record yet.', { reason: 'EMPTY_GAME' });
-    const serialised = serialiseGamePayload(game);
-    // Through the parser, as the exporter reads a recorded version: the same shape gives the same spec.
-    const sha = specSha256(serialiseGameSpec(buildGameSpec(parseGamePayload(serialised), MILESTONE_SPEC)));
-    const contentHash = snapshotContentHash(ctx.workspaceId, 'GAME', serialised);
+    // Under one of the process's export slots (and, for a large game, its one bible build) from the first read to the commit.
+    return holdingAGame(ctx, async (ungated) => {
+        // 1. The whole game, at one moment, with no lock held: nothing is written yet.
+        const game = await readGameNow(ctx, bookId, ungated);
+        if (!game.entries.some((e) => isGameKind(e.kind))) throw new ConflictError('The game has no entries of its own to record yet.', { reason: 'EMPTY_GAME' });
+        const serialised = serialiseGamePayload(game);
+        // Through the parser, as the exporter reads a recorded version: the same shape gives the same spec.
+        const sha = specSha256(serialiseGameSpec(buildGameSpec(parseGamePayload(serialised), MILESTONE_SPEC)));
+        const contentHash = snapshotContentHash(ctx.workspaceId, 'GAME', serialised);
 
-    // 2. The version and the milestone that names it, in one transaction.
-    return runInWorkspaceContext(
-        ctx,
-        async (db) => {
-            await requireWritableGame(db, ctx, bookId);
-            await GameMilestoneRepository.lock(db, bookId);
-            if ((await GameMilestoneRepository.count(db, ctx.workspaceId, bookId)) >= MILESTONES_PER_GAME_MAX) {
-                throw new ConflictError('This game holds as many milestones as it may.', { reason: 'MILESTONES_FULL', max: MILESTONES_PER_GAME_MAX });
-            }
-            await ExportSnapshotRepository.lockContent(db, bookId, 'GAME', contentHash);
-            const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, bookId, 'GAME', contentHash);
-            const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId, kind: 'GAME', contentHash, payload: serialised, sceneIds: [], units: game.entries.length }));
-            if (found) await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
-            const row = await GameMilestoneRepository.create(db, ctx.workspaceId, { bookId, stage: parsed.data.stage, title, snapshotId: snap.id, specSha256: sha, createdById: ctx.userId });
-            await logEvent(ctx, { action: 'GAME_MILESTONE_MARKED', entityType: 'GameMilestone', entityId: row.id, details: { bookId, stage: row.stage, snapshotId: snap.id, entries: game.entries.length, links: game.links.length } }, { db });
-            return view(row);
-        },
-        { timeout: READ_TX_TIMEOUT_MS },
-    );
+        // 2. The version and the milestone that names it, in one transaction.
+        return runInWorkspaceContext(
+            ctx,
+            async (db) => {
+                await requireWritableGame(db, ctx, bookId);
+                await GameMilestoneRepository.lock(db, bookId);
+                if ((await GameMilestoneRepository.count(db, ctx.workspaceId, bookId)) >= MILESTONES_PER_GAME_MAX) {
+                    throw new ConflictError('This game holds as many milestones as it may.', { reason: 'MILESTONES_FULL', max: MILESTONES_PER_GAME_MAX });
+                }
+                await ExportSnapshotRepository.lockContent(db, bookId, 'GAME', contentHash);
+                const found = await ExportSnapshotRepository.findByHash(db, ctx.workspaceId, bookId, 'GAME', contentHash);
+                const snap = found ?? (await ExportSnapshotRepository.create(db, ctx.workspaceId, { bookId, kind: 'GAME', contentHash, payload: serialised, sceneIds: [], units: game.entries.length }));
+                if (found) await ExportSnapshotRepository.markUsed(db, ctx.workspaceId, snap.id);
+                const row = await GameMilestoneRepository.create(db, ctx.workspaceId, { bookId, stage: parsed.data.stage, title, snapshotId: snap.id, specSha256: sha, createdById: ctx.userId });
+                await logEvent(ctx, { action: 'GAME_MILESTONE_MARKED', entityType: 'GameMilestone', entityId: row.id, details: { bookId, stage: row.stage, snapshotId: snap.id, entries: game.entries.length, links: game.links.length } }, { db });
+                return view(row);
+            },
+            { timeout: READ_TX_TIMEOUT_MS },
+        );
+    });
 }
 
 export async function deleteGameMilestone(ctx: WorkspaceRequestContext, bookId: string, milestoneId: string): Promise<void> {
@@ -139,21 +202,25 @@ export async function deleteGameMilestone(ctx: WorkspaceRequestContext, bookId: 
 
 export async function getMilestoneChanges(ctx: WorkspaceRequestContext, bookId: string, milestoneId: string): Promise<MilestoneChangesView> {
     await assertPermission(ctx, 'bible.view');
-    const then = await runInWorkspaceContext(
-        ctx,
-        async (db) => {
-            await requireGame(db, ctx, bookId);
-            const row = await GameMilestoneRepository.find(db, ctx.workspaceId, bookId, milestoneId);
-            if (!row) throw new NotFoundError('Milestone not found.');
-            const snap = await ExportSnapshotRepository.findWithPayload(db, ctx.workspaceId, row.snapshotId);
-            if (!snap || snap.kind !== 'GAME') throw new NotFoundError('Milestone not found.');
-            return parseGamePayload(snap.payload);
-        },
-        { timeout: READ_TX_TIMEOUT_MS },
-    );
-    const now = await readGameNow(ctx, bookId);
-    // Through the parser too, so both sides are read the same way.
-    return milestoneChanges(milestoneId, buildGameSpec(then, MILESTONE_SPEC), buildGameSpec(parseGamePayload(serialiseGamePayload(now)), MILESTONE_SPEC));
+    return holdingAGame(ctx, async (ungated) => {
+        const then = await runInWorkspaceContext(
+            ctx,
+            async (db) => {
+                await requireGame(db, ctx, bookId);
+                const row = await GameMilestoneRepository.find(db, ctx.workspaceId, bookId, milestoneId);
+                if (!row) throw new NotFoundError('Milestone not found.');
+                // Measured before the version is opened.
+                if (ungated && ((await GameMilestoneRepository.recordedBytes(db, ctx.workspaceId, bookId, milestoneId)) ?? 0) > RECORDED_UNGATED_MAX_BYTES) throw new NeedsBibleBuild();
+                const snap = await ExportSnapshotRepository.findWithPayload(db, ctx.workspaceId, row.snapshotId);
+                if (!snap || snap.kind !== 'GAME') throw new NotFoundError('Milestone not found.');
+                return parseGamePayload(snap.payload);
+            },
+            { timeout: READ_TX_TIMEOUT_MS },
+        );
+        const now = await readGameNow(ctx, bookId, ungated);
+        // Through the parser too, so both sides are read the same way.
+        return milestoneChanges(milestoneId, buildGameSpec(then, MILESTONE_SPEC), buildGameSpec(parseGamePayload(serialiseGamePayload(now)), MILESTONE_SPEC));
+    });
 }
 
 /**

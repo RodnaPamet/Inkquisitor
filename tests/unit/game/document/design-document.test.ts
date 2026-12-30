@@ -93,6 +93,30 @@ describe('the three forms', () => {
         expect(forms.markdown).not.toMatch(/<script|<b>marks<\/b>\s*\n#/);
     });
 
+    it('what an author typed is never read as Markdown: an entity stays its letters, a numbered opening stays a sentence', async () => {
+        const first = EXAMPLE_GAME.entries[0]!;
+        const hostile: GameSnapshot = {
+            ...EXAMPLE_GAME,
+            title: '2049. &amp; after',
+            entries: EXAMPLE_GAME.entries.map((e) => (e.id === first.id ? { ...e, name: '&copy; Vault &#35;1', summary: '1984. The war began.\n7) and it never ended &lt;b&gt;' } : e)),
+        };
+        const forms = await threeForms(hostile);
+        // Each is escaped where a reader of Markdown would otherwise take it for an entity or the start of a list.
+        expect(forms.markdown).toContain('# 2049\\. \\&amp; after');
+        // A numeric one is broken by the escape of its `#`, which is the same thing said another way.
+        expect(forms.markdown).toContain('### \\&copy; Vault &\\#35;1');
+        expect(forms.markdown).toContain('\n1984\\. The war began.\n');
+        expect(forms.markdown).toContain('\n7\\) and it never ended \\&lt;b\\&gt;\n');
+        // No line of the author's is left as an entity or as a list's first item.
+        expect(forms.markdown.split('\n').filter((l) => /^\d+[.)] /.test(l) || /(^|[^\\])&#?[0-9A-Za-z]+;/.test(l))).toEqual([]);
+        // The other two forms print the same letters, as they were typed.
+        for (const text of [forms.docx, squeeze(forms.pdf)]) {
+            expect(text).toContain('&copy; Vault &#35;1');
+            expect(text).toContain('1984. The war began.');
+            expect(text).toContain('7) and it never ended &lt;b&gt;');
+        }
+    });
+
     it('the same game gives the same Markdown and the same Word bytes, whatever order it was read in', async () => {
         const shuffled: GameSnapshot = { ...EXAMPLE_GAME, entries: [...EXAMPLE_GAME.entries].reverse(), links: [...EXAMPLE_GAME.links].reverse() };
         const [a, b] = [buildDesignDocument(EXAMPLE_GAME), buildDesignDocument(shuffled)];

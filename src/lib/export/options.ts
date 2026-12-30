@@ -118,14 +118,13 @@ export interface ExportOptions {
     detail?: SpecDetail;
     /** A game's spec: whoever asked had been told that the file holds the game's names and the words players read. */
     noticeSeen?: boolean;
-    /** A game's spec (12.9): the milestone whose recorded version it is made from, instead of the game as it stands. An id. */
-    milestoneId?: string;
 }
 
 const specOptions = {
     language: z.string().max(SPEC_LANGUAGE_MAX).regex(SPEC_LANGUAGE).default('en'),
     detail: z.enum(SPEC_DETAILS).default('DATA_ONLY'),
     noticeSeen: z.boolean().default(false),
+    /** 12.9, the request's alone (`optionsOf` leaves it out): the milestone whose recorded version the spec is made from. */
     milestoneId: z.string().regex(/^[a-z0-9]{20,40}$/).optional(),
 };
 
@@ -145,10 +144,16 @@ export const ExportRequestSchema = z.discriminatedUnion('kind', [
 ]);
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
-/** The options a parsed request stores (the kind is its own column). */
+/**
+ * The options a parsed request stores (the kind is its own column). A spec's `milestoneId` (12.9) is the REQUEST's, never
+ * stored here: the row names the version to build from (`snapshotId`) and says `fromMilestone`. The release before 12.9
+ * reads a stored options row with its own strict schema, so a member it does not know would fail its Exports page and
+ * its exporter after a rollback: what is stored for a kind keeps the members that release knew.
+ */
 export function optionsOf(request: ExportRequest): ExportOptions {
     const options: Record<string, unknown> = { ...request };
     delete options.kind;
+    delete options.milestoneId;
     return options as ExportOptions;
 }
 

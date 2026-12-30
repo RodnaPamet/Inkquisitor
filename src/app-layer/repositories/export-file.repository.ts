@@ -52,6 +52,7 @@ export const EXPORT_SELECT = {
     snapshotId: true,
     coverId: true,
     coverGone: true,
+    fromMilestone: true,
     rebuildOfId: true,
     requestedById: true,
     failureReason: true,
@@ -111,6 +112,8 @@ export const ExportFileRepository = {
             coverId: string | null;
             /** The cover the export it rebuilds carried was deleted (owner decision 2026-12-22): `coverId` is then null. */
             coverGone?: boolean;
+            /** 12.9: asked from a milestone (its recorded version is then `snapshotId`, named at the request). */
+            fromMilestone?: boolean;
             snapshotId: string | null;
             rebuildOfId: string | null;
         },
@@ -124,6 +127,7 @@ export const ExportFileRepository = {
                 requestedById: input.requestedById,
                 coverId: input.coverId,
                 coverGone: input.coverGone ?? false,
+                fromMilestone: input.fromMilestone ?? false,
                 snapshotId: input.snapshotId,
                 rebuildOfId: input.rebuildOfId,
             },
