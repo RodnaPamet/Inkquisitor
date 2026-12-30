@@ -37,6 +37,7 @@
 /w/{slug}/books/{game}/maps/progression
 /w/{slug}/books/{game}/maps/level-flow
 /w/{slug}/books/{game}/maps/quests
+/w/{slug}/books/{game}/readiness
 # The API's reads
 /api/w/{slug}/books
 /api/w/{slug}/books/{book}
@@ -84,3 +85,4 @@
 /api/w/{slug}/notification-preferences
 /api/w/{slug}/books/{game}/maps/level-flow
 /api/w/{slug}/books/{game}/maps/level-flow/neighbours/{level}
+/api/w/{slug}/books/{game}/milestones

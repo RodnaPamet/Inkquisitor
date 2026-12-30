@@ -115,8 +115,16 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
     const tCollab = useTranslations('collaboration.nav');
     const tGame = useTranslations('game.project');
     const tGroups = useTranslations('game.board');
-    /** 12.1 (D74): a game has no Readiness page and no materials, and its manuscript is its script. */
+    /** 12.1 (D74): a game has no materials, and its manuscript is its script. Its Readiness page is its own checklist (12.9). */
     const game = book.medium === 'GAME';
+    /** 12.9: what the import says of a novel copied into this game; a book's import is handed none of it. */
+    const novelCopy = game
+        ? {
+              help: tGame('copyHelp'),
+              note: tGame('copyNote'),
+              leftOut: (what: Array<'targetLength' | 'penName'>) => tGame('copyLeftOut', { what: what.map((w) => tGame(`copyLeftOutWhat.${w}`)).join(', ') }),
+          }
+        : undefined;
     const [creating, setCreating] = useState<{ kind: BibleKind | null } | null>(null);
     const [importing, setImporting] = useState(false);
     const [deleting, setDeleting] = useState(false);
@@ -164,17 +172,15 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                 ),
                 actions: (
                     <div className="flex flex-wrap items-center gap-tight">
+                        <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
+                            <ClipboardCheck className="size-4" aria-hidden="true" />
+                            {areaLabels.readiness}
+                        </Link>
                         {game ? null : (
-                            <>
-                                <Link href={APP_ROUTES.readiness(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-readiness">
-                                    <ClipboardCheck className="size-4" aria-hidden="true" />
-                                    {areaLabels.readiness}
-                                </Link>
-                                <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
-                                    <Megaphone className="size-4" aria-hidden="true" />
-                                    {areaLabels.materials}
-                                </Link>
-                            </>
+                            <Link href={APP_ROUTES.materials(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-materials">
+                                <Megaphone className="size-4" aria-hidden="true" />
+                                {areaLabels.materials}
+                            </Link>
                         )}
                         {structureLabel ? (
                             <Link href={APP_ROUTES.structure(workspaceSlug, book.id)} className={buttonVariants({ variant: 'secondary' })} id="book-structure">
@@ -343,7 +349,7 @@ export function BookBoard({ areaLabels, workspaceSlug, book, kinds, board, unkno
                     initialKind={creating?.kind ?? null}
                 />
             ) : null}
-            {canEdit ? <ImportModal open={importing} setOpen={setImporting} workspaceSlug={workspaceSlug} bookId={book.id} /> : null}
+            {canEdit ? <ImportModal open={importing} setOpen={setImporting} workspaceSlug={workspaceSlug} bookId={book.id} novelCopy={novelCopy} /> : null}
             {canDeleteBook ? <DeleteBookModal open={deleting} setOpen={setDeleting} workspaceSlug={workspaceSlug} book={{ id: book.id, title: book.title }} /> : null}
         </DashboardLayout>
     );

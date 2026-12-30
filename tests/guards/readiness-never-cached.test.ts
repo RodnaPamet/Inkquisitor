@@ -25,6 +25,10 @@ const PAGE = path.join(REPO_ROOT, 'src/app/w/[workspaceSlug]/books/[bookId]/read
 const ROUTES = [
     path.join(REPO_ROOT, 'src/app/api/w/[workspaceSlug]/books/[bookId]/readiness/route.ts'),
     path.join(REPO_ROOT, 'src/app/api/w/[workspaceSlug]/books/[bookId]/readiness/path/route.ts'),
+    // 12.9: a game's milestones are listed on its Readiness page, and "what changed since" is read beside it.
+    path.join(REPO_ROOT, 'src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/route.ts'),
+    path.join(REPO_ROOT, 'src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/[milestoneId]/route.ts'),
+    path.join(REPO_ROOT, 'src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/[milestoneId]/changes/route.ts'),
 ];
 const READINESS_MODULES = [
     'src/lib/readiness/',
@@ -33,6 +37,13 @@ const READINESS_MODULES = [
     'src/app-layer/repositories/readiness.repository.ts',
     'src/app/w/[workspaceSlug]/books/[bookId]/readiness/',
     'src/app/api/w/[workspaceSlug]/books/[bookId]/readiness/',
+    // 12.9: a game's checklist, picked by the same page (D74).
+    'src/lib/game/readiness/',
+    'src/components/game/readiness/',
+    'src/app-layer/usecases/game-readiness.ts',
+    'src/app-layer/usecases/game-milestones.ts',
+    'src/app-layer/repositories/game-readiness.repository.ts',
+    'src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/',
 ];
 const NEXT_CACHE_NAMES = new Set(['unstable_cache', 'cacheLife', 'cacheTag', 'unstable_cacheLife', 'unstable_cacheTag']);
 
@@ -102,7 +113,18 @@ describe('readiness is never cached (6.H-a, item 4)', () => {
 
     it('walks a real graph: the page, both routes, the usecase, the repository and the checklist', () => {
         const rel = new Set(sources.map(repoRelative));
-        for (const f of ['src/app-layer/usecases/readiness.ts', 'src/app-layer/repositories/readiness.repository.ts', 'src/lib/readiness/checklist.ts', 'src/components/readiness/ReadinessPage.tsx']) {
+        for (const f of [
+            'src/app-layer/usecases/readiness.ts',
+            'src/app-layer/repositories/readiness.repository.ts',
+            'src/lib/readiness/checklist.ts',
+            'src/components/readiness/ReadinessPage.tsx',
+            'src/app-layer/usecases/game-readiness.ts',
+            'src/app-layer/repositories/game-readiness.repository.ts',
+            'src/lib/game/readiness/checklist.ts',
+            'src/lib/game/readiness/read-model.ts',
+            'src/components/game/readiness/GameReadinessPage.tsx',
+            'src/components/game/readiness/MilestonesPanel.tsx',
+        ]) {
             expect(rel).toContain(f);
         }
     });

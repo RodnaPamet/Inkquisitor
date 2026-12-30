@@ -360,12 +360,14 @@ export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, conten
 /**
  * A recorded version last used before `cutoff` (#88: an export naming it renews its year) that no UNEXPIRED export names: one queued or running (a lost one too: the
  * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
- * export can then no longer be rebuilt.
+ * export can then no longer be rebuilt. Never one a milestone names (12.9): the foreign key refuses that delete too.
  */
 function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
     return {
         lastUsedAt: { lt: cutoff },
         exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
+        // 12.9: a version a game's milestone recorded is kept while that milestone stands, however long nobody exports it.
+        milestones: { none: {} },
     };
 }
 

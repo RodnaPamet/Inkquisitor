@@ -115,6 +115,46 @@ Exporting the same game twice, with the same choices, gives the same file. The f
 fingerprint, so two files with the same name are the same spec. If you rename an entry, its id in the file stays, so a
 tool can tell it is the same thing.
 
+## How far the design is, and milestones
+
+A game's **Readiness** page lists, stage by stage, what the design holds and what it still lacks: Concept, Systems,
+Content, Production and Vertical slice. It is worked out from the bible each time you open it, with no score. Under it you
+can **mark a milestone**, which records the whole design as it stands and later shows what changed since.
+[See how far a game's design is](how-to/game-readiness.md) says what each item means.
+
+## The design document
+
+On the **Exports** page a game has a **Design document**, as Markdown, as a Word file or as a PDF. It is your bible
+printed in order, never a second document to keep in step:
+
+What this game is · What the player does again and again · Systems and rules · What is counted · Abilities and items ·
+Enemies · Places and the ways through · Encounters and quests · The world and its people · How it looks and sounds · What
+must be made · Limits · Still open.
+
+- Every section is always there. One with nothing in it says "Not written yet".
+- Every entry carries its kind, its state and its version. Figures carry their units. What a link needs is written with
+  the names of the entries, as they were when the document was made.
+- **Still open** lists the core fields that are empty, the entries opened by more than one thing where you have not said
+  how they combine, and anything that needs an entry that was deleted.
+- The only words in it that are not yours are the headings and the labels of the fields.
+- All three forms are made from one recorded version of the game, so they hold the same entries.
+
+A game with no entry of its own has no design document yet. All three forms are on the same plans as the game spec.
+
+## Starting a game from a novel
+
+A book's bible can be copied into a game, once, while the game holds no entry yet.
+
+1. On the book's page, export the bible as Markdown.
+2. On the new game's page, choose **Import** and give it that file.
+
+Characters, settings, factions, world rules, the timeline and every other entry arrive as new entries of the game, with
+their fields and their relations. The book's target length and the author name as published are left out, because a game
+has neither, and the import says so. The manuscript does not come.
+
+**This is a copy. Later changes in the book do not follow.** The book itself is not changed. A game that already holds an
+entry refuses the file and nothing is written, and a game's bible never imports into a book.
+
 ## Linking your engine's project folder
 
 **This is not open yet.** It comes with the desktop version. This is what will happen in the folder, so that you can
@@ -163,4 +203,4 @@ it, in `.inkquisitor/local`, in a folder whose name begins with `rollback-`. The
 - **Research** can be about the story's entries, not the game's.
 - **Facts** are read from the story's entries only.
 
-A game has no Readiness page, no submission materials, no manuscript import and no prose checks.
+A game has no submission materials, no manuscript import and no prose checks.

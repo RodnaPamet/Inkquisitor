@@ -48,6 +48,7 @@ import { seedExports, withTempStorageRoot } from '../helpers/exports';
 import { seedMaterials } from '../helpers/materials';
 import { seedCollaboration } from '../helpers/collaboration';
 import { seedEngineRows } from '../helpers/engine-rows';
+import { seedMilestone } from '../helpers/milestones';
 import { skipOnboarding } from '@/app-layer/usecases/onboarding';
 import { LifecycleEmailRepository } from '@/app-layer/repositories/lifecycle-email.repository';
 import { createAccount, createBareUser, givePreA118Slug, neutraliseSlug, workspaceCtx } from '../helpers/workspaces';
@@ -367,6 +368,9 @@ beforeAll(async () => {
     // Engine work (13.2): a tool, a linked folder, a document, a run, its step, its call and the answer to it each.
     await seedEngineRows(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedEngineRows(workspaceCtx(b), bBook.bookId, 'rls-b');
+    // 12.9: a milestone, and the recorded version it names.
+    await seedMilestone(workspaceCtx(a), aBook.bookId, 'rls-a');
+    await seedMilestone(workspaceCtx(b), bBook.bookId, 'rls-b');
 
     await seedAiCall(workspaceCtx(a), aBook.bookId, 'rls-a');
     await seedAiCall(workspaceCtx(b), bBook.bookId, 'rls-b');

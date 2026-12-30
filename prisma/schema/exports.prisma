@@ -46,6 +46,8 @@ model ExportSnapshot {
 
   book    Book     @relation(fields: [workspaceId, bookId], references: [workspaceId, id], onDelete: Cascade)
   exports Export[]
+  /// 12.9: the milestones that recorded this version. While one stands the version is kept (the retention asks).
+  milestones GameMilestone[]
 
   @@unique([workspaceId, id])
   @@unique([workspaceId, bookId, kind, contentHash])

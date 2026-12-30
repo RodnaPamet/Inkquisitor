@@ -42,6 +42,20 @@ export interface ImportModalProps {
     setOpen: Dispatch<SetStateAction<boolean>>;
     workspaceSlug: string;
     bookId: string;
+    /**
+     * 12.9 (D74), a game's alone: the words about copying a novel's bible into it, handed down as text by the board (which
+     * reads a game's catalogue), so a book's page is sent none of them.
+     */
+    novelCopy?: NovelCopyWords;
+}
+
+export interface NovelCopyWords {
+    /** Under the bundle's file field: what a book's bundle does here. */
+    help: string;
+    /** After a copy: "This is a copy. Later changes in the book do not follow." */
+    note: string;
+    /** What was left out, by what it is. */
+    leftOut: (what: Array<'targetLength' | 'penName'>) => string;
 }
 
 type Mode = 'bundle' | 'note';
@@ -60,7 +74,7 @@ function refusalOf(err: unknown): Outcome {
     return { kind: 'refused', reason: reasonOf(err), problems, truncated: details.truncated === true };
 }
 
-export function ImportModal({ open, setOpen, workspaceSlug, bookId }: ImportModalProps) {
+export function ImportModal({ open, setOpen, workspaceSlug, bookId, novelCopy }: ImportModalProps) {
     const t = useTranslations('bible.transfer');
     const reasonMessage = useImportReasonMessage();
     const router = useRouter();
@@ -166,6 +180,11 @@ export function ImportModal({ open, setOpen, workspaceSlug, bookId }: ImportModa
                                             onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                                         />
                                     </FormField>
+                                    {novelCopy ? (
+                                        <p className="text-sm text-content-muted" data-testid="import-novel-copy-help">
+                                            {novelCopy.help}
+                                        </p>
+                                    ) : null}
                                     <label htmlFor="import-apply-book-details" className="flex items-start gap-tight text-sm text-content-default">
                                         <Checkbox id="import-apply-book-details" checked={applyBookDetails} onCheckedChange={(v) => setApplyBookDetails(v === true)} />
                                         <span>{t('applyBookDetails')}</span>
@@ -191,7 +210,7 @@ export function ImportModal({ open, setOpen, workspaceSlug, bookId }: ImportModa
                             {formError}
                         </p>
                     ) : null}
-                    {outcome ? <OutcomeView outcome={outcome} workspaceSlug={workspaceSlug} bookId={bookId} reasonMessage={reasonMessage} /> : null}
+                    {outcome ? <OutcomeView outcome={outcome} workspaceSlug={workspaceSlug} bookId={bookId} reasonMessage={reasonMessage} novelCopy={novelCopy} /> : null}
                 </Modal.Body>
                 <Modal.Actions>
                     {done ? (
@@ -219,10 +238,12 @@ function OutcomeView({
     workspaceSlug,
     bookId,
     reasonMessage,
+    novelCopy,
 }: {
     outcome: Outcome;
     workspaceSlug: string;
     bookId: string;
+    novelCopy?: NovelCopyWords;
     reasonMessage: (reason: string | null) => string;
 }) {
     const t = useTranslations('bible.transfer');
@@ -266,6 +287,12 @@ function OutcomeView({
             </p>
             <p className="text-sm text-content-default">{t('reportRelations', report.relations)}</p>
             {report.bookDetailsApplied ? <p className="text-sm text-content-default">{t('reportBookDetails')}</p> : null}
+            {report.novelCopy && novelCopy ? (
+                <div className="space-y-tight" data-testid="import-novel-copy">
+                    <p className="text-sm font-medium text-content-emphasis">{novelCopy.note}</p>
+                    {report.novelCopy.leftOut.length > 0 ? <p className="text-sm text-content-default">{novelCopy.leftOut(report.novelCopy.leftOut)}</p> : null}
+                </div>
+            ) : null}
             {shown.length > 0 ? (
                 <ul className="max-h-64 divide-y divide-[var(--border-subtle)] overflow-auto">
                     {shown.map((item) => (

@@ -169,13 +169,14 @@ describe('the bundle never crosses', () => {
         expect(await prisma.bibleEntryVersion.count({ where: { workspaceId: ctx.workspaceId } })).toBe(versionsBefore);
     });
 
-    it('a book\'s bundle into a game is refused too, and so is a medium the format does not know', async () => {
+    it('a book\'s bundle goes only into a game that holds no entry (12.9), and a medium the format does not know is refused', async () => {
         const book = await createBook(ctx, { title: 'A novel' });
         await createElement(ctx, book.id, { kind: 'THEME', name: 'Debt' });
         const { bytes } = await exportBibleBundle(ctx, book.id);
         const game = await createBook(ctx, { title: 'A game', medium: 'GAME' });
-        expect((await refusal(importBibleBundle(ctx, game.id, bytes, { bookDetails: 'keep' }))).details).toMatchObject({ problems: [{ reason: 'BUNDLE_MEDIUM_MISMATCH' }] });
-        expect((await listElements(ctx, game.id)).elements).toEqual([]);
+        await createElement(ctx, game.id, { kind: 'CHARACTER', name: 'The keeper' });
+        expect((await refusal(importBibleBundle(ctx, game.id, bytes, { bookDetails: 'keep' }))).details).toMatchObject({ problems: [{ reason: 'GAME_NOT_EMPTY' }] });
+        expect((await listElements(ctx, game.id)).elements.map((e) => e.name)).toEqual(['The keeper']);
         const files = new Map(filesOf(bytes));
         files.set('manifest.json', new TextEncoder().encode(JSON.stringify({ ...manifestOf(bytes), medium: 'FILM' })));
         expect((await refusal(importBibleBundle(ctx, book.id, zipOf(files), { bookDetails: 'keep' }))).status).toBe(400);

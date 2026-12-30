@@ -74,6 +74,7 @@ export const BOOK_TABLE_FILES: readonly BookTableFile[] = [
     { table: 'toolApprovals', path: 'engine/approvals.jsonl', page: 200, describe: 'Your yes or no to each of those commands, and when.' },
     { table: 'gameAssets', path: 'assets/assets.jsonl', page: 200, describe: 'A game’s assets: which entry of the bible each is for, its key, its budget and the engines it is for.' },
     { table: 'gameAssetVersions', path: 'assets/versions.jsonl', page: 20, describe: 'Every version of those assets: its files by name, size and fingerprint, where they came from and under which licence, what the checks found, and what you decided.' },
+    { table: 'gameMilestones', path: 'milestones.jsonl', page: 200, describe: 'A game’s milestones: the stage and title you gave each, when it was marked, and the fingerprint of the game spec it recorded. The design as it stood then is not in this archive; the bible here is the game as it stands now.' },
 ];
 
 /** The other files of a book's folder. */

@@ -370,6 +370,11 @@ export const BibleElementRepository = {
         return rows[0] ?? null;
     },
 
+    /** Every entry the book holds, of any kind (one this version does not know included): "does it hold anything at all" (12.9). */
+    countAll(db: Db, workspaceId: string, bookId: string): Promise<number> {
+        return db.bibleElement.count({ where: { workspaceId, bookId } });
+    },
+
     /** How many elements the book holds of each kind (an aggregate: no row is read out). */
     async countByKind(db: Db, workspaceId: string, bookId: string): Promise<Map<BibleElementKind, number>> {
         const rows = await db.bibleElement.groupBy({ by: ['kind'], where: { workspaceId, bookId }, _count: { _all: true } });
