@@ -1278,6 +1278,45 @@ src/lib/game/dissection/     → vocabulary (role kinds, moves, ties, constraint
 tests/unit/game/dissection/  → the engine's answers over invented games; the table's review; every locator's refusal
 ```
 
+Phase 12.9, first pull request (a game's checklist, milestones, the design document, a novel copied into a game; D74, D77) added:
+
+```
+src/lib/game/readiness/      → vocabulary (stages, item ids, reasons; client-safe), read-model, checklist (THE items as data,
+                               `evaluateGameReadiness`; pure), milestone-changes (two specs, row by row, without `source`), storage, links, api-client
+src/lib/game/document/       → headings (OUR words of it, alone), model (`buildDesignDocument`, `SECTION_OF`: a section for every stored kind),
+                               markdown, docx, pdf: one pure model, three renderers
+prisma/schema/milestones.prisma, prisma/migrations/20261231100000_game_milestones → GameMilestone (title encrypted, append-only, RLS)
+src/app-layer/usecases/{game-readiness,game-milestones}.ts, repositories/game-readiness.repository.ts, schemas/milestones.ts
+src/app/api/w/[workspaceSlug]/books/[bookId]/milestones/** ; src/components/game/readiness/{GameReadinessPage,MilestonesPanel}.tsx
+docs/user/how-to/game-readiness.md; tests/helpers/milestones.ts (`seedMilestone`)
+tests/unit/game/{readiness,document}/, tests/integration/game-readiness.test.ts, tests/rendered/game-readiness-page.test.tsx
+```
+
+- **A game's Readiness, milestones and design document (12.9; D74, D77).** THE READINESS PAGE PICKS ITS CHECKLIST BY MEDIUM: a
+  game's is `getGameReadiness` over `src/lib/game/readiness` (never `src/lib/readiness`, the launch review's), under 6.1's
+  rules: computed on read, never cached (both are in `readiness-never-cached.test.ts`), no score, an item over nothing NOT
+  ASSESSED with a worded reason, every item defined in `docs/user/how-to/game-readiness.md` by its label. The book's
+  readiness API stays a 404 for a game. Its last item reads the game as 12.7's page does (`readStructureGame`, then
+  `checkStructure`) and NEVER calls `getGameStructure`, which plays the economy; "certain" is `CERTAIN_FINDINGS` and no
+  other, all three made over a read that was not cut. A new item reads by aggregate or joins a statement that is there:
+  the statements are the same at 50 entries and at 2,000. A MILESTONE records the whole game in the request: read first, in
+  a RepeatableRead transaction of its own (`readGameSnapshot`), then stored as a GAME `ExportSnapshot` under its content
+  lock, behind the writability seam. Marking one, and "what changed since", hold the whole game in the web process, so each
+  takes a process `export` stream slot first and, for a large game or a large recorded version (measured before anything
+  is decrypted), the one bible build, else 429 `STREAM_CAPACITY` (`holdingAGame`; a new whole-game read on a request does
+  the same). The retention never takes a version a milestone names (`snapshotDueWhere`), a spec request may name a
+  `milestoneId` and is built from that version, and "what changed since" compares two specs without `source`
+  (`MILESTONE_SPEC`: English, data only), so a design note alone is no change; it compares rows, links and `refs` (a story
+  entry a link points at, renamed), and a new part of the spec a tool reads joins that comparison, since the page says of
+  nothing found that no entry or link a tool reads changed. A STORED `Export.options` HOLDS ONLY WHAT THE
+  RELEASE BEFORE CAN READ: it is parsed strictly on every read, so a new member there fails that release's Exports page
+  and exporter after a rollback; `milestoneId` is the request's alone (`optionsOf` leaves it out) and the row says
+  `fromMilestone`, a column. THE DESIGN DOCUMENT (GDD_MARKDOWN,
+  GDD_DOCX, GDD_PDF) is a printed view of one recorded GAME version: every section always there, an empty one "Not written
+  yet", every kind in `SECTION_OF`, no sentence of ours beyond `headings.ts`, and no model module in its import graph.
+  A BOOK'S BUNDLE GOES INTO A GAME THAT HOLDS NO ENTRY (`GAME_NOT_EMPTY` otherwise, asked under the import's locks), as a
+  copy that names what it left out (`NOVEL_COPY_LEFT_OUT`); a game's bundle into a book stays `BUNDLE_MEDIUM_MISMATCH`.
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -4551,8 +4590,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   usecase of a feature a game does not have asks `requireNovel` / `requireWritableNovel` (the same 404 as a missing
   book), and `project-medium.test.ts` finds its routes by path. THE `GAME` SWITCH gates MAKING one and nothing else
   (403 `GAME_NOT_AVAILABLE`): on by default where `isTestServer()`, a start-up refusal elsewhere while `GAME_RELEASED`
-  is false; a game that exists always opens, exports and deletes. A bundle never crosses mediums
-  (`BUNDLE_MEDIUM_MISMATCH`; no `medium` in a manifest means BOOK). A game's wording lives in `GAME_REVIEWED_PATHS`,
+  is false; a game that exists always opens, exports and deletes. A game's bundle never goes into a book
+  (`BUNDLE_MEDIUM_MISMATCH`; no `medium` in a manifest means BOOK), and a book's into a game only as 12.9's copy. A game's wording lives in `GAME_REVIEWED_PATHS`,
   outside the launch's trademark diff, and `GAME_RELEASED` turns true only where `gameReleaseRefusals` is empty
   (`tests/unit/game/release.test.ts`). A game's strings go in `messages/game/en.json`, read under `game.*`. `GAME`
   is a variable's name and a medium's value, so `check-build.js` (`CLIENT_VALUES`) takes the whole literal `"GAME"` in a

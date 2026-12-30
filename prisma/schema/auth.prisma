@@ -116,6 +116,7 @@ model User {
   agentRunsRequested      AgentRun[]             @relation("AgentRunRequestedBy")
   assetVersionsDecided    GameAssetVersion[]     @relation("AssetVersionDecidedBy")
   assetFilesAsked         GameAsset[]            @relation("GameAssetAskedBy")
+  gameMilestones          GameMilestone[]        @relation("GameMilestoneCreatedBy")
   toolCallsDecided        ToolApproval[]         @relation("ToolApprovalDecidedBy")
   rollbacksAsked ProjectCheckpoint[] @relation("ProjectCheckpointRollbackBy")
 }

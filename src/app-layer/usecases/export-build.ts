@@ -65,7 +65,9 @@ import {
     exportReads,
     storedOptions,
     type ExportFailureReason,
+    isDesignDocumentKind,
     isShippedExportKind,
+    type DesignDocumentKind,
     type ExportKindCode,
     type ExportOptions,
     type ExportWarning,
@@ -74,6 +76,10 @@ import {
 import { parseBiblePayload, parseGamePayload, parseManuscriptPayload, serialiseBiblePayload, serialiseGamePayload, serialiseManuscriptPayload, snapshotContentHash, type BiblePayload } from '@/lib/export/snapshot';
 import { exportObjectKey, sanitiseValidationMessages } from '@/lib/export/storage';
 import type { GameSnapshot } from '@/lib/game/snapshot';
+import { designDocumentDocx } from '@/lib/game/document/docx';
+import { designDocumentMarkdown } from '@/lib/game/document/markdown';
+import { buildDesignDocument } from '@/lib/game/document/model';
+import { designDocumentPdf } from '@/lib/game/document/pdf';
 import { buildGameSpec, serialiseGameSpec, specSha256 } from '@/lib/game/spec/build';
 import { gameSpecMarkdown } from '@/lib/game/spec/markdown';
 import { refuseGameSpec, snapshotProblems } from '@/lib/game/spec/refuse';
@@ -217,8 +223,11 @@ async function readGamePayload(ctx: WorkspaceRequestContext, bookId: string, boo
 }
 
 /** What the request refused, asked of the game as it was read: the design may have changed since. */
-function assertSpecCanBeMade(game: GameSnapshot): void {
+function assertGameHasEntries(game: GameSnapshot): void {
     if (!game.entries.some((e) => isGameKind(e.kind))) throw new BuildFailure('EMPTY_GAME');
+}
+function assertSpecCanBeMade(game: GameSnapshot): void {
+    assertGameHasEntries(game);
     if (snapshotProblems(game).length > 0) throw new BuildFailure('SPEC_NOT_READY');
 }
 
@@ -251,8 +260,10 @@ async function recordVersion(ctx: WorkspaceRequestContext, row: KnownRow, book: 
     }
     if (reads === 'GAME') {
         const payload = await readGamePayload(ctx, row.bookId, book);
-        // Before it is recorded: a game no spec can be made of leaves no version behind.
-        assertSpecCanBeMade(payload);
+        // Before it is recorded: a game no spec can be made of leaves no version behind. The design document (12.9) is
+        // made of a game with a broken condition too, and says so; an empty game makes neither.
+        if (isDesignDocumentKind(row.kind)) assertGameHasEntries(payload);
+        else assertSpecCanBeMade(payload);
         const serialised = serialiseGamePayload(payload);
         const snap = await storeSnapshot(ctx, row, 'GAME', serialised, { sceneIds: [], structureIds: [] }, payload.entries.length);
         return { kind: 'GAME', payload: parseGamePayload(serialised), id: snap.id, at: snap.createdAt };
@@ -346,6 +357,23 @@ function validationOf(r: EpubcheckResult): { validation: Prisma.InputJsonValue; 
     };
 }
 
+/**
+ * A game's design document (12.9) in the form asked for: one model, made from the recorded game alone, and its renderer.
+ * The PDF is held to the bible PDF's bounds, and refused by the same name.
+ */
+async function buildDesignDocumentFile(kind: DesignDocumentKind, game: GameSnapshot, at: Date): Promise<Uint8Array> {
+    assertGameHasEntries(game);
+    const model = buildDesignDocument(game);
+    if (kind === 'GDD_MARKDOWN') return new TextEncoder().encode(designDocumentMarkdown(model));
+    if (kind === 'GDD_DOCX') return designDocumentDocx(model, { at });
+    try {
+        return await designDocumentPdf(model, { generatedAt: at.toISOString() });
+    } catch (err) {
+        if (err instanceof BiblePdfTooLarge) throw new BuildFailure('BIBLE_TOO_LARGE');
+        throw err;
+    }
+}
+
 /** A game's spec as the bytes of the form asked for, checked before it is handed on (12.4). */
 function buildSpecFile(row: ExportRow, options: ExportOptions, game: GameSnapshot): Pick<Built, 'bytes'> & { specSha256: string } {
     // A rebuild's version was asked when it was recorded; asked again, so no path to the builder skips it.
@@ -377,7 +405,10 @@ async function build(ctx: WorkspaceRequestContext, row: ExportRow, options: Expo
             throw err;
         }
     }
-    if (version.kind === 'GAME') return { ...plain, ...buildSpecFile(row, options, version.payload) };
+    if (version.kind === 'GAME') {
+        if (isShippedExportKind(row.kind) && isDesignDocumentKind(row.kind)) return { ...plain, bytes: await buildDesignDocumentFile(row.kind, version.payload, version.at) };
+        return { ...plain, ...buildSpecFile(row, options, version.payload) };
+    }
     const m = version.payload;
     if (row.kind === 'MANUSCRIPT_DOCX') return { ...plain, bytes: await manuscriptDocxSmf(m, { font: options.docxFont ?? 'TIMES_NEW_ROMAN', at: version.at }) };
     // #86: plain Markdown from the same recorded version, scene titles left out (the working labels are not printed).

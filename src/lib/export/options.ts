@@ -17,6 +17,10 @@
  *   GAME_SPEC_MARKDOWN  the same spec to read, made from the same object. Both hold the game's names and the words a
  *                     player reads, so the first of a game is refused until someone has seen that said (`noticeSeen`).
  *
+ *   GDD_MARKDOWN, GDD_DOCX, GDD_PDF  a game's design document (12.9, D74): the whole game in order, to read, in three
+ *                     forms that hold the same entries. No option. It holds the game's names and design text, as the
+ *                     bible's own exports do.
+ *
  * Client-safe: no server import, so the exports page builds its form from the same lists.
  */
 import { z } from 'zod';
@@ -25,15 +29,15 @@ import { SPEC_DETAILS, SPEC_LANGUAGE, SPEC_LANGUAGE_MAX, type SpecDetail } from 
 import { DEFAULT_TRIM_SIZE, TRIM_SIZE_IDS, type TrimSizeId } from './trim-sizes';
 
 /** The kinds this version builds: what a request offers and an export row it can read holds. */
-export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN'] as const;
+export const SHIPPED_EXPORT_KINDS = ['MANUSCRIPT_DOCX', 'EPUB', 'PRINT_PDF', 'MANUSCRIPT_MARKDOWN', 'BIBLE_PDF', 'BIBLE_MARKDOWN', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF'] as const;
 export type ExportKindCode = (typeof SHIPPED_EXPORT_KINDS)[number];
 
 /**
- * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's design
- * document and ink beside them. Each joins `SHIPPED_EXPORT_KINDS` with its builder (12.9); until then a row of one
- * is an export this version does not know, left out of the page and counted.
+ * Every kind the database may hold (12.2, D74, D77; `ExportKind`, prisma/schema/enums.prisma): a game's ink beside
+ * them. It joins `SHIPPED_EXPORT_KINDS` with its builder (12.9, its second part); until then a row of it is an export
+ * this version does not know, left out of the page and counted. The design document's three joined in 12.9.
  */
-export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF', 'INK_SOURCE'] as const;
+export const STORED_EXPORT_KINDS = [...SHIPPED_EXPORT_KINDS, 'INK_SOURCE'] as const;
 export type StoredExportKind = (typeof STORED_EXPORT_KINDS)[number];
 
 export function isShippedExportKind(kind: string): kind is ExportKindCode {
@@ -54,8 +58,21 @@ export type SpecKind = (typeof SPEC_KINDS)[number];
 export function isSpecKind(kind: ExportKindCode): kind is SpecKind {
     return (SPEC_KINDS as readonly ExportKindCode[]).includes(kind);
 }
+/**
+ * A game's design document, in its three forms (12.9, D74): the whole game to read, from the same recorded version as
+ * its spec. It takes no option, and it is made of a game whose conditions are broken too: it says so under "Still open".
+ */
+export const DESIGN_DOCUMENT_KINDS = ['GDD_MARKDOWN', 'GDD_DOCX', 'GDD_PDF'] as const satisfies readonly ExportKindCode[];
+export type DesignDocumentKind = (typeof DESIGN_DOCUMENT_KINDS)[number];
+export function isDesignDocumentKind(kind: ExportKindCode): kind is DesignDocumentKind {
+    return (DESIGN_DOCUMENT_KINDS as readonly ExportKindCode[]).includes(kind);
+}
+/** The kinds only a game has: its spec and its design document. Worded in a game's own catalogue (`game.exports`). */
+export function isGameOnlyKind(kind: ExportKindCode): kind is SpecKind | DesignDocumentKind {
+    return isSpecKind(kind) || isDesignDocumentKind(kind);
+}
 export function exportKindsForMedium(medium: ProjectMedium): readonly ExportKindCode[] {
-    return SHIPPED_EXPORT_KINDS.filter((k) => (medium === 'GAME' ? !NOT_A_GAMES.includes(k) : !isSpecKind(k)));
+    return SHIPPED_EXPORT_KINDS.filter((k) => (medium === 'GAME' ? !NOT_A_GAMES.includes(k) : !isGameOnlyKind(k)));
 }
 
 /** The DOCX fonts (D39): named in the document, not embedded — the reader's word processor supplies them. */
@@ -81,6 +98,9 @@ const READS: Readonly<Record<ExportKindCode, ExportReads>> = {
     BIBLE_MARKDOWN: 'BIBLE',
     GAME_SPEC_JSON: 'GAME',
     GAME_SPEC_MARKDOWN: 'GAME',
+    GDD_MARKDOWN: 'GAME',
+    GDD_DOCX: 'GAME',
+    GDD_PDF: 'GAME',
 };
 export function exportReads(kind: ExportKindCode): ExportReads {
     return READS[kind];
@@ -104,6 +124,8 @@ const specOptions = {
     language: z.string().max(SPEC_LANGUAGE_MAX).regex(SPEC_LANGUAGE).default('en'),
     detail: z.enum(SPEC_DETAILS).default('DATA_ONLY'),
     noticeSeen: z.boolean().default(false),
+    /** 12.9, the request's alone (`optionsOf` leaves it out): the milestone whose recorded version the spec is made from. */
+    milestoneId: z.string().regex(/^[a-z0-9]{20,40}$/).optional(),
 };
 
 /** The request body: a kind and the options that kind takes (others refused, so nothing silent is stored). */
@@ -116,13 +138,22 @@ export const ExportRequestSchema = z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('BIBLE_MARKDOWN') }).strict(),
     z.object({ kind: z.literal('GAME_SPEC_JSON'), ...specOptions }).strict(),
     z.object({ kind: z.literal('GAME_SPEC_MARKDOWN'), ...specOptions }).strict(),
+    z.object({ kind: z.literal('GDD_MARKDOWN') }).strict(),
+    z.object({ kind: z.literal('GDD_DOCX') }).strict(),
+    z.object({ kind: z.literal('GDD_PDF') }).strict(),
 ]);
 export type ExportRequest = z.infer<typeof ExportRequestSchema>;
 
-/** The options a parsed request stores (the kind is its own column). */
+/**
+ * The options a parsed request stores (the kind is its own column). A spec's `milestoneId` (12.9) is the REQUEST's, never
+ * stored here: the row names the version to build from (`snapshotId`) and says `fromMilestone`. The release before 12.9
+ * reads a stored options row with its own strict schema, so a member it does not know would fail its Exports page and
+ * its exporter after a rollback: what is stored for a kind keeps the members that release knew.
+ */
 export function optionsOf(request: ExportRequest): ExportOptions {
     const options: Record<string, unknown> = { ...request };
     delete options.kind;
+    delete options.milestoneId;
     return options as ExportOptions;
 }
 
@@ -209,6 +240,9 @@ export const EXPORT_CONTENT_TYPE: Readonly<Record<ExportKindCode, string>> = {
     BIBLE_MARKDOWN: 'application/zip',
     GAME_SPEC_JSON: 'application/json; charset=utf-8',
     GAME_SPEC_MARKDOWN: 'text/markdown; charset=utf-8',
+    GDD_MARKDOWN: 'text/markdown; charset=utf-8',
+    GDD_DOCX: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    GDD_PDF: 'application/pdf',
 };
 
 const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
@@ -220,6 +254,9 @@ const SUFFIX: Readonly<Record<ExportKindCode, string>> = {
     BIBLE_MARKDOWN: '-bible.zip',
     GAME_SPEC_JSON: '-game-spec.json',
     GAME_SPEC_MARKDOWN: '-game-spec.md',
+    GDD_MARKDOWN: '-design.md',
+    GDD_DOCX: '-design.docx',
+    GDD_PDF: '-design.pdf',
 };
 
 /**

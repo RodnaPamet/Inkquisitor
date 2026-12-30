@@ -63,7 +63,7 @@ export function requiredFieldsOf(kinds: readonly BibleKind[]): Array<{ kind: str
     );
 }
 
-function coreFieldsRead(rows: CoreFieldRows, required: ReadonlyArray<{ kind: string; key: string }>): CoreFieldsRead {
+export function coreFieldsRead(rows: CoreFieldRows, required: ReadonlyArray<{ kind: string; key: string }>): CoreFieldsRead {
     const perKind = new Map<string, number>();
     for (const r of required) perKind.set(r.kind, (perKind.get(r.kind) ?? 0) + 1);
     return {

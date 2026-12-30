@@ -226,6 +226,7 @@ describe('wiring', () => {
             AgentToolCall: ['args', 'dryRun', 'result'],
             GameAsset: ['ask'],
             GameAssetVersion: ['manifest'],
+            GameMilestone: ['title'],
             ProjectCheckpoint: ['storeRoot', 'manifest', 'rollback'],
             EngineReceipt: ['enginePath'],
         });

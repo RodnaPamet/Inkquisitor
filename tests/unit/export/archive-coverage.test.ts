@@ -215,6 +215,8 @@ const CLASSIFIED: Record<string, Classification> = {
     // A game's assets (14.1).
     GameAsset: { read: ['book.gameAssets'] },
     GameAssetVersion: { read: ['book.gameAssetVersions'] },
+    // A game's milestones (12.9). The version each recorded is an ExportSnapshot, left out with the exports' files.
+    GameMilestone: { read: ['book.gameMilestones'] },
     ProjectCheckpoint: { left: 'engineConnections' },
     EngineReceipt: { read: ['book.engineReceipts'] },
 

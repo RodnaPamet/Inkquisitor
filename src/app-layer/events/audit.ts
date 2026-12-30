@@ -231,7 +231,10 @@ export type AuditAction =
     | 'PROJECT_ROLLBACK_REFUSED'
     | 'PROJECT_ROLLED_BACK'
     // Phase 14.3 (D77): a level's layout saved as its next number. Ids, the state code and counts only.
-    | 'GAME_LAYOUT_SAVED';
+    | 'GAME_LAYOUT_SAVED'
+    // Phase 12.9 (D74): a game's milestone marked or deleted. Ids, the stage code and counts only, never its title.
+    | 'GAME_MILESTONE_MARKED'
+    | 'GAME_MILESTONE_DELETED';
 
 export interface AuditEventPayload {
     action: AuditAction;

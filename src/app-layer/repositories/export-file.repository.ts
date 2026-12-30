@@ -52,6 +52,7 @@ export const EXPORT_SELECT = {
     snapshotId: true,
     coverId: true,
     coverGone: true,
+    fromMilestone: true,
     rebuildOfId: true,
     requestedById: true,
     failureReason: true,
@@ -111,6 +112,8 @@ export const ExportFileRepository = {
             coverId: string | null;
             /** The cover the export it rebuilds carried was deleted (owner decision 2026-12-22): `coverId` is then null. */
             coverGone?: boolean;
+            /** 12.9: asked from a milestone (its recorded version is then `snapshotId`, named at the request). */
+            fromMilestone?: boolean;
             snapshotId: string | null;
             rebuildOfId: string | null;
         },
@@ -124,6 +127,7 @@ export const ExportFileRepository = {
                 requestedById: input.requestedById,
                 coverId: input.coverId,
                 coverGone: input.coverGone ?? false,
+                fromMilestone: input.fromMilestone ?? false,
                 snapshotId: input.snapshotId,
                 rebuildOfId: input.rebuildOfId,
             },
@@ -360,12 +364,14 @@ export const SNAPSHOT_META_SELECT = { id: true, bookId: true, kind: true, conten
 /**
  * A recorded version last used before `cutoff` (#88: an export naming it renews its year) that no UNEXPIRED export names: one queued or running (a lost one too: the
  * job writes it FAILED first), or ready with its file kept. A version an expired or failed export names goes; that
- * export can then no longer be rebuilt.
+ * export can then no longer be rebuilt. Never one a milestone names (12.9): the foreign key refuses that delete too.
  */
 function snapshotDueWhere(cutoff: Date, now: Date): Prisma.ExportSnapshotWhereInput {
     return {
         lastUsedAt: { lt: cutoff },
         exports: { none: { OR: [{ status: { in: ['QUEUED', 'RUNNING'] } }, { status: 'READY', OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }] } },
+        // 12.9: a version a game's milestone recorded is kept while that milestone stands, however long nobody exports it.
+        milestones: { none: {} },
     };
 }
 

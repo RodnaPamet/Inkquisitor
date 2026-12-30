@@ -65,7 +65,8 @@ import {
     isShippedExportKind,
     optionsOf,
     exportReads,
-    isSpecKind,
+    isDesignDocumentKind,
+    isGameOnlyKind,
     snapshotKeptUntil,
     storedOptions,
     type ExportKindCode,
@@ -81,6 +82,8 @@ import { assertUploadClean, type ImportDeps } from './bible-import';
 import { bundleZipWithoutAuthorBio } from './bible-export';
 import { requireBook, requireNovel } from './bible-common';
 import { assertFeature } from './entitlements';
+import { milestoneSnapshotForExport, milestoneViews } from './game-milestones';
+import type { GameMilestoneView } from '@/lib/game/readiness/vocabulary';
 import { readSpecProblems } from './game-snapshot';
 import { exportKindFeature } from '@/lib/billing/plans';
 
@@ -90,18 +93,28 @@ import { exportKindFeature } from '@/lib/billing/plans';
  */
 function assertExportKindOfMedium(medium: string, kind: ExportKindCode): void {
     if (exportKindsForMedium(mediumOf(medium)).includes(kind)) return;
-    if (isSpecKind(kind)) throw new ConflictError('A book has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_BOOK', kind });
+    if (isGameOnlyKind(kind)) throw new ConflictError('A book has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_BOOK', kind });
     throw new ConflictError('A game has no export of that kind.', { reason: 'EXPORT_KIND_NOT_FOR_GAME', kind });
+}
+
+/** A game with no entry of its own has nothing to export (rule 6): 409 `EMPTY_GAME`. */
+async function assertGameHasEntries(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string): Promise<void> {
+    if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+}
+
+/** The first spec of a game is refused until someone has said they saw what the file holds (12.4). */
+async function assertSpecNoticeSeen(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, noticeSeen: boolean): Promise<void> {
+    if (!noticeSeen && !(await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId))) {
+        throw new ConflictError('Say that you have seen what this file holds.', { reason: 'SPEC_NOTICE_NOT_SEEN' });
+    }
 }
 
 /** 12.4: what a game's spec needs before one is asked for; every refusal before a row is written. */
 async function assertSpecReady(db: PrismaTx, ctx: WorkspaceRequestContext, bookId: string, noticeSeen: boolean): Promise<void> {
-    if ((await ExportReadRepository.gameEntries(db, ctx.workspaceId, bookId)) === 0) throw new ConflictError('The game has no entries of its own to export yet.', { reason: 'EMPTY_GAME' });
+    await assertGameHasEntries(db, ctx, bookId);
     const { problems, total } = await readSpecProblems(db, ctx, bookId);
     if (total > 0) throw new ConflictError('Something in the game needs an entry that was deleted.', { reason: 'SPEC_NOT_READY', problems, total, truncated: total > problems.length });
-    if (!noticeSeen && !(await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId))) {
-        throw new ConflictError('Say that you have seen what this file holds.', { reason: 'SPEC_NOTICE_NOT_SEEN' });
-    }
+    await assertSpecNoticeSeen(db, ctx, bookId, noticeSeen);
 }
 
 /** Phase 7.1 (D43): 403 PLAN_FEATURE_REQUIRED for an export kind the workspace's plan does not include. */
@@ -146,6 +159,8 @@ export interface ExportView {
     /** It recorded a version and the cover it carried is still stored, so it can be built again exactly. */
     rebuildable: boolean;
     rebuildOfId: string | null;
+    /** 12.9: a game's spec asked from a milestone: made of the design as that milestone recorded it, not as it stood. */
+    fromMilestone: boolean;
     createdAt: string;
     finishedAt: string | null;
     expiresAt: string | null;
@@ -177,8 +192,11 @@ export interface ExportsPageView {
     coverMinimums: { asOf: string; recommended: { width: number; height: number } };
     /** What the book holds, by aggregate: what the request refuses at zero (rule 6). */
     holds: { words: number; scenes: number; elements: number };
-    /** 12.4, a game's alone (null for a book): whether someone has said they read what a spec file of it holds. */
-    game: { specNoticeSeen: boolean } | null;
+    /**
+     * 12.4, a game's alone (null for a book): whether someone has said they read what a spec file of it holds; and, 12.9,
+     * its milestones, newest first, any of which a spec may be asked from.
+     */
+    game: { specNoticeSeen: boolean; milestones: GameMilestoneView[] } | null;
 }
 
 function coverView(c: CoverRow | null): CoverView | null {
@@ -238,6 +256,7 @@ export function exportView(row: KnownExportRow, sentences: string[], now: number
         // the view never offers one; the rebuild route still answers a direct call with that named failure.
         rebuildable: row.snapshotId !== null && !row.coverGone && (state.status === 'READY' || state.status === 'EXPIRED' || state.status === 'FAILED'),
         rebuildOfId: row.rebuildOfId,
+        fromMilestone: row.fromMilestone,
         createdAt: row.createdAt.toISOString(),
         finishedAt: row.finishedAt?.toISOString() ?? null,
         expiresAt: row.expiresAt?.toISOString() ?? null,
@@ -254,7 +273,7 @@ export async function getExportsPage(ctx: WorkspaceRequestContext, bookId: strin
         const listed = rows.slice(0, EXPORTS_LISTED_MAX);
         const messages = new Map((await ExportFileRepository.messagesOf(db, ctx.workspaceId, listed.map((r) => r.id))).map((m) => [m.id, decodeValidationMessages(m.validationMessages)] as const));
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
-        const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId) } : null;
+        const game = mediumOf(book.medium) === 'GAME' ? { specNoticeSeen: await ExportReadRepository.specNoticeSeen(db, ctx.workspaceId, bookId), milestones: await milestoneViews(db, ctx, bookId) } : null;
         return {
             book: { id: book.id, title: book.title, medium: mediumOf(book.medium) },
             exports: listed.filter(isKnownExport).map((r) => exportView(r, messages.get(r.id) ?? [])),
@@ -335,22 +354,30 @@ export async function requestExport(ctx: WorkspaceRequestContext, bookId: string
         await assertExportKindAllowed(db, ctx, request.kind);
         const reads = exportReads(request.kind);
         const holds = await ExportReadRepository.holds(db, ctx.workspaceId, bookId);
-        if ('noticeSeen' in request) await assertSpecReady(db, ctx, bookId, request.noticeSeen);
+        const fromMilestone = 'milestoneId' in request && request.milestoneId !== undefined ? request.milestoneId : null;
+        // 12.9: a spec from a milestone is made of the version it recorded, so the game as it stands is not asked (the
+        // exporter asks the recorded one, and names what it finds); the notice still is.
+        if ('noticeSeen' in request) await (fromMilestone === null ? assertSpecReady(db, ctx, bookId, request.noticeSeen) : assertSpecNoticeSeen(db, ctx, bookId, request.noticeSeen));
+        // 12.9: the design document says what is broken under "Still open", so only an empty game is refused (rule 6).
+        if (isDesignDocumentKind(request.kind)) await assertGameHasEntries(db, ctx, bookId);
         if (reads === 'MANUSCRIPT' && holds.words === 0) throw new ConflictError('The manuscript has no words to export yet.', { reason: 'EMPTY_MANUSCRIPT' });
         if (reads === 'BIBLE' && holds.elements === 0) throw new ConflictError('The bible has no entries to export yet.', { reason: 'EMPTY_BIBLE' });
         await assertRoomInFlight(db, ctx, bookId);
         const options = optionsOf(request);
         const cover = request.kind === 'EPUB' && request.cover ? await ExportCoverRepository.current(db, ctx.workspaceId, bookId) : null;
+        // The version the milestone recorded, named now and used again (its year renewed): the build reads it, never the game.
+        const snapshotId = fromMilestone === null ? null : await milestoneSnapshotForExport(db, ctx, bookId, fromMilestone);
         const created = await ExportFileRepository.create(db, ctx.workspaceId, {
             bookId,
             kind: request.kind,
             options: options as Prisma.InputJsonValue,
             requestedById: ctx.userId,
             coverId: cover?.id ?? null,
-            snapshotId: null,
+            fromMilestone: fromMilestone !== null,
+            snapshotId,
             rebuildOfId: null,
         });
-        await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: request.kind, options, coverId: cover?.id ?? null } }, { db });
+        await logEvent(ctx, { action: 'EXPORT_REQUESTED', entityType: 'Export', entityId: created.id, details: { bookId, kind: request.kind, options, coverId: cover?.id ?? null, ...(snapshotId === null ? {} : { snapshotId }) } }, { db });
         return { ...created, kind: request.kind };
     });
     await queueBuild(ctx, row, deps);
@@ -393,6 +420,7 @@ export async function rebuildExport(ctx: WorkspaceRequestContext, bookId: string
             options: storedOptions(original.kind, original.options) as Prisma.InputJsonValue,
             requestedById: ctx.userId,
             coverId: original.coverId,
+            fromMilestone: original.fromMilestone,
             snapshotId: original.snapshotId,
             rebuildOfId: original.id,
         });

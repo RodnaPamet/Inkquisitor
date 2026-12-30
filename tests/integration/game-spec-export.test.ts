@@ -180,10 +180,10 @@ describe('refused at the request, with nothing written', () => {
         const { ctx, game } = await author();
         expect(await refusal(ask(ctx, game.gameId, { kind: 'GAME_SPEC_JSON' }))).toMatchObject({ status: 409, details: { reason: 'SPEC_NOTICE_NOT_SEEN' } });
         expect(await counts(game.gameId)).toEqual({ exports: 0, versions: 0 });
-        expect((await getExportsPage(ctx, game.gameId)).game).toEqual({ specNoticeSeen: false });
+        expect((await getExportsPage(ctx, game.gameId)).game).toEqual({ specNoticeSeen: false, milestones: [] });
 
         await ask(ctx, game.gameId, { kind: 'GAME_SPEC_JSON', ...SEEN });
-        expect((await getExportsPage(ctx, game.gameId)).game).toEqual({ specNoticeSeen: true });
+        expect((await getExportsPage(ctx, game.gameId)).game).toEqual({ specNoticeSeen: true, milestones: [] });
         const editor = await createBareUser();
         await addMember(ctx.workspaceId, editor.id, 'EDITOR');
         await ask(workspaceCtx({ userId: editor.id, workspaceId: ctx.workspaceId, workspaceSlug: ctx.workspaceSlug! }, 'EDITOR'), game.gameId, { kind: 'GAME_SPEC_MARKDOWN' });

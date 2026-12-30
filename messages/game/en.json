@@ -2,7 +2,14 @@
     "project": {
         "badge": "Game",
         "script": "Script",
-        "scriptEmptyHelp": "Add a chapter to start writing."
+        "scriptEmptyHelp": "Add a chapter to start writing.",
+        "copyHelp": "A book's bible can be copied into this game while the game holds no entry yet: export the book's bible as Markdown and import that file here. This is a copy. Later changes in the book do not follow.",
+        "copyNote": "The book's bible was copied into this game. This is a copy. Later changes in the book do not follow.",
+        "copyLeftOut": "Left out, because a game has none: {what}.",
+        "copyLeftOutWhat": {
+            "targetLength": "the target length",
+            "penName": "the author name as published"
+        }
     },
     "create": {
         "legend": "What are you making?",
@@ -78,12 +85,22 @@
         "intro": "Export the game's spec for the tools it is made in, its script, or its bible. Each export records the version it was built from, so it can be built again exactly. Ready files are kept for 30 days, and only the newest of each kind.",
         "kinds": {
             "GAME_SPEC_JSON": "Game spec (JSON)",
-            "GAME_SPEC_MARKDOWN": "Game spec (Markdown)"
+            "GAME_SPEC_MARKDOWN": "Game spec (Markdown)",
+            "GDD_MARKDOWN": "Design document (Markdown)",
+            "GDD_DOCX": "Design document (Word)",
+            "GDD_PDF": "Design document (PDF)"
         },
         "kindHelp": {
             "GAME_SPEC_JSON": "the game's entries, figures, links and the words players read, as one file a tool can read. This is a draft format and may still change",
-            "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading"
+            "GAME_SPEC_MARKDOWN": "the same spec as tables, for reading",
+            "GDD_MARKDOWN": "the whole game in order, to read: what it is, its rules, its places, what must be made and what is still open",
+            "GDD_DOCX": "the same document as a Word file",
+            "GDD_PDF": "the same document as a PDF"
         },
+        "from": "Made from",
+        "fromNow": "The game as it stands now",
+        "fromMilestoneHelp": "a milestone marked on {date}",
+        "fromMilestone": "from a milestone",
         "language": "Language of the words players read",
         "languageHelp": "A short code, such as en, de or pt-BR.",
         "languageInvalid": "This is not a language code. Write one such as en, de or pt-BR.",
@@ -1833,6 +1850,151 @@
             "NOTHING": "The game holds nothing this check is about.",
             "NUMBERS_MISSING": "The rest hangs on a number that is not written, or on a mechanic no core loop runs through.",
             "STOPPED": "The rounds stopped early."
+        }
+    },
+    "readiness": {
+        "title": "Readiness",
+        "intro": "Each item below is worked out from your game's bible as it stands now. Nothing here is ticked by hand, and nothing is scored. An item reads done, what is still missing, or not assessed when there is nothing yet to judge it by.",
+        "later": "Two items are not on this list yet, because the entries they read are not in this version: an engine chosen, and budgets not passed.",
+        "status": {
+            "DONE": "Done",
+            "MISSING": "Missing",
+            "NOT_ASSESSED": "Not assessed"
+        },
+        "counts": "{done} done · {missing} missing · {notAssessed} not assessed",
+        "stage": {
+            "CONCEPT": "Concept",
+            "SYSTEMS": "Systems",
+            "CONTENT": "Content",
+            "PRODUCTION": "Production",
+            "VERTICAL_SLICE": "Vertical slice"
+        },
+        "stageHelp": {
+            "CONCEPT": "What the game is and what the player does again and again.",
+            "SYSTEMS": "The rules, and what is counted.",
+            "CONTENT": "The places, the quests and the names a player reads.",
+            "PRODUCTION": "What must be made, and what shows what.",
+            "VERTICAL_SLICE": "One level finished all the way through: the level, where it is set, what is met in it, and what shows each of them."
+        },
+        "item": {
+            "concept": {
+                "premise": "Core fields of the premise",
+                "core_loop": "Core fields of the core loop"
+            },
+            "systems": {
+                "mechanics": "Core fields of every mechanic",
+                "resource_flows": "Every resource has a way in and a way out",
+                "contradictions": "No open contradictions"
+            },
+            "content": {
+                "levels": "Core fields of every level",
+                "levels_set": "Every level is set in a setting",
+                "start_and_ending": "A level marked as the start and one as an ending",
+                "quests": "Core fields of every quest",
+                "shown_names": "Every item, ability, enemy, level and quest has the name a player reads"
+            },
+            "production": {
+                "assets": "Core fields of every asset",
+                "shown_by_asset": "Every item, enemy and level is shown by an asset",
+                "stale_entries": "No entries left stale by a later change"
+            },
+            "slice": {
+                "one_level": "One level settled, with everything in it",
+                "structure": "The structure checks find nothing certain"
+            }
+        },
+        "measure": {
+            "ratio": "{done} of {total}",
+            "open": "{open, plural, =0 {None open} one {# open} other {# open}}"
+        },
+        "subject": "Nearest to done: {name}",
+        "notAssessed": {
+            "NO_PREMISE": "There is no premise entry yet.",
+            "NO_CORE_LOOP": "There is no core loop entry yet.",
+            "NO_MECHANICS": "There is no mechanic yet.",
+            "NO_RESOURCES": "There is no resource yet.",
+            "NO_FACTS": "Nothing in the bible has been checked for contradictions yet.",
+            "NO_LEVELS": "There is no level yet.",
+            "NO_QUESTS": "There is no quest yet.",
+            "NOTHING_TO_NAME": "There is no item, ability, enemy, level or quest yet.",
+            "NO_ASSETS": "There is no asset yet.",
+            "NOTHING_TO_SHOW": "There is no item, enemy or level yet.",
+            "NOTHING_FROM_ANSWERS": "Nothing in the bible came from interview answers yet, so nothing can be left stale by a change.",
+            "READ_CUT": "Not everything was read: the game has more than is read at once, or a link leads to an entry of a kind this version does not know. So this cannot be said either way.",
+            "STRUCTURE_CUT": "The structure checks did not read everything, so what they found is not the whole answer.",
+            "STRUCTURE_NOT_MADE": "None of the three checks that are certain could be made yet. The structure page says what each is missing.",
+            "STRUCTURE_PARTLY_MADE": "The checks that were made found nothing, and one could not be made. The structure page says what it is missing."
+        },
+        "lacks": {
+            "FIELDS": "{count, plural, one {# core field empty} other {# core fields empty}}",
+            "SHOWN_NAME": "no name a player reads",
+            "SETTING": "not set in a setting",
+            "ASSET": "not shown by an asset",
+            "WAY_IN": "no way in",
+            "WAY_OUT": "no way out",
+            "NOT_SETTLED": "not settled",
+            "ENCOUNTER": "holds no encounter"
+        },
+        "missing": {
+            "entry": "{name} ({kind}): {lacks}",
+            "flowRole": {
+                "start": "No level is marked as the start.",
+                "ending": "No level is marked as an ending."
+            },
+            "stale": "{name}, since {upstream} changed",
+            "staleUnnamed": "An entry, since another changed",
+            "finding": "{title}: {count}",
+            "more": "Not listed here: {count}"
+        },
+        "link": {
+            "bible": "Open the bible",
+            "element": "Open the entry",
+            "structure": "Open the structure checks",
+            "continuity": "Open Continuity"
+        }
+    },
+    "milestones": {
+        "title": "Milestones",
+        "intro": "A milestone records the whole design as it stands now, under a title of yours. It locks nothing: you go on working, and it can show what changed since. A game spec can be made from it later, exactly as it was.",
+        "none": "No milestone marked yet.",
+        "stage": "Stage",
+        "titleLabel": "Title",
+        "titleHelp": "For example: First playable design. At most 120 characters.",
+        "mark": "Mark a milestone",
+        "marked": "Milestone marked.",
+        "markedOn": "{stage} · marked on {date}",
+        "markedBy": "{stage} · marked on {date} by {name}",
+        "spec": "Spec {name}",
+        "changes": "What changed since",
+        "hide": "Hide",
+        "delete": "Delete",
+        "deleteLabel": "Delete the milestone {title}",
+        "deleted": "Milestone deleted.",
+        "undo": "Undo",
+        "unchanged": "No entry or link a tool reads has changed since this milestone. Changes to design notes alone are not counted.",
+        "added": "Added ({count})",
+        "removed": "Removed ({count})",
+        "changed": "Changed ({count})",
+        "entry": "{name} ({kind})",
+        "link": "{name} — {kind} — {to}",
+        "more": "Not listed here: {count}",
+        "full": "This game holds {max} milestones, which is as many as it may. Its owner can delete one.",
+        "stages": {
+            "CONCEPT": "Concept",
+            "SYSTEMS": "Systems",
+            "CONTENT": "Content",
+            "PRODUCTION": "Production",
+            "VERTICAL_SLICE": "Vertical slice"
+        },
+        "errors": {
+            "EMPTY_GAME": "The game has no entries of its own yet, so there is nothing to record.",
+            "TITLE_INVALID": "Give the milestone a title of at most 120 characters.",
+            "MILESTONE_INVALID": "Choose a stage and give the milestone a title.",
+            "MILESTONES_FULL": "This game holds as many milestones as it may. Its owner can delete one.",
+            "GAME_TOO_LARGE": "This game is too large to record in one piece.",
+            "STREAM_CAPACITY": "Too much is being read at once just now. Nothing was changed. Try again in a moment.",
+            "readOnly": "This game is read-only, so no milestone can be marked or deleted.",
+            "generic": "That did not work. Nothing was changed."
         }
     }
 }

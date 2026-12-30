@@ -117,11 +117,12 @@ describe('the badge', () => {
 describe('a game\'s pages', () => {
     const board = (medium: ProjectMedium) => <BookBoard areaLabels={BOOK_AREA_LABELS} workspaceSlug={SLUG} book={project(medium)} kinds={kindSummaries(medium)} board={boardOf([])} canEdit />;
 
-    it('its home shows the badge and "Script", and links to no Readiness and no materials; a book\'s home is as it was', () => {
+    it('its home shows the badge and "Script", links to its Readiness (12.9) and to no materials; a book\'s home is as it was', () => {
         mockFetch({});
         const { unmount } = render(board('GAME'));
         expect(screen.getByTestId('game-badge')).toBeInTheDocument();
-        expect([document.getElementById('book-readiness'), document.getElementById('book-materials')]).toEqual([null, null]);
+        expect(document.getElementById('book-readiness')).toHaveAttribute('href', '/w/ada/books/game_1/readiness');
+        expect(document.getElementById('book-materials')).toBeNull();
         expect(document.getElementById('book-manuscript')).toHaveTextContent('Script');
         expect(document.getElementById('book-manuscript')).toHaveAttribute('href', '/w/ada/books/game_1/manuscript');
         unmount();
@@ -130,6 +131,29 @@ describe('a game\'s pages', () => {
         expect(document.getElementById('book-readiness')).toHaveAttribute('href', '/w/ada/books/book_1/readiness');
         expect(document.getElementById('book-materials')).toHaveAttribute('href', '/w/ada/books/book_1/materials');
         expect(document.getElementById('book-manuscript')).toHaveTextContent('Manuscript');
+    });
+
+    it('its import says a novel\'s bible is copied once and does not follow, and names what was left out; a book\'s import says neither (12.9)', async () => {
+        const report = (novelCopy?: { leftOut: string[] }) => ({ elements: { created: 1, updated: 0, unchanged: 0 }, versionsWritten: 1, relations: { created: 0, updated: 0, unchanged: 0 }, bookDetailsApplied: true, items: [{ id: 'e1', kind: 'CHARACTER', slug: 'mara', name: 'Mara', outcome: 'created', versionNumber: 1 }], ...(novelCopy ? { novelCopy } : {}) });
+        const send = async (medium: ProjectMedium, novelCopy?: { leftOut: string[] }) => {
+            mockFetch({ [`POST /api/w/${SLUG}/books/${project(medium).id}/import/bundle`]: { json: { report: report(novelCopy) } } });
+            const { unmount } = render(board(medium));
+            fireEvent.click(document.getElementById('import-open')!);
+            const dialog = await screen.findByRole('dialog');
+            const help = within(dialog).queryByTestId('import-novel-copy-help')?.textContent ?? null;
+            fireEvent.change(document.getElementById('import-bundle-file')!, { target: { files: [new File([new Uint8Array([0x50, 0x4b, 0x05, 0x06])], 'novel-bible.zip', { type: 'application/zip' })] } });
+            fireEvent.click(document.getElementById('import-submit')!);
+            await within(dialog).findByTestId('import-report');
+            const said = within(dialog).queryByTestId('import-novel-copy')?.textContent ?? null;
+            unmount();
+            return { help, said };
+        };
+        const copied = await send('GAME', { leftOut: ['targetLength', 'penName'] });
+        expect(copied.help).toContain('This is a copy. Later changes in the book do not follow.');
+        expect(copied.said).toBe('The book\'s bible was copied into this game. This is a copy. Later changes in the book do not follow.Left out, because a game has none: the target length, the author name as published.');
+        // A game's own bundle into a game is no copy, and says nothing of one.
+        expect((await send('GAME')).said).toBeNull();
+        expect(await send('BOOK')).toEqual({ help: null, said: null });
     });
 
     const OUTLINE: OutlineView = {
@@ -157,7 +181,7 @@ describe('a game\'s pages', () => {
         expect([screen.queryByTestId('chapter-recheck'), screen.queryByTestId('prose-check-settings')]).not.toContain(null);
     });
 
-    it('its exports offer the bible\'s two, the script\'s two and the spec\'s two (12.4), with no cover', async () => {
+    it('its exports offer the bible\'s two, the script\'s two, the spec\'s two (12.4) and the design document\'s three (12.9), with no cover', async () => {
         mockFetch({});
         const view = (medium: ProjectMedium): ExportsPageView => ({
             book: { id: 'p', title: 'x', medium },
@@ -167,7 +191,7 @@ describe('a game\'s pages', () => {
             coverMinimums: { asOf: '2026-12-04', recommended: { width: 1600, height: 2560 } },
             unknownKindExports: 0,
             holds: { words: 5, scenes: 1, elements: 1 },
-            game: medium === 'GAME' ? { specNoticeSeen: false } : null,
+            game: medium === 'GAME' ? { specNoticeSeen: false, milestones: [] } : null,
         });
         const kindsOffered = async (medium: ProjectMedium) => {
             const { unmount } = render(
@@ -178,11 +202,11 @@ describe('a game\'s pages', () => {
             const cover = document.getElementById('exports-cover') !== null;
             fireEvent.click(document.getElementById('exports-new')!);
             const dialog = await screen.findByRole('dialog');
-            const values = within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value')).filter((v) => /^(?:EPUB|PRINT_PDF|BIBLE_|MANUSCRIPT_|GAME_)/.test(v ?? ''));
+            const values = within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value')).filter((v) => /^(?:EPUB|PRINT_PDF|BIBLE_|MANUSCRIPT_|GAME_|GDD_)/.test(v ?? ''));
             unmount();
             return { cover, values: values.sort() };
         };
-        expect(await kindsOffered('GAME')).toEqual({ cover: false, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN'] });
+        expect(await kindsOffered('GAME')).toEqual({ cover: false, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'GAME_SPEC_JSON', 'GAME_SPEC_MARKDOWN', 'GDD_DOCX', 'GDD_MARKDOWN', 'GDD_PDF', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN'] });
         expect(await kindsOffered('BOOK')).toEqual({ cover: true, values: ['BIBLE_MARKDOWN', 'BIBLE_PDF', 'EPUB', 'MANUSCRIPT_DOCX', 'MANUSCRIPT_MARKDOWN', 'PRINT_PDF'] });
     });
 });

@@ -25,6 +25,8 @@ interface Guide {
     guide: string;
     /** A phrase the guide must contain: how the page is named in the product. */
     names: string;
+    /** A page that is another page for a game (12.9): the game's own guide, held the same way. */
+    forAGame?: { guide: string; names: string };
 }
 
 const W = '/w/[workspaceSlug]';
@@ -61,7 +63,7 @@ const PAGE_GUIDES: Readonly<Record<string, Guide>> = {
     [`${B}/facts`]: { guide: 'docs/user/sources-and-facts.md', names: 'Deciding facts' },
     [`${B}/continuity`]: { guide: 'docs/user/continuity.md', names: '**Continuity** page' },
     [`${B}/interrogate`]: { guide: 'docs/user/interrogate.md', names: '**Interrogate** page' },
-    [`${B}/readiness`]: { guide: 'docs/user/readiness.md', names: 'Readiness' },
+    [`${B}/readiness`]: { guide: 'docs/user/readiness.md', names: 'Readiness', forAGame: { guide: 'docs/user/how-to/game-readiness.md', names: "A game's **Readiness** page" } },
     [`${B}/materials`]: { guide: 'docs/user/materials.md', names: 'Materials' },
     [`${B}/exports`]: { guide: 'docs/user/exports.md', names: 'Exports' },
     [`${B}/comments`]: { guide: 'docs/user/collaboration.md', names: '## Comments' },
@@ -125,9 +127,11 @@ describe('every app page has a help guide, or a reason it needs none', () => {
     it("each guide is published and still names its page", () => {
         const published: string[] = stage.publishedDocs(stage.readManifest(), stage.listRepoFolder);
         const problems: string[] = [];
-        for (const [page, { guide, names }] of Object.entries(PAGE_GUIDES)) {
-            if (!published.includes(guide)) problems.push(`${page}: ${guide} is not published`);
-            else if (!read(guide).includes(names)) problems.push(`${page}: ${guide} no longer says "${names}"`);
+        for (const [page, entry] of Object.entries(PAGE_GUIDES)) {
+            for (const { guide, names } of [entry, ...(entry.forAGame ? [entry.forAGame] : [])]) {
+                if (!published.includes(guide)) problems.push(`${page}: ${guide} is not published`);
+                else if (!read(guide).includes(names)) problems.push(`${page}: ${guide} no longer says "${names}"`);
+            }
         }
         expect(problems).toEqual([]);
     });

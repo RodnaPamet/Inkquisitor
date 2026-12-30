@@ -407,9 +407,20 @@ function prepareElement(path: string, fm: BundleElementFrontmatter, knownKeys: R
     return { path, kind: fm.kind, name, slug: fm.slug, status: fm.status, customLabel, summary, orderRank: fm.order, fields, conditions, relations };
 }
 
+/** A book's details a game has none of (12.1): left out of a copy, and named. */
+export const NOVEL_COPY_LEFT_OUT = ['targetLength', 'penName'] as const;
+export type NovelCopyLeftOut = (typeof NOVEL_COPY_LEFT_OUT)[number];
+
 interface ParsedBundle {
     book: BundleBookFrontmatter | null;
     elements: PreparedElement[];
+    /**
+     * 12.9 (D74): a BOOK's bundle read for a GAME. Every kind a book has, a game has too, so it is taken as a COPY of the
+     * novel's bible, and only into a game that holds no entry yet (asked under the import's lock, `GAME_NOT_EMPTY`).
+     */
+    novelCopy: boolean;
+    /** What of the book's details the copy left out, in `NOVEL_COPY_LEFT_OUT` order. */
+    leftOut: NovelCopyLeftOut[];
 }
 
 /** Let the event loop serve other requests between two files' parses (Phase 1.H, #27). */
@@ -424,6 +435,8 @@ const yieldToEventLoop = () => new Promise<void>((resolve) => setImmediate(resol
  */
 async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: boolean, medium: ProjectMedium, problems: Problems): Promise<ParsedBundle> {
     let book: BundleBookFrontmatter | null = null;
+    let novelCopy = false;
+    const leftOut: NovelCopyLeftOut[] = [];
     let templateFields: BundleManifest['templateFields'];
     let exportOnly: ReadonlySet<string> = new Set();
     const manifest = entries.get(MANIFEST_FILE);
@@ -439,11 +452,13 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
         const parsed = BundleManifest.safeParse(value);
         if (!parsed.success) problems.add({ path: MANIFEST_FILE, reason: 'MANIFEST_INVALID' });
         else if (parsed.data.version !== BUNDLE_VERSION) problems.add({ path: MANIFEST_FILE, reason: 'FORMAT_VERSION_UNSUPPORTED' });
-        else if (bundleMedium(parsed.data) !== medium) {
-            // The other medium's whole bible (12.1): said once, not again for each file in it.
+        else if (bundleMedium(parsed.data) !== medium && !(bundleMedium(parsed.data) === 'BOOK' && medium === 'GAME')) {
+            // A game's whole bible for a book (12.1): said once, not again for each file in it. The other way round is a
+            // copy of the novel (12.9), read below as any bundle is.
             problems.add({ path: MANIFEST_FILE, reason: 'BUNDLE_MEDIUM_MISMATCH', key: 'medium' });
-            return { book: null, elements: [] };
+            return { book: null, elements: [], novelCopy: false, leftOut: [] };
         } else {
+            novelCopy = bundleMedium(parsed.data) !== medium;
             templateFields = parsed.data.templateFields;
             exportOnly = new Set(parsed.data.exportOnly ?? []);
         }
@@ -467,8 +482,13 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
             if (!parsed.success) schemaProblems(path, 'BOOK_INVALID', parsed.error.issues, problems);
             else {
                 book = parsed.data;
-                // A game has neither (12.1): refused as its PATCH refuses them, never dropped unsaid.
-                if (medium === 'GAME') for (const key of ['penName', 'targetLength'] as const) if (book[key] !== undefined) problems.add({ path, reason: 'BOOK_INVALID', key });
+                // A game has neither (12.1): refused as its PATCH refuses them, never dropped unsaid. A copy of a novel
+                // (12.9) leaves them out and names them in its report.
+                if (medium === 'GAME' && !novelCopy) for (const key of ['penName', 'targetLength'] as const) if (book[key] !== undefined) problems.add({ path, reason: 'BOOK_INVALID', key });
+                if (novelCopy) {
+                    for (const key of NOVEL_COPY_LEFT_OUT) if (book[key] !== undefined) leftOut.push(key);
+                    book = { ...book, penName: undefined, targetLength: undefined };
+                }
             }
             continue;
         }
@@ -535,7 +555,7 @@ async function parseBundle(entries: ReadonlyMap<string, Uint8Array>, wantBook: b
     }
     if (elementFiles === 0 && !problems.any) problems.add({ path: '', reason: 'BUNDLE_EMPTY' });
     if (wantBook && book === null && !entries.has(BOOK_FILE)) problems.add({ path: BOOK_FILE, reason: 'BOOK_FILE_MISSING' });
-    return { book, elements: sortElements(elements) };
+    return { book, elements: sortElements(elements), novelCopy, leftOut };
 }
 
 export type ImportOutcome = 'created' | 'updated' | 'unchanged';
@@ -557,6 +577,8 @@ export interface BundleImportReport {
     relations: { created: number; updated: number; unchanged: number };
     bookDetailsApplied: boolean;
     items: ImportedElementView[];
+    /** 12.9: a novel's bible was copied into this game; and what of the book's details was left out, a game having none. */
+    novelCopy?: { leftOut: NovelCopyLeftOut[] };
 }
 
 type ExistingRow = Awaited<ReturnType<typeof BibleElementRepository.findBySlugs>>[number];
@@ -784,6 +806,13 @@ async function applyBundleInTx(
         }
         // The book exists in this workspace (a 404 otherwise); its details are read again under their lock below.
         await requireBook(db, ctx, bookId);
+        // 12.9: a novel is copied only into a game that holds NO entry, of any kind (one this version does not know
+        // included). Asked under the import's lock and the names lock, which every create takes, so no entry lands
+        // between this count and the copy; refused at once, alone, and nothing is written.
+        if (bundle.novelCopy && (await BibleElementRepository.countAll(db, ctx.workspaceId, bookId)) > 0) {
+            problems.add({ path: MANIFEST_FILE, reason: 'GAME_NOT_EMPTY', key: 'medium' });
+            throw problems.refusal();
+        }
         const bundleSlugs = new Set(bundle.elements.map((e) => e.slug));
         const targets = new Set(bundle.elements.flatMap((e) => e.relations.map((r) => r.to)));
         const conditionSlugs = new Set(bundle.elements.flatMap((e) => [...e.conditions, ...e.relations.flatMap((r) => r.conditions)].flatMap((c) => bundleAtoms(c.value).flatMap((a) => (a.to === null ? [] : [a.to])))));
@@ -917,6 +946,7 @@ async function applyBundleInTx(
             relations,
             bookDetailsApplied,
             items,
+            ...(bundle.novelCopy ? { novelCopy: { leftOut: bundle.leftOut } } : {}),
         };
         await logEvent(
             ctx,
@@ -932,6 +962,7 @@ async function applyBundleInTx(
                     relationsCreated: relations.created,
                     relationsUpdated: relations.updated,
                     bookDetailsApplied,
+                    ...(bundle.novelCopy ? { novelCopy: true } : {}),
                     bytes: o.bytes,
                 },
             },
