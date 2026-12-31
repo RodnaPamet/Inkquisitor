@@ -121,6 +121,28 @@ const UPLOAD_ROUTE_SOURCES = [
     `/api/w/:workspaceSlug(${UPLOAD_SEGMENT})/books/:bookId(${UPLOAD_SEGMENT})/exports/cover`,
 ];
 
+/**
+ * THE TYPE CHECK'S HEAP. `next build` type-checks the whole project by starting `tsc --project` as a child process
+ * (next/dist/lib/typescript/runTypeScriptCli.js), which takes the build process's environment, NODE_OPTIONS with it.
+ * With Node's default heap (about 4 GB on CI's 16 GB runner) that check ran out of memory once the project passed
+ * about 4.5 GB of types (2026-12-30, owner decision: one bigger heap, here, for every build: CI's Build and E2E, the
+ * Local workflow and both images). Nothing is checked less, and the Typecheck gate is unchanged. A heap the caller
+ * already set is kept (an operator's choice), and only `next build` is touched: `next dev` and `next start` read this
+ * file too. Next's own build workers drop the heap option (their `isolatedMemory`), as before.
+ */
+export const BUILD_TYPE_CHECK_HEAP_MB = 8192;
+
+/** The `NODE_OPTIONS` this process should hold, from its argv and the `NODE_OPTIONS` it was started with. */
+export function buildNodeOptions(argv, nodeOptions) {
+    const current = nodeOptions ?? '';
+    const isNextBuild = argv[2] === 'build' && /(^|[\\/])next(\.js)?$/.test(argv[1] ?? '');
+    if (!isNextBuild || /--max[-_]old[-_]space[-_]size/.test(current)) return current;
+    return `${current} --max-old-space-size=${BUILD_TYPE_CHECK_HEAP_MB}`.trim();
+}
+
+process.env.NODE_OPTIONS = buildNodeOptions(process.argv, process.env.NODE_OPTIONS);
+if (process.env.NODE_OPTIONS === '') delete process.env.NODE_OPTIONS;
+
 /** The layout worker's chunk name: its constructor's `name` (src/lib/canvas/auto-layout-worker-factory.ts). */
 const LAYOUT_WORKER_CHUNK = 'story-map-layout';
 
