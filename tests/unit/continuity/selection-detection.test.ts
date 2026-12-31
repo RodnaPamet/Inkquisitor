@@ -22,6 +22,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { callBlocks } from '@/lib/continuity/evals/selection/call-lines';
+import { cleanReport, highestShare, questionablePairs } from '@/lib/continuity/evals/selection/clean-false-alarms';
+import { pairedComparison } from '@/lib/continuity/evals/selection/paired';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
 import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
 
@@ -207,6 +209,25 @@ describe('the fresh sample: what the next run answers', () => {
         const pair = (a: number, b: number) => ({ first: a + 1, second: b + 1, kind: 'OTHER' });
         const answers = [{ caseId: c.id, arm: 'TYPED' as const, output: { contradictions: [pair(old, now), pair(old, first), pair(second, now), pair(first, second)] } }];
         expect(gradeDetection(answers, [c])[1]).toMatchObject({ detected: 1, falseAlarms: 3, unexpectedWithPlanted: 2 });
+    });
+
+    it('can say no more than the roadmap says it can: the reading fixed before the run (docs/reasoning/ROADMAP.md, "How the FRESH run will be read")', async () => {
+        // Every shown pair found: the most the run can show. Eighteen pairs only TYPED shows, four only NEWEST_FIRST does.
+        const best = pairedDetection(await reference, sample).detected;
+        const round = (x: typeof best) => [x.cases, x.onlyA, x.onlyB, ...[x.difference!, ...x.interval!].map((n) => Number(n.toFixed(2)))];
+        expect(round(best)).toEqual([40, 18, 4, 0.35, 0.15, 0.55]);
+        expect(best.both).toBe(6);
+        // The least TYPED must find alone, by how many recent pairs it loses, for the whole interval to be above zero.
+        const cases = sample.filter((c) => c.expect.length > 0);
+        const above = (found: number, lost: number) => pairedComparison(cases.map((c, i) => ({ cluster: c.id, a: i < found ? 1 : 0, b: i >= found && i < found + lost ? 1 : 0, of: 1 }))).interval![0] > 0;
+        expect([0, 1, 2, 3, 4].map((lost) => Array.from({ length: 19 }, (_, found) => found).find((found) => above(found, lost)))).toEqual([4, 7, 9, 11, 13]);
+        // The rule of the 60 clean cases decides nothing here: five clean cases, and 46 of the 54 whose calls differ, are under its 50.
+        const clean = sample.filter((c) => c.family === 'CLEAN');
+        expect([cleanReport(await reference, clean), cleanReport(await reference, sample)].map((r) => [r.compared, r.verdict])).toEqual([[5, 'INCONCLUSIVE'], [46, 'INCONCLUSIVE']]);
+        expect(highestShare(0, clean.length)).toBeCloseTo(0.45, 2);
+        // The one pair of two errands a reader could question, which the printed count calls a clear false alarm.
+        const questionable = sample.flatMap((c) => (['NEWEST_FIRST', 'TYPED'] as const).flatMap((arm) => questionablePairs(targetCall(c, arm)!).filter((p) => p.label.label === 'ARGUABLE').map(() => `${c.id} ${arm}`)));
+        expect(questionable).toEqual(['fresh-positive-019 NEWEST_FIRST']);
     });
 
     it('a record says which sample it answered, and is graded on that one', async () => {
