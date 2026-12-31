@@ -329,6 +329,9 @@ describe('the abstraction record’s line in the run’s summary (D99)', () => {
 
 describe('the runner script (scripts/evaluate-packs.ts)', () => {
     it('prints the pattern run’s at-most first, and refuses a budget that does not hold it before anything is provisioned', () => {
+        // The script reads the real clock, and near a UTC month's end it refuses for that first (the rule has its own test,
+        // on a pinned clock). Either refusal comes before anything is provisioned; one of these two instants is the script's.
+        const before = patternRunMonthRefusal(new Date());
         const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), 'scripts/evaluate-packs.ts', '--generator', 'model', '--out', path.join(os.tmpdir(), 'ink-pattern-budget-out'), '--no-packs', '--patterns'], {
             cwd: ROOT,
             encoding: 'utf8',
@@ -345,7 +348,9 @@ describe('the runner script (scripts/evaluate-packs.ts)', () => {
         });
         expect(r.status).toBe(2);
         expect(r.stdout.split('\n')[0]).toBe(patternEvalCostLine(patternEvalCost()));
-        expect(r.stderr).toContain('does not hold this story pattern run');
+        const crossing = [before, patternRunMonthRefusal(new Date())].filter((refusal) => refusal !== null);
+        const refusals = crossing.length === 2 ? crossing : ['does not hold this story pattern run', ...crossing];
+        expect(refusals.filter((refusal) => r.stderr.includes(refusal))).not.toEqual([]);
         expect(r.stderr).not.toContain('ECONNREFUSED');
     });
 });

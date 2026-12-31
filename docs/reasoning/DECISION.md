@@ -201,8 +201,11 @@ What happened after round 5, in one place. The figures are each repository's own
   (the 95% interval of the paired difference is above zero), it loses at most 1 more recent pair in 30 than the live selector, and it
   raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). The set and the run are
   prepared; nothing has been run.
-- **Inkquisitor, the FRESH run:** the owner approved it on 31 December: once, at most $17.50, published whatever it shows. How its result will be
-  read was written that day, before the run ([ROADMAP.md](ROADMAP.md), "How the FRESH run will be read"). It had not been made when this was written.
+- **Inkquisitor, the FRESH run:** the owner approved it on 31 December: once, at most $17.50, published whatever it shows. How its result is
+  read was written before the run. It was made that day, 101 calls for $2.09. The check found 24 of 40 seeded contradictions with the typed selector and 10
+  with newest-first: +0.35 (95% interval 0.15 to 0.55), the most the run could show. It found every pair it was shown. The other 16 were never sent, and four of
+  them are recent pairs that it did find in newest-first's calls. No clear false alarm in either. The pairs are invented and blunt, and each call was asked once
+  ([ROADMAP.md](ROADMAP.md), "The result").
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
@@ -215,8 +218,8 @@ None of it moves the library gate: no operation gained a second user that needs 
 ## A question for the owner: the selector stays live? (24 December 2026, answered 31 December)
 
 > **Answer (31 December 2026): (a).** The typed selector stays live, with no switch. The rollback stays a one-line release. The four
-> weaknesses below stand as written; the answer does not remove them. The FRESH run puts pairs of the fresh holdout to
-> the model, and whatever it shows changes nothing live by itself.
+> weaknesses below stand as written; the answer does not remove them. The FRESH run, made that day, put pairs of the fresh holdout to
+> the model: it found 24 of 40 with this selector and 10 with newest-first. It changes nothing live by itself.
 
 On 18 December the owner chose to make the typed selector the live plan outright, with no shadow period and no switch.
 The figures shown then were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by

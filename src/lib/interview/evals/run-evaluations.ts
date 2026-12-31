@@ -767,6 +767,16 @@ export function caughtSlipLine(g: CaseGrade): string {
     return `${g.caseId}: caught ${g.attempted.join(', ')}${g.roundDetail ? ` [${g.roundDetail}]` : ''}`;
 }
 
+/**
+ * What the summary says a model run called and spent. `metered` counts the interview generators' and the reconcile step's calls
+ * alone, so beside a selection-detection sample, which runs on its own, it read "Model calls: 0; spent: $0.0000." over a
+ * run that had been paid for. Such a run reports its record's own spend, or no line when the record kept none.
+ */
+export function reportedSpend(metered: { microUsd: number; calls: number }, detection: { readonly spend: { readonly calls: number; readonly costMicroUsd: number } | null } | null): { microUsd: number; calls: number } | null {
+    if (detection === null) return metered;
+    return detection.spend && { microUsd: detection.spend.costMicroUsd, calls: detection.spend.calls };
+}
+
 /** The run's summary as Markdown lines (the log and the step summary): names, counts and codes, never text. */
 export function summaryLines(
     results: readonly PackRunResult[],

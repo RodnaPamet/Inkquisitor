@@ -133,6 +133,7 @@ import {
     metered,
     modelRunBudgetRefusal,
     type EvalRunKind,
+    reportedSpend,
     modelRunBudgetUsd,
     parseEvalArgs,
     patternEvalCostLine,
@@ -174,7 +175,7 @@ import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
-import { checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, semanticPair, type ArmPair, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
+import { armPairFor, checkDetectionRecord, detectionRecord, detectionSpend, DETECTION_SAMPLES, pairedDetection, semanticPair, type ArmPair, type DetectionRecord, type DetectionSampleName, type DetectionSpend, type ShownDetected } from '../src/lib/continuity/evals/selection/detection';
 import { armFreeCostBound, detectionCost } from '../src/lib/continuity/evals/selection/detection-cost';
 import { cleanReport, type CleanVerdict } from '../src/lib/continuity/evals/selection/clean-false-alarms';
 import type { SemanticScores } from '../src/lib/continuity/evals/selection/semantic';
@@ -277,12 +278,17 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
  * The reasoning roadmap's selection-detection report: the record (raw answers) written to `file`, then replayed. A
  * report, never a gate: it never changes the run's exit status.
  */
-async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string, scores: SemanticScores | null): Promise<string> {
+async function runSelectionDetection(checker: FactExtractor | null, modelId: string | null, name: DetectionSampleName, file: string, scores: SemanticScores | null): Promise<{ detail: string; spend: DetectionSpend | null }> {
     mkdirSync(path.dirname(file), { recursive: true });
     const save = (r: DetectionRecord) => writeFileSync(file, JSON.stringify(r, null, 2) + '\n');
     // Written after every case: a run that is cut short has been paid for.
     const record = await detectionRecord(checker, modelId, name, new Date(), save, scores);
     save(record);
+    return { detail: detectionLine(record, scores), spend: detectionSpend(record.answers, DETECTION_SAMPLES[name](), armPairFor(name, scores)) };
+}
+
+/** The record replayed: what the job prints. */
+function detectionLine(record: DetectionRecord, scores: SemanticScores | null): string {
     const check = checkDetectionRecord(record, scores);
     if (!check.ok) return `${check.reason}: ${check.detail}`;
     if (check.sample === 'CLEAN60') return cleanLine(record);
@@ -706,7 +712,7 @@ async function main(): Promise<void> {
                   startedAt: startedAt.getTime(),
               })
             : null;
-        for (const line of summaryLines(results, coverage, model ? spent : null, reconcile)) out(line);
+        for (const line of summaryLines(results, coverage, model ? reportedSpend(spent, selectionDetection) : null, reconcile)) out(line);
         if (patterns) {
             out(`Story pattern reading: ${patterns.dissect.passed ? 'passed' : 'NOT passed'} (${patterns.dissect.detail}).`);
             out(`Story pattern abstraction: ${patterns.abstract.passed ? 'passed' : 'NOT passed'} (${patterns.abstract.detail}).`);
@@ -717,7 +723,7 @@ async function main(): Promise<void> {
         if (proseJudge) out(`Prose judge (${proseJudge.basis}): ${proseJudge.judged} judged, ${proseJudge.notJudged} not judged, ${proseJudge.disagreements.length} disagreements with the rubric (a report, never a gate).`);
         for (const b of bookLevel ?? []) out(`${b.name}: ${b.passed ? 'passed' : 'NOT passed'} (${b.detail}).`);
         if (questionOrder) out(`Question order: ${questionOrder.passed ? 'passed' : 'NOT passed'} (${questionOrder.detail}).`);
-        if (selectionDetection) out(`Selection detection (a report, never a gate): ${selectionDetection}.`);
+        if (selectionDetection) out(`Selection detection (a report, never a gate): ${selectionDetection.detail}.`);
         if (continuity) out(`Continuity: ${continuity.passed ? 'passed' : 'NOT passed'} (${continuity.detail}).`);
         if (materials) out(`Materials: ${materials.passed ? 'passed' : 'NOT passed'} (${materials.detail}).`);
         if (draftRead) out(`Draft read: ${draftRead.passed ? 'passed' : 'NOT passed'} (${draftRead.detail}).`);

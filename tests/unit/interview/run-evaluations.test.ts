@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { caseFailureReason, caughtSlipLine, EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
+import { caseFailureReason, caughtSlipLine, EVAL_RUN_BUDGET_MAX_USD, metered, modelRunBudgetUsd, parseEvalArgs, reportedSpend, runPackEvaluations, selectedPacks, summaryLines } from '@/lib/interview/evals/run-evaluations';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from '@/lib/interview/evals/structural-generator';
 import { getPacks, PACK_RECORD_FILE } from '@/lib/interview/packs';
 import { fakeGenerator } from '../../helpers/fake-question-generator';
@@ -96,6 +96,17 @@ describe('a model run’s budget is one month’s ceiling, so the run is held to
         const script = fs.readFileSync(path.resolve(__dirname, '../../../scripts/evaluate-packs.ts'), 'utf8');
         expect(script).toMatch(/withinRunMonth\(model\.generator, new Date\(\)\)/);
         expect(script).toMatch(/checkerWithinRunMonth\(model\.continuityChecker, new Date\(\)\)/);
+    });
+
+    it('reports a selection-detection run’s own calls and cost, never "Model calls: 0" over a paid run', () => {
+        const none = { microUsd: 0, calls: 0 };
+        const said = (spend: ReturnType<typeof reportedSpend>) => summaryLines([], null, spend).filter((l) => l.startsWith('Model calls'));
+        // Run 53020838526's figures. A record that kept no spend says nothing; any other run reports what was metered.
+        expect(said(reportedSpend(none, { spend: { calls: 101, costMicroUsd: 2_085_960 } }))).toEqual(['Model calls: 101; spent: $2.0860.']);
+        expect(said(reportedSpend(none, { spend: null }))).toEqual([]);
+        expect(said(reportedSpend({ microUsd: 1_500_000, calls: 7 }, null))).toEqual(['Model calls: 7; spent: $1.5000.']);
+        const script = fs.readFileSync(path.resolve(__dirname, '../../../scripts/evaluate-packs.ts'), 'utf8');
+        expect(script).toMatch(/summaryLines\(results, coverage, model \? reportedSpend\(spent, selectionDetection\) : null, reconcile\)/);
     });
 
     it('a selection-detection call of the next month is refused unsent, as the ceiling is', async () => {
