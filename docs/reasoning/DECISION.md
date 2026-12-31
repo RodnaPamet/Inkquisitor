@@ -199,7 +199,8 @@ What happened after round 5, in one place. The figures are each repository's own
   selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. On 31 December the owner
   asked for one more test: a new unseen set, then one paid run of at most $15. The arm is adopted only if the model finds clearly more contradictions
   (the 95% interval of the paired difference is above zero), it loses at most 1 more recent pair in 30 than the live selector, and it
-  raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). Nothing of it is built.
+  raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). The set and the run are
+  prepared; nothing has been run.
 - **Inkquisitor, the FRESH run:** the owner approved it on 31 December: once, at most $17.50, published whatever it shows. How its result will be
   read was written that day, before the run ([ROADMAP.md](ROADMAP.md), "How the FRESH run will be read"). It had not been made when this was written.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.

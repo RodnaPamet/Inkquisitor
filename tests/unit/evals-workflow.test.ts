@@ -14,7 +14,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { parse } from 'yaml';
 import { DETECTION_SAMPLES } from '@/lib/continuity/evals/selection/detection';
-import { detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
+import { THIRD_BUDGET_USD } from '@/lib/continuity/evals/selection/third-rule';
+import { armFreeCostBound, detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { EVAL_RUN_BUDGET_MAX_USD, modelRunBudgetRefusal, parseEvalArgs } from '@/lib/interview/evals/run-evaluations';
 import { dissectUnitsAtMost } from '@/lib/patterns/dissect/cost';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, PATTERN_EVAL_JOB_TIMEOUT_MINUTES, PATTERN_EVAL_SETUP_MINUTES, patternEvalCost } from '@/lib/patterns/evals/run-cost';
@@ -119,7 +120,7 @@ describe('.github/workflows/evals.yml', () => {
 
     it('runs one selection-detection sample (reasoning roadmap) ALONE: no pack set and neither judge spends beside it', () => {
         const input = wf.on.workflow_dispatch.inputs!.selection_detection;
-        expect(input).toMatchObject({ type: 'choice', default: 'none', options: ['none', 'FRESH', 'CLEAN60'] });
+        expect(input).toMatchObject({ type: 'choice', default: 'none', options: ['none', 'FRESH', 'CLEAN60', 'THIRD'] });
         expect(commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'CLEAN60' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --no-packs --selection-detection=CLEAN60');
         // Not chosen, a run is what it was.
         expect(commandFor({ PACK_ARGS: '--packs all', SELECTION_DETECTION: 'none', CONTINUITY: 'true' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge --packs all --continuity');
@@ -135,6 +136,10 @@ describe('.github/workflows/evals.yml', () => {
         for (const cost of [fresh, clean]) expect(cost.needed).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD * 1_000_000);
         // The owner's limit for the one FRESH run (31 December 2026) is a budget the runner starts on, with under three cents to spare.
         expect([17.5, 17.48, 17.47].map((budget) => modelRunBudgetRefusal(budget, fresh.needed, 'selection-detection'))).toEqual([null, null, expect.stringContaining('$17.48')]);
+        // THIRD is priced without asking what any arm shows: the set is unseen until its similarities are committed.
+        const third = armFreeCostBound(DETECTION_SAMPLES.THIRD(), 2);
+        expect(said).toContain(`At most ${third.calls} calls, about ${usd(third.expected)}, at most ${usd(third.firstAttempts)} if none is repaired; budget_usd ${THIRD_BUDGET_USD} (the owner's limit; the least accepted is at most ${usd(third.needed)})`);
+        expect([THIRD_BUDGET_USD, THIRD_BUDGET_USD + 0.01].map((budget) => modelRunBudgetRefusal(budget, third.needed, 'third'))).toEqual([null, expect.stringContaining('at most $15')]);
         // Two minutes a call.
         expect(job['timeout-minutes']).toBeGreaterThanOrEqual(2 * clean.calls);
     });
@@ -378,7 +383,7 @@ describe('.github/workflows/evals.yml', () => {
             expect(run('craft-character,persona-socratic')).toEqual({ status: 0, out: 'args=--packs craft-character,persona-socratic\n' });
             for (const bad of ['--out', '-x', 'all,--coverage', 'craft-character --out /tmp', 'a;b', '$(id)', '']) expect([bad, run(bad).status]).toEqual([bad, 1]);
             // A sample runs alone: the form's default packs are not run, another set is refused, and so is a name it does not know.
-            expect(run('all', 'CLEAN60')).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            for (const sample of ['CLEAN60', 'THIRD']) expect(run('all', sample)).toEqual({ status: 0, out: 'args=--no-packs\n' });
             expect(run('all', 'CLEAN60', 'true')).toEqual({ status: 1, out: '' });
             expect(run('all', 'true').status).toBe(1);
             const others = check.env!.OTHER_SETS;

@@ -10,8 +10,8 @@
 import type { SelectionCase } from './cases';
 import { runArm } from './arms';
 import { cleanReport, differingCases, labelErrandPair, type CleanReport } from './clean-false-alarms';
-import { gradeDetection, pairedDetection, type ArmDetection, type ArmPair, type DetectionRecord, type DetectionSpend } from './detection';
-import { pairedComparison, pairText } from './paired';
+import { detectedOutcome, gradeDetection, type ArmDetection, type ArmPair, type DetectionRecord, type DetectionSpend } from './detection';
+import { pairedComparison } from './paired';
 import { assertScoresUsable, runSemanticArm, type ScoreSet, type SemanticScores } from './semantic';
 import { notesKey, plantedFlags, thirdLabelRows, type ThirdLabel, type ThirdLabels } from './third-labels';
 import { leastCompared, thirdPreCheck, thirdVerdict, type ConditionState, type RecentPairs, type ThirdVerdict, type TwoReadings } from './third-rule';
@@ -60,18 +60,11 @@ export interface ThirdReport {
 
 export function thirdReport(answers: DetectionRecord['answers'], sample: readonly SelectionCase[], pair: ArmPair, recent: RecentPairs, labels: ThirdLabels | null = null): ThirdReport {
     const arms = gradeDetection(answers, sample, pair);
-    const [typed, semantic] = arms.map((a) => new Map(a.perCase.map((p) => [p.id, p.detected] as const)));
-    const missing = sample.filter((c) => !typed.has(c.id) || !semantic.has(c.id));
-    const lost = new Set(missing.map((c) => c.id));
-
-    const expecting = sample.filter((c) => c.expect.length > 0);
-    const detected: TwoReadings = {
-        asRead: pairedDetection(answers, sample, 'byText', pair).detected,
-        // An unanswered case: found by TYPED, missed by SEMANTIC.
-        atWorst: pairedComparison(expecting.map((c) => ({ cluster: pairText(c), a: lost.has(c.id) ? 0 : semantic.get(c.id)!, b: lost.has(c.id) ? c.expect.length : typed.get(c.id)!, of: c.expect.length }))),
-        missing: missing.filter((c) => c.expect.length > 0).length,
-        missingNeeded: missing.filter((c) => c.family === 'IN_WINDOW').length,
-    };
+    const answered = arms.map((a) => new Set(a.perCase.map((p) => p.id)));
+    const missing = sample.filter((c) => !answered.every((ids) => ids.has(c.id)));
+    // An unanswered case: found by TYPED, missed by SEMANTIC.
+    const found = detectedOutcome(answers, sample, pair, 'byText');
+    const detected: TwoReadings = { asRead: found.asRead, atWorst: found.atWorst, missing: found.missing, missingNeeded: found.recentMissing };
 
     const flags = plantedFlags(answers, sample, pair);
     const rows = thirdLabelRows(flags);

@@ -26,7 +26,7 @@ calls a night.
   seeded contradictions were found end to end, against 9.
 - **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, and
   leaves out twice as many of the recent facts newest-first would send. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
-  The owner wants one more test of it ("The next test of search by meaning").
+  One more test of it is prepared and not run ("The third holdout, prepared").
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
@@ -465,9 +465,53 @@ rule was fixed before the set exists. The arm is adopted only if all three hold 
 If one fails, the arm stays a benchmark. This rule is for the new test alone. It does not change what the plan's own rule said of the arm on the
 sets already used: not promoted.
 
-Nothing of it is built. Three things must be fixed with the new set, before an arm is run on it: the set and its digest; the sample
-put to the model; and how the third part is counted. The money binds: for calls like this sample's the runner counts about $0.17 each,
-and room for one more, so $15 starts about 86 calls. That does not hold 60 clean cases asked twice.
+### The third holdout, prepared (31 December 2026): nothing run
+
+The set, the sample and the way each part of the rule is counted are fixed. The set (`third-cases.ts`) has sixty new pairs, in books with
+names, places and goods of their own, and the fresh holdout's sizes. Its digest is `9e7b220d…`. No arm has been run on it, no similarity
+has been made for it, and no model has seen it.
+
+How the three parts are counted (`third-rule.ts`):
+
+1. **It finds more.** Over the 36 paid cases that hold a contradiction, the model finds more of them from the arm's calls than from the
+   live selector's: the 95% interval of the paired difference is above zero. It must stay above zero with every unanswered case counted
+   against the arm, and all 6 recent cases must be answered.
+2. **It keeps the recent pairs.** Over the set's 30 recent cases, in the free comparison, its calls show at most one pair fewer than the
+   live selector's. This counts pairs shown, so it is exact and needs no model. The paid run has only 6 recent pairs, too few to judge
+   one in thirty by; what the model finds of them counts under the first condition.
+3. **It raises no more false alarms.** The clean run's statistic over all 42 paid cases, with three additions. All 6 clean cases must be
+   answered. Every other unanswered case counts as one more flag for the arm. And flags that involve a planted fact count too: when the
+   arm has more of them than the live selector, the verdict is withheld until one person has labelled each such pair without being told
+   which arm raised it (`third-labels.ts`; the rubric is fixed), and those labelled as no contradiction are false alarms.
+
+A condition that is not settled does not hold. One more flagged case than the live selector, with none the other way, already withholds
+adoption, and so in most cases does one failed call. When the arm has as many or fewer flags on planted facts, they are listed and not
+labelled.
+
+**Before paying,** the run is stopped when no answer could lead to adoption: the free comparison shows two or more recent pairs fewer,
+or fewer than 35 of the 42 paid cases have calls that differ.
+
+- **The paid sample** is 42 cases, chosen by what they are and not by what an arm does with them: 30 older pairs (five of each kind),
+  6 recent pairs (one of each kind) and 6 clean cases, all with one or six new facts. On the fresh holdout the two arms made the same
+  call in all 58 cases with 25 or 60 new facts. Two arms make at most 84 calls.
+- **The price:** about $7.71, at most $14.22 if no call is repaired, and $14.92 with the last call's reservation. That bound holds
+  whatever the arms send. Repaired calls come on top: the run stops at $15, and a run stopped there is incomplete. A budget above $15
+  is refused.
+- **What is known against the set.** It is not independent: its author had read how both arms work. Its wording was changed twice, each
+  time before any arm or similarity was run. In the first draft (`2c1b0785…`) 29 of the 60 pairs shared a word, against 42 on the fresh
+  holdout, and the live selector needs one; thirteen pairs were reworded so that each kind has the fresh holdout's own count. Then an
+  independent reader found pairs that could both be true; fourteen were reworded, and no pair names a good of the filler any more.
+
+**How it is run,** in this order:
+
+1. `npm run continuity:embeddings -- --revision … --image … --third --out tests/fixtures/selection-semantic/third-scores.json`
+   (about three and a half hours, 4 GB of memory, as the fresh set took);
+2. `npm run continuity:selection -- --third --scores tests/fixtures/selection-semantic/third-scores.json`, once. It prints every arm,
+   in how many paid cases the calls differ, and whether the run may be paid for;
+3. commit the similarities, whatever they show;
+4. if the pre-check allows it, Evals with `selection_detection: THIRD` and `budget_usd: 15`;
+5. if the verdict is withheld: `npm run continuity:labels -- third-make --record <file> --out <folder>`, the sheet and its rubric to one
+   person who has not read the report or the record, then `third-apply --record <file> --sheet <file>`.
 
 ### Later (unchanged in intent, corrected in detail)
 
@@ -537,7 +581,7 @@ and room for one more, so $15 starts about 86 calls. That does not hold 60 clean
   than overlap and 3,446 more than the live selector, and it needs the vectors. A rule is not rewritten after its result is known, so the
   arm stays **not promoted** on these sets. Before it could be the live order it would need a model run (no model has read what it
   chooses, and more pairs shown is not more contradictions found) and another unseen holdout. On 31 December 2026 the owner asked
-  for both, with a rule fixed first: "The next test of search by meaning", above.
+  for both, with a rule fixed first: "The next test of search by meaning", above. The holdout and the run are prepared, and neither is used.
 
   **The similarities can be made again.** `npm run continuity:embeddings` makes them against a TEI, and `--check` compares: on
   25 December 2026, against the pinned amd64 image and model revision, all 38,994 scores of the first set came out equal to the
@@ -849,7 +893,8 @@ the two readers and the fiction editor, with their instructions ("What the reade
 | What | Why |
 |---|---|
 | The paid run over the FRESH sample, 101 deep calls | Approved: once, `budget_usd: 17.50`. It says whether the model finds what the selector shows, on today's prompt |
-| Another holdout, frozen and unseen | The next test of search by meaning starts with it, and any change to the selector needs one: both sets are used |
+| The similarities of the third holdout, then the free comparison | The next step of the test of search by meaning ("The third holdout, prepared") |
+| Another holdout, frozen and unseen | Any change to the selector needs one: the first two sets are used, and the third is kept for search by meaning |
 
 **Blocked**, and by whom:
 
@@ -858,7 +903,7 @@ the two readers and the fiction editor, with their instructions ("What the reade
 | Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout. The FRESH run will say what four of ten such pairs cost in contradictions |
 | A resolution shown with the facts it explains | The owner's decision |
 | The first holdout's other 75 cases and the same-predicate arm, never put to a model | Nobody has asked for them. The owner, and a wider run prepared first |
-| The paid run of the semantic arm | The new set, frozen, and its sample |
+| The paid run of the semantic arm | The similarities of the third holdout, committed, and a free comparison that allows it |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
 | The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |

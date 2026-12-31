@@ -25,7 +25,7 @@ Nothing has been run: no similarity was made for the set, no arm was replayed on
   the run before paying. The number is printed either way.
 - **The run** (`detection.ts`, `third-report.ts`, `third-scores.ts`). A sample names its pair of arms. THIRD compares TYPED with
   SEMANTIC, reads the committed similarities, and refuses to start without them. Its record names their digest. It is refused a
-  budget above $15.
+  budget above $15. The Evals workflow offers it (`selection_detection: THIRD`).
 
 ## Decisions
 
