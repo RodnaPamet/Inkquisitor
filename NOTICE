@@ -599,3 +599,13 @@ Public domain (no licence required)
   (each checked against its SHA-256) with every header, footer, licence text
   and trademark of the file's source removed. Provenance and the method:
   docs/patterns/gold-excerpts.md.
+
+  The built-in story-pattern catalogue's texts (Phase 8.2),
+  src/lib/patterns/catalogue/works/: the whole of two translations in the
+  public domain, Henry Wadsworth Longfellow's translation of Dante's Divine
+  Comedy (1867), one file a canto, and Samuel Butler's prose translation of
+  Homer's Odyssey (1900, the 1922 edition), one file a book, cut from pinned
+  plain-text files (each checked against its SHA-256) with every header,
+  footer, licence text and trademark of the file's source removed. They are
+  outside the Licensed Work's grant. Provenance and the method:
+  docs/patterns-catalogue.md.
