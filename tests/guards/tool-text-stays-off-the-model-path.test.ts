@@ -16,7 +16,7 @@ import path from 'node:path';
 import { reachFrom, resolveSpecifier, specifiersOf } from '../helpers/client-import-graph';
 import { codeModuleFiles, REPO_ROOT, repoRelative } from '../helpers/repo-files';
 
-const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
+const MODEL_CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
 
 /** What reads a tool's text or a game file's own: a path of the repository that starts with one of these. */
 const TOOL_TEXT = [
