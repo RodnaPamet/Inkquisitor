@@ -4,7 +4,7 @@
  * move, a tie or the slot-kind rule moves its content hash (and the record pinning it); author text only in the two
  * fenced blocks; and nothing a framework, the engine or a line citation would bring.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { buildModelRequest, definePrompt, resolveCall } from '@/lib/ai/prompt';
 import { promptContentHash } from '@/lib/ai/prompt-hash';
 import { DISSECT_CALL_COST_BUDGET_MICRO_USD, DISSECT_MAX_OUTPUT_TOKENS, QUOTE_ASK_CHARS, QUOTE_MAX_CHARS } from '@/lib/patterns/dissect/bounds';

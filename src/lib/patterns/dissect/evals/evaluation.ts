@@ -47,6 +47,7 @@ import { DISSECT_REFUSALS, type DissectRefusal } from '../bounds';
 import { PATTERN_DISSECT_PROMPT_VERSION, dissectBlocks } from '../prompt';
 import { caseBlock, gradePatternDissectCase, patternDissectCases, patternDissectEvalSet, type PatternDissectCaseGrade, type PatternDissectEvalCase } from './eval-set';
 import { PATTERN_DISSECT_PROMPT_PINS } from './prompt-pin';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export { gradePatternDissectCase, type PatternDissectCaseGrade } from './eval-set';
 
@@ -67,7 +68,7 @@ export const PatternDissectRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(64),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: RecordTimeSchema,
         answers: z.array(z.object({ caseId: z.string().regex(/^(pd-\d{2}|adv-\d{2})$/), shown: z.object({ block: SHA256 }).strict(), output: z.unknown() }).strict()).max(60),
     })

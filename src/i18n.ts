@@ -14,13 +14,15 @@ import { LOCALE_COOKIE, resolveLocale } from '@/lib/locale-constants';
  * tampered cookie can never point the dynamic `import()` at a missing file.
  */
 /**
- * The catalogue is two files (12.1): `messages/<locale>.json` and, under its key `game`, `messages/game/<locale>.json`,
- * the wording of a game project, kept apart so that counsel reviews it on its own (`GAME_REVIEWED_PATHS`). The Jest mock
+ * The catalogue is three files: `messages/<locale>.json`; under its key `game`, `messages/game/<locale>.json` (12.1), the
+ * wording of a game project; and under its key `patterns`, `messages/patterns/<locale>.json` (8.2, D51), the story
+ * patterns' wording. Each is kept apart so that counsel reviews it on its own (`GAME_REVIEWED_PATHS`,
+ * `PATTERN_REVIEWED_PATHS`). The Jest mock
  * (`__mocks__/next-intl.js`) and the namespace guard (`tests/helpers/client-namespaces.ts`) merge the same two.
  */
 async function catalogueFor(locale: string) {
-    const [core, game] = await Promise.all([import(`../messages/${locale}.json`), import(`../messages/game/${locale}.json`)]);
-    return { ...core.default, game: game.default };
+    const [core, game, patterns] = await Promise.all([import(`../messages/${locale}.json`), import(`../messages/game/${locale}.json`), import(`../messages/patterns/${locale}.json`)]);
+    return { ...core.default, game: game.default, patterns: patterns.default };
 }
 
 export default getRequestConfig(async () => {

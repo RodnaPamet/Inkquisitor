@@ -3,22 +3,27 @@
 /**
  * `local/anthropic-client-single-seam`
  *
- * Roadmap rule 3: ONE file loads the model SDK. Every Anthropic client the
- * product uses is built by `clientForRun` in `src/lib/ai/client.ts` (Phase
- * 2.1), which refuses without a key, pins what the SDK would otherwise read
- * from the environment, and sends Messages calls only — under the
- * zero-retention terms of decision D5. A client constructed anywhere else
- * skips all of that, and nothing about the construction would look wrong in
- * review. The rule was turned on in Phase 0.4, before the seam existed, so
- * the first model call could not be written anywhere else.
+ * Roadmap rule 3, as decision D76 amended it (subphase 10.4): ONE FILE PER
+ * PROVIDER loads that provider's SDK. They live in `src/lib/ai/providers/`,
+ * and the table of which file may load which packages is
+ * `src/lib/ai/providers/seams.json` (`PROVIDER_SEAMS`), read here as the
+ * registry reads it. The hosted provider's file builds every client the
+ * product uses (`clientForRun`, Phase 2.1), which refuses without a key, pins
+ * what the SDK would otherwise read from the environment, and sends Messages
+ * calls only — under the zero-retention terms of decision D5. A client
+ * constructed anywhere else skips all of that, and nothing about the
+ * construction would look wrong in review. The rule was turned on in Phase
+ * 0.4, before the seam existed, so the first model call could not be written
+ * anywhere else.
  *
  * Lifted from inflect-compliance's `eslint-rules/rules/anthropic-client-single-seam.js`
- * (the seam moved from `src/lib/agentic/tool-runner/client.ts`).
+ * (the seam moved from `src/lib/agentic/tool-runner/client.ts`; the one
+ * package scope became each provider's packages in 10.4).
  *
  * ── What it demands, exactly ─────────────────────────────────────────
  *
- * Outside the files the config exempts (the seam itself), no module LOADS a
- * package under `@anthropic-ai/`:
+ * Outside a provider's own file, no module LOADS a package that provider's
+ * seam names (for the hosted provider, every package under `@anthropic-ai/`):
  *
  *   • `import X from '@anthropic-ai/…'`, a named or namespace import, and a
  *     bare side-effect import;
@@ -55,7 +60,13 @@
  * to them. A rule is turned on once and stays on.
  */
 
-const PACKAGE_SCOPE = '@anthropic-ai/';
+const path = require('node:path');
+
+/** The repository's root, which the seam table's paths are relative to. */
+const REPO_ROOT = path.resolve(__dirname, '..', '..');
+
+/** THE seam table (`PROVIDER_SEAMS`): each provider's file and the package scopes it alone may load. */
+const SEAMS = Object.values(require('../../src/lib/ai/providers/seams.json'));
 
 /** The literal module name a node names, or null when it is computed. */
 function literalSource(node) {
@@ -89,8 +100,16 @@ function isLoader(callee) {
     return false;
 }
 
-function isAnthropicPackage(source) {
-    return typeof source === 'string' && source.startsWith(PACKAGE_SCOPE);
+/** The seam whose packages `source` is one of, or null. */
+function seamOf(source) {
+    if (typeof source !== 'string') return null;
+    return SEAMS.find((seam) => seam.packages.some((scope) => source.startsWith(scope))) || null;
+}
+
+/** The file being linted, relative to the repository's root, with `/` separators. */
+function relativeFile(context) {
+    const file = context.filename || (context.getFilename && context.getFilename()) || '';
+    return path.relative(REPO_ROOT, path.resolve(file)).split(path.sep).join('/');
 }
 
 module.exports = {
@@ -98,30 +117,37 @@ module.exports = {
         type: 'problem',
         docs: {
             description:
-                'Only src/lib/ai/client.ts may load an @anthropic-ai/* package; elsewhere, use clientForRun and `import type`.',
+                "Only a provider's own file under src/lib/ai/providers/ may load that provider's SDK; elsewhere, use providerForRun and `import type`.",
         },
         schema: [],
         messages: {
             valueImport:
-                "Only src/lib/ai/client.ts loads '{{source}}'. Get a client from clientForRun(); for the SDK's types, write `import type`.",
+                "Only {{seam}} loads '{{source}}'. Get a provider from providerForRun(); for the SDK's types, write `import type`.",
             inlineTypeOnly:
                 "An import of '{{source}}' whose specifiers are all inline `type` may still load the package under isolatedModules. Write `import type { … } from '{{source}}'`.",
             reExport:
-                "Do not re-export from '{{source}}': only src/lib/ai/client.ts may hand on the Anthropic SDK. `export type` is allowed.",
+                "Do not re-export from '{{source}}': only {{seam}} may hand on that SDK. `export type` is allowed.",
             dynamicLoad:
-                "Only src/lib/ai/client.ts loads '{{source}}'. Get a client from clientForRun() instead of loading the SDK at run time.",
+                "Only {{seam}} loads '{{source}}'. Get a provider from providerForRun() instead of loading the SDK at run time.",
         },
     },
 
     create(context) {
+        const self = relativeFile(context);
+        /** The seam that refuses `source` here: one that names it and is not this file. */
+        function refusingSeam(source) {
+            const seam = seamOf(source);
+            return seam && seam.file !== self ? seam : null;
+        }
         function report(node, messageId, source) {
-            context.report({ node, messageId, data: { source } });
+            const seam = seamOf(source);
+            context.report({ node, messageId, data: { source, seam: seam ? seam.file : 'its provider file' } });
         }
 
         return {
             ImportDeclaration(node) {
                 const source = literalSource(node.source);
-                if (!isAnthropicPackage(source)) return;
+                if (!refusingSeam(source)) return;
                 if (node.importKind === 'type') return;
                 const specifiers = node.specifiers || [];
                 if (
@@ -139,12 +165,12 @@ module.exports = {
                 const ref = node.moduleReference;
                 if (!ref || ref.type !== 'TSExternalModuleReference') return;
                 const source = literalSource(ref.expression);
-                if (isAnthropicPackage(source)) report(node, 'valueImport', source);
+                if (refusingSeam(source)) report(node, 'valueImport', source);
             },
 
             ExportNamedDeclaration(node) {
                 const source = literalSource(node.source);
-                if (!isAnthropicPackage(source)) return;
+                if (!refusingSeam(source)) return;
                 if (node.exportKind === 'type') return;
                 const specifiers = node.specifiers || [];
                 if (specifiers.length > 0 && specifiers.every((s) => s.exportKind === 'type')) return;
@@ -153,20 +179,20 @@ module.exports = {
 
             ExportAllDeclaration(node) {
                 const source = literalSource(node.source);
-                if (!isAnthropicPackage(source)) return;
+                if (!refusingSeam(source)) return;
                 if (node.exportKind === 'type') return;
                 report(node, 'reExport', source);
             },
 
             ImportExpression(node) {
                 const source = literalSource(node.source);
-                if (isAnthropicPackage(source)) report(node, 'dynamicLoad', source);
+                if (refusingSeam(source)) report(node, 'dynamicLoad', source);
             },
 
             CallExpression(node) {
                 if (!isLoader(node.callee)) return;
                 const source = literalSource(node.arguments[0]);
-                if (isAnthropicPackage(source)) report(node, 'dynamicLoad', source);
+                if (refusingSeam(source)) report(node, 'dynamicLoad', source);
             },
         };
     },

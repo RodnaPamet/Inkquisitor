@@ -6,7 +6,7 @@ import { chunkBlocks, cutPoint, DEFAULT_CHUNK_BOUNDS, documentTextOf, estimateTo
 import type { DocBlock } from '@/lib/sources/document';
 import { chunkCost, chunkRequestInputBound, chunkRequestShare, chunkShareMeter, sourceCost, sourceCostFromShares } from '@/lib/sources/cost';
 import { buildModelRequest, buildRepairRequest, inputTokenBound, MAX_REPAIR_ISSUES, resolveCall } from '@/lib/ai/prompt';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { EXTRACT_PROMPT, extractBlocks } from '@/lib/sources/prompt';
 import { FactsOutputSchema } from '@/lib/sources/schema';

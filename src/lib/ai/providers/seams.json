@@ -1,0 +1,7 @@
+{
+    "anthropic": {
+        "file": "src/lib/ai/providers/anthropic.ts",
+        "packages": ["@anthropic-ai/"],
+        "hosts": ["anthropic.com"]
+    }
+}

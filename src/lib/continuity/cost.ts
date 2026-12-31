@@ -9,7 +9,7 @@
  *   `continuityCallFloor()`            the least any call costs at worst (no facts): what the dispatcher asks the
  *                                      month's ledger to still have room for before it queues a book's deep step
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

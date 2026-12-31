@@ -23,6 +23,7 @@ import committed from '@/lib/enrichment/evals/evaluation-record.json';
 import { RECONCILE_PROMPT } from '@/lib/enrichment/prompt';
 import { validateOutput } from '@/lib/enrichment/reconcile';
 import { gateVerdict } from '@/lib/enrichment/record-gate';
+import { HOSTED_VOUCH } from '../../helpers/record-generator';
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -100,7 +101,7 @@ describe('the gate believes what it can check', () => {
 
     it('a structural record relabelled as a model’s is refused', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'evals-run:1' };
+        r.generator = { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH };
         expect(await checkReconcileRecord(r)).toMatchObject({ ok: false, reason: 'STRUCTURAL_OUTPUT_AS_MODEL' });
         r.generator = { kind: 'model', id: REFERENCE_RECONCILER_ID };
         expect(await checkReconcileRecord(r)).toMatchObject({ ok: false, reason: 'GENERATOR_MISMATCH' });
@@ -108,7 +109,7 @@ describe('the gate believes what it can check', () => {
 
     it('a model record with its own (grounded) wordings mounts in production', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'evals-run:1' };
+        r.generator = { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH };
         const toggleCase = (s: string) => (s[0] === s[0].toUpperCase() ? s[0].toLowerCase() : s[0].toUpperCase()) + s.slice(1);
         for (const a of r.answers) {
             const out = a.output as { operations: Array<{ op: string; value: unknown }>; newElements: Array<{ summary: string | null }> } | null;
@@ -126,7 +127,7 @@ describe('the gate believes what it can check', () => {
 
     it('a model record that coincides with the reference on SOME cases still mounts: a faithful model writes the reference wording', async () => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'evals-run:1' };
+        r.generator = { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH };
         // Its own wording everywhere but en-31, whose one ADD ("To take over his father's boat.")
         // a faithful model writes word for word.
         for (const a of r.answers) {
@@ -145,7 +146,7 @@ describe('the gate believes what it can check', () => {
     /** The model record the wording test makes: every case its own faithful wording. */
     const ownWording = (): ReconcileRecord => {
         const r = clone(base);
-        r.generator = { kind: 'model', id: 'evals-run:1' };
+        r.generator = { kind: 'model', id: 'evals-run:1', ...HOSTED_VOUCH };
         for (const a of r.answers) {
             const out = a.output as { operations: Array<{ op: string; value: unknown }>; newElements: Array<{ summary: string | null }> } | null;
             for (const op of out?.operations ?? []) {

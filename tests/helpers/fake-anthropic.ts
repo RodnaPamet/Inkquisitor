@@ -16,6 +16,8 @@ export interface Usage {
     readonly output_tokens: number;
     readonly cache_read_input_tokens?: number;
     readonly cache_creation_input_tokens?: number;
+    /** Which cache the writes went to (the provider's `usage.cache_creation`). */
+    readonly cache_creation?: { readonly ephemeral_5m_input_tokens: number; readonly ephemeral_1h_input_tokens: number };
 }
 
 export type FakeTurn =

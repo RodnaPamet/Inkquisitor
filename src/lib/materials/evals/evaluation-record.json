@@ -18,7 +18,12 @@
     },
     "generator": {
         "kind": "model",
-        "id": "evals-run:50268147308"
+        "id": "evals-run:50268147308",
+        "provider": "anthropic",
+        "models": {
+            "balanced": "claude-sonnet-5-5",
+            "deep": "claude-opus-5-5"
+        }
     },
     "ranAt": "2026-12-18T09:41:39.238Z",
     "answers": [

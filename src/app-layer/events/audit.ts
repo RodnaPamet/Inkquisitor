@@ -156,6 +156,8 @@ export type AuditAction =
     | 'PROSE_DISMISSALS_CLEARED'
     | 'PROSE_CHECK_SETTINGS_CHANGED'
     | 'PROSE_USEFULNESS_OVERRULED'
+    // Phase 8.2 (D111): the owner's verdict on a catalogue reading's occurrence, set or cleared (its work, key, hash and verdict).
+    | 'PATTERN_CATALOGUE_VERDICT_SET'
     // The operator's switch for the nightly injection red-team (2026-12-17): `{ enabled }` only.
     | 'OPERATIONS_INJECTION_REDTEAM_SET'
     // The 5.H-b review (the D37 addendum A): the parts a part-scoped style sheet covers.

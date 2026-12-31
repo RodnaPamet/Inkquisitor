@@ -13,6 +13,7 @@ import { validateContinuityPairs } from '@/lib/continuity/validate';
 import { validateBibleThreads } from '@/lib/facts/validate';
 import { ContinuityTextNotStorableError, sanitiseThreadForStorage, sanitiseThreadProposalForStorage, threadTitleVisible } from '@/lib/continuity/storage';
 import { CHALLENGES_PER_SESSION, planRound } from '@/lib/interview/plan';
+import { HOSTED_VOUCH } from '../../helpers/record-generator';
 
 describe('the deep check’s pairs', () => {
     it('keeps only pairs of facts the call was shown, each once, never a fact with itself', () => {
@@ -48,7 +49,7 @@ describe('the evaluation (rule 9, D11)', () => {
         expect(continuityGateVerdict(structural, 'structural')).toMatchObject({ mounted: true });
         expect(continuityGateVerdict(structural, 'model')).toMatchObject({ mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED' });
         // Owner decision 2026-12-18: a perfect model's pairs ARE the reference's, so no copied-reference check.
-        const perfect = { ...structural, generator: { kind: 'model', id: 'a-model' } };
+        const perfect = { ...structural, generator: { kind: 'model', id: 'a-model', ...HOSTED_VOUCH } };
         expect(checkContinuityRecord(perfect)).toMatchObject({ ok: true });
         expect(checkContinuityRecord({ ...structural, promptHash: `sha256:${'0'.repeat(64)}` })).toMatchObject({ ok: false, reason: 'PROMPT_CHANGED' });
     });
@@ -68,7 +69,7 @@ describe('the evaluation (rule 9, D11)', () => {
             const flipped = out.contradictions.map((x) => ({ first: x.second, second: x.first, kind: x.kind }));
             return { caseId: a.caseId, output: { contradictions: a.caseId === 'cc-06' ? [{ first: 1, second: 2, kind: 'WHEREABOUTS' }, { first: 5, second: 6, kind: 'VALUE' }] : flipped } };
         });
-        const check = checkContinuityRecord({ ...structural, generator: { kind: 'model', id: 'a-model' }, answers });
+        const check = checkContinuityRecord({ ...structural, generator: { kind: 'model', id: 'a-model', ...HOSTED_VOUCH }, answers });
         expect(check).toMatchObject({ ok: false, reason: 'BELOW_BAR' });
         const report = check.ok ? null : check.report!;
         expect(report!.falseAlarmsByCase).toEqual([{ caseId: 'cc-06', count: 2, pairs: ['f1+f2', 'f5+f6'] }]);
@@ -83,7 +84,7 @@ describe('the evaluation (rule 9, D11)', () => {
             const out = a.output as { contradictions: Array<{ first: number; second: number; kind: string }> };
             return { caseId: a.caseId, output: { contradictions: out.contradictions.map((x) => ({ first: x.second, second: x.first, kind: x.kind })) } };
         });
-        const model = { ...structural, generator: { kind: 'model', id: 'claude-opus-5-5' }, answers };
+        const model = { ...structural, generator: { kind: 'model', id: 'claude-opus-5-5', ...HOSTED_VOUCH }, answers };
         const empty = answers.find((a) => a.caseId === 'cc-05')!;
         expect(JSON.stringify(empty)).toBe(JSON.stringify(structural.answers.find((a) => a.caseId === 'cc-05')));
         expect(checkContinuityRecord(model)).toMatchObject({ ok: true });

@@ -32,6 +32,7 @@ import { DraftReadOutputSchema } from '../schema';
 import { validateDraftRead, type DraftReadValidation } from '../validate';
 import { factCaseDetail } from '@/lib/sources/evals/case-detail';
 import { draftReadCases, draftReadEvalSet, type DraftReadEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const DRAFT_READ_RECORD_FORMAT = 'inkquisitor-draft-read-evaluation/1';
 export const REFERENCE_READER_ID = 'reference-draft-reader.1';
@@ -51,7 +52,7 @@ export const DraftReadRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(dr|adv)-\d{2}$/), output: z.unknown() }).strict()).max(60),
     })

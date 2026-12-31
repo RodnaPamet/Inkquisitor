@@ -126,6 +126,8 @@ export const ENCRYPTED_FIELDS: EncryptedFieldManifest = Object.freeze({
     // Phase 17.1 (D82): a study's own key, which seals every `sealed` column of the evidence room (`src/lib/game/evidence/seal.ts`).
     // Those columns are NOT listed: they are sealed with this key, not the workspace's, by that one module.
     EvidenceKey: Object.freeze(['studyKey']),
+    // Phase 8.2 (D111): a catalogue review's corrected gloss, rewritten by the operator.
+    PatternCatalogueReview: Object.freeze(['correctedGloss']),
 });
 
 /** The lookups the extension runs per operation, compiled once per manifest. */

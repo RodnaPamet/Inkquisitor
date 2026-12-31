@@ -18,6 +18,7 @@ import { QUESTION_ORDER_PROMPT, QUESTION_ORDER_PROMPT_VERSION } from '../prompt'
 import { QuestionOrderOutputSchema } from '../schema';
 import { validateQuestionOrder } from '../validate';
 import { caseBlocks, questionOrderCases, questionOrderEvalSet, type QuestionOrderEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const QUESTION_ORDER_RECORD_FORMAT = 'inkquisitor-question-order-evaluation/1';
 export const REFERENCE_QUESTION_ORDERER_ID = 'reference-question-orderer.1';
@@ -34,7 +35,7 @@ export const QuestionOrderRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(qo-\d{2}|adv-\d{2})$/), output: z.unknown() }).strict()).max(60),
     })

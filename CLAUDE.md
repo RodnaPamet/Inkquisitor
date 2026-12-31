@@ -316,7 +316,7 @@ tests/guards/schema-index-coverage, find-many-bounded; tests/helpers/prisma-sche
 Phase 2.1 (the model layer) added:
 
 ```
-src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware
+src/lib/ai/client.ts         → clientForRun: the ONE file that loads @anthropic-ai/sdk; the messages-only middleware (since 10.4 src/lib/ai/providers/anthropic.ts)
 src/lib/ai/call-structured.ts → callStructured: one streamed, Zod-validated call (guard, ceiling, one repair, one record)
 src/lib/ai/prompt.ts         → definePrompt, the nonce fence (fenceData), the request and repair builders
 src/lib/ai/{tiers,model-capabilities,pricing,config,errors,call-record}.ts, src/lib/ai/guard/ (lifted scanners + thin wrapper)
@@ -982,6 +982,18 @@ src/lib/interview/irregular-verbs.ts → the irregular verb fold (an original ta
 scripts/regrade-records.ts    → npm run records:regrade: every committed record graded again in production's mode, read-only
 ```
 
+Phase 8.2b, part 1 (the owner's review of a catalogue reading; D54, D111) added:
+
+```
+src/lib/patterns/catalogue/  → review (the candidate parse, THE content hash a verdict is keyed on, a correction's rule, the citation,
+                               review.json), review-view (client-safe), candidate-file (the committed reading and texts, bounded, hashed)
+src/lib/patterns/dissect/validate.ts → judgeGloss (THE gloss rules, extracted), judgeGlossOutsideACall (a gloss the owner rewrites)
+prisma/schema/patterns.prisma → PatternCatalogueReview (RLS; the corrected gloss encrypted); …/20261231170000_pattern_catalogue_review
+src/app-layer/usecases/pattern-catalogue-review.ts, repositories/pattern-catalogue-review.repository.ts
+src/app/api/w/[workspaceSlug]/pattern-catalogue-review/** ; src/app/w/[workspaceSlug]/settings/pattern-catalogue-review →
+                               src/components/settings/PatternCatalogueReviewPanel; messages/patterns/en.json (under `patterns`)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -1390,6 +1402,20 @@ tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study
 tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
 ```
 
+Subphase 10.4 (model providers behind one interface; D76) added:
+
+```
+src/lib/ai/providers/        → types (ModelProvider, PROVIDER_IDS), registry (PROVIDER_SEAMS from seams.json, providerForRun: THE way to a
+                               provider), anthropic (what was client.ts: the SDK, its host, the middleware); the ESLint rule and the host
+                               guard read seams.json
+src/lib/ai/model-id.ts       → MODEL_ID_PATTERN: the one shape of a model id (env overrides, the ledger, records, the CHECK)
+prisma/migrations/20261231180000_ai_call_log_provider, …180100_…_checks_validate → AiCallLog.provider (CHECKed, NOT VALID then validated)
+src/lib/evals/record-generator.ts → a record's provider and models; every D11 gate refuses RECORD_FOR_ANOTHER_MODEL for a record not
+                               made on the provider and model each of its tiers would call now (an AI_MODEL_* override included)
+src/lib/ai/pricing.ts        → the 1-hour cache write (cacheWrite1h) priced from usage; model-capabilities.ts: rows a deployment may
+                               name (no tier moves without a record), ZDR_ELIGIBLE false for a model that requires retention
+```
+
 ## Rules every change obeys
 
 These are `docs/ROADMAP.md` section 3, restated. The roadmap is authoritative
@@ -1397,7 +1423,7 @@ if the two ever differ.
 
 1. **The author decides.** No model output changes a bible entry until the author accepts it. Every accepted change is a new version naming the answers it came from, or, for structure a pattern plan proposes, the plan step and the pattern it came from (D55, Phase 8). No tool writes to a project outside the app without a plan the author approved and a checkpoint that undoes it (D77, D78).
 2. **Grounded enrichment.** A proposed bible change cites the answer(s) it is drawn from. A sentence with no source is refused, not softened. A structural proposal a pattern plan makes cites its plan step and pattern, carries no sentence and leaves every prose field empty (D55, Phase 8). Every row of a game's exported spec names the entry and version it came from (D77).
-3. **One file loads the model SDK** (`clientForRun`), enforced by the lifted ESLint rule.
+3. **One file per provider loads that provider's SDK or speaks to its address.** They live in `src/lib/ai/providers/` and nowhere else. Only `providerForRun` hands one out (D76).
 4. **Author text is untrusted input to the model** (guard-scanned, fenced as data) and private data everywhere else (encrypted at rest, never logged, never in analytics). So is every name, log, error and string read back from a tool (D77).
 5. **Never ask what the bible already answers.** The frontier is computed against stored facts first.
 6. **Zero is never complete.** A readiness figure over no questions, no scenes or no checks reads "not assessed", never 100%. A tool that is not connected, tests that did not run and a version nobody checked are said in those words (D77).
@@ -1944,8 +1970,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   workspace's monthly ceiling (`AI_MONTHLY_CEILING_USD_DEFAULT`, $50, D10) is
   checked against the call's worst case BEFORE it is sent, under a
   per-workspace advisory lock plus a reservation row; `AI_DISABLED=1` refuses
-  everything. Only `src/lib/ai/client.ts` loads the SDK or names the
-  provider's host (`model-provider-host-single-seam`), and its middleware
+  everything. Only `src/lib/ai/providers/anthropic.ts` loads the SDK or names the
+  provider's host (`model-provider-host-single-seam`, over `PROVIDER_SEAMS`; 10.4), and its middleware
   sends Messages calls only, by allowlist: body members
   (`PERMITTED_BODY_MEMBERS`), `output_config` members and content block types
   (`PERMITTED_CONTENT_BLOCK_TYPES`: no `url` or `file` sources) are each a
@@ -4581,8 +4607,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   `ReconcileAttention.modelRefused`; a material's 409; the stress test's view; the gap hunt's unranked reason; a
   source's declined passages, each marked read with `SourceChunk.unreadableReason` MODEL_REFUSED and counted from the
   chunks, so the count survives a resume, never retried); a new author-started model surface does the same. THE CEILING: only `src/app-layer/usecases/model-calls.ts` reaches the model-call cores as a
-  value and only the cores name `clientForRun` (`tests/guards/model-calls-pass-the-ledger.test.ts`, relative
-  specifiers resolved), so every call
+  value and only the cores and the registry name `providerForRun` (only `providers/anthropic.ts` names `clientForRun`;
+  `tests/guards/model-calls-pass-the-ledger.test.ts`, relative specifiers resolved), so every call
   meets the workspace's stored ceiling (Free's $2) and every share of it is a fraction resolved under the spend lock.
   PAYMENTS (D48): `past_due` keeps the paid plan; `unpaid` is stored `UNPAID` and is FREE with the subscription KEPT
   (paying its invoice brings the plan back; a new checkout is refused SUBSCRIPTION_ACTIVE, the portal is the way);
@@ -4827,6 +4853,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
   framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
   (`repo-gates.test.ts` holds both), until by D97 they move into `messages/patterns/en.json` when 8.2 creates it.
+- **The catalogue review (Phase 8.2, part 1; D54, D111).** A catalogue work's committed reading
+  (`src/lib/patterns/catalogue/works/<work>/candidate.json`) is reviewed by the OWNER on Settings → Catalogue review
+  before anything mounts: `workspace.manage`, then `PATTERN_CATALOGUE_REVIEW` (on outside production unless set; in
+  production only `on`, and the launch-day gate `pattern-catalogue-review-off` fails then) AND the PATTERNS switch, then
+  the operator's workspace (`isOperatorContext`); every miss is the same 404. A candidate is read strictly
+  (`parseCatalogueCandidate`): a real model's Evals run (`catalogueCandidateRefusal`), of this work, its occurrences
+  matching its own dissection, every quote at its offsets in the committed text (each held to `texts.json`), else a named
+  refusal and nothing shown. A VERDICT IS KEYED ON THE OCCURRENCE'S CONTENT HASH (`occurrenceContentHash`: code,
+  bindings, unit, offsets, quote, gloss; never the key), so a later reading that changes an occurrence reads it as
+  unreviewed and its old verdict as stale, never exported. ACCEPT, REJECT or CORRECT (`correctionProblem`: the move's
+  slots, required ones bound, kinds the slot takes); a correction's gloss is dropped or rewritten, a rewritten one judged
+  by THE READING'S OWN GLOSS RULES (`judgeGloss`, extracted from `validateDissectCall`, which calls it; never a second
+  grounder) over the whole unit, sanitised, encrypted (`PatternCatalogueReview.correctedGloss`, the manifest). The table
+  is workspace-scoped, FORCE RLS, CHECKed, purged by cascade, LEFT OUT of the full export (`catalogueReview`). Audit rows
+  (`PATTERN_CATALOGUE_VERDICT_SET`) carry the work, key, hash and verdict, never a gloss. The export is `review.json`
+  (`reviewFileOf`: the candidate's hash, `reviewedBy` the owner constant), committed by pull request. The page reads one
+  unit at a time; it has no DAST seed (it answers the scan's author 404) and is EXEMPT in the help-site test.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

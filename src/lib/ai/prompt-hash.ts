@@ -21,7 +21,7 @@
 import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import { canonicalJsonStringify } from '@/lib/audit/canonical-hash';
-import { jsonSchemaFor } from './client';
+import { jsonSchemaFor } from './providers/anthropic';
 import type { PromptTemplate } from './prompt';
 
 const SHA256 = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;

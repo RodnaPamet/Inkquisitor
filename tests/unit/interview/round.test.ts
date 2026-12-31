@@ -8,7 +8,7 @@ import { getTemplate } from '@/lib/bible/templates';
 import type { BibleKind } from '@/lib/bible/kinds';
 import { computeFrontier } from '@/lib/interview/frontier';
 import { buildModelRequest, resolveCall } from '@/lib/ai/prompt';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { getPacks } from '@/lib/interview/packs';
 import { planRound } from '@/lib/interview/plan';
 import { callPromptVersion, maxOutputTokensFor, QUESTION_PROMPT } from '@/lib/interview/prompt';

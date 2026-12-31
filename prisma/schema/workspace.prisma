@@ -61,6 +61,8 @@ model Workspace {
   embeddingTasks    EmbeddingTask[]
   /// Phase 5.H-b: the owner's overrules of the prose-check usefulness rubric.
   proseUsefulnessReviews ProseUsefulnessReview[]
+  /// Phase 8.2 (D111): the owner's verdicts on a catalogue reading's occurrences (the operator's workspace only).
+  patternCatalogueReviews PatternCatalogueReview[]
   /// Phase 7.1 (D43): the workspace's plan and stored AI ceiling, and its metered months.
   billingAccount    BillingAccount?
   usageMonths       UsageMonth[]

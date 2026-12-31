@@ -18,10 +18,14 @@
  */
 import { RuleTester } from 'eslint';
 import * as tsParser from '@typescript-eslint/parser';
+import * as path from 'node:path';
 
 // CommonJS on purpose — see eslint-rules/index.js for why `.mjs` and `.cjs`
 // both fail in this repo.
 const rule = require('../rules/anthropic-client-single-seam');
+
+/** A path in the repository, as ESLint hands the rule a file's name (absolute). */
+const inRepo = (rel: string) => path.join(__dirname, '..', '..', rel);
 
 const ruleTester = new RuleTester({
     languageOptions: { parser: tsParser, ecmaVersion: 2022, sourceType: 'module' },
@@ -53,8 +57,13 @@ describe('local/anthropic-client-single-seam', () => {
                 code: `export { type MessageParam } from '@anthropic-ai/sdk/resources/messages';`,
             },
             {
+                name: 'the provider\u2019s own file, named by the seam table, loads its SDK (10.4, D76)',
+                code: `import Anthropic from '@anthropic-ai/sdk'; import { transformJSONSchema } from '@anthropic-ai/sdk/lib/transform-json-schema';`,
+                filename: inRepo('src/lib/ai/providers/anthropic.ts'),
+            },
+            {
                 name: 'the seam itself, imported by an engine',
-                code: `import { clientForRun } from '@/lib/ai/client';`,
+                code: `import { clientForRun } from '@/lib/ai/providers/anthropic';`,
             },
             {
                 name: 'another scope is not this one',
@@ -74,6 +83,18 @@ describe('local/anthropic-client-single-seam', () => {
             },
         ],
         invalid: [
+            {
+                name: 'the registry, beside the provider file, may not load the SDK (10.4)',
+                code: `import Anthropic from '@anthropic-ai/sdk';`,
+                filename: inRepo('src/lib/ai/providers/registry.ts'),
+                errors: [{ messageId: 'valueImport' }],
+            },
+            {
+                name: 'the old seam path is no seam now (10.4)',
+                code: `import Anthropic from '@anthropic-ai/sdk';`,
+                filename: inRepo('src/lib/ai/client.ts'),
+                errors: [{ messageId: 'valueImport' }],
+            },
             {
                 name: 'module.require is the loader too',
                 code: `const sdk = module.require('@anthropic-ai/sdk');`,

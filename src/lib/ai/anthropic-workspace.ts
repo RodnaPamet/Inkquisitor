@@ -19,7 +19,7 @@
  *
  * ── WHY THE ID IS AN ARGUMENT, NOT READ FROM `env` HERE ─────────────────────
  *
- * `clientForRun` (`./client.ts`, the one place a client is built) resolves the
+ * `clientForRun` (`./providers/anthropic.ts`, the one place a client is built) resolves the
  * key at its construction site and passes the id with it, so this module
  * imports nothing and can be tested alone.
  *

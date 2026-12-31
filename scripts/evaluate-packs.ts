@@ -162,16 +162,16 @@ import { writeFileSync, mkdirSync } from 'node:fs';
 import type { FactExtractor } from '../src/lib/sources/extractor';
 import { checkExtractionRecord, EXTRACTION_RECORD_FORMAT, extractionPromptHash, modelExtractionAnswers, structuralExtractionRecord } from '../src/lib/sources/evals/evaluation';
 import { extractionEvalSet } from '../src/lib/sources/evals/eval-set';
-import { EXTRACT_PROMPT_VERSION } from '../src/lib/sources/prompt';
+import { EXTRACT_PROMPT, EXTRACT_PROMPT_VERSION } from '../src/lib/sources/prompt';
 
 import { BIBLE_FACTS_RECORD_FORMAT, bibleFactsPromptHash, checkBibleFactsRecord, modelBibleFactsAnswers, structuralBibleFactsRecord } from '../src/lib/facts/evals/evaluation';
 import { bibleFactEvalSet } from '../src/lib/facts/evals/eval-set';
-import { BIBLE_FACTS_PROMPT_VERSION } from '../src/lib/facts/prompt';
+import { BIBLE_FACTS_PROMPT, BIBLE_FACTS_PROMPT_VERSION } from '../src/lib/facts/prompt';
 import { checkDraftReadRecord, DRAFT_READ_RECORD_FORMAT, draftReadPromptHash, modelDraftReadAnswers, structuralDraftReadRecord } from '../src/lib/draft-facts/evals/evaluation';
 import { draftReadEvalSet } from '../src/lib/draft-facts/evals/eval-set';
 import { checkMaterialsRecord, modelMaterialAnswers, modelMaterialsRecord, structuralMaterialsRecord } from '../src/lib/materials/evals/evaluation';
 import type { MaterialKind } from '../src/lib/materials/vocabulary';
-import { DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
+import { DRAFT_READ_PROMPT, DRAFT_READ_PROMPT_VERSION } from '../src/lib/draft-facts/prompt';
 
 import { CONTINUITY_RECORD_FORMAT, continuityPromptHash, checkContinuityRecord, modelContinuityAnswers, structuralContinuityRecord, type ContinuitySetReport } from '../src/lib/continuity/evals/evaluation';
 import { continuityEvalSet } from '../src/lib/continuity/evals/eval-set';
@@ -183,19 +183,27 @@ import { thirdCases } from '../src/lib/continuity/evals/selection/third-cases';
 import { recentPairs, thirdReport, thirdStop, thirdStopLine, thirdSummary } from '../src/lib/continuity/evals/selection/third-report';
 import { readThirdScores, thirdRunPair } from '../src/lib/continuity/evals/selection/third-scores';
 import { falseAlarmReport, labelPairs, plantedRecall, unexpectedPairs } from '../src/lib/continuity/evals/selection/false-alarms';
-import { CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
+import { CONTINUITY_PROMPT, CONTINUITY_PROMPT_VERSION } from '../src/lib/continuity/prompt';
 
 import { checkStressTestRecord, modelStressTestAnswers, STRESS_TEST_RECORD_FORMAT, stressTestPromptHash, structuralStressTestRecord } from '../src/lib/stress-test/evals/evaluation';
 import { stressTestEvalSet } from '../src/lib/stress-test/evals/eval-set';
-import { STRESS_TEST_PROMPT_VERSION } from '../src/lib/stress-test/prompt';
+import { STRESS_TEST_PROMPT, STRESS_TEST_PROMPT_VERSION } from '../src/lib/stress-test/prompt';
 import { checkGapRankRecord, GAP_RANK_RECORD_FORMAT, gapRankPromptHash, modelGapRankAnswers, structuralGapRankRecord } from '../src/lib/gap-hunt/evals/evaluation';
 import { gapHuntEvalSet } from '../src/lib/gap-hunt/evals/eval-set';
-import { GAP_RANK_PROMPT_VERSION } from '../src/lib/gap-hunt/prompt';
+import { GAP_RANK_PROMPT, GAP_RANK_PROMPT_VERSION } from '../src/lib/gap-hunt/prompt';
 import { checkCompactionRecord, COMPACTION_RECORD_FORMAT, compactionEvalSet, compactionPromptHash, modelCompactionAnswers, structuralCompactionRecord } from '../src/lib/interview/evals/compaction-evaluation';
-import { COMPACTION_PROMPT_VERSION } from '../src/lib/interview/compaction-prompt';
+import { COMPACTION_PROMPT, COMPACTION_PROMPT_VERSION } from '../src/lib/interview/compaction-prompt';
 import { checkQuestionOrderRecord, modelQuestionOrderAnswers, QUESTION_ORDER_RECORD_FORMAT, questionOrderPromptHash, structuralQuestionOrderRecord } from '../src/lib/interview/question-order/evals/evaluation';
 import { questionOrderEvalSet } from '../src/lib/interview/question-order/evals/eval-set';
-import { QUESTION_ORDER_PROMPT_VERSION } from '../src/lib/interview/question-order/prompt';
+import { QUESTION_ORDER_PROMPT, QUESTION_ORDER_PROMPT_VERSION } from '../src/lib/interview/question-order/prompt';
+import { stampedRecord, vouchedFromCalls, type CallsMade } from '../src/lib/evals/record-generator';
+import { MATERIAL_PROMPTS } from '../src/lib/materials/prompt';
+
+/**
+ * A model run's call log (10.4, D76): what each record's calls ran on is read from the calls this run made, never
+ * from a setting. Set once the model is provisioned; null for a structural run, whose records name no model.
+ */
+let CALLS_MADE: CallsMade | null = null;
 import { patternEvalCost, PATTERN_EVAL_NEEDED_CAP_MICRO_USD } from '../src/lib/patterns/evals/run-cost';
 
 /** Where the structural tie-break record is written (beside the set), relative to the repository. */
@@ -214,9 +222,10 @@ async function runQuestionOrderEvaluation(orderer: FactExtractor | null, modelId
               answers: await modelQuestionOrderAnswers(orderer),
           }
         : structuralQuestionOrderRecord();
+    const stamped = await stampedRecord(record, CALLS_MADE, [QUESTION_ORDER_PROMPT.id]);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = checkQuestionOrderRecord(record);
+    writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = checkQuestionOrderRecord(stamped);
     return { passed: check.ok, detail: check.ok ? 'passed' : `${check.reason}: ${check.detail}` };
 }
 
@@ -231,17 +240,20 @@ async function runBookLevelEvaluations(
         writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     };
     const ranAt = new Date().toISOString();
-    const stress = model
+    const stress0 = model
         ? { format: STRESS_TEST_RECORD_FORMAT, set: { ...stressTestEvalSet }, promptVersion: STRESS_TEST_PROMPT_VERSION, promptHash: stressTestPromptHash(), generator: { kind: 'model' as const, id: model.stressTesterId }, ranAt, answers: await modelStressTestAnswers(model.stressTester) }
         : structuralStressTestRecord();
+    const stress = await stampedRecord(stress0, CALLS_MADE, [STRESS_TEST_PROMPT.id]);
     write('src/lib/stress-test/evals/evaluation-record.json', 'stress-test', stress);
-    const gap = model
+    const gap0 = model
         ? { format: GAP_RANK_RECORD_FORMAT, set: { ...gapHuntEvalSet }, promptVersion: GAP_RANK_PROMPT_VERSION, promptHash: gapRankPromptHash(), generator: { kind: 'model' as const, id: model.gapRankerId }, ranAt, answers: await modelGapRankAnswers(model.gapRanker) }
         : structuralGapRankRecord();
+    const gap = await stampedRecord(gap0, CALLS_MADE, [GAP_RANK_PROMPT.id]);
     write('src/lib/gap-hunt/evals/evaluation-record.json', 'gap-hunt', gap);
-    const summary = model
+    const summary0 = model
         ? { format: COMPACTION_RECORD_FORMAT, set: { ...compactionEvalSet }, promptVersion: COMPACTION_PROMPT_VERSION, promptHash: compactionPromptHash(), generator: { kind: 'model' as const, id: model.summarizerId }, ranAt, answers: await modelCompactionAnswers(model.summarizer) }
         : structuralCompactionRecord();
+    const summary = await stampedRecord(summary0, CALLS_MADE, [COMPACTION_PROMPT.id]);
     write('src/lib/interview/evals/compaction-evaluation-record.json', 'compaction', summary);
     const verdict = (name: string, c: { ok: true } | { ok: false; reason: string; detail: string }) => ({ name, passed: c.ok, detail: c.ok ? 'passed' : `${c.reason}: ${c.detail}` });
     return [verdict('Stress test', checkStressTestRecord(stress)), verdict('Gap ranking', checkGapRankRecord(gap)), verdict('Rounds summary', checkCompactionRecord(summary))];
@@ -263,9 +275,10 @@ async function runContinuityEvaluation(checker: FactExtractor | null, modelId: s
               answers: await modelContinuityAnswers(checker),
           }
         : structuralContinuityRecord();
+    const stamped = await stampedRecord(record, CALLS_MADE, [CONTINUITY_PROMPT.id]);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = checkContinuityRecord(record);
+    writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = checkContinuityRecord(stamped);
     const fmt = (x: number | null) => (x === null ? 'not assessed' : x.toFixed(2));
     // 4.H-b: the false-alarm rate and the recall are reported with every check (never stored in the record).
     const rates = (r: ContinuitySetReport | undefined) => (r ? `, false-alarm rate ${fmt(r.falseAlarmRate)}, recall ${fmt(r.recall)}${r.falseAlarmsByCase.length > 0 ? ` (false alarms: ${r.falseAlarmsByCase.map((f) => `${f.caseId} ×${f.count}${f.pairs.length > 0 ? ` (${f.pairs.join(', ')})` : ''}`).join(', ')})` : ''}` : '');
@@ -354,7 +367,8 @@ const MATERIALS_RECORD_RELATIVE = 'src/lib/materials/evals/evaluation-record.jso
 
 /** The submission materials' set (6.3): one record over the nine prompts, written to `file` and checked as the gates check it. */
 async function runMaterialsEvaluation(drafterFor: ((kind: MaterialKind) => FactExtractor) | null, modelId: string | null, file: string): Promise<{ passed: boolean; detail: string }> {
-    const record = drafterFor ? modelMaterialsRecord(await modelMaterialAnswers(drafterFor), modelId ?? 'model') : structuralMaterialsRecord();
+    const made = drafterFor ? modelMaterialsRecord(await modelMaterialAnswers(drafterFor), modelId ?? 'model') : structuralMaterialsRecord();
+    const record = await stampedRecord(made, CALLS_MADE, Object.values(MATERIAL_PROMPTS).map((p) => p.id));
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = checkMaterialsRecord(record);
@@ -378,9 +392,10 @@ async function runDraftReadEvaluation(reader: FactExtractor | null, modelId: str
               answers: await modelDraftReadAnswers(reader, callFailures),
           }
         : structuralDraftReadRecord();
+    const stamped = await stampedRecord(record, CALLS_MADE, [DRAFT_READ_PROMPT.id]);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = checkDraftReadRecord(record);
+    writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = checkDraftReadRecord(stamped);
     const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
     return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
@@ -401,9 +416,10 @@ async function runBibleFactsEvaluation(extractor: FactExtractor | null, modelId:
               answers: await modelBibleFactsAnswers(extractor),
           }
         : structuralBibleFactsRecord();
+    const stamped = await stampedRecord(record, CALLS_MADE, [BIBLE_FACTS_PROMPT.id]);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = checkBibleFactsRecord(record);
+    writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = checkBibleFactsRecord(stamped);
     return check.ok ? { passed: true, detail: `${check.grades.length} cases` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
 }
 
@@ -424,9 +440,10 @@ async function runSourcesEvaluation(extractor: FactExtractor | null, modelId: st
               answers: await modelExtractionAnswers(extractor, callFailures),
           }
         : structuralExtractionRecord();
+    const stamped = await stampedRecord(record, CALLS_MADE, [EXTRACT_PROMPT.id]);
     mkdirSync(path.dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = checkExtractionRecord(record);
+    writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = checkExtractionRecord(stamped);
     const failed = callFailures.length > 0 ? `; calls failed: ${callFailures.join(', ')}` : '';
     return check.ok ? { passed: true, detail: `${check.grades.length} cases${failed}` } : { passed: false, detail: `${check.reason}: ${check.detail}${failed}` };
 }
@@ -434,7 +451,7 @@ import { runJudge } from '../src/lib/interview/evals/run-evaluations';
 import type { Researcher } from '../src/lib/research/researcher';
 import { checkResearchRecord, modelAnswersWith, researchPromptHash, RESEARCH_RECORD_FORMAT, structuralRecord } from '../src/lib/research/evals/evaluation';
 import { researchEvalSets } from '../src/lib/research/evals/eval-set';
-import { RESEARCH_PROMPT_VERSION } from '../src/lib/research/prompt';
+import { FINDINGS_PROMPT, FIT_PROMPT, GATHER_PROMPT, RESEARCH_PROMPT_VERSION } from '../src/lib/research/prompt';
 import * as fs from 'node:fs';
 
 /** Where the structural research record is written (beside the sets), relative to the repository. */
@@ -454,9 +471,10 @@ async function runResearchEvaluation(researcher: Researcher | null, modelId: str
               answers: await modelAnswersWith(researcher),
           }
         : structuralRecord(now);
+    const stamped = await stampedRecord(record, CALLS_MADE, [GATHER_PROMPT.id, FINDINGS_PROMPT.id, FIT_PROMPT.id]);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
-    const check = await checkResearchRecord(record);
+    fs.writeFileSync(file, JSON.stringify(stamped, null, 2) + '\n');
+    const check = await checkResearchRecord(stamped);
     return check.ok ? { passed: true, detail: `citation validity ${check.validity.toFixed(2)}` } : { passed: false, detail: `${check.reason}: ${check.detail}` };
 }
 
@@ -512,7 +530,7 @@ function failedCallsLine(counts: ReadonlyMap<string, number>): string | null {
     return `Failed model calls (a set grades each as an empty answer; the selection-detection report leaves it out): ${[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([k, n]) => `${k}×${n}`).join(', ')}.`;
 }
 
-async function modelGenerator(neededMicroUsd: number, run: EvalRunKind, startedAt: Date): Promise<{ patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
+async function modelGenerator(neededMicroUsd: number, run: EvalRunKind, startedAt: Date): Promise<{ callsMade: CallsMade; patternDissector: FactExtractor; patternAbstracter: FactExtractor; generator: QuestionGenerator; reconciler: Reconciler; researcher: Researcher; extractor: FactExtractor; extractorId: string; bibleExtractor: FactExtractor; bibleExtractorId: string; continuityChecker: FactExtractor; continuityCheckerId: string; draftReader: FactExtractor; draftReaderId: string; materialDrafter: (kind: MaterialKind) => FactExtractor; materialDrafterId: string; stressTester: FactExtractor; stressTesterId: string; gapRanker: FactExtractor; gapRankerId: string; summarizer: FactExtractor; summarizerId: string; orderer: FactExtractor; ordererId: string; judge: Judge; proseJudgeCall: ProseJudgeCaller; id: string; reconcilerId: string; rephraserId: string; close: () => Promise<void> }> {
     if (!process.env.ANTHROPIC_API_KEY?.trim()) fail('ANTHROPIC_API_KEY is not set: a model run never falls back to the structural generator', 2);
     if (!process.env.DATABASE_URL) fail('a model run needs DATABASE_URL (a migrated database: the call ledger and the spend ceiling live there)', 2);
     const budget = (() => {
@@ -603,7 +621,20 @@ async function modelGenerator(neededMicroUsd: number, run: EvalRunKind, startedA
         orderer: notingFailures('question-order', defaultQuestionOrderer(ctx)),
         ordererId: modelForTier(QUESTION_ORDER_PROMPT.tier),
     };
-    return { ...book, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), materialDrafter, materialDrafterId, judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
+    // What each record's calls ran on, read from this run's own call log (10.4, D76): never a setting.
+    const workspaceId = account.workspaceId;
+    const callsMade: CallsMade = async (promptIds) => {
+        // One row a tier, provider and model: a handful at most (three tiers), bounded all the same.
+        const rows = await prisma.aiCallLog.findMany({
+            where: { workspaceId, promptId: { in: [...promptIds] } },
+            distinct: ['tier', 'provider', 'model'],
+            select: { tier: true, provider: true, model: true },
+            orderBy: [{ tier: 'asc' }, { provider: 'asc' }, { model: 'asc' }],
+            take: 100,
+        });
+        return vouchedFromCalls(rows);
+    };
+    return { ...book, callsMade, generator, reconciler, researcher, extractor, extractorId: modelForTier(EXTRACT_PROMPT.tier), bibleExtractor, bibleExtractorId: modelForTier(BIBLE_FACTS_PROMPT.tier), continuityChecker, continuityCheckerId: modelForTier(CONTINUITY_PROMPT.tier), draftReader, draftReaderId: modelForTier(DRAFT_READ_PROMPT.tier), materialDrafter, materialDrafterId, judge, proseJudgeCall, id, reconcilerId: modelForTier(RECONCILE_PROMPT.tier), rephraserId: modelForTier(REPHRASE_PROMPT.tier), close: () => prisma.$disconnect() };
 }
 
 async function main(): Promise<void> {
@@ -642,6 +673,7 @@ async function main(): Promise<void> {
     }
     // A selection-detection sample and the pattern sets each run alone under a model, so at most one of them prices the run.
     const model = args.generator === 'model' ? await modelGenerator(detection?.needed ?? patternCost?.needed ?? 0, patternCost ? 'patterns' : thirdScores ? 'third' : 'selection-detection', startedAt) : null;
+    CALLS_MADE = model?.callsMade ?? null;
     const spent = { microUsd: 0, calls: 0 };
     // A model run's budget is a monthly ceiling: its calls are held to the month the run started in.
     const generator = metered(model ? withinRunMonth(model.generator, new Date()) : structuralGenerator(), spent);
@@ -649,21 +681,21 @@ async function main(): Promise<void> {
     const outRoot = args.out ? path.resolve(args.out) : PACKS_DIR;
 
     try {
-        const results = await runPackEvaluations({ registry, names, generator, who, outRoot });
+        const results = await runPackEvaluations({ registry, names, generator, who, outRoot, callsMade: CALLS_MADE });
         const coverage = args.coverage ? await runCoverage(registry, generator, args.out ? path.resolve(args.out) : path.resolve('evals-out')) : null;
         let reconcile = null;
         if (args.reconcile) {
             const reconciler = meteredReconciler(model ? reconcilerWithinRunMonth(model.reconciler, new Date()) : referenceReconciler(), spent);
             const rWho = model ? { kind: 'model' as const, id: model.reconcilerId } : { kind: 'structural' as const, id: REFERENCE_RECONCILER_ID };
             const file = args.out ? path.join(path.resolve(args.out), 'reconcile', 'evaluation-record.json') : path.resolve(RECONCILE_RECORD_RELATIVE);
-            reconcile = await runReconcileEvaluation(reconciler, rWho, file);
+            reconcile = await runReconcileEvaluation(reconciler, rWho, file, undefined, CALLS_MADE);
         }
         let rephrase = null;
         if (args.rephrase) {
             const file = args.out ? path.join(path.resolve(args.out), 'rephrase', 'evaluation-record.json') : path.resolve(REPHRASE_RECORD_RELATIVE);
             const rephraser = model ? generator : structuralRephraser();
             const rWho = model ? { kind: 'model' as const, id: model.rephraserId } : { kind: 'structural' as const, id: STRUCTURAL_REPHRASER_ID };
-            rephrase = await runRephraseEvaluation(registry, rephraser, rWho, file);
+            rephrase = await runRephraseEvaluation(registry, rephraser, rWho, file, undefined, CALLS_MADE);
         }
         const judgeReport = args.judge ? await runJudge(registry, results, model?.judge ?? structuralJudge(), args.out ? path.resolve(args.out) : path.resolve('evals-out')) : null;
         let research = null;
@@ -707,7 +739,7 @@ async function main(): Promise<void> {
         }
         const proseJudge = args.proseJudge ? await runProseJudge(model?.proseJudgeCall ?? null, args.out ? path.resolve(args.out) : path.resolve('evals-out')) : null;
         const patterns = args.patterns
-            ? await runPatternEvaluation(model ? { dissector: model.patternDissector, abstracter: model.patternAbstracter, generatorId: patternRecordGeneratorId(process.env, model.id) } : null, {
+            ? await runPatternEvaluation(model ? { dissector: model.patternDissector, abstracter: model.patternAbstracter, generatorId: patternRecordGeneratorId(process.env, model.id), callsMade: CALLS_MADE } : null, {
                   outRoot: args.out ? path.resolve(args.out) : null,
                   startedAt: startedAt.getTime(),
               })

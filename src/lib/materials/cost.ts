@@ -4,7 +4,7 @@
  * repair). Server-only. The Materials page shows this figure before drafting, and the draft refuses an
  * author's confirmation below it (409 ESTIMATE_CHANGED: 4.3's confirmation pattern).
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

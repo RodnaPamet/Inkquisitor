@@ -74,6 +74,8 @@ export const APP_ROUTES = {
     authorBio: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/author-bio`,
     /** Phase 5.H-b: the prose-check usefulness review (an OWNER's, behind `PROSE_REVIEW`). */
     proseReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/prose-review`,
+    /** Phase 8.2 (D111): the operator's review of a catalogue reading (behind PATTERN_CATALOGUE_REVIEW and PATTERNS). */
+    patternCatalogueReview: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/pattern-catalogue-review`,
     /** Phase 7.1 (D43): the plan, the month's usage against it, checkout and the customer portal (the OWNER's). */
     billing: (workspaceSlug: string) => `/w/${encodeURIComponent(workspaceSlug)}/settings/billing`,
     /** Phase 7.3 (D46): the OWNER's collaborators and invitations, and the book's share links. */

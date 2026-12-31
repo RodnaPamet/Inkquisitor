@@ -6,7 +6,8 @@
  * loading the SDK. This proves the CONFIG applies it: a planted
  * `new Anthropic(...)` is linted with `eslint.config.mjs` at ordinary paths
  * under `src/`, `scripts/`, `desktop/` and `bridges/` (it must be refused) and
- * at the seam, `src/lib/ai/client.ts`
+ * at the seam, `src/lib/ai/providers/anthropic.ts` (the hosted provider's file in
+ * `src/lib/ai/providers/seams.json`, subphase 10.4)
  * (the one exemption, where it must not be). The planted text is linted AS
  * the seam's path, so the verdict does not depend on what the real seam file
  * (Phase 2.1) holds; the real tree is linted by `npm run lint`.
@@ -17,7 +18,7 @@
 import { lintWithRepoConfig, type LintResult } from './helpers/lint-with-repo-config';
 
 const RULE_ID = 'local/anthropic-client-single-seam';
-const SEAM = 'src/lib/ai/client.ts';
+const SEAM = 'src/lib/ai/providers/anthropic.ts';
 
 const PLANTED = [
     `import Anthropic from '@anthropic-ai/sdk';`,
@@ -30,6 +31,10 @@ const PLANT_SITES = [
     // The structured-call engine sits beside the seam and must still get its
     // client from clientForRun.
     'src/lib/ai/call-structured.ts',
+    // The registry hands out providers and must not load an SDK of its own (10.4).
+    'src/lib/ai/providers/registry.ts',
+    'src/lib/ai/providers/types.ts',
+    'src/lib/ai/providers/planted-second-provider.ts',
     'src/app-layer/usecases/planted-anthropic-client.ts',
     'src/app/api/planted/route.ts',
     'src/components/PlantedClient.tsx',

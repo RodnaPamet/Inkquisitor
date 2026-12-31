@@ -45,6 +45,7 @@ function record(over: Partial<AiCallRecord> = {}): AiCallRecord {
         promptId: 'test.bigint',
         promptVersion: '1',
         tier: 'deep',
+        provider: 'anthropic',
         model: 'claude-opus-5-5',
         outputMode: 'json_schema',
         attempts: 1,

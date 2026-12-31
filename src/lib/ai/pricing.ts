@@ -6,14 +6,24 @@
  * `tsc`).
  *
  * SOURCE: Anthropic's first-party list prices, "Model pricing" on
- * https://platform.claude.com/docs/en/about-claude/pricing, read 2026-11-19.
- * Columns: base input, 5-minute cache write, cache hit (read), output, per
- * million tokens. A price change is an edit here and nowhere else; the date
- * above moves with it.
+ * https://platform.claude.com/docs/en/about-claude/pricing, read 2026-12-31
+ * (Phase 10.4; first read 2026-11-19). Columns: base input, 5-minute cache
+ * write, 1-hour cache write, cache hit (read), output, per million tokens. A
+ * price change is an edit here and nowhere else; the date above moves with it.
  *
  * Integer arithmetic, every product rounded UP, so a recorded cost is never
- * below what the provider bills. Batch, fast mode, `inference_geo` and the
- * 1-hour cache write are not priced: this layer sends none of them.
+ * below what the provider bills. Batch, fast mode and `inference_geo` are not
+ * priced: this layer sends none of them.
+ *
+ * ── THE TWO CACHE WRITES ────────────────────────────────────────────────────
+ *
+ * The system block is marked `cache_control: { type: 'ephemeral' }`, which is
+ * the 5-minute cache; no request asks for the 1-hour one. A response still
+ * says which cache its writes went to (`usage.cache_creation`), and a write
+ * it reports as 1-hour is priced at the 1-hour rate (`cacheWrite1hTokens`,
+ * the part of `cacheWriteTokens` that went there), never at the cheaper one.
+ * A call's worst case stays the 5-minute rate: the request it bounds asks for
+ * nothing else.
  *
  * ── LONG PROMPTS ────────────────────────────────────────────────────────────
  *
@@ -36,6 +46,8 @@ import { MODEL_FAMILIES, modelFamilyOf, type ModelFamily } from './model-capabil
 export interface PriceRow {
     readonly input: number;
     readonly cacheWrite: number;
+    /** A write to the 1-hour cache (2x base input on the page read). */
+    readonly cacheWrite1h: number;
     readonly cacheRead: number;
     readonly output: number;
 }
@@ -46,35 +58,38 @@ export interface ModelPrice extends PriceRow {
 }
 
 /** The date the table was read from the pricing page. */
-export const PRICES_READ_ON = '2026-11-19';
+export const PRICES_READ_ON = '2026-12-31';
 
 const usd = (dollars: number): number => Math.round(dollars * 1_000_000);
-const row = (input: number, cacheWrite: number, cacheRead: number, output: number): PriceRow => ({
+const row = (input: number, cacheWrite: number, cacheWrite1h: number, cacheRead: number, output: number): PriceRow => ({
     input: usd(input),
     cacheWrite: usd(cacheWrite),
+    cacheWrite1h: usd(cacheWrite1h),
     cacheRead: usd(cacheRead),
     output: usd(output),
 });
 
 export const MODEL_PRICES: Readonly<Record<ModelFamily, ModelPrice>> = {
-    'claude-fable-5-2': row(8, 10, 0.2, 40),
-    'claude-fable-5-1': row(10, 12.5, 0.25, 50),
-    'claude-fable-5': row(10, 12.5, 1, 50),
-    'claude-opus-5-5': row(4, 5, 0.2, 20),
-    'claude-opus-5': row(5, 6.25, 0.5, 25),
-    'claude-opus-4-8': row(5, 6.25, 0.5, 25),
-    'claude-opus-4-7': row(5, 6.25, 0.5, 25),
-    'claude-opus-4-6': row(5, 6.25, 0.5, 25),
-    'claude-opus-4-5': row(5, 6.25, 0.5, 25),
-    'claude-sonnet-5-5': row(2, 2.5, 0.1, 10),
-    'claude-sonnet-5': row(2, 2.5, 0.2, 10),
-    'claude-sonnet-4-6': row(3, 3.75, 0.3, 15),
-    'claude-sonnet-4-5': row(3, 3.75, 0.3, 15),
+    'claude-fable-5-2': row(8, 10, 16, 0.2, 40),
+    'claude-fable-5-1': row(10, 12.5, 20, 0.25, 50),
+    'claude-fable-5': row(10, 12.5, 20, 1, 50),
+    'claude-opus-5-6': row(4, 5, 8, 0.2, 20),
+    'claude-opus-5-5': row(4, 5, 8, 0.2, 20),
+    'claude-opus-5': row(5, 6.25, 10, 0.5, 25),
+    'claude-opus-4-8': row(5, 6.25, 10, 0.5, 25),
+    'claude-opus-4-7': row(5, 6.25, 10, 0.5, 25),
+    'claude-opus-4-6': row(5, 6.25, 10, 0.5, 25),
+    'claude-opus-4-5': row(5, 6.25, 10, 0.5, 25),
+    'claude-sonnet-5-6': row(2, 2.5, 4, 0.1, 10),
+    'claude-sonnet-5-5': row(2, 2.5, 4, 0.1, 10),
+    'claude-sonnet-5': row(2, 2.5, 4, 0.2, 10),
+    'claude-sonnet-4-6': row(3, 3.75, 6, 0.3, 15),
+    'claude-sonnet-4-5': row(3, 3.75, 6, 0.3, 15),
     'claude-haiku-5-5': {
-        ...row(0.1, 0.125, 0.01, 0.5),
-        longPrompt: { ...row(0.5, 0.625, 0.05, 2.5), aboveInputTokens: 100_000 },
+        ...row(0.1, 0.125, 0.2, 0.01, 0.5),
+        longPrompt: { ...row(0.5, 0.625, 1, 0.05, 2.5), aboveInputTokens: 100_000 },
     },
-    'claude-haiku-4-5': row(1, 1.25, 0.1, 5),
+    'claude-haiku-4-5': row(1, 1.25, 2, 0.1, 5),
 };
 
 /** Every row a model can be billed at: its own and, if it has one, its long-prompt row. */
@@ -88,6 +103,7 @@ export const UNKNOWN_MODEL_PRICE: ModelPrice = (() => {
     return {
         input: Math.max(...all.map((r) => r.input)),
         cacheWrite: Math.max(...all.map((r) => r.cacheWrite)),
+        cacheWrite1h: Math.max(...all.map((r) => r.cacheWrite1h)),
         cacheRead: Math.max(...all.map((r) => r.cacheRead)),
         output: Math.max(...all.map((r) => r.output)),
     };
@@ -102,7 +118,10 @@ export function priceFor(modelId: string): ModelPrice {
 export interface TokenUsage {
     readonly inputTokens: number;
     readonly outputTokens: number;
+    /** Every cache write, both caches together (the provider's `cache_creation_input_tokens`). */
     readonly cacheWriteTokens?: number;
+    /** The part of `cacheWriteTokens` written to the 1-hour cache; the rest went to the 5-minute one. */
+    readonly cacheWrite1hTokens?: number;
     readonly cacheReadTokens?: number;
 }
 
@@ -114,14 +133,21 @@ export function tokensCost(tokens: number, perMTok: number): number {
 
 /** What one response cost, in µUSD, rounded up. */
 export function costMicroUsd(modelId: string, usage: TokenUsage): number {
-    const price = priceFor(modelId);
+    return costOfUsage(priceFor(modelId), usage);
+}
+
+/** What one response cost at `price` (a provider's row for its model, `ModelProvider.price`), in µUSD, rounded up. */
+export function costOfUsage(price: ModelPrice, usage: TokenUsage): number {
     const write = usage.cacheWriteTokens ?? 0;
+    // A 1-hour figure past the total is the provider's mistake: the whole write is then priced at the dearer rate.
+    const write1h = Math.min(Math.max(usage.cacheWrite1hTokens ?? 0, 0), Math.max(write, 0));
     const read = usage.cacheReadTokens ?? 0;
     const prompt = usage.inputTokens + write + read;
     const rates: PriceRow = price.longPrompt && prompt > price.longPrompt.aboveInputTokens ? price.longPrompt : price;
     return (
         tokensCost(usage.inputTokens, rates.input) +
-        tokensCost(write, rates.cacheWrite) +
+        tokensCost(write - write1h, rates.cacheWrite) +
+        tokensCost(write1h, rates.cacheWrite1h) +
         tokensCost(read, rates.cacheRead) +
         tokensCost(usage.outputTokens, rates.output)
     );
@@ -136,7 +162,11 @@ export function costMicroUsd(modelId: string, usage: TokenUsage): number {
  * long-prompt row applies when the bound could cross its threshold.
  */
 export function worstCaseCostMicroUsd(modelId: string, bounds: { inputTokens: number; outputTokens: number }): number {
-    const price = priceFor(modelId);
+    return worstCaseOf(priceFor(modelId), bounds);
+}
+
+/** The same at `price` (a provider's row for its model, `ModelProvider.price`). */
+export function worstCaseOf(price: ModelPrice, bounds: { inputTokens: number; outputTokens: number }): number {
     const rates: PriceRow =
         price.longPrompt && bounds.inputTokens > price.longPrompt.aboveInputTokens ? price.longPrompt : price;
     return (

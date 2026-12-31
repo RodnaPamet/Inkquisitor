@@ -66,6 +66,7 @@ import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { structuralGenerator, STRUCTURAL_GENERATOR_ID } from './evals/structural-generator';
 import { produceRound, type RoundElement, type RoundOutput } from './round';
 import { isPersonaKey, type PersonaKey } from './vocabulary';
+import { RecordGeneratorSchema, type RecordGenerator } from '@/lib/evals/record-generator';
 
 export const PACK_RECORD_FORMAT = 'inkquisitor-pack-evaluation/1';
 
@@ -112,13 +113,7 @@ export const PackEvaluationRecordSchema = z
         promptVersion: z.string().min(1).max(64),
         /** The question prompt's content hash under that version (`promptContentHash`, Phase 2.H item 7). */
         promptHash: SHA256,
-        generator: z
-            .object({
-                kind: z.enum(RECORD_KINDS),
-                /** The structural generator's id, or the model id a real run resolved to. */
-                id: z.string().min(1).max(128),
-            })
-            .strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z
             .array(
@@ -492,7 +487,7 @@ export async function evaluatePack(
     registry: PackRegistry,
     name: string,
     generator: QuestionGenerator,
-    who: { kind: RecordKind; id: string },
+    who: RecordGenerator,
     ranAt: Date,
 ): Promise<{ record: PackEvaluationRecord; grades: CaseGrade[] }> {
     const file = registry.files[name];
@@ -512,7 +507,8 @@ export async function evaluatePack(
             set: { hash: file.setHash },
             promptVersion: QUESTION_PROMPT_VERSION,
             promptHash: questionPromptHash(),
-            generator: { kind: who.kind, id: who.id },
+            // Who made it, and (a model's record, 10.4) what its calls ran on: the vouch is named by the caller from the calls.
+            generator: who.kind === 'model' && who.provider !== undefined ? { kind: who.kind, id: who.id, provider: who.provider, models: { ...who.models } } : { kind: who.kind, id: who.id },
             ranAt: ranAt.toISOString(),
             answers,
         },

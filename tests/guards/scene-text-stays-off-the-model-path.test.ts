@@ -99,7 +99,7 @@ function relationFieldsToTextTables(): string[] {
 const NESTED_WRITE_KEYS = new Set(['create', 'createMany', 'update', 'updateMany', 'upsert', 'connectOrCreate', 'set']);
 
 /** The model layer's core: the SDK's one file, the structured call, the server-tool loop, the stub, the ledger-bound call. */
-const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
+const MODEL_CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
 
 /**
  * EVERY MODEL-CALLING MODULE, derived from the import graph (Phase 5.H-a, roadmap 5.H item 5: D3 re-verified): the
@@ -431,8 +431,8 @@ describe('the text write path never reaches the model layer', () => {
             .filter((f) => computedImports(fs.readFileSync(f, 'utf8'), f) > 0)
             .map(repoRelative);
         expect(hidden).toEqual([]);
-        expect(computedImports("const m = await import('@/lib/ai/client');")).toBe(0);
-        expect(computedImports('const m = await import(`@/lib/ai/client`);')).toBe(0);
+        expect(computedImports("const m = await import('@/lib/ai/providers/anthropic');")).toBe(0);
+        expect(computedImports('const m = await import(`@/lib/ai/providers/anthropic`);')).toBe(0);
         expect(computedImports('const name = "client"; const m = await import(`@/lib/ai/${name}`);')).toBe(1);
         expect(computedImports('const p = "./x"; const m = require(p);')).toBe(1);
         expect(computedImports('const m = await import(`../messages/${locale}.json`);')).toBe(0);

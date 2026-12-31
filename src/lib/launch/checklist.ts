@@ -108,6 +108,8 @@ export const REASON_TEXT = {
     GAME_INVALID: 'GAME holds a value other than on or off.',
     PATTERNS_ON: 'PATTERNS is on: story patterns are not part of this launch (D51, D65). Unset it.',
     PATTERNS_INVALID: 'PATTERNS holds a value other than on or off.',
+    PATTERN_CATALOGUE_REVIEW_ON: 'PATTERN_CATALOGUE_REVIEW is on: the catalogue review page is the owner\'s tool, off in production (D111).',
+    PATTERN_CATALOGUE_REVIEW_INVALID: 'PATTERN_CATALOGUE_REVIEW holds a value other than on or off.',
     NO_SIGN_IN_PROVIDER: 'No sign-in provider is fully configured: nobody could sign in (D44).',
     SIGN_IN_PROVIDER_PARTIAL: 'A sign-in provider is configured in part; set all of its variables or none.',
     APPLE_KEY_INVALID: 'APPLE_PRIVATE_KEY is not an EC P-256 private key.',
@@ -798,6 +800,20 @@ export const LAUNCH_GATES: readonly LaunchGate[] = [
             const v = env.PATTERNS?.trim();
             if (!present(v) || v === 'off') return { reasons: [] };
             return { reasons: [{ code: v === 'on' ? 'PATTERNS_ON' : 'PATTERNS_INVALID' }] };
+        },
+    },
+    {
+        id: 'pattern-catalogue-review-off',
+        kind: 'CONFIG',
+        stage: 'launch-day',
+        title: 'The catalogue review page is off',
+        source: 'D111',
+        whatYouDo: 'Leave PATTERN_CATALOGUE_REVIEW unset (or off).',
+        evidence: 'The production env file.',
+        judge: (env) => {
+            const v = env.PATTERN_CATALOGUE_REVIEW?.trim();
+            if (!present(v) || v === 'off') return { reasons: [] };
+            return { reasons: [{ code: v === 'on' ? 'PATTERN_CATALOGUE_REVIEW_ON' : 'PATTERN_CATALOGUE_REVIEW_INVALID' }] };
         },
     },
     {

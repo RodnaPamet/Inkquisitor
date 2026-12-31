@@ -11,7 +11,7 @@ export interface FakePage {
 }
 
 /** The SSE events of one gather turn: a search for `query` finding `pages`, each page fetched, then `stop`. */
-export function gatherEvents(opts: { query: string; pages: readonly FakePage[]; stop?: 'end_turn' | 'pause_turn'; fetchUrls?: readonly string[]; idBase?: string; pdfUrls?: readonly string[] }): Array<Record<string, unknown>> {
+export function gatherEvents(opts: { query: string; pages: readonly FakePage[]; stop?: 'end_turn' | 'pause_turn' | 'schema_enforcement_failed'; fetchUrls?: readonly string[]; idBase?: string; pdfUrls?: readonly string[] }): Array<Record<string, unknown>> {
     const id = opts.idBase ?? 'a';
     const events: Array<Record<string, unknown>> = [
         { type: 'message_start', message: { id: `msg_gather_${id}`, type: 'message', role: 'assistant', model: 'claude-sonnet-5-5', content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 1_500, output_tokens: 1 } } },

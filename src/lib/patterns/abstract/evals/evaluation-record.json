@@ -7,7 +7,11 @@
   "promptHash": "sha256:1c21520030e418765027ef44ec0bd0d9f06cb7b073aaa62124e514592e27729c",
   "generator": {
     "kind": "model",
-    "id": "evals-run:52411372083"
+    "id": "evals-run:52411372083",
+    "provider": "anthropic",
+    "models": {
+        "deep": "claude-opus-5-5"
+    }
   },
   "ranAt": "2026-12-28T23:49:17Z",
   "answers": [

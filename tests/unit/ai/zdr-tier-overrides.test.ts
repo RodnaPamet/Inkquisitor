@@ -25,7 +25,12 @@ it('accepts an eligible override under zdr, and any override under standard-beta
     expect(problemsFor({ ANTHROPIC_API_KEY: 'k', AI_RETENTION_MODE: 'standard-beta', AI_MODEL_DEEP: 'claude-fable-5-2' })).toEqual([]);
 });
 
-it('every tier default is eligible, and only the Fable family is not', () => {
+it('every tier default is eligible; the Fable family and Opus 5.6, which require retention, are not', () => {
     for (const d of Object.values(TIER_DEFAULTS)) expect([d.model, zdrEligible(d.model)]).toEqual([d.model, true]);
-    expect(MODEL_FAMILIES.filter((f) => !ZDR_ELIGIBLE[f])).toEqual(['claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5']);
+    expect(MODEL_FAMILIES.filter((f) => !ZDR_ELIGIBLE[f])).toEqual(['claude-fable-5-2', 'claude-fable-5-1', 'claude-fable-5', 'claude-opus-5-6']);
+});
+
+it('refuses an Opus 5.6 override under zdr (Phase 10.4), and takes Sonnet 5.6, which requires none', () => {
+    expect(problemsFor({ ...ZDR, AI_MODEL_DEEP: 'claude-opus-5-6' })).toEqual([expect.stringMatching(/^AI_MODEL_DEEP /)]);
+    expect(problemsFor({ ...ZDR, AI_MODEL_BALANCED: 'claude-sonnet-5-6' })).toEqual([]);
 });

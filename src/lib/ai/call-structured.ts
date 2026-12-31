@@ -17,8 +17,11 @@
  *                                  flag → the call proceeds, fenced, and the
  *                                  result says `reviewRequired`; a scanner that
  *                                  throws → REFUSED_GUARD GUARD_UNAVAILABLE
- *    5. a client                   `clientForRun`; none → PROVIDER_ERROR with
- *                                  the configuration's reason, nothing sent
+ *    5. a connection               the provider's (`providerForRun`, asked
+ *                                  once at the start: the call keeps the
+ *                                  provider and model it began with); none →
+ *                                  PROVIDER_ERROR with the configuration's
+ *                                  reason, nothing sent
  *    6. reserve the worst case     max input (UTF-8 bytes) and max_tokens at the
  *                                  model's dearest rates, against the month's
  *                                  ceiling; refused → CEILING, nothing sent
@@ -27,7 +30,10 @@
  *                                  caller's `signal` cancels it
  *    8. validate                   a refusal → MODEL_REFUSED; cut off
  *                                  (`max_tokens`, the context window) →
- *                                  TRUNCATED; any other stop but an answer's →
+ *                                  TRUNCATED; the provider's own schema
+ *                                  enforcement failed → discarded unread, an
+ *                                  invalid output (repaired once, as below);
+ *                                  any other stop but an answer's →
  *                                  NO_OUTPUT; none repaired. Then JSON, then
  *                                  the Zod schema. On failure, ONE
  *                                  repair: the validation problems go back as a
@@ -52,7 +58,6 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import type { AiCallRecord, AiLedger } from './call-record';
 import { spendPeriod } from './call-record';
-import { classifySdkError, clientForRun, jsonSchemaFor } from './client';
 import { aiDisabled, monthlyCeilingMicroUsd, type AiSettingsRecord } from './config';
 import {
     AiCallAbortedError,
@@ -69,12 +74,12 @@ import {
     type SafeIssue,
 } from './errors';
 import { guardAuthorText, guardModelOutput, summariseChecks, type GuardCheck } from './guard';
-import { costMicroUsd, worstCaseCostMicroUsd } from './pricing';
+import { isModelId } from './model-id';
+import { costOfUsage, worstCaseOf } from './pricing';
 import {
     buildModelRequest,
     buildRepairRequest,
     ID_PATTERN,
-    inputTokenBound,
     newFenceNonce,
     OUTPUT_TOOL_NAME,
     resolveCall,
@@ -83,6 +88,9 @@ import {
     type PromptTemplate,
     type RepairIssue,
 } from './prompt';
+import { providerForRun } from './providers/registry';
+import { PROVIDER_ID_PATTERN, type ModelProvider, type ProviderMessage } from './providers/types';
+import { providerForTier } from './tiers';
 
 /** How long a reservation outlives the call's deadline before it stops counting (a dead process's). */
 export const RESERVATION_GRACE_MS = 60_000;
@@ -143,10 +151,12 @@ interface Usage {
     inputTokens: number;
     outputTokens: number;
     cacheReadTokens: number;
+    /** Both caches together; `cacheWrite1hTokens` is the 1-hour part of it (`./pricing.ts`). */
     cacheWriteTokens: number;
+    cacheWrite1hTokens: number;
 }
 
-const ZERO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+const ZERO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0 };
 
 function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
     if (!u) return null;
@@ -155,6 +165,7 @@ function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
         outputTokens: u.output_tokens ?? 0,
         cacheReadTokens: u.cache_read_input_tokens ?? 0,
         cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        cacheWrite1hTokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0,
     };
 }
 
@@ -257,8 +268,8 @@ function asAssistantTurn(message: Anthropic.Message): Anthropic.ContentBlockPara
 const NO_ANSWER_CODES: ReadonlySet<string> = new Set(['missing_answer', 'missing_tool_call']);
 
 /** The ending of an SDK error, given which signal (if any) aborted the call. */
-function endingOfSdkError(err: unknown, deadlineHit: boolean, callerAborted: boolean): CallEnd {
-    const kind = classifySdkError(err);
+function endingOfSdkError(provider: ModelProvider, err: unknown, deadlineHit: boolean, callerAborted: boolean): CallEnd {
+    const kind = err === null ? ({ kind: 'other' } as const) : provider.classifyError(err);
     if (kind.kind === 'aborted' || deadlineHit || callerAborted) {
         if (deadlineHit) return new CallEnd('TIMEOUT', 'DEADLINE', (id) => new AiTimeoutError(id));
         if (callerAborted) return new CallEnd('ABORTED', 'CALLER_ABORT', (id) => new AiCallAbortedError(id));
@@ -293,7 +304,8 @@ export function safeCallRecord(record: AiCallRecord): AiCallRecord {
     return {
         ...record,
         bookId: null,
-        model: /^[a-z0-9][a-z0-9.-]{1,99}$/.test(record.model) ? record.model : 'unknown-model',
+        provider: PROVIDER_ID_PATTERN.test(record.provider) ? record.provider : 'anthropic',
+        model: isModelId(record.model) ? record.model : 'unknown-model',
         guardRuleIds: record.guardRuleIds.filter((id) => /^[a-z][a-z0-9_.]{0,79}$/.test(id)).slice(0, 32),
         attempts: Math.min(2, count(record.attempts)),
         inputTokens: Math.min(count(record.inputTokens), 2_147_483_647),
@@ -361,9 +373,14 @@ export async function callStructured<S extends z.ZodType>(
     const { template, data, schema } = input;
     const purpose = callPurposeOf(template, input.purpose);
     const switches = deps.env ?? env;
+    // The provider is asked ONCE, before anything is built, recorded or sent:
+    // every attempt of this call (the repair included) goes to it, on the model
+    // its tier resolved to now. Nothing falls back to another provider.
+    const provider = await providerForRun({ provider: providerForTier(template.tier) });
     const resolved = resolveCall(template);
+    const price = provider.price(resolved.model);
     const nonce = newFenceNonce(data);
-    const firstRequest = buildModelRequest(template, data, resolved, jsonSchemaFor(schema), nonce);
+    const firstRequest = buildModelRequest(template, data, resolved, provider.schemaFor(schema), nonce);
     const singleTool = resolved.mode === 'single_tool';
 
     const callId = randomUUID();
@@ -389,6 +406,7 @@ export async function callStructured<S extends z.ZodType>(
             promptId: template.id,
             promptVersion: template.version,
             tier: template.tier,
+            provider: provider.id,
             model: resolved.model,
             outputMode: attempts > 0 ? resolved.mode : null,
             attempts,
@@ -417,6 +435,7 @@ export async function callStructured<S extends z.ZodType>(
             purpose,
             promptId: template.id,
             templateVersion: template.version,
+            provider: provider.id,
             model: resolved.model,
             outcome,
             errorCode,
@@ -468,20 +487,19 @@ export async function callStructured<S extends z.ZodType>(
         return end(new CallEnd('REFUSED_GUARD', 'GUARD_BLOCKED_INPUT', (id) => new AiGuardBlockedError('input', ruleIds, id)));
     }
 
-    // 5. A client, or the configuration's reason there is none.
-    const choice = clientForRun({ callId, fetch: deps.fetch, timeoutMs });
-    if (!choice.ok) {
-        const reason = choice.reason;
+    // 5. A connection to the provider, or the configuration's reason there is none.
+    const connection = provider.connect({ callId, fetch: deps.fetch, timeoutMs });
+    if (!connection.ok) {
+        const reason = connection.reason;
         return end(
             new CallEnd(reason === 'AI_DISABLED' ? 'KILLED' : 'PROVIDER_ERROR', reason, (id) => new AiUnavailableError(reason, id)),
         );
     }
-    const client = choice.client;
 
     // 6. Reserve the attempt's worst case (plus what earlier attempts cost).
     const reserve = async (request: ModelRequest): Promise<void> => {
-        const attemptWorst = worstCaseCostMicroUsd(resolved.model, {
-            inputTokens: inputTokenBound(request),
+        const attemptWorst = worstCaseOf(price, {
+            inputTokens: provider.countBound(request),
             outputTokens: request.max_tokens,
         });
         worstCase = spent + attemptWorst;
@@ -511,20 +529,20 @@ export async function callStructured<S extends z.ZodType>(
     const timer = setTimeout(() => deadline.abort(), timeoutMs);
     const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
 
-    const send = async (request: ModelRequest): Promise<Anthropic.Message> => {
+    const send = async (request: ModelRequest): Promise<ProviderMessage> => {
         // Cancelled or past the deadline before this attempt left (while its
         // reservation was being written, say): nothing is sent, so nothing
         // more is charged.
-        if (signal.aborted) throw endingOfSdkError(null, deadline.signal.aborted, input.signal?.aborted === true);
+        if (signal.aborted) throw endingOfSdkError(provider, null, deadline.signal.aborted, input.signal?.aborted === true);
         attempts += 1;
-        const stream = client.messages.stream(request, { signal });
+        const stream = connection.stream(request, { signal });
         try {
             const message = await stream.finalMessage();
             const u = usageOf(message.usage) ?? ZERO_USAGE;
             addUsage(u);
             return message;
         } catch (err) {
-            const ending = endingOfSdkError(err, deadline.signal.aborted, input.signal?.aborted === true);
+            const ending = endingOfSdkError(provider, err, deadline.signal.aborted, input.signal?.aborted === true);
             // What the stream reported before it stopped, if anything. A request
             // the provider answered with an error status, or that this process
             // refused, was not billed. Otherwise (cut off by the deadline, the
@@ -542,12 +560,12 @@ export async function callStructured<S extends z.ZodType>(
                 // estimated. Never more than the reservation already held.
                 const unseen = Math.max(0, request.max_tokens - partial.outputTokens);
                 if (unseen > 0) {
-                    spent += costMicroUsd(resolved.model, { inputTokens: 0, outputTokens: unseen, cacheReadTokens: 0, cacheWriteTokens: 0 });
+                    spent += costOfUsage(price, { inputTokens: 0, outputTokens: unseen, cacheReadTokens: 0, cacheWriteTokens: 0 });
                     costEstimated = true;
                 }
             } else if (ending.errorCode !== 'PROVIDER_HTTP_ERROR' && ending.errorCode !== 'REQUEST_REFUSED') {
                 costEstimated = true;
-                spent += worstCaseCostMicroUsd(resolved.model, { inputTokens: inputTokenBound(request), outputTokens: 0 });
+                spent += worstCaseOf(price, { inputTokens: provider.countBound(request), outputTokens: 0 });
             }
             throw ending;
         }
@@ -559,12 +577,14 @@ export async function callStructured<S extends z.ZodType>(
             outputTokens: usage.outputTokens + u.outputTokens,
             cacheReadTokens: usage.cacheReadTokens + u.cacheReadTokens,
             cacheWriteTokens: usage.cacheWriteTokens + u.cacheWriteTokens,
+            cacheWrite1hTokens: usage.cacheWrite1hTokens + u.cacheWrite1hTokens,
         };
-        spent += costMicroUsd(resolved.model, {
+        spent += costOfUsage(price, {
             inputTokens: u.inputTokens,
             outputTokens: u.outputTokens,
             cacheReadTokens: u.cacheReadTokens,
             cacheWriteTokens: u.cacheWriteTokens,
+            cacheWrite1hTokens: u.cacheWrite1hTokens,
         });
     };
 
@@ -584,6 +604,18 @@ export async function callStructured<S extends z.ZodType>(
             // would only resend a longer request, so neither is repaired.
             if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') {
                 throw new CallEnd('INVALID_OUTPUT', 'TRUNCATED', (id) => new AiOutputInvalidError('TRUNCATED', [], id));
+            }
+            // The provider's own schema enforcement failed (SDK 1.25.0's
+            // stop, 10.4): "Discard the response, and don't run its tool
+            // calls." Nothing of it is read, shown or passed back; it counts
+            // as an invalid output, within the one repair, and its tokens are
+            // charged (`send` counted them). The repair asks again after the
+            // first request's own turns, as for a turn that carries thinking.
+            if (stop === 'schema_enforcement_failed') {
+                const issue = { path: '', code: 'schema_enforcement_failed', message: 'the answer did not match the output schema' };
+                lastIssues = [{ path: '', code: issue.code }];
+                request = buildRepairRequest(firstRequest, null, [issue], null);
+                continue;
             }
             // An answer ends `end_turn` (or `tool_use` on the single-tool
             // path). Anything else (`pause_turn`, `stop_sequence`, a stop this
