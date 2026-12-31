@@ -71,6 +71,16 @@
 #     a UTC month's end, since its calls are held to the month it starts in. Its
 #     description states its calls and what they cost, held to the runner's own
 #     pricing by the test.
+#   - THE CATALOGUE READING, ALONE (Phase 8.2; D88, D90, D111). `catalogue_work`
+#     (commedia or odyssey) reads one catalogue work whole with
+#     `npm run patterns:dissect` under the record 8.1 committed, into the
+#     candidate file evals-out/catalogue/<work>.dissection.json, which a person
+#     commits with the record it names. The two pinned texts are fetched first
+#     (scripts/patterns/fetch-sources.js: the pinned commits, each SHA-256
+#     checked, and checked again by the reading). It runs alone (packs none,
+#     every other set off, no sample, no judge) on a budget of at most 20
+#     dollars (D88), and the reading itself refuses while the alias and figure
+#     tables are unreviewed (D111) and within its deadline of a UTC month's end.
 #   - ONE SAMPLE, ALONE. `selection_detection` (the reasoning roadmap's report:
 #     evals-out/selection-detection/, never committed over a record) names a
 #     sample, and then the job runs that and nothing else: no pack set, neither
@@ -151,6 +161,12 @@ on:
         required: false
         default: false
         type: boolean
+      catalogue_work:
+        description: "Story pattern catalogue reading (Phase 8.2), run ALONE (packs none, every other set off, no sample, no judges): one work read whole by npm run patterns:dissect into a candidate file. commedia: 100 units, 100 calls, about $4.70, at most $19.01 with none repaired, $72.08 with every call repaired, needs at least $19.74. odyssey: 24 units, 89 calls, about $4.22, at most $17.08 with none repaired, $64.46 with every call repaired, needs at least $17.81. budget_usd is the hard stop: dispatch with budget_usd 20 (D88). Refused while the alias and figure tables are unreviewed (D111), and within 320 minutes of a UTC month's end"
+        required: false
+        default: none
+        type: choice
+        options: [none, commedia, odyssey]
       selection_detection:
         description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21, at most $16.77 if none is repaired; budget_usd 17.50 (the owner's limit; the least accepted is $17.48). CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired; budget_usd 25"
         required: false
@@ -207,6 +223,7 @@ jobs:
           PACKS: ${{ inputs.packs }}
           BUDGET: ${{ inputs.budget_usd }}
           SAMPLE: ${{ inputs.selection_detection }}
+          CATALOGUE: ${{ inputs.catalogue_work }}
           OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials || inputs.patterns }}
           PATTERNS: ${{ inputs.patterns }}
           SETS_BESIDE_PATTERNS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials }}
@@ -214,6 +231,15 @@ jobs:
           set -euo pipefail
           if ! printf '%s' "$BUDGET" | grep -Eq '^[0-9]+(\.[0-9]{1,2})?$'; then echo "::error::budget_usd must be a number of US dollars"; exit 1; fi
           if ! node -e 'const b=Number(process.argv[1]); process.exit(b > 0 && b <= 25 ? 0 : 1)' "$BUDGET"; then echo "::error::budget_usd must be more than 0 and at most 25"; exit 1; fi
+          # The catalogue reading is approved and budgeted on its own (D88): one work, nothing beside it.
+          if ! printf '%s' "$CATALOGUE" | grep -Eq '^(none|commedia|odyssey)$'; then echo "::error::catalogue_work must be none, commedia or odyssey"; exit 1; fi
+          if [ "$CATALOGUE" != "none" ]; then
+            if [ "$PACKS" != "none" ] || [ "$OTHER_SETS" = "true" ] || [ "$SAMPLE" != "none" ]; then echo "::error::the catalogue reading runs alone: set packs to none, switch every other set off and leave selection_detection at none"; exit 1; fi
+            # D88: each catalogue work is read on one dispatch of at most 20 US dollars.
+            if ! node -e 'process.exit(Number(process.argv[1]) <= 20 ? 0 : 1)' "$BUDGET"; then echo "::error::the catalogue reading is dispatched with at most 20 US dollars (D88)"; exit 1; fi
+            echo "args=--no-packs" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # A selection-detection sample is approved and budgeted on its own, so nothing else may spend beside it.
           if ! printf '%s' "$SAMPLE" | grep -Eq '^(none|FRESH|CLEAN60)$'; then echo "::error::selection_detection must be none, FRESH or CLEAN60"; exit 1; fi
           if [ "$SAMPLE" != "none" ]; then
@@ -265,6 +291,12 @@ jobs:
         if: steps.key.outputs.present == 'true'
         run: npm run migrate:deploy
 
+      - name: Fetch the catalogue's two pinned texts
+        if: steps.key.outputs.present == 'true' && inputs.catalogue_work != 'none'
+        env:
+          NODE_USE_ENV_PROXY: '1'
+        run: node scripts/patterns/fetch-sources.js .catalogue-sources
+
       - name: Run the evaluation sets against the model
         if: steps.key.outputs.present == 'true'
         env:
@@ -283,8 +315,18 @@ jobs:
           MATERIALS: ${{ inputs.materials }}
           SELECTION_DETECTION: ${{ inputs.selection_detection }}
           PATTERNS: ${{ inputs.patterns }}
+          CATALOGUE_WORK: ${{ inputs.catalogue_work }}
+          BUDGET: ${{ inputs.budget_usd }}
         run: |
           set -uo pipefail
+          # The catalogue reading (Phase 8.2) is its own run: one work read whole, its candidate file uploaded.
+          if [ "$CATALOGUE_WORK" != "none" ]; then
+            mkdir -p evals-out/catalogue
+            npm run patterns:dissect -- --work "$CATALOGUE_WORK" --sources .catalogue-sources --budget-usd "$BUDGET" --generator model --out "evals-out/catalogue/$CATALOGUE_WORK.dissection.json" | tee evals-summary.md
+            status=${PIPESTATUS[0]}
+            tee -a "$GITHUB_STEP_SUMMARY" < evals-summary.md > /dev/null || true
+            exit "$status"
+          fi
           extra=""
           if [ "$COVERAGE" = "true" ]; then extra="--coverage"; fi
           if [ "$RECONCILE" = "true" ]; then extra="$extra --reconcile"; fi
@@ -326,6 +368,7 @@ jobs:
             evals-out/**/gold-answers.json
             evals-out/patterns/gold-report.md
             evals-out/patterns/not-sent.json
+            evals-out/catalogue/*.dissection.json
             evals-summary.md
           if-no-files-found: warn
           retention-days: 30

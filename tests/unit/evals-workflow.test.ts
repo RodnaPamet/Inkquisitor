@@ -16,7 +16,9 @@ import { parse } from 'yaml';
 import { DETECTION_SAMPLES } from '@/lib/continuity/evals/selection/detection';
 import { detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { EVAL_RUN_BUDGET_MAX_USD, modelRunBudgetRefusal, parseEvalArgs } from '@/lib/interview/evals/run-evaluations';
+import { dissectUnitsAtMost } from '@/lib/patterns/dissect/cost';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, PATTERN_EVAL_JOB_TIMEOUT_MINUTES, PATTERN_EVAL_SETUP_MINUTES, patternEvalCost } from '@/lib/patterns/evals/run-cost';
+import { catalogueWorkUnits } from '@/lib/patterns/input-shape';
 
 const file = path.resolve(__dirname, '../../.github/workflows/evals.yml');
 const text = fs.readFileSync(file, 'utf8');
@@ -39,6 +41,19 @@ interface Workflow {
 }
 
 const wf = parse(text) as Workflow;
+
+/** D88: each catalogue work is read on one dispatch of at most this. */
+const CATALOGUE_DISPATCH_BUDGET_USD = 20;
+
+/**
+ * A catalogue work's units as the reading cuts them (`scripts/patterns-dissect.ts`: a canto's lines joined by one line
+ * break, a book's paragraphs by a blank line), read from the committed catalogue texts
+ * (`src/lib/patterns/catalogue/works/<work>/text/<unit>.txt`, Phase 8.2), which are those units written out.
+ */
+function committedCatalogueUnits(name: string, work: 'COMMEDIA' | 'ODYSSEY'): { readonly key: string; readonly text: string }[] {
+    const dir = path.join(path.resolve(__dirname, '../../src/lib/patterns/catalogue/works'), name, 'text');
+    return catalogueWorkUnits(work).map((key) => ({ key, text: fs.readFileSync(path.join(dir, `${key}.txt`), 'utf8').replace(/\n$/, '') }));
+}
 const job = wf.jobs.evals;
 
 describe('.github/workflows/evals.yml', () => {
@@ -47,9 +62,9 @@ describe('.github/workflows/evals.yml', () => {
         expect(Object.keys(wf.jobs)).toEqual(['evals']);
     });
 
-    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, patterns, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
+    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, patterns, catalogue-work, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'patterns', 'selection_detection', 'budget_usd']);
+        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'patterns', 'catalogue_work', 'selection_detection', 'budget_usd']);
         // GitHub's dispatch form takes at most 25 inputs (it took ten until December 2025).
         expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {}).length).toBeLessThanOrEqual(25);
         expect(wf.on.workflow_dispatch.inputs!.research.type).toBe('boolean');
@@ -94,7 +109,7 @@ describe('.github/workflows/evals.yml', () => {
         const script = job.steps.find((s) => s.run?.includes('packs:evaluate'))!.run!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-run-'));
         try {
-            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', PATTERNS: 'false', ...env } as unknown as NodeJS.ProcessEnv });
+            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', PATTERNS: 'false', CATALOGUE_WORK: 'none', BUDGET: '5', ...env } as unknown as NodeJS.ProcessEnv });
             expect([r.status, r.stderr]).toEqual([0, '']);
             return r.stdout.trim().replace(/ +/g, ' ');
         } finally {
@@ -196,6 +211,41 @@ describe('.github/workflows/evals.yml', () => {
         expect(() => parseEvalArgs(misWired.split(' -- ')[1].split(' '))).toThrow('--patterns runs alone under --generator model');
         const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
         for (const p of ['evals-out/**/evaluation-record.json', 'evals-out/**/gold-answers.json', 'evals-out/patterns/gold-report.md', 'evals-out/patterns/not-sent.json']) expect(String(upload.with!.path)).toContain(p);
+    });
+
+    it('reads one catalogue work (Phase 8.2) ALONE through npm run patterns:dissect, after fetching the two pinned texts, its candidate uploaded', () => {
+        const input = wf.on.workflow_dispatch.inputs!.catalogue_work;
+        expect(input).toMatchObject({ type: 'choice', default: 'none', options: ['none', 'commedia', 'odyssey'] });
+        const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
+        expect(run.env).toMatchObject({ CATALOGUE_WORK: '${{ inputs.catalogue_work }}', BUDGET: '${{ inputs.budget_usd }}' });
+        for (const w of ['commedia', 'odyssey']) {
+            expect(commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'none', CATALOGUE_WORK: w, BUDGET: '20' })).toBe(
+                `npm run patterns:dissect -- --work ${w} --sources .catalogue-sources --budget-usd 20 --generator model --out evals-out/catalogue/${w}.dissection.json`,
+            );
+        }
+        // Not chosen, a run is what it was.
+        expect(commandFor({ PACK_ARGS: '--packs all', SELECTION_DETECTION: 'none' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge --packs all');
+        const fetchStep = job.steps.find((s) => s.run?.includes('fetch-sources.js'))!;
+        expect(fetchStep).toMatchObject({ if: "steps.key.outputs.present == 'true' && inputs.catalogue_work != 'none'", run: 'node scripts/patterns/fetch-sources.js .catalogue-sources' });
+        // The texts are fetched after the install and before the run.
+        expect(job.steps.indexOf(fetchStep)).toBeGreaterThan(job.steps.findIndex((s) => s.run === 'npm ci'));
+        expect(job.steps.indexOf(fetchStep)).toBeLessThan(job.steps.indexOf(run));
+        const upload = job.steps.find((s) => s.uses?.startsWith('actions/upload-artifact@'))!;
+        expect(String(upload.with!.path)).toContain('evals-out/catalogue/*.dissection.json');
+    });
+
+    it('states each catalogue work’s calls and price as the reading prices them, within D88’s 20 dollars (the committed texts are the units the reading cuts)', () => {
+        // As `npm run patterns:dissect` prints its price line.
+        const usd = (microUsd: number) => `$${(microUsd / 1e6).toFixed(2)}`;
+        const said = wf.on.workflow_dispatch.inputs!.catalogue_work.description!;
+        for (const [name, work] of [['commedia', 'COMMEDIA'], ['odyssey', 'ODYSSEY']] as const) {
+            const cost = dissectUnitsAtMost('NARRATIVE', { catalogue: work }, committedCatalogueUnits(name, work));
+            expect(said).toContain(`${name}: ${catalogueWorkUnits(work).length} units, ${cost.calls} calls, about ${usd(cost.expected)}, at most ${usd(cost.firstAttempts)} with none repaired, ${usd(cost.worst)} with every call repaired, needs at least ${usd(cost.needed)}`);
+            expect(cost.needed).toBeLessThanOrEqual(CATALOGUE_DISPATCH_BUDGET_USD * 1_000_000);
+        }
+        expect(said).toContain(`dispatch with budget_usd ${CATALOGUE_DISPATCH_BUDGET_USD} (D88)`);
+        expect(said).toContain(`within ${PATTERN_EVAL_DEADLINE_MINUTES} minutes of a UTC month's end`);
+        expect(said).toContain('Refused while the alias and figure tables are unreviewed (D111)');
     });
 
     it('states the pattern sets’ calls and price as the runner prices them, within the dispatch budget D88 sets, and gives them the time their deadline needs', () => {
@@ -314,11 +364,11 @@ describe('.github/workflows/evals.yml', () => {
         const check = job.steps.find((s) => s.id === 'inputs')!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-wf-'));
         try {
-            const run = (packs: string, sample = 'none', others = 'false', patterns = 'false', besidePatterns = 'false', budget = '5') => {
+            const run = (packs: string, sample = 'none', others = 'false', patterns = 'false', besidePatterns = 'false', budget = '5', catalogue = 'none') => {
                 const out = path.join(dir, 'out');
                 fs.writeFileSync(out, '');
                 const r = spawnSync('bash', ['-c', check.run!], {
-                    env: { PATH: process.env.PATH, PACKS: packs, BUDGET: budget, SAMPLE: sample, OTHER_SETS: others, PATTERNS: patterns, SETS_BESIDE_PATTERNS: besidePatterns, GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv,
+                    env: { PATH: process.env.PATH, PACKS: packs, BUDGET: budget, SAMPLE: sample, OTHER_SETS: others, PATTERNS: patterns, SETS_BESIDE_PATTERNS: besidePatterns, CATALOGUE: catalogue, GITHUB_OUTPUT: out } as unknown as NodeJS.ProcessEnv,
                     encoding: 'utf8',
                 });
                 return { status: r.status, out: fs.readFileSync(out, 'utf8') };
@@ -354,7 +404,17 @@ describe('.github/workflows/evals.yml', () => {
             expect(run('none', 'none', 'true', 'true', 'false', String(EVAL_RUN_BUDGET_MAX_USD)).status).toBe(1);
             // Another set's run may still be given the most a run may be given.
             expect(run('all', 'none', 'false', 'false', 'false', String(EVAL_RUN_BUDGET_MAX_USD))).toEqual({ status: 0, out: 'args=--packs all\n' });
-            expect([...check.run!.matchAll(/Number\(process\.argv\[1\]\) <= (\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]))).toEqual([PATTERN_EVAL_DISPATCH_BUDGET_USD]);
+            // Phase 8.2: the catalogue reading runs alone, one work, on at most its D88 budget.
+            expect(run('none', 'none', 'false', 'false', 'false', '20', 'commedia')).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            expect(run('none', 'none', 'false', 'false', 'false', '20', 'odyssey')).toEqual({ status: 0, out: 'args=--no-packs\n' });
+            expect(run('none', 'none', 'false', 'false', 'false', '20.01', 'commedia').status).toBe(1);
+            expect(run('all', 'none', 'false', 'false', 'false', '20', 'commedia')).toEqual({ status: 1, out: '' });
+            expect(run('none', 'none', 'true', 'true', 'false', '20', 'commedia')).toEqual({ status: 1, out: '' });
+            expect(run('none', 'none', 'true', 'false', 'false', '20', 'commedia')).toEqual({ status: 1, out: '' });
+            expect(run('none', 'CLEAN60', 'false', 'false', 'false', '20', 'commedia')).toEqual({ status: 1, out: '' });
+            for (const bad of ['inferno', 'iliad', '--work', '$(id)', '']) expect([bad, run('none', 'none', 'false', 'false', 'false', '20', bad).status]).toEqual([bad, 1]);
+            expect(check.env).toMatchObject({ CATALOGUE: '${{ inputs.catalogue_work }}' });
+            expect([...check.run!.matchAll(/Number\(process\.argv\[1\]\) <= (\d+(?:\.\d+)?)/g)].map((m) => Number(m[1]))).toEqual([CATALOGUE_DISPATCH_BUDGET_USD, PATTERN_EVAL_DISPATCH_BUDGET_USD]);
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

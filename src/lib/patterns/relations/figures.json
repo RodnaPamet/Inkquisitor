@@ -1,0 +1,61 @@
+{
+  "$comment": "Which entities of the two catalogue works are one figure (Phase 8.2, D62, D111): a figure both translations name, so the catalogue can say a pattern's occurrence in one work and in the other bind the same figure, and a reading gives the entity the figure's identity key (`figure:<figure>`). Each member is a name as its translation writes it (Longfellow writes Tiresias, Butler Teiresias), and each row's reason cites, as passageLocator writes a passage, where each work names the figure. Written by us; reviewed by the owner, who fills in reviewedAt, reviewedBy and reviewedHash (the content hash of exactly what was reviewed, `tableContentHash` in src/lib/patterns/relations.ts); an edit after the review leaves the table unreviewed until the owner reviews it again. D111: the catalogue reading is refused while this table or aliases.json is unreviewed.",
+  "table": "figures",
+  "version": 1,
+  "provenance": "Written for Phase 8.2 from the two pinned texts as 8.2's strip cuts them: the proper names both works keep were compared, and a figure kept only where the Commedia's passage is plainly about the figure of the Odyssey's (the Greek and Trojan story and the dead the Odyssey's eleventh book meets), never a namesake.",
+  "reviewedAt": "2026-12-31",
+  "reviewedBy": "Ivaylo Ivanov",
+  "reviewedHash": "sha256:9adf9f45993bd499c3a9b90f04dd2fa42949cdb711ab270cdf3827d5b2ffe5e4",
+  "rows": [
+    {
+      "figure": "ulysses",
+      "members": [{ "translation": "COMMEDIA", "name": "Ulysses" }, { "translation": "ODYSSEY", "name": "Ulysses" }],
+      "reason": "The Ulysses who speaks from the flame with Diomed in Inf. 26.56 tells of leaving Circe and of the son, the father and Penelope he left (Inf. 26.91–96): the Odyssey's hero (Butler I ¶2)."
+    },
+    {
+      "figure": "diomed",
+      "members": [{ "translation": "COMMEDIA", "name": "Diomed" }, { "translation": "ODYSSEY", "name": "Diomed" }],
+      "reason": "Ulysses' companion in the flame (Inf. 26.56) is the Diomed whose homecoming from Troy Nestor tells (Butler III ¶15)."
+    },
+    {
+      "figure": "circe",
+      "members": [{ "translation": "COMMEDIA", "name": "Circe" }, { "translation": "ODYSSEY", "name": "Circe" }],
+      "reason": "The Circe who kept Ulysses more than a year near Gaeta (Inf. 26.91) is the Circe of the Odyssey's tenth book (Butler X ¶12)."
+    },
+    {
+      "figure": "penelope",
+      "members": [{ "translation": "COMMEDIA", "name": "Penelope" }, { "translation": "ODYSSEY", "name": "Penelope" }],
+      "reason": "The Penelope whose love Ulysses says did not hold him (Inf. 26.96) is his wife in the Odyssey (Butler I ¶16)."
+    },
+    {
+      "figure": "achilles",
+      "members": [{ "translation": "COMMEDIA", "name": "Achilles" }, { "translation": "ODYSSEY", "name": "Achilles" }],
+      "reason": "The Achilles Deidamia still mourns (Inf. 26.62), and who fought at the last for love (Inf. 5.65), is the Achilles whose shade Ulysses meets among the dead (Butler XI ¶41)."
+    },
+    {
+      "figure": "tiresias",
+      "members": [{ "translation": "COMMEDIA", "name": "Tiresias" }, { "translation": "ODYSSEY", "name": "Teiresias" }],
+      "reason": "The Theban seer among the diviners (Inf. 20.40) is the seer Ulysses goes down to consult (Butler X ¶41, Butler XI ¶6): Longfellow writes Tiresias, Butler Teiresias."
+    },
+    {
+      "figure": "minos",
+      "members": [{ "translation": "COMMEDIA", "name": "Minos" }, { "translation": "ODYSSEY", "name": "Minos" }],
+      "reason": "Minos who judges the dead at the second circle's entrance (Inf. 5.4) is the Minos Ulysses sees sitting in judgement on the dead (Butler XI ¶48)."
+    },
+    {
+      "figure": "tityus",
+      "members": [{ "translation": "COMMEDIA", "name": "Tityus" }, { "translation": "ODYSSEY", "name": "Tityus" }],
+      "reason": "The giant Virgilius will not be sent to (Inf. 31.124) is the Tityus Ulysses sees stretched upon the plain in Hades (Butler XI ¶50)."
+    },
+    {
+      "figure": "hercules",
+      "members": [{ "translation": "COMMEDIA", "name": "Hercules" }, { "translation": "ODYSSEY", "name": "Hercules" }],
+      "reason": "The Hercules whose mace ended Cacus (Inf. 25.32) and whose bounds Ulysses sailed past (Inf. 26.108) is the hero whose phantom Ulysses meets among the dead (Butler XI ¶53)."
+    },
+    {
+      "figure": "helen",
+      "members": [{ "translation": "COMMEDIA", "name": "Helen" }, { "translation": "ODYSSEY", "name": "Helen" }],
+      "reason": "Helen among the lustful, for whom so many years went round (Inf. 5.64), is the Helen at home again with Menelaus in Sparta (Butler IV ¶1)."
+    }
+  ]
+}
