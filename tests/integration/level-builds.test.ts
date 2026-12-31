@@ -25,7 +25,8 @@ import { offerTools, type ToolHostDeps } from '@/app-layer/tool-host/deps';
 import { executeProjectFolder } from '@/app-layer/tool-host/folder';
 import { executeRunRollback } from '@/app-layer/tool-host/rollback';
 import { executeGameRun, executeToolCallCheck } from '@/app-layer/tool-host/run';
-import { checkUnknownCall, decideToolCall, getAgentRun } from '@/app-layer/usecases/agent-runs';
+import { checkUnknownCall, decideToolCall, getAgentRun, stopAgentRun } from '@/app-layer/usecases/agent-runs';
+import { deleteElement } from '@/app-layer/usecases/bible-elements';
 import { createBook } from '@/app-layer/usecases/books';
 import { decideLayoutPin, getLevelLayout, saveLevelLayout, startLevelLayout, type LevelLayoutView } from '@/app-layer/usecases/game-layouts';
 import { linkGameProject } from '@/app-layer/usecases/game-projects';
@@ -378,5 +379,139 @@ describe('who may, and for what', () => {
             }
         }
         expect(await prisma.agentRun.count({ where: { bookId: game.gameId } })).toBe(0);
+    });
+});
+
+describe('an approval for one grey level (14.H, item 4, H5)', () => {
+    const approve = (runId: string, callId: string, h: { commandSha256: string; stateSha256: string; bytes: number }) =>
+        refusal(decideToolCall(ctx, game.gameId, runId, callId, { decision: 'APPROVED', commandSha256: h.commandSha256, stateSha256: h.stateSha256, checkpointBytes: h.bytes }));
+    const hashes = async (runId: string) => {
+        const c = await callOf(runId);
+        return { id: c.id, commandSha256: c.commandSha256!, stateSha256: c.stateSha256!, bytes: c.checkpoint!.bytes };
+    };
+
+    it('cannot build another layout, nor in another project: its hashes fit its own call alone, once', async () => {
+        const view = await furnished();
+        // a build of this layout in this project, and of the next layout in this project, asked and stopped: one run of a project at a time
+        const first = await ask(view);
+        expect(await hostWorks()).toBe('WAITING_APPROVAL');
+        const a = await hashes(first.id);
+        await stopAgentRun(ctx, game.gameId, first.id);
+        const next = await save(view, (l) => ({ pieces: [...l.pieces, piece('otherbox0001', [1, 1, 1])] }));
+        const here = await ask(next);
+        expect(await hostWorks()).toBe('WAITING_APPROVAL');
+        const b = await hashes(here.id);
+        await stopAgentRun(ctx, game.gameId, here.id);
+        // the one that is asked: the next layout, in another project
+        const elsewhere = (await linkGameProject(ctx, game.gameId, { tool: 'BLENDER', rootPath: await folders.project(`Elsewhere ${made}`) })).project.id;
+        const there = await ask(next, { projectLinkId: elsewhere });
+        expect(await hostWorks()).toBe('WAITING_APPROVAL');
+        const c = await hashes(there.id);
+
+        // Another layout is another command. The same layout in another project is the same command (it names no
+        // folder), so what holds a yes to its project is the call it is given for: one call of a run on one project, whose
+        // capability names that call and the session it was opened on (`capabilityProblem`).
+        expect(a.commandSha256).not.toBe(c.commandSha256);
+        expect(b.commandSha256).toBe(c.commandSha256);
+        for (const [runId, borrowed] of [[first.id, a], [here.id, b]] as const) {
+            if (borrowed.commandSha256 !== c.commandSha256) expect(await approve(there.id, c.id, { ...c, commandSha256: borrowed.commandSha256 })).not.toBe('nothing');
+            if (borrowed.stateSha256 !== c.stateSha256) expect(await approve(there.id, c.id, { ...c, stateSha256: borrowed.stateSha256 })).not.toBe('nothing');
+            // nor a stopped call, with its own hashes
+            expect(await approve(runId, borrowed.id, borrowed)).not.toBe('nothing');
+        }
+        expect(await approve(there.id, c.id, { ...c, stateSha256: '0'.repeat(64) })).not.toBe('nothing');
+        expect(await approve(there.id, c.id, c)).toBe('nothing');
+        // used once: a second yes to the same call is refused, and it is built once, there
+        expect(await approve(there.id, c.id, c)).not.toBe('nothing');
+        expect(await hostWorks()).toBe('DONE');
+        expect((await receipts()).map((r) => [r.projectLinkId, r.documentId])).toEqual([[elsewhere, next.documentId]]);
+    });
+
+    it('cannot build the same layout once its scene moved after the yes', async () => {
+        const view = await furnished();
+        await build(view);
+        const wider = await save(view, (l) => ({ pieces: l.pieces.map((p) => (p.id === CRATE ? { ...p, size: [1.5, 1, 1] } : p)) }));
+        const { id } = await ask(wider);
+        expect(await hostWorks()).toBe('WAITING_APPROVAL');
+        await yes(id);
+        const before = await lies();
+        await inBlender((scene) => scene.things.push({ name: 'Moved in the meantime', inkId: null, copyOf: null, kind: null, base: [3, 3, 0], rotation: { x: 0, y: 0, z: 0, w: 1 }, size: [1, 1, 1] }));
+        const moved = await lies();
+        expect(await hostWorks()).not.toBe('DONE');
+        expect(await callOf(id)).toMatchObject({ done: false });
+        expect((await lies()).equals(moved) && !moved.equals(before)).toBe(true);
+        expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId]);
+    });
+});
+
+describe('Blender or the runner killed at each file a build writes (14.H, item 5, H6): a level is one command, which writes three', () => {
+    const project = async (): Promise<string[]> => {
+        const files = (await readdir(root, { recursive: true, withFileTypes: true })).filter((e) => e.isFile() && !path.relative(root, e.parentPath).startsWith('.inkquisitor'));
+        return Promise.all(files.map(async (e) => `${path.relative(root, path.join(e.parentPath, e.name))} ${(await readFile(path.join(e.parentPath, e.name))).length}:${(await readFile(path.join(e.parentPath, e.name))).toString('base64').slice(0, 64)}`)).then((l) => l.sort());
+    };
+    it.each(['BLENDER', 'RUNNER'] as const)('%s killed: the project is as it was before, or as it is after, and the next try builds it', async (death) => {
+        const view = await furnished();
+        await build(view);
+        const wider = await save(view, (l) => ({ pieces: l.pieces.map((p) => (p.id === CRATE ? { ...p, size: [1.5, 1, 1] } : p)) }));
+        const before = await project();
+        const seen = { files: 0 };
+        for (let at = 0; at < 3; at++) {
+            const real = runner.start;
+            const start: typeof real = async (executable, place, o) => {
+                const builds = (JSON.parse(await readFile(path.join(place.jobFolder, 'job.json'), 'utf8')) as { commands: { name: string }[] }).commands.some((c) => c.name === 'blockout.build');
+                // the looks before and after go as they would: the build is the one that dies
+                if (!builds) return real(executable, place, o);
+                runner.next = async (folder, said) => {
+                    seen.files = Math.max(seen.files, said.result.outputs.length);
+                    for (const [made, out] of said.result.outputs.entries()) {
+                        if (made > at) await writeFile(path.join(folder, out.file), '');
+                        else if (made === at) await writeFile(path.join(folder, out.file), (await readFile(path.join(folder, out.file))).subarray(0, Math.floor(out.bytes / 2)));
+                    }
+                    await writeFile(path.join(folder, 'result.json'), '{"schema":"blender-res');
+                    said.asLeft = true;
+                    said.exitCode = death === 'RUNNER' ? 3 : 0;
+                };
+                const ended = await real(executable, place, o);
+                return death === 'BLENDER' ? { end: 'STOPPED', exitCode: null, gone: true } : ended;
+            };
+            const { id } = await ask(wider);
+            expect(await hostWorks()).toBe('WAITING_APPROVAL');
+            await yes(id);
+            const dyingDeps = deps({ offer: offerTools(false, start) });
+            const outcome = await hostWorks(dyingDeps);
+            expect([at, outcome]).toEqual([at, expect.not.stringMatching(/^DONE$/)]);
+            expect(await callOf(id)).toMatchObject({ done: false });
+            expect(['EXECUTED', 'INTENDED']).not.toContain((await callOf(id)).status);
+            expect(await project()).toEqual(before);
+            expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId]);
+        }
+        expect(seen.files).toBe(3);
+        expect(new Set(runner.jobs).size).toBe(runner.jobs.length);
+        await build(wider);
+        expect(await project()).not.toEqual(before);
+        expect((await receipts()).map((r) => r.documentId)).toEqual([view.documentId, wider.documentId]);
+    });
+});
+
+describe('a level deleted after it was built (14.H, item 11)', () => {
+    it('leaves its receipts, its layouts and the files it built: what stands in the project is still known to be ours', async () => {
+        const view = await furnished();
+        const { id } = await ask(view);
+        await hostWorks();
+        await yes(id);
+        expect(await hostWorks()).toBe('DONE');
+        const [before, file] = [await receipts(), await lies()];
+        const documents = () => runInWorkspaceContext(ctx, (db) => db.gameDocument.count({ where: { bookId: game.gameId, levelElementId: game.levelId } }));
+        const layouts = await documents();
+        expect([before.length, layouts > 0]).toEqual([1, true]);
+
+        await deleteElement(ctx, game.gameId, game.levelId);
+        // The receipt says what was built in the author's project, which deleting an entry of the bible did not touch.
+        expect(await receipts()).toEqual(before);
+        expect(await documents()).toBe(layouts);
+        expect(await lies()).toEqual(file);
+        expect(await callOf(id)).toMatchObject({ status: 'EXECUTED' });
+        // and nothing more is built for it: the entry is gone
+        expect(await refusal(ask(view))).not.toBe('nothing');
     });
 });

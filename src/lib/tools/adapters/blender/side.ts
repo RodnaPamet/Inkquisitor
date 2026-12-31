@@ -363,9 +363,9 @@ export class BlenderSide {
     }
 
     /** What an export is made from: a model of the project, or that of a version the author has approved. */
-    private async toExport({ file, asset }: ExportArgs): Promise<{ bytes: Buffer; sha256: Sha256; names: EngineNames | null }> {
+    private async toExport({ file, asset, engine }: ExportArgs): Promise<{ bytes: Buffer; sha256: Sha256; names: EngineNames | null }> {
         if (!asset) return { ...(await this.model(file)), names: null };
-        const read = await (this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS')).read({ ...asset, pictures: [], approved: true });
+        const read = await (this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS')).read({ ...asset, pictures: [], approved: true, engine });
         if (!read.ok) return refuse('INVALID_ARGS', read.reason);
         const { model, names } = read.asset;
         this.claimsOf(model);

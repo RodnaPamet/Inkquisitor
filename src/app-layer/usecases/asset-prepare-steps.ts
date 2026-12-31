@@ -20,8 +20,10 @@ import { picturePath, preparedPath } from '@/lib/game/asset/ask';
 import { blobPath } from '@/lib/game/asset/blobs';
 import { PICTURES_VERSION, type EnginePicture } from '@/lib/game/asset/engine-pictures';
 import { engineNames } from '@/lib/game/asset/name-rules';
+import { LICENCES, type LicenceTable } from '@/lib/game/asset/licences';
 import { enginesWithLevels, masterPictures, prepareProblem, type PrepareRefusal } from '@/lib/game/asset/prepare';
 import { REPRESENTATIONS_MAX, type AssetPrepared, type AssetRepresentation, type MadeBeside } from '@/lib/game/asset/schema';
+import { exportRefusal, type AssetRefusal } from '@/lib/game/asset/states';
 import { storedManifest } from '@/lib/game/asset/storage';
 import { ENGINE_ROLES, TARGET_PROFILES, type TargetProfile } from '@/lib/game/asset/vocabulary';
 import type { AssetDesk, PreparedAsset } from '@/lib/tools/adapters/blender/assets';
@@ -37,7 +39,7 @@ export interface HostAssetDesk extends AssetDesk {
     takeMade(): PreparedAsset | null;
 }
 
-export function assetDeskOf({ workspaceId, bookId, appData }: { workspaceId: string; bookId: string; appData: string }): HostAssetDesk {
+export function assetDeskOf({ workspaceId, bookId, appData, licences = LICENCES }: { workspaceId: string; bookId: string; appData: string; licences?: LicenceTable }): HostAssetDesk {
     let made: PreparedAsset | null = null;
     const bytesOf = (sha256: string): Buffer | null => {
         try {
@@ -56,14 +58,18 @@ export function assetDeskOf({ workspaceId, bookId, appData }: { workspaceId: str
         made: (one) => {
             made = one;
         },
-        async read({ assetVersionId, sha256, pictures, approved }) {
-            const no = (reason: PrepareRefusal | 'NOT_APPROVED') => ({ ok: false, reason }) as const;
+        async read({ assetVersionId, sha256, pictures, approved, engine = null }) {
+            const no = (reason: PrepareRefusal | AssetRefusal | 'NOT_APPROVED') => ({ ok: false, reason }) as const;
             const found = await inHostScope(workspaceId, async (db) => {
                 const version = await GameAssetVersionRepository.find(db, workspaceId, bookId, assetVersionId);
                 const asset = version && (await GameAssetRepository.find(db, workspaceId, bookId, version.assetId));
                 if (approved && version && version.state !== 'APPROVED') return { no: 'NOT_APPROVED' } as const;
                 if (!asset) return { no: 'VERSION_UNKNOWN' } as const;
-                const said = prepareProblem(asset, { state: version.state, manifest: storedManifest(version.manifest) }, sha256);
+                const manifest = storedManifest(version.manifest);
+                // Into a project: the approval is asked again, of the licence and the asset's engines as they are now (14.H).
+                const stale = approved && manifest && exportRefusal({ plan: { targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, solid: asset.solid }, manifest, licence: licences.standing(version.licenceCode), engine });
+                if (stale) return { no: stale } as const;
+                const said = prepareProblem(asset, { state: version.state, manifest }, sha256);
                 return 'no' in said ? said : { ...said, names: engineNames(asset.key), engines: (asset.targetProfiles as TargetProfile[]).map((p) => ({ engine: TARGET_PROFILES[p], levels: levelled(asset, p) })) };
             });
             if (found.no !== undefined) return no(found.no);

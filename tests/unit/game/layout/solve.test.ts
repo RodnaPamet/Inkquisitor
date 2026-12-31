@@ -4,7 +4,7 @@
  * another, slower way. Work is counted, never timed.
  */
 import { LayoutRefusedError } from '@/lib/game/layout/check';
-import { LAYOUT_RULES_MAX, SOLVE_STEPS_MAX } from '@/lib/game/layout/limits';
+import { LAYOUT_MARKERS_MAX, LAYOUT_PIECES_MAX, LAYOUT_RULES_MAX, SOLVE_STEPS_MAX } from '@/lib/game/layout/limits';
 import { placeOf, RULE_VALUE_UNITS, type LayoutPart, type LayoutRule, type RuleKind } from '@/lib/game/layout/schema';
 import { LAYOUT_SOLVER_VERSION, solveLayout, type Solution } from '@/lib/game/layout/solve';
 import { serialiseSorted } from '@/lib/game/spec/build';
@@ -260,6 +260,25 @@ describe('a large level stays within its steps', () => {
         const l = layout({ pieces: boxes(300), markers: Array.from({ length: 100 }, (_, i) => marker(id('mrk', i), 'VIEWPOINT')), rules: Array.from({ length: 4_000 }, (_, i) => rule(id('rul', i), 'IN_VIEW_OF', id('box', i % 300), id('mrk', (i * 7) % 100))) }, [40, 40, 4]);
         const got = solveLayout(l);
         expect([got.state, [...got.pieces, ...got.markers].filter((t) => !placeOf(t)).length, got.steps <= SOLVE_STEPS_MAX]).toEqual(['PARTLY_SOLVED', 0, true]);
+    });
+
+    it('at every bound at once (14.H, item 10): as many pieces, markers and rules as a layout may hold, in the largest room', () => {
+        const markers = Array.from({ length: LAYOUT_MARKERS_MAX }, (_, i) => marker(id('mrk', i), i === 0 ? 'PLAYER_START' : 'VIEWPOINT'));
+        const rules = Array.from({ length: LAYOUT_RULES_MAX }, (_, i) =>
+            i % 2 === 0 ? rule(id('rul', i), 'NEAR', id('box', i % 1_900), id('box', (i + 1) % 1_900), 2) : rule(id('rul', i), 'IN_VIEW_OF', id('box', i % 1_900), id('mrk', i % LAYOUT_MARKERS_MAX)),
+        );
+        const room = layout({}, [200, 200, 4]).pieces.length;
+        const n = LAYOUT_PIECES_MAX - room;
+        const got = solveLayout(layout({ pieces: boxes(n), markers, rules }, [200, 200, 4]));
+        // The work is counted, never timed: it ends within its steps, and whatever has no place, or holds no rule, is named.
+        expect(got.steps).toBeLessThanOrEqual(SOLVE_STEPS_MAX);
+        expect(['SOLVED', 'PARTLY_SOLVED']).toContain(got.state);
+        // every thing is answered for: it stands somewhere, or its place is null and it is named so
+        expect(got.pieces.length + got.markers.length).toBe(LAYOUT_PIECES_MAX + LAYOUT_MARKERS_MAX);
+        // in a room this large every thing finds a place; what the steps did not reach is unmet, never met
+        expect([...got.pieces, ...got.markers].filter((t) => !placeOf(t))).toEqual([]);
+        expect(got.unmet.length).toBeLessThanOrEqual(LAYOUT_RULES_MAX);
+        if (got.state === 'PARTLY_SOLVED') expect(got.unmet.length).toBeGreaterThan(0);
     });
 });
 

@@ -135,6 +135,22 @@ export function decisionRefusal(f: DecisionFacts): { reason: AssetRefusal; detai
     return null;
 }
 
+/**
+ * Why an APPROVED version may not go to an engine NOW, or null (14.H, item 9). An approval is asked again on every road that
+ * takes the file into a project: it was given under a licence row and for the engines and budget the asset had then, and
+ * either may have moved since (the author picked another engine or budget; a release took a licence's row away). So a
+ * version goes only while its licence is still allowed, every engine of the asset NOW takes it (`engineVerdicts`), and an
+ * engine a file is made for is one of them.
+ */
+export function exportRefusal(f: { readonly plan: AssetPlan; readonly manifest: JudgedAs; readonly licence: LicenceStanding; readonly engine: Engine | null }): AssetRefusal | null {
+    if (f.licence.standing === 'UNKNOWN') return 'LICENCE_UNKNOWN';
+    if (f.licence.standing === 'REFUSED') return 'LICENCE_NOT_ALLOWED';
+    const verdicts = engineVerdicts(f.plan, f.manifest);
+    if (verdicts.length === 0 || verdicts.some((v) => !v.ready)) return 'NOT_ENGINE_READY';
+    if (f.engine !== null && !verdicts.some((v) => v.engine === f.engine)) return 'NOT_ENGINE_READY';
+    return null;
+}
+
 /** A repair is a new version made from one that failed its checks. This many in a row, and then a person has to look. */
 export const REPAIRS_IN_A_ROW_MAX = 5;
 /** A version by its state and its parent's; null for one made from none. */

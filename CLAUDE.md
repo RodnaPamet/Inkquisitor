@@ -55,6 +55,7 @@ npm run local             # the LOCAL (desktop) edition from source: web and wor
 npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released; there the stand-in plays every tool, and -- --real-tools takes the real ones)
 npm run test:blender      # Jest, blender project (tests/blender): our Blender adapter on a real Blender 5.2 in bubblewrap (INK_BLENDER, EXPORT_BWRAP_PATH; fails without them); nightly, never in npm test
 node scripts/audit-python-locks.js   # known vulnerabilities in every package lock under bridges/ (the Security check's; pip-audit from bridges/audit.lock)
+node scripts/check-gpl-folder.js   # no product code under bridges/blender (GPL); --package <dir>: a packaged folder carries it whole, with its LICENSE (14.H)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs, dist/ink-check-worker.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -1388,6 +1389,19 @@ src/app/api/w/[workspaceSlug]/game-studies/[studyId]/** ; src/app/w/[workspaceSl
 src/components/interview/QuestionFrame.tsx → the visible half of QuestionCard, plain props, used by both
 tests/integration/game-study-play.test.ts; tests/unit/game/{play-questions,study-found}.test.ts; tests/rendered/game-study-page.test.tsx;
 tests/local/browser/game-study.spec.ts (here, not tests/e2e: the hosted server keeps no evidence)
+```
+
+Phase 14.H (hardening Phase 14; D77, D80) added:
+
+```
+src/lib/security/same-origin.ts → isForeignHost / HOST_REFUSED: the local edition (capability `ownHostOnly`) refuses, in
+                               withApiErrorHandling and before the origin check, any request whose Host is not its own (a DNS rebinding)
+src/lib/game/asset/states.ts → exportRefusal: an approval asked again on the way into a project (licence now, every engine now)
+scripts/check-gpl-folder.js  → node scripts/check-gpl-folder.js [--package <dir>]: no product code under bridges/blender, and a
+                               packaged folder that carries it whole with its licence
+tests/helpers/{broken-glbs,measure-peak}.ts → 500 seeded broken GLBs for both pre-reads (the runner RUN on each, never imported); a model measured in a process of its own
+tests/guards/tool-text-stays-off-the-model-path.test.ts; tests/blender/hardening.test.ts; tests/integration/{hostile-names,phase14-scale}.test.ts
+docs/user/how-to/game-grey-level.md
 ```
 
 ## Rules every change obeys
@@ -4956,7 +4970,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence, ownHostOnly), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the

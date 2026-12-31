@@ -199,6 +199,12 @@ describe('the purge, 30 days on', () => {
         for (const id of [...bookIds, ...neighbour.bookIds]) {
             await fs.mkdir(path.join(kept(id), 'checkpoints'), { recursive: true });
             await fs.writeFile(path.join(kept(id), 'checkpoints', 'tower.blend'), 'a scene');
+            // 14.H, item 11: and every other thing Phase 14 keeps there: a file taken in, one half copied, what is shown of
+            // a model, and a job folder of Blender's
+            for (const [at, bytes] of [['blobs/ab/abcd', 'a model'], ['blobs/staging/half', 'half a copy'], ['previews/abcd/list.json', '{}'], ['jobs/call0001/job.json', '{}'], ['jobs/call0001/out/model.glb', 'glTF']]) {
+                await fs.mkdir(path.dirname(path.join(kept(id), at)), { recursive: true });
+                await fs.writeFile(path.join(kept(id), at), bytes);
+            }
         }
 
         // 17.1: what a study keeps on this computer, under a random name that no row of a book holds.

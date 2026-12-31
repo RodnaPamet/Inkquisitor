@@ -288,7 +288,8 @@ describe('an FBX, and an approved version of an asset', () => {
             const asset = { assetVersionId: 'version000001', sha256: sha256Of('shown') };
             const c = await planned(of, { ...FBX, args: { file: null, asset, engine: 'unreal', to: TO } } as Command);
             expect((await carriedOut(of, open, c)).outcome.outcome).toBe('EXECUTED');
-            expect(asked[0]).toEqual({ ...asset, pictures: [], approved: true });
+            // the desk is told the engine the file is for (14.H), so it can ask whether that engine takes the version now
+            expect(asked[0]).toEqual({ ...asset, pictures: [], approved: true, engine: 'unreal' });
             expect(of.runner!.asked[0]!.commands[1]).toMatchObject({ name: 'export.fbx', params: { preset: 'UNREAL', names: { mesh: 'SM_Old_Mill', material: 'M_Old_Mill', texture: 'T_Old_Mill' } } });
             no = 'NOT_APPROVED';
             expect(await of.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { code: 'INVALID_ARGS', detail: 'NOT_APPROVED' } });
