@@ -55,6 +55,10 @@ copyleft, source-available or unlicensed projects (roadmap rule 7). npm
 dependencies keep their own licenses.
 
 Texts in the public domain that the repository carries (the prose-check
-corpus, and the story-pattern gold report's excerpts of Longfellow's Divine
-Comedy and Butler's Odyssey) need no licence; they are credited in
-[`NOTICE`](./NOTICE) all the same, with their translators.
+corpus, the story-pattern gold report's excerpts, and the built-in story-pattern
+catalogue's texts under `src/lib/patterns/catalogue/works/`: Longfellow's
+translation of Dante's Divine Comedy and Butler's prose translation of Homer's
+Odyssey) need no licence, and are outside the Licensed Work's grant: they are
+nobody's to license, so this repository's licence neither grants nor restricts
+anything about them. They are credited in [`NOTICE`](./NOTICE) all the same,
+with their translators.

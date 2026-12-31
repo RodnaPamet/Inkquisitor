@@ -93,3 +93,40 @@ describe('the budget', () => {
         expect([...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1])).toEqual(['node:crypto', 'node:fs', 'node:path', './patterns/build-gold-excerpts.js']);
     });
 });
+
+describe('the catalogue reading under a model (8.2; D90, D111)', () => {
+    const EVALS = { GITHUB_ACTIONS: 'true', GITHUB_WORKFLOW: 'Evals', GITHUB_RUN_ID: '123' };
+
+    it('passes the owner’s review of the alias and figure tables (D111, reviewed 2026-12-31) and stops only at a text it cannot read', () => {
+        // The refusal itself (an unreviewed or stale table) is catalogueTablesRefusal's, tested in catalogue-tables.test.ts;
+        // its place before anything is read is the next test's. Here the committed tables pass, so the reading goes on
+        // to the pinned texts, which this directory does not hold.
+        const out = path.join(dir, 'reviewed.json');
+        const r = run(['--work', 'commedia', '--sources', dir, '--budget-usd', '20', '--generator', 'model', '--out', out], EVALS);
+        expect([r.status, r.stdout]).toEqual([2, '']);
+        expect(r.stderr).not.toContain("waits for the owner's review");
+        expect(r.stderr).toContain('1004.txt is not in');
+        expect(fs.existsSync(out)).toBe(false);
+    });
+
+    it('asks the tables before the month rule, and both before the texts and the price', () => {
+        const tables = source.indexOf('const unreviewed = catalogueTablesRefusal();');
+        const month = source.indexOf('const crossing = patternRunMonthRefusal(new Date(startedAt));');
+        const texts = source.indexOf('const units = cutUnits(');
+        expect(tables).toBeGreaterThan(0);
+        expect(month).toBeGreaterThan(tables);
+        expect(texts).toBeGreaterThan(month);
+    });
+
+    it('aborts the reading at the run’s deadline or the next UTC month, whichever is first, and hands the signal to the reading', () => {
+        expect(source).toContain('setTimeout(() => stop.abort(), Math.max(0, patternRunStopAt(startedAt) - Date.now()))');
+        expect(source).toMatch(/dissectWork\(ctx, \{ \.\.\.request, generator: \{ kind: 'model', id \} \}, \{ gate: \(domain\) => patternDissectGate\(mode, domain\), signal: stop\.signal \}\)/);
+        // The month rule is the runner's own, from the module both read, never a copy.
+        expect(source).toContain("import('../src/lib/patterns/evals/run-month')");
+    });
+
+    it('reads with the narrator seeded and the reviewed lookup, the Commedia’s narrator marked by code (D90)', () => {
+        expect(source).toContain('const narrator = catalogueNarrator(catalogueWork);');
+        expect(source).toMatch(/units, bookId: null, lookup, seed: narrator\.seed, narratorKey: narrator\.narratorKey \}/);
+    });
+});

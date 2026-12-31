@@ -349,3 +349,14 @@ describe('the runner script (scripts/evaluate-packs.ts)', () => {
         expect(r.stderr).not.toContain('ECONNREFUSED');
     });
 });
+
+describe('the paid run’s clock (./run-month.ts)', () => {
+    it('stops at the deadline, or at the next UTC month when that comes first', () => {
+        const { patternRunStopAt, nextUtcMonthStart } = jest.requireActual<typeof import('@/lib/patterns/evals/run-month')>('@/lib/patterns/evals/run-month');
+        const mid = Date.UTC(2026, 11, 15, 12, 0);
+        expect(patternRunStopAt(mid)).toBe(mid + 320 * 60_000);
+        const late = Date.UTC(2026, 11, 31, 22, 0);
+        expect(patternRunStopAt(late)).toBe(Date.UTC(2027, 0, 1));
+        expect(nextUtcMonthStart(new Date(late))).toBe(Date.UTC(2027, 0, 1));
+    });
+});

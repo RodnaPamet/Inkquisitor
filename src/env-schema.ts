@@ -137,6 +137,11 @@ export function serverEnvSchema(runtime: EnvView) {
         // everywhere else, where `on` is refused at start until they are
         // released (src/lib/game/switch.ts). It never closes a game that exists.
         GAME: z.enum(['on', 'off']).optional(),
+        // Story patterns (Phase 8.2, D65): whether the pattern pages, links
+        // and routes exist here. On by default on a test server
+        // (`isTestServer`, src/lib/edition.ts), off everywhere else, where `on`
+        // is refused at start until PATTERNS_RELEASED (src/lib/patterns/switch.ts).
+        PATTERNS: z.enum(['on', 'off']).optional(),
         // Email (Phase 7.2, D44): `off` queues and sends no email at all — the
         // welcome email, session reminders and weekly progress notes (there is
         // no verification or reset email: sign-in is social only). For an install with no mail

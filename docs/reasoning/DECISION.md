@@ -7,7 +7,7 @@
 > decision stands and is now the owner's: `reach` stays a copied module, with no every-witness mode and no D6 amendment.
 >
 > **Updated 24 December 2026:** the decision stands, and rests on the two contracts being different, not on how small the
-> code is. One question waits for the owner: does Inkquisitor's selector stay live (the last section)? This page is a dated
+> code is. One question waited for the owner: does Inkquisitor's selector stay live (the last section, answered on 31 December)? This page is a dated
 > record, not the current status: for that, read each repository's own roadmap ([Inkquisitor](ROADMAP.md),
 > [Inflect](https://github.com/RodnaPamet/inflect-compliance/blob/main/docs/reasoning/ROADMAP.md),
 > [Agrent](https://github.com/RodnaPamet/agri-saas/blob/main/docs/reasoning/ROADMAP.md)). What changed since round 5 is
@@ -19,6 +19,10 @@
 > ([`src/lib/rules/engine.ts`](https://github.com/RodnaPamet/agri-saas/blob/main/src/lib/rules/engine.ts), in use for waiting
 > periods) joins facts, keeps the reasons and says when it was cut. They have not been compared, and no contract has been run
 > through both. If a shared operation is looked for again, start there.
+>
+> **Also on 31 December 2026,** the owner answered the question at the end of this page: Inkquisitor's selector stays live, with no
+> switch. In all three repositories the counted and seeded tests that replaced human or live ones are final; reviews by people
+> stay open. Each repository's other decisions of that day are in its own roadmap.
 
 **Decision: do not build a shared RodnaPamet library yet.** Two operation families have shown a measured benefit in
 two repositories each, but the two implementations of each family have different contracts, so nothing has yet
@@ -192,7 +196,12 @@ What happened after round 5, in one place. The figures are each repository's own
 - **Inkquisitor, I2:** similarity ranking was measured as a benchmark arm, and production is unchanged. By the plan's own
   rule it is **not promoted**: on the development books it recovers no pair more than plain word overlap (0 of 30, which
   already shows them all). On the fresh holdout, run once on 31 December, it shows 47 of 60 older pairs against 36 for the live
-  selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. Whether to go on is the owner's decision.
+  selector, and leaves out twice as many of the recent facts newest-first would send. No model has read what it chooses. On 31 December the owner
+  asked for one more test: a new unseen set, then one paid run of at most $15. The arm is adopted only if the model finds clearly more contradictions
+  (the 95% interval of the paired difference is above zero), it loses at most 1 more recent pair in 30 than the live selector, and it
+  raises no more false alarms ([ROADMAP.md](ROADMAP.md), "The next test of search by meaning"). Nothing of it is built.
+- **Inkquisitor, the FRESH run:** the owner approved it on 31 December: once, at most $17.50, published whatever it shows. How its result will be
+  read was written that day, before the run ([ROADMAP.md](ROADMAP.md), "How the FRESH run will be read"). It had not been made when this was written.
 - **Inkquisitor, I4.H:** the explanation can be dismissed, and names each fact's source.
 - **A review of all three** on 24 December found about 95 separate defects, several of them claims that were not true.
   Inkquisitor's are repaired and merged, except what waits for a measurement or a model run; they are listed in
@@ -202,11 +211,15 @@ What happened after round 5, in one place. The figures are each repository's own
 
 None of it moves the library gate: no operation gained a second user that needs a shared contract.
 
-## A question for the owner: the selector stays live? (24 December 2026)
+## A question for the owner: the selector stays live? (24 December 2026, answered 31 December)
+
+> **Answer (31 December 2026): (a).** The typed selector stays live, with no switch. The rollback stays a one-line release. The four
+> weaknesses below stand as written; the answer does not remove them. The FRESH run puts pairs of the fresh holdout to
+> the model, and whatever it shows changes nothing live by itself.
 
 On 18 December the owner chose to make the typed selector the live plan outright, with no shadow period and no switch.
 The figures shown then were 44 of 60 seeded pairs against none for newest-first, and 25 of 40 contradictions found by
-the model against 9. The reviews since then have made that evidence weaker in four ways, and the owner has not been asked again:
+the model against 9. The reviews since then have made that evidence weaker in four ways, and the owner had not been asked again:
 
 1. **Every case had one new fact in its entry.** With sixteen or more the selector then lost new facts, in production,
    and said nothing. That is fixed, and measured with up to 150 new facts (`ROADMAP.md`, "Many new facts").
@@ -227,4 +240,4 @@ nor the manuscript; and it can be taken away in the middle of a pass without ski
 **The question.** (a) Stay live as it is, with the rollback a one-line release. (b) Stay live behind a switch the operator
 can turn off without a release. (c) Go back to newest-first until the report has read real books.
 **Recommended: (a).** The one part that was unsafe is fixed, and going back would show fewer contradictions today.
-**Blocked on:** the owner's answer. Nothing was changed while waiting for it.
+**Answered:** (a), on 31 December 2026. Nothing was changed while waiting for it, and nothing is changed by it.

@@ -72,6 +72,8 @@ delete process.env.PROSE_REVIEW;
 // Game projects (12.1): on for these loopback servers, whatever the shell holds. Production's own answer (off, and `on`
 // refused) is the unit test's and tests/e2e/production-refusal.spec.ts's.
 process.env.GAME = 'on';
+// Story patterns (8.2, D65): on for these loopback servers too; production's refusal is the unit test's.
+process.env.PATTERNS = 'on';
 
 export default defineConfig({
     testDir: './tests/e2e',

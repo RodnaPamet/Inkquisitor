@@ -83,7 +83,7 @@ npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
 npm run packs:evaluate -- --no-packs --materials   # the nine material prompts' one set, adversarial cases included (6.3): its structural record beside it
 npm run packs:evaluate -- --no-packs --patterns    # the story pattern sets (8.1): the reading bar, the abstraction set and the gold report; structural records beside them, replacing the committed model records unless -- --out <dir> (a structural replay belongs there; under a model: ALONE, at most first, D88)
-npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>   # one catalogue work read offline into a candidate file, from the two pinned files (structural by default; the stub; the real model only inside an Evals run)
+npm run patterns:dissect -- --work <odyssey|commedia> --sources <dir> --budget-usd <n>   # one catalogue work read offline into a candidate file, from the two pinned files (structural by default; the stub; the real model only inside an Evals run, the `catalogue_work` input, and only once the owner has reviewed aliases.json and figures.json, D111)
 node scripts/patterns/build-gold-excerpts.js --from <dir>   # the gold report's excerpts, cut from the two pinned files by 8.2's strip (SHA-256 checked; without --from it fetches them once)
 npm run packs:evaluate -- --judge                  # also the judge's report over the pack records written (2.H; a report, never a gate)
 npm run packs:evaluate -- --prose-judge            # the prose-usefulness judge over the 500 sampled findings (5.H-b; Evals only, a report; no key: NOT JUDGED)
@@ -163,7 +163,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit, and so does the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D88; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, refuses a budget its calls could not fit and prints its whole record in the job's log (gzip and base64 in numbered lines), and alone and priced too is the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D88; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -3084,8 +3084,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   arm has seen: both frozen sets are used (the first three times,
   `fresh-cases.ts` once). A third (`third-cases.ts`) is frozen with its rule (`third-rule.ts`) for one test of the semantic arm:
   run no arm on it, and look at none, before its similarities are committed. For anything else make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run: a change to the
-  rule is a new question. A frozen set is never edited (its digest is pinned); what its arms
+  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
+  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to any of them after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before
@@ -4694,7 +4694,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   NUL-separated; a pattern how-to is named `docs/user/how-to/patterns-<topic>.md`; every sentence-bearing file under
   `src/lib/patterns` is in it or classified with a reason; the framework-name scan reads every pattern file; and no
   product wording names the engine (`tests/unit/launch/repo-gates.test.ts`).
-- **Story patterns: dissection and abstraction (Phase 8.1; D88-D110).** STILL DARK: the two usecases
+- **Story patterns: dissection and abstraction (Phase 8.1; D88-D111).** STILL DARK: the two usecases
   (`pattern-dissection.ts`, `pattern-abstraction.ts`) and their model seams are reached by exactly three scripts: the
   offline reading (`scripts/patterns-dissect.ts`), the Evals runner (`scripts/evaluate-packs.ts`) and the nightly
   injection red-team (`scripts/injection-redteam.ts`), the last two the seams alone
@@ -4809,8 +4809,14 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`npm run patterns:dissect`) reads both pinned files, refuses either unless its SHA-256 is pinned, cuts them by 8.2's
   strip in-process, reads the Divine Comedy WHOLE (100 cantos, one registry; a single cantica is refused), sets the
   ceiling (`--budget-usd`, capped at the Evals workflow's $25) before any module reads it, prints its price first, runs
-  the real model only inside an Evals run, imports nothing of the evaluation runner, and writes a candidate carrying the
-  record it mounted and who made it. THE INJECTION CORPUS carries PATTERN_DISSECT and PATTERN_ABSTRACT (rt-64 onward: a
+  the real model only inside an Evals run (the `catalogue_work` input, alone, at most $20, after
+  `scripts/patterns/fetch-sources.js` fetches the pinned files), imports nothing of the evaluation runner, and writes a
+  candidate carrying the record it mounted and who made it. Since 8.2 (D111): a model reading is refused until the owner
+  has reviewed `aliases.json` and `figures.json` (D62 reviewed tables, `catalogueTablesRefusal`; a structural or stub
+  run reads with no table and says so), and reads with their lookup (`catalogueEntityLookup`); the Commedia is read with
+  Dante seeded as its narrator (`catalogueNarrator`, D90), the Odyssey with none; a model reading is refused when its
+  deadline would cross the UTC month's end, and sends nothing past it or into the next month (`patternRunStopAt`, both
+  rules in `src/lib/patterns/evals/run-month.ts`, which the runner re-exports). THE INJECTION CORPUS carries PATTERN_DISSECT and PATTERN_ABSTRACT (rt-64 onward: a
   method's stage, an index number), the latter planted as a figure's name, so its SCOPE is that the name reaches no
   request; LABEL holds every kept gloss, label, definition and key, a gloss's citation read by `citationIn` and its
   tags against every tag the answer minted, kept or refused. The nightly red-team budget stays $2 (the owner's to
