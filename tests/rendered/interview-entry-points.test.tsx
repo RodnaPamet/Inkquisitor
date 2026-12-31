@@ -175,6 +175,14 @@ describe('the setup sheet', () => {
         expect(screen.getByRole('checkbox', { name: /Socratic/ })).toBeEnabled();
     });
 
+    it('says when an interviewer was evaluated on another model than this deployment uses (D76)', async () => {
+        mockFetch(setupRoutes(SLUG, BOOK.id, { unmountable: ['devils-advocate'], refusalReason: 'RECORD_FOR_ANOTHER_MODEL' }));
+        open();
+        const box = await screen.findByRole('checkbox', { name: /Devil's Advocate/ });
+        expect(box).toBeDisabled();
+        expect(box).toHaveAccessibleDescription('Not available here: it was evaluated on a different model from the one this deployment uses.');
+    });
+
     it('says so when the options cannot be read', async () => {
         mockFetch({});
         open();

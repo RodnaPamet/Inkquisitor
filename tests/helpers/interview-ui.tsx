@@ -152,7 +152,7 @@ export function streamOf(events: InterviewStreamEvent[]) {
  * `unmountable`) and the book's `GET interview-defaults` resolved from `book`
  * with the real rule (`resolveDials`, `dialEffects`).
  */
-export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLayer; unmountable?: string[]; medium?: ProjectMedium } = {}) {
+export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLayer; unmountable?: string[]; medium?: ProjectMedium; refusalReason?: string } = {}) {
     const resolved = resolveDials({ book: opts.book ?? null }, opts.medium ?? 'BOOK');
     const persona = (key: string) => {
         const mountable = !(opts.unmountable ?? []).includes(key);
@@ -167,7 +167,7 @@ export function setupRoutes(slug: string, bookId: string, opts: { book?: DialLay
             coverage: null,
             evaluationCases: 3,
             mountable,
-            refusal: mountable ? null : { reason: 'STRUCTURAL_RECORD_REFUSED', detail: 'D11' },
+            refusal: mountable ? null : { reason: opts.refusalReason ?? 'STRUCTURAL_RECORD_REFUSED', detail: 'D11' },
             recordKind: mountable ? 'structural' : null,
         };
     };

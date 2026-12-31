@@ -82,6 +82,10 @@ export const PATTERN_REVIEWED_PATHS: readonly string[] = [
     'src/lib/patterns/vocabulary.ts',
     'src/lib/patterns/relations',
     'src/lib/patterns/catalogue/patterns.json',
+    // Each catalogue work's WORK.md: the translator, the translation's publication and the claim that the text is in the
+    // public domain and outside the Licensed Work's grant (8.2). The texts beside it are the works' own words, not ours.
+    'src/lib/patterns/catalogue/works/commedia/WORK.md',
+    'src/lib/patterns/catalogue/works/odyssey/WORK.md',
     'src/lib/patterns/wording.ts',
     'src/lib/patterns/label-refusals.ts',
     'docs/user/patterns.md',

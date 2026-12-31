@@ -12,7 +12,8 @@
  * bridges' included: Phase 10.1): a VALUE import of either core is allowed only in the usecase
  * wrapper (and the server-tool loop's own use of the core's settle helpers). Since 10.4 (D76) the cores reach the model
  * through `providerForRun` (`src/lib/ai/providers/registry.ts`), which is named only where `clientForRun` was allowed
- * before (its own file and the two cores), and `clientForRun` only by the hosted provider's own file. A type-only
+ * before (its own file and the two cores), `clientForRun` only by the hosted provider's own file, and the provider
+ * object itself (`anthropicProvider`, whose `connect` is the call) only by that file and the registry. A type-only
  * import is fine (every model seam types its deps through them).
  */
 import * as fs from 'node:fs';
@@ -28,6 +29,12 @@ const CORE_FILES = new Map(CORES.map((alias) => [path.join(REPO_ROOT, 'src', `${
 const VALUE_IMPORTERS_ALLOWED = new Set(['src/app-layer/usecases/model-calls.ts', 'src/lib/ai/server-tool-loop.ts']);
 const CLIENT_FOR_RUN_ALLOWED = new Set(['src/lib/ai/providers/anthropic.ts']);
 const PROVIDER_FOR_RUN_ALLOWED = new Set(['src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts']);
+/**
+ * The provider OBJECT a provider's file exports (its `connect` is the streamed call itself): named only by that file
+ * and the registry that hands it out, so no module takes it past `providerForRun` and the ledger (second review, 10.4).
+ */
+const PROVIDER_OBJECTS: ReadonlyMap<string, string> = new Map([['anthropicProvider', 'src/lib/ai/providers/anthropic.ts']]);
+const PROVIDER_OBJECT_ALLOWED = (file: string): Set<string> => new Set([file, 'src/lib/ai/providers/registry.ts']);
 
 const sourcesOf = (p: Population): string[] => firstPartyModules(p.files).map(repoRelative);
 
@@ -101,10 +108,13 @@ it('a desktop or bridge module that calls a core, or takes the client, fails by 
         'desktop/type-only.ts': "import type { StructuredCallInput } from '@/lib/ai/call-structured';",
         'desktop/provider.ts': "import { providerForRun } from '@/lib/ai/providers/registry';\nvoid providerForRun;",
         'src/lib/materials/planted-provider.ts': "import { providerForRun } from '@/lib/ai/providers/registry';\nexport const p = providerForRun({ provider: 'anthropic' });",
+        'src/lib/materials/planted-connect.ts': "import { anthropicProvider } from '@/lib/ai/providers/anthropic';\nexport const c = anthropicProvider.connect({});",
+        'desktop/provider-object.ts': "import * as p from '../src/lib/ai/providers/anthropic';\nvoid p.anthropicProvider;",
     });
     expect(coreOffenders(planted).map((o) => o.rel)).toEqual(['bridges/unity/tool.mjs', 'desktop/w.cts', 'desktop/x.ts']);
     expect(clientOffenders(planted)).toEqual(['desktop/client.cts']);
     expect(providerOffenders(planted)).toEqual(['desktop/provider.ts', 'src/lib/materials/planted-provider.ts']);
+    expect(providerObjectOffenders(planted)).toEqual(['desktop/provider-object.ts', 'src/lib/materials/planted-connect.ts']);
 });
 
 /** Whether code in `rel` (not a comment) names `name`. */
@@ -136,6 +146,17 @@ const providerOffenders = (p: Population): string[] =>
 it('providerForRun is named only by its own file and the two cores (10.4: where clientForRun was allowed)', () => {
     expect(providerOffenders(GIT_POPULATION)).toEqual([]);
     for (const rel of PROVIDER_FOR_RUN_ALLOWED) expect([rel, namesInCode('providerForRun', rel, GIT_POPULATION.textOf(rel))]).toEqual([rel, true]);
+});
+
+const providerObjectOffenders = (p: Population): string[] =>
+    sourcesOf(p).filter((rel) => [...PROVIDER_OBJECTS].some(([name, file]) => !PROVIDER_OBJECT_ALLOWED(file).has(rel) && namesInCode(name, rel, p.textOf(rel))));
+
+it('a provider object is named only by its own file and the registry: its connect() is reached through providerForRun alone', () => {
+    expect(providerObjectOffenders(GIT_POPULATION)).toEqual([]);
+    for (const [name, file] of PROVIDER_OBJECTS) {
+        expect([file, namesInCode(name, file, GIT_POPULATION.textOf(file))]).toEqual([file, true]);
+        expect(namesInCode(name, 'src/lib/ai/providers/registry.ts', GIT_POPULATION.textOf('src/lib/ai/providers/registry.ts'))).toBe(true);
+    }
 });
 
 it('only the hosted provider\u2019s own file names clientForRun', () => {

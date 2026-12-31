@@ -149,6 +149,11 @@ any commit that sets it true unless, at that commit (`patternReleaseRefusals` in
 6. Is it acceptable that an internal evaluation set, committed to a public repository and never shown to authors,
    contains published methods' stage names and folklore index numbers as test input? ("Test input that names
    published methods and indexes", above, lists where.)
+7. The catalogue's Odyssey is Butler's second edition (1922), edited by H. F. Jones (died 1928) with help from A. T.
+   Bartholomew and D. S. Robertson (died 1961), whom the edition's preface thanks for seeing it through the press and
+   for checking and correcting its quotations and references. The catalogue keeps Butler's narrative text only; the
+   prefaces, the footnotes and the checking of references are dropped (`docs/patterns-catalogue.md`). Is anything of
+   the three contributors' work left in the text that a member state could protect on its own?
 
 ## Sign-off
 

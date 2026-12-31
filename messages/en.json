@@ -760,6 +760,7 @@
             "packRefusal": {
                 "STRUCTURAL_RECORD_REFUSED": "Not available here yet: it has not been evaluated on a real model.",
                 "NO_RECORD": "Not available here: it has not been evaluated.",
+                "RECORD_FOR_ANOTHER_MODEL": "Not available here: it was evaluated on a different model from the one this deployment uses.",
                 "TEXT_REFUSED": "Not available here: its text did not pass the safety scan.",
                 "generic": "Not available here: its evaluation does not pass."
             },

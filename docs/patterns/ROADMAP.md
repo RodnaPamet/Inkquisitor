@@ -2,7 +2,7 @@
 
 *Written 2026-12-27. Status: 8.0 built; 8.1 built, its real-model evaluation records landed (the second paid run's, re-graded under D104); 8.2 onward planned. This is Phase 8 of the product roadmap.*
 
-[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67 and D88–D110, section 2; D68–D87 between them are the desktop and game work's), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
+[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67 and D88–D111, section 2; D68–D87 between them are the desktop and game work's), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
 
 ## The feature
 
@@ -60,6 +60,7 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 | D108 | Never worse than before, in every validator: a sentence grounded without the fold is judged as the check before the fold judged it, plus its best-matching clause with verbs folded; one only the fold grounds is held strictly (the per-word and the sentence rules); a flip in a losing source clause passes, as before. `polarityKept` is the AND of the unfolded and the folded best match and, for a sentence only the fold grounds, the strict hold. One flip the fold lets through is accepted (a sentence only the fold grounds whose every word another source sentence holds on its side). No record moved |
 | D109 | The reading holds a gloss sentence only the fold grounds in its window to the window's negations too (`windowPolarityChanged`), refused POLARITY_CHANGED; the reading stays 30 of 35, and the gold report loses one faithful Dante reading (kept 78 to 77) |
 | D110 | The Bartle entry of the launch's list and the pattern copy gains a closing boundary: the surname and its possessives are refused, Bartlett, Bartleby, Bartlemas and Bartlesville are not; MDA unchanged. No record moved |
+| D111 | The catalogue reading uses the alias and figure tables only once the owner has reviewed both; a model run of `npm run patterns:dissect` is refused while either is unreviewed or stale ("review first, then run") |
 
 Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4) and D63 (CHAIN and OVERLAY first, 8.3).
 
@@ -336,7 +337,7 @@ The texts:
 
 Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics, decides what holds, and it never reports an absence it cannot prove.
 
-The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 and D88–D110 (docs/ROADMAP.md, section 2; D68–D87 are the desktop and game work's). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 and D88–D111 (docs/ROADMAP.md, section 2; D68–D87 are the desktop and game work's). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
 
 ### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64, D65)
 
@@ -631,7 +632,7 @@ TESTS:
 - the records current, by their hash pins.
 ```
 
-### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65, D67, D88)
+### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65, D67, D88, D111)
 
 ```text
 Build the built-in catalogue from two public-domain works. It is committed, reviewed, hash-pinned data, read from `<cwd>` at run time; the Dockerfile copies its directory as it copies the packs. It mounts only when every check passes, and it is never computed at request time. Add the PATTERNS switch (D65) and the first pattern page, dark.
@@ -686,6 +687,10 @@ CITATIONS.
 DISSECTION.
 - 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1, in two dispatches: the Commedia's units, then the Odyssey's, each of at most about $20. D88 has approved them, within Phase 8's $100 for paid runs (D67). Each prints its "at most" first, and none is started that would cross the total.
 - Each dispatch's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
+- The dispatch is the Evals workflow's `catalogue_work` input (commedia or odyssey), run alone on at most $20 (D88): it fetches the two pinned files (`scripts/patterns/fetch-sources.js`, the one pin and its hashes) and runs `npm run patterns:dissect --generator model`, whose candidate file is the run's artifact.
+- REVIEW FIRST, THEN RUN (D111). `aliases.json` and `figures.json` are written in the first pull request of 8.2, unreviewed; the owner reviews both, and only then is a work read. A model reading is refused while either is unreviewed or its review is stale (`catalogueTablesRefusal`); a structural or stub run reads with no table and says so. Only names the two translations themselves write are listed, each row citing where.
+- THE NARRATOR (D90) is code's: the Commedia is read with Dante seeded (`e.dante`, a CHARACTER) as its first-person narrator. The Odyssey is read with none: it is told in the third person but for Books IX to XII, where Ulysses tells his wanderings, and a narrator is one entity a work.
+- THE CLOCK. A model reading is refused when its deadline (`PATTERN_EVAL_DEADLINE_MINUTES`, 320) would cross the end of the UTC month, since its budget is the workspace's monthly ceiling, and it sends nothing past its deadline or into the next month (`patternRunStopAt`, the abort signal handed to the reading). Both rules live in `src/lib/patterns/evals/run-month.ts`, which the evaluation runner reads too.
 
 THE OWNER'S REVIEW.
 - It happens on an operator-only page under Settings:

@@ -101,6 +101,7 @@ function holdsSentence(file: string): boolean {
  * whose sentences a page shows belongs in `PATTERN_REVIEWED_PATHS` instead.
  */
 const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
+    'src/lib/patterns/switch.ts': 'The PATTERNS switch (8.2, D65): its one sentence is the start-up refusal an operator reads in a log when the switch is on where it may not be.',
     'src/lib/patterns/relations.ts': "The reviewed tables' loader: each table's purpose, for developers and for the owner reviewing the table, and the problems a malformed table or vocabulary is refused with at module load. No page shows either.",
     'src/lib/patterns/input-shape.ts': "The engine's input builder: the refusals a malformed work or pattern is met with, which a developer reads in a test or a log. No page shows them.",
     'src/lib/patterns/framework-names.ts': "The launch's framework names, each with its pattern, copied so that the model-label refusals (and later the catalogue's mount gate) can apply them in product code; a test holds the copy equal to the launch's list, both ways. No page shows them, and it is not pattern wording: the framework-name scan would read every name in it.",
@@ -117,6 +118,7 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/abstract/evals/evaluation.ts': "The abstraction's grader: its details report a case's grade to whoever runs the evaluations (the owner, the Evals workflow). Evaluation code; no author reads it.",
     'src/lib/patterns/abstract/evals/pattern-abstract.json': "The abstraction's evaluation set: synthetic cases and their reference answers, read by the grader and the developer who writes a case. No page shows it; no author reads it.",
     'src/lib/patterns/abstract/evals/evaluation-record.json': "The abstraction's evaluation record: the answers an abstracter (the reference one until an Evals run) gave the set, which the record check grades; it holds no grades of its own. For the owner reviewing the record before it lands: no page shows it; no author reads it.",
+    'src/lib/patterns/dissect/catalogue-lookup.ts': "The catalogue reading's view of the alias and figure tables (D111): its refusal names the tables still waiting for the owner's review, read by the operator who runs the offline reading in its output and in the Evals log. No page shows it; no author reads it.",
     'src/lib/patterns/dissect/prompt.ts': "The dissection's prompt: its static system and task text go to the model alone, fenced from the unit's text. No author reads them and no page shows them; the evaluation record pins their hash.",
     'src/lib/patterns/dissect/record-gate.ts': "The dissection's D11 record gate: its refusal reason is a start-up report line an operator reads in the log, never a sentence an author sees on a page.",
     'src/lib/patterns/dissect/evals/eval-set.ts': "The dissection's evaluation set loader and grader: its errors name a malformed case for the developer who wrote it. Evaluation code, reached by no page, so no author reads it.",
@@ -126,6 +128,8 @@ const PATTERN_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/patterns/dissect/evals/gold-set.ts': "The gold report's loader over the two works' pinned excerpts: its errors are for the developer who edits the set. Evaluation code, reached by no page, so no author reads it.",
     'src/lib/patterns/dissect/evals/gold-set.json': "The gold set: the hand-read occurrences of the two works' excerpts and their notes, for the owner reading the gold report. No page shows it; no author reads it.",
     'src/lib/patterns/dissect/evals/gold-report.ts': "The gold report's builder: its sentences are the report the owner reads beside a real-model record (D91), never a page an author sees.",
+    'src/lib/patterns/catalogue/texts.json': "The catalogue texts' generated index (scripts/patterns/build-catalogue-texts.js): each text file's SHA-256 and count, for the developer, the test that holds the files to it and the catalogue's mount gate (8.2). Its one sentence is the comment saying it is generated; no page shows it and no author reads it.",
+    'src/lib/patterns/evals/run-month.ts': "The paid pattern run's clock: its refusal is the line an operator reads when an Evals run would cross a UTC month's end. Evaluation and operator code, reached by no page, so no author reads it.",
     'src/lib/patterns/dissect/evals/gold-answers.json': "The answers a dissector (the reference one until an Evals run) gave the gold excerpts, each with the digests of what it was shown, which the gold report grades; read by the owner reviewing it, never by an author, and shown on no page.",
 };
 
@@ -138,6 +142,19 @@ const PATTERN_DIRECTORIES_NO_AUTHOR_READS: Readonly<Record<string, { readonly ex
     'src/lib/patterns/dissect/evals/gold/': {
         extension: '.txt',
         why: "The gold report's excerpts: passages of the public-domain translations (Longfellow's Divine Comedy, Butler's prose Odyssey) cut from the two pinned files by scripts/patterns/build-gold-excerpts.js, each pinned by its SHA-256 in gold-set.json and read by the gold report alone (docs/patterns/gold-excerpts.md). They are the works' own words, not pattern wording: no page shows them and no author reads them.",
+    },
+    // The catalogue's texts (8.2, D53) are not pattern wording either, though the patterns page shows passages of them,
+    // named as the translator's and kept apart from our labels: they are the two works' own words, third-party public
+    // domain text, which no counsel's review of OUR wording covers, and which the framework-name scan leaves out for
+    // that reason (docs/patterns/ROADMAP.md, 8.2 "THE MOUNT GATE"). Each work's WORK.md beside them is our wording, and
+    // is in PATTERN_REVIEWED_PATHS.
+    'src/lib/patterns/catalogue/works/commedia/text/': {
+        extension: '.txt',
+        why: "The catalogue's Divine Comedy, one file a canto: Longfellow's public-domain translation, cut from the pinned file by scripts/patterns/build-catalogue-texts.js and pinned by its SHA-256 in texts.json (docs/patterns-catalogue.md). The work's own words, not pattern wording: a page may quote it, as the translator's, but no sentence of it is ours for counsel to review.",
+    },
+    'src/lib/patterns/catalogue/works/odyssey/text/': {
+        extension: '.txt',
+        why: "The catalogue's Odyssey, one file a book: Butler's public-domain prose translation (1922 edition), cut from the pinned file by scripts/patterns/build-catalogue-texts.js and pinned by its SHA-256 in texts.json (docs/patterns-catalogue.md). The work's own words, not pattern wording: a page may quote it, as the translator's, but no sentence of it is ours for counsel to review.",
     },
 };
 
@@ -472,6 +489,8 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/patterns/vocabulary.ts',
             'src/lib/patterns/relations',
             'src/lib/patterns/catalogue/patterns.json',
+            'src/lib/patterns/catalogue/works/commedia/WORK.md',
+            'src/lib/patterns/catalogue/works/odyssey/WORK.md',
             'src/lib/patterns/wording.ts',
             'src/lib/patterns/label-refusals.ts',
             'docs/user/patterns.md',
