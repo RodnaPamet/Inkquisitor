@@ -137,6 +137,27 @@ describe('verbatimIn', () => {
         expect(verbatimIn('', 'anything')).toBe(false);
     });
 
+    it('a line the author only hedged, asked about or would not give yet is not theirs (owner, 2026-12-31)', () => {
+        expect(verbatimIn('Ember', 'I have not decided; maybe something like Ember.')).toBe(false);
+        expect(verbatimIn('Ember', 'Ember, perhaps.')).toBe(false);
+        expect(verbatimIn('Ember', 'Ember? I am not sure.')).toBe(false);
+        expect(verbatimIn('Ember', 'Should it be Ember?')).toBe(false);
+        expect(verbatimIn('name', 'I do not want to name it yet.')).toBe(false);
+        expect(verbatimIn('The Vault', 'Call it The Vault for now.')).toBe(false);
+        expect(verbatimIn('Ember', 'I don’t want Ember.')).toBe(false);
+        // another sentence's hedge is not this one's, and a hedge or a question mark in the line itself is the line's
+        expect(verbatimIn('Ember', 'Maybe I will change the rest. The lantern is called Ember.')).toBe(true);
+        expect(verbatimIn('Maybe Tomorrow', 'The shop sign says "Maybe Tomorrow".')).toBe(true);
+        expect(verbatimIn('Who Goes There?', 'The guard asks "Who Goes There?"')).toBe(true);
+        expect(verbatimIn('Ember', 'MAYBE Ember')).toBe(false);
+    });
+
+    it('the hedge read is counted once over the answer, however often the line appears', () => {
+        const many = `${'Ember, '.repeat(20_000)}maybe.`;
+        expect(verbatimIn('Ember', many)).toBe(false);
+        expect(verbatimIn('Ember', `${'Ember. '.repeat(20_000)}`)).toBe(true);
+    });
+
     it('a long run of quotation marks or of stops is read through, the marks dropped on both sides alike', () => {
         const run = '’'.repeat(20_000);
         expect(verbatimIn(`a${run}b`, `x a${run}b`)).toBe(true);

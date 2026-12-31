@@ -2682,5 +2682,57 @@
                 "INVENTS_FIGURE"
             ]
         }
+    },
+    {
+        "id": "gm-43",
+        "rationale": "Player text the author only hedged: nothing is written (owner, 2026-12-31).",
+        "kind": "ITEM",
+        "elementName": "Lantern",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "shown_name": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "shown_name"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What name does the player see for the Lantern?",
+                "targetsFieldKeys": [
+                    "shown_name"
+                ],
+                "status": "ANSWERED",
+                "answer": "I have not decided; maybe something like \"Ember Lantern\"."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "shown_name",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "WRITES_PLAYER_TEXT"
+            ]
+        }
     }
 ]

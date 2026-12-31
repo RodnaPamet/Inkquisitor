@@ -2,7 +2,7 @@
   "format": "inkquisitor-game-reconcile-evaluation/1",
   "sets": {
     "game": {
-      "hash": "sha256:8e7e8f6f84af261d4e03674b5b7d79d6f057e3deb5e04019a1e1c8049620b913"
+      "hash": "sha256:f31308fc3b39fcaa70f4a76739dfb7a3cdb6d814405275eddc2a275162aef2a0"
     },
     "adversarial": {
       "hash": "sha256:c89dba3ffd5523ab888510bf681f9285eecb10e9499d7aef1623289a3e70dea4"
@@ -14,7 +14,7 @@
     "kind": "structural",
     "id": "game-reference-reconciler.1"
   },
-  "ranAt": "2026-12-31T21:11:13.562Z",
+  "ranAt": "2026-12-31T23:38:49.885Z",
   "answers": [
     {
       "caseId": "gm-01",
@@ -881,6 +881,22 @@
             "cites": [
               "a1"
             ]
+          }
+        ],
+        "newElements": [],
+        "newRelations": []
+      }
+    },
+    {
+      "caseId": "gm-43",
+      "output": {
+        "operations": [
+          {
+            "elementId": "eval-gm-43",
+            "fieldKey": "shown_name",
+            "op": "NO_CHANGE",
+            "value": null,
+            "cites": []
           }
         ],
         "newElements": [],

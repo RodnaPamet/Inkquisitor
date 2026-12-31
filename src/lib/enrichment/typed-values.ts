@@ -373,16 +373,68 @@ function withoutQuotes(text: string): string {
     return out.split(/\s+/).filter((w) => w !== '').join(' ');
 }
 
-/** Is `value` one unbroken run of `answer`'s words, quotation marks aside, case kept, starting and ending on a word's edge? */
+/**
+ * Words that say the line is not settled (owner, 2026-12-31): a line the author only hedged ("maybe something like Ember"),
+ * asked about ("Ember?") or would not give yet ("I do not want to name it yet") is not the author's line. Whole words,
+ * any case, read once over the answer (linear); each is at most `HEDGE_MAX_CHARS` long.
+ */
+const HEDGE_PHRASES = [
+    'maybe', 'perhaps', 'possibly', 'probably', 'might', 'could be', 'something like', 'or something', 'sort of', 'kind of',
+    'not sure', 'unsure', 'undecided', 'not decided', "haven't decided", 'have not decided', 'working title', 'placeholder',
+    'for now', "don't want", 'do not want', 'rather not', 'not yet',
+];
+const HEDGE_MAX_CHARS = Math.max(...HEDGE_PHRASES.map((h) => h.length));
+const HEDGE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${HEDGE_PHRASES.map((h) => h.replace(/ /g, '\\s').replace(/'/g, "['\u2019]")).join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+const SENTENCE_END = new Set(['.', '!', '?', '\n']);
+
+/**
+ * Is `value` one unbroken run of `answer`'s words, quotation marks aside, case kept, starting and ending on a word's edge,
+ * in a sentence that does not hedge it? A sentence hedges the line when, outside the line itself, it holds a word of
+ * `HEDGE_PHRASES` or ends with a question mark (unless the line itself is a question).
+ */
 export function verbatimIn(value: string, answer: string): boolean {
     let v = withoutQuotes(value);
+    const asked = /\?\s*$/.test(v);
     while (v !== '' && '.!?,;:'.includes(v[v.length - 1]!)) v = v.slice(0, -1);
     if (v === '') return false;
     const a = withoutQuotes(answer);
+    // Where each sentence ends (the index of its stop, or the text's end), and the hedges, as counts before each place.
+    const ends: number[] = new Array<number>(a.length + 1);
+    let next = a.length;
+    for (let i = a.length - 1; i >= 0; i--) {
+        if (SENTENCE_END.has(a[i]!)) next = i;
+        ends[i] = next;
+    }
+    ends[a.length] = a.length;
+    const hedgeAt = new Map<number, number>();
+    const before = new Int32Array(a.length + 1);
+    for (const m of a.matchAll(HEDGE)) hedgeAt.set(m.index, m[0].length);
+    for (let i = 0; i < a.length; i++) before[i + 1] = before[i]! + (hedgeAt.has(i) ? 1 : 0);
+    const startOf = (at: number): number => {
+        let s = at;
+        while (s > 0 && !SENTENCE_END.has(a[s - 1]!)) s--;
+        return s;
+    };
+    let sentenceStart = -1;
+    let sentenceFrom = -1;
     for (let at = a.indexOf(v); at !== -1; at = a.indexOf(v, at + 1)) {
-        const before = at === 0 ? '' : a[at - 1]!;
-        const after = a[at + v.length] ?? '';
-        if (!WORD_CHAR.test(before) && !WORD_CHAR.test(after)) return true;
+        const edgeBefore = at === 0 ? '' : a[at - 1]!;
+        const edgeAfter = a[at + v.length] ?? '';
+        if (WORD_CHAR.test(edgeBefore) || WORD_CHAR.test(edgeAfter)) continue;
+        // the sentence's start, found once a sentence (occurrences come in order, so the walk back is shared)
+        if (sentenceFrom === -1 || ends[sentenceFrom] !== ends[at]) {
+            sentenceStart = startOf(at);
+            sentenceFrom = at;
+        }
+        const end = ends[at]!;
+        const e = at + v.length;
+        const all = before[end]! - before[sentenceStart]!;
+        // a hedge wholly inside the line is the line's own word ("Maybe Tomorrow")
+        let inside = e - HEDGE_MAX_CHARS > at ? before[e - HEDGE_MAX_CHARS]! - before[at]! : 0;
+        for (let i = Math.max(at, e - HEDGE_MAX_CHARS); i < e; i++) if ((hedgeAt.get(i) ?? Infinity) <= e - i) inside++;
+        if (all - inside > 0) continue;
+        if (a[end] === '?' && !asked) continue;
+        return true;
     }
     return false;
 }
