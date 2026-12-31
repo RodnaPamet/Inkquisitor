@@ -164,7 +164,7 @@ builds the help site and deploys it only on main when Pages is enabled;
 push); `evals.yml` (**Evals**, dispatch only, not a check) makes real-model
 pack evaluation records (and, with its `reconcile`, `research`, `rephrase`, `sources`, `bible_facts`, `continuity`, `book_level` and `materials` inputs, the reconcile step's, the research agent's, the rephrase prompt's, source fact extraction's, bible fact extraction's, the deep continuity check's, 4.3's three book-level prompts' and 6.3's nine material prompts' — `book_level` also running 4.4's tie-break, `sources` also 5.3's draft reading)
 on `secrets.ANTHROPIC_API_KEY` and uploads them as an artifact, committing
-nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, and refuses a budget its calls could not fit, and so does the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D88; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
+nothing, and every run writes the prose-usefulness judge's report beside them (5.H-b) but two: the choice input `selection_detection` (`none`, `FRESH`, `CLEAN60`) runs its sample ALONE, no pack, set or judge beside it, refuses a budget its calls could not fit and prints its whole record in the job's log (gzip and base64 in numbered lines), and alone and priced too is the boolean `patterns` (8.1: the reading bar, the abstraction set and the gold report, `packs` none and every other set off, dispatched with `budget_usd` 23, D88; its records name `evals-run:<run id>`, and the job's `timeout-minutes` is 360, held against the runner's deadline) (`tests/unit/evals-workflow.test.ts`); `injection-redteam.yml`
 (**Injection red-team**, nightly once the repository variable
 `INJECTION_REDTEAM_ENABLED` is `true`, and on dispatch; not a check) runs the
 prompt-injection corpus against the real model with the same properties
@@ -3097,8 +3097,8 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
   arm has seen: both frozen sets are used (the first three times,
   `fresh-cases.ts` once), so make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run: a change to the
-  rule is a new question. A frozen set is never edited (its digest is pinned); what its arms
+  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, and one over
+  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to either after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before
