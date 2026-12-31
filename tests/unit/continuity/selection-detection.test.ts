@@ -6,6 +6,7 @@
 import {
     checkDetectionRecord,
     DETECTION_RECORD_FORMAT,
+    detectedOutcome,
     detectionAnswers,
     detectionPromptHash,
     detectionRecord,
@@ -22,7 +23,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { callBlocks } from '@/lib/continuity/evals/selection/call-lines';
-import { cleanReport, highestShare, questionablePairs } from '@/lib/continuity/evals/selection/clean-false-alarms';
+import { cleanReport, factsApart, highestShare, questionablePairs } from '@/lib/continuity/evals/selection/clean-false-alarms';
 import { pairedComparison } from '@/lib/continuity/evals/selection/paired';
 import { CONTINUITY_PROMPT_VERSION } from '@/lib/continuity/prompt';
 import type { ExtractFailure, ExtractResult, FactExtractor } from '@/lib/sources/extractor';
@@ -217,17 +218,52 @@ describe('the fresh sample: what the next run answers', () => {
         const round = (x: typeof best) => [x.cases, x.onlyA, x.onlyB, ...[x.difference!, ...x.interval!].map((n) => Number(n.toFixed(2)))];
         expect(round(best)).toEqual([40, 18, 4, 0.35, 0.15, 0.55]);
         expect(best.both).toBe(6);
-        // The least TYPED must find alone, by how many recent pairs it loses, for the whole interval to be above zero.
+        // About the least TYPED must find alone, by how many recent pairs it loses, for the whole interval to be above zero:
+        // the pairs taken in the sample's order from the ones each arm really shows alone. Other places can move it by one.
         const cases = sample.filter((c) => c.expect.length > 0);
-        const above = (found: number, lost: number) => pairedComparison(cases.map((c, i) => ({ cluster: c.id, a: i < found ? 1 : 0, b: i >= found && i < found + lost ? 1 : 0, of: 1 }))).interval![0] > 0;
-        expect([0, 1, 2, 3, 4].map((lost) => Array.from({ length: 19 }, (_, found) => found).find((found) => above(found, lost)))).toEqual([4, 7, 9, 11, 13]);
+        const shows = (c: (typeof cases)[number], arm: 'NEWEST_FIRST' | 'TYPED') => c.expect.every((e) => [e.a, e.b].every((id) => targetCall(c, arm)!.some((f) => f.id === id)));
+        const [onlyTyped, onlyNewest] = [cases.filter((c) => shows(c, 'TYPED') && !shows(c, 'NEWEST_FIRST')), cases.filter((c) => !shows(c, 'TYPED') && shows(c, 'NEWEST_FIRST'))];
+        const above = (found: number, lost: number) => pairedComparison(cases.map((c) => ({ cluster: c.id, a: onlyTyped.slice(0, found).includes(c) ? 1 : 0, b: onlyNewest.slice(0, lost).includes(c) ? 1 : 0, of: 1 }))).interval![0] > 0;
+        expect([0, 1, 2, 3, 4].map((lost) => Array.from({ length: 19 }, (_, found) => found).find((found) => above(found, lost)))).toEqual([4, 7, 9, 11, 12]);
         // The rule of the 60 clean cases decides nothing here: five clean cases, and 46 of the 54 whose calls differ, are under its 50.
         const clean = sample.filter((c) => c.family === 'CLEAN');
         expect([cleanReport(await reference, clean), cleanReport(await reference, sample)].map((r) => [r.compared, r.verdict])).toEqual([[5, 'INCONCLUSIVE'], [46, 'INCONCLUSIVE']]);
         expect(highestShare(0, clean.length)).toBeCloseTo(0.45, 2);
+        // Of the 47 cases asked twice, one sends the same facts in another order.
+        const asksTwice = sample.filter((c) => ids(c, 'NEWEST_FIRST') !== ids(c, 'TYPED'));
+        expect([asksTwice.length, asksTwice.filter((c) => factsApart(c) === 0).map((c) => c.id)]).toEqual([47, ['fresh-in_window-004']]);
         // The one pair of two errands a reader could question, which the printed count calls a clear false alarm.
         const questionable = sample.flatMap((c) => (['NEWEST_FIRST', 'TYPED'] as const).flatMap((arm) => questionablePairs(targetCall(c, arm)!).filter((p) => p.label.label === 'ARGUABLE').map(() => `${c.id} ${arm}`)));
         expect(questionable).toEqual(['fresh-positive-019 NEWEST_FIRST']);
+    });
+
+    it('settles nothing from an incomplete run that the calls it lacks could change, or that lacks a recent case', async () => {
+        const all = await reference;
+        const without = (lacking: (id: string, arm: string) => boolean) => detectedOutcome(all.filter((a) => !lacking(a.caseId, a.arm)), sample);
+        expect(without(() => false)).toMatchObject({ outcome: 'MORE', missing: 0, recentMissing: 0 });
+        expect(without(() => false).atWorst).toEqual(without(() => false).asRead);
+        // Cut short after 34 of the 40: the older pairs are asked first, so it reads better than a whole run can (+0.35 at most).
+        const asked = new Set(sample.slice(0, 34).map((c) => c.id));
+        const cut = without((id) => !asked.has(id));
+        expect([cut.outcome, cut.missing, cut.recentMissing, cut.asRead.difference, cut.asRead.interval![0] > 0]).toEqual(['NOT_SETTLED', 6, 6, 0.5, true]);
+        // One recent case with no answer from one arm is enough, though the interval stands with it counted against TYPED.
+        const recent = without((id, arm) => id === 'fresh-in_window-009' && arm === 'TYPED');
+        expect([recent.outcome, recent.recentMissing, recent.atWorst.interval![0] > 0]).toEqual(['NOT_SETTLED', 1, true]);
+        // An older one leaves the outcome standing; more of them, counted against TYPED, do not.
+        const older = sample.filter((c) => c.family === 'POSITIVE').map((c) => c.id);
+        expect(without((id) => older.slice(0, 1).includes(id))).toMatchObject({ outcome: 'MORE', missing: 1, recentMissing: 0 });
+        const many = without((id) => older.slice(0, 5).includes(id));
+        expect([many.outcome, many.recentMissing, many.asRead.interval![0] > 0, many.atWorst.interval![0] > 0]).toEqual(['NOT_SETTLED', 0, true, false]);
+    });
+
+    it('reads a run that finds fewer with TYPED as such, and one that finds nothing as not settled', () => {
+        const answer = (found: (family: string, arm: string) => boolean) => sample.flatMap((c) => (['NEWEST_FIRST', 'TYPED'] as const).map((arm) => {
+            const at = targetCall(c, arm)!.map((f) => f.id);
+            const pairs = c.expect.filter((e) => found(c.family, arm) && at.includes(e.a) && at.includes(e.b)).map((e) => ({ first: at.indexOf(e.a) + 1, second: at.indexOf(e.b) + 1, kind: 'OTHER' }));
+            return { caseId: c.id, arm, output: { contradictions: pairs } };
+        }));
+        expect(detectedOutcome(answer((family) => family === 'IN_WINDOW'), sample)).toMatchObject({ outcome: 'FEWER', asRead: { onlyA: 0, onlyB: 4 } });
+        expect(detectedOutcome(answer(() => false), sample).outcome).toBe('NOT_SETTLED');
     });
 
     it('a record says which sample it answered, and is graded on that one', async () => {

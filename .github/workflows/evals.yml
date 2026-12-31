@@ -335,6 +335,8 @@ jobs:
       # record is saved after every case and what it holds was paid for. How to read it back: the header.
       - name: Print the selection-detection record
         if: always() && steps.key.outputs.present == 'true' && inputs.selection_detection != 'none'
+        # A copy of what the artifact holds: a fault in printing it must not make a run that was made read as failed.
+        continue-on-error: true
         run: |
           set -euo pipefail
           record=evals-out/selection-detection/evaluation-record.json

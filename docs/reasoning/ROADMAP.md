@@ -371,7 +371,7 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
 ### How the FRESH run will be read (written on 31 December 2026, before any result)
 
 No model has been asked about this sample, but for its five clean cases (the run of 25 December). This section, and the test
-that holds its figures, were written before the run. A change to it after the run is a new question and needs a new run. It adds
+that holds its main figures, were written before the run. A change to it after the run is a new question and needs a new run. It adds
 no measure: every figure below comes from the run's record through code that already exists (`detection.ts`, `paired.ts`, `clean-false-alarms.ts`).
 
 **What is asked.** 54 invented cases, 101 calls, today's prompt (`continuity-deep.5.3.1`), digest `63fdf597…`. Forty cases hold one
@@ -393,8 +393,9 @@ fixed seed. It says how much the figure owes to which cases were drawn. It does 
 | Zero is inside it | Not settled. The selector shows more pairs, and this run did not show that the check finds more |
 | All of it below zero | The check finds fewer with the typed selector. The owner is told so at once, in those words |
 
-How much is enough: with none of the four pairs lost that only newest-first shows, the typed selector must find 4 that
-newest-first does not. With one lost it is 7, with two 9, with three 11, and with all four 13.
+About how much is enough: with none of the four pairs lost that only newest-first shows, the typed selector must find about 4 that
+newest-first does not. With one lost it is about 7, with two 9, with three 11, and with all four 12. Which cases they are can move
+this by one. The interval decides, not these numbers.
 
 **Recent pairs, given apart.** Of the 10, how many the check finds in each arm. The typed selector already leaves four of them out, so it can
 find 6 at most. The new thing the run says is how many of those four the check finds when it is shown them: that is what
@@ -411,7 +412,8 @@ for recent facts, and this is the figure for that decision.
 **False alarms.** They are counted, and give no verdict:
 
 - *The five clean cases* are judged by the rule in `clean-false-alarms.ts`, unchanged. That rule decides nothing on fewer than 50 compared
-  cases, so its answer here is INCONCLUSIVE whatever they show, over the whole sample too (46 cases differ). With no flag in
+  cases, so its answer here is INCONCLUSIVE whatever they show, over the whole sample too (46 cases differ: of the 47 asked twice,
+  `fresh-in_window-004` sends the same facts in another order). With no flag in
   five cases, up to 45% of such cases could still get one. The answer of 25 December (none in 60) stands; these five were among its cases.
 - *Two errands* flagged as a contradiction are a clear false alarm, and are counted for each arm. One pair is excepted by that same rule, because a
   reader could question it (`fresh-positive-019`, in newest-first's call). The job's line counts it as clear; the published figure will not.
@@ -423,9 +425,14 @@ for recent facts, and this is the figure for that decision.
 
 **Not to be compared** number for number with the first run: the cases, the prompt and the handling of failed calls all differ.
 
-**If calls fail.** A case with a call that got no answer is left out of the comparison and counted, and the result is published as INCOMPLETE. The main figure is
-still read if at least 34 of the 40 cases were answered in both arms (the share the clean-case rule asks for, 50 of 59). Below
-that it is not settled, whatever the interval.
+**If calls fail.** A case with a call that got no answer is left out of the comparison and counted, and the result is published as INCOMPLETE. The run asks
+the 30 older pairs first and the 10 recent ones after them, so a run cut short lacks the cases in which the typed selector can only lose. Cut
+after 34 cases it could read +0.50, more than a whole run can. So an incomplete run is read by the table above only if both hold:
+
+- the interval says the same when every case not answered in both arms is counted against the typed selector (found by newest-first, missed by the typed selector);
+- all ten recent cases were answered in both arms.
+
+Otherwise it is not settled, whatever the interval. The rule is `detectedOutcome` in `detection.ts`; it changes no other figure.
 
 **Once.** A dispatch that is refused before its first call has asked nothing and is not the run. From the first call sent it is the run: it is not
 repeated because it was cut short, or because of what it shows. A second one needs the owner.

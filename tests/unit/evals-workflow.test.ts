@@ -28,6 +28,7 @@ interface Step {
     uses?: string;
     run?: string;
     env?: Record<string, string>;
+    'continue-on-error'?: boolean;
     with?: Record<string, unknown>;
 }
 interface Workflow {
@@ -144,6 +145,9 @@ describe('.github/workflows/evals.yml', () => {
         it('on every run of a sample, a cut-short one too, and on no other run; it is given no key and no variable', () => {
             expect(print.if).toBe("always() && steps.key.outputs.present == 'true' && inputs.selection_detection != 'none'");
             expect(print.env).toBeUndefined();
+            // A fault in the copy never makes a run that was made read as failed.
+            expect(print['continue-on-error']).toBe(true);
+            expect(job.steps.filter((s) => s['continue-on-error'] !== undefined)).toEqual([print]);
             expect(print.run).not.toMatch(/\b(env|printenv|set -x|ANTHROPIC\w*)\b/);
             // Beside the artifact, never instead of it: the upload stands before it.
             expect(job.steps.findIndex((s) => s.uses?.startsWith('actions/upload-artifact@'))).toBeLessThan(job.steps.indexOf(print));
