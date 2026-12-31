@@ -32,7 +32,7 @@
  * A generator the author switched off proposes nothing (`enabled`). Questions only ever fill template fields or
  * relation fields, or decide facts: a candidate with nowhere to land is never made.
  */
-import type { BibleKind } from '@/lib/bible/kinds';
+import { isGameKind, type BibleKind } from '@/lib/bible/kinds';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import { kindsAllowed } from '../dials';
 import { refKey, type FieldRef, type FrontierResult } from '../frontier';
@@ -197,10 +197,11 @@ function ladderCandidates(input: GeneratorInput): TargetCandidate[] {
     const levelOf = new Map([...input.frontier.answered.map((a) => [refKey(a), a.level] as const)]);
     const out: TargetCandidate[] = [];
     for (const subject of input.subjects) {
-        if (subject.pending) continue;
+        if (subject.pending || isGamesOwn(subject)) continue;
         for (const field of subject.fields) {
             // 12.5 (D75): words a player reads are not deepened: a follow-up asks why and what it costs, and such a field
-            // holds only the author's own line, never an answer built on.
+            // holds only the author's own line, never an answer built on. (Only a game's kinds hold one, and `isGamesOwn`
+            // passes over them today; this stays for the day a game's ladder has words of its own.)
             if (!LADDER_FIELD_TYPES.has(field.type) || (field.type === 'text' && field.playerText === true)) continue;
             const ref: FieldRef = { elementId: subject.elementId, fieldKey: field.key };
             if (!satisfied.has(refKey(ref))) continue;
@@ -223,6 +224,15 @@ function ladderCandidates(input: GeneratorInput): TargetCandidate[] {
         }
     }
     return out;
+}
+
+/**
+ * 12.5a: a game's own entry, or a link with one at an end, is not deepened by the ladder. Its layers are worded for a story
+ * ("which moment in the story", "who pays its price", `wording.ts`), and a follow-up's answer deepens its field through
+ * reconcile, which waits for a game's own entries until 12.5's second part. A game's story entries are deepened as a book's.
+ */
+function isGamesOwn(subject: Pick<GeneratorSubject, 'kind' | 'relation'>): boolean {
+    return isGameKind(subject.kind) || (subject.relation !== undefined && (isGameKind(subject.relation.fromKind) || isGameKind(subject.relation.toKind)));
 }
 
 function pairCandidates(input: GeneratorInput): TargetCandidate[] {

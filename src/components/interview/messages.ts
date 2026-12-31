@@ -76,6 +76,8 @@ export const INTERVIEW_WORDED_REASONS = [
     'SLOT_INVALID',
     // Phase 4.4: "Ask me this differently" is the frontier's; a generator's question is worded by code.
     'QUESTION_NOT_REPHRASABLE',
+    // 12.5: a voice of the other medium's (a book's on a game, a game's on a book), in a start or a project's defaults.
+    'PERSONA_NOT_FOR_MEDIUM',
 ] as const;
 
 /** The `problem` a PACK_CHANGED stop records (`stopDetail.problem`): PACK_CHANGED, or PACK_NOT_PINNED for a session from before pinning. */

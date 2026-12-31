@@ -1414,6 +1414,7 @@ src/lib/interview/packs.ts   → per-pack fixed bullets (a game's: no words a pl
 src/lib/interview/vocabulary.ts, game-personas.ts → GAME_PERSONA_KEYS, personasFor(medium); prisma/migrations/20261231190000_game_personas
 src/app-layer/usecases/interview-personas.ts → assertPersonasInMedium (400 PERSONA_NOT_FOR_MEDIUM); resolveDials(layers, medium) drops the rest
 src/lib/interview/pack-mount.ts → judgedPackNames: a game's packs are judged at start and by the launch once GAME_RELEASED
+                               (packMountsAtStart still warms every one); generators/index.ts: the ladder passes over a game's own entries
 src/components/interview/persona-names.ts → usePersonaText: a voice's words from game.personas or interview.personas
 ```
 

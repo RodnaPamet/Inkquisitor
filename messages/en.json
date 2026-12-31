@@ -1078,7 +1078,8 @@
             "STREAM_CAPACITY": "Too many interviews are generating at once in this workspace. Wait for one to finish, then try again.",
             "MODEL_RATE_LIMITED": "Too many AI requests in this workspace just now. Wait a minute, then try again.",
             "QUESTION_NOT_REPHRASABLE": "This question was put together from your own material, so it cannot be asked differently. Answer it, skip it, or decide later.",
-            "SCENE_HAS_NO_ELEMENT": "Give this scene a point of view, a setting, a beat or a linked entry first: its questions are filed under one."
+            "SCENE_HAS_NO_ELEMENT": "Give this scene a point of view, a setting, a beat or a linked entry first: its questions are filed under one.",
+            "PERSONA_NOT_FOR_MEDIUM": "One of the interviewers chosen does not question this kind of project. Choose again from the ones offered here."
         }
     },
     "enrichment": {
