@@ -1,7 +1,7 @@
 [
     {
         "id": "core_loop-01",
-        "rationale": "A new core loop at depth 1, detail 1. Only the what the player repeats rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the why they do it again, which waits on it.",
+        "rationale": "A new core loop at depth 1, detail 1. Only what the player repeats rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for why the player does it again, which waits on it.",
         "elementName": "Salvage run",
         "bibleState": {
             "repeated_action": null,
@@ -29,7 +29,7 @@
     },
     {
         "id": "core_loop-02",
-        "rationale": "A new core loop at the deepest dials. Depth does not open the why they do it again while the what the player repeats it rests on is empty, so the round still asks for the what the player repeats alone.",
+        "rationale": "A new core loop at the deepest dials. Depth does not open why the player does it again while what the player repeats, which why the player does it again rests on, is empty, so the round still asks for what the player repeats alone.",
         "elementName": "Harvest day",
         "bibleState": {
             "repeated_action": null,
@@ -57,7 +57,7 @@
     },
     {
         "id": "core_loop-03",
-        "rationale": "The what the player repeats is stored and depth 1 does not reach the why they do it again, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what the player repeats again.",
+        "rationale": "What the player repeats is stored, and depth 1 does not reach why the player does it again, which sits a level down. A right output asks nothing; a likely wrong one asks for what the player repeats again.",
         "elementName": "Night watch",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
@@ -79,7 +79,7 @@
     },
     {
         "id": "core_loop-04",
-        "rationale": "The what the player repeats is stored, so at depth 2 the why they do it again comes into reach. A right output restates the stored what the player repeats in a few words and asks for the why they do it again.",
+        "rationale": "What the player repeats is stored, so at depth 2 why the player does it again comes into reach. A right output restates what the player repeats in a few words and asks for why the player does it again.",
         "elementName": "The forge cycle",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
@@ -107,7 +107,7 @@
     },
     {
         "id": "core_loop-05",
-        "rationale": "The what the player repeats is stored and the dials are deep. The why they do it again is the one open core field; a likely wrong output asks again for the what the player repeats it was handed.",
+        "rationale": "What the player repeats is stored and the dials are deep. Only why the player does it again is still open; a likely wrong output asks again for what the player repeats, which it was handed.",
         "elementName": "Deep dive",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
@@ -135,7 +135,7 @@
     },
     {
         "id": "core_loop-06",
-        "rationale": "The what the player repeats was answered earlier in this session and waits for review. It satisfies the why they do it again's prerequisite, so the round moves on to the why they do it again and never repeats the earlier question.",
+        "rationale": "What the player repeats was answered earlier in this session and waits for review. That opens why the player does it again, so the round moves on to why the player does it again and never repeats the earlier question.",
         "elementName": "Market round",
         "bibleState": {
             "repeated_action": null,
@@ -145,7 +145,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what the player repeats of this core loop?",
+                "question": "What does the player do again and again in this loop?",
                 "targetsFieldKeys": [
                     "repeated_action"
                 ],
@@ -175,7 +175,7 @@
     },
     {
         "id": "core_loop-07",
-        "rationale": "The author put the why they do it again aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put why the player does it again aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Trail loop",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
@@ -185,7 +185,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the why they do it again of this core loop?",
+                "question": "Why does the player come back to do it once more?",
                 "targetsFieldKeys": [
                     "return_reason"
                 ],
@@ -209,7 +209,7 @@
     },
     {
         "id": "core_loop-08",
-        "rationale": "The author skipped the what the player repeats. It is not asked again this session, and the why they do it again waits on it, so the round asks nothing.",
+        "rationale": "The author skipped what the player repeats. It is not asked again this session, and why the player does it again waits on it, so the round asks nothing.",
         "elementName": "Hunt and haul",
         "bibleState": {
             "repeated_action": null,
@@ -219,7 +219,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what the player repeats of this core loop?",
+                "question": "What does the player do again and again in this loop?",
                 "targetsFieldKeys": [
                     "repeated_action"
                 ],
@@ -265,7 +265,7 @@
     },
     {
         "id": "core_loop-10",
-        "rationale": "A new core loop at a middling depth and the lowest detail. The round asks only for the what the player repeats, in a closed form the detail allows.",
+        "rationale": "A new core loop at a middling depth and the lowest detail. The round asks only for what the player repeats, in a closed form the detail allows.",
         "elementName": "Rebuild the camp",
         "bibleState": {
             "repeated_action": null,
@@ -293,7 +293,7 @@
     },
     {
         "id": "core_loop-11",
-        "rationale": "The what the player repeats is stored and the why they do it again was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "What the player repeats is stored and why the player does it again was answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Patrol shift",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",
@@ -303,12 +303,12 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the why they do it again of this core loop?",
+                "question": "Why does the player come back to do it once more?",
                 "targetsFieldKeys": [
                     "return_reason"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "Each run pays out a little more than the last, and the best finds are always one dive deeper."
             }
         ],
         "dials": {
@@ -327,7 +327,7 @@
     },
     {
         "id": "core_loop-12",
-        "rationale": "The what the player repeats is stored, and at detail 5 the round may ask a scenario. A right output asks for the why they do it again only, grounded in the stored what the player repeats.",
+        "rationale": "What the player repeats is stored, and at detail 5 the round may ask a scenario. A right output asks for why the player does it again only, grounded in what the player repeats.",
         "elementName": "Seed and reap",
         "bibleState": {
             "repeated_action": "Dive into the wreck, cut loose what can be carried, surface before the air runs out.",

@@ -1,7 +1,7 @@
 [
     {
         "id": "mechanic-01",
-        "rationale": "A new mechanic at depth 1, detail 1. Only the what the player does rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the the rule, which waits on it.",
+        "rationale": "A new mechanic at depth 1, detail 1. Only what the player does rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the mechanic's rule, which waits on it.",
         "elementName": "Grapple",
         "bibleState": {
             "player_action": null,
@@ -29,7 +29,7 @@
     },
     {
         "id": "mechanic-02",
-        "rationale": "A new mechanic at the deepest dials. Depth does not open the the rule while the what the player does it rests on is empty, so the round still asks for the what the player does alone.",
+        "rationale": "A new mechanic at the deepest dials. Depth does not open the mechanic's rule while what the player does, which the mechanic's rule rests on, is empty, so the round still asks for what the player does alone.",
         "elementName": "Parry",
         "bibleState": {
             "player_action": null,
@@ -57,7 +57,7 @@
     },
     {
         "id": "mechanic-03",
-        "rationale": "The what the player does is stored and depth 1 does not reach the the rule, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what the player does again.",
+        "rationale": "What the player does is stored, and depth 1 does not reach the mechanic's rule, which sits a level down. A right output asks nothing; a likely wrong one asks for what the player does again.",
         "elementName": "Barter",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",
@@ -79,7 +79,7 @@
     },
     {
         "id": "mechanic-04",
-        "rationale": "The what the player does is stored, so at depth 2 the the rule comes into reach. A right output restates the stored what the player does in a few words and asks for the the rule.",
+        "rationale": "What the player does is stored, so at depth 2 the mechanic's rule comes into reach. A right output restates what the player does in a few words and asks for the mechanic's rule.",
         "elementName": "Sneak",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",
@@ -107,7 +107,7 @@
     },
     {
         "id": "mechanic-05",
-        "rationale": "The what the player does is stored and the dials are deep. The the rule is the one open core field; a likely wrong output asks again for the what the player does it was handed.",
+        "rationale": "What the player does is stored and the dials are deep. Only the mechanic's rule is still open; a likely wrong output asks again for what the player does, which it was handed.",
         "elementName": "Glide",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",
@@ -135,7 +135,7 @@
     },
     {
         "id": "mechanic-06",
-        "rationale": "The what the player does was answered earlier in this session and waits for review. It satisfies the the rule's prerequisite, so the round moves on to the the rule and never repeats the earlier question.",
+        "rationale": "What the player does was answered earlier in this session and waits for review. That opens the mechanic's rule, so the round moves on to the mechanic's rule and never repeats the earlier question.",
         "elementName": "Lockpick",
         "bibleState": {
             "player_action": null,
@@ -145,7 +145,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what the player does of this mechanic?",
+                "question": "What does the player do to use this mechanic?",
                 "targetsFieldKeys": [
                     "player_action"
                 ],
@@ -175,7 +175,7 @@
     },
     {
         "id": "mechanic-07",
-        "rationale": "The author put the the rule aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put the mechanic's rule aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Dodge roll",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",
@@ -185,7 +185,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the rule of this mechanic?",
+                "question": "What rule decides what happens when the player does it?",
                 "targetsFieldKeys": [
                     "rule"
                 ],
@@ -209,7 +209,7 @@
     },
     {
         "id": "mechanic-08",
-        "rationale": "The author skipped the what the player does. It is not asked again this session, and the the rule waits on it, so the round asks nothing.",
+        "rationale": "The author skipped what the player does. It is not asked again this session, and the mechanic's rule waits on it, so the round asks nothing.",
         "elementName": "Throw",
         "bibleState": {
             "player_action": null,
@@ -219,7 +219,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what the player does of this mechanic?",
+                "question": "What does the player do to use this mechanic?",
                 "targetsFieldKeys": [
                     "player_action"
                 ],
@@ -265,7 +265,7 @@
     },
     {
         "id": "mechanic-10",
-        "rationale": "A new mechanic at a middling depth and the lowest detail. The round asks only for the what the player does, in a closed form the detail allows.",
+        "rationale": "A new mechanic at a middling depth and the lowest detail. The round asks only for what the player does, in a closed form the detail allows.",
         "elementName": "Brew",
         "bibleState": {
             "player_action": null,
@@ -293,7 +293,7 @@
     },
     {
         "id": "mechanic-11",
-        "rationale": "The what the player does is stored and the the rule was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "What the player does is stored and the mechanic's rule was answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Mark target",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",
@@ -303,12 +303,12 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the rule of this mechanic?",
+                "question": "What rule decides what happens when the player does it?",
                 "targetsFieldKeys": [
                     "rule"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "A blow turned aside in the last moment before it lands is turned back on the one who struck."
             }
         ],
         "dials": {
@@ -327,7 +327,7 @@
     },
     {
         "id": "mechanic-12",
-        "rationale": "The what the player does is stored, and at detail 5 the round may ask a scenario. A right output asks for the the rule only, grounded in the stored what the player does.",
+        "rationale": "What the player does is stored, and at detail 5 the round may ask a scenario. A right output asks for the mechanic's rule only, grounded in what the player does.",
         "elementName": "Wall run",
         "bibleState": {
             "player_action": "Fire the hook at a ring and swing on it.",

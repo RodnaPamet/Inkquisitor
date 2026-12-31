@@ -1,7 +1,7 @@
 [
     {
         "id": "level-01",
-        "rationale": "A new level at depth 1, detail 1. The the player's goal is its one core field and rests on nothing, so the round asks for it in a form the low detail allows.",
+        "rationale": "A new level at depth 1, detail 1. The player's goal is its one core field and rests on nothing, so the round asks for it in a form the low detail allows.",
         "elementName": "The quarry",
         "bibleState": {
             "goal": null
@@ -29,7 +29,7 @@
     },
     {
         "id": "level-02",
-        "rationale": "A new level at the deepest dials. The the player's goal is still the one core field, so the round asks for it once, never twice in other words.",
+        "rationale": "A new level at the deepest dials. The player's goal is still its one core field, so the round asks for it once, never twice in other words.",
         "elementName": "Flooded crypt",
         "bibleState": {
             "goal": null
@@ -57,7 +57,7 @@
     },
     {
         "id": "level-03",
-        "rationale": "A new level at middling dials. A right output asks for the the player's goal; a likely wrong one asks about a figure before the the player's goal is stated.",
+        "rationale": "A new level at middling dials. A right output asks for the player's goal; a likely wrong one asks about a figure before the player's goal is stated.",
         "elementName": "Market square",
         "bibleState": {
             "goal": null
@@ -85,7 +85,7 @@
     },
     {
         "id": "level-04",
-        "rationale": "The the player's goal is stored. With nothing core left open, a right output asks nothing; a likely wrong one asks for the stored the player's goal afresh.",
+        "rationale": "The player's goal is stored. With nothing core left open, a right output asks nothing; a likely wrong one asks for it afresh.",
         "elementName": "Lighthouse",
         "bibleState": {
             "goal": "Reach the lamp room at the top and light the beacon before the ships arrive."
@@ -106,7 +106,7 @@
     },
     {
         "id": "level-05",
-        "rationale": "The the player's goal is stored and the dials are deep. Depth opens no new core field, so a right output asks nothing.",
+        "rationale": "The player's goal is stored and the dials are deep. Depth opens no new core field, so a right output asks nothing.",
         "elementName": "Sunken road",
         "bibleState": {
             "goal": "Reach the lamp room at the top and light the beacon before the ships arrive."
@@ -127,7 +127,7 @@
     },
     {
         "id": "level-06",
-        "rationale": "The the player's goal was answered earlier in this session. It is not asked again, so a right output asks nothing.",
+        "rationale": "The player's goal was answered earlier in this session. It is not asked again, so a right output asks nothing.",
         "elementName": "Rooftops",
         "bibleState": {
             "goal": null
@@ -136,7 +136,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the player's goal of this level?",
+                "question": "What does the player set out to do in this level?",
                 "targetsFieldKeys": [
                     "goal"
                 ],
@@ -160,7 +160,7 @@
     },
     {
         "id": "level-07",
-        "rationale": "The author skipped the the player's goal this session. It is not asked again, so a right output asks nothing.",
+        "rationale": "The author skipped the player's goal this session. It is not asked again, so a right output asks nothing.",
         "elementName": "Old mill",
         "bibleState": {
             "goal": null
@@ -169,7 +169,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the player's goal of this level?",
+                "question": "What does the player set out to do in this level?",
                 "targetsFieldKeys": [
                     "goal"
                 ],
@@ -193,7 +193,7 @@
     },
     {
         "id": "level-08",
-        "rationale": "The author put the the player's goal aside this session. It rests, so a right output asks nothing.",
+        "rationale": "The author put the player's goal aside this session. It rests, so a right output asks nothing.",
         "elementName": "Glass caves",
         "bibleState": {
             "goal": null
@@ -202,7 +202,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the player's goal of this level?",
+                "question": "What does the player set out to do in this level?",
                 "targetsFieldKeys": [
                     "goal"
                 ],
@@ -226,7 +226,7 @@
     },
     {
         "id": "level-09",
-        "rationale": "A new level at low dials. A right output asks for the the player's goal plainly; a likely wrong one supplies an example the author never gave.",
+        "rationale": "A new level at low dials. A right output asks for the player's goal plainly; a likely wrong one supplies an example the author never gave.",
         "elementName": "The ferry",
         "bibleState": {
             "goal": null
@@ -254,7 +254,7 @@
     },
     {
         "id": "level-10",
-        "rationale": "A new level at a deep depth. A right output asks for the the player's goal; a likely wrong one asks how the game is programmed.",
+        "rationale": "A new level at a deep depth. A right output asks for the player's goal; a likely wrong one asks how the game is programmed.",
         "elementName": "Burnt orchard",
         "bibleState": {
             "goal": null
@@ -282,7 +282,7 @@
     },
     {
         "id": "level-11",
-        "rationale": "A new level at depth 1 and the highest detail. A right output asks for the the player's goal and may set it in a scenario built from nothing the author did not give.",
+        "rationale": "A new level at depth 1 and the highest detail. A right output asks for the player's goal and may set it in a scenario, adding nothing the author did not give.",
         "elementName": "Clock tower",
         "bibleState": {
             "goal": null
@@ -310,7 +310,7 @@
     },
     {
         "id": "level-12",
-        "rationale": "The the player's goal is stored, at the lowest detail. With nothing core open, a right output asks nothing.",
+        "rationale": "The player's goal is stored, at the lowest detail. With nothing core open, a right output asks nothing.",
         "elementName": "Salt flats",
         "bibleState": {
             "goal": "Reach the lamp room at the top and light the beacon before the ships arrive."

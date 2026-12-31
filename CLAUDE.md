@@ -1410,7 +1410,7 @@ Phase 12.5, first pull request (a game's craft packs, its relations pack and its
 src/lib/interview/packs/game/ → craft/<kind>/ (the eleven, 12 cases each), relations/ (`game-relations`: exactly the four keys of
                                relationFieldKeysFor('GAME')), personas/<game-*>/ (four voices, each its own situations.json); STRUCTURAL records
 src/lib/interview/packs.ts   → per-pack fixed bullets (a game's: no words a player reads), open-only keys (a non-OPEN example on one is refused),
-                               relationPackNameOf (a link between two game kinds → game-relations, else relations), isGamePackFile
+                               relationPackNameOf (a link type a game template declares → game-relations, else relations), isGamePackFile
 src/lib/interview/vocabulary.ts, game-personas.ts → GAME_PERSONA_KEYS, personasFor(medium); prisma/migrations/20261231190000_game_personas
 src/app-layer/usecases/interview-personas.ts → assertPersonasInMedium (400 PERSONA_NOT_FOR_MEDIUM); resolveDials(layers, medium) drops the rest
 src/lib/interview/pack-mount.ts → judgedPackNames: a game's packs are judged at start and by the launch once GAME_RELEASED
@@ -4891,8 +4891,9 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   12.5's second part and 12.10; the question call is shown it since 12.5a, its kinds being interviewable. A page offers
   no interview about a kind with no pack (`isInterviewableKind`).
 - **A game's packs and voices (Phase 12.5a; D74, D75).** A game's packs live under `packs/game/` and never edit
-  `QUESTION_PROMPT`, `RECONCILE_PROMPT` or the story's packs and sets (`book-unchanged.test.ts`). A link between two of a
-  game's kinds is asked with `game-relations`, anything else with `relations` (`relationPackNameOf`, the one reading).
+  `QUESTION_PROMPT`, `RECONCILE_PROMPT` or the story's packs and sets (`book-unchanged.test.ts`). A link of a type a
+  game's template declares is asked with `game-relations`, anything else (`related_to` too) with `relations`
+  (`relationPackNameOf`, the one reading).
   A `playerText` field is OPEN only and never carries a suggestion (strip `PLAYER_TEXT`): a model may ask for the
   author's words, never offer any (D75). Voices are `personasFor(medium)`; a request or a project's defaults naming the
   other medium's is 400 `PERSONA_NOT_FOR_MEDIUM`, the workspace's defaults hold a book's alone, and `resolveDials`

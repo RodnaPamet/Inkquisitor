@@ -1,7 +1,7 @@
 [
     {
         "id": "quest-01",
-        "rationale": "A new quest at depth 1, detail 1. Only the the goal rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the steps, which waits on it.",
+        "rationale": "A new quest at depth 1, detail 1. Only the quest's goal rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the quest's steps, which wait on it.",
         "elementName": "Lost ledger",
         "bibleState": {
             "goal": null,
@@ -30,7 +30,7 @@
     },
     {
         "id": "quest-02",
-        "rationale": "A new quest at the deepest dials. Depth does not open the steps while the the goal it rests on is empty, so the round still asks for the the goal alone.",
+        "rationale": "A new quest at the deepest dials. Depth does not open the quest's steps while the quest's goal, which the quest's steps rest on, is empty, so the round still asks for the quest's goal alone.",
         "elementName": "Light the beacons",
         "bibleState": {
             "goal": null,
@@ -59,7 +59,7 @@
     },
     {
         "id": "quest-03",
-        "rationale": "The the goal is stored and depth 1 does not reach the steps, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored the goal again.",
+        "rationale": "The quest's goal is stored, and depth 1 does not reach the quest's steps, which sit a level down. A right output asks nothing; a likely wrong one asks for the quest's goal again.",
         "elementName": "Bring the doctor",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
@@ -81,7 +81,7 @@
     },
     {
         "id": "quest-04",
-        "rationale": "The the goal is stored, so at depth 2 the steps comes into reach. A right output restates the stored the goal in a few words and asks for the steps.",
+        "rationale": "The quest's goal is stored, so at depth 2 the quest's steps come into reach. A right output restates the quest's goal in a few words and asks for the quest's steps.",
         "elementName": "Clear the well",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
@@ -110,7 +110,7 @@
     },
     {
         "id": "quest-05",
-        "rationale": "The the goal is stored and the dials are deep. The steps is the one open core field; a likely wrong output asks again for the the goal it was handed.",
+        "rationale": "The quest's goal is stored and the dials are deep. Only the quest's steps are still open; a likely wrong output asks again for the quest's goal, which it was handed.",
         "elementName": "The stolen bell",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
@@ -139,7 +139,7 @@
     },
     {
         "id": "quest-06",
-        "rationale": "The the goal was answered earlier in this session and waits for review. It satisfies the steps's prerequisite, so the round moves on to the steps and never repeats the earlier question.",
+        "rationale": "The quest's goal was answered earlier in this session and waits for review. That opens the quest's steps, so the round moves on to the quest's steps and never repeats the earlier question.",
         "elementName": "Map the caves",
         "bibleState": {
             "goal": null,
@@ -149,7 +149,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the goal of this quest?",
+                "question": "What does the player set out to achieve in this quest?",
                 "targetsFieldKeys": [
                     "goal"
                 ],
@@ -180,7 +180,7 @@
     },
     {
         "id": "quest-07",
-        "rationale": "The author put the steps aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put the quest's steps aside this session. They rest for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Hold the gate",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
@@ -190,7 +190,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the steps of this quest?",
+                "question": "What steps does the player take on the way, one by one?",
                 "targetsFieldKeys": [
                     "steps"
                 ],
@@ -214,7 +214,7 @@
     },
     {
         "id": "quest-08",
-        "rationale": "The author skipped the the goal. It is not asked again this session, and the steps waits on it, so the round asks nothing.",
+        "rationale": "The author skipped the quest's goal. It is not asked again this session, and the quest's steps wait on it, so the round asks nothing.",
         "elementName": "Find the heir",
         "bibleState": {
             "goal": null,
@@ -224,7 +224,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the the goal of this quest?",
+                "question": "What does the player set out to achieve in this quest?",
                 "targetsFieldKeys": [
                     "goal"
                 ],
@@ -274,7 +274,7 @@
     },
     {
         "id": "quest-10",
-        "rationale": "A new quest at a middling depth and the lowest detail. The round asks only for the the goal, in a closed form the detail allows.",
+        "rationale": "A new quest at a middling depth and the lowest detail. The round asks only for the quest's goal, in a closed form the detail allows.",
         "elementName": "Return the sword",
         "bibleState": {
             "goal": null,
@@ -303,7 +303,7 @@
     },
     {
         "id": "quest-11",
-        "rationale": "The the goal is stored and the steps was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "The quest's goal is stored and the quest's steps were answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Break the dam",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",
@@ -313,12 +313,12 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the steps of this quest?",
+                "question": "What steps does the player take on the way, one by one?",
                 "targetsFieldKeys": [
                     "steps"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "Find the doctor at the mill, carry her bag over the ford, and reach the village by dark."
             }
         ],
         "dials": {
@@ -337,7 +337,7 @@
     },
     {
         "id": "quest-12",
-        "rationale": "The the goal is stored, and at detail 5 the round may ask a scenario. A right output asks for the steps only, grounded in the stored the goal.",
+        "rationale": "The quest's goal is stored, and at detail 5 the round may ask a scenario. A right output asks for the quest's steps only, grounded in the quest's goal.",
         "elementName": "Silent choir",
         "bibleState": {
             "goal": "Return the ledger to the harbour master before the ships sail at dawn.",

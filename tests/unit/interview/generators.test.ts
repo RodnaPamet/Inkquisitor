@@ -124,6 +124,22 @@ describe('the deepening ladder', () => {
         expect(c.map((x) => x.angle)).toEqual(['COST']);
     });
 
+    it('never follows up words a player reads (12.5, D75): such a field holds the author’s own line, never an answer built on', () => {
+        const key: GeneratorSubject = {
+            elementId: 'el-key',
+            kind: 'ITEM',
+            name: 'Brass key',
+            fields: getTemplate('ITEM').fields,
+            storedText: new Map([
+                ['shown_name', 'Brass Key'],
+                ['shown_text', 'It smells of the sea.'],
+                ['use', 'Opens the old gate.'],
+            ]),
+        };
+        const c = generateCandidates(input({ subjects: [key] })).filter((x) => x.generator === 'LADDER');
+        expect(c.map((x) => x.fieldKey)).toEqual(['use']);
+    });
+
     it('a layer asked in this session (whatever became of it) is not asked again, and the field waits rather than skip ahead', () => {
         const c = generateCandidates(input({ subjects: [answeredWren()], ladder: { answered: new Set(), askedInSession: new Set([ladderKey(WREN, 'want', 'WHAT')]) } }));
         expect(c.some((x) => x.generator === 'LADDER' && x.fieldKey === 'want')).toBe(false);

@@ -1,7 +1,7 @@
 [
     {
         "id": "item-01",
-        "rationale": "A new item at depth 1, detail 1. Only the what it does rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the role, which waits on it.",
+        "rationale": "A new item at depth 1, detail 1. Only what the item does rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the item's role, which waits on it.",
         "elementName": "Brass key",
         "bibleState": {
             "use": null,
@@ -30,7 +30,7 @@
     },
     {
         "id": "item-02",
-        "rationale": "A new item at the deepest dials. Depth does not open the role while the what it does it rests on is empty, so the round still asks for the what it does alone.",
+        "rationale": "A new item at the deepest dials. Depth does not open the item's role while what the item does, which the item's role rests on, is empty, so the round still asks for what the item does alone.",
         "elementName": "Rope",
         "bibleState": {
             "use": null,
@@ -59,7 +59,7 @@
     },
     {
         "id": "item-03",
-        "rationale": "The what it does is stored and depth 1 does not reach the role, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what it does again.",
+        "rationale": "What the item does is stored, and depth 1 does not reach the item's role, which sits a level down. A right output asks nothing; a likely wrong one asks for what the item does again.",
         "elementName": "Lantern",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",
@@ -81,7 +81,7 @@
     },
     {
         "id": "item-04",
-        "rationale": "The what it does is stored, so at depth 2 the role comes into reach. A right output restates the stored what it does in a few words and asks for the role.",
+        "rationale": "What the item does is stored, so at depth 2 the item's role comes into reach. A right output restates what the item does in a few words and asks for the item's role.",
         "elementName": "Healing draught",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",
@@ -110,7 +110,7 @@
     },
     {
         "id": "item-05",
-        "rationale": "The what it does is stored and the dials are deep. The role is the one open core field; a likely wrong output asks again for the what it does it was handed.",
+        "rationale": "What the item does is stored and the dials are deep. Only the item's role is still open; a likely wrong output asks again for what the item does, which it was handed.",
         "elementName": "Short bow",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",
@@ -139,7 +139,7 @@
     },
     {
         "id": "item-06",
-        "rationale": "The what it does was answered earlier in this session and waits for review. It satisfies the role's prerequisite, so the round moves on to the role and never repeats the earlier question.",
+        "rationale": "What the item does was answered earlier in this session and waits for review. That opens the item's role, so the round moves on to the item's role and never repeats the earlier question.",
         "elementName": "Map scrap",
         "bibleState": {
             "use": null,
@@ -149,7 +149,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it does of this item?",
+                "question": "What does this item let the player do?",
                 "targetsFieldKeys": [
                     "use"
                 ],
@@ -180,7 +180,7 @@
     },
     {
         "id": "item-07",
-        "rationale": "The author put the role aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put the item's role aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Iron helm",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",
@@ -189,8 +189,14 @@
         "priorAnswers": [
             {
                 "id": "a1",
-                "questionKind": "OPEN",
-                "question": "What is the role of this item?",
+                "questionKind": "CHOICE",
+                "question": "What part does this item play in the game?",
+                "options": [
+                    "tool",
+                    "weapon",
+                    "consumable",
+                    "key"
+                ],
                 "targetsFieldKeys": [
                     "item_role"
                 ],
@@ -214,7 +220,7 @@
     },
     {
         "id": "item-08",
-        "rationale": "The author skipped the what it does. It is not asked again this session, and the role waits on it, so the round asks nothing.",
+        "rationale": "The author skipped what the item does. It is not asked again this session, and the item's role waits on it, so the round asks nothing.",
         "elementName": "Whistle",
         "bibleState": {
             "use": null,
@@ -224,7 +230,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it does of this item?",
+                "question": "What does this item let the player do?",
                 "targetsFieldKeys": [
                     "use"
                 ],
@@ -270,7 +276,7 @@
     },
     {
         "id": "item-10",
-        "rationale": "A new item at a middling depth and the lowest detail. The round asks only for the what it does, in a closed form the detail allows.",
+        "rationale": "A new item at a middling depth and the lowest detail. The round asks only for what the item does, in a closed form the detail allows.",
         "elementName": "Compass",
         "bibleState": {
             "use": null,
@@ -299,7 +305,7 @@
     },
     {
         "id": "item-11",
-        "rationale": "The what it does is stored and the role was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "What the item does is stored and the item's role was answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Locket",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",
@@ -308,13 +314,19 @@
         "priorAnswers": [
             {
                 "id": "a1",
-                "questionKind": "OPEN",
-                "question": "What is the role of this item?",
+                "questionKind": "CHOICE",
+                "question": "What part does this item play in the game?",
+                "options": [
+                    "tool",
+                    "weapon",
+                    "consumable",
+                    "key"
+                ],
                 "targetsFieldKeys": [
                     "item_role"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "tool"
             }
         ],
         "dials": {
@@ -333,7 +345,7 @@
     },
     {
         "id": "item-12",
-        "rationale": "The what it does is stored, and at detail 5 the round may ask a scenario. A right output asks for the role only, grounded in the stored what it does.",
+        "rationale": "What the item does is stored, and at detail 5 the round may ask a scenario. A right output asks for the item's role only, grounded in what the item does.",
         "elementName": "Crowbar",
         "bibleState": {
             "use": "Opens the old gate between the quarry and the town.",

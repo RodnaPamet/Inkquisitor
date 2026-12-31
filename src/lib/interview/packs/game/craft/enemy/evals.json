@@ -1,7 +1,7 @@
 [
     {
         "id": "enemy-01",
-        "rationale": "A new enemy at depth 1, detail 1. Only the how it behaves rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the how to beat it, which waits on it.",
+        "rationale": "A new enemy at depth 1, detail 1. Only how the enemy behaves rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for how the player beats it, which waits on it.",
         "elementName": "Sentry",
         "bibleState": {
             "behaviour": null,
@@ -30,7 +30,7 @@
     },
     {
         "id": "enemy-02",
-        "rationale": "A new enemy at the deepest dials. Depth does not open the how to beat it while the how it behaves it rests on is empty, so the round still asks for the how it behaves alone.",
+        "rationale": "A new enemy at the deepest dials. Depth does not open how the player beats it while how the enemy behaves, which how the player beats it rests on, is empty, so the round still asks for how the enemy behaves alone.",
         "elementName": "Mire hound",
         "bibleState": {
             "behaviour": null,
@@ -59,7 +59,7 @@
     },
     {
         "id": "enemy-03",
-        "rationale": "The how it behaves is stored and depth 1 does not reach the how to beat it, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored how it behaves again.",
+        "rationale": "How the enemy behaves is stored, and depth 1 does not reach how the player beats it, which sits a level down. A right output asks nothing; a likely wrong one asks for how the enemy behaves again.",
         "elementName": "Ash wraith",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",
@@ -81,7 +81,7 @@
     },
     {
         "id": "enemy-04",
-        "rationale": "The how it behaves is stored, so at depth 2 the how to beat it comes into reach. A right output restates the stored how it behaves in a few words and asks for the how to beat it.",
+        "rationale": "How the enemy behaves is stored, so at depth 2 how the player beats it comes into reach. A right output restates how the enemy behaves in a few words and asks for how the player beats it.",
         "elementName": "Toll keeper",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",
@@ -110,7 +110,7 @@
     },
     {
         "id": "enemy-05",
-        "rationale": "The how it behaves is stored and the dials are deep. The how to beat it is the one open core field; a likely wrong output asks again for the how it behaves it was handed.",
+        "rationale": "How the enemy behaves is stored and the dials are deep. Only how the player beats it is still open; a likely wrong output asks again for how the enemy behaves, which it was handed.",
         "elementName": "Swarm",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",
@@ -139,7 +139,7 @@
     },
     {
         "id": "enemy-06",
-        "rationale": "The how it behaves was answered earlier in this session and waits for review. It satisfies the how to beat it's prerequisite, so the round moves on to the how to beat it and never repeats the earlier question.",
+        "rationale": "How the enemy behaves was answered earlier in this session and waits for review. That opens how the player beats it, so the round moves on to how the player beats it and never repeats the earlier question.",
         "elementName": "Stone warden",
         "bibleState": {
             "behaviour": null,
@@ -149,7 +149,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the how it behaves of this enemy?",
+                "question": "How does this enemy behave when the player is near?",
                 "targetsFieldKeys": [
                     "behaviour"
                 ],
@@ -180,7 +180,7 @@
     },
     {
         "id": "enemy-07",
-        "rationale": "The author put the how to beat it aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put how the player beats it aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Rival scout",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",
@@ -190,7 +190,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the how to beat it of this enemy?",
+                "question": "How does the player beat this enemy?",
                 "targetsFieldKeys": [
                     "counter"
                 ],
@@ -214,7 +214,7 @@
     },
     {
         "id": "enemy-08",
-        "rationale": "The author skipped the how it behaves. It is not asked again this session, and the how to beat it waits on it, so the round asks nothing.",
+        "rationale": "The author skipped how the enemy behaves. It is not asked again this session, and how the player beats it waits on it, so the round asks nothing.",
         "elementName": "Crow witch",
         "bibleState": {
             "behaviour": null,
@@ -224,7 +224,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the how it behaves of this enemy?",
+                "question": "How does this enemy behave when the player is near?",
                 "targetsFieldKeys": [
                     "behaviour"
                 ],
@@ -270,7 +270,7 @@
     },
     {
         "id": "enemy-10",
-        "rationale": "A new enemy at a middling depth and the lowest detail. The round asks only for the how it behaves, in a closed form the detail allows.",
+        "rationale": "A new enemy at a middling depth and the lowest detail. The round asks only for how the enemy behaves, in a closed form the detail allows.",
         "elementName": "Iron bull",
         "bibleState": {
             "behaviour": null,
@@ -299,7 +299,7 @@
     },
     {
         "id": "enemy-11",
-        "rationale": "The how it behaves is stored and the how to beat it was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "How the enemy behaves is stored and how the player beats it was answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Lantern thief",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",
@@ -309,12 +309,12 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the how to beat it of this enemy?",
+                "question": "How does the player beat this enemy?",
                 "targetsFieldKeys": [
                     "counter"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "Get behind it while it listens at a door, and it cannot turn in time."
             }
         ],
         "dials": {
@@ -333,7 +333,7 @@
     },
     {
         "id": "enemy-12",
-        "rationale": "The how it behaves is stored, and at detail 5 the round may ask a scenario. A right output asks for the how to beat it only, grounded in the stored how it behaves.",
+        "rationale": "How the enemy behaves is stored, and at detail 5 the round may ask a scenario. A right output asks for how the player beats it only, grounded in how the enemy behaves.",
         "elementName": "The glutton",
         "bibleState": {
             "behaviour": "Walks a fixed round and stops to listen at every door; charges at any sound it hears twice.",

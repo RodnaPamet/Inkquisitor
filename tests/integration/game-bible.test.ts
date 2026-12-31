@@ -25,7 +25,8 @@ import { addRelation, getRelation } from '@/app-layer/usecases/bible-relations';
 import { searchBook } from '@/app-layer/usecases/book-search';
 import { createBook } from '@/app-layer/usecases/books';
 import { getGapHuntPage, runGapHunt } from '@/app-layer/usecases/gap-hunts';
-import { GAME_RECONCILE_NOT_EVALUATED, loadRoundInput } from '@/app-layer/usecases/enrichment-reconcile';
+import { closeRoundAndReconcile, GAME_RECONCILE_NOT_EVALUATED, loadRoundInput, reconcileRound } from '@/app-layer/usecases/enrichment-reconcile';
+import { answerQuestion } from '@/app-layer/usecases/interview-answers';
 import { RELATED_MAX } from '@/app-layer/usecases/interview-state';
 import { getBookInterviewDefaults, setBookInterviewDefaults, setWorkspaceInterviewDefaults } from '@/app-layer/usecases/interview-defaults';
 import { startInterview } from '@/app-layer/usecases/interviews';
@@ -471,6 +472,23 @@ describe('the game’s packs and voices (12.5a)', () => {
         expect(await prisma.enrichmentProposal.count({ where: { sessionId } })).toBe(0);
         // Asked again, it waits again: the answers are kept for the game's reconcile.
         expect(await prisma.answer.count({ where: { question: { sessionId } } })).toBeGreaterThan(0);
+        const again = await reconcileRound(ctx, seeded.gameId, sessionId, '1', { reconciler: stubReconciler(calls) });
+        expect([again.status, again.outcome]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED']);
+        expect(calls.n).toBe(0);
+
+        // A story's link (`related_to`, asked with the story's pack) with a game's entry at one end waits too: the book's
+        // reconcile never saw a level at the end of a link.
+        const linkId = (await addRelation(ctx, seeded.gameId, { fromElementId: seeded.orenId, toElementId: seeded.levelId, type: 'related_to' })).id;
+        const linkView = await startInterview(ctx, seeded.gameId, { scope: 'SELECTION', relationIds: [linkId], depth: 2, detail: 3 }, DEPS());
+        expect(linkView.round!.questions.length).toBeGreaterThan(0);
+        for (const q of linkView.round!.questions) {
+            const body = q.kind === 'CHOICE' || q.kind === 'EITHER_OR' ? { choice: q.options![0] } : q.kind === 'SCALE' ? { scale: 3 } : { text: 'Oren dived the vault once, and never again.' };
+            await answerQuestion(ctx, seeded.gameId, linkView.session.id, q.id, body);
+        }
+        await closeRoundAndReconcile(ctx, seeded.gameId, linkView.session.id, String(linkView.round!.number), { skipUnanswered: true }, { reconciler: stubReconciler(calls) });
+        const linkRun = await prisma.reconcileRun.findFirstOrThrow({ where: { sessionId: linkView.session.id } });
+        expect([linkRun.status, linkRun.outcome]).toEqual(['REFUSED', 'RECONCILE_NOT_EVALUATED']);
+        expect(calls.n).toBe(0);
 
         const story = (await createElement(ctx, seeded.gameId, { kind: 'CHARACTER', name: 'The verger' })).id;
         const other = await seedReconciledRound(ctx, seeded.gameId, story, { reconciler: stubReconciler(calls) });

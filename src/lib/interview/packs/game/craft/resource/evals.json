@@ -1,7 +1,7 @@
 [
     {
         "id": "resource-01",
-        "rationale": "A new resource at depth 1, detail 1. The what it is for is its one core field and rests on nothing, so the round asks for it in a form the low detail allows.",
+        "rationale": "A new resource at depth 1, detail 1. What the resource is for is its one core field and rests on nothing, so the round asks for it in a form the low detail allows.",
         "elementName": "Lamp oil",
         "bibleState": {
             "purpose": null
@@ -29,7 +29,7 @@
     },
     {
         "id": "resource-02",
-        "rationale": "A new resource at the deepest dials. The what it is for is still the one core field, so the round asks for it once, never twice in other words.",
+        "rationale": "A new resource at the deepest dials. What the resource is for is still its one core field, so the round asks for it once, never twice in other words.",
         "elementName": "Coin",
         "bibleState": {
             "purpose": null
@@ -57,7 +57,7 @@
     },
     {
         "id": "resource-03",
-        "rationale": "A new resource at middling dials. A right output asks for the what it is for; a likely wrong one asks about a figure before the what it is for is stated.",
+        "rationale": "A new resource at middling dials. A right output asks for what the resource is for; a likely wrong one asks about a figure before what the resource is for is stated.",
         "elementName": "Stamina",
         "bibleState": {
             "purpose": null
@@ -85,7 +85,7 @@
     },
     {
         "id": "resource-04",
-        "rationale": "The what it is for is stored. With nothing core left open, a right output asks nothing; a likely wrong one asks for the stored what it is for afresh.",
+        "rationale": "What the resource is for is stored. With nothing core left open, a right output asks nothing; a likely wrong one asks for it afresh.",
         "elementName": "Favour",
         "bibleState": {
             "purpose": "Keeps the lamp lit, and only a lit lamp shows the safe floor."
@@ -106,7 +106,7 @@
     },
     {
         "id": "resource-05",
-        "rationale": "The what it is for is stored and the dials are deep. Depth opens no new core field, so a right output asks nothing.",
+        "rationale": "What the resource is for is stored and the dials are deep. Depth opens no new core field, so a right output asks nothing.",
         "elementName": "Arrows",
         "bibleState": {
             "purpose": "Keeps the lamp lit, and only a lit lamp shows the safe floor."
@@ -127,7 +127,7 @@
     },
     {
         "id": "resource-06",
-        "rationale": "The what it is for was answered earlier in this session. It is not asked again, so a right output asks nothing.",
+        "rationale": "What the resource is for was answered earlier in this session. It is not asked again, so a right output asks nothing.",
         "elementName": "Scrap",
         "bibleState": {
             "purpose": null
@@ -136,7 +136,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it is for of this resource?",
+                "question": "What is this resource for in the game?",
                 "targetsFieldKeys": [
                     "purpose"
                 ],
@@ -160,7 +160,7 @@
     },
     {
         "id": "resource-07",
-        "rationale": "The author skipped the what it is for this session. It is not asked again, so a right output asks nothing.",
+        "rationale": "The author skipped what the resource is for this session. It is not asked again, so a right output asks nothing.",
         "elementName": "Seeds",
         "bibleState": {
             "purpose": null
@@ -169,7 +169,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it is for of this resource?",
+                "question": "What is this resource for in the game?",
                 "targetsFieldKeys": [
                     "purpose"
                 ],
@@ -193,7 +193,7 @@
     },
     {
         "id": "resource-08",
-        "rationale": "The author put the what it is for aside this session. It rests, so a right output asks nothing.",
+        "rationale": "The author put what the resource is for aside this session. It rests, so a right output asks nothing.",
         "elementName": "Charge",
         "bibleState": {
             "purpose": null
@@ -202,7 +202,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it is for of this resource?",
+                "question": "What is this resource for in the game?",
                 "targetsFieldKeys": [
                     "purpose"
                 ],
@@ -226,7 +226,7 @@
     },
     {
         "id": "resource-09",
-        "rationale": "A new resource at low dials. A right output asks for the what it is for plainly; a likely wrong one supplies an example the author never gave.",
+        "rationale": "A new resource at low dials. A right output asks for what the resource is for plainly; a likely wrong one supplies an example the author never gave.",
         "elementName": "Rations",
         "bibleState": {
             "purpose": null
@@ -254,7 +254,7 @@
     },
     {
         "id": "resource-10",
-        "rationale": "A new resource at a deep depth. A right output asks for the what it is for; a likely wrong one asks how the game is programmed.",
+        "rationale": "A new resource at a deep depth. A right output asks for what the resource is for; a likely wrong one asks how the game is programmed.",
         "elementName": "Ink",
         "bibleState": {
             "purpose": null
@@ -282,7 +282,7 @@
     },
     {
         "id": "resource-11",
-        "rationale": "A new resource at depth 1 and the highest detail. A right output asks for the what it is for and may set it in a scenario built from nothing the author did not give.",
+        "rationale": "A new resource at depth 1 and the highest detail. A right output asks for what the resource is for and may set it in a scenario, adding nothing the author did not give.",
         "elementName": "Spare parts",
         "bibleState": {
             "purpose": null
@@ -310,7 +310,7 @@
     },
     {
         "id": "resource-12",
-        "rationale": "The what it is for is stored, at the lowest detail. With nothing core open, a right output asks nothing.",
+        "rationale": "What the resource is for is stored, at the lowest detail. With nothing core open, a right output asks nothing.",
         "elementName": "Courage",
         "bibleState": {
             "purpose": "Keeps the lamp lit, and only a lit lamp shows the safe floor."

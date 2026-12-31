@@ -6,7 +6,7 @@
     "contentHash": "sha256:d42985d1873b89420271e35582e6d4bfcc9a32372b7f33cfaa97c15d18c2caa9"
   },
   "set": {
-    "hash": "sha256:2b8b3e108783b7f34b8fd53fad9b3a85cec0785848ec4a2d2c24abcae224aa15"
+    "hash": "sha256:6f9c7e75339af536ede433c47bb00e3ef6c972ca4beaa67153a38c3a7a11c199"
   },
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
@@ -14,7 +14,7 @@
     "kind": "structural",
     "id": "structural-generator.2"
   },
-  "ranAt": "2026-12-31T17:54:20.201Z",
+  "ranAt": "2026-12-31T19:34:27.221Z",
   "answers": [
     {
       "caseId": "asset-01",

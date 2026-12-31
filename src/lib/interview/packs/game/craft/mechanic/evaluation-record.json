@@ -6,7 +6,7 @@
     "contentHash": "sha256:e71b7b76b920065cd09330b83752e3a4b33b6f14e1313b66bc35cc8178e73edd"
   },
   "set": {
-    "hash": "sha256:447823986bde2f7e4d9758150a29dea04b3ec9cc9fa509e62f438dae11fbc7f9"
+    "hash": "sha256:dd0a29e04fc2b4ed8e29b80d81c7765a11374f0651669cdbbf7211c54e1b6fc5"
   },
   "promptVersion": "question-generation.5.6.0",
   "promptHash": "sha256:30b2c451315a85acfea78f4e70375b7005acd26611b7220b306fbc94d6e31296",
@@ -14,7 +14,7 @@
     "kind": "structural",
     "id": "structural-generator.2"
   },
-  "ranAt": "2026-12-31T17:54:19.109Z",
+  "ranAt": "2026-12-31T19:34:28.149Z",
   "answers": [
     {
       "caseId": "mechanic-01",

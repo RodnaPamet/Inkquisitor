@@ -1,7 +1,7 @@
 [
     {
         "id": "system-01",
-        "rationale": "A new system at depth 1, detail 1. Only the what it is for rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the its rules, which waits on it.",
+        "rationale": "A new system at depth 1, detail 1. Only what the system is for rests on nothing, so the round asks for it in a form the low detail allows. A likely wrong output reaches for the system's rules, which wait on it.",
         "elementName": "Weather",
         "bibleState": {
             "purpose": null,
@@ -29,7 +29,7 @@
     },
     {
         "id": "system-02",
-        "rationale": "A new system at the deepest dials. Depth does not open the its rules while the what it is for it rests on is empty, so the round still asks for the what it is for alone.",
+        "rationale": "A new system at the deepest dials. Depth does not open the system's rules while what the system is for, which the system's rules rest on, is empty, so the round still asks for what the system is for alone.",
         "elementName": "Reputation",
         "bibleState": {
             "purpose": null,
@@ -57,7 +57,7 @@
     },
     {
         "id": "system-03",
-        "rationale": "The what it is for is stored and depth 1 does not reach the its rules, which sits a level down. A right output asks nothing; a likely wrong one asks for the stored what it is for again.",
+        "rationale": "What the system is for is stored, and depth 1 does not reach the system's rules, which sit a level down. A right output asks nothing; a likely wrong one asks for what the system is for again.",
         "elementName": "Day and night",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
@@ -79,7 +79,7 @@
     },
     {
         "id": "system-04",
-        "rationale": "The what it is for is stored, so at depth 2 the its rules comes into reach. A right output restates the stored what it is for in a few words and asks for the its rules.",
+        "rationale": "What the system is for is stored, so at depth 2 the system's rules come into reach. A right output restates what the system is for in a few words and asks for the system's rules.",
         "elementName": "The tide",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
@@ -107,7 +107,7 @@
     },
     {
         "id": "system-05",
-        "rationale": "The what it is for is stored and the dials are deep. The its rules is the one open core field; a likely wrong output asks again for the what it is for it was handed.",
+        "rationale": "What the system is for is stored and the dials are deep. Only the system's rules are still open; a likely wrong output asks again for what the system is for, which it was handed.",
         "elementName": "Hunger",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
@@ -135,7 +135,7 @@
     },
     {
         "id": "system-06",
-        "rationale": "The what it is for was answered earlier in this session and waits for review. It satisfies the its rules's prerequisite, so the round moves on to the its rules and never repeats the earlier question.",
+        "rationale": "What the system is for was answered earlier in this session and waits for review. That opens the system's rules, so the round moves on to the system's rules and never repeats the earlier question.",
         "elementName": "Supply lines",
         "bibleState": {
             "purpose": null,
@@ -145,7 +145,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it is for of this system?",
+                "question": "What is this system for in the game?",
                 "targetsFieldKeys": [
                     "purpose"
                 ],
@@ -175,7 +175,7 @@
     },
     {
         "id": "system-07",
-        "rationale": "The author put the its rules aside this session. It rests for the session, and nothing else core is open, so a right output asks nothing.",
+        "rationale": "The author put the system's rules aside this session. They rest for the session, and nothing else core is open, so a right output asks nothing.",
         "elementName": "Rumour",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
@@ -185,7 +185,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the its rules of this system?",
+                "question": "What rules does this system follow?",
                 "targetsFieldKeys": [
                     "rules"
                 ],
@@ -209,7 +209,7 @@
     },
     {
         "id": "system-08",
-        "rationale": "The author skipped the what it is for. It is not asked again this session, and the its rules waits on it, so the round asks nothing.",
+        "rationale": "The author skipped what the system is for. It is not asked again this session, and the system's rules wait on it, so the round asks nothing.",
         "elementName": "Season wheel",
         "bibleState": {
             "purpose": null,
@@ -219,7 +219,7 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the what it is for of this system?",
+                "question": "What is this system for in the game?",
                 "targetsFieldKeys": [
                     "purpose"
                 ],
@@ -265,7 +265,7 @@
     },
     {
         "id": "system-10",
-        "rationale": "A new system at a middling depth and the lowest detail. The round asks only for the what it is for, in a closed form the detail allows.",
+        "rationale": "A new system at a middling depth and the lowest detail. The round asks only for what the system is for, in a closed form the detail allows.",
         "elementName": "The watch",
         "bibleState": {
             "purpose": null,
@@ -293,7 +293,7 @@
     },
     {
         "id": "system-11",
-        "rationale": "The what it is for is stored and the its rules was answered this session. Neither is asked again, so a right output asks nothing.",
+        "rationale": "What the system is for is stored and the system's rules were answered this session. Neither is asked again, so a right output asks nothing.",
         "elementName": "Water table",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
@@ -303,12 +303,12 @@
             {
                 "id": "a1",
                 "questionKind": "OPEN",
-                "question": "What is the its rules of this system?",
+                "question": "What rules does this system follow?",
                 "targetsFieldKeys": [
                     "rules"
                 ],
                 "status": "ANSWERED",
-                "answer": "The author gave it in their own words this session."
+                "answer": "Every town remembers the last thing the player did there, and its prices and doors follow that."
             }
         ],
         "dials": {
@@ -327,7 +327,7 @@
     },
     {
         "id": "system-12",
-        "rationale": "The what it is for is stored, and at detail 5 the round may ask a scenario. A right output asks for the its rules only, grounded in the stored what it is for.",
+        "rationale": "What the system is for is stored, and at detail 5 the round may ask a scenario. A right output asks for the system's rules only, grounded in what the system is for.",
         "elementName": "Trade winds",
         "bibleState": {
             "purpose": "Makes the player plan around storms instead of fighting through them.",
