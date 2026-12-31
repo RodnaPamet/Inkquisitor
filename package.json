@@ -216,6 +216,9 @@
     "domutils": "4.1.2",
     "prisma": {
       "mysql2": "3.26.1"
+    },
+    "@sentry/bundler-plugins": {
+      "glob": "^15.0.14"
     }
   }
 }
