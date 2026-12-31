@@ -11,12 +11,12 @@ it('OWNER holds every key', () => {
 it('EDITOR writes content, the author bio included, and builds exports but manages nothing and reads no audit trail', () => {
     expect(grants('EDITOR').sort()).toEqual([
         'authorBio.edit', 'bible.edit', 'bible.export', 'bible.view', 'books.create', 'books.export', 'comments.resolve', 'comments.view',
-        'comments.write', 'game.run', 'game.study', 'interview.ask', 'members.view', 'series.view', 'workspace.shared', 'workspace.view',
+        'comments.write', 'game.run', 'game.study', 'interview.ask', 'members.view', 'patterns.view', 'series.view', 'workspace.shared', 'workspace.view',
     ]);
 });
 
 it('READER only reads', () => {
-    expect(grants('READER').sort()).toEqual(['bible.export', 'bible.view', 'comments.view', 'members.view', 'series.view', 'workspace.shared', 'workspace.view']);
+    expect(grants('READER').sort()).toEqual(['bible.export', 'bible.view', 'comments.view', 'members.view', 'patterns.view', 'series.view', 'workspace.shared', 'workspace.view']);
 });
 
 it('the table cannot be mutated through a returned set', () => {
@@ -25,22 +25,29 @@ it('the table cannot be mutated through a returned set', () => {
     expect(hasPermission(getPermissionsForRole('READER'), 'members.manage')).toBe(false);
 });
 
+it('the story-pattern catalogue (patterns.view, 8.2, D65) is every member\'s and every collaborator\'s', () => {
+    for (const role of ['OWNER', 'EDITOR', 'READER'] as const) {
+        expect([role, hasPermission(getPermissionsForRole(role), 'patterns.view')]).toEqual([role, true]);
+        for (const kind of ['CO_AUTHOR', 'EDITOR', 'BETA_READER'] as const) expect([role, kind, hasPermission(permissionsFor(role, kind), 'patterns.view')]).toEqual([role, kind, true]);
+    }
+});
+
 describe('collaborators (Phase 7.3, D46)', () => {
     const collab = (role: 'EDITOR' | 'READER', kind: CollaboratorKind) =>
         ALL_PERMISSION_KEYS.filter((k) => hasPermission(permissionsFor(role, kind), k)).sort();
 
     it('a co-author edits its books, exports them (answers 5 and 11), reads the series (answer 12), comments, resolves and asks, and holds nothing workspace-wide', () => {
         expect(collab('EDITOR', 'CO_AUTHOR')).toEqual([
-            'bible.edit', 'bible.export', 'bible.view', 'books.export', 'comments.resolve', 'comments.view', 'comments.write', 'interview.ask', 'series.view', 'workspace.view',
+            'bible.edit', 'bible.export', 'bible.view', 'books.export', 'comments.resolve', 'comments.view', 'comments.write', 'interview.ask', 'patterns.view', 'series.view', 'workspace.view',
         ]);
     });
 
     it('an editor collaborator reads, comments and asks, and never edits or resolves', () => {
-        expect(collab('READER', 'EDITOR')).toEqual(['bible.view', 'comments.view', 'comments.write', 'interview.ask', 'workspace.view']);
+        expect(collab('READER', 'EDITOR')).toEqual(['bible.view', 'comments.view', 'comments.write', 'interview.ask', 'patterns.view', 'workspace.view']);
     });
 
     it('a beta reader reads its books and comments, never resolves (D46 answer 1), and exports nothing (answer 11)', () => {
-        expect(collab('READER', 'BETA_READER')).toEqual(['bible.view', 'comments.view', 'comments.write', 'workspace.view']);
+        expect(collab('READER', 'BETA_READER')).toEqual(['bible.view', 'comments.view', 'comments.write', 'patterns.view', 'workspace.view']);
     });
 
     it('every full member keeps the bible export and the series (answers 11 and 12 narrow collaborators only)', () => {

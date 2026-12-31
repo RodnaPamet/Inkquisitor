@@ -95,6 +95,11 @@ COPY --from=builder /app/dist ./dist
 # src/lib/interview/packs.ts: readable Markdown, so what the interviewer was
 # told stays a file a reviewer can open.
 COPY --from=builder /app/src/lib/interview/packs ./src/lib/interview/packs
+# The built-in story-pattern catalogue (Phase 8.2): the two works' texts, each
+# reading, its review and its record, the patterns and catalogue-record.json,
+# read from disk at process.cwd() by its mount gate
+# (src/lib/patterns/catalogue/mount.ts), as the packs are.
+COPY --from=builder /app/src/lib/patterns/catalogue ./src/lib/patterns/catalogue
 # The PDF export's font (Noto Sans and its OFL licence, issue #24), read at run
 # time from <cwd>/fonts/noto-sans (src/lib/pdf/fonts.ts); the working
 # directory is /app.

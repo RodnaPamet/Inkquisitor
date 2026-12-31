@@ -18,6 +18,7 @@ import { listRestorableWorkspaces } from '@/app-layer/usecases/workspace-deletio
 import { proseReviewEnabled } from '@/app-layer/usecases/prose-usefulness-review';
 import { isOperatorContext } from '@/app-layer/usecases/operations';
 import { patternCatalogueReviewOffered } from '@/app-layer/usecases/pattern-catalogue-review';
+import { patternsPageOffered } from '@/app-layer/usecases/patterns-page';
 import { toolsAreOffered } from '@/app-layer/usecases/agent-run-common';
 import { studiesOffered } from '@/lib/game/studies-offered';
 import { APP_ROUTES } from '@/lib/app-routes';
@@ -49,6 +50,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
     const tCollab = await getTranslations('collaboration.settings');
     const tOps = await getTranslations('operations');
     const tCatalogue = await getTranslations('patterns.review');
+    const tPatterns = await getTranslations('patterns.catalogue');
     const tTools = await getTranslations('game.tools');
     const tStudy = await getTranslations('game.study');
     const { workspaceSlug } = await params;
@@ -104,6 +106,14 @@ export default async function SettingsPage({ params }: { params: Promise<{ works
                             {tReview('link')}
                         </Link>
                         <p className="text-sm text-content-muted">{tReview('linkHelp')}</p>
+                    </Card>
+                ) : null}
+                {patternsPageOffered() && workspace.permissions.patterns.view ? (
+                    <Card className="space-y-tight p-4" data-testid="patterns-link">
+                        <Link href={APP_ROUTES.patterns(workspace.workspaceSlug)} className="text-sm font-medium text-content-brand hover:underline" id="settings-patterns">
+                            {tPatterns('link')}
+                        </Link>
+                        <p className="text-sm text-content-muted">{tPatterns('linkHelp')}</p>
                     </Card>
                 ) : null}
                 {patternCatalogueReviewOffered(workspace) ? (

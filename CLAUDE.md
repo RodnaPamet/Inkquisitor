@@ -994,6 +994,18 @@ src/app/api/w/[workspaceSlug]/pattern-catalogue-review/** ; src/app/w/[workspace
                                src/components/settings/PatternCatalogueReviewPanel; messages/patterns/en.json (under `patterns`)
 ```
 
+Phase 8.2b, part 2 (the catalogue's mount gate and the patterns page; D11, D54, D62, D64) added:
+
+```
+src/lib/patterns/catalogue/  → patterns-file (patterns.json, written by hand: strict Zod, label refusals, patternRule), record (THE
+                               record: work mounts, evidence through the engine, coverage, shared), build-record (the record built,
+                               pure), mount (THE gate: NOT_PRESENT / REFUSED / MOUNTED, every failure named), patterns-view (client-safe)
+scripts/patterns/build-catalogue-record.ts → npm run patterns:catalogue-record (no network; -- --check)
+src/app-layer/usecases/patterns-page.ts, src/app/api/w/[workspaceSlug]/patterns, src/app/w/[workspaceSlug]/patterns →
+                               src/components/patterns/PatternsCatalogue; `patterns.view` (every member and collaborator)
+tests/fixtures/patterns/catalogue-mount/, tests/helpers/pattern-catalogue.ts (makeFixtureCatalogue: a synthetic catalogue over the real texts)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -4869,6 +4881,28 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   (`PATTERN_CATALOGUE_VERDICT_SET`) carry the work, key, hash and verdict, never a gloss. The export is `review.json`
   (`reviewFileOf`: the candidate's hash, `reviewedBy` the owner constant), committed by pull request. The page reads one
   unit at a time; it has no DAST seed (it answers the scan's author 404) and is EXEMPT in the help-site test.
+- **The catalogue's mount gate and the patterns page (Phase 8.2b, part 2; D11, D54, D62, D64).** NOTHING OF THE
+  CATALOGUE IS INVENTED: `patterns.json` is written by hand, and each work's `candidate.json`, `review.json` and
+  `dissection-record.json` come from its Evals run and the owner's review; `npm run patterns:catalogue-record` (no network,
+  the same bytes each time) then writes `catalogue-record.json`: the files' SHA-256, each pattern's witnesses by stable keys
+  (positive atoms only, every order constraint TELLING or STORY), each work's coverage, the shared patterns and
+  `TENSOR_LOGIC_VERSION`. THE GATE (`judgeCatalogue`, `mount.ts`, its header the list) answers NOT_PRESENT (no record: the
+  page says none is mounted yet, never a failure), REFUSED (every failure named, `MOUNT_FAILURE_CODES`; the route 503
+  `CATALOGUE_NOT_MOUNTABLE`; a production boot with PATTERNS on writes `[startup] WARN` with the counts) or MOUNTED. It asks
+  every check, none stopping the others: the files against the record, each quote at its offsets (and the verse fold), a
+  verdict of the owner's with the occurrence's own content hash for every mounted one, the dissection record judged FROM THE
+  READING'S PIN (never the live prompt's gate, so a prompt edit cannot unmount it; a real model's in production), the
+  `aliases`, `figures` and `tie-relation-type` tables reviewed (`MOUNT_TABLES`, D62), the label refusals over every label,
+  definition, mounted gloss and table string (the work texts excluded: third-party wording), the evidence recomputed through
+  the engine equal to the record, and EMPTY_EVIDENCE (a pattern with no witness in any work refuses the whole catalogue).
+  WHAT MOUNTS: accepted or corrected occurrences only; ties, frames and story order carry no verdict and are not mounted
+  (`STRUCTURE_MOUNTED` false). A unit is COVERED when it was read and every occurrence proposed in it was judged; the
+  mounted dissection marks the rest CUT, so an absence is NOT_FOUND ("not found in the reviewed dissection") only over a
+  wholly covered work and UNKNOWN otherwise. THE PAGE (`/w/<slug>/patterns`, `patterns.view`, which every role and
+  collaborator kind holds; 404 while the PATTERNS switch is off) reads the process's mount and never runs a model or the
+  engine on a request: roles, steps and constraints in our words, passages as bounded text with translator and citation,
+  shared patterns, coverage. It is linked from Settings, EXEMPT in the help-site test, seeded in `.zap/seeds.txt`. The
+  Dockerfile copies the catalogue directory. Tests mount a synthetic catalogue (`makeFixtureCatalogue`), never a real one.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it

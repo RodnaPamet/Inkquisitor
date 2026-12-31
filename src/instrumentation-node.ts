@@ -12,6 +12,9 @@
  *      at every start, `[startup] WARN`, how many cannot mount and why — the
  *      rest of the product runs, and interviews answer 503
  *      PACKS_NOT_MOUNTABLE until the records are there;
+ *   1d. (Phase 8.2) while PATTERNS is on, the story-pattern catalogue is mounted once
+ *      (`src/lib/patterns/catalogue/mount.ts`), and a production server says at every
+ *      start, `[startup] WARN`, why it does not mount, with the counts;
  *   2. OpenTelemetry (no-op unless OTEL_ENABLED=true) and Sentry (no-op
  *      unless SENTRY_DSN is set);
  *   3. the mailer's SMTP transport (console sink when SMTP_HOST is unset);
@@ -42,11 +45,13 @@ export interface RegisterNodeSeams {
 }
 
 async function loadServices() {
-    const [sentinel, packs, mount, recordGates, telemetry, sentry, mailer, shutdown] = await Promise.all([
+    const [sentinel, packs, mount, recordGates, catalogue, patternsSwitch, telemetry, sentry, mailer, shutdown] = await Promise.all([
         import('@/lib/security/encryption-sentinel'),
         import('@/lib/interview/packs'),
         import('@/lib/interview/pack-mount'),
         import('@/lib/evals/record-gate-reports'),
+        import('@/lib/patterns/catalogue/mount'),
+        import('@/lib/patterns/switch'),
         import('@/lib/observability/instrumentation'),
         import('@/lib/observability/sentry'),
         import('@/lib/mailer'),
@@ -58,6 +63,15 @@ async function loadServices() {
         packMountReport: async () => mountReport(await mount.packMounts(packs.getPacks(), mount.packRecordModeOfEnvironment(process.env))),
         /** Every model feature's D11 gate (2.5's reconcile first; all of them since 4.H-a, #63), read the packs' way. */
         recordGateReports: () => recordGates.recordGateReports(mount.packRecordModeOfEnvironment(process.env)),
+        /** Phase 8.2: the story-pattern catalogue, mounted once while PATTERNS is on (the page reads this answer); null when off. */
+        catalogueMountReport: (): string | null => {
+            if (!patternsSwitch.patternsSwitchOn(process.env.PATTERNS)) return null;
+            try {
+                return catalogue.catalogueMountReport(catalogue.catalogueMount({ mode: mount.packRecordModeOfEnvironment(process.env) }));
+            } catch (err) {
+                return `the story-pattern catalogue could not be judged (${err instanceof Error ? err.name : 'Error'}): the patterns page answers 503 CATALOGUE_NOT_MOUNTABLE.`;
+            }
+        },
         initTelemetry: telemetry.initTelemetry,
         initSentry: sentry.initSentry,
         initMailerFromEnv: mailer.initMailerFromEnv,
@@ -123,6 +137,10 @@ export async function registerNode(seams: RegisterNodeSeams = {}): Promise<void>
         if (line) report(`[startup] WARN: ${line}`);
         for (const gate of await services.recordGateReports()) report(`[startup] WARN: ${gate}`);
     }
+    // Off, the catalogue is not mounted and nothing is written about it (D65); on, it is mounted here, once, and a
+    // production server says why it does not mount.
+    const catalogueLine = services.catalogueMountReport();
+    if (catalogueLine !== null && isProductionServer(process.env)) report(`[startup] WARN: ${catalogueLine}`);
 
     await services.initTelemetry();
     await services.initSentry();
