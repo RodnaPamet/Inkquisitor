@@ -105,7 +105,7 @@ import { patternDissectCases, patternDissectEvalSet } from '@/lib/patterns/disse
 import { patternDissectPromptHash } from '@/lib/patterns/dissect/evals/prompt-hash';
 import { patternDissectGoldExcerpts } from '@/lib/patterns/dissect/evals/gold-set';
 import { modelPatternDissectGoldAnswers, patternDissectGoldAnswersFile, patternDissectGoldReport, renderGoldReport, structuralGoldAnswers, type PatternDissectGoldAnswers } from '@/lib/patterns/dissect/evals/gold-report';
-import { PATTERN_DISSECT_PROMPT_VERSION } from '@/lib/patterns/dissect/prompt';
+import { PATTERN_DISSECT_PROMPT_VERSION, PATTERN_DISSECT_PROMPTS } from '@/lib/patterns/dissect/prompt';
 import {
     checkPatternAbstractRecord,
     modelPatternAbstractAnswers,
@@ -116,7 +116,11 @@ import {
     type PatternAbstractRecordCheck,
 } from '@/lib/patterns/abstract/evals/evaluation';
 import { patternAbstractCases, patternAbstractEvalSet } from '@/lib/patterns/abstract/evals/eval-set';
-import { PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
+import { PATTERN_ABSTRACT_PROMPT, PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
+import { stampedRecord, type CallsMade } from '@/lib/evals/record-generator';
+import { RECONCILE_PROMPT } from '@/lib/enrichment/prompt';
+import { QUESTION_PROMPT } from '../prompt';
+import { REPHRASE_PROMPT } from '../rephrase';
 
 /** The most a model run may be given to spend, in US dollars: a run asking for more is refused. */
 export const EVAL_RUN_BUDGET_MAX_USD = 25;
@@ -317,12 +321,16 @@ export async function runPackEvaluations(input: {
     who: { kind: RecordKind; id: string };
     outRoot: string;
     now?: () => Date;
+    /** A model run's call log: each record names what its calls ran on (10.4, D76), never a setting. */
+    callsMade?: CallsMade | null;
 }): Promise<PackRunResult[]> {
     const results: PackRunResult[] = [];
     for (const name of input.names) {
         const file = input.registry.files[name];
         try {
-            const { record, grades } = await evaluatePack(input.registry, name, input.generator, input.who, (input.now ?? (() => new Date()))());
+            const made = await evaluatePack(input.registry, name, input.generator, input.who, (input.now ?? (() => new Date()))());
+            const record = await stampedRecord(made.record, input.callsMade, [QUESTION_PROMPT.id]);
+            const grades = made.grades;
             const dir = path.join(input.outRoot, file.dir);
             fs.mkdirSync(dir, { recursive: true });
             const target = path.join(dir, PACK_RECORD_FILE);
@@ -403,8 +411,11 @@ export async function runReconcileEvaluation(
     who: { kind: ReconcileRecordKind; id: string },
     file: string,
     now: () => Date = () => new Date(),
+    callsMade: CallsMade | null = null,
 ): Promise<ReconcileRunResult> {
-    const { record, grades } = await evaluateReconcile(reconciler, who, now());
+    const made = await evaluateReconcile(reconciler, who, now());
+    const record = await stampedRecord(made.record, callsMade, [RECONCILE_PROMPT.id]);
+    const grades = made.grades;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = await checkReconcileRecord(record);
@@ -429,8 +440,11 @@ export async function runRephraseEvaluation(
     who: { kind: RephraseRecordKind; id: string },
     file: string,
     now: () => Date = () => new Date(),
+    callsMade: CallsMade | null = null,
 ): Promise<ReconcileRunResult> {
-    const { record, grades } = await evaluateRephrase(registry, generator, who, now());
+    const made = await evaluateRephrase(registry, generator, who, now());
+    const record = await stampedRecord(made.record, callsMade, [REPHRASE_PROMPT.id]);
+    const grades = made.grades;
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = await checkRephraseRecord(record, registry);
@@ -457,6 +471,8 @@ export interface PatternEvalSeams {
     readonly dissector: FactExtractor;
     readonly abstracter: FactExtractor;
     readonly generatorId: string;
+    /** The run's call log: each record names what its calls ran on (10.4, D76). */
+    readonly callsMade?: CallsMade | null;
 }
 
 /**
@@ -641,6 +657,7 @@ export async function runPatternEvaluation(
             ranAt: writtenAt(ranAt),
             answers: made.answers.filter((a) => !dissectNotSent.includes(a.caseId)),
         };
+        dissectRecord = await stampedRecord(dissectRecord, model.callsMade, [PATTERN_DISSECT_PROMPTS.NARRATIVE.id]);
     } else dissectRecord = structuralPatternDissectRecord(ranAt);
     write(files.dissect, dissectRecord);
     const dissectCheck = checkPatternDissectRecord(dissectRecord);
@@ -664,6 +681,7 @@ export async function runPatternEvaluation(
             ranAt: writtenAt(ranAt),
             answers: answers.filter((a) => !late.notSent.includes(a.caseId)),
         };
+        abstractRecord = await stampedRecord(abstractRecord, model.callsMade, [PATTERN_ABSTRACT_PROMPT.id]);
     } else abstractRecord = structuralPatternAbstractRecord(ranAt);
     write(files.abstract, abstractRecord);
     const abstractCheck = checkPatternAbstractRecord(abstractRecord);

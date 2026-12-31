@@ -65,6 +65,7 @@ import { PatternAbstractCallSchema } from '../schema';
 import { figureIndex, type PatternAbstractRefusal } from '../validate';
 import type { EngineBudget } from '../verify';
 import { caseQueries, caseWindow, caseWorkInput, patternAbstractCases, patternAbstractEvalSet, type PatternAbstractEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const PATTERN_ABSTRACT_RECORD_FORMAT = 'inkquisitor-pattern-abstract-evaluation/1';
 export const REFERENCE_PATTERN_ABSTRACTER_ID = 'reference-pattern-abstracter.1';
@@ -82,7 +83,7 @@ export const PatternAbstractRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: RecordTimeSchema,
         answers: z.array(z.object({ caseId: z.string().regex(/^(pa-\d{2}|adv-\d{2})$/), output: z.unknown() }).strict()).max(60),
     })

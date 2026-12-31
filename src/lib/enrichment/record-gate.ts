@@ -27,10 +27,12 @@ import committedRecord from './evals/evaluation-record.json';
 import { createHash } from 'node:crypto';
 import { checkReconcileRecord, reconcilePromptHash, type ReconcileRecordCheck } from './evals/evaluation';
 import { processSharedMap } from '@/lib/process-shared-cache';
+import { RECORD_FOR_ANOTHER_MODEL, recordForAnotherModel, vouchedModelsNow, vouchKey } from '@/lib/evals/record-generator';
+import { RECONCILE_PROMPT } from './prompt';
 
 export type ReconcileGateVerdict =
     | { mounted: true; recordKind: 'structural' | 'model' }
-    | { mounted: false; reason: 'STRUCTURAL_RECORD_REFUSED' | 'NO_PASSING_RECORD'; detail: string };
+    | { mounted: false; reason: 'STRUCTURAL_RECORD_REFUSED' | 'NO_PASSING_RECORD' | typeof RECORD_FOR_ANOTHER_MODEL; detail: string };
 
 /**
  * Shared by every module graph of the process (issue #36, item 7): the
@@ -56,6 +58,9 @@ export async function gateVerdict(record: unknown, mode: PackRecordMode): Promis
     if (!check.ok) return { mounted: false, reason: 'NO_PASSING_RECORD', detail: `${check.reason}: ${check.detail}` };
     const kind = check.record.generator.kind;
     if (mode === 'model' && kind !== 'model') return { mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED', detail: 'production accepts only a real model’s evaluation record (D11)' };
+    // D76 (10.4): a model's record vouches only for the provider and model each of the feature's tiers resolves to now.
+    const another = recordForAnotherModel(check.record.generator, vouchedModelsNow([RECONCILE_PROMPT.tier]));
+    if (another !== null) return { mounted: false, reason: RECORD_FOR_ANOTHER_MODEL, detail: another };
     return { mounted: true, recordKind: kind };
 }
 
@@ -66,7 +71,7 @@ export async function gateVerdict(record: unknown, mode: PackRecordMode): Promis
  */
 export function reconcileGate(mode: PackRecordMode, record: unknown = committedRecord): Promise<ReconcileGateVerdict> {
     if (record !== committedRecord) return gateVerdict(record, mode);
-    const key = `${mode}\u0000${reconcilePromptHash()}\u0000${recordKeyOf(record)}`;
+    const key = `${mode}\u0000${reconcilePromptHash()}\u0000${recordKeyOf(record)}\u0000${vouchKey(vouchedModelsNow([RECONCILE_PROMPT.tier]))}`;
     let v = verdicts.get(key);
     if (!v) {
         v = gateVerdict(record, mode);

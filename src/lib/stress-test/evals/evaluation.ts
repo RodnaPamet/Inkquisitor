@@ -33,6 +33,7 @@ import { parseStressTestOutput, StressTestOutputSchema } from '../schema';
 import { inventedNames, validateWeakPoints } from '../validate';
 import { CITATION_TAG, STRESS_INPUT_CHAR_BUDGET } from '../vocabulary';
 import { caseSources, stressTestCases, stressTestEvalSet, type StressTestEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const STRESS_TEST_RECORD_FORMAT = 'inkquisitor-stress-test-evaluation/1';
 export const REFERENCE_STRESS_TESTER_ID = 'reference-stress-tester.1';
@@ -49,7 +50,7 @@ export const StressTestRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(st-\d{2}|adv-\d{2})$/), output: z.unknown() }).strict()).max(60),
     })

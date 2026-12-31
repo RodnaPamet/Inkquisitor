@@ -16,6 +16,7 @@ import { summaryRequestBlocks, type RoundAnswer } from '../compaction';
 import { COMPACTION_PROMPT, COMPACTION_PROMPT_VERSION, RoundsSummaryOutputSchema, validateRoundsSummary } from '../compaction-prompt';
 import { ANSWER_STATUSES, QUESTION_KINDS } from '../vocabulary';
 import setJson from './compaction.json';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 const CaseSchema = z
     .object({
@@ -46,7 +47,7 @@ export const CompactionRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^(cs-\d{2}|adv-\d{2})$/), output: z.unknown() }).strict()).max(60),
     })
