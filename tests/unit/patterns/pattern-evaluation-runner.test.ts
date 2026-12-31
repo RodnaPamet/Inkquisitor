@@ -49,6 +49,7 @@ import { checkPatternAbstractRecord, structuralPatternAbstractRecord } from '@/l
 import { TIER_DEFAULTS } from '@/lib/ai/tiers';
 import { PATTERN_DISSECT_NARRATIVE_PROMPT } from '@/lib/patterns/dissect/prompt';
 import { PATTERN_ABSTRACT_PROMPT } from '@/lib/patterns/abstract/prompt';
+import { midMonthClockEnv } from '../../helpers/mid-month-clock';
 
 const ROOT = path.resolve(__dirname, '../../..');
 
@@ -341,10 +342,7 @@ describe('the runner script (scripts/evaluate-packs.ts)', () => {
                 ANTHROPIC_API_KEY: 'not-a-real-key',
                 DATABASE_URL: 'postgresql://nobody@127.0.0.1:1/none',
                 AI_MONTHLY_CEILING_USD_DEFAULT: '5',
-                // A fixed mid-month clock (tests/helpers/fixed-clock.cjs): within 320 minutes of a month's end the month
-                // rule answers before the budget check this case is about.
-                NODE_OPTIONS: `--require ${path.join(ROOT, 'tests/helpers/fixed-clock.cjs')}`,
-                INK_TEST_NOW: '2026-12-15T12:00:00Z',
+                ...midMonthClockEnv(),
             } as unknown as NodeJS.ProcessEnv,
         });
         expect(r.status).toBe(2);

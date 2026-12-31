@@ -84,7 +84,12 @@
 #   - ONE SAMPLE, ALONE. `selection_detection` (the reasoning roadmap's report:
 #     evals-out/selection-detection/, never committed over a record) names a
 #     sample, and then the job runs that and nothing else: no pack set, neither
-#     judge, and another set switched on beside it is refused.
+#     judge, and another set switched on beside it is refused. Its record (invented
+#     cases, the model's answers to them, no key) is also printed in the job's log,
+#     so it can be read without the artifact: gzip and base64 in numbered lines, its
+#     SHA-256 above and below them. From a downloaded log, in any of its forms:
+#       sed -nE 's/^.*DETECTION-RECORD ([0-9]{5}) ([A-Za-z0-9+/=]+)$/\1 \2/p' job.log \
+#         | sort -u | cut -d' ' -f2 | base64 -d | gunzip > evaluation-record.json
 #   - THE ORGANISATION KEY. The repository's key is organisation-level, which
 #     Anthropic refuses without an `anthropic-workspace-id` header: the
 #     repository variable ANTHROPIC_WORKSPACE_ID is passed through when set
@@ -163,7 +168,7 @@ on:
         type: choice
         options: [none, commedia, odyssey]
       selection_detection:
-        description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21. CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired. Needs budget_usd 25"
+        description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21, at most $16.77 if none is repaired; budget_usd 17.50 (the owner's limit; the least accepted is $17.48). CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired; budget_usd 25"
         required: false
         default: none
         type: choice
@@ -367,3 +372,20 @@ jobs:
             evals-summary.md
           if-no-files-found: warn
           retention-days: 30
+
+      # The coordinator of a run may be able to read a job's log and not its artifacts. This step holds no key: the
+      # record is invented cases and the model's answers to them. It runs when the run was cut short too, since the
+      # record is saved after every case and what it holds was paid for. How to read it back: the header.
+      - name: Print the selection-detection record
+        if: always() && steps.key.outputs.present == 'true' && inputs.selection_detection != 'none'
+        # A copy of what the artifact holds: a fault in printing it must not make a run that was made read as failed.
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          record=evals-out/selection-detection/evaluation-record.json
+          if [ ! -s "$record" ]; then echo "::notice::No selection-detection record was written, so there is none to print."; exit 0; fi
+          encoded=$(gzip -9nc "$record" | base64 -w 120)
+          about="sha256=$(sha256sum "$record" | cut -d' ' -f1) bytes=$(wc -c < "$record") lines=$(printf '%s\n' "$encoded" | wc -l)"
+          echo "DETECTION-RECORD BEGIN $about"
+          printf '%s\n' "$encoded" | awk '{ printf "DETECTION-RECORD %05d %s\n", NR, $0 }'
+          echo "DETECTION-RECORD END $about"

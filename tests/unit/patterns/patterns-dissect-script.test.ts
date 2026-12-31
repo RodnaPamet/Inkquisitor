@@ -16,19 +16,17 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { EVAL_RUN_BUDGET_MAX_USD } from '@/lib/interview/evals/run-evaluations';
+import { midMonthClockEnv } from '../../helpers/mid-month-clock';
 
 const ROOT = path.resolve(__dirname, '../../..');
 const SCRIPT = 'scripts/patterns-dissect.ts';
 const source = fs.readFileSync(path.join(ROOT, SCRIPT), 'utf8');
 
-const FIXED_CLOCK = { NODE_OPTIONS: `--require ${path.join(ROOT, 'tests/helpers/fixed-clock.cjs')}`, INK_TEST_NOW: '2026-12-15T12:00:00Z' };
-
 function run(args: readonly string[], env: Record<string, string> = {}) {
     const r = spawnSync(process.execPath, [path.join(ROOT, 'node_modules/tsx/dist/cli.mjs'), SCRIPT, ...args], {
         cwd: ROOT,
         encoding: 'utf8',
-        // A fixed mid-month clock (tests/helpers/fixed-clock.cjs), so the month rule never decides a case by the day the suite runs.
-        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...FIXED_CLOCK, ...env } as unknown as NodeJS.ProcessEnv,
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'test', SKIP_ENV_VALIDATION: '1', LOG_LEVEL: 'silent', ...midMonthClockEnv(), ...env } as unknown as NodeJS.ProcessEnv,
     });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
 }
