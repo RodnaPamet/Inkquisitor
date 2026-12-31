@@ -1,0 +1,267 @@
+{
+ "format": "inkquisitor-pattern-dissection/1",
+ "domain": "NARRATIVE",
+ "prompt": {
+  "id": "pattern-dissect.narrative",
+  "version": "fixture",
+  "contentHash": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+ },
+ "record": {
+  "format": "fixture",
+  "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+ },
+ "generator": {
+  "kind": "model",
+  "id": "evals-run:123"
+ },
+ "slotKindRule": "fixture",
+ "dissection": {
+  "work": {
+   "catalogue": "COMMEDIA"
+  },
+  "workUnits": [
+   "inf.1",
+   "inf.2",
+   "inf.3",
+   "inf.4",
+   "inf.5",
+   "inf.6",
+   "inf.7",
+   "inf.8",
+   "inf.9",
+   "inf.10",
+   "inf.11",
+   "inf.12",
+   "inf.13",
+   "inf.14",
+   "inf.15",
+   "inf.16",
+   "inf.17",
+   "inf.18",
+   "inf.19",
+   "inf.20",
+   "inf.21",
+   "inf.22",
+   "inf.23",
+   "inf.24",
+   "inf.25",
+   "inf.26",
+   "inf.27",
+   "inf.28",
+   "inf.29",
+   "inf.30",
+   "inf.31",
+   "inf.32",
+   "inf.33",
+   "inf.34",
+   "purg.1",
+   "purg.2",
+   "purg.3",
+   "purg.4",
+   "purg.5",
+   "purg.6",
+   "purg.7",
+   "purg.8",
+   "purg.9",
+   "purg.10",
+   "purg.11",
+   "purg.12",
+   "purg.13",
+   "purg.14",
+   "purg.15",
+   "purg.16",
+   "purg.17",
+   "purg.18",
+   "purg.19",
+   "purg.20",
+   "purg.21",
+   "purg.22",
+   "purg.23",
+   "purg.24",
+   "purg.25",
+   "purg.26",
+   "purg.27",
+   "purg.28",
+   "purg.29",
+   "purg.30",
+   "purg.31",
+   "purg.32",
+   "purg.33",
+   "par.1",
+   "par.2",
+   "par.3",
+   "par.4",
+   "par.5",
+   "par.6",
+   "par.7",
+   "par.8",
+   "par.9",
+   "par.10",
+   "par.11",
+   "par.12",
+   "par.13",
+   "par.14",
+   "par.15",
+   "par.16",
+   "par.17",
+   "par.18",
+   "par.19",
+   "par.20",
+   "par.21",
+   "par.22",
+   "par.23",
+   "par.24",
+   "par.25",
+   "par.26",
+   "par.27",
+   "par.28",
+   "par.29",
+   "par.30",
+   "par.31",
+   "par.32",
+   "par.33"
+  ],
+  "units": [
+   {
+    "key": "inf.1",
+    "state": "READ"
+   },
+   {
+    "key": "inf.2",
+    "state": "READ"
+   }
+  ],
+  "entities": [],
+  "occurrences": [
+   {
+    "key": "inf.1:o1",
+    "move": "WAKE_IN_A_STRANGE_PLACE",
+    "at": {
+     "unit": "inf.1",
+     "offset": 2
+    },
+    "args": {
+     "waker": "e.dante",
+     "place": "e.forest"
+    }
+   },
+   {
+    "key": "inf.1:o2",
+    "move": "GUIDE",
+    "at": {
+     "unit": "inf.1",
+     "offset": 79
+    },
+    "args": {
+     "guide": "e.virgil",
+     "ward": "e.dante"
+    }
+   },
+   {
+    "key": "inf.2:o1",
+    "move": "DEPART",
+    "at": {
+     "unit": "inf.2",
+     "offset": 1
+    },
+    "args": {
+     "traveller": "e.dante"
+    }
+   }
+  ],
+  "ties": [],
+  "frames": [],
+  "storyOrder": []
+ },
+ "entities": [
+  {
+   "key": "e.dante",
+   "kind": "CHARACTER",
+   "name": "Dante",
+   "origin": "SEEDED",
+   "resolution": "RESOLVED",
+   "collidesWith": [],
+   "declaredAt": null
+  },
+  {
+   "key": "e.virgil",
+   "kind": "CHARACTER",
+   "name": "Virgilius",
+   "origin": "DECLARED",
+   "resolution": "RESOLVED",
+   "collidesWith": [],
+   "declaredAt": null
+  },
+  {
+   "key": "e.forest",
+   "kind": "SETTING",
+   "name": "forest",
+   "origin": "DECLARED",
+   "resolution": "RESOLVED",
+   "collidesWith": [],
+   "declaredAt": null
+  }
+ ],
+ "occurrences": [
+  {
+   "key": "inf.1:o1",
+   "unit": "inf.1",
+   "call": 0,
+   "start": 36,
+   "end": 71,
+   "quote": "I found myself within a forest dark",
+   "gloss": "Dante finds himself within a dark forest.",
+   "opens": {
+    "unit": "inf.1",
+    "offset": 2
+   },
+   "closes": {
+    "unit": "inf.1",
+    "offset": 2
+   },
+   "flags": []
+  },
+  {
+   "key": "inf.1:o2",
+   "unit": "inf.1",
+   "call": 0,
+   "start": 3276,
+   "end": 3322,
+   "quote": "Now, art thou that Virgilius and that fountain",
+   "gloss": "Dante asks if this is Virgilius.",
+   "opens": {
+    "unit": "inf.1",
+    "offset": 79
+   },
+   "closes": {
+    "unit": "inf.1",
+    "offset": 79
+   },
+   "flags": []
+  },
+  {
+   "key": "inf.2:o1",
+   "unit": "inf.2",
+   "call": 0,
+   "start": 0,
+   "end": 17,
+   "quote": "Day was departing",
+   "gloss": "Day was departing as Dante set out.",
+   "opens": {
+    "unit": "inf.2",
+    "offset": 1
+   },
+   "closes": {
+    "unit": "inf.2",
+    "offset": 1
+   },
+   "flags": []
+  }
+ ],
+ "ties": [],
+ "frames": [],
+ "storyOrder": [],
+ "units": [],
+ "dropped": {},
+ "stopped": null
+}

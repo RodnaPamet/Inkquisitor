@@ -47,3 +47,29 @@ export function isCrossOriginMutation(req: { method: string; headers: Headers },
     // `null` (a sandboxed frame, a cross-origin redirect) is no origin, and so not this one.
     return origin.trim().toLowerCase() !== appOrigin().toLowerCase();
 }
+
+/** The `details.reason` of a request that names another host than the server's own (Phase 14.H, H1). */
+export const HOST_REFUSED = 'HOST_REFUSED';
+
+const LOOPBACK_NAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/**
+ * True when `req` names another host than `appOrigin()` in its `Host` (Phase 14.H, H1), for an edition whose server answers on
+ * the author's own computer alone (`capabilities().ownHostOnly`). A page of another site whose name was made to lead to
+ * this computer (DNS rebinding) is SAME-ORIGIN to the browser, so `Sec-Fetch-Site` and `Origin` say nothing; its `Host` is
+ * still its own name. On loopback the three names of this computer pass, at the server's own port. A request with no
+ * `Host` is no browser's and passes (a route a test calls directly). Every method is judged: a read too.
+ */
+export function isForeignHost(req: { headers: Headers }, appOrigin: () => string): boolean {
+    const host = req.headers.get('host');
+    if (host === null) return false;
+    const own = new URL(appOrigin());
+    let named: URL;
+    try {
+        named = new URL(`${own.protocol}//${host.trim()}`);
+    } catch {
+        return true;
+    }
+    if (named.host.toLowerCase() === own.host.toLowerCase()) return false;
+    return !(LOOPBACK_NAMES.has(own.hostname.toLowerCase()) && LOOPBACK_NAMES.has(named.hostname.toLowerCase()) && named.port === own.port);
+}

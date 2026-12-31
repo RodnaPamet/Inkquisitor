@@ -8,7 +8,8 @@
  * cleanly in jsdom.
  *
  * Keys resolve against the REAL English catalog (`messages/en.json`, and
- * `messages/game/en.json` under its key `game`, as `src/i18n.ts` merges them) with
+ * `messages/game/en.json` under its key `game`, and `messages/patterns/en.json` under
+ * `patterns`, as `src/i18n.ts` merges them) with
  * `{param}` interpolation, so assertions on visible English text keep holding
  * without per-test message wiring. A test that needs bespoke translation
  * behaviour can still declare its own `jest.mock('next-intl', …)` — a local
@@ -19,7 +20,7 @@
  * no `jest.mock()` call required).
  */
 const React = require('react');
-const en = { ...require('../messages/en.json'), game: require('../messages/game/en.json') };
+const en = { ...require('../messages/en.json'), game: require('../messages/game/en.json'), patterns: require('../messages/patterns/en.json') };
 
 function lookup(namespace, key) {
     const path = namespace ? `${namespace}.${key}` : key;

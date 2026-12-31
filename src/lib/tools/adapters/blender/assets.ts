@@ -53,7 +53,7 @@ export interface PreparedAsset {
 
 /** Where the side gets a version's files from, and where it leaves what was made of them. */
 export interface AssetDesk {
-    read(asked: Pick<PrepareArgs, 'assetVersionId' | 'sha256'> & { readonly pictures: readonly string[]; /** It is to go into a project, so the author has approved it. */ readonly approved?: true }): Promise<{ readonly ok: true; readonly asset: AssetToPrepare } | { readonly ok: false; readonly reason: string }>;
+    read(asked: Pick<PrepareArgs, 'assetVersionId' | 'sha256'> & { readonly pictures: readonly string[]; /** It is to go into a project, so the author has approved it. */ readonly approved?: true; /** And the engine whose file is made of it, when it is one engine's (14.H). */ readonly engine?: Engine | null; /** Only to read back a call already made: nothing goes into the project, so the version need only have been approved, and is not asked again (14.H, second review). */ readonly readBack?: true }): Promise<{ readonly ok: true; readonly asset: AssetToPrepare } | { readonly ok: false; readonly reason: string }>;
     made(one: PreparedAsset): void;
 }
 

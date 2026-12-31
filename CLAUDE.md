@@ -55,6 +55,7 @@ npm run local             # the LOCAL (desktop) edition from source: web and wor
 npm run tool-host         # the TOOL HOST (13.2), local edition only, beside npm run local with the same environment: the one process that starts a tool (needs FILE_STORAGE_ROOT, and the test lane until the tools are released; there the stand-in plays every tool, and -- --real-tools takes the real ones)
 npm run test:blender      # Jest, blender project (tests/blender): our Blender adapter on a real Blender 5.2 in bubblewrap (INK_BLENDER, EXPORT_BWRAP_PATH; fails without them); nightly, never in npm test
 node scripts/audit-python-locks.js   # known vulnerabilities in every package lock under bridges/ (the Security check's; pip-audit from bridges/audit.lock)
+node scripts/check-gpl-folder.js   # no product code under bridges/blender (GPL); --package <dir>: a packaged folder carries it whole, with its LICENSE (14.H)
 npm run build:worker      # esbuild → dist/worker.mjs, dist/worker-healthcheck.mjs, dist/exporter.mjs, dist/exporter-healthcheck.mjs, dist/ink-check-worker.mjs and the operator's scripts (scripts/build-worker.mjs lists them)
 npm run exporter          # the export builder from source (tsx; needs EPUBCHECK_JAR and a Chromium, EXPORT_CHROMIUM_PATH or playwright's)
 bash scripts/fetch-epubcheck.sh .tools/epubcheck   # the pinned EPUBCheck, checksum verified (needs a JRE to run)
@@ -73,11 +74,11 @@ npm run packs:evaluate -- --no-packs --rephrase    # "Ask me this differently"'s
 npm run packs:evaluate -- --no-packs --sources     # source fact extraction's set (4.0): its structural record beside it
 npm run packs:evaluate -- --no-packs --bible-facts # bible fact extraction's set (4.1): five synthetic bibles, its structural record beside it
 npm run packs:evaluate -- --no-packs --continuity  # the nightly deep continuity check's set (4.2): its structural record beside it
-npm run packs:evaluate -- --no-packs --selection-detection=CLEAN60   # the reasoning roadmap's detection report on one sample (FRESH when none is named), its calls and cost printed first; no model without `--generator model`; a report, never a gate (docs/reasoning/ROADMAP.md)
-npm run continuity:labels -- check   # the pairs two readers label, and the fiction editor's sheet (docs/reasoning/labelling/): make | check | score --a --b [--settled] [--out] | kinds --sheet; no model
-npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it); no model, writes nothing
+npm run packs:evaluate -- --no-packs --selection-detection=CLEAN60   # the reasoning roadmap's detection report on one sample (FRESH when none is named; THIRD needs its committed similarities), its calls and cost printed first; no model without `--generator model`; a report, never a gate (docs/reasoning/ROADMAP.md)
+npm run continuity:labels -- check   # the pairs two readers label, and the fiction editor's sheet (docs/reasoning/labelling/): make | check | score --a --b [--settled] [--out] | kinds --sheet | third-make --record --out | third-apply --record --sheet (the third holdout's flagged pairs, labelled without their arm); no model
+npm run continuity:selection     # the deep check's selection benchmark: every arm, paired intervals, nights, planning work (-- --holdout --fresh: the used holdouts too; --fresh --scores <file>: the semantic arm on it; --third --scores <file>: the third holdout, once, with its pre-check); no model, writes nothing
 npm run continuity:report -- --all   # the nightly check's pilot report: by book (an ordinal), pass and size, the nights, cost, decisions, dismissals and cuts; counts only, read-only (-- --workspace <id>; --json; docs/reasoning/ROADMAP.md)
-npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set or (--fresh) the fresh one; benchmark only (docs/reasoning/ROADMAP.md)
+npm run continuity:embeddings    # the semantic arm's similarities, made or checked (-- --check) against a TEI, for the first set, (--fresh) the fresh one or (--third) the third; benchmark only (docs/reasoning/ROADMAP.md)
 npm run packs:evaluate -- --no-packs --book-level  # the stress test's, the gap ranking's and the rounds summary's sets (4.3): their structural records
 npm run packs:evaluate -- --no-packs --question-order  # the interview tie-break's set (4.4): its structural record beside it
 npm run packs:evaluate -- --no-packs --draft-read  # the nightly draft reading's set (5.3): its structural record beside it
@@ -982,6 +983,18 @@ src/lib/interview/irregular-verbs.ts → the irregular verb fold (an original ta
 scripts/regrade-records.ts    → npm run records:regrade: every committed record graded again in production's mode, read-only
 ```
 
+Phase 8.2b, part 1 (the owner's review of a catalogue reading; D54, D111) added:
+
+```
+src/lib/patterns/catalogue/  → review (the candidate parse, THE content hash a verdict is keyed on, a correction's rule, the citation,
+                               review.json), review-view (client-safe), candidate-file (the committed reading and texts, bounded, hashed)
+src/lib/patterns/dissect/validate.ts → judgeGloss (THE gloss rules, extracted), judgeGlossOutsideACall (a gloss the owner rewrites)
+prisma/schema/patterns.prisma → PatternCatalogueReview (RLS; the corrected gloss encrypted); …/20261231170000_pattern_catalogue_review
+src/app-layer/usecases/pattern-catalogue-review.ts, repositories/pattern-catalogue-review.repository.ts
+src/app/api/w/[workspaceSlug]/pattern-catalogue-review/** ; src/app/w/[workspaceSlug]/settings/pattern-catalogue-review →
+                               src/components/settings/PatternCatalogueReviewPanel; messages/patterns/en.json (under `patterns`)
+```
+
 Phase 10.0 (the documents the game and desktop work waits on; D68–D87; no product code) added:
 
 ```
@@ -1402,6 +1415,19 @@ src/lib/evals/record-generator.ts → a record's provider and models; every D11 
                                made on the provider and model each of its tiers would call now (an AI_MODEL_* override included)
 src/lib/ai/pricing.ts        → the 1-hour cache write (cacheWrite1h) priced from usage; model-capabilities.ts: rows a deployment may
                                name (no tier moves without a record), ZDR_ELIGIBLE false for a model that requires retention
+```
+
+Phase 14.H (hardening Phase 14; D77, D80) added:
+
+```
+src/lib/security/same-origin.ts → isForeignHost / HOST_REFUSED: the local edition (capability `ownHostOnly`) refuses, in
+                               withApiErrorHandling and before the origin check, any request whose Host is not its own (a DNS rebinding)
+src/lib/game/asset/states.ts → exportRefusal: an approval asked again on the way into a project (licence now, every engine now)
+scripts/check-gpl-folder.js  → node scripts/check-gpl-folder.js [--package <dir>]: no product code under bridges/blender, and a
+                               packaged folder that carries it whole with its licence
+tests/helpers/{broken-glbs,measure-peak}.ts → 500 seeded broken GLBs for both pre-reads (the runner RUN on each, never imported); a model measured in a process of its own
+tests/guards/tool-text-stays-off-the-model-path.test.ts; tests/blender/hardening.test.ts; tests/integration/{hostile-names,phase14-scale}.test.ts
+docs/user/how-to/game-grey-level.md
 ```
 
 Phase 12.5, first pull request (a game's craft packs, its relations pack and its four voices; D74, D75) added:
@@ -3110,9 +3136,10 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   unread. A CHANGE TO THE SELECTOR is measured with `npm run
   continuity:selection` (its many-new-facts rows too) and judged on a holdout no
   arm has seen: both frozen sets are used (the first three times,
-  `fresh-cases.ts` once), so make another, commit its digest first and run every
-  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, and one over
-  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to either after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
+  `fresh-cases.ts` once). A third (`third-cases.ts`) is frozen with its rule (`third-rule.ts`) for one test of the semantic arm:
+  run no arm on it, and look at none, before its similarities are committed. For anything else make another, commit its digest first and run every
+  arm once. A run over the CLEAN60 sample is judged by `clean-false-alarms.ts` as it stood before the run, one over THIRD by `third-rule.ts`, and one over
+  FRESH by "How the FRESH run will be read" in `docs/reasoning/ROADMAP.md`: a change to any of them after its run is a new question. A frozen set is never edited (its digest is pinned); what its arms
   scored is in `docs/reasoning/ROADMAP.md`. The evaluation modules are never
   imported by the check.
   A pass covers facts stamped up to `CONTINUITY_PASS_SETTLE_MS` (15 min) before
@@ -4854,6 +4881,23 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
   names the two steps "Works read for story patterns" and "Story patterns suggested from a reading", no engine and no
   framework; they sit outside `PATTERN_REVIEWED_PATHS`, so the pattern sign-off does not bind them, as the brief says
   (`repo-gates.test.ts` holds both), until by D97 they move into `messages/patterns/en.json` when 8.2 creates it.
+- **The catalogue review (Phase 8.2, part 1; D54, D111).** A catalogue work's committed reading
+  (`src/lib/patterns/catalogue/works/<work>/candidate.json`) is reviewed by the OWNER on Settings → Catalogue review
+  before anything mounts: `workspace.manage`, then `PATTERN_CATALOGUE_REVIEW` (on outside production unless set; in
+  production only `on`, and the launch-day gate `pattern-catalogue-review-off` fails then) AND the PATTERNS switch, then
+  the operator's workspace (`isOperatorContext`); every miss is the same 404. A candidate is read strictly
+  (`parseCatalogueCandidate`): a real model's Evals run (`catalogueCandidateRefusal`), of this work, its occurrences
+  matching its own dissection, every quote at its offsets in the committed text (each held to `texts.json`), else a named
+  refusal and nothing shown. A VERDICT IS KEYED ON THE OCCURRENCE'S CONTENT HASH (`occurrenceContentHash`: code,
+  bindings, unit, offsets, quote, gloss; never the key), so a later reading that changes an occurrence reads it as
+  unreviewed and its old verdict as stale, never exported. ACCEPT, REJECT or CORRECT (`correctionProblem`: the move's
+  slots, required ones bound, kinds the slot takes); a correction's gloss is dropped or rewritten, a rewritten one judged
+  by THE READING'S OWN GLOSS RULES (`judgeGloss`, extracted from `validateDissectCall`, which calls it; never a second
+  grounder) over the whole unit, sanitised, encrypted (`PatternCatalogueReview.correctedGloss`, the manifest). The table
+  is workspace-scoped, FORCE RLS, CHECKed, purged by cascade, LEFT OUT of the full export (`catalogueReview`). Audit rows
+  (`PATTERN_CATALOGUE_VERDICT_SET`) carry the work, key, hash and verdict, never a gloss. The export is `review.json`
+  (`reviewFileOf`: the candidate's hash, `reviewedBy` the owner constant), committed by pull request. The page reads one
+  unit at a time; it has no DAST seed (it answers the scan's author 404) and is EXEMPT in the help-site test.
 - **A project is a book or a game (Phase 12.1; D74).** BUILT DARK, and BOOKS DID NOT CHANGE:
   `tests/unit/medium/book-unchanged.test.ts` compares every prompt's hash, a golden bundle's bytes, the bible PDF's text, the relation
   choices and a whole-book session's pins with fixtures recorded BEFORE the change; never re-record them to make it
@@ -5003,7 +5047,7 @@ closed beta with an explicit operator flag (D5, amended 2026-11-19).
 - **The edition (Phase 10.3; D69, D70).** ONE CODE BASE, TWO PRODUCTS: `INKQUISITOR_EDITION` is `online` (unset: the
   hosted service) or `local` (the desktop application), read by `src/lib/edition.ts` ALONE; a value that names neither
   refuses to start. Code asks a CAPABILITY (`capabilities()`: signIn, collaboration, shareLinks, email, billing,
-  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence), never the edition's name; a new
+  publicPages, operations, sharedStore, transportSecurity, modelKeySource, launchGate, tools, evidence, ownHostOnly), never the edition's name; a new
   difference is a row of `EDITION_CAPABILITIES` (`edition-single-reading.test.ts`). PRODUCTION DOES NOT MEAN HOSTED: a
   new `NODE_ENV === 'production'` that is about other people, a shared store or https asks a capability instead. A
   DESKTOP APPLICATION IS ALWAYS ON LOOPBACK, so an address proves nothing there: whatever only a test server may do (the

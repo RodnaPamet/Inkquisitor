@@ -213,6 +213,7 @@ describe('wiring', () => {
             ExportCover: ['fileKey'],
             MaterialAnswer: ['text'],
             MaterialVersion: ['content'],
+            PatternCatalogueReview: ['correctedGloss'],
             QueryLetterVariant: ['agentName', 'personalLine'],
             AuthorBioAnswer: ['text'],
             AuthorBioVersion: ['content'],

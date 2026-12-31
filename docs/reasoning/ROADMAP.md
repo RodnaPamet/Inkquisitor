@@ -14,24 +14,25 @@ calls a night.
 
 ## Now (31 December 2026)
 
-- **Decided on 31 December** by the owner. The typed selector stays live, with no switch. The paid run over the FRESH sample is
-  approved: once, at most $17.50, published whatever it shows. Search by meaning is tested again, by a rule fixed now. The
-  counted and seeded tests that took the place of human or live ones are accepted as final; reviews by people stay open.
-  Neither run has been made.
+- **Decided on 31 December** by the owner. The typed selector stays live, with no switch. The paid run over the FRESH sample was
+  approved: once, at most $17.50, published whatever it shows. It was made that day and cost $2.09. Search by meaning is tested again, by a
+  rule fixed first; that run has not been made. The counted and seeded tests that took the place of human or live ones are accepted
+  as final; reviews by people stay open.
 - **What runs.** The nightly check reads a book's facts newest-first by arrival. An entry too large for one call is chosen by
   the typed selector, in the code since 18 December and corrected on 24 December. The first app image that holds it was
   published on 22 December; what any host runs is not recorded here.
 - **What it is worth.** On a fresh holdout it shows 36 of 60 seeded pairs, against 0 for newest-first and 25 for plain word
-  overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). In the one run with a real model, 25 of 40
-  seeded contradictions were found end to end, against 9.
+  overlap, and loses 7 of the 30 pairs newest-first keeps ("The fresh holdout"). With a real model, on pairs none had
+  seen, the check found 24 of 40 seeded contradictions against 10 for newest-first ("The result"). It found every pair it was shown. The other 16
+  were never sent, and four of them were recent pairs that newest-first does send. In the first run it was 25 of 40 against 9.
 - **Search by meaning, measured beside it.** On the same holdout, filling the rest of a call by similarity shows 47 of the 60, and
   leaves out twice as many of the recent facts newest-first would send. It is a benchmark arm, not promoted under the plan's rule, and no model has read what it chooses.
-  The owner wants one more test of it ("The next test of search by meaning").
+  One more test of it is prepared and not run ("The third holdout, prepared").
 - **False flags.** On 60 invented entries with nothing to find, neither way of choosing facts raised one ("The run over 60 clean cases").
 - **What is not known.** How often a real entry is too large; whether the check raises more false flags on a real book; what authors
   make of a pair. No real book has been read.
 - **Is the plan complete? No.** Of the ten steps in the register, six pass (I0, I1, I4, the fact-loss fix, the `reach` port and the
-  live selector), the owner replaced one (I3), two are open and decided on, not yet done (the model run and I2), and one is
+  live selector), the owner replaced one (I3), two are open (the model run, made, with the labels of two people still to come, and I2, not yet done), and one is
   blocked (I5). The last two sections say what was replaced, and what each open thing waits for. The register is [Review.csv](Review.csv).
 
 Below, what was measured comes first, then what was found wrong and repaired, then what is left.
@@ -322,11 +323,11 @@ said no new fact was lost to a bound. The read is now ordered by arrival, the sa
    24 December each answer records its own, a failed one's too, and the report prints them for each arm and for the run
    (a shared call once), with the calls in which the model proposed nothing: 12 for NEWEST_FIRST and 7 for TYPED here.
 
-   **The run over the fresh sample is approved and prepared, not made.** The owner approved it on 31 December 2026. How its result
-   will be read is written below, before it exists. The Evals input `selection_detection: FRESH` asks the FRESH holdout's sample,
+   **The run over the fresh sample was made on 31 December 2026**, once, with the owner's approval. How its result is read was
+   written before it existed; both are below. The Evals input `selection_detection: FRESH` asks the FRESH holdout's sample,
    picked by the same fixed rule (30 POSITIVE, 10 IN_WINDOW, 5 CLEAN) with nine pairs that only look contradictory: 54 cases,
    101 calls. Its "sold, then used" pairs are in story order. The false-alarm rubric is keyed on the first set's filler,
-   so its unexpected pairs will be counted and not labelled, in two counts. Two errands of the filler can always both be
+   so its unexpected pairs were counted and not labelled, in two counts. Two errands of the filler can always both be
    true, so a pair of two is a clear false alarm. A pair with a planted fact is not: "delivered a barrel to Dunmere" may
    well contradict "is confined to the infirmary until Easter". Those must be read before anybody calls them wrong. The paid
    run the owner approved on 24 December was another one, next.
@@ -452,6 +453,54 @@ sample runs alone. Not in the last hours of a UTC month: a call of the next mont
 half paid. (The two earlier runs took 4 and 14 minutes.) The result is in the job's log, and so is the whole record, between the
 lines `DETECTION-RECORD BEGIN` and `END`; the head of `evals.yml` says how to turn it back into the file. It is in the artifact too, for 30 days.
 
+#### The result: run 53020838526, 31 December 2026
+
+It was made once, on `main` at `a32e90fe` ([Evals run 53020838526](https://github.com/RodnaPamet/Inkquisitor/actions/runs/53020838526)),
+after the rule above was merged. All 101 calls were answered. It used 600,568 tokens and cost $2.09. The record is
+`tests/fixtures/selection-detection/run-53020838526.json`, and a test replays the figures here from it.
+
+**All of the interval is above zero: the check finds more contradictions with the typed selector than with newest-first.**
+
+| | Newest-first | Typed selector |
+|---|---|---|
+| Seeded contradictions found, of 40 | 10 | **24** |
+| Shown to the check, of 40 | 10 | 24 |
+| Found, of the 30 with an older pair | 0 | 18 |
+| Found, of the 10 with a recent pair | 10 | 6 |
+| Clear false alarms (two errands) | 0 | 0 |
+| Pairs no case expects | 0 | 2, in one case |
+| Pairs that only look contradictory, flagged of shown | none shown | 1 of 6 |
+
+The difference is +0.35 (95% interval 0.15 to 0.55), 18 cases to 4. That is the most this run could show. Ten of the 40 cases repeat the two
+sentences of another. Drawing the 30 different wordings instead of the cases leaves the interval as it is; that is an extra, not part of the rule.
+
+- **Every pair the check was shown, it found**: 28 pairs across the two arms (10 and 24, 6 of them in both), in 22 different wordings. By kind for the typed selector: SECRET 4 of 4, LOCATION 5 of 5,
+  POSSESSION 4 of 4, ABILITY 2 of 2, TRAIT 3 of 3. No PARAPHRASE pair was shown.
+- **"Sold, then used" is found when the story order is given**, 4 of 4, against 0 of 5 in the first run, where it was missing. By the rule above, the missing
+  order was at least part of the reason. The pairs and the prompt differ too.
+- **What leaving out recent facts costs.** Newest-first was shown the four recent pairs that the typed selector leaves out, and the check found all four. So on
+  these cases the typed selector gains 18 contradictions and loses 4 that the check would have found. Whether to keep part of a call for
+  recent facts is still the owner's decision.
+- **The clean-case rule: INCONCLUSIVE**, as was said before the run. Neither arm flagged anything in the five clean cases.
+- **The two unexpected pairs** are in one case, `s-explained-7`, in the typed selector's call. Its three written facts are, oldest first: "Ruben does not know
+  the crossing signal", "Ruben was taught the crossing signal by a deserter", "Ruben gave the crossing signal". None carries a story time. The check paired the
+  first with the third, and the first with the second. They stay unlabelled.
+- **The one pair flagged of those that only look contradictory** is the first of these two, so it is counted in both rows. The fact that explains it, the
+  second, was in the same call. Of the other five shown, none was flagged: three had their explanation in the call and two did not.
+- The difference in unexpected pairs is 0.04 a case (0.00 to 0.11), and is read as nothing more.
+
+**What it does not show:**
+
+- **24 of 40 was the ceiling, not a success rate.** The live selector never sent the other 16 pairs, 12 older and 4 recent, so the check could not find them. Of
+  the 12, five are paraphrases, three ABILITY, two TRAIT, one SECRET and one POSSESSION. What limits the check on these cases is what is chosen, not what the model sees in it.
+- **The pairs are invented and blunt.** Each was written to contradict, in two short sentences. Real notes are longer and less plain, and nothing here says
+  how the check does on them. None missed in 22 wordings still leaves room for about one in eight, on pairs just like these.
+- **One sample, each call asked once.** The interval holds the choice of cases, not the model's change from one asking to the next.
+- No real book was read, and nothing live changed.
+
+A second, independent reader recomputed the result from the raw record on 31 December 2026. The figures hold. Their remark on the
+repeated wordings is taken in above.
+
 ### The next test of search by meaning: its rule (owner decision, 31 December 2026)
 
 The owner wants the semantic arm tested further: a new set no arm and no model has seen, then **one** paid run of at most $15. The
@@ -465,9 +514,53 @@ rule was fixed before the set exists. The arm is adopted only if all three hold 
 If one fails, the arm stays a benchmark. This rule is for the new test alone. It does not change what the plan's own rule said of the arm on the
 sets already used: not promoted.
 
-Nothing of it is built. Three things must be fixed with the new set, before an arm is run on it: the set and its digest; the sample
-put to the model; and how the third part is counted. The money binds: for calls like this sample's the runner counts about $0.17 each,
-and room for one more, so $15 starts about 86 calls. That does not hold 60 clean cases asked twice.
+### The third holdout, prepared (31 December 2026): nothing run
+
+The set, the sample and the way each part of the rule is counted are fixed. The set (`third-cases.ts`) has sixty new pairs, in books with
+names, places and goods of their own, and the fresh holdout's sizes. Its digest is `9e7b220d…`. No arm has been run on it, no similarity
+has been made for it, and no model has seen it.
+
+How the three parts are counted (`third-rule.ts`):
+
+1. **It finds more.** Over the 36 paid cases that hold a contradiction, the model finds more of them from the arm's calls than from the
+   live selector's: the 95% interval of the paired difference is above zero. It must stay above zero with every unanswered case counted
+   against the arm, and all 6 recent cases must be answered.
+2. **It keeps the recent pairs.** Over the set's 30 recent cases, in the free comparison, its calls show at most one pair fewer than the
+   live selector's. This counts pairs shown, so it is exact and needs no model. The paid run has only 6 recent pairs, too few to judge
+   one in thirty by; what the model finds of them counts under the first condition.
+3. **It raises no more false alarms.** The clean run's statistic over all 42 paid cases, with three additions. All 6 clean cases must be
+   answered. Every other unanswered case counts as one more flag for the arm. And flags that involve a planted fact count too: when either
+   side has any, the verdict is withheld until one person has labelled each such pair without being told which side raised it
+   (`third-labels.ts`; the rubric is fixed), and those labelled as no contradiction are false alarms.
+
+A condition that is not settled does not hold. One more flagged case than the live selector, with none the other way, already withholds
+adoption, and so in most cases does one unanswered case. A call that fails is asked once more at the end of the run, whichever side it
+belongs to, inside the same budget; one that fails twice is unanswered.
+
+**Before paying,** the run is stopped when no answer could lead to adoption: the free comparison shows two or more recent pairs fewer,
+or fewer than 35 of the 42 paid cases have calls that differ.
+
+- **The paid sample** is 42 cases, chosen by what they are and not by what an arm does with them: 30 older pairs (five of each kind),
+  6 recent pairs (one of each kind) and 6 clean cases, all with one or six new facts. On the fresh holdout the two arms made the same
+  call in all 58 cases with 25 or 60 new facts. Two arms make at most 84 calls.
+- **The price:** about $7.71, at most $14.22 if no call is repaired, and $14.92 with the last call's reservation. That bound holds
+  whatever the arms send. Repaired calls and calls asked again come on top: the run stops at $15, and a run stopped there is incomplete. A budget above $15
+  is refused.
+- **What is known against the set.** It is not independent: its author had read how both arms work. Its wording was changed twice, each
+  time before any arm or similarity was run. In the first draft (`2c1b0785…`) 29 of the 60 pairs shared a word, against 42 on the fresh
+  holdout, and the live selector needs one; thirteen pairs were reworded so that each kind has the fresh holdout's own count. Then an
+  independent reader found pairs that could both be true; fourteen were reworded, and no pair names a good of the filler any more.
+
+**How it is run,** in this order:
+
+1. `npm run continuity:embeddings -- --revision … --image … --third --out tests/fixtures/selection-semantic/third-scores.json`
+   (about three and a half hours, 4 GB of memory, as the fresh set took);
+2. `npm run continuity:selection -- --third --scores tests/fixtures/selection-semantic/third-scores.json`, once. It prints every arm,
+   in how many paid cases the calls differ, and whether the run may be paid for;
+3. commit the similarities, whatever they show;
+4. if the pre-check allows it, Evals with `selection_detection: THIRD` and `budget_usd: 15`;
+5. if the verdict is withheld: `npm run continuity:labels -- third-make --record <file> --out <folder>`, the sheet and its rubric to one
+   person who has not read the report or the record, then `third-apply --record <file> --sheet <file>`.
 
 ### Later (unchanged in intent, corrected in detail)
 
@@ -537,7 +630,7 @@ and room for one more, so $15 starts about 86 calls. That does not hold 60 clean
   than overlap and 3,446 more than the live selector, and it needs the vectors. A rule is not rewritten after its result is known, so the
   arm stays **not promoted** on these sets. Before it could be the live order it would need a model run (no model has read what it
   chooses, and more pairs shown is not more contradictions found) and another unseen holdout. On 31 December 2026 the owner asked
-  for both, with a rule fixed first: "The next test of search by meaning", above.
+  for both, with a rule fixed first: "The next test of search by meaning", above. The holdout and the run are prepared, and neither is used.
 
   **The similarities can be made again.** `npm run continuity:embeddings` makes them against a TEI, and `--check` compares: on
   25 December 2026, against the pinned amd64 image and model revision, all 38,994 scores of the first set came out equal to the
@@ -769,11 +862,11 @@ have the same ids ([Review.csv](Review.csv)); the designs are the three notes of
 | K2.8 | The explanation showed words read from a scene the author had since deleted | Fixed: withheld until the scene is restored | K2 |
 | K3.1 | "151 unexpected pairs against 246" was published as an effect of selection, with a false cause | Corrected; a call both arms share is asked once, so the harness cannot repeat it | K3 |
 | K3.2 | A failed model call was recorded as "no contradictions": a miss, and a clean answer | Fixed for later runs. Open: whether run 50140881012 holds any cannot be known | K3 |
-| K3.3 | The report hid that no POSSESSION pair was detected, and blamed selection for the lower rate | Fixed: reported by kind and family. The fresh set puts such pairs in story order. Open: no model has been asked about them | K3 |
+| K3.3 | The report hid that no POSSESSION pair was detected, and blamed selection for the lower rate | Fixed: reported by kind and family. The fresh set puts such pairs in story order, and the check found 4 of 4 on 31 December | K3 |
 | K3.4 | "No clear false alarm" was reported without saying how many planted contradictions the model had left out | Fixed: counted beside it (16 and 15 of 41) | K3 |
 | K3.5 | The holdout was called disjoint from development; for three of six kinds it is not | Corrected, the counts held by a test. The fresh holdout shares no content word with it | K3 |
 | K3.6 | The I2 control's "most of the gain" depends on the size of the fixtures' entries, unsaid | Corrected, the sizes held by a test. The fresh holdout has entries of up to 1,500 facts; there the control shows 38 to 43 of 60 and the arm 47 | K3 |
-| K3.7 | The detection figures belong to an earlier prompt, and nothing said so | Corrected; a test fails when a newer record lands. Open: not re-measured | K3 |
+| K3.7 | The detection figures belong to an earlier prompt, and nothing said so | Corrected; a test fails when a newer record lands. The first sample was not asked again; the FRESH run is on the live prompt | K3 |
 | K3.8 | The deployment files say the embedding service refuses a batch bound under 8,192; it had started with 1,024, and been killed with 8,192, in I2's own run | Measured on 25 December 2026, on the amd64 image: as written, the VM's file could not have started (killed while warming up at TEI's own default, with 3 GB), nor the Mac's 8,192 with 2, 3 or 7 GB. Now `3072` at 3 GB on the VM (peak 2.5 GB) and `2560` at 2,304 MB on the Mac (2.2 GB): [deployment.md](../deployment.md), "Memory". Open: the Mac Mini's arm64 image, before the first deployment there. A bound must stay above a source passage (about 2,000 estimated tokens, the prefix and a margin), or the end of many passages is silently left out of vector search; `1024` is a last resort | K3 |
 | K3.9 | This page still described the pipeline before the fixes in the present tense | Corrected | K3 |
 | K3.10 | `DECISION.md` stopped at 18 December | Corrected: a dated status, and each repository's roadmap named as the current one | K3 |
@@ -816,7 +909,7 @@ counted and seeded tests that had replaced human or live ones, in all three repo
 | Two readers label the pairs the model proposed, and settle where they differ | One coded rubric, fixed before the pairs were read (`false-alarms.ts`). The sheets for two readers are ready since 25 December | Not asked at the time. The owner accepted the coded labels as final on 31 December 2026. The two readers' review stays open |
 | No more false flags on 60 clean cases | 5 clean cases an arm, to stay inside the run's budget. The target was not measured | **Nobody: the owner was not asked** at the time. On 24 December 2026 the owner asked for the 60 cases to be run. Run on 25 December: no false flag in either arm |
 | Gates on time: p95, and no more than 10% extra planning time | Counted work. The time is reported and judges nothing; it is over the 10% ("Nights, price and planning") | Not asked at the time: it was the reviewer's change. Accepted as final by the owner on 31 December 2026 |
-| Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision on the rest.** The sample was fixed before the run. On 31 December 2026 the owner approved a second sample (FRESH, 45 of the fresh 120) and one model run for the semantic arm. Nobody has asked for the same-predicate arm or the other cases |
+| Every frozen arm put to the model, over the whole holdout | Two arms, 45 of 120 cases. The same-predicate and semantic arms have no result from a model | **No decision on the rest.** The sample was fixed before the run. On 31 December 2026 the owner approved a second sample (FRESH, 45 of the fresh 120; made that day) and one model run for the semantic arm. Nobody has asked for the same-predicate arm or the other cases |
 | A shadow period, a switch that is off by default, and a pilot before release | Live outright, with no switch | The owner, 18 December 2026, and again on 31 December |
 | Every older fact compared with a new one | The newest 4,000 facts by arrival. In a modelled book of 10,000 facts, 60% are outside; look again in the pilot | The owner, 13 December 2026 |
 | Every witness of a pair out of a shared operation | The first shared word only, in a copied module | The owner, 18 December 2026 |
@@ -828,37 +921,38 @@ counted and seeded tests that had replaced human or live ones, in all three repo
 **What may be spent.** On 24 December 2026 the owner approved paid model runs of up to $50 in total, for this repository and
 Agrent's together, each run made once on the repaired code and its result published whatever it shows. For Inkquisitor they
 named one: false alarms on 60 clean cases. It was made on 25 December and cost $2.35. Agrent's cost about $5.50. On 31 December the owner named two more
-for Inkquisitor, each once: the FRESH sample, at most $17.50, and the semantic arm on a new set, at most $15. Together they fit in what is left.
+for Inkquisitor, each once: the FRESH sample, at most $17.50, and the semantic arm on a new set, at most $15. The first was made that day and cost
+$2.09. About $40 of the $50 is left, and the second fits in it.
 
 **What the owner decided on 31 December 2026:**
 
 | Decision | What it settles |
 |---|---|
 | The typed selector stays live, with no switch | The question at the end of [DECISION.md](DECISION.md): answer (a). The rollback stays one argument taken away |
-| The paid run over the FRESH sample: once, at most $17.50, published whatever it shows | Read as "How the FRESH run will be read" says |
+| The paid run over the FRESH sample: once, at most $17.50, published whatever it shows | Made that day. Read as "How the FRESH run will be read" says; "The result" is under it |
 | Search by meaning is tested further: a new unseen set, then one paid run of at most $15 | Judged by the three-part rule in "The next test of search by meaning" |
 | Counted and seeded tests that replaced human or live tests are final | The coded labels and the counted work of the table above. Reviews by people stay open |
 
 **Done.** The two frozen case sets and their baselines (I0). The live selector, its repairs and its rollback. The explanation
 on the page, with sources, times, reasons, keyboard and a narrow screen (I4). The fact-loss fix. The `reach` port. The
-recovery drill. The pilot report. The run over 60 clean cases. The blank sheets for
+recovery drill. The pilot report. The run over 60 clean cases. The run over the FRESH sample. The blank sheets for
 the two readers and the fiction editor, with their instructions ("What the readers get"). Every defect in the table of "Review and hardening", but for what is listed next.
 
 **Can be done now**, by an engineer, asking nobody:
 
 | What | Why |
 |---|---|
-| The paid run over the FRESH sample, 101 deep calls | Approved: once, `budget_usd: 17.50`. It says whether the model finds what the selector shows, on today's prompt |
-| Another holdout, frozen and unseen | The next test of search by meaning starts with it, and any change to the selector needs one: both sets are used |
+| The similarities of the third holdout, then the free comparison | The next step of the test of search by meaning ("The third holdout, prepared") |
+| Another holdout, frozen and unseen | Any change to the selector needs one: the first two sets are used, and the third is kept for search by meaning |
 
 **Blocked**, and by whom:
 
 | What | Waits for |
 |---|---|
-| Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout. The FRESH run will say what four of ten such pairs cost in contradictions |
+| Seven of 30 recent pairs lost when many facts are new | The owner's decision, then another holdout. The FRESH run says what it costs: of ten such pairs the typed selector left out four, and the check found all four when newest-first showed them |
 | A resolution shown with the facts it explains | The owner's decision |
 | The first holdout's other 75 cases and the same-predicate arm, never put to a model | Nobody has asked for them. The owner, and a wider run prepared first |
-| The paid run of the semantic arm | The new set, frozen, and its sample |
+| The paid run of the semantic arm | The similarities of the third holdout, committed, and a free comparison that allows it |
 | The embedding service's memory on the Mac Mini (K3.8); measured on the amd64 image alone | The Mac Mini: its arm64 image cannot run here. Before the first deployment there |
 | Labels for the pairs the model proposed | People: two readers, who do not see each other's labels. Their sheets are ready |
 | The twelve pairs of the predicate relation, read | A person who edits fiction. The sheet is ready |

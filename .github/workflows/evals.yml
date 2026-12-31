@@ -168,11 +168,11 @@ on:
         type: choice
         options: [none, commedia, odyssey]
       selection_detection:
-        description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21, at most $16.77 if none is repaired; budget_usd 17.50 (the owner's limit; the least accepted is $17.48). CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired; budget_usd 25"
+        description: "Selection-detection report on ONE sample, run alone (no packs, no judges). FRESH: does the check flag the pairs the selector shows; 101 calls, about $9.21, at most $16.77 if none is repaired; budget_usd 17.50 (the owner's limit; the least accepted is $17.48). CLEAN60: more false flags on 60 clean cases? 120 calls, about $10.96, at most $19.98 if none is repaired; budget_usd 25. THIRD: is picking facts by meaning adopted? At most 84 calls, about $7.71, at most $14.22 if none is repaired; budget_usd 15 (the owner's limit; the least accepted is at most $14.92). Refused before any call without the committed similarities, or when no answer could lead to adoption"
         required: false
         default: none
         type: choice
-        options: [none, FRESH, CLEAN60]
+        options: [none, FRESH, CLEAN60, THIRD]
       budget_usd:
         description: "Hard spend budget for the run, US dollars (at most 25)"
         required: true
@@ -241,7 +241,7 @@ jobs:
             exit 0
           fi
           # A selection-detection sample is approved and budgeted on its own, so nothing else may spend beside it.
-          if ! printf '%s' "$SAMPLE" | grep -Eq '^(none|FRESH|CLEAN60)$'; then echo "::error::selection_detection must be none, FRESH or CLEAN60"; exit 1; fi
+          if ! printf '%s' "$SAMPLE" | grep -Eq '^(none|FRESH|CLEAN60|THIRD)$'; then echo "::error::selection_detection must be none, FRESH, CLEAN60 or THIRD"; exit 1; fi
           if [ "$SAMPLE" != "none" ]; then
             if [ "$OTHER_SETS" = "true" ]; then echo "::error::a selection-detection sample runs alone: switch the other sets off"; exit 1; fi
             echo "args=--no-packs" >> "$GITHUB_OUTPUT"

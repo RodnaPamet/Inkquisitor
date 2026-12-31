@@ -165,7 +165,6 @@ const PATTERN_DIRECTORIES_NO_AUTHOR_READS: Readonly<Record<string, { readonly ex
  */
 const PATTERN_PATHS_NOT_BUILT: Readonly<Record<string, string>> = {
     'src/lib/patterns/catalogue/patterns.json': '8.2',
-    'messages/patterns/en.json': '8.2',
     'src/lib/patterns/wording.ts': '8.4',
     'docs/user/patterns.md': '8.H',
     'docs/user/how-to/patterns-*.md': '8.H',

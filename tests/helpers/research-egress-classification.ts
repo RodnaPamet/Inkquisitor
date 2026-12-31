@@ -101,6 +101,7 @@ export const CLASSIFICATION: Readonly<Record<string, string>> = {
     // 17.1 (D82): a study's key. The words of a studied game are sealed with it, outside the manifest, and are no part of
     // the author's own book: a brief is never held to them, and no research index reads the evidence room.
     'EvidenceKey.studyKey': NOT_TEXT,
+    'PatternCatalogueReview.correctedGloss': 'the operator’s gloss of a passage of a public-domain catalogue work (8.2, D111), in the operator’s workspace: no word of any book',
     'MaterialAnswer.text': INDEXED,
     'MaterialVersion.content': INDEXED,
     'QueryLetterVariant.agentName': 'a literary agent’s name: a real person a brief may research',

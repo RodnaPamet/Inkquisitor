@@ -30,10 +30,10 @@ import * as ts from 'typescript';
 import { isClientModule, resolveSpecifier, specifiersOf } from './client-import-graph';
 import { REPO_ROOT, repoFiles, repoRelative } from './repo-files';
 
-/** The English catalogue as the app reads it: `messages/en.json` with `messages/game/en.json` under `game` (`src/i18n.ts`, 12.1). */
+/** The English catalogue as the app reads it: `messages/en.json` with `messages/game/en.json` under `game` (12.1) and `messages/patterns/en.json` under `patterns` (8.2; `src/i18n.ts`). */
 export function messageCatalogue(): Record<string, unknown> {
     const read = (file: string) => JSON.parse(fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')) as Record<string, unknown>;
-    return { ...read('messages/en.json'), game: read('messages/game/en.json') };
+    return { ...read('messages/en.json'), game: read('messages/game/en.json'), patterns: read('messages/patterns/en.json') };
 }
 
 /** The App Router files Next renders as a segment of the tree. */
