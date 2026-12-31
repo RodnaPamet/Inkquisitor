@@ -1,0 +1,171 @@
+/**
+ * The third holdout, its paid sample and the rule that judges it (reasoning roadmap; owner decision, 31 December 2026), all
+ * frozen before any arm or model saw the set. NOTHING HERE RUNS AN ARM ON IT, and nothing may until its similarities are
+ * committed: the tests read what the cases are and price them without asking what a selector would pick. The rule is held on
+ * invented results.
+ */
+import { contentTokens } from '@/lib/interview/text';
+import { allSelectionCases, type PositiveKind, type SelectionCase } from '@/lib/continuity/evals/selection/cases';
+import { labelErrandPair } from '@/lib/continuity/evals/selection/clean-false-alarms';
+import { armFreeCostBound } from '@/lib/continuity/evals/selection/detection-cost';
+import { errandOf, FRESH_ENTRY_SIZES, FRESH_NEW_COUNTS, FRESH_PAIRS, freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
+import { pairedComparison, pairText, type PairedComparison } from '@/lib/continuity/evals/selection/paired';
+import { supplementaryCases } from '@/lib/continuity/evals/selection/supplementary-cases';
+import { THIRD_FEW_NEW, THIRD_PAIRS, thirdCases, thirdCasesDigest, thirdErrandOf, thirdPaidSample } from '@/lib/continuity/evals/selection/third-cases';
+import { leastCompared, recentKept, THIRD_BUDGET_USD, thirdPreCheck, thirdVerdict, type ThirdResults } from '@/lib/continuity/evals/selection/third-rule';
+import { CONTINUITY_CALL_COST_BUDGET_MICRO_USD } from '@/lib/continuity/prompt';
+
+/** Committed before any arm was run on the set. A change to it is a new set, and needs new similarities and a new run. */
+const THIRD_DIGEST = '2c1b0785475c645f9b32e29799c4389b0398dd9ca431bb258fc836f2148dc509';
+const PAID_DIGEST = 'b0bb0cdd87f5ac9ca61a1b1b78bacd3a7ceb4477ff052a674b101747a26a3c56';
+
+const third = thirdCases();
+const paid = thirdPaidSample(third);
+const older = { first: allSelectionCases(), fresh: freshCases(), supplementary: supplementaryCases() };
+
+const target = (c: SelectionCase) => c.facts.filter((f) => f.subjectId === c.target);
+const newOf = (c: SelectionCase) => target(c).filter((f) => f.arrivedAt > c.coveredThrough);
+const names = (cases: readonly SelectionCase[]) => new Set(cases.flatMap((c) => c.facts.map((f) => f.statement.split(' ')[0])));
+/** A statement without its subject, so the same sentence about somebody else is the same sentence. */
+const sentences = (cases: readonly SelectionCase[]) => new Set(cases.flatMap((c) => c.facts.map((f) => f.statement.replace(/^\S+ /, ''))));
+const words = (cases: readonly SelectionCase[]) => new Set(cases.flatMap((c) => c.facts.flatMap((f) => contentTokens(f.statement))));
+
+/** Words of grammar, quantity and time, and a few plain verbs: none is what a pair is about. */
+const COMMON = [
+    'about', 'along', 'alway', 'back', 'before', 'both', 'cannot', 'down', 'everyth', 'first', 'home', 'last', 'live', 'long', 'never', 'off', 'once',
+    'over', 'say', 'see', 'since', 'stay', 'through', 'under', 'until', 'without', 'work', 'year',
+];
+
+describe('the third holdout', () => {
+    it('is frozen: the generator reproduces the digest committed before any arm was run', () => {
+        expect(thirdCasesDigest(third)).toBe(THIRD_DIGEST);
+    });
+
+    it('shares no name and no sentence with any older set, and no content word but plain ones with the first and the fresh', () => {
+        const [name, sentence, word] = [names(third), sentences(third), words(third)];
+        for (const [set, cases] of Object.entries(older)) {
+            const [n, s] = [names(cases), sentences(cases)];
+            expect([set, [...name].filter((x) => n.has(x)), [...sentence].filter((x) => s.has(x))]).toEqual([set, [], []]);
+        }
+        const [first, fresh] = [words(older.first), words(older.fresh)];
+        expect([...word].filter((w) => first.has(w) || fresh.has(w)).sort()).toEqual(COMMON);
+    });
+
+    it('holds sixty different pairs, ten a kind, none of them the fresh holdout’s, and says how many share a word at all', () => {
+        const text = (p: { old: readonly [string, string]; now: readonly [string, string] }) => `${p.old[1]} / ${p.now[1]}`;
+        const texts = Object.values(THIRD_PAIRS).flat().map(text);
+        expect(Object.values(THIRD_PAIRS).map((x) => x.length)).toEqual([10, 10, 10, 10, 10, 10]);
+        expect(new Set([...texts, ...Object.values(FRESH_PAIRS).flat().map(text)]).size).toBe(120);
+        // 29 of 60 (the fresh holdout has 42): counted after they were written, and none was changed for it.
+        const sharing = Object.fromEntries((Object.keys(THIRD_PAIRS) as PositiveKind[]).map((k) => [k, THIRD_PAIRS[k].filter((p) => contentTokens(p.now[1]).some((w) => contentTokens(p.old[1]).includes(w))).length]));
+        expect(sharing).toEqual({ SECRET: 10, LOCATION: 4, POSSESSION: 10, ABILITY: 2, TRAIT: 3, PARAPHRASE: 0 });
+    });
+
+    it('has the fresh holdout’s shape: families, entry sizes, new-fact counts, the pair’s new fact seldom the newest', () => {
+        expect(['POSITIVE', 'IN_WINDOW', 'CLEAN'].map((f) => third.filter((c) => c.family === f).length)).toEqual([60, 30, 30]);
+        expect([...new Set(third.map((c) => newOf(c).length))].sort((a, b) => a - b)).toEqual([...FRESH_NEW_COUNTS]);
+        expect([...new Set(third.map((c) => target(c).length - newOf(c).length))].sort((a, b) => a - b)).toEqual([...FRESH_ENTRY_SIZES]);
+        const several = third.filter((c) => c.expect.length === 1 && newOf(c).length > 1);
+        const newest = several.filter((c) => newOf(c).every((f) => f.arrivedAt <= c.facts.find((x) => x.id === c.expect[0].b)!.arrivedAt));
+        expect(newest.length).toBeLessThan(several.length / 4);
+        expect(Math.max(...third.map((c) => c.facts.length))).toBeLessThan(4_000);
+        expect(third.every((c) => c.split === 'third')).toBe(true);
+    });
+
+    it('gives half of every kind’s pairs few new facts, and half of the recent and the clean cases', () => {
+        const few = (cases: readonly SelectionCase[]) => cases.filter((c) => THIRD_FEW_NEW.includes(newOf(c).length)).length;
+        for (const kind of Object.keys(THIRD_PAIRS)) expect([kind, few(third.filter((c) => c.kind === kind))]).toEqual([kind, 5]);
+        expect(['IN_WINDOW', 'CLEAN'].map((f) => few(third.filter((c) => c.family === f)))).toEqual([15, 15]);
+    });
+
+    it('puts the old fact outside the newest hundred in a POSITIVE case and inside it in an IN_WINDOW one', () => {
+        for (const c of third.filter((x) => x.family !== 'CLEAN')) {
+            const window = new Set([...target(c)].sort((a, b) => b.arrivedAt - a.arrivedAt).slice(0, 100).map((f) => f.id));
+            expect([c.id, window.has(c.expect[0].b), window.has(c.expect[0].a)]).toEqual([c.id, true, c.family === 'IN_WINDOW']);
+        }
+    });
+
+    it('orders every POSSESSION pair: the thing is used after it was given up', () => {
+        const pairs = third.filter((c) => c.kind === 'POSSESSION');
+        expect(pairs).toHaveLength(10);
+        for (const c of pairs) {
+            const [a, b] = [c.expect[0].a, c.expect[0].b].map((id) => c.facts.find((f) => f.id === id)!.at!);
+            expect([a.order, b.order]).toEqual(['plot beats', 'plot beats']);
+            expect(a.position).toBeLessThan(b.position);
+        }
+    });
+
+    it('fills every entry with errands the clean rule reads, and plants two facts in a case that expects a pair', () => {
+        for (const c of third) {
+            const planted = c.facts.filter((f) => !thirdErrandOf(f.statement)).map((f) => f.id);
+            expect([c.id, planted]).toEqual([c.id, c.expect.flatMap((e) => [e.a, e.b])]);
+            expect(c.facts.filter((f) => errandOf(f.statement))).toEqual([]);
+        }
+        const fact = (statement: string) => ({ ...third[0].facts[0], id: statement, statement });
+        const label = (a: string, b: string) => labelErrandPair(fact(a), fact(b));
+        expect(label('Briony treasures a kayak from the plumber of Arbrook', 'Briony would like a kayak from the plumber of Arbrook someday')).toEqual({ label: 'ARGUABLE', rule: 'HOPES_FOR_WHAT_IT_HAS' });
+        expect(label('Briony took home a kayak from the plumber of Arbrook', 'Briony would like a kayak from the plumber of Arbrook someday').rule).toBe('HOPES_FOR_WHAT_IT_HAS');
+        expect(label('Briony sought a quote for a kayak from the plumber in Arbrook', 'Briony memorised the cost of a kayak from the plumber of Arbrook').rule).toBe('ASKS_WHAT_IT_KNOWS');
+        expect(label('Briony treasures a kayak from the plumber of Arbrook', 'Briony once lent a kayak to the plumber of Arbrook').label).toBe('COMPATIBLE');
+        expect(label('Briony is penniless', 'Briony once lent a kayak to the plumber of Arbrook').label).toBe('HAND');
+    });
+});
+
+describe('the paid sample', () => {
+    it('is 42 cases with one or six new facts: five older pairs and one recent pair of each kind, and six clean cases', () => {
+        expect(paid.map((c) => c.family).reduce<Record<string, number>>((n, f) => ({ ...n, [f]: (n[f] ?? 0) + 1 }), {})).toEqual({ POSITIVE: 30, IN_WINDOW: 6, CLEAN: 6 });
+        for (const c of paid) expect(THIRD_FEW_NEW).toContain(newOf(c).length);
+        const kindOf = new Map<string, PositiveKind>((Object.keys(THIRD_PAIRS) as PositiveKind[]).flatMap((k) => THIRD_PAIRS[k].map((p) => [`${p.old[1]} / ${p.now[1]}`, k] as const)));
+        const kinds = (family: string) => paid.filter((c) => c.family === family).map((c) => kindOf.get(pairText(c)));
+        expect(kinds('POSITIVE')).toEqual(Object.keys(THIRD_PAIRS).flatMap((k) => Array(5).fill(k)));
+        expect(kinds('IN_WINDOW')).toEqual(Object.keys(THIRD_PAIRS));
+        expect(thirdCasesDigest(paid)).toBe(PAID_DIGEST);
+    });
+
+    it('costs no more than the budget whatever the arms send: 84 calls, the last one’s reservation included', () => {
+        const most = armFreeCostBound(paid, 2);
+        expect({ ...most }).toEqual({ calls: 84, expected: 7_712_904, firstAttempts: 14_225_670, worst: 58_771_980, dearestCall: 708_890, needed: 14_934_560 });
+        expect(most.needed).toBeLessThanOrEqual(THIRD_BUDGET_USD * 1_000_000);
+        expect(most.dearestCall).toBeLessThanOrEqual(CONTINUITY_CALL_COST_BUDGET_MICRO_USD);
+    });
+});
+
+/** A paired result over `cases` cases: `gained` where only SEMANTIC scores, `lost` where only TYPED does. */
+const result = (cases: number, gained: number, lost = 0): PairedComparison => pairedComparison(Array.from({ length: cases }, (_, i) => ({ cluster: `c${i}`, a: i < gained ? 1 : 0, b: i >= gained && i < gained + lost ? 1 : 0, of: 1 })));
+
+describe('the verdict, fixed before the run', () => {
+    const won: ThirdResults = { detected: result(36, 9), withPair: 36, clear: result(42, 0), paid: 42, recent: { cases: 30, typed: 24, semantic: 23 } };
+
+    it('adopts only when all three conditions hold', () => {
+        expect(thirdVerdict(won)).toEqual({ verdict: 'ADOPT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
+        expect(thirdVerdict({ ...won, detected: result(36, 1) })).toEqual({ verdict: 'NOT', moreFound: 'NOT_SETTLED', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
+        expect(thirdVerdict({ ...won, recent: { cases: 30, typed: 24, semantic: 22 } })).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'DOES_NOT_HOLD', noMoreFalse: 'HOLDS' });
+        expect(thirdVerdict({ ...won, clear: result(42, 4) })).toEqual({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'DOES_NOT_HOLD' });
+    });
+
+    it('more found: from four pairs in 36 with none lost; a loss has to be outweighed; none, or fewer, is no gain', () => {
+        const state = (gained: number, lost = 0, cases = 36) => thirdVerdict({ ...won, detected: result(cases, gained, lost) }).moreFound;
+        expect([0, 1, 2, 3, 4, 5].map((n) => state(n))).toEqual(['DOES_NOT_HOLD', 'NOT_SETTLED', 'NOT_SETTLED', 'NOT_SETTLED', 'HOLDS', 'HOLDS']);
+        expect([state(6, 1), state(7, 1), state(8, 1), state(6, 6), state(0, 6)]).toEqual(['NOT_SETTLED', 'HOLDS', 'HOLDS', 'NOT_SETTLED', 'DOES_NOT_HOLD']);
+        // Too few answered cases decide nothing, however many pairs they show.
+        expect([leastCompared(36), state(9, 0, 30), state(9, 0, 29), state(0, 0, 0)]).toEqual([30, 'HOLDS', 'NOT_SETTLED', 'NOT_SETTLED']);
+    });
+
+    it('recent pairs: one fewer of 30 is allowed and two are not, counted net; more is never held against it', () => {
+        const kept = (typed: number, semantic: number, cases = 30) => recentKept({ cases, typed, semantic });
+        expect([kept(24, 26), kept(24, 24), kept(24, 23), kept(24, 22), kept(30, 28)]).toEqual(['HOLDS', 'HOLDS', 'HOLDS', 'DOES_NOT_HOLD', 'DOES_NOT_HOLD']);
+        // A thirtieth of the cases, rounded down; under thirty nothing can be said of one in thirty.
+        expect([kept(40, 38, 60), kept(40, 37, 60), kept(6, 6, 6)]).toEqual(['HOLDS', 'DOES_NOT_HOLD', 'NOT_SETTLED']);
+    });
+
+    it('false alarms: one more flagged case withholds it, four decide against it, and the clean run’s share must be answered', () => {
+        const state = (more: number, fewer = 0, cases = 42) => thirdVerdict({ ...won, clear: result(cases, more, fewer) }).noMoreFalse;
+        expect([state(0), state(0, 5), state(1), state(3), state(4)]).toEqual(['HOLDS', 'HOLDS', 'NOT_SETTLED', 'NOT_SETTLED', 'DOES_NOT_HOLD']);
+        expect([leastCompared(42), state(0, 0, 35), state(0, 0, 34), leastCompared(60)]).toEqual([35, 'HOLDS', 'NOT_SETTLED', 50]);
+    });
+
+    it('nothing is paid once the free comparison breaks the rule on recent pairs', () => {
+        const check = (typed: number, semantic: number, cases = 30) => thirdPreCheck({ cases, typed, semantic });
+        expect([check(23, 23), check(23, 22), check(23, 21), check(23, 23, 29)]).toEqual(['PAY', 'PAY', 'STOP', 'STOP']);
+    });
+});

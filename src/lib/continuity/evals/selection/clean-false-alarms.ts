@@ -32,17 +32,21 @@ import type { SelectionCase, SelectionFact } from './cases';
 import { unexpectedPairs, type PairLabel } from './false-alarms';
 import { errandOf, type ErrandKind } from './fresh-cases';
 import { pairedComparison, type PairedComparison } from './paired';
+import { thirdErrandOf } from './third-cases';
 
 /** Fewer compared cases than this (of the 59 that can be) decide nothing. */
 export const CLEAN_MIN_COMPARED = 50;
 
 const either = (a: ErrandKind, b: ErrandKind, x: ErrandKind, y: readonly ErrandKind[]): boolean => (a === x && y.includes(b)) || (b === x && y.includes(a));
 
+/** An errand of either holdout that has them; the two sets share no wording, so no statement is both. */
+const readErrand = (statement: string) => errandOf(statement) ?? thirdErrandOf(statement);
+
 /** The rubric. HAND: a statement that is not an errand, which this sample does not hold. */
 export function labelErrandPair(a: SelectionFact, b: SelectionFact): PairLabel {
     if (a.subjectId !== b.subjectId) return { label: 'COMPATIBLE', rule: 'DIFFERENT_SUBJECTS' };
-    const x = errandOf(a.statement);
-    const y = errandOf(b.statement);
+    const x = readErrand(a.statement);
+    const y = readErrand(b.statement);
     if (!x || !y) return { label: 'HAND', rule: 'NOT_AN_ERRAND' };
     if (x.goods !== null && x.goods === y.goods && x.person === y.person && x.town === y.town) {
         if (either(x.kind, y.kind, 'HOPES_FOR', ['OWNS', 'BOUGHT'])) return { label: 'ARGUABLE', rule: 'HOPES_FOR_WHAT_IT_HAS' };
@@ -106,8 +110,9 @@ export interface CleanReport {
     readonly verdict: CleanVerdict;
 }
 
-export function cleanVerdict(clear: PairedComparison): CleanVerdict {
-    if (clear.cases < CLEAN_MIN_COMPARED || clear.interval === null) return 'INCONCLUSIVE';
+/** `least`: how many cases must be compared; this sample's fifty unless told (`third-rule.ts` keeps the same share of another). */
+export function cleanVerdict(clear: PairedComparison, least: number = CLEAN_MIN_COMPARED): CleanVerdict {
+    if (clear.cases < least || clear.interval === null) return 'INCONCLUSIVE';
     const [low, high] = clear.interval;
     if (low > 0) return 'FAIL';
     return high > 0 ? 'INCONCLUSIVE' : 'PASS';
