@@ -209,6 +209,7 @@ const GAME_MODULES_NO_AUTHOR_READS: Readonly<Record<string, string>> = {
     'src/lib/game/dissection/content-hash.ts': 'The content hash a review of a game table is bound to (17.1): its one sentence is the error a value that is not JSON stops with, which only a mistake of ours raises. No page shows it.',
     'src/lib/game/dissection/role-kinds.ts': 'The loader of the game role-kinds table (17.1): its sentences say what is wrong with an edit of the file. The rows and their reasons are `role-kinds.json`, which counsel reviews.',
     'src/lib/game/evidence/acts.ts': 'The one function every act of a study asks (17.1): its one sentence is the message of the 403 a refusal is thrown as. A page words a refusal from its code, in `messages/game/en.json`, and never shows a server\'s message.',
+    'src/lib/game/evidence/play-questions.ts': 'The loader of the play interview\'s questions (17.2): its sentences say what is wrong with an edit of the file. The questions an author reads are `play-questions.json`, which counsel reviews.',
     'src/lib/game/evidence/folders.ts': 'Where a study\'s files lie (17.1): its one sentence is the error a folder id that is not one stops with, which only a mistake of ours raises.',
     'src/lib/game/evidence/room.ts': 'The one way into the evidence tables (17.1): what reads as a sentence is the SQL statement that opens the room for one transaction.',
     'src/lib/game/evidence/storage.ts': 'What is sealed in the evidence room (17.1): its one sentence is the error a text that is empty or too long stops with, naming a field and a problem. The usecase answers a code, which the page words.',
@@ -573,6 +574,7 @@ describe('what git says (read from HEAD, never the working tree)', () => {
             'src/lib/game/asset/credits.ts',
             'src/lib/game/dissection/vocabulary.ts',
             'src/lib/game/dissection/role-kinds.json',
+            'src/lib/game/evidence/play-questions.json',
             'docs/user/game.md',
             'docs/user/how-to/game-*.md',
         ]);

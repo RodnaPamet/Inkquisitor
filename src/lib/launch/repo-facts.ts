@@ -134,6 +134,7 @@ export const GAME_REVIEWED_PATHS: readonly string[] = [
     'src/lib/game/asset/credits.ts',
     'src/lib/game/dissection/vocabulary.ts',
     'src/lib/game/dissection/role-kinds.json',
+    'src/lib/game/evidence/play-questions.json',
     'docs/user/game.md',
     'docs/user/how-to/game-*.md',
 ];

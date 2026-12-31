@@ -1,0 +1,57 @@
+{
+    "$comment": "The play interview's questions (Phase 17.2; D81, D75). Original text, written for this product. A question asks what the author did, saw and felt; it never states what the game does, and it never names a game, a studio or a way of describing games. `{name}` is filled with the author's own words (a thing they named, a part they listed) or with one of our own move labels, and nothing else. Read by src/lib/game/evidence/play-questions.ts, which checks it with Zod and hashes it.",
+    "version": 1,
+    "templates": [
+        { "key": "ten.most_often", "group": "TEN_MINUTES", "leadsTo": { "roleKinds": ["PLAYER", "RESOURCE"], "moves": ["EARN", "SPEND", "TURN_INTO"] }, "wording": "What did you do most often in the last ten minutes?" },
+        { "key": "ten.cost", "group": "TEN_MINUTES", "after": ["ten.most_often"], "leadsTo": { "roleKinds": ["RESOURCE", "ITEM"], "moves": ["SPEND", "LOSE"] }, "wording": "What did it cost?" },
+        { "key": "ten.gave", "group": "TEN_MINUTES", "after": ["ten.most_often"], "leadsTo": { "roleKinds": ["RESOURCE", "ITEM", "ABILITY"], "moves": ["EARN", "TURN_INTO"] }, "wording": "What did it give?" },
+        { "key": "ten.changed", "group": "TEN_MINUTES", "leadsTo": { "roleKinds": ["RESOURCE", "ITEM", "ABILITY"], "moves": ["EARN", "GROW_STRONGER"] }, "wording": "What did you have at the end of those ten minutes that you did not have at the start?" },
+        { "key": "ten.ran_low", "group": "TEN_MINUTES", "leadsTo": { "roleKinds": ["RESOURCE"], "moves": ["LOSE", "REFILL"] }, "wording": "Did anything run low or run out? What did you do then?" },
+        { "key": "ten.put_by", "group": "TEN_MINUTES", "leadsTo": { "roleKinds": ["RESOURCE", "ITEM", "PLACE"], "moves": ["STORE"] }, "wording": "Did you put anything by for later? Where did you keep it?" },
+
+        { "key": "want.before_stop", "group": "WANTING", "leadsTo": { "roleKinds": ["GOAL"], "moves": ["FINISH_A_GOAL"] }, "wording": "What were you trying to get, just before you stopped?" },
+        { "key": "want.next_time", "group": "WANTING", "leadsTo": { "roleKinds": ["GOAL", "PLACE"], "moves": ["OPEN_THE_WAY"] }, "wording": "What do you want to do the next time you play?" },
+        { "key": "want.picked", "group": "WANTING", "leadsTo": { "roleKinds": ["GOAL", "ABILITY", "ITEM"], "moves": ["CHOOSE_ONE_PATH", "LET_THE_PLAYER_DECIDE"] }, "wording": "Was there a moment you had to pick one thing over another? What did you pick, and what did you give up?" },
+        { "key": "want.held_back", "group": "WANTING", "leadsTo": { "roleKinds": ["PLACE", "GOAL"], "moves": ["BAR_THE_WAY"] }, "wording": "Was there somewhere you wanted to go and could not yet? What stood in the way?" },
+        { "key": "want.opened", "group": "WANTING", "leadsTo": { "roleKinds": ["PLACE", "SCREEN"], "moves": ["OPEN_THE_WAY"] }, "wording": "What became open to you that was closed before? What did it take?" },
+        { "key": "want.can_now", "group": "WANTING", "leadsTo": { "roleKinds": ["ABILITY"], "moves": ["GROW_STRONGER"] }, "wording": "What can you do now that you could not do when you began?" },
+
+        { "key": "learn.first_try", "group": "LEARNING", "after": ["ten.most_often"], "leadsTo": { "roleKinds": ["SKILL", "PLACE"], "moves": ["LET_TRY_SAFELY"] }, "wording": "When did the game first let you try this without danger?" },
+        { "key": "learn.found_out", "group": "LEARNING", "leadsTo": { "roleKinds": ["SKILL", "HELPER", "SCREEN"], "moves": ["SHOW_HOW"] }, "wording": "How did you find out how to do it? Did someone or something show you?" },
+        { "key": "learn.for_real", "group": "LEARNING", "leadsTo": { "roleKinds": ["SKILL", "OPPONENT"], "moves": ["TEST_A_SKILL"] }, "wording": "When did you first have to do it for real, with something at stake?" },
+        { "key": "learn.two_at_once", "group": "LEARNING", "leadsTo": { "roleKinds": ["SKILL"], "moves": ["COMBINE_SKILLS"] }, "wording": "Was there a moment you had to use two things you had learned, at the same time?" },
+        { "key": "learn.got_wrong", "group": "LEARNING", "leadsTo": { "roleKinds": ["SKILL", "RULE"], "moves": ["FAIL", "SHOW_HOW"] }, "wording": "What did you get wrong at first, and what made you notice?" },
+        { "key": "learn.no_thought", "group": "LEARNING", "leadsTo": { "roleKinds": ["SKILL"], "moves": ["TEST_A_SKILL"] }, "wording": "What do you now do without thinking that took effort at first?" },
+
+        { "key": "lose.what", "group": "LOSING", "leadsTo": { "roleKinds": ["RESOURCE", "ITEM", "PLACE"], "moves": ["PAY_FOR_FAILURE", "TRY_AGAIN"] }, "wording": "What did you lose when you failed, and how did you get back?" },
+        { "key": "lose.start_again", "group": "LOSING", "leadsTo": { "roleKinds": ["PLACE", "SCREEN"], "moves": ["TRY_AGAIN", "SAVE_PROGRESS"] }, "wording": "Where did you start again after a failure?" },
+        { "key": "lose.kept", "group": "LOSING", "leadsTo": { "roleKinds": ["RESOURCE", "ITEM"], "moves": ["SAVE_PROGRESS", "STORE"] }, "wording": "What could you not lose, however badly things went?" },
+        { "key": "lose.sign", "group": "LOSING", "leadsTo": { "roleKinds": ["OPPONENT", "SCREEN"], "moves": ["WARN_OF_AN_ATTACK"] }, "wording": "Before something went wrong for you, was there any sign it was coming? What was it?" },
+        { "key": "lose.harder", "group": "LOSING", "leadsTo": { "roleKinds": ["OPPONENT", "RULE"], "moves": ["RAISE_THE_PRESSURE"] }, "wording": "When did things get harder for you? What made them harder?" },
+
+        { "key": "see.worked", "group": "SEEING", "after": ["ten.most_often"], "leadsTo": { "roleKinds": ["SCREEN", "RULE"], "moves": [] }, "wording": "How did the game show you that it had worked?" },
+        { "key": "see.number", "group": "SEEING", "leadsTo": { "roleKinds": ["RESOURCE", "SCREEN"], "moves": [] }, "wording": "Was there a number on the screen you kept an eye on? What did it count?" },
+        { "key": "see.sound", "group": "SEEING", "leadsTo": { "roleKinds": ["RULE", "SCREEN"], "moves": ["WARN_OF_AN_ATTACK"] }, "wording": "Was there a sound you came to listen for? What did it tell you?" },
+        { "key": "see.later", "group": "SEEING", "leadsTo": { "roleKinds": ["SCREEN", "RULE"], "moves": ["SHOW_HOW"] }, "wording": "Was there anything you did not notice at first and saw later? What showed it to you?" },
+        { "key": "see.quiet", "group": "SEEING", "leadsTo": { "roleKinds": ["PLACE"], "moves": ["GIVE_A_REST"] }, "wording": "Was there a quiet stretch where nothing pressed on you? Where was it?" },
+
+        { "key": "world.place", "group": "WORLD", "leadsTo": { "roleKinds": ["PLACE"], "moves": ["TELL_THROUGH_THE_PLACE"] }, "wording": "What did a place tell you that no one said aloud?" },
+        { "key": "world.thing", "group": "WORLD", "leadsTo": { "roleKinds": ["ITEM"], "moves": ["TELL_THROUGH_AN_ITEM"] }, "wording": "Did you pick up or read something that told you about the world? What did it tell you, in your own words?" },
+        { "key": "world.paused", "group": "WORLD", "leadsTo": { "roleKinds": ["HELPER", "OPPONENT"], "moves": ["TELL_IN_A_SCENE"] }, "wording": "Was there a moment the play stopped so that you could be told something? What were you told?" },
+        { "key": "world.talking", "group": "WORLD", "leadsTo": { "roleKinds": ["HELPER"], "moves": ["TELL_WHILE_PLAYING"] }, "wording": "Did anyone talk to you while you kept on playing? What did they tell you?" },
+        { "key": "world.choice", "group": "WORLD", "leadsTo": { "roleKinds": ["HELPER", "PLACE", "GOAL"], "moves": ["LET_THE_PLAYER_DECIDE"] }, "wording": "Did a choice of yours change what happened to someone or somewhere? What changed?" },
+
+        { "key": "feel.stop", "group": "FEELING", "leadsTo": { "roleKinds": ["GOAL", "OPPONENT"], "moves": ["FAIL", "FINISH_A_GOAL"] }, "wording": "When did you want to stop? What had just happened?" },
+        { "key": "feel.pleased", "group": "FEELING", "leadsTo": { "roleKinds": ["GOAL", "SKILL"], "moves": ["FINISH_A_GOAL", "TEST_A_SKILL"] }, "wording": "When were you most pleased with yourself? What had you just done?" },
+        { "key": "feel.unfair", "group": "FEELING", "leadsTo": { "roleKinds": ["OPPONENT", "RULE"], "moves": ["FAIL", "PAY_FOR_FAILURE"] }, "wording": "Did anything feel unfair? What happened, and what did you do about it?" },
+        { "key": "feel.tense", "group": "FEELING", "leadsTo": { "roleKinds": ["OPPONENT", "RULE"], "moves": ["RAISE_THE_PRESSURE"] }, "wording": "Was there a moment you held your breath? What was about to happen?" },
+        { "key": "feel.again", "group": "FEELING", "leadsTo": { "roleKinds": ["GOAL", "ABILITY"], "moves": [] }, "wording": "What would you do again just for the fun of it?" },
+
+        { "key": "why.like_this", "group": "WHY", "intent": true, "needsAMark": true, "leadsTo": { "roleKinds": ["RULE"], "moves": [] }, "wording": "Why do you think it was made like this?" },
+        { "key": "why.there_for", "group": "WHY", "intent": true, "needsAMark": true, "leadsTo": { "roleKinds": ["RULE", "PLACE"], "moves": [] }, "wording": "What do you think that part of the game is there for?" },
+
+        { "key": "follow.unspent", "group": "FOLLOW_UP", "follows": "UNSPENT", "leadsTo": { "roleKinds": ["RESOURCE"], "moves": ["SPEND", "LOSE", "TURN_INTO"] }, "wording": "You marked “{name}” as something you got. Did you ever spend it, use it up or give it away? On what?" },
+        { "key": "follow.no_sign", "group": "FOLLOW_UP", "follows": "NO_FEEDBACK", "leadsTo": { "roleKinds": ["SCREEN", "RULE"], "moves": [] }, "wording": "You marked something as “{name}”. How could you tell, at the time, that it had happened?" },
+        { "key": "follow.part", "group": "FOLLOW_UP", "follows": "PART_UNDISCUSSED", "leadsTo": { "roleKinds": ["PLACE"], "moves": [] }, "wording": "You listed “{name}” as a part of the game. What did you do there?" }
+    ]
+}

@@ -1,0 +1,12 @@
+/** POST …/game-studies/:studyId/claims/:claimId/decision { decision }: keep or reject a claim, once (Phase 17.2; `game.study`). */
+import { NextResponse } from 'next/server';
+import { withApiErrorHandling } from '@/lib/errors/api';
+import { readJsonBody } from '@/lib/http/json-body';
+import { requirePermission } from '@/lib/security/permission-middleware';
+import { decideStudyClaim } from '@/app-layer/usecases/game-study-play';
+
+type Params = { workspaceSlug: string; studyId: string; claimId: string };
+
+export const POST = withApiErrorHandling(
+    requirePermission<Params>('game.study', async (req, { params }, ctx) => NextResponse.json({ workbook: await decideStudyClaim(ctx, params.studyId, params.claimId, () => readJsonBody(req)) })),
+);
