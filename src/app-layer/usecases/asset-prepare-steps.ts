@@ -58,16 +58,18 @@ export function assetDeskOf({ workspaceId, bookId, appData, licences = LICENCES 
         made: (one) => {
             made = one;
         },
-        async read({ assetVersionId, sha256, pictures, approved, engine = null }) {
+        async read({ assetVersionId, sha256, pictures, approved, engine = null, readBack }) {
             const no = (reason: PrepareRefusal | AssetRefusal | 'NOT_APPROVED') => ({ ok: false, reason }) as const;
             const found = await inHostScope(workspaceId, async (db) => {
                 const version = await GameAssetVersionRepository.find(db, workspaceId, bookId, assetVersionId);
                 const asset = version && (await GameAssetRepository.find(db, workspaceId, bookId, version.assetId));
-                if (approved && version && version.state !== 'APPROVED') return { no: 'NOT_APPROVED' } as const;
+                // A read-back settles a call made while it was approved: a newer version approved since leaves this one SUPERSEDED.
+                if (approved && version && version.state !== 'APPROVED' && !(readBack && version.state === 'SUPERSEDED')) return { no: 'NOT_APPROVED' } as const;
                 if (!asset) return { no: 'VERSION_UNKNOWN' } as const;
                 const manifest = storedManifest(version.manifest);
-                // Into a project: the approval is asked again, of the licence and the asset's engines as they are now (14.H).
-                const stale = approved && manifest && exportRefusal({ plan: { targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, solid: asset.solid }, manifest, licence: licences.standing(version.licenceCode), engine });
+                // Into a project: the approval is asked again, of the licence and the asset's engines as they are now (14.H). Never
+                // of a read-back, which puts nothing there: a call the author's later choice made unready would never be settled.
+                const stale = approved && !readBack && manifest && exportRefusal({ plan: { targetProfiles: asset.targetProfiles as TargetProfile[], budgetClass: asset.budgetClass, solid: asset.solid }, manifest, licence: licences.standing(version.licenceCode), engine });
                 if (stale) return { no: stale } as const;
                 const said = prepareProblem(asset, { state: version.state, manifest }, sha256);
                 return 'no' in said ? said : { ...said, names: engineNames(asset.key), engines: (asset.targetProfiles as TargetProfile[]).map((p) => ({ engine: TARGET_PROFILES[p], levels: levelled(asset, p) })) };

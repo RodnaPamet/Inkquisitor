@@ -299,6 +299,33 @@ describe('an FBX, and an approved version of an asset', () => {
         // Without the assets of a game there are none to export.
         expect(await s.adapter.dryRun(session, await planned(s, { ...FBX, args: { file: null, asset: { assetVersionId: 'version000001', sha256: sha256Of('shown') }, engine: 'unreal', to: TO } } as Command), aCall())).toMatchObject({ ok: false, error: { detail: 'NO_ASSETS' } });
     });
+
+    it('a call already made is read back even once the version may go there no more: the desk is told it is a read-back (14.H, second review)', async () => {
+        const asked: Array<{ readBack?: true }> = [];
+        let stale = false;
+        const of = await makeBlenderSubject({
+            assets: {
+                read: async (a) => {
+                    asked.push(a);
+                    return stale && !a.readBack ? { ok: false, reason: 'NOT_ENGINE_READY' } : { ok: true, asset: { model: boxGlb([1, 1, 1]), pictures: new Map(), names: engineNames('old_mill'), engines: [{ engine: 'unreal', levels: true }] } };
+                },
+                made: () => undefined,
+            },
+        });
+        try {
+            const open = await connected(of);
+            const c = await planned(of, { ...FBX, args: { file: null, asset: { assetVersionId: 'version000001', sha256: sha256Of('shown') }, engine: 'unreal', to: TO } } as Command);
+            expect((await carriedOut(of, open, c)).outcome.outcome).toBe('EXECUTED');
+            expect(asked.every((a) => a.readBack === undefined)).toBe(true);
+            // the author gave the asset another engine since: nothing more of it goes in, but what went in is still read back
+            stale = true;
+            expect(await of.adapter.dryRun(open, c, aCall())).toMatchObject({ ok: false, error: { detail: 'NOT_ENGINE_READY' } });
+            expect(await of.adapter.readBack(open, c, aCall())).toMatchObject({ ok: true, value: { verdict: 'MATCHED' } });
+            expect(asked.at(-1)).toMatchObject({ approved: true, readBack: true });
+        } finally {
+            await of.dispose();
+        }
+    });
 });
 
 it('the job never names the project or a file of it', async () => {

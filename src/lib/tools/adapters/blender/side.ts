@@ -169,7 +169,7 @@ export class BlenderSide {
         if (request.op === 'RELEASE' || request.op === 'RELOAD') return this.look({ inkIds: null, limit: SCENE_OBJECTS_MAX }, asked);
         if (request.op === 'OBSERVE') return this.observe(request.command, request.callId, asked);
         if (request.command.id === 'level.greybox') return this.serveLevel(request, request.command.args as LevelArgs, asked);
-        const planned = request.command.id === 'asset.export' ? await this.plan(request.command.args as ExportArgs, asked, request.op === 'APPLY' ? request.callId : null) : null;
+        const planned = request.command.id === 'asset.export' ? await this.plan(request.command.args as ExportArgs, asked, request.op === 'APPLY' ? request.callId : null, request.op === 'READ_BACK') : null;
         if (request.op === 'DRY_RUN') return this.dryRun(request.command, planned, asked);
         if (request.op === 'READ_BACK') return this.readBack(planned, asked);
         return this.apply(request, planned, asked);
@@ -344,12 +344,12 @@ export class BlenderSide {
     // --- Changing ---
 
     /** What the export would put where, with the file really made. */
-    private async plan(args: ExportArgs, asked: Asked, callId: string | null): Promise<Planned> {
+    private async plan(args: ExportArgs, asked: Asked, callId: string | null, readBack = false): Promise<Planned> {
         const found = await resolveProjectPath(this.root!, args.to);
         if (!found.ok) return refuse(found.error.code, found.error.detail);
         // our notes are left out of the state, so a change there could not be told from none
         if (`${args.to.toLowerCase()}/`.startsWith(`${LOCAL_FOLDER}/`)) return refuse('PATH_REFUSED', 'LOCAL');
-        const product = await this.make(args, asked, callId);
+        const product = await this.make(args, asked, callId, readBack);
         if (found.value.kind === 'MISSING') return { to: args.to, product, there: null, change: { op: 'CREATE', inkId: inkIdOf(args.to), where: args.to, fields: ['file'], editedByHand: false } };
         if (found.value.kind === 'FOLDER') return refuse('PATH_REFUSED', 'NOT_A_FILE');
         const now = await readProjectFile(this.root!, args.to, { maxBytes: PRODUCT_MAX_BYTES });
@@ -363,17 +363,17 @@ export class BlenderSide {
     }
 
     /** What an export is made from: a model of the project, or that of a version the author has approved. */
-    private async toExport({ file, asset, engine }: ExportArgs): Promise<{ bytes: Buffer; sha256: Sha256; names: EngineNames | null }> {
+    private async toExport({ file, asset, engine }: ExportArgs, readBack = false): Promise<{ bytes: Buffer; sha256: Sha256; names: EngineNames | null }> {
         if (!asset) return { ...(await this.model(file)), names: null };
-        const read = await (this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS')).read({ ...asset, pictures: [], approved: true, engine });
+        const read = await (this.o.assets ?? refuse('INVALID_ARGS', 'NO_ASSETS')).read({ ...asset, pictures: [], approved: true, engine, ...(readBack ? { readBack: true as const } : {}) });
         if (!read.ok) return refuse('INVALID_ARGS', read.reason);
         const { model, names } = read.asset;
         this.claimsOf(model);
         return { bytes: model, sha256: sha256Of(model), names };
     }
 
-    private async make(args: ExportArgs, asked: Asked, callId: string | null): Promise<Product> {
-        const model = await this.toExport(args);
+    private async make(args: ExportArgs, asked: Asked, callId: string | null, readBack = false): Promise<Product> {
+        const model = await this.toExport(args, readBack);
         const names = model.names ? { names: model.names } : {};
         const key = canonicalJsonStringify([args.engine, model.sha256, names]);
         const held = this.made.get(key);

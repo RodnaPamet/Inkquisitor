@@ -101,7 +101,7 @@ export async function runBlenderJob(start: StartRunner, asked: JobAsked): Promis
     if (!held.ok) return refuse(held.code === 'BUDGET_EXCEEDED' ? 'TOO_LARGE' : 'TOOL_ERROR', held.code);
 
     // Not `recursive`: that one takes a folder that is there for one it made.
-    await mkdir(folder, { mode: 0o700 }).catch((err: unknown) => refuse('TOOL_ERROR', isDiskFull(err) ? 'NO_ROOM' : 'JOB_FOLDER_USED'));
+    await mkdir(folder, { mode: 0o700 }).catch((err: unknown) => refuse('TOOL_ERROR', isDiskFull(err) ? 'NO_ROOM' : (err as NodeJS.ErrnoException | null)?.code === 'EEXIST' ? 'JOB_FOLDER_USED' : 'JOB_NOT_WRITTEN'));
     const privateFolder = `${folder}.home`;
     let started = false;
     let ended: RunnerEnd;

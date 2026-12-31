@@ -22,7 +22,7 @@ import { executeGameRun } from '@/app-layer/tool-host/run';
 import { askForAssetFiles } from '@/app-layer/usecases/asset-files';
 import { getAssetPreparing, startAssetPreparing } from '@/app-layer/usecases/asset-prepare';
 import { assetDeskOf } from '@/app-layer/usecases/asset-prepare-steps';
-import { decideAssetVersion, getGameAsset, registerAssetVersion, updateGameAsset, type VersionView } from '@/app-layer/usecases/game-assets';
+import { decideAssetVersion, getGameAsset, getGameAssetVersion, registerAssetVersion, updateGameAsset, type VersionView } from '@/app-layer/usecases/game-assets';
 import { linkGameProject } from '@/app-layer/usecases/game-projects';
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { prisma } from '@/lib/db';
@@ -263,9 +263,19 @@ it('the same work twice has one recipe and the same GLBs, the FBX files are othe
     await updateGameAsset(ctx, game, a.id, { baseVersion: asset.version, targetProfiles: ['unity-desktop-urp', 'unreal-desktop-nanite'] });
     expect(await desk.read(ask)).toEqual({ ok: false, reason: 'NOT_ENGINE_READY' });
     expect(await desk.read({ ...ask, engine: 'unity' })).toEqual({ ok: false, reason: 'NOT_ENGINE_READY' });
+    // a call already made is read back all the same: that puts nothing into the project (14.H, second review)
+    expect(await desk.read({ ...ask, engine: 'unity', readBack: true })).toMatchObject({ ok: true });
+    expect(await assetDeskOf({ workspaceId: ctx.workspaceId, bookId: game, appData: folders.appData, licences: refused }).read({ ...ask, readBack: true })).toMatchObject({ ok: true });
     // and back as it was, it goes again
     await updateGameAsset(ctx, game, a.id, { baseVersion: asset.version + 1, targetProfiles: ['unity-desktop-urp'] });
     expect(await desk.read(ask)).toMatchObject({ ok: true });
+    // Another version approved since leaves this one SUPERSEDED: it goes nowhere more, and a call made with it is still read back.
+    const { versions } = await getGameAsset(ctx, game, a.id);
+    const other = versions.find((v) => v.id !== newest.id && v.state === 'CHECKED')!;
+    const shown = await getGameAssetVersion(ctx, game, a.id, other.id);
+    expect(await decideAssetVersion(ctx, game, a.id, other.id, { decision: 'APPROVED', sha256: shown.sha256 })).toMatchObject({ state: 'APPROVED' });
+    expect(await desk.read(ask)).toEqual({ ok: false, reason: 'NOT_APPROVED' });
+    expect(await desk.read({ ...ask, readBack: true })).toMatchObject({ ok: true });
 });
 
 it('an FBX that is not the one that was made stops the version', async () => {

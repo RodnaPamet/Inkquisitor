@@ -60,6 +60,14 @@ describe('a full disk as the job folder is written', () => {
         expect(start).not.toHaveBeenCalled();
     });
 
+    it('a job folder that cannot be made for another reason is not called one used before (14.H, second review)', async () => {
+        Object.assign(full, { file: 'job', code: 'EACCES' });
+        const start = jest.fn();
+        const err = await runBlenderJob(start, asked(path.join(top, 'job'))).catch((e: unknown) => e);
+        expect((err as ToolRefusal).error).toMatchObject({ code: 'TOOL_ERROR', detail: 'JOB_NOT_WRITTEN' });
+        expect(start).not.toHaveBeenCalled();
+    });
+
     it('a folder that is there already is still one used before', async () => {
         const start = jest.fn();
         const folder = path.join(top, 'job');
