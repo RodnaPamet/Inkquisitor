@@ -42,6 +42,7 @@ import { BIBLE_FACTS_PROMPT, BIBLE_FACTS_PROMPT_VERSION, bibleFactBlocks } from 
 import { BibleFactsOutputSchema } from '../schema';
 import { validateBibleFacts, validateBibleThreads, type BibleFactDraft } from '../validate';
 import { bibleFactCases, bibleFactEvalSet, type BibleFactEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const BIBLE_FACTS_RECORD_FORMAT = 'inkquisitor-bible-facts-evaluation/1';
 export const REFERENCE_BIBLE_EXTRACTOR_ID = 'reference-bible-extractor.1';
@@ -62,7 +63,7 @@ export const BibleFactsRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(200),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(['structural', 'model']), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: CASE_ID, facts: z.unknown() }).strict()).max(60),
     })

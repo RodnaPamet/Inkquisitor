@@ -12,7 +12,11 @@
   "promptHash": "sha256:ba6371d1af3f30249c73c7b7fd326399775768da4ab298f379afe2337813986b",
   "generator": {
     "kind": "model",
-    "id": "evals-run:50324910815"
+    "id": "evals-run:50324910815",
+    "provider": "anthropic",
+    "models": {
+        "balanced": "claude-sonnet-5-5"
+    }
   },
   "ranAt": "2026-12-18T15:22:06.234Z",
   "answers": [

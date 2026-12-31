@@ -42,7 +42,10 @@ model AiCallLog {
   promptId            String
   promptVersion       String
   tier                AiModelTier
-  /// The model id the tier resolved to.
+  /// The model provider the call went to (10.4, D76; CHECK `AiCallLog_provider_shape`). The default stands for one
+  /// release, for the rows the release before this one writes while a roll is under way.
+  provider            String        @default("anthropic")
+  /// The model id the tier resolved to (CHECK `AiCallLog_model_shape`, src/lib/ai/model-id.ts).
   model               String
   /// `json_schema` or `single_tool`, or `server_tools` for a research run's
   /// gather turn (2.6); NULL when the call ended before a request was built.

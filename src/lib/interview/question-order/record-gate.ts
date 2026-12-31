@@ -9,8 +9,10 @@
 import type { PackRecordMode } from '../pack-records-config';
 import committedRecord from './evals/evaluation-record.json';
 import { checkQuestionOrderRecord } from './evals/evaluation';
+import { RECORD_FOR_ANOTHER_MODEL, recordForAnotherModel, vouchedModelsNow, vouchKey } from '@/lib/evals/record-generator';
+import { QUESTION_ORDER_PROMPT } from './prompt';
 
-export type QuestionOrderGateVerdict = { mounted: true; recordKind: 'structural' | 'model' } | { mounted: false; reason: 'STRUCTURAL_RECORD_REFUSED' | 'NO_PASSING_RECORD'; detail: string };
+export type QuestionOrderGateVerdict = { mounted: true; recordKind: 'structural' | 'model' } | { mounted: false; reason: 'STRUCTURAL_RECORD_REFUSED' | 'NO_PASSING_RECORD' | typeof RECORD_FOR_ANOTHER_MODEL; detail: string };
 
 const verdicts = new Map<string, QuestionOrderGateVerdict>();
 
@@ -18,15 +20,20 @@ export function questionOrderGateVerdict(record: unknown, mode: PackRecordMode):
     const check = checkQuestionOrderRecord(record);
     if (!check.ok) return { mounted: false, reason: 'NO_PASSING_RECORD', detail: `${check.reason}: ${check.detail}` };
     if (mode === 'model' && check.record.generator.kind !== 'model') return { mounted: false, reason: 'STRUCTURAL_RECORD_REFUSED', detail: 'production accepts only a real model’s evaluation record (D11)' };
+    // D76 (10.4): a model's record vouches only for the provider and model each of the feature's tiers resolves to now.
+    const another = recordForAnotherModel(check.record.generator, vouchedModelsNow([QUESTION_ORDER_PROMPT.tier]));
+    if (another !== null) return { mounted: false, reason: RECORD_FOR_ANOTHER_MODEL, detail: another };
     return { mounted: true, recordKind: check.record.generator.kind };
 }
 
 export function questionOrderGate(mode: PackRecordMode, record: unknown = committedRecord): QuestionOrderGateVerdict {
     if (record !== committedRecord) return questionOrderGateVerdict(record, mode);
-    let v = verdicts.get(mode);
+    // The verdict is kept under what it was judged against: the mode and the tiers as they resolve (D76).
+    const key = `${mode}\u0000${vouchKey(vouchedModelsNow([QUESTION_ORDER_PROMPT.tier]))}`;
+    let v = verdicts.get(key);
     if (!v) {
         v = questionOrderGateVerdict(record, mode);
-        verdicts.set(mode, v);
+        verdicts.set(key, v);
     }
     return v;
 }

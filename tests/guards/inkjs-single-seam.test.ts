@@ -68,7 +68,7 @@ describe('inkjs', () => {
 
 describe('no model takes part (D3, D75)', () => {
     const abs = (rel: string) => path.join(REPO_ROOT, rel);
-    const CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'].map(abs);
+    const CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'].map(abs);
 
     it('nothing under src/lib/game/ink, nor the thread’s entry point, reaches a model module', () => {
         const core = new Set(CORE);

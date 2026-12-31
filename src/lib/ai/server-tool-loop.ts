@@ -9,8 +9,11 @@
  * and returns `pause_turn` when that loop reaches its iteration limit), so it
  * needs a loop of requests. Every request still goes through the same seams:
  *
- *    • `clientForRun` (`./client.ts`, the one file that loads the SDK), built
- *      with exactly the server tool types the caller names, which must be in
+ *    • the provider's connection (`providerForRun`, asked once: every request
+ *      of the turn goes to the provider and model it began with), and only a
+ *      provider that offers server tools at all (`ModelProvider.serverTools`;
+ *      the hosted one does, `./providers/anthropic.ts`), built with exactly the
+ *      server tool types the caller names, which must be in
  *      `PERMITTED_SERVER_TOOL_TYPES`; the messages-only middleware holds each
  *      tool definition to its shape (bounded `max_uses`, `allowed_callers:
  *      ["direct"]`) and lets the tools' result blocks back only in the
@@ -53,12 +56,13 @@ import { env } from '@/env';
 import { logger } from '@/lib/observability/logger';
 import type { AiCallRecord, AiLedger } from './call-record';
 import { spendPeriod } from './call-record';
-import { classifySdkError, clientForRun, type PermittedServerToolType } from './client';
+import type { PermittedServerToolType } from './providers/anthropic';
 import { aiDisabled, monthlyCeilingMicroUsd, type AiSettingsRecord } from './config';
 import {
     AiCallAbortedError,
     AiCallError,
     AiGuardBlockedError,
+    AiOutputInvalidError,
     AiProviderError,
     AiSpendCeilingError,
     AiTimeoutError,
@@ -68,12 +72,14 @@ import {
     type AiErrorCode,
 } from './errors';
 import { guardAuthorText, summariseChecks, type GuardCheck } from './guard';
-import { costMicroUsd, webSearchCostMicroUsd, worstCaseCostMicroUsd } from './pricing';
+import { costOfUsage, priceFor, webSearchCostMicroUsd, worstCaseOf, type ModelPrice } from './pricing';
 import { inputTokenBound, newFenceNonce, resolveCall, systemPromptFor, userTurnFor, type AuthorDataBlock, type PromptTemplate } from './prompt';
-import { TIER_DEFAULTS } from './tiers';
+import { providerForTier, TIER_DEFAULTS } from './tiers';
 import { RESERVATION_GRACE_MS, settleRecord } from './call-structured';
+import { providerForRun } from './providers/registry';
+import type { ModelProvider } from './providers/types';
 
-/** The server tool types a gather turn sends (both permitted in `./client.ts`). */
+/** The server tool types a gather turn sends (both permitted in `./providers/anthropic.ts`). */
 export const WEB_SEARCH_TOOL_TYPE: PermittedServerToolType = 'web_search_20260209';
 export const WEB_FETCH_TOOL_TYPE: PermittedServerToolType = 'web_fetch_20260209';
 
@@ -114,7 +120,11 @@ export const NON_TEXT_FETCH_TOKENS_BOUND = 1_000_000;
 
 /** What a request stopped at a non-text fetch is charged for the document's input: `NON_TEXT_FETCH_TOKENS_BOUND` at the input rate. */
 export function nonTextFetchInputCostMicroUsd(model: string): number {
-    return costMicroUsd(model, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 });
+    return nonTextFetchInputCostAt(priceFor(model));
+}
+
+function nonTextFetchInputCostAt(price: ModelPrice): number {
+    return costOfUsage(price, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 });
 }
 
 export interface WebToolsSpec {
@@ -249,12 +259,21 @@ export function serverTurnWorstCase(
     request: Anthropic.MessageStreamParams,
     remaining: { searches: number; fetches: number; maxContentTokens: number },
 ): number {
-    const context =
-        inputTokenBound(request) + remaining.searches * SEARCH_RESULT_TOKENS_BOUND + remaining.fetches * remaining.maxContentTokens + request.max_tokens;
+    return serverTurnWorstCaseAt(priceFor(model), inputTokenBound(request), request, remaining);
+}
+
+/** The same at a provider's price row and request bound (the loop's own reading, 10.4). */
+function serverTurnWorstCaseAt(
+    price: ModelPrice,
+    inputBound: number,
+    request: Anthropic.MessageStreamParams,
+    remaining: { searches: number; fetches: number; maxContentTokens: number },
+): number {
+    const context = inputBound + remaining.searches * SEARCH_RESULT_TOKENS_BOUND + remaining.fetches * remaining.maxContentTokens + request.max_tokens;
     return (
-        worstCaseCostMicroUsd(model, { inputTokens: context * SERVER_LOOP_ITERATIONS_BOUND, outputTokens: request.max_tokens }) +
+        worstCaseOf(price, { inputTokens: context * SERVER_LOOP_ITERATIONS_BOUND, outputTokens: request.max_tokens }) +
         // One non-text fetch read once by the sampling in flight before the loop's abort lands.
-        (remaining.fetches > 0 ? worstCaseCostMicroUsd(model, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 }) : 0) +
+        (remaining.fetches > 0 ? worstCaseOf(price, { inputTokens: NON_TEXT_FETCH_TOKENS_BOUND, outputTokens: 0 }) : 0) +
         webSearchCostMicroUsd(remaining.searches)
     );
 }
@@ -263,7 +282,9 @@ interface Usage {
     inputTokens: number;
     outputTokens: number;
     cacheReadTokens: number;
+    /** Both caches together; `cacheWrite1hTokens` is the 1-hour part of it (`./pricing.ts`). */
     cacheWriteTokens: number;
+    cacheWrite1hTokens: number;
     searches: number;
     fetches: number;
 }
@@ -275,6 +296,7 @@ function usageOf(u: Anthropic.Usage | undefined | null): Usage | null {
         outputTokens: u.output_tokens ?? 0,
         cacheReadTokens: u.cache_read_input_tokens ?? 0,
         cacheWriteTokens: u.cache_creation_input_tokens ?? 0,
+        cacheWrite1hTokens: u.cache_creation?.ephemeral_1h_input_tokens ?? 0,
         searches: u.server_tool_use?.web_search_requests ?? 0,
         fetches: u.server_tool_use?.web_fetch_requests ?? 0,
     };
@@ -290,8 +312,8 @@ class LoopEnd extends Error {
     }
 }
 
-function endingOfSdkError(err: unknown, deadlineHit: boolean, callerAborted: boolean): LoopEnd {
-    const kind = classifySdkError(err);
+function endingOfSdkError(provider: ModelProvider, err: unknown, deadlineHit: boolean, callerAborted: boolean): LoopEnd {
+    const kind = provider.classifyError(err);
     if (deadlineHit) return new LoopEnd('TIMEOUT', 'DEADLINE', (id) => new AiTimeoutError(id));
     if (callerAborted) return new LoopEnd('ABORTED', 'CALLER_ABORT', (id) => new AiCallAbortedError(id));
     switch (kind.kind) {
@@ -364,7 +386,10 @@ export function readToolResults(content: readonly Anthropic.ContentBlock[]): { s
 export async function runServerToolLoop(input: ServerToolLoopInput, deps: ServerToolLoopDeps): Promise<ServerToolLoopResult> {
     const { template, data, tools } = input;
     const switches = deps.env ?? env;
+    // Asked ONCE: every request of this turn goes to this provider, on the model its tier resolved to now.
+    const provider = await providerForRun({ provider: providerForTier(template.tier) });
     const resolved = resolveCall(template);
+    const price = provider.price(resolved.model);
     const nonce = newFenceNonce(data);
     const ceiling = monthlyCeilingMicroUsd(switches);
     const timeoutMs = deps.timeoutMs ?? resolved.timeoutMs;
@@ -415,6 +440,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
             promptId: template.id,
             promptVersion: template.version,
             tier: template.tier,
+            provider: provider.id,
             model: resolved.model,
             outputMode: r.attempts > 0 ? 'server_tools' : null,
             attempts: r.attempts,
@@ -472,7 +498,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
         throw error;
     };
 
-    const ZERO: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, searches: 0, fetches: 0 };
+    const ZERO: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, cacheWrite1hTokens: 0, searches: 0, fetches: 0 };
 
     const resultOf = (stop: ServerToolLoopStop): ServerToolLoopResult => {
         const guard = summariseChecks(checks);
@@ -515,9 +541,13 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
                 return nothingSent(new LoopEnd('REFUSED_GUARD', 'GUARD_BLOCKED_INPUT', (id) => new AiGuardBlockedError('input', ruleIds, id)));
             }
         }
-        const choice = clientForRun({ callId, fetch: deps.fetch, timeoutMs, serverTools });
-        if (!choice.ok) {
-            const reason = choice.reason;
+        // A web-tools turn needs a provider that runs those tools itself; one that does not is refused, nothing sent.
+        if (!serverTools.every((type) => provider.serverTools.includes(type))) {
+            return nothingSent(new LoopEnd('PROVIDER_ERROR', 'REQUEST_REFUSED', (id) => new AiProviderError('REQUEST_REFUSED', id)));
+        }
+        const connection = provider.connect({ callId, fetch: deps.fetch, timeoutMs, serverTools });
+        if (!connection.ok) {
+            const reason = connection.reason;
             return nothingSent(new LoopEnd(reason === 'AI_DISABLED' ? 'KILLED' : 'PROVIDER_ERROR', reason, (id) => new AiUnavailableError(reason, id)));
         }
 
@@ -528,7 +558,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
             fetches: Math.max(0, (tools.fetch?.maxUses ?? 0) - fetchRequests),
             maxContentTokens,
         };
-        const worstCase = serverTurnWorstCase(resolved.model, request, remaining);
+        const worstCase = serverTurnWorstCaseAt(price, provider.countBound(request), request, remaining);
         const held = await deps.ledger.reserve({ callId, amountMicroUsd: worstCase, ceilingMicroUsd: ceiling, ttlMs: timeoutMs + RESERVATION_GRACE_MS, startedAt });
         if (!held.ok) {
             const details = {
@@ -552,7 +582,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
         let seenSearches = 0;
         let seenFetches = 0;
         let message: Anthropic.Message;
-        const stream = choice.client.messages.stream(request, { signal });
+        const stream = connection.stream(request, { signal });
         stream.on('contentBlock', (block) => {
             if (trip.refused || trip.nonText) return;
             // A fetched document that is not text (a PDF): stop before any
@@ -591,7 +621,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
             const usage: Usage = partial
                 ? { ...partial, searches: Math.max(partial.searches, seenSearches), fetches: Math.max(partial.fetches, seenFetches) }
                 : { ...ZERO, searches: seenSearches, fetches: seenFetches };
-            let cost = costMicroUsd(resolved.model, usage) + webSearchCostMicroUsd(usage.searches);
+            let cost = costOfUsage(price, usage) + webSearchCostMicroUsd(usage.searches);
             let costEstimated = false;
             if (partial) {
                 // Cut off mid-stream (issue #30, item 10), by any cause — the
@@ -600,7 +630,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
                 // unseen output is charged at its bound, marked estimated.
                 const unseen = Math.max(0, request.max_tokens - partial.outputTokens);
                 if (unseen > 0) {
-                    cost += costMicroUsd(resolved.model, { ...ZERO, outputTokens: unseen });
+                    cost += costOfUsage(price, { ...ZERO, outputTokens: unseen });
                     costEstimated = true;
                 }
             }
@@ -608,7 +638,7 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
                 // The non-text document the sampling in flight may already
                 // have read (issue #43 item 4): unreported, so charged at the
                 // bound the reservation held for it, marked estimated.
-                cost += nonTextFetchInputCostMicroUsd(resolved.model);
+                cost += nonTextFetchInputCostAt(price);
                 costEstimated = true;
                 // Refused by this layer, not failed: the request is settled
                 // (TOOL_USE_REFUSED), what it read in full is kept, and the
@@ -622,21 +652,27 @@ export async function runServerToolLoop(input: ServerToolLoopInput, deps: Server
             const r = trip.refused;
             const ending: LoopEnd = r
                 ? new LoopEnd('REFUSED_GUARD', 'TOOL_USE_REFUSED', (id) => new AiToolUseRefusedError(r.tool, r.refusal, id))
-                : endingOfSdkError(err, deadline.signal.aborted, input.signal?.aborted === true);
+                : endingOfSdkError(provider, err, deadline.signal.aborted, input.signal?.aborted === true);
             if (!partial && ending.errorCode !== 'PROVIDER_HTTP_ERROR' && ending.errorCode !== 'REQUEST_REFUSED') {
                 costEstimated = true;
-                cost += worstCaseCostMicroUsd(resolved.model, { inputTokens: inputTokenBound(request), outputTokens: 0 });
+                cost += worstCaseOf(price, { inputTokens: provider.countBound(request), outputTokens: 0 });
             }
             await settle({ callId, startedAt, t0, usage, cost, costEstimated, worstCase, attempts: 1, outcome: ending.outcome, errorCode: ending.errorCode });
             return fail(ending, callId);
         }
         clearTimeout(timer);
         const usage = usageOf(message.usage) ?? ZERO;
-        const cost = costMicroUsd(resolved.model, usage) + webSearchCostMicroUsd(usage.searches);
+        const cost = costOfUsage(price, usage) + webSearchCostMicroUsd(usage.searches);
         if (message.stop_reason === 'refusal') {
             await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'PROVIDER_ERROR', errorCode: 'MODEL_REFUSED' });
             const category = message.stop_details?.category ?? null;
             return fail(new LoopEnd('PROVIDER_ERROR', 'MODEL_REFUSED', (id) => new AiProviderError('MODEL_REFUSED', id, { category })), callId);
+        }
+        if (message.stop_reason === 'schema_enforcement_failed') {
+            // SDK 1.25.0's stop (10.4): the provider says its schema enforcement failed. "Discard the response, and
+            // don't run its tool calls": nothing of the turn is read, kept or sent back, and its tokens are charged.
+            await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'INVALID_OUTPUT', errorCode: 'NO_OUTPUT' });
+            return fail(new LoopEnd('INVALID_OUTPUT', 'NO_OUTPUT', (id) => new AiOutputInvalidError('NO_OUTPUT', [], id)), callId);
         }
         await settle({ callId, startedAt, t0, usage, cost, costEstimated: false, worstCase, attempts: 1, outcome: 'OK', errorCode: null });
 

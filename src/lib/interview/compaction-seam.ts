@@ -12,7 +12,7 @@
 import type { WorkspaceRequestContext } from '@/app-layer/types';
 import { callStructured } from '@/app-layer/usecases/model-calls';
 import type { StructuredCallDeps, StructuredCallInput, StructuredCallResult } from '@/lib/ai/call-structured';
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { buildModelRequest, inputTokenBound, neutralizeAuthorText, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { ASSISTANT_TURN_BYTES_PER_TOKEN, REPAIR_TURN_BYTES } from '@/lib/sources/cost';
 import type { FactExtractor } from '@/lib/sources/extractor';

@@ -8,7 +8,11 @@
   "promptHash": "sha256:03c926c3e98e9443a1d81432649be2e862603428ac28a4f34ee91f1bf388c69d",
   "generator": {
     "kind": "model",
-    "id": "evals-run:52411372083"
+    "id": "evals-run:52411372083",
+    "provider": "anthropic",
+    "models": {
+        "balanced": "claude-sonnet-5-5"
+    }
   },
   "ranAt": "2026-12-28T23:49:17Z",
   "answers": [

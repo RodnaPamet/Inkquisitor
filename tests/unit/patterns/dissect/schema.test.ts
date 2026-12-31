@@ -3,7 +3,7 @@
  * object root, every member required, no optional and no union parameter; list maxima twice the code bounds; and the
  * item-by-item reader, where one malformed item costs only itself.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import {
     DISSECT_ITEM_KINDS,
     SCHEMA_ENTITIES_MAX,

@@ -60,7 +60,7 @@ import { bundledSpecifiers, reachFrom, resolveSpecifier } from '../helpers/clien
 import { GIT_POPULATION, withPlants, type Population } from '../helpers/population';
 import { firstPartyModules, REPO_ROOT, repoFiles, repoRelative } from '../helpers/repo-files';
 
-const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
+const MODEL_CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
 const COMMENTS_USECASE = 'src/app-layer/usecases/comments.ts';
 const COLLABORATION_REPOSITORY = 'src/app-layer/repositories/collaboration.repository.ts';
 

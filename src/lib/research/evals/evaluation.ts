@@ -65,6 +65,7 @@ import { combinedPromptHash, promptContentHash } from '@/lib/ai/prompt-hash';
 import { validateFindings } from '../validate';
 import { DEPTH_BUDGETS } from '../vocabulary';
 import { adversarialCases, allResearchCases, researchEvalSets, type ResearchEvalCase } from './eval-set';
+import { RecordGeneratorSchema } from '@/lib/evals/record-generator';
 
 export const RESEARCH_RECORD_FORMAT = 'inkquisitor-research-evaluation/1';
 export const RECORD_KINDS = ['structural', 'model'] as const;
@@ -91,7 +92,7 @@ export const ResearchRecordSchema = z
         promptVersion: z.string().min(1).max(200),
         /** The three prompts' combined content hash under that version (`researchPromptHash`, Phase 2.H item 7). */
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(RECORD_KINDS), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z
             .array(

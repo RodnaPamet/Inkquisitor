@@ -51,7 +51,7 @@ const BOTH_SIDES = 'src/lib/game/evidence/concept-card-gate.ts';
 const ROOM_TEXT = ['src/lib/game/evidence/seal.ts', 'src/lib/game/evidence/storage.ts'];
 
 /** The model-call core, as the D3 guard names it (`scene-text-stays-off-the-model-path.test.ts`). */
-const MODEL_CORE = ['src/lib/ai/client.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
+const MODEL_CORE = ['src/lib/ai/providers/anthropic.ts', 'src/lib/ai/providers/registry.ts', 'src/lib/ai/call-structured.ts', 'src/lib/ai/server-tool-loop.ts', 'src/lib/ai/model-stub.ts', 'src/app-layer/usecases/model-calls.ts'];
 
 const TABLE = `(?:${EVIDENCE_TABLES.map((t) => t.slice('Evidence'.length)).join('|')})`;
 /** A delegate (`db.evidenceItem`), a model or its repository (`EvidenceItem`, `EvidenceItemRepository`, `EvidenceItemRow`), a table in SQL, or the room's own way in. */

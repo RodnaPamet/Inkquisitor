@@ -28,10 +28,11 @@ import { admittedKinds } from '@/lib/patterns/abstract/validate';
 import { kindsSlotTakes } from '@/lib/patterns/slot-kinds';
 import { moveByCode } from '@/lib/patterns/vocabulary';
 import type { FactExtractor } from '@/lib/sources/extractor';
+import { HOSTED_VOUCH } from '../../../helpers/record-generator';
 
 const RAN_AT = new Date('2026-12-28T10:00:00Z');
 const structural = () => structuralPatternAbstractRecord(RAN_AT);
-const asModel = (r: PatternAbstractRecord, id = 'evals-run:1'): PatternAbstractRecord => ({ ...r, generator: { kind: 'model', id } });
+const asModel = (r: PatternAbstractRecord, id = 'evals-run:1'): PatternAbstractRecord => ({ ...r, generator: { kind: 'model', id, ...HOSTED_VOUCH } });
 /** A record's answers with some replaced. */
 function answering(r: PatternAbstractRecord, outputs: Record<string, unknown>): PatternAbstractRecord {
     return { ...r, answers: r.answers.map((a) => (a.caseId in outputs ? { caseId: a.caseId, output: outputs[a.caseId] } : a)) };

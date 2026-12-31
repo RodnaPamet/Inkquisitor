@@ -4,7 +4,7 @@
  * the default model; a run's least budget is every first attempt and the dearest call; and a run's "at most", priced
  * before anything is known of the registry, is never below what any registry's real blocks cost.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { costMicroUsd, worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, resolveCall } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

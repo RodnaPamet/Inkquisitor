@@ -64,7 +64,10 @@ const config = [
         files: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', DESKTOP_MODULES],
         rules: {
             'no-console': 'error',
-            // Roadmap rule 3: one file loads the model SDK.
+            // Roadmap rule 3 (D76): one file per provider loads that provider's
+            // SDK. The rule reads which file from src/lib/ai/providers/seams.json
+            // and lets that file alone load its packages, so no block here
+            // turns it off.
             'local/anthropic-client-single-seam': 'error',
         },
     },
@@ -83,11 +86,6 @@ const config = [
         // here (Phase 10.1).
         files: ['src/**/*.{js,jsx,mjs,cjs,mts,cts}', 'scripts/**/*.{js,jsx,tsx,mjs,cjs,mts,cts}', 'bridges/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}'],
         rules: { 'local/anthropic-client-single-seam': 'error' },
-    },
-    {
-        // The seam itself (Phase 2.1).
-        files: ['src/lib/ai/client.ts'],
-        rules: { 'local/anthropic-client-single-seam': 'off' },
     },
     {
         // ── One way into the vector store (subphase 2.0, D8) ──

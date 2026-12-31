@@ -4,7 +4,7 @@
  * model); a window of 400 ordinary lines fits the per-call budget and the widest window the bounds allow does not, so
  * the planner halves it; a run's least budget is every first attempt and its dearest call.
  */
-import { jsonSchemaFor } from '@/lib/ai/client';
+import { jsonSchemaFor } from '@/lib/ai/providers/anthropic';
 import { worstCaseCostMicroUsd } from '@/lib/ai/pricing';
 import { buildModelRequest, inputTokenBound, resolveCall, type AuthorDataBlock } from '@/lib/ai/prompt';
 import { modelForTier } from '@/lib/ai/tiers';

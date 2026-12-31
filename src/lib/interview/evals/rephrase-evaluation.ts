@@ -45,12 +45,12 @@ import type { PackRegistry } from '../packs';
 import { produceRephrase, REPHRASE_PROMPT, REPHRASE_PROMPT_VERSION, type RephraseOutput } from '../rephrase';
 import { kindsInPrompt } from './structural-generator';
 import rephraseJson from './rephrase.json';
+import { RecordGeneratorSchema, type RecordGeneratorKind } from '@/lib/evals/record-generator';
 
 export const REPHRASE_RECORD_FORMAT = 'inkquisitor-rephrase-evaluation/1';
 export const STRUCTURAL_REPHRASER_ID = 'structural-rephraser.1';
 export const REPHRASE_EVAL_PASS_RATE = 1;
-const RECORD_KINDS = ['structural', 'model'] as const;
-export type RephraseRecordKind = (typeof RECORD_KINDS)[number];
+export type RephraseRecordKind = RecordGeneratorKind;
 
 const SHA256 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 const hash = (text: string) => `sha256:${createHash('sha256').update(text, 'utf8').digest('hex')}`;
@@ -96,7 +96,7 @@ export const RephraseRecordSchema = z
         set: z.object({ hash: SHA256 }).strict(),
         promptVersion: z.string().min(1).max(64),
         promptHash: SHA256,
-        generator: z.object({ kind: z.enum(RECORD_KINDS), id: z.string().min(1).max(128) }).strict(),
+        generator: RecordGeneratorSchema,
         ranAt: z.iso.datetime(),
         answers: z.array(z.object({ caseId: z.string().regex(/^rp-\d{2}$/), output: z.unknown() }).strict()).max(40),
     })
