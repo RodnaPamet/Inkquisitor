@@ -80,6 +80,7 @@ function review(over: Partial<SessionReviewView> = {}): SessionReviewView {
         answers: { a1: { answerId: 'a1', question: 'What does Wren want?', questionKind: 'OPEN', answer: 'She wants the council seat back, and Ilse helps.', status: 'ANSWERED', personaKey: null } },
         runs: [{ roundNumber: 1, status: 'DONE', outcome: 'OK', reviewRequired: false, refusalReason: null, modelRefused: false }],
         truncated: false,
+        conditionEntries: null,
         ...over,
     };
 }
@@ -110,6 +111,32 @@ describe('the review', () => {
         expect(within(removal).queryByRole('button', { name: 'Edit, then accept' })).toBeNull();
         // New entries apart.
         expect(within(screen.getByRole('region', { name: 'New entries' })).getByText('Ilse')).toBeInTheDocument();
+        expect(await axe(container)).toHaveNoViolations();
+    });
+
+    it('12.5: a game’s proposed figure reads with its unit and its condition by the names of its entries as they stand', async () => {
+        mockFetch({});
+        const needs = getFieldDef('QUEST', 'needs')!;
+        const minutes = getFieldDef('LEVEL', 'play_minutes')!;
+        const condition = { any: [{ is: 'HAS', id: 'i-hook', atLeast: 1 }, { is: 'HAS', id: 'a-jump', atLeast: 1 }] } as const;
+        const { container } = renderReview(
+            review({
+                fields: [
+                    field({ fieldKey: 'want', id: 'p-needs', elementName: 'Into the Vault', elementKind: 'QUEST', field: needs, proposedValue: condition as never, bulkEligible: false }),
+                    field({ fieldKey: 'want', id: 'p-minutes', elementName: 'Gull Cliffs', elementKind: 'LEVEL', field: minutes, proposedValue: 12, bulkEligible: false }),
+                ],
+                newElements: [],
+                conditionEntries: [
+                    { id: 'i-hook', name: 'Grapple Hook', kind: 'ITEM' },
+                    { id: 'a-jump', name: 'Double Jump', kind: 'ABILITY' },
+                ],
+            }),
+        );
+        const diff = within(document.getElementById('proposal-p-needs')!).getByTestId('version-diff-body');
+        expect(diff.textContent).toContain('Grapple Hook');
+        expect(diff.textContent).toContain('Double Jump');
+        expect(diff.textContent).not.toContain('i-hook');
+        expect(within(document.getElementById('proposal-p-minutes')!).getByTestId('version-diff-body').textContent).toContain('12 minutes');
         expect(await axe(container)).toHaveNoViolations();
     });
 

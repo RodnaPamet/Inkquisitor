@@ -54,6 +54,7 @@
  * the element block names it (`not_yet_created.proposed_as`): its scope
  * fields are ADDs to the element already proposed, never a second one.
  */
+import type { z } from 'zod';
 import { definePrompt, type AuthorDataBlock, type PromptTemplate } from '@/lib/ai/prompt';
 import type { FieldDef } from '@/lib/bible/template-schema';
 import type { BibleKind } from '@/lib/bible/kinds';
@@ -161,22 +162,35 @@ export interface ReconcileRequestInput {
     bookId: string | null;
     elements: readonly ReconcilePromptElement[];
     answers: readonly ReconcilePromptAnswer[];
-    bookElements: ReadonlyArray<{ kind: BibleKind; name: string }>;
+    /** The project's entries (12.5: a game's reconcile also shows each one's id, which a condition names). */
+    bookElements: ReadonlyArray<{ kind: BibleKind; name: string; elementId?: string }>;
     /** Phase 3.3: the elements a new relation may join (none: no relation_ends block). */
     relationEnds?: readonly RelationEnd[];
     relationTypes?: ReadonlyArray<{ fromKind: BibleKind; toKind: BibleKind; types: ReadonlyArray<{ type: string; label: string }> }>;
     slot?: { kind: BibleKind; taken?: boolean; beatProposalId?: string } | null;
 }
 
-/** What one reconcile call sends: 2.1's template, the data blocks and the schema. */
+/** What one reconcile call sends: 2.1's template, the data blocks and the schema (the book's, or since 12.5 the game's). */
 export interface ReconcileRequest {
     template: Readonly<PromptTemplate>;
     data: readonly AuthorDataBlock[];
-    schema: typeof ReconcileOutputSchema;
+    schema: z.ZodType;
     bookId: string | null;
 }
 
-function fieldView(f: FieldDef): Record<string, unknown> {
+/**
+ * What one reconcile's request is made of beyond its data (12.5): the book's (`BOOK_REQUEST_SHAPE`), or the game's,
+ * whose template, schema, field view and names block are its own. The book's request is byte for byte what it was.
+ */
+export interface ReconcileRequestShape {
+    template: Readonly<PromptTemplate>;
+    schema: z.ZodType;
+    fieldView: (f: FieldDef) => Record<string, unknown>;
+    /** The `book` block's text. */
+    bookBlock: (elements: ReconcileRequestInput['bookElements']) => string;
+}
+
+export function fieldView(f: FieldDef): Record<string, unknown> {
     return {
         key: f.key,
         label: f.label,
@@ -194,8 +208,15 @@ export function storedForPrompt(def: FieldDef, value: FieldValue | null, asText:
     return asText(def, value);
 }
 
+export const BOOK_REQUEST_SHAPE: ReconcileRequestShape = Object.freeze({
+    template: RECONCILE_PROMPT,
+    schema: ReconcileOutputSchema,
+    fieldView,
+    bookBlock: (elements: ReconcileRequestInput['bookElements']) => JSON.stringify({ elements: elements.slice(0, BOOK_ELEMENTS_IN_PROMPT_MAX).map((e) => ({ kind: e.kind, name: e.name })) }),
+});
+
 /** The complete request (design 5.3). Pure. Labels are code: numbered, never an id or a name. */
-export function buildReconcileRequest(input: ReconcileRequestInput): ReconcileRequest {
+export function buildReconcileRequest(input: ReconcileRequestInput, shape: ReconcileRequestShape = BOOK_REQUEST_SHAPE): ReconcileRequest {
     const data: AuthorDataBlock[] = [];
     input.elements.forEach((e, i) => {
         data.push({
@@ -211,18 +232,18 @@ export function buildReconcileRequest(input: ReconcileRequestInput): ReconcileRe
                 ...(e.scene ? { scene_card: { scene: e.name } } : {}),
                 ...(e.pending ? { not_yet_created: { between: [e.pending.afterName, e.pending.beforeName], ...(e.pending.proposedName ? { proposed_as: e.pending.proposedName } : {}) } } : {}),
                 scope_field_keys: e.scopeFields.map((f) => f.key),
-                fields: e.scopeFields.map(fieldView),
+                fields: e.scopeFields.map(shape.fieldView),
                 stored_values: Object.fromEntries(e.scopeFields.map((f) => [f.key, e.stored.get(f.key) ?? null])),
             }),
         });
     });
     data.push({ label: 'answers', text: JSON.stringify(input.answers) });
-    data.push({ label: 'book', text: JSON.stringify({ elements: input.bookElements.slice(0, BOOK_ELEMENTS_IN_PROMPT_MAX) }) });
+    data.push({ label: 'book', text: shape.bookBlock(input.bookElements) });
     if (input.relationEnds && input.relationEnds.length > 0) {
         data.push({ label: 'relation-ends', text: JSON.stringify(input.relationEnds.map((e) => ({ elementId: e.elementId, kind: e.kind, name: e.name }))) });
         data.push({ label: 'relation-types', text: JSON.stringify(input.relationTypes ?? []) });
     }
     // A slot that already has its beat is not offered: the model is not asked for a second (validate refuses one, SLOT_TAKEN).
     if (input.slot && !input.slot.taken) data.push({ label: 'slot', text: JSON.stringify({ kind: input.slot.kind }) });
-    return { template: RECONCILE_PROMPT, data, schema: ReconcileOutputSchema, bookId: input.bookId };
+    return { template: shape.template, data, schema: shape.schema, bookId: input.bookId };
 }

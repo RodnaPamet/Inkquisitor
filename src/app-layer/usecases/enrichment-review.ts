@@ -124,6 +124,7 @@ import { bookHoldsElementName } from './enrichment-names';
 import { slotChangeOf, slotForReview, type SlotChange, type SlotUnavailable } from './story-slot';
 import { assertRelationBaseVersion, normaliseRelationFieldEntries, readRelationFieldValues, recordRelationVersion, relationForSave, requireRelationWithEnds, writeRelationFieldValues } from './relation-common';
 import { assertBookWritable, requireWritableBook, runInWritableBook } from './book-writability';
+import { conditionEntryViews, type ConditionEntryView } from './condition-names';
 
 /** A session's proposals a review reads at most (it reads one more to say it was cut). */
 export const REVIEW_PROPOSALS_MAX = 400;
@@ -317,6 +318,11 @@ export interface SessionReviewView {
     runs: ReviewRunView[];
     /** The session had more proposals than the review read. */
     truncated: boolean;
+    /**
+     * 12.5: the entries the conditions among these proposals' values name, as they stand now, for the page to word them
+     * by name; null when none is a condition (a book's review reads nothing more).
+     */
+    conditionEntries: ConditionEntryView[] | null;
 }
 
 function answerText(a: { status: string; text: string | null; choice: string | null; scale: number | null }): string | null {
@@ -584,6 +590,10 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
         const numberOf = new Map(rounds.map((r) => [r.id, r.number] as const));
 
         const views = await proposalViews(db, ctx, bookId, proposals, numberOf, new Map([[session.id, session]]));
+        const conditionEntries = await conditionEntryViews(db, ctx, bookId, [
+            ...[...views.fields, ...views.relationFields].flatMap((v) => [v.currentValue, v.proposedValue]),
+            ...[...views.newElements, ...views.newRelations].flatMap((v) => v.fields.map((f) => f.value)),
+        ]);
         const cited = [...new Set(proposals.flatMap(citationIds))];
         const answers: Record<string, CitedAnswerView> = {};
         for (const a of await EnrichmentAnswerReads.listCited(db, ctx.workspaceId, sessionId, cited)) {
@@ -611,6 +621,7 @@ export async function getSessionReview(ctx: WorkspaceRequestContext, bookId: str
             // A round with no run at all first: it is offered again like a FAILED one (A-29), newest first as the runs are.
             runs: [...notRun, ...ran],
             truncated: rows.length > REVIEW_PROPOSALS_MAX,
+            conditionEntries,
         };
     });
 }

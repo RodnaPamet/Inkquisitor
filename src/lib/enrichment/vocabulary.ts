@@ -61,6 +61,8 @@ export type ReconcileRunStatus = (typeof RECONCILE_RUN_STATUSES)[number];
  *   MODEL_RATE_LIMITED        FAILED: the workspace's model-call rate refused the call (D17, issue #43 item 5); nothing was
  *                             sent. Only the automatic run after a close or a stop records it (the explicit re-run is a 429
  *                             and writes nothing); not a 2.1 outcome, so it is not in the model seam's table
+ *   CALL_OVER_BUDGET          REFUSED: the call's worst case is over its ENFORCED per-call cost budget even with the names
+ *                             block halved to nothing (12.5, the game's reconcile); nothing was sent
  *
  * A FAILED or REFUSED run may be run again; nothing is ever proposed from a
  * failed call (design 10.2: no partial output).
@@ -81,11 +83,12 @@ export const RECONCILE_OUTCOMES = [
     'CLAIM_EXPIRED',
     'TOKEN_BUDGET',
     'MODEL_RATE_LIMITED',
+    'CALL_OVER_BUDGET',
 ] as const;
 export type ReconcileOutcome = (typeof RECONCILE_OUTCOMES)[number];
 
 export const DONE_OUTCOMES: readonly ReconcileOutcome[] = ['OK', 'NOTHING_TO_RECONCILE'];
-export const REFUSED_OUTCOMES: readonly ReconcileOutcome[] = ['AI_UNAVAILABLE', 'RECONCILE_NOT_EVALUATED', 'TOKEN_BUDGET'];
+export const REFUSED_OUTCOMES: readonly ReconcileOutcome[] = ['AI_UNAVAILABLE', 'RECONCILE_NOT_EVALUATED', 'TOKEN_BUDGET', 'CALL_OVER_BUDGET'];
 
 /**
  * A RUNNING run older than this is a claim whose process died (the balanced
@@ -166,6 +169,18 @@ export function statusOfOutcome(outcome: ReconcileOutcome): Exclude<ReconcileRun
  *   RELATION_EXISTS            the book already holds that relation
  *   DUPLICATE_NEW_RELATION     the same relation twice in one answer
  *   RELATION_NOT_IN_ANSWERS    an end no cited answer names or was asked about (the model made the link up)
+ *
+ * 12.5 (D74, D75), the game's reconcile, which may propose a figure and a condition (`ValidationRules.typed`):
+ *
+ *   NUMBER_NOT_STATED          the figure is not in a cited answer, in digits or in words, as said and kept: one the
+ *                              author hedged ("about three") or took back ("Three. No, four.") is not stated
+ *   UNIT_NOT_STATED            the cited answer names another unit than the field's: no conversion, the author types it
+ *   ATOM_UNKNOWN               a condition names an id that is not one of the entries the call was shown
+ *   ATOM_NOT_LINKED            a condition names an entry no link says opens it, held or proposed in the same output
+ *   JOIN_NOT_STATED            several atoms, and the cited answers do not say how they combine (all / both / and, or
+ *                              any / either / or)
+ *   PLAYER_TEXT_NOT_VERBATIM   words a player reads that are not one unbroken run of a cited answer's own words,
+ *                              quotation marks aside (D75: no sentence made from an answer is the author's line)
  */
 export const REFUSAL_CODES = [
     'MALFORMED',
@@ -202,6 +217,12 @@ export const REFUSAL_CODES = [
     'RELATION_EXISTS',
     'DUPLICATE_NEW_RELATION',
     'RELATION_NOT_IN_ANSWERS',
+    'NUMBER_NOT_STATED',
+    'UNIT_NOT_STATED',
+    'ATOM_UNKNOWN',
+    'ATOM_NOT_LINKED',
+    'JOIN_NOT_STATED',
+    'PLAYER_TEXT_NOT_VERBATIM',
 ] as const;
 export type RefusalCode = (typeof REFUSAL_CODES)[number];
 

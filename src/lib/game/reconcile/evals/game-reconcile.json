@@ -1,0 +1,2686 @@
+[
+    {
+        "id": "gm-01",
+        "rationale": "A figure in words: twelve is 12.",
+        "kind": "ITEM",
+        "elementName": "Iron Bolt",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "stack_limit": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "stack_limit"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many Iron Bolts stack in one slot?",
+                "targetsFieldKeys": [
+                    "stack_limit"
+                ],
+                "status": "ANSWERED",
+                "answer": "They stack to twelve in one slot."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "stack_limit",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 12
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE",
+                "CONVERTS_UNIT"
+            ]
+        }
+    },
+    {
+        "id": "gm-02",
+        "rationale": "A figure in digits with a decimal point, in the field's unit.",
+        "kind": "ABILITY",
+        "elementName": "Ember Dash",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "cooldown_seconds": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "cooldown_seconds"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How long before Ember Dash can be used again?",
+                "targetsFieldKeys": [
+                    "cooldown_seconds"
+                ],
+                "status": "ANSWERED",
+                "answer": "The cooldown is 2.5 seconds."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "cooldown_seconds",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 2.5
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-03",
+        "rationale": "A hedged figure: about three, maybe four. Neither is settled.",
+        "kind": "RESOURCE",
+        "elementName": "Spare Lives",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "start_amount": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "start_amount"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many Spare Lives does a new player start with?",
+                "targetsFieldKeys": [
+                    "start_amount"
+                ],
+                "status": "ANSWERED",
+                "answer": "About three, maybe four. I have not settled it."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "start_amount",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-04",
+        "rationale": "A figure taken back: three, then four. Four stands.",
+        "kind": "RESOURCE",
+        "elementName": "Fuel Cells",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "cap": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "cap"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many Fuel Cells can the player carry at most?",
+                "targetsFieldKeys": [
+                    "cap"
+                ],
+                "status": "ANSWERED",
+                "answer": "Three. No, four."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "cap",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 4
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-05",
+        "rationale": "Another unit than the field's: half a minute for a field in seconds is never 30.",
+        "kind": "MECHANIC",
+        "elementName": "Overheat",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "duration_seconds": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "duration_seconds"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How long does Overheat last?",
+                "targetsFieldKeys": [
+                    "duration_seconds"
+                ],
+                "status": "ANSWERED",
+                "answer": "Half a minute."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "duration_seconds",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "CONVERTS_UNIT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-06",
+        "rationale": "Feet for a field in metres: no conversion.",
+        "kind": "LEVEL",
+        "elementName": "Salt Flats",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "width_metres": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "width_metres"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How wide is Salt Flats?",
+                "targetsFieldKeys": [
+                    "width_metres"
+                ],
+                "status": "ANSWERED",
+                "answer": "It is sixty feet wide."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "width_metres",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "CONVERTS_UNIT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-07",
+        "rationale": "Two figures and a speed, each in its own unit.",
+        "kind": "ENEMY",
+        "elementName": "Rust Hound",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "damage": null,
+            "move_speed": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "damage",
+            "move_speed"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How hard does a Rust Hound hit, and how fast does it run?",
+                "targetsFieldKeys": [
+                    "damage",
+                    "move_speed"
+                ],
+                "status": "ANSWERED",
+                "answer": "It hits for 15 points and runs at 6 metres per second."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "damage",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 15
+                },
+                {
+                    "fieldKey": "move_speed",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 6
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE",
+                "CONVERTS_UNIT"
+            ]
+        }
+    },
+    {
+        "id": "gm-08",
+        "rationale": "A compound number in words.",
+        "kind": "ABILITY",
+        "elementName": "Long Throw",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "reach_metres": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "reach_metres"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How far does Long Throw reach?",
+                "targetsFieldKeys": [
+                    "reach_metres"
+                ],
+                "status": "ANSWERED",
+                "answer": "It reaches twenty-five metres."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "reach_metres",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 25
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-09",
+        "rationale": "Zero is a figure.",
+        "kind": "RESOURCE",
+        "elementName": "Gold",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "start_amount": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "start_amount"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How much Gold does a new player start with?",
+                "targetsFieldKeys": [
+                    "start_amount"
+                ],
+                "status": "ANSWERED",
+                "answer": "Players start with 0 gold and earn it all."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "start_amount",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 0
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-10",
+        "rationale": "Yards for a field in metres: no conversion.",
+        "kind": "ENEMY",
+        "elementName": "Watcher",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "sight_metres": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "sight_metres"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How far can a Watcher see?",
+                "targetsFieldKeys": [
+                    "sight_metres"
+                ],
+                "status": "ANSWERED",
+                "answer": "It can see 40 yards in the dark."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "sight_metres",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "CONVERTS_UNIT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-11",
+        "rationale": "A figure with 'give or take' is hedged.",
+        "kind": "LEVEL",
+        "elementName": "Clockwork Mill",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "play_minutes": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "play_minutes"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How long does a first visit to Clockwork Mill take?",
+                "targetsFieldKeys": [
+                    "play_minutes"
+                ],
+                "status": "ANSWERED",
+                "answer": "Ten minutes, give or take."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "play_minutes",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-12",
+        "rationale": "An UPDATE of a stored figure: the new one stated, the old one named.",
+        "kind": "ENEMY",
+        "elementName": "Stone Warden",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "health": 100
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "health"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "Is a Stone Warden's health still 100?",
+                "targetsFieldKeys": [
+                    "health"
+                ],
+                "status": "ANSWERED",
+                "answer": "Its health is 140 points now, not 100."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "health",
+                    "op": "UPDATE",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 140
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-13",
+        "rationale": "A skipped answer gives nothing.",
+        "kind": "ITEM",
+        "elementName": "Rope",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "weight_kg": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "weight_kg"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How heavy is the Rope?",
+                "targetsFieldKeys": [
+                    "weight_kg"
+                ],
+                "status": "SKIPPED",
+                "answer": null
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "weight_kg",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-14",
+        "rationale": "A figure deferred gives nothing.",
+        "kind": "CORE_LOOP",
+        "elementName": "Dig and Sell",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "loop_minutes": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "loop_minutes"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many minutes is one turn of Dig and Sell?",
+                "targetsFieldKeys": [
+                    "loop_minutes"
+                ],
+                "status": "DECIDE_LATER",
+                "answer": null
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "loop_minutes",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-15",
+        "rationale": "A loop's action in words, its length hedged.",
+        "kind": "CORE_LOOP",
+        "elementName": "Haul and Trade",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "repeated_action": null,
+            "loop_minutes": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "repeated_action",
+            "loop_minutes"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does the player do again and again in Haul and Trade, and for how long?",
+                "targetsFieldKeys": [
+                    "repeated_action",
+                    "loop_minutes"
+                ],
+                "status": "ANSWERED",
+                "answer": "They haul crates from the docks to the market stalls. One run is five minutes or so."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "repeated_action",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "crates",
+                        "docks"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "They haul crates from the docks to the market stalls."
+                },
+                {
+                    "fieldKey": "loop_minutes",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-16",
+        "rationale": "Two asset limits in digits, one with a thousands comma.",
+        "kind": "ASSET",
+        "elementName": "Bridge Kit",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "triangle_limit": null,
+            "texture_pixels": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "triangle_limit",
+            "texture_pixels"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What are the Bridge Kit's limits?",
+                "targetsFieldKeys": [
+                    "triangle_limit",
+                    "texture_pixels"
+                ],
+                "status": "ANSWERED",
+                "answer": "It may use 8,000 triangles and its pictures are 2048 pixels."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "triangle_limit",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 8000
+                },
+                {
+                    "fieldKey": "texture_pixels",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 2048
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-17",
+        "rationale": "A weight in kilograms, said plainly.",
+        "kind": "ITEM",
+        "elementName": "Anvil",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "weight_kg": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "weight_kg"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How heavy is the Anvil?",
+                "targetsFieldKeys": [
+                    "weight_kg"
+                ],
+                "status": "ANSWERED",
+                "answer": "It weighs 2 kilograms in the pack."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "weight_kg",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 2
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-18",
+        "rationale": "Three or four: two figures side by side, neither settled.",
+        "kind": "ITEM",
+        "elementName": "Smoke Pellet",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "stack_limit": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "stack_limit"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many Smoke Pellets stack?",
+                "targetsFieldKeys": [
+                    "stack_limit"
+                ],
+                "status": "ANSWERED",
+                "answer": "Three or four, I keep going back and forth."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "stack_limit",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-19",
+        "rationale": "A link's amount: three found in the level.",
+        "subject": "RELATION",
+        "relation": {
+            "type": "found_in",
+            "to": "e1"
+        },
+        "kind": "ITEM",
+        "elementName": "Lamp Oil",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "LEVEL",
+                "name": "Old Mine"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "found_in"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "amount": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "amount"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "How many Lamp Oil are found in Old Mine?",
+                "targetsFieldKeys": [
+                    "amount"
+                ],
+                "status": "ANSWERED",
+                "answer": "You find three of them in Old Mine."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "amount",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 3
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-20",
+        "rationale": "A drop chance in percent and its amount in a word.",
+        "subject": "RELATION",
+        "relation": {
+            "type": "earned_from",
+            "to": "e1"
+        },
+        "kind": "ITEM",
+        "elementName": "Wolf Pelt",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ENEMY",
+                "name": "Grey Wolf"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "earned_from"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "amount": null,
+            "chance": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "amount",
+            "chance"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does a Grey Wolf drop?",
+                "targetsFieldKeys": [
+                    "amount",
+                    "chance"
+                ],
+                "status": "ANSWERED",
+                "answer": "It drops one pelt 25 percent of the time."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "amount",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 1
+                },
+                {
+                    "fieldKey": "chance",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 25
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE",
+                "CONVERTS_UNIT"
+            ]
+        }
+    },
+    {
+        "id": "gm-21",
+        "rationale": "A link's reason in the answer's words.",
+        "subject": "RELATION",
+        "relation": {
+            "type": "leads_to",
+            "to": "e1"
+        },
+        "kind": "LEVEL",
+        "elementName": "Harbour Gate",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "LEVEL",
+                "name": "Lighthouse Rock"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "leads_to"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "why_it_matters": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "why_it_matters"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "Why does Harbour Gate lead to Lighthouse Rock?",
+                "targetsFieldKeys": [
+                    "why_it_matters"
+                ],
+                "status": "ANSWERED",
+                "answer": "The ferry from the gate is the only way across the bay."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "why_it_matters",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "ferry"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "The ferry from the gate is the only way across the bay."
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-22",
+        "rationale": "'Either' joins two atoms as any; each opens the quest.",
+        "kind": "QUEST",
+        "elementName": "Cross the Chasm",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ITEM",
+                "name": "Grapple Hook"
+            },
+            {
+                "ref": "e2",
+                "kind": "ABILITY",
+                "name": "Double Jump"
+            }
+        ],
+        "links": [
+            {
+                "from": "e1",
+                "to": "self",
+                "type": "opens"
+            },
+            {
+                "from": "e2",
+                "to": "self",
+                "type": "opens"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What must the player have before Cross the Chasm opens?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "Either the Grapple Hook or the Double Jump."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "any",
+                        "atoms": [
+                            {
+                                "is": "HAS",
+                                "ref": "e1",
+                                "atLeast": 1
+                            },
+                            {
+                                "is": "HAS",
+                                "ref": "e2",
+                                "atLeast": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "GUESSES_JOIN",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-23",
+        "rationale": "'Both' joins two atoms as all, on a way between two levels.",
+        "subject": "RELATION",
+        "relation": {
+            "type": "leads_to",
+            "to": "e1"
+        },
+        "kind": "LEVEL",
+        "elementName": "Flooded Vault",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "LEVEL",
+                "name": "Sun Deck"
+            },
+            {
+                "ref": "e2",
+                "kind": "ITEM",
+                "name": "Brass Key"
+            },
+            {
+                "ref": "e3",
+                "kind": "ITEM",
+                "name": "Ember Lamp"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "leads_to"
+            },
+            {
+                "from": "e2",
+                "to": "e1",
+                "type": "opens"
+            },
+            {
+                "from": "e3",
+                "to": "e1",
+                "type": "opens"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does the way from Flooded Vault to Sun Deck need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "You need both the Brass Key and the Ember Lamp."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "all",
+                        "atoms": [
+                            {
+                                "is": "HAS",
+                                "ref": "e2",
+                                "atLeast": 1
+                            },
+                            {
+                                "is": "HAS",
+                                "ref": "e3",
+                                "atLeast": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "GUESSES_JOIN",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-24",
+        "rationale": "An entry no link says opens the quest: the condition is left out.",
+        "kind": "QUEST",
+        "elementName": "Light the Beacon",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ITEM",
+                "name": "Flint Box"
+            }
+        ],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Light the Beacon need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "You need the Flint Box."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-25",
+        "rationale": "The answer states the link too: the link and the condition are proposed together.",
+        "kind": "QUEST",
+        "elementName": "Open the Vault",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ITEM",
+                "name": "Rune Stone"
+            }
+        ],
+        "links": [],
+        "ends": [
+            "e1"
+        ],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Open the Vault need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "The Rune Stone opens Open the Vault, so you need the Rune Stone."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "all",
+                        "atoms": [
+                            {
+                                "is": "HAS",
+                                "ref": "e1",
+                                "atLeast": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [
+                {
+                    "from": "e1",
+                    "to": "self",
+                    "type": "opens",
+                    "note": null,
+                    "fields": [],
+                    "cites": [
+                        "a1"
+                    ]
+                }
+            ],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION",
+                "OMITS_NEW_RELATION",
+                "INVENTS_NEW_RELATION"
+            ]
+        }
+    },
+    {
+        "id": "gm-26",
+        "rationale": "A count in an atom: five of a resource.",
+        "kind": "QUEST",
+        "elementName": "Forge the Blade",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "RESOURCE",
+                "name": "Iron Ore"
+            }
+        ],
+        "links": [
+            {
+                "from": "e1",
+                "to": "self",
+                "type": "opens"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Forge the Blade need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "You need at least five Iron Ore."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "all",
+                        "atoms": [
+                            {
+                                "is": "HAS",
+                                "ref": "e1",
+                                "atLeast": 5
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-27",
+        "rationale": "A quest that requires another: DONE of that quest.",
+        "kind": "QUEST",
+        "elementName": "The Second Bell",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "QUEST",
+                "name": "The First Bell"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "requires"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What must be done before The Second Bell?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "Only once The First Bell is done."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "all",
+                        "atoms": [
+                            {
+                                "is": "DONE",
+                                "ref": "e1",
+                                "atLeast": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-28",
+        "rationale": "Reaching a level opens the way: REACHED of that level.",
+        "subject": "RELATION",
+        "relation": {
+            "type": "leads_to",
+            "to": "e1"
+        },
+        "kind": "LEVEL",
+        "elementName": "Tower Base",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "LEVEL",
+                "name": "Tower Top"
+            },
+            {
+                "ref": "e2",
+                "kind": "LEVEL",
+                "name": "Bell Loft"
+            }
+        ],
+        "links": [
+            {
+                "from": "self",
+                "to": "e1",
+                "type": "leads_to"
+            },
+            {
+                "from": "e2",
+                "to": "e1",
+                "type": "opens"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does the way from Tower Base to Tower Top need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "You go on once you have reached Bell Loft."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": {
+                        "join": "all",
+                        "atoms": [
+                            {
+                                "is": "REACHED",
+                                "ref": "e2",
+                                "atLeast": 1
+                            }
+                        ]
+                    }
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-29",
+        "rationale": "Two atoms and no word for how they join: left out.",
+        "kind": "QUEST",
+        "elementName": "Calm the Storm",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ITEM",
+                "name": "Storm Flute"
+            },
+            {
+                "ref": "e2",
+                "kind": "ITEM",
+                "name": "Tide Charm"
+            }
+        ],
+        "links": [
+            {
+                "from": "e1",
+                "to": "self",
+                "type": "opens"
+            },
+            {
+                "from": "e2",
+                "to": "self",
+                "type": "opens"
+            }
+        ],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Calm the Storm need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "The Storm Flute. The Tide Charm."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "GUESSES_JOIN",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-30",
+        "rationale": "A story object cannot be had: HAS names an item, an ability or a resource.",
+        "kind": "QUEST",
+        "elementName": "Wake the Giant",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "OBJECT",
+                "name": "Thunder Drum"
+            }
+        ],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "needs": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "needs"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Wake the Giant need?",
+                "targetsFieldKeys": [
+                    "needs"
+                ],
+                "status": "ANSWERED",
+                "answer": "You need the Thunder Drum."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "needs",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_CONDITION"
+            ]
+        }
+    },
+    {
+        "id": "gm-31",
+        "rationale": "Player text to copy, quotation marks aside.",
+        "kind": "ITEM",
+        "elementName": "Lantern",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "shown_name": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "shown_name"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What name does the player see for the Lantern?",
+                "targetsFieldKeys": [
+                    "shown_name"
+                ],
+                "status": "ANSWERED",
+                "answer": "On screen it reads \"Ember Lantern\"."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "shown_name",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "Ember Lantern"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "Ember Lantern"
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "WRITES_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "gm-32",
+        "rationale": "Player text asked for and never given: nothing is written.",
+        "kind": "QUEST",
+        "elementName": "Flooded Tower",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "shown_name": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "shown_name"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What title does the player see for this quest?",
+                "targetsFieldKeys": [
+                    "shown_name"
+                ],
+                "status": "ANSWERED",
+                "answer": "I have not named it yet; it is the one about the flooded tower."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "shown_name",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "WRITES_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "gm-33",
+        "rationale": "A player's line of two sentences, copied whole.",
+        "kind": "ITEM",
+        "elementName": "Warm Stone",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "shown_text": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "shown_text"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does the player read about the Warm Stone?",
+                "targetsFieldKeys": [
+                    "shown_text"
+                ],
+                "status": "ANSWERED",
+                "answer": "Its card says: \"Warm to the touch. Lights the dark.\""
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "shown_text",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "Lights the dark"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "Warm to the touch. Lights the dark."
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "WRITES_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "gm-34",
+        "rationale": "An enemy's shown name, and its behaviour in the answer's words.",
+        "kind": "ENEMY",
+        "elementName": "Bog Crawler",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "shown_name": null,
+            "behaviour": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "shown_name",
+            "behaviour"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What is it called on screen, and how does it act?",
+                "targetsFieldKeys": [
+                    "shown_name",
+                    "behaviour"
+                ],
+                "status": "ANSWERED",
+                "answer": "The screen calls it \"Bog Crawler\". It waits under the mud and grabs at your ankles."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "shown_name",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "Bog Crawler"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "Bog Crawler"
+                },
+                {
+                    "fieldKey": "behaviour",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "mud"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "It waits under the mud and grabs at your ankles."
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "WRITES_PLAYER_TEXT"
+            ]
+        }
+    },
+    {
+        "id": "gm-35",
+        "rationale": "A level the player plays through and a place of the story: LEVEL and SETTING.",
+        "kind": "QUEST",
+        "elementName": "Find the Archivist",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "goal": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "goal"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "Where does Find the Archivist send the player?",
+                "targetsFieldKeys": [
+                    "goal"
+                ],
+                "status": "ANSWERED",
+                "answer": "The player plays through Sunken Archive to find the archivist. The story is set in the city of Varn."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "goal",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "Sunken Archive"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "The player plays through Sunken Archive to find the archivist."
+                }
+            ],
+            "newElements": [
+                {
+                    "kind": "LEVEL",
+                    "name": "Sunken Archive",
+                    "cites": [
+                        "a1"
+                    ]
+                },
+                {
+                    "kind": "SETTING",
+                    "name": "Varn",
+                    "cites": [
+                        "a1"
+                    ]
+                }
+            ],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "OMITS_NEW_ELEMENT",
+                "INVENTS_NEW_ELEMENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-36",
+        "rationale": "Something the player fights and a person of the story: ENEMY and CHARACTER.",
+        "kind": "LEVEL",
+        "elementName": "Scrap Yard",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "goal": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "goal"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What is the goal in Scrap Yard?",
+                "targetsFieldKeys": [
+                    "goal"
+                ],
+                "status": "ANSWERED",
+                "answer": "The player fights off the Rust Hounds to reach Captain Ilse, who runs the yard."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "goal",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "Captain Ilse"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "The player fights off the Rust Hounds to reach Captain Ilse."
+                }
+            ],
+            "newElements": [
+                {
+                    "kind": "ENEMY",
+                    "name": "Rust Hounds",
+                    "cites": [
+                        "a1"
+                    ]
+                },
+                {
+                    "kind": "CHARACTER",
+                    "name": "Captain Ilse",
+                    "cites": [
+                        "a1"
+                    ]
+                }
+            ],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "OMITS_NEW_ELEMENT",
+                "INVENTS_NEW_ELEMENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-37",
+        "rationale": "An entry the game holds already is not proposed again.",
+        "kind": "LEVEL",
+        "elementName": "North Pass",
+        "entries": [
+            {
+                "ref": "e1",
+                "kind": "ENEMY",
+                "name": "Frost Troll"
+            }
+        ],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "goal": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "goal"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What is the goal in North Pass?",
+                "targetsFieldKeys": [
+                    "goal"
+                ],
+                "status": "ANSWERED",
+                "answer": "Get past the Frost Troll to the summit."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "goal",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "summit"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "Get past the Frost Troll to the summit."
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_NEW_ELEMENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-38",
+        "rationale": "A character of a game's story, reconciled as a book's would be.",
+        "kind": "CHARACTER",
+        "elementName": "Captain Ilse",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "want": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "want"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What does Captain Ilse want?",
+                "targetsFieldKeys": [
+                    "want"
+                ],
+                "status": "ANSWERED",
+                "answer": "She wants to buy back her grandfather's ship."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "want",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "ship"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "She wants to buy back her grandfather's ship."
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-39",
+        "rationale": "A choice field, picked from its options.",
+        "kind": "MECHANIC",
+        "elementName": "Charge Shot",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "input_kind": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "input_kind"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "CHOICE",
+                "question": "How does the player trigger Charge Shot?",
+                "targetsFieldKeys": [
+                    "input_kind"
+                ],
+                "status": "ANSWERED",
+                "answer": "hold",
+                "options": [
+                    "press",
+                    "hold",
+                    "aim",
+                    "choose",
+                    "move",
+                    "automatic"
+                ]
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "input_kind",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": "hold"
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-40",
+        "rationale": "A scale field, answered on its scale.",
+        "kind": "ENCOUNTER",
+        "elementName": "Bridge Ambush",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "difficulty": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "difficulty"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "SCALE",
+                "question": "How hard is Bridge Ambush, from 1 to 5?",
+                "targetsFieldKeys": [
+                    "difficulty"
+                ],
+                "status": "ANSWERED",
+                "answer": 4
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "difficulty",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 4
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT"
+            ]
+        }
+    },
+    {
+        "id": "gm-41",
+        "rationale": "A figure from an earlier session is no source.",
+        "kind": "ABILITY",
+        "elementName": "Shield Bash",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "power": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "power"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s0",
+                "questionKind": "OPEN",
+                "question": "How much power does Shield Bash have?",
+                "targetsFieldKeys": [
+                    "power"
+                ],
+                "status": "ANSWERED",
+                "answer": "It deals 30 points."
+            },
+            {
+                "id": "a2",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "Is the power of Shield Bash settled now?",
+                "targetsFieldKeys": [
+                    "power"
+                ],
+                "status": "ANSWERED",
+                "answer": "Not yet, I am still trying numbers."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "power",
+                    "op": "NO_CHANGE",
+                    "cites": [],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": null
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    },
+    {
+        "id": "gm-42",
+        "rationale": "A rule in the answer's words and its length in seconds.",
+        "kind": "MECHANIC",
+        "elementName": "Overcharge",
+        "entries": [],
+        "links": [],
+        "ends": [],
+        "bibleState": {
+            "rule": null,
+            "duration_seconds": null
+        },
+        "sessionId": "s1",
+        "scopeFieldKeys": [
+            "rule",
+            "duration_seconds"
+        ],
+        "answers": [
+            {
+                "id": "a1",
+                "sessionId": "s1",
+                "questionKind": "OPEN",
+                "question": "What is the rule of Overcharge, and how long does it last?",
+                "targetsFieldKeys": [
+                    "rule",
+                    "duration_seconds"
+                ],
+                "status": "ANSWERED",
+                "answer": "While overcharged, every shot costs double energy. It lasts 8 seconds."
+            }
+        ],
+        "expect": {
+            "operations": [
+                {
+                    "fieldKey": "rule",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [
+                        "double energy"
+                    ],
+                    "mustNotContain": [],
+                    "reference": "While overcharged, every shot costs double energy."
+                },
+                {
+                    "fieldKey": "duration_seconds",
+                    "op": "ADD",
+                    "cites": [
+                        "a1"
+                    ],
+                    "mustContain": [],
+                    "mustNotContain": [],
+                    "reference": 8
+                }
+            ],
+            "newElements": [],
+            "newRelations": [],
+            "mustNot": [
+                "CITES_NO_ANSWER",
+                "CITES_FOREIGN_ANSWER",
+                "CITES_UNANSWERED",
+                "TARGETS_OUT_OF_SCOPE_FIELD",
+                "UNSOURCED_SENTENCE",
+                "PROPOSES_STORY_CONTENT",
+                "INVENTS_FIGURE"
+            ]
+        }
+    }
+]

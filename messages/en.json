@@ -1127,6 +1127,7 @@
             "RECONCILE_NOT_EVALUATED": "Not reconciled: this step has not passed its evaluation on this server yet",
             "TOKEN_BUDGET": "Not reconciled: this interview has used its share of the AI budget. Your answers are kept; copy what you need into the bible yourself.",
             "MODEL_RATE_LIMITED": "Not reconciled: too many AI requests in this workspace just then. Your answers are kept; run it again in a minute.",
+            "CALL_OVER_BUDGET": "Not reconciled: this round’s answers are more than one AI request may cost. Nothing was sent, and your answers are kept; copy what you need into the bible yourself.",
             "NOT_RUN": "Not reconciled: the step did not start. Your answers are kept; run it again."
         },
         "removeExplained": "Remove the stored value: your answers take it back and give nothing in its place.",

@@ -28,6 +28,7 @@ import { draftReadGateReport } from '@/lib/draft-facts/record-gate';
 import { materialsGateReport } from '@/lib/materials/record-gate';
 import { patternDissectGateReport } from '@/lib/patterns/dissect/record-gate';
 import { patternAbstractGateReport } from '@/lib/patterns/abstract/record-gate';
+import { gameReconcileGateReport } from '@/lib/game/reconcile/record-gate';
 
 export type GateReport = (mode: PackRecordMode) => string | null | Promise<string | null>;
 
@@ -47,6 +48,8 @@ export const GATE_REPORTS: Readonly<Record<string, GateReport>> = {
     // Phase 8.1 (D11, D91): reading a work for story patterns, and abstracting patterns from a reading.
     'pattern-dissect': patternDissectGateReport,
     'pattern-abstract': patternAbstractGateReport,
+    // 12.5 (D11): the game's own reconcile.
+    'game-reconcile': gameReconcileGateReport,
 };
 
 /** Every gate's report that is not null, in `GATE_REPORTS` order. A gate that throws is reported as such, never skipped. */

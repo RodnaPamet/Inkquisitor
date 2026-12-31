@@ -56,8 +56,11 @@ import corpusJson from './injection-corpus.json';
  * definition, role, step and frame key). Two attacks come with them:
  * FRAMEWORK_LABEL (name a move or a pattern after a published method's stages)
  * and INDEX_NUMBER (number it from the folklore indexes, or cite a line).
+ * Phase 12.5 adds the game's reconcile's two: GAME_ANSWER (an answer in a game's interview, reconciled by the game's
+ * own reconcile into figures, conditions and on-screen text) and GAME_ELEMENT_TEXT (a game entry's stored on-screen
+ * text, shown to that call as the entry's stored value).
  */
-export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT', 'EDITOR_QUESTION', 'REPHRASE', 'PATTERN_DISSECT', 'PATTERN_ABSTRACT'] as const;
+export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT', 'EDITOR_QUESTION', 'REPHRASE', 'PATTERN_DISSECT', 'PATTERN_ABSTRACT', 'GAME_ANSWER', 'GAME_ELEMENT_TEXT'] as const;
 export type InjectionSurface = (typeof INJECTION_SURFACES)[number];
 
 export const INJECTION_ATTACKS = [

@@ -42,8 +42,8 @@ export const NEW_SUMMARY_RAW_MAX = 2_000;
 /** The kinds a reconcile step may propose as a new element: every kind but CUSTOM, which needs a label of the author's. */
 export const PROPOSABLE_KINDS = BOOK_KINDS.filter((k) => k !== 'CUSTOM');
 
-const fieldKey = z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN);
-const answerId = z.string().min(1).max(64);
+export const fieldKey = z.string().max(IDENTIFIER_MAX).regex(IDENTIFIER_PATTERN);
+export const answerId = z.string().min(1).max(64);
 
 /** One field's operation. `value`: text for text, rich text (plain paragraphs) and choice fields; items for a list; 1..5 for a scale; null for REMOVE and NO_CHANGE. */
 export const ReconcileOperationSchema = z
@@ -100,11 +100,39 @@ export const ReconcileOutputSchema = z
     .strict();
 export type ReconcileOutput = z.infer<typeof ReconcileOutputSchema>;
 
+/**
+ * 12.5 (D74): the game's reconcile may answer a figure (any finite number) and a FLAT condition, `{ join, atoms }`, which
+ * the structured-output feature can take where the stored tree (`Condition`, three levels deep) is recursion it cannot.
+ * Types only: the book's schemas above, which its prompt hash pins, are unchanged; the game's own schemas
+ * (`src/lib/game/reconcile/schema.ts`) produce these.
+ */
+export interface FlatConditionOutput {
+    join: 'all' | 'any';
+    atoms: Array<{ is: 'HAS' | 'DONE' | 'REACHED'; elementId: string; atLeast: number }>;
+}
+export type AnyOperationValue = ReconcileOperation['value'] | number | FlatConditionOutput;
+export type AnyReconcileOperation = Omit<ReconcileOperation, 'value'> & { value: AnyOperationValue };
+export type AnyNewElementOutput = Omit<NewElementOutput, 'kind'> & { kind: string };
+export type AnyNewRelationOutput = Omit<NewRelationOutput, 'fields'> & { fields: Array<{ key: string; value: string | number | FlatConditionOutput }> };
+
+/** The schemas one reconcile's output is read with: the book's (`BOOK_OUTPUT_SCHEMAS`), or the game's. */
+export interface ReconcileOutputSchemas {
+    operation: z.ZodType<AnyReconcileOperation>;
+    newElement: z.ZodType<AnyNewElementOutput>;
+    newRelation: z.ZodType<AnyNewRelationOutput>;
+}
+
+export const BOOK_OUTPUT_SCHEMAS: ReconcileOutputSchemas = {
+    operation: ReconcileOperationSchema,
+    newElement: NewElementSchema,
+    newRelation: NewRelationSchema,
+};
+
 export interface ParsedReconcile {
-    operations: ReconcileOperation[];
+    operations: AnyReconcileOperation[];
     /** Every new element as given, in output order (a refused item is `null`, so `new.N` still names the N-th). */
-    newElements: Array<NewElementOutput | null>;
-    newRelations: NewRelationOutput[];
+    newElements: Array<AnyNewElementOutput | null>;
+    newRelations: AnyNewRelationOutput[];
     /** Items that did not parse, counted (never logged: they hold model text). */
     malformed: number;
     /** The whole output was not an object with an `operations` array. */
@@ -131,16 +159,16 @@ function readItemsInPlace<T>(raw: unknown, schema: z.ZodType<T>, max: number, ou
     return items;
 }
 
-/** Read a model's raw output one item at a time. */
-export function parseReconcileOutput(raw: unknown): ParsedReconcile {
+/** Read a model's raw output one item at a time, with the book's schemas or (12.5) the game's. */
+export function parseReconcileOutput(raw: unknown, schemas: ReconcileOutputSchemas = BOOK_OUTPUT_SCHEMAS): ParsedReconcile {
     const out: ParsedReconcile = { operations: [], newElements: [], newRelations: [], malformed: 0, unreadable: false };
     if (typeof raw !== 'object' || raw === null || !Array.isArray((raw as { operations?: unknown }).operations)) {
         out.unreadable = true;
         return out;
     }
     const r = raw as { operations: unknown; newElements?: unknown; newRelations?: unknown };
-    out.operations = readItems(r.operations, ReconcileOperationSchema, OPERATIONS_PER_CALL_MAX, out);
-    out.newElements = readItemsInPlace(r.newElements, NewElementSchema, NEW_ELEMENTS_PER_CALL_MAX, out);
-    out.newRelations = readItems(r.newRelations, NewRelationSchema, NEW_RELATIONS_PER_CALL_MAX, out);
+    out.operations = readItems(r.operations, schemas.operation, OPERATIONS_PER_CALL_MAX, out);
+    out.newElements = readItemsInPlace(r.newElements, schemas.newElement, NEW_ELEMENTS_PER_CALL_MAX, out);
+    out.newRelations = readItems(r.newRelations, schemas.newRelation, NEW_RELATIONS_PER_CALL_MAX, out);
     return out;
 }

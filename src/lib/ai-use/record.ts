@@ -81,6 +81,7 @@ const FEATURE_LABELS: ReadonlyArray<readonly [string, string]> = [
     ['interview.questions', 'Interview questions worded'],
     ['interview.rephrase', 'A question asked differently, on request'],
     ['interview.reconcile', 'Answers turned into proposed bible changes'],
+    ['game.reconcile', "A game's answers turned into proposed bible changes"],
     ['interview.rounds-summary', 'A long interview summarised'],
     ['interview.question-order', 'Near-equal questions ordered'],
     ['patterns.dissect', 'Works read for story patterns'],

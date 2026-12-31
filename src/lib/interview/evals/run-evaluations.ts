@@ -120,6 +120,8 @@ import { patternAbstractCases, patternAbstractEvalSet } from '@/lib/patterns/abs
 import { PATTERN_ABSTRACT_PROMPT, PATTERN_ABSTRACT_PROMPT_VERSION } from '@/lib/patterns/abstract/prompt';
 import { stampedRecord, type CallsMade } from '@/lib/evals/record-generator';
 import { RECONCILE_PROMPT } from '@/lib/enrichment/prompt';
+import { GAME_RECONCILE_PROMPT } from '@/lib/game/reconcile/prompt';
+import { checkGameReconcileRecord, evaluateGameReconcile } from '@/lib/game/reconcile/evals/evaluation';
 import { QUESTION_PROMPT } from '../prompt';
 import { REPHRASE_PROMPT } from '../rephrase';
 
@@ -150,6 +152,8 @@ export interface EvalArgs {
     bookLevel?: boolean;
     /** Phase 4.4: the interview tie-break's set. */
     questionOrder?: boolean;
+    /** 12.5: the game's reconcile set. */
+    game?: boolean;
     /** Also run the rephrase prompt's evaluation (Phase 2.H). */
     rephrase: boolean;
     /** Also judge the ungraded behaviours of the pack records written (Phase 2.H). */
@@ -188,6 +192,7 @@ export function parseEvalArgs(argv: readonly string[]): EvalArgs {
         }
         else if (a === '--book-level') args.bookLevel = true;
         else if (a === '--question-order') args.questionOrder = true;
+        else if (a === '--game') args.game = true;
         else if (a === '--rephrase') args.rephrase = true;
         else if (a === '--judge') args.judge = true;
         else if (a === '--prose-judge') args.proseJudge = true;
@@ -226,6 +231,7 @@ function patternsBeside(args: EvalArgs): string[] {
         [args.selectionDetection !== undefined, '--selection-detection'],
         [args.bookLevel === true, '--book-level'],
         [args.questionOrder === true, '--question-order'],
+        [args.game === true, '--game'],
         [args.rephrase, '--rephrase'],
         [args.judge, '--judge'],
         [args.proseJudge === true, '--prose-judge'],
@@ -424,6 +430,34 @@ export async function runReconcileEvaluation(
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
     const check = await checkReconcileRecord(record);
+    return {
+        passed: check.ok,
+        cases: grades.length,
+        failedCases: grades.filter((g) => !g.passed).map((g) => g.caseId),
+        failureReasons: grades.filter((g) => !g.passed).map((g) => `${g.caseId}: ${g.failures.join('; ') || 'failed'}${g.detail ? ` [${g.detail}]` : ''}`),
+        ungraded: grades.reduce((n, g) => n + g.ungraded.length, 0),
+        file,
+        refusal: check.ok ? null : `${check.reason}: ${check.detail}`,
+    };
+}
+
+/** Where a structural record of the game's reconcile is written (beside its sets), relative to the repository (12.5). */
+export const GAME_RECONCILE_RECORD_RELATIVE = path.join('src', 'lib', 'game', 'reconcile', 'evals', 'evaluation-record.json');
+
+/** The game's reconcile sets (12.5) through `reconciler`, its record written to `file` and checked as the gate checks it. */
+export async function runGameReconcileEvaluation(
+    reconciler: Reconciler,
+    who: { kind: 'structural' | 'model'; id: string },
+    file: string,
+    now: () => Date = () => new Date(),
+    callsMade: CallsMade | null = null,
+): Promise<ReconcileRunResult> {
+    const made = await evaluateGameReconcile(reconciler, who, now());
+    const record = await stampedRecord(made.record, callsMade, [GAME_RECONCILE_PROMPT.id]);
+    const grades = made.grades;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(record, null, 2) + '\n');
+    const check = await checkGameReconcileRecord(record);
     return {
         passed: check.ok,
         cases: grades.length,

@@ -73,7 +73,7 @@ import { ConflictError, NotFoundError, RateLimitedError } from '@/lib/errors/typ
 import { chargeModelCalls } from '@/lib/security/model-call-rate-limit';
 import { AiUnavailableError, type AiUnavailableReason } from '@/lib/ai/errors';
 import { decodeFieldValue, type FieldValue } from '@/lib/bible/field-values';
-import { BOOK_KINDS, isGameKind, type BibleKind } from '@/lib/bible/kinds';
+import { BOOK_KINDS, isGameKind, kindsForMedium, mediumOf, type BibleKind } from '@/lib/bible/kinds';
 import { getRelationType, getTemplate, relationFieldDefs } from '@/lib/bible/templates';
 import { slotBeat } from './story-slot';
 import { pairOfSubject, PENDING_SUBJECT_ID, relationSubjectName, sceneSubjectId, subjectIdOf, type RelationSubject } from '@/lib/interview/subjects';
@@ -81,7 +81,23 @@ import { SCENE_CARD_FIELD_KEYS, SCENE_CARD_FIELDS } from '@/lib/manuscript/scene
 import { SceneCardRepository } from '@/app-layer/repositories/scene-card.repository';
 import { defaultReconciler } from '@/lib/enrichment/model-seam';
 import { BOOK_ELEMENTS_IN_PROMPT_MAX, RECONCILE_PROMPT_VERSION } from '@/lib/enrichment/prompt';
-import { emptyProposedCounts, reconcileWillCall, runReconcileStep, validateOutput, type ProposedCounts, type ReconcileMetrics, type ReconcileRoundInput, type RoundAnswerInput, type RoundElementInput } from '@/lib/enrichment/reconcile';
+import {
+    BOOK_RECONCILE_PROFILE,
+    emptyProposedCounts,
+    reconcileWillCall,
+    runReconcileStep,
+    type ProposedCounts,
+    type ReconcileMetrics,
+    type ReconcileProfile,
+    type ReconcileRoundInput,
+    type RoundAnswerInput,
+    type RoundElementInput,
+} from '@/lib/enrichment/reconcile';
+import { OPENING_LINK_TYPES } from '@/lib/bible/condition';
+import { GAME_RECONCILE_LIVE } from '@/lib/game/reconcile/live';
+import { gameReconcileProfile } from '@/lib/game/reconcile/profile';
+import { GAME_ENTRIES_IN_PROMPT_MAX, GAME_RECONCILE_PROMPT_VERSION } from '@/lib/game/reconcile/prompt';
+import { gameReconcileGate, type GameReconcileGateVerdict } from '@/lib/game/reconcile/record-gate';
 import type { Reconciler } from '@/lib/enrichment/reconciler';
 import { reconcileGate, type ReconcileGateVerdict } from '@/lib/enrichment/record-gate';
 import { sanitiseProposalForStorage } from '@/lib/enrichment/storage';
@@ -96,6 +112,7 @@ import { deploymentPackRecordMode } from './interview-packs';
 import { closeRound, stopInterview } from './interviews';
 import { SESSION_ANSWERS_MAX, type InterviewView } from './interview-state';
 import { requireWritableBook } from './book-writability';
+import { readElementsUnderCap } from './bible-common';
 import { conditionNames } from './condition-names';
 
 /** What a usecase may be handed instead of the deployment's own (tests; the evaluation). */
@@ -107,6 +124,26 @@ export interface EnrichmentDeps {
     gate?: () => Promise<ReconcileGateVerdict>;
     /** The workspace's model-call rate (tests); omitted: `chargeModelCalls`. */
     charge?: (workspaceId: string, calls: number) => void;
+    /**
+     * 12.5: hand a game's rounds to the game's reconcile whatever `GAME_RECONCILE_LIVE` says (tests and the evaluation),
+     * with its profile and gate; omitted, the switch decides, and the committed record under the mode is the gate.
+     */
+    gameReconcile?: { profile?: ReconcileProfile; gate?: () => Promise<GameReconcileGateVerdict> };
+}
+
+/** Which reconcile a round of this project takes (12.5): the book's, or the game's with its profile. */
+export type ReconcileRoute = { kind: 'BOOK'; profile: ReconcileProfile; promptVersion: string } | { kind: 'GAME'; profile: ReconcileProfile; promptVersion: string };
+
+/**
+ * `reconcilerFor(medium)`: a book takes the book's reconcile; a game takes the game's for ALL its rounds once
+ * `GAME_RECONCILE_LIVE` (or a test's `gameReconcile`) says so, and until then the book's, a round about its own kinds
+ * refused before any call (`asksAboutAGamesOwn`).
+ */
+export function reconcilerFor(medium: string, deps: Pick<EnrichmentDeps, 'gameReconcile'> = {}): ReconcileRoute {
+    if (mediumOf(medium) === 'GAME' && (GAME_RECONCILE_LIVE || deps.gameReconcile !== undefined)) {
+        return { kind: 'GAME', profile: deps.gameReconcile?.profile ?? gameReconcileProfile(), promptVersion: GAME_RECONCILE_PROMPT_VERSION };
+    }
+    return { kind: 'BOOK', profile: BOOK_RECONCILE_PROFILE, promptVersion: RECONCILE_PROMPT_VERSION };
 }
 
 /** A RUNNING run older than this is a claim whose process died: the next request may run it again (`vocabulary.ts`). */
@@ -119,6 +156,8 @@ const SESSION_ANSWERS_READ = SESSION_ANSWERS_MAX;
 const FIELDS_PER_ELEMENT = 50;
 /** Pending new-element names compared at persist. */
 const PENDING_NAMES_MAX = 500;
+/** 12.5: the links read among a game's entries shown (a proposed condition's atoms must open its subject by one). */
+const GAME_LINKS_READ = 2_000;
 
 export interface ReconcileRunView {
     roundNumber: number;
@@ -215,7 +254,13 @@ async function relationEndsOf(db: PrismaTx, ctx: WorkspaceRequestContext, sessio
  * and name, and the ends a new relation may join with the relations the book
  * holds between them.
  */
-export async function loadRoundInput(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow, round: RoundRow): Promise<ReconcileRoundInput> {
+export async function loadRoundInput(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    session: SessionRow,
+    round: RoundRow,
+    route: Pick<ReconcileRoute, 'kind'> = { kind: 'BOOK' },
+): Promise<ReconcileRoundInput> {
     // Phase 4.4 (D30, item 2): a SOURCE question decides its fact (when the round closes) and fills no field: reconcile
     // never reads it, so a "yes" is never turned into a field value.
     const questions = (await QuestionRepository.listForRound(db, ctx.workspaceId, session.id, round.id, ROUND_QUESTIONS_MAX)).filter((q) => q.generator !== 'SOURCES');
@@ -361,16 +406,29 @@ export async function loadRoundInput(db: PrismaTx, ctx: WorkspaceRequestContext,
     }
     // 12.4: the story's kinds alone, which for a novel are all it holds: the prompt was judged over no other, and a game's
     // own entries must not fill the bound. A beat named as one of them is still refused before it is stored (`bookHoldsElementName`).
-    const book = await BibleElementRepository.page(db, ctx.workspaceId, session.bookId, { kinds: BOOK_KINDS, take: BOOK_ELEMENTS_IN_PROMPT_MAX });
+    // 12.5: the game's reconcile is shown every kind of the medium, a fair share of each, with their ids (a condition
+    // names entries by id), and the opening links among them and the round's subjects.
+    const game = route.kind === 'GAME';
+    const book = game
+        ? (await readElementsUnderCap(db, ctx.workspaceId, { id: session.bookId, medium: 'GAME' }, { kinds: kindsForMedium('GAME'), cap: GAME_ENTRIES_IN_PROMPT_MAX })).rows
+        : await BibleElementRepository.page(db, ctx.workspaceId, session.bookId, { kinds: BOOK_KINDS, take: BOOK_ELEMENTS_IN_PROMPT_MAX });
     const existing = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, relationEnds.map((e) => e.elementId), EXISTING_RELATIONS_READ);
     // 12.3: a stored condition is shown to the model as its sentence, never its ids.
     const entryNames = await conditionNames(db, ctx, session.bookId, elements.flatMap((e) => [...e.stored.values()]));
+    let links: ReconcileRoundInput['links'];
+    if (game) {
+        const subjectIds = [...elements.map((e) => e.elementId), ...relationEnds.map((e) => e.elementId), ...elements.flatMap((e) => (e.relation ? [e.relation.fromElementId, e.relation.toElementId] : []))];
+        const ids = [...new Set([...book.map((b) => b.id), ...subjectIds])];
+        const opening = await BibleRelationRepository.listBetween(db, ctx.workspaceId, session.bookId, ids, GAME_LINKS_READ);
+        links = opening.filter((r) => OPENING_LINK_TYPES.includes(r.type)).map((r) => ({ type: r.type, fromElementId: r.fromElementId, toElementId: r.toElementId }));
+    }
     return {
         bookId: session.bookId,
         elements,
         ...(entryNames.size > 0 ? { entryNames } : {}),
         answers,
-        bookElements: book.map((b) => ({ kind: b.kind as BibleKind, name: b.name })),
+        bookElements: book.map((b) => (game ? { kind: b.kind as BibleKind, name: b.name, elementId: b.id } : { kind: b.kind as BibleKind, name: b.name })),
+        ...(links ? { links } : {}),
         relationEnds,
         existingRelations: existing.map((r) => ({ fromElementId: r.fromElementId, toElementId: r.toElementId, type: r.type, symmetric: r.symmetric })),
         slot,
@@ -378,11 +436,21 @@ export async function loadRoundInput(db: PrismaTx, ctx: WorkspaceRequestContext,
 }
 
 type Claim =
-    | { kind: 'claimed'; runId: string; attempt: number; input: ReconcileRoundInput }
+    | { kind: 'claimed'; runId: string; attempt: number; input: ReconcileRoundInput; route: ReconcileRoute }
     | { kind: 'ended'; run: ReconcileRunRow }
     | { kind: 'skipped'; run: ReconcileRunRow };
 
-async function finishRun(db: PrismaTx, ctx: WorkspaceRequestContext, session: SessionRow, round: RoundRow, runId: string, attempt: number, outcome: ReconcileOutcome, metrics: StoredMetrics): Promise<boolean> {
+async function finishRun(
+    db: PrismaTx,
+    ctx: WorkspaceRequestContext,
+    session: SessionRow,
+    round: RoundRow,
+    runId: string,
+    attempt: number,
+    outcome: ReconcileOutcome,
+    metrics: StoredMetrics,
+    promptVersion: string = RECONCILE_PROMPT_VERSION,
+): Promise<boolean> {
     const ok = await ReconcileRunRepository.finish(db, ctx.workspaceId, runId, attempt, {
         status: statusOfOutcome(outcome),
         outcome,
@@ -402,7 +470,7 @@ async function finishRun(db: PrismaTx, ctx: WorkspaceRequestContext, session: Se
                     attempt,
                     proposed: metrics.proposed ?? null,
                     refused: metrics.refused ?? {},
-                    promptVersion: RECONCILE_PROMPT_VERSION,
+                    promptVersion,
                     ...(metrics.aiCallId ? { aiCallId: metrics.aiCallId } : {}),
                 },
             },
@@ -420,7 +488,9 @@ async function claimRun(
     mode: 'auto' | 'explicit',
     refusal: { reason: string; outcome: 'AI_UNAVAILABLE' | 'RECONCILE_NOT_EVALUATED' } | null,
     charge: (workspaceId: string, calls: number) => void,
+    route: ReconcileRoute = reconcilerFor('BOOK'),
 ): Promise<Claim> {
+    const v = route.promptVersion;
     if (round.status !== 'CLOSED') throw new ConflictError('Only a closed round is reconciled.', { reason: 'ROUND_NOT_CLOSED', status: round.status });
     const existing = await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id);
     let runId: string;
@@ -433,26 +503,27 @@ async function claimRun(
         }
         // A stale claim (its process died) is recorded as such before it is claimed again: the
         // expired attempt is audited CLAIM_EXPIRED, and a late answer of it is refused by its attempt.
-        if (existing.status === 'RUNNING') await finishRun(db, ctx, session, round, existing.id, existing.attempts, 'CLAIM_EXPIRED', {});
+        if (existing.status === 'RUNNING') await finishRun(db, ctx, session, round, existing.id, existing.attempts, 'CLAIM_EXPIRED', {}, v);
         attempt = existing.attempts + 1;
         runId = existing.id;
-        await ReconcileRunRepository.reclaim(db, ctx.workspaceId, runId, RECONCILE_PROMPT_VERSION, attempt);
+        await ReconcileRunRepository.reclaim(db, ctx.workspaceId, runId, v, attempt);
     } else {
-        const created = await ReconcileRunRepository.create(db, ctx.workspaceId, { bookId: session.bookId, sessionId: session.id, roundId: round.id, promptVersion: RECONCILE_PROMPT_VERSION });
+        const created = await ReconcileRunRepository.create(db, ctx.workspaceId, { bookId: session.bookId, sessionId: session.id, roundId: round.id, promptVersion: v });
         runId = created.id;
         attempt = created.attempts;
     }
     if (refusal) {
-        await finishRun(db, ctx, session, round, runId, attempt, refusal.outcome, { refusalReason: refusal.reason });
+        await finishRun(db, ctx, session, round, runId, attempt, refusal.outcome, { refusalReason: refusal.reason }, v);
         return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
     }
-    const input = await loadRoundInput(db, ctx, session, round);
-    // 12.5a (D11): the book's reconcile was judged over books alone. Until the game's own reconcile lands with its passing
-    // record (12.5b), a round that asked about a game's own entry, or a link with one at an end, is not reconciled: REFUSED
-    // RECONCILE_NOT_EVALUATED with nothing sent, its answers waiting, the run asked for again once it can be. A round of a
-    // game that asked about its story alone is reconciled as a book's is.
-    if (input.elements.some(asksAboutAGamesOwn)) {
-        await finishRun(db, ctx, session, round, runId, attempt, 'RECONCILE_NOT_EVALUATED', { refusalReason: GAME_RECONCILE_NOT_EVALUATED });
+    const input = await loadRoundInput(db, ctx, session, round, route);
+    // 12.5a (D11): the book's reconcile was judged over books alone. Until a game's rounds go to the game's own reconcile
+    // (`GAME_RECONCILE_LIVE`, in the pull request that lands its passing model record), a round that asked about a game's
+    // own entry, or a link with one at an end, is not reconciled: REFUSED RECONCILE_NOT_EVALUATED with nothing sent, its
+    // answers waiting, the run asked for again once it can be. A round of a game that asked about its story alone is
+    // reconciled as a book's is.
+    if (route.kind === 'BOOK' && input.elements.some(asksAboutAGamesOwn)) {
+        await finishRun(db, ctx, session, round, runId, attempt, 'RECONCILE_NOT_EVALUATED', { refusalReason: GAME_RECONCILE_NOT_EVALUATED }, v);
         return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
     }
     // The session's token budget (2.H item 2): a round with answers to
@@ -460,7 +531,7 @@ async function claimRun(
     // TOKEN_BUDGET, nothing sent, its answers kept. A round with nothing
     // answered needs no call, so it still ends NOTHING_TO_RECONCILE.
     if (input.answers.some((a) => a.status === 'ANSWERED') && reconcileOverTokenBudget(session)) {
-        await finishRun(db, ctx, session, round, runId, attempt, 'TOKEN_BUDGET', { refusalReason: 'TOKEN_BUDGET' });
+        await finishRun(db, ctx, session, round, runId, attempt, 'TOKEN_BUDGET', { refusalReason: 'TOKEN_BUDGET' }, v);
         return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
     }
     // The workspace's model-call rate (D17, issue #43 item 5): one unit for the
@@ -472,11 +543,11 @@ async function claimRun(
             charge(ctx.workspaceId, 1);
         } catch (err) {
             if (mode === 'explicit' || !isModelRateLimited(err)) throw err;
-            await finishRun(db, ctx, session, round, runId, attempt, 'MODEL_RATE_LIMITED', { refusalReason: 'MODEL_RATE_LIMITED' });
+            await finishRun(db, ctx, session, round, runId, attempt, 'MODEL_RATE_LIMITED', { refusalReason: 'MODEL_RATE_LIMITED' }, v);
             return { kind: 'ended', run: (await ReconcileRunRepository.find(db, ctx.workspaceId, session.id, round.id))! };
         }
     }
-    return { kind: 'claimed', runId, attempt, input };
+    return { kind: 'claimed', runId, attempt, input, route };
 }
 
 /** 12.5a: why a round about a game's own entries waits (the run's `refusalReason`): no reconcile of a game has passed its evaluation yet. */
@@ -516,14 +587,14 @@ async function persistRun(
     // A claim overtaken (stale, and claimed again by another request): this call's answer is not used.
     if (!run || run.status !== 'RUNNING' || run.attempts !== claim.attempt) return;
     if (step.outcome !== 'OK' || !step.call) {
-        await finishRun(db, ctx, session, round, claim.runId, claim.attempt, step.outcome, step.metrics);
+        await finishRun(db, ctx, session, round, claim.runId, claim.attempt, step.outcome, step.metrics, claim.route.promptVersion);
         return;
     }
     // Validate again against the bible as it stands under the lock: no lock
     // was held while the model worked, so a field may have been filled or an
     // element deleted meanwhile.
-    const now = await loadRoundInput(db, ctx, session, round);
-    const validation = validateOutput(step.call.output, now);
+    const now = await loadRoundInput(db, ctx, session, round, claim.route);
+    const validation = claim.route.profile.validate(step.call.output, now);
     const pendingNames = new Set(
         (await EnrichmentProposalRepository.pendingNewElementNames(db, ctx.workspaceId, session.bookId, PENDING_NAMES_MAX)).map((p) => nameKey(p.newName ?? '')),
     );
@@ -742,14 +813,18 @@ async function persistRun(
         noChange: validation.noChange,
         refused,
         unreadable: validation.unreadable,
-    });
+    }, claim.route.promptVersion);
 }
 
-/** Why no call can be made before anything is claimed: 2.1's configuration, then the D11 gate. */
-async function refusalOf(reconciler: Reconciler, deps: EnrichmentDeps): Promise<{ reason: string; outcome: 'AI_UNAVAILABLE' | 'RECONCILE_NOT_EVALUATED' } | null> {
+type Refusal = { reason: string; outcome: 'AI_UNAVAILABLE' | 'RECONCILE_NOT_EVALUATED' };
+
+/** Why no call can be made before anything is claimed: 2.1's configuration, then the D11 gate (the book's, or 12.5 the game's). */
+async function refusalOf(reconciler: Reconciler, deps: EnrichmentDeps, kind: ReconcileRoute['kind'] = 'BOOK'): Promise<Refusal | null> {
     const unavailable = reconciler.unavailableReason();
     if (unavailable) return { reason: unavailable, outcome: 'AI_UNAVAILABLE' };
-    const verdict = await (deps.gate ? deps.gate() : reconcileGate(deps.recordMode ?? deploymentPackRecordMode()));
+    const mode = deps.recordMode ?? deploymentPackRecordMode();
+    const verdict =
+        kind === 'GAME' ? await (deps.gameReconcile?.gate ? deps.gameReconcile.gate() : gameReconcileGate(mode)) : await (deps.gate ? deps.gate() : reconcileGate(mode));
     if (!verdict.mounted) return { reason: verdict.reason, outcome: 'RECONCILE_NOT_EVALUATED' };
     return null;
 }
@@ -765,31 +840,35 @@ async function reconcileClosedRound(
 ): Promise<ReconcileRunView> {
     const reconciler = deps.reconciler ?? defaultReconciler(ctx);
     const refusal = await refusalOf(reconciler, deps);
+    // 12.5: the game's gate is asked only where a game's rounds may go to it (the switch, or a test's).
+    const gameRefusal = GAME_RECONCILE_LIVE || deps.gameReconcile !== undefined ? await refusalOf(reconciler, deps, 'GAME') : null;
 
     const claimed = await runInWorkspaceContext(ctx, async (db) => {
-        await requireWritableBook(db, ctx, bookId);
+        const book = await requireWritableBook(db, ctx, bookId);
+        const route = reconcilerFor(book.medium, deps);
         await InterviewSessionRepository.lock(db, sessionId);
         const session = await InterviewSessionRepository.find(db, ctx.workspaceId, bookId, sessionId);
         if (!session) throw new NotFoundError('Interview not found.');
         const round = await InterviewRoundRepository.findByNumber(db, ctx.workspaceId, sessionId, roundNumber);
         if (!round) throw new NotFoundError('Round not found.');
         // An explicit run that cannot call the model refuses before it writes (2.1's rule); an automatic one records why.
-        if (mode === 'explicit' && refusal?.outcome === 'AI_UNAVAILABLE') throw new AiUnavailableError(refusal.reason as AiUnavailableReason);
-        return { session, round, claim: await claimRun(db, ctx, session, round, mode, refusal, deps.charge ?? chargeModelCalls) };
+        const refused = route.kind === 'GAME' ? gameRefusal : refusal;
+        if (mode === 'explicit' && refused?.outcome === 'AI_UNAVAILABLE') throw new AiUnavailableError(refused.reason as AiUnavailableReason);
+        return { session, round, claim: await claimRun(db, ctx, session, round, mode, refused, deps.charge ?? chargeModelCalls, route) };
     });
     const { session, round, claim } = claimed;
     if (claim.kind !== 'claimed') return runView(claim.run, round.number);
 
     let step: Awaited<ReturnType<typeof runReconcileStep>>;
     try {
-        step = await runReconcileStep(claim.input, reconciler);
+        step = await runReconcileStep(claim.input, reconciler, undefined, claim.route.profile);
     } catch (err) {
         // Not a model condition (each of those is a named outcome): a bug. The
         // run is ended FAILED rather than left RUNNING until it goes stale.
         logger.error('enrichment.reconcile_failed', { component: 'enrichment', sessionId, roundNumber, error: err instanceof Error ? err.name : 'unknown' });
         await runInWorkspaceContext(ctx, async (db) => {
             await InterviewSessionRepository.lock(db, sessionId);
-            await finishRun(db, ctx, session, round, claim.runId, claim.attempt, 'PROVIDER_FAILURE', { refusalReason: 'INTERNAL_ERROR' });
+            await finishRun(db, ctx, session, round, claim.runId, claim.attempt, 'PROVIDER_FAILURE', { refusalReason: 'INTERNAL_ERROR' }, claim.route.promptVersion);
         });
         throw err;
     }

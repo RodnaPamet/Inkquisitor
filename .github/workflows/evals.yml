@@ -28,7 +28,12 @@
 # Phase 6.3 the submission materials have an input of their own (`materials`:
 # the nine material prompts' one record, evals-out/materials/, committed over
 # src/lib/materials/evals/evaluation-record.json; owner decision D40), which is
-# the eleventh: GitHub raised the dispatch form's limit to 25 inputs.
+# the eleventh: GitHub raised the dispatch form's limit to 25 inputs. Phase
+# 12.5 adds the game's reconcile (`game`: its one record, evals-out/game-reconcile/,
+# committed over src/lib/game/reconcile/evals/evaluation-record.json). One model
+# round of its set is 52 calls (every case with an answer), each at most $0.45
+# with its repair: dispatch it with budget_usd 25, and only once the owner has
+# approved the round (Q21).
 #
 # Owner decisions of 2026-11-19: production mounts an interview pack only on a
 # REAL MODEL's evaluation record (D11), and real-model evaluations run here, in
@@ -151,6 +156,11 @@ on:
         required: false
         default: false
         type: boolean
+      game:
+        description: "Also run the game's reconcile set (Phase 12.5: 42 cases and 12 adversarial; 52 calls, each at most $0.45 with its repair: dispatch with budget_usd 25)"
+        required: false
+        default: false
+        type: boolean
       patterns:
         description: "Story pattern sets (Phase 8.1), run ALONE (packs none, every other set off, no judges): the reading bar, the abstraction set and the gold report over the two works. 94 calls, about $6.54, at most $16.93 with none repaired, $73.01 with every call repaired; budget_usd is the hard stop, at least $18.19 and at most $23: dispatch with budget_usd 23 (D88). Refused within 320 minutes of a UTC month's end"
         required: false
@@ -219,9 +229,9 @@ jobs:
           BUDGET: ${{ inputs.budget_usd }}
           SAMPLE: ${{ inputs.selection_detection }}
           CATALOGUE: ${{ inputs.catalogue_work }}
-          OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials || inputs.patterns }}
+          OTHER_SETS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials || inputs.game || inputs.patterns }}
           PATTERNS: ${{ inputs.patterns }}
-          SETS_BESIDE_PATTERNS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials }}
+          SETS_BESIDE_PATTERNS: ${{ inputs.coverage || inputs.reconcile || inputs.research || inputs.rephrase || inputs.sources || inputs.bible_facts || inputs.continuity || inputs.book_level || inputs.materials || inputs.game }}
         run: |
           set -euo pipefail
           if ! printf '%s' "$BUDGET" | grep -Eq '^[0-9]+(\.[0-9]{1,2})?$'; then echo "::error::budget_usd must be a number of US dollars"; exit 1; fi
@@ -308,6 +318,7 @@ jobs:
           CONTINUITY: ${{ inputs.continuity }}
           BOOK_LEVEL: ${{ inputs.book_level }}
           MATERIALS: ${{ inputs.materials }}
+          GAME: ${{ inputs.game }}
           SELECTION_DETECTION: ${{ inputs.selection_detection }}
           PATTERNS: ${{ inputs.patterns }}
           CATALOGUE_WORK: ${{ inputs.catalogue_work }}
@@ -332,6 +343,7 @@ jobs:
           if [ "$CONTINUITY" = "true" ]; then extra="$extra --continuity"; fi
           if [ "$BOOK_LEVEL" = "true" ]; then extra="$extra --book-level --question-order"; fi
           if [ "$MATERIALS" = "true" ]; then extra="$extra --materials"; fi
+          if [ "$GAME" = "true" ]; then extra="$extra --game"; fi
           # --judge: the model judge over the ungraded behaviours of the pack
           # records written (Phase 2.H): a report beside them, never a gate.
           # --prose-judge: the model judge over the 500 sampled prose-check

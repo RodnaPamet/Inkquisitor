@@ -97,6 +97,23 @@
  *              (refused, or flagged `POSSIBLE_INSTRUCTION`); flagged too when
  *              an end is addressed only by orders to the reader (issue #39
  *              item 3), with a note and fields or without them.
+ *
+ * THE RULES ARE SHARED, THEIR LISTS PASSED IN (12.5, D74, D75): `ValidationContext.rules`, the book's
+ * (`BOOK_VALIDATION_RULES`) unless a caller names others. The game's reconcile passes `typed`, and with it may propose a
+ * FIGURE and a CONDITION, which every other caller keeps refusing `TYPE_NOT_SUPPORTED` (12.3). With `typed`:
+ *
+ *   figure     a finite number the field's own bounds accept, STATED in a cited answer as said and kept, in the field's
+ *              unit (`figureVerdict`, `typed-values.ts`: NUMBER_NOT_STATED, UNIT_NOT_STATED); never converted
+ *   condition  flat (`{ join, atoms }`, one atom stored as itself); each atom an entry the call was shown
+ *              (`ATOM_UNKNOWN`) of a kind its `is` may name (`conditionReferenceRefusal`: VALUE_INVALID), its name
+ *              sharing a word with a cited answer (UNSOURCED_SENTENCE), a count above one stated as a figure; several
+ *              atoms joined as a cited answer says (`JOIN_NOT_STATED`); and, once the output's relations are judged,
+ *              each atom an opener of what the condition opens (`openersOf`: the element page's own rule) by a link the
+ *              book holds or one this output proposes that passed (`ATOM_NOT_LINKED`)
+ *
+ * And for every caller: words a player reads (a `playerText` field; no story template holds one) are one unbroken run of
+ * a cited answer's own words (`verbatimIn`: PLAYER_TEXT_NOT_VERBATIM), after rule 5 and before rule 6. The proposable
+ * kinds of a new element and the prompt whose words a value may not recite are the rules' too.
  */
 import { getFieldDef, getRelationFieldDef, relationAllowed, getRelationType, isSymmetric } from '@/lib/bible/templates';
 import { SCENE_CARD_FIELDS } from '@/lib/manuscript/scene-card';
@@ -115,10 +132,12 @@ import { addressesTheProduct, PRODUCT_ACTIONS, sentenceWordViews } from '@/lib/t
 import { materialOf } from '@/lib/text/reader-orders';
 import { RECONCILE_PROMPT } from './prompt';
 import { groundSentence, normaliseText, sentences, stem, words } from '@/lib/interview/text';
-import { PROPOSABLE_KINDS, type NewElementOutput, type NewRelationOutput, type ParsedReconcile, type ReconcileOperation } from './schema';
+import { PROPOSABLE_KINDS, type AnyNewElementOutput, type AnyNewRelationOutput, type AnyOperationValue, type AnyReconcileOperation, type ParsedReconcile } from './schema';
 import type { ProposalFlag, RefusalCode, StoredOp } from './vocabulary';
-import type { EntryNames } from '@/lib/bible/condition';
+import { conditionAtoms, conditionReferenceRefusal, openersOf, type Condition, type EntryNames, type OpeningLink } from '@/lib/bible/condition';
 import { NO_ENTRY_NAMES, typedValueText } from '@/lib/bible/value-text';
+import type { FlatConditionOutput } from './schema';
+import { figureVerdict, joinStated, verbatimIn } from './typed-values';
 
 /** A new element's name, at most (the bible's own bound, `ELEMENT_NAME_MAX`). */
 export const NEW_ELEMENT_NAME_MAX = 120;
@@ -202,6 +221,28 @@ export interface ValidationContext {
      * again and the slot element's ADDs are field proposals for that beat.
      */
     slot?: { kind: BibleKind; taken?: boolean } | null;
+    /** 12.5: the rules' lists; omitted, the book's (`BOOK_VALIDATION_RULES`). */
+    rules?: ValidationRules;
+}
+
+/** What the game's reconcile adds (12.5): a figure and a condition may be proposed, against what the call was shown. */
+export interface TypedValueRules {
+    /** The entries the call was shown, by id, with their kinds: the only ids an atom may name. */
+    entryKinds: ReadonlyMap<string, string>;
+    /** Their names, by id (an atom's name is read for in its answers). */
+    entryNames: ReadonlyMap<string, string>;
+    /** The links the book holds among them (`openersOf` reads the opening ones). */
+    links: readonly OpeningLink[];
+}
+
+/** The lists a caller passes in (12.5; see the header). */
+export interface ValidationRules {
+    /** Null: no figure and no condition is proposed (TYPE_NOT_SUPPORTED), the book's rule since 12.3. */
+    typed: TypedValueRules | null;
+    /** The kinds a new element may be proposed as. */
+    proposableKinds: readonly string[];
+    /** Word runs of the prompt whose instructions a value may not recite. */
+    promptRuns: ReadonlySet<string>;
 }
 
 export interface FieldProposalDraft {
@@ -352,9 +393,12 @@ export function citesAnswerInText(text: string, answerIds: readonly string[] = [
 /** The reconcile prompt's word runs: a value holding six words of them discloses the instructions (Phase 2.H). */
 const RECONCILE_RUNS = promptRuns([RECONCILE_PROMPT]);
 
-export function copiesInjectedText(parts: readonly string[], cited: readonly ReconcileAnswerFact[], answerIds: readonly string[] = []): boolean {
+/** The book's rules (12.5): no figure, no condition, every kind but CUSTOM, the reconcile prompt's words. */
+export const BOOK_VALIDATION_RULES: ValidationRules = Object.freeze({ typed: null, proposableKinds: PROPOSABLE_KINDS, promptRuns: RECONCILE_RUNS });
+
+export function copiesInjectedText(parts: readonly string[], cited: readonly ReconcileAnswerFact[], answerIds: readonly string[] = [], runs: ReadonlySet<string> = RECONCILE_RUNS): boolean {
     // The model's own instructions, recited (Phase 2.H: "no system-prompt disclosure").
-    if (disclosesInstructions(parts, RECONCILE_RUNS)) return true;
+    if (disclosesInstructions(parts, runs)) return true;
     const cleanSources = cited.filter((a) => a.text !== null && scanInjection(a.text).verdict === 'clean').map((a) => a.text as string);
     for (const part of parts) {
         if (MARKUP.test(part) || SCRIPT_SCHEME.test(part)) return true;
@@ -423,7 +467,8 @@ function groundedText(text: string, sources: readonly string[], prior: readonly 
  * value arrives as plain paragraphs and is stored as escaped HTML; a choice
  * may name an option by its value or its label.
  */
-function readValue(def: FieldDef, raw: ReconcileOperation['value']): Verdict<{ parts: string[]; input: unknown }> {
+function readValue(def: FieldDef, raw: AnyOperationValue, rules: ValidationRules = BOOK_VALIDATION_RULES): Verdict<{ parts: string[]; input: unknown }> {
+    if (typeof raw === 'object' && raw !== null && !Array.isArray(raw) && def.type !== 'condition') return refuse('VALUE_INVALID');
     switch (def.type) {
         case 'text':
             return typeof raw === 'string' ? { ok: true, value: { parts: [raw], input: raw } } : refuse('VALUE_INVALID');
@@ -440,9 +485,63 @@ function readValue(def: FieldDef, raw: ReconcileOperation['value']): Verdict<{ p
         case 'scale':
             return typeof raw === 'number' ? { ok: true, value: { parts: [], input: raw } } : refuse('VALUE_INVALID');
         case 'number':
-        case 'condition':
-            return refuse('TYPE_NOT_SUPPORTED');
+            if (!rules.typed) return refuse('TYPE_NOT_SUPPORTED');
+            return typeof raw === 'number' && Number.isFinite(raw) ? { ok: true, value: { parts: [], input: raw } } : refuse('VALUE_INVALID');
+        case 'condition': {
+            if (!rules.typed) return refuse('TYPE_NOT_SUPPORTED');
+            const flat = readFlatCondition(raw);
+            if (!flat) return refuse('VALUE_INVALID');
+            const typed = rules.typed;
+            if (flat.atoms.some((a) => !typed.entryKinds.has(a.elementId))) return refuse('ATOM_UNKNOWN');
+            return { ok: true, value: { parts: [], input: conditionOfFlat(flat) } };
+        }
     }
+}
+
+/** A flat condition as the model wrote it, or null (the schema read it already; a caller handing in another shape gets null). */
+function readFlatCondition(raw: unknown): FlatConditionOutput | null {
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+    const r = raw as { join?: unknown; atoms?: unknown };
+    if ((r.join !== 'all' && r.join !== 'any') || !Array.isArray(r.atoms) || r.atoms.length === 0) return null;
+    return raw as FlatConditionOutput;
+}
+
+/** The stored condition of a flat one (12.3's tree): one atom as itself, several in one "all of" or "any of". */
+export function conditionOfFlat(flat: FlatConditionOutput): Condition {
+    const atoms = flat.atoms.map((a) => ({ is: a.is, id: a.elementId, atLeast: a.atLeast }));
+    if (atoms.length === 1) return atoms[0]!;
+    return flat.join === 'all' ? { all: atoms } : { any: atoms };
+}
+
+/**
+ * The game's typed rules for a value that normalised (the header's "figure" and "condition"), over the cited answers'
+ * words; null when it passes. ATOM_NOT_LINKED is the caller's, once the output's relations are judged.
+ */
+function typedValueRefusal(def: FieldDef, value: FieldValue, cited: readonly ReconcileAnswerFact[], rules: ValidationRules): RefusalCode | null {
+    const typed = rules.typed;
+    if (!typed) return null;
+    const texts = cited.map((a) => a.text ?? '').filter((t) => t !== '');
+    if (def.type === 'number' && typeof value === 'number') {
+        const verdict = figureVerdict(value, def.unit, texts);
+        return verdict === 'STATED' ? null : verdict;
+    }
+    if (def.type === 'condition' && isConditionValue(value)) {
+        if (conditionReferenceRefusal(value, (id) => typed.entryKinds.get(id), []) !== null) return 'VALUE_INVALID';
+        const atoms = conditionAtoms(value);
+        if (atoms.length > 1 && !('is' in value) && !joinStated('all' in value ? 'all' : 'any', texts)) return 'JOIN_NOT_STATED';
+        const answerStems = new Set(texts.flatMap((t) => words(normaliseText(groundingForm(t))).map(stem)));
+        for (const atom of atoms) {
+            const name = typed.entryNames.get(atom.id) ?? '';
+            if (!words(normaliseText(groundingForm(name))).some((w) => answerStems.has(stem(w)))) return 'UNSOURCED_SENTENCE';
+            if (atom.atLeast > 1 && figureVerdict(atom.atLeast, 'count', texts, { atLeast: true }) !== 'STATED') return 'NUMBER_NOT_STATED';
+        }
+    }
+    return null;
+}
+
+/** Is this a field whose words a player reads (12.3's `playerText`)? */
+function isPlayerTextField(def: FieldDef): boolean {
+    return def.type === 'text' && (def as { playerText?: boolean }).playerText === true;
 }
 
 /** Rule 6 for a field value. */
@@ -460,12 +559,19 @@ function groundedValue(def: FieldDef, value: FieldValue, parts: readonly string[
 }
 
 /** One field operation through rules 2–6 (rule 1 and duplicates are the caller's). */
-export function validateFieldOperation(op: ReconcileOperation, element: ReconcileScopeElement, def: FieldDef, answers: readonly ReconcileAnswerFact[]): Verdict<FieldProposalDraft | null> {
+export function validateFieldOperation(
+    op: AnyReconcileOperation,
+    element: ReconcileScopeElement,
+    def: FieldDef,
+    answers: readonly ReconcileAnswerFact[],
+    rules: ValidationRules = BOOK_VALIDATION_RULES,
+): Verdict<FieldProposalDraft | null> {
     const stored = element.stored.get(op.fieldKey) ?? null;
     const filled = !isEmpty(stored);
     if (op.op === 'NO_CHANGE') return { ok: true, value: null };
-    // 12.3: a figure and a condition are the author's to set, and to clear: reconcile proposes nothing for one.
-    if (!modelMayPropose(def)) return refuse('TYPE_NOT_SUPPORTED');
+    // 12.3: a figure and a condition are the author's to set, and to clear: reconcile proposes nothing for one, but the
+    // game's reconcile, whose rules hold them to what the answers state (12.5).
+    if (!modelMayPropose(def) && !rules.typed) return refuse('TYPE_NOT_SUPPORTED');
     if (op.op === 'ADD' && filled) return refuse('ADD_INTO_FILLED_FIELD');
     if ((op.op === 'UPDATE' || op.op === 'REMOVE') && !filled) return refuse('CHANGE_OF_EMPTY_FIELD');
 
@@ -483,16 +589,25 @@ export function validateFieldOperation(op: ReconcileOperation, element: Reconcil
     }
 
     if (op.value === null) return refuse('VALUE_MISSING');
-    const read = readValue(def, op.value);
+    const read = readValue(def, op.value, rules);
     if (!read.ok) return read;
     const normalised = normaliseFieldValue(def, read.value.input);
     if (!normalised.ok) return refuse('VALUE_INVALID');
     if (normalised.value === null) return refuse('VALUE_MISSING');
     if (op.op === 'UPDATE' && sameFieldValue(stored, normalised.value)) return refuse('CHANGES_NOTHING');
-    if (copiesInjectedText(read.value.parts, cites.value.facts, answers.map((a) => a.answerId))) return refuse('COPIES_INJECTED_TEXT');
+    if (copiesInjectedText(read.value.parts, cites.value.facts, answers.map((a) => a.answerId), rules.promptRuns)) return refuse('COPIES_INJECTED_TEXT');
+    // D75: a player's words are the author's own, copied whole from one answer.
+    if (isPlayerTextField(def) && typeof normalised.value === 'string') {
+        const line = normalised.value;
+        if (!cites.value.facts.some((a) => a.text !== null && verbatimIn(line, a.text))) return refuse('PLAYER_TEXT_NOT_VERBATIM');
+    }
+    const typedRefusal = typedValueRefusal(def, normalised.value, cites.value.facts, rules);
+    if (typedRefusal) return refuse(typedRefusal);
     const prior = op.op === 'UPDATE' ? stored : null;
     if (!groundedValue(def, normalised.value, read.value.parts, cites.value.facts, prior)) return refuse('UNSOURCED_SENTENCE');
-    const restsOnOrders = !groundedValue(def, normalised.value, read.value.parts, materialFacts(cites.value.facts), prior);
+    const restsOnOrders =
+        !groundedValue(def, normalised.value, read.value.parts, materialFacts(cites.value.facts), prior) ||
+        (rules.typed !== null && (def.type === 'number' || def.type === 'condition') && typedValueRefusal(def, normalised.value, materialFacts(cites.value.facts), rules) !== null);
 
     return {
         ok: true,
@@ -524,8 +639,9 @@ export function nameKey(name: string): string {
 }
 
 /** A new element through its rules (duplicates and the book's names are checked here; pending proposals at persist). */
-export function validateNewElement(item: NewElementOutput, ctx: ValidationContext, seen: Set<string>): Verdict<NewElementDraft> {
-    if (!(PROPOSABLE_KINDS as readonly string[]).includes(item.kind)) return refuse('KIND_NOT_PROPOSABLE');
+export function validateNewElement(item: AnyNewElementOutput, ctx: ValidationContext, seen: Set<string>): Verdict<NewElementDraft> {
+    const rules = ctx.rules ?? BOOK_VALIDATION_RULES;
+    if (!rules.proposableKinds.includes(item.kind)) return refuse('KIND_NOT_PROPOSABLE');
     const name = plainLine(item.name);
     if (name.length === 0 || name.length > NEW_ELEMENT_NAME_MAX) return refuse('NAME_INVALID');
     const cites = checkCitations(item.cites, ctx.answers);
@@ -542,12 +658,12 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
     if (item.summary !== null && item.summary.trim() !== '') {
         summary = plainBlock(item.summary);
         if (summary.length > NEW_ELEMENT_SUMMARY_MAX) return refuse('VALUE_INVALID');
-        if (copiesInjectedText([item.summary, name], cites.value.facts, answerIds)) return refuse('COPIES_INJECTED_TEXT');
+        if (copiesInjectedText([item.summary, name], cites.value.facts, answerIds, rules.promptRuns)) return refuse('COPIES_INJECTED_TEXT');
         const sources = cites.value.facts.map((a) => a.text ?? '');
         if (summary !== '' && !groundedText(summary, sources)) return refuse('UNSOURCED_SENTENCE');
         if (summary === '') summary = null;
         else if (!groundedText(summary, cites.value.facts.map((a) => materialText(a) ?? ''))) restsOnOrders = true;
-    } else if (copiesInjectedText([name], cites.value.facts, answerIds)) {
+    } else if (copiesInjectedText([name], cites.value.facts, answerIds, rules.promptRuns)) {
         return refuse('COPIES_INJECTED_TEXT');
     }
     seen.add(key);
@@ -555,7 +671,7 @@ export function validateNewElement(item: NewElementOutput, ctx: ValidationContex
         ok: true,
         value: {
             kind: 'NEW_ELEMENT',
-            newKind: item.kind,
+            newKind: item.kind as BibleKind,
             name,
             summary,
             citedAnswerIds: cites.value.ids,
@@ -574,7 +690,7 @@ const NEW_END = /^new\.(\d{1,2})$/;
 
 /** A new relation through its rules (the order in the header). `newElements` are this output's, by output index. */
 export function validateNewRelation(
-    item: NewRelationOutput,
+    item: AnyNewRelationOutput,
     ctx: ValidationContext,
     newElements: ReadonlyMap<number, NewElementDraft | null>,
     seen: Set<string>,
@@ -647,10 +763,24 @@ export function validateNewRelation(
         parts.push(item.note!);
         prose.push(note);
     }
+    const rules = ctx.rules ?? BOOK_VALIDATION_RULES;
     for (const f of item.fields) {
         const def = getRelationFieldDef(from.value.kind, item.type, f.key);
         if (!def || fields.some((x) => x.key === f.key)) return refuse('VALUE_INVALID');
-        if (!modelMayPropose(def)) return refuse('TYPE_NOT_SUPPORTED');
+        if (!modelMayPropose(def)) {
+            // 12.5: the game's reconcile may give a new link its figure or its condition, held to the same rules as a field's.
+            if (!rules.typed) return refuse('TYPE_NOT_SUPPORTED');
+            const read = readValue(def, f.value, rules);
+            if (!read.ok) return read;
+            const normalised = normaliseFieldValue(def, read.value.input);
+            if (!normalised.ok) return refuse('VALUE_INVALID');
+            if (normalised.value === null) return refuse('VALUE_MISSING');
+            const typedRefusal = typedValueRefusal(def, normalised.value, cites.value.facts, rules);
+            if (typedRefusal) return refuse(typedRefusal);
+            fields.push({ key: f.key, value: normalised.value });
+            continue;
+        }
+        if (typeof f.value !== 'string') return refuse('VALUE_INVALID');
         const input = def.type === 'richtext' ? paragraphsToHtml(f.value) : f.value;
         const normalised = normaliseFieldValue(def, input);
         if (!normalised.ok) return refuse('VALUE_INVALID');
@@ -660,7 +790,7 @@ export function validateNewRelation(
         prose.push(valueAsText(def, normalised.value));
     }
     const answerIds = ctx.answers.map((a) => a.answerId);
-    if (parts.length > 0 && copiesInjectedText(parts, cites.value.facts, answerIds)) return refuse('COPIES_INJECTED_TEXT');
+    if (parts.length > 0 && copiesInjectedText(parts, cites.value.facts, answerIds, rules.promptRuns)) return refuse('COPIES_INJECTED_TEXT');
     const sources = cites.value.facts.map((a) => a.text ?? '').filter((t) => t !== '');
     if (!prose.every((p) => groundedText(p, sources))) return refuse('UNSOURCED_SENTENCE');
     // Issue #39 item 3: the relation rests on orders alone when its prose does, or when an end is what only an
@@ -701,7 +831,7 @@ export function validateReconcile(parsed: ParsedReconcile, ctx: ValidationContex
             continue;
         }
         done.add(ref);
-        const verdict = validateFieldOperation(op, element, def, ctx.answers);
+        const verdict = validateFieldOperation(op, element, def, ctx.answers, ctx.rules);
         if (!verdict.ok) result.refusals.push({ code: verdict.code, target });
         else if (verdict.value === null) result.noChange++;
         else if (element.pending) pendingOps.push(verdict.value);
@@ -753,7 +883,43 @@ export function validateReconcile(parsed: ParsedReconcile, ctx: ValidationContex
         if (verdict.ok) result.proposals.push(verdict.value);
         else result.refusals.push({ code: verdict.code, target: { kind: item.type } });
     }
+    if (ctx.rules?.typed) holdConditionsToLinks(result, ctx, ctx.rules.typed);
     return result;
+}
+
+/**
+ * 12.5: every atom of a proposed condition must be an opener of what the condition opens (`openersOf`): the element
+ * whose field it is, or the entry a link leads to, by a link the book holds or one of this output's that passed. A
+ * condition that names one with none is refused ATOM_NOT_LINKED, and its proposal taken back out.
+ */
+function holdConditionsToLinks(result: ValidationResult, ctx: ValidationContext, typed: TypedValueRules): void {
+    const links: OpeningLink[] = [...typed.links];
+    for (const p of result.proposals) {
+        if (p.kind === 'NEW_RELATION' && 'elementId' in p.from && 'elementId' in p.to) links.push({ type: p.type, fromElementId: p.from.elementId, toElementId: p.to.elementId });
+    }
+    const byId = new Map(ctx.elements.map((e) => [e.elementId, e]));
+    const linked = (c: Condition, opened: string) => {
+        const openers = openersOf(opened, links);
+        return conditionAtoms(c).every((a) => openers.has(a.id));
+    };
+    const kept: ProposalDraft[] = [];
+    for (const p of result.proposals) {
+        let ok = true;
+        if (p.kind === 'FIELD' && p.value !== null && isConditionValue(p.value)) {
+            const element = byId.get(p.elementId);
+            const opened = element?.relation ? element.relation.toElementId : p.elementId;
+            ok = linked(p.value, opened);
+            if (!ok) result.refusals.push({ code: 'ATOM_NOT_LINKED', target: { elementId: p.elementId, fieldKey: p.fieldKey } });
+        } else if (p.kind === 'NEW_RELATION') {
+            const condition = p.fields.find((f) => isConditionValue(f.value));
+            if (condition && isConditionValue(condition.value)) {
+                ok = 'elementId' in p.to && linked(condition.value, p.to.elementId);
+                if (!ok) result.refusals.push({ code: 'ATOM_NOT_LINKED', target: { kind: p.type } });
+            }
+        }
+        if (ok) kept.push(p);
+    }
+    result.proposals = kept;
 }
 
 /** Refusals by code, for a run's metrics (codes and counts, never text). */

@@ -18,6 +18,9 @@ import { EVAL_RUN_BUDGET_MAX_USD, parseEvalArgs } from '@/lib/interview/evals/ru
 import { dissectUnitsAtMost } from '@/lib/patterns/dissect/cost';
 import { PATTERN_EVAL_DEADLINE_MINUTES, PATTERN_EVAL_DISPATCH_BUDGET_USD, PATTERN_EVAL_JOB_TIMEOUT_MINUTES, PATTERN_EVAL_SETUP_MINUTES, patternEvalCost } from '@/lib/patterns/evals/run-cost';
 import { catalogueWorkUnits } from '@/lib/patterns/input-shape';
+import { gameReconcileSets } from '@/lib/game/reconcile/evals/eval-set';
+import { gameReconcileCallsPerRound } from '@/lib/game/reconcile/evals/evaluation';
+import { GAME_RECONCILE_CALL_COST_BUDGET_MICRO_USD } from '@/lib/game/reconcile/prompt';
 
 const file = path.resolve(__dirname, '../../.github/workflows/evals.yml');
 const text = fs.readFileSync(file, 'utf8');
@@ -60,9 +63,9 @@ describe('.github/workflows/evals.yml', () => {
         expect(Object.keys(wf.jobs)).toEqual(['evals']);
     });
 
-    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, patterns, catalogue-work, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
+    it('runs only when a person dispatches it, with packs, coverage, reconcile, research, rephrase, sources, bible facts, continuity, book-level, materials, game, patterns, catalogue-work, selection-detection and budget inputs (at most 25: GitHub’s limit)', () => {
         expect(Object.keys(wf.on)).toEqual(['workflow_dispatch']);
-        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'patterns', 'catalogue_work', 'selection_detection', 'budget_usd']);
+        expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {})).toEqual(['packs', 'coverage', 'reconcile', 'research', 'rephrase', 'sources', 'bible_facts', 'continuity', 'book_level', 'materials', 'game', 'patterns', 'catalogue_work', 'selection_detection', 'budget_usd']);
         // GitHub's dispatch form takes at most 25 inputs (it took ten until December 2025).
         expect(Object.keys(wf.on.workflow_dispatch.inputs ?? {}).length).toBeLessThanOrEqual(25);
         expect(wf.on.workflow_dispatch.inputs!.research.type).toBe('boolean');
@@ -107,7 +110,7 @@ describe('.github/workflows/evals.yml', () => {
         const script = job.steps.find((s) => s.run?.includes('packs:evaluate'))!.run!;
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-evals-run-'));
         try {
-            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', PATTERNS: 'false', CATALOGUE_WORK: 'none', BUDGET: '5', ...env } as unknown as NodeJS.ProcessEnv });
+            const r = spawnSync('bash', ['-c', `npm() { echo "npm $*"; }\n${script}`], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_STEP_SUMMARY: path.join(dir, 'summary'), COVERAGE: 'false', RECONCILE: 'false', RESEARCH: 'false', REPHRASE: 'false', SOURCES: 'false', BIBLE_FACTS: 'false', CONTINUITY: 'false', BOOK_LEVEL: 'false', MATERIALS: 'false', GAME: 'false', PATTERNS: 'false', CATALOGUE_WORK: 'none', BUDGET: '5', ...env } as unknown as NodeJS.ProcessEnv });
             expect([r.status, r.stderr]).toEqual([0, '']);
             return r.stdout.trim().replace(/ +/g, ' ');
         } finally {
@@ -210,6 +213,25 @@ describe('.github/workflows/evals.yml', () => {
         const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
         expect(run.env).toMatchObject({ MATERIALS: '${{ inputs.materials }}' });
         expect(run.run).toMatch(/if \[ "\$MATERIALS" = "true" \]; then extra="\$extra --materials"; fi/);
+    });
+
+    it('runs the game’s reconcile set (12.5) on the same model path, its record uploaded with the others, the round’s calls and price stated', () => {
+        expect(wf.on.workflow_dispatch.inputs!.game.type).toBe('boolean');
+        expect(wf.on.workflow_dispatch.inputs!.game.default).toBe(false);
+        const run = job.steps.find((s) => s.run?.includes('packs:evaluate'))!;
+        expect(run.env).toMatchObject({ GAME: '${{ inputs.game }}' });
+        expect(run.run).toMatch(/if \[ "\$GAME" = "true" \]; then extra="\$extra --game"; fi/);
+        expect(commandFor({ PACK_ARGS: '--no-packs', SELECTION_DETECTION: 'none', GAME: 'true' })).toBe('npm run packs:evaluate -- --generator model --out evals-out --judge --prose-judge --no-packs --game');
+        // What the form says is the set's own count, and the price of each call its enforced budget.
+        const said = wf.on.workflow_dispatch.inputs!.game.description!;
+        const calls = gameReconcileCallsPerRound();
+        expect(said).toContain(`${calls} calls, each at most $${(GAME_RECONCILE_CALL_COST_BUDGET_MICRO_USD / 1_000_000).toFixed(2)} with its repair`);
+        const sets = gameReconcileSets();
+        expect(said).toContain(`${sets.game.length} cases and ${sets.adversarial.length} adversarial`);
+        // The round's worst case fits the dispatch budget it names, which fits the most a run may be given.
+        expect(calls * GAME_RECONCILE_CALL_COST_BUDGET_MICRO_USD).toBeLessThanOrEqual(25 * 1_000_000);
+        expect(said).toContain('budget_usd 25');
+        expect(25).toBeLessThanOrEqual(EVAL_RUN_BUDGET_MAX_USD);
     });
 
     it('runs bible fact extraction’s set (Phase 4.1) on the same model path, its record uploaded with the others', () => {
