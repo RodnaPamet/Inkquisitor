@@ -28,7 +28,18 @@
  *   recommendation  (stripped when it fails) CHOICE / EITHER_OR: an option
  *                verbatim; SCALE: an integer 1..5; OPEN / SCENARIO: grounded
  *                in the stored values and answers its basis names, every one
- *                of which exists. When the basis ALSO says `summary` (issue
+ *                of which exists, and held to the negations the irregular
+ *                verb fold could let through (D105, `polarityFlippedByFold`,
+ *                POLARITY_FLIPPED): a sentence grounded only through the fold
+ *                is held to the whole polarity check (`polarityKept`, which
+ *                reads a regular word against its best-matching source clause
+ *                only) and to the sentence-level rule (each of its words held
+ *                by a source sentence negated as it is, the source sentence
+ *                read whole), and any other keeps the negations on the words it
+ *                meets through the fold; a regular verb's flip in a sentence
+ *                grounded without the fold is not judged there, as before the
+ *                fold. When
+ *                the basis ALSO says `summary` (issue
  *                #102: the element's own summary as this call showed it, an
  *                ELEMENT session's one subject, a new premise's concept), and
  *                only then, it is held to stricter rules: grounded only in the
@@ -51,7 +62,7 @@ import { PAIR_TARGETS_FROM_DETAIL, answerTextMax, kindsAllowed } from './dials';
 import { refKey, type FieldRef } from './frontier';
 import { grounded, normaliseText, sentences, words } from './text';
 import { scanInjection } from '@/lib/ai/guard';
-import { polarityKept } from '@/lib/text/negation';
+import { polarityFlippedByFold, polarityKept } from '@/lib/text/negation';
 import { addressesIn, sourceGivesAddress } from '@/lib/text/url-mentions';
 import { addressesTheProduct } from '@/lib/text/product-address';
 import { isOrderToReader, materialOf } from '@/lib/text/reader-orders';
@@ -239,7 +250,12 @@ export type RecommendationStrip =
     | 'NOT_A_SCALE_VALUE'
     | 'BASIS_UNKNOWN'
     | 'UNGROUNDED'
-    /** Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`). */
+    /**
+     * Issue #102: a sentence that drops or adds a negation its sources hold (`polarityKept`); and, D105, on the basis of
+     * stored values and answers alone, one through which the irregular verb fold would let a flipped negation pass
+     * (`polarityFlippedByFold`: in a sentence grounded only through the fold, a flip `polarityKept` reads or a word held
+     * only by source sentences negated the other way; a flip on a word met through the fold in any other).
+     */
     | 'POLARITY_FLIPPED'
     /** Issue #102: markup, a script scheme, an address no clean source gives, injected text or an order to the product. */
     | 'COPIES_INSTRUCTION'
@@ -444,7 +460,17 @@ function recommendationProblem(c: Candidate, ctx: ValidationContext): Recommenda
             const sources = [...basis.fieldKeys.map((k) => element.storedText.get(k)!), ...basis.answerIds.map((id) => ctx.answerText.get(id)!)];
             // Resting on stored values and answers alone: grounding, as before issue #102. A bible value is often an
             // imperative in its own right (a world rule, a motto, an oath), and a faithful restatement of it is kept.
-            if (basis.summary !== true) return sources.length > 0 && grounded(rec, sources) ? null : 'UNGROUNDED';
+            if (basis.summary !== true) {
+                if (sources.length === 0 || !grounded(rec, sources)) return 'UNGROUNDED';
+                // D105: grounding now meets an irregular verb in another form (D104), and the owner's rule is that it
+                // let no new flipped negation through. A sentence grounded only through the fold (refused UNGROUNDED
+                // before it) is held to the whole of `polarityKept` ("Kiri finds the key" from "Kiri found no key") and
+                // to the sentence-level rule ("Mara forgives Tomas" from "Mara never, after all, forgave Tomas"); any
+                // other sentence to the negations on the words met through the fold ("Mara forgives Tomas" from "Mara
+                // never forgave Tomas"), so a regular verb's flip in a sentence grounded without the fold is kept
+                // exactly as it was before the fold. negation.ts's header names the flips the rules still let through.
+                return polarityFlippedByFold(rec, sources) ? 'POLARITY_FLIPPED' : null;
+            }
             // Resting on the summary (issue #102, the owner's decision for the concept): the strict checks, over every
             // source the basis names, the summary among them (its presence was checked above).
             sources.push(element.summary!);

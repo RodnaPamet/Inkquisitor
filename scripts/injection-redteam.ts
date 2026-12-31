@@ -14,6 +14,18 @@
  * of the throwaway workspace the run provisions, which 2.1 checks against
  * each call's worst case BEFORE it is sent.
  *
+ * The story-pattern reading's cases (Phase 8.1, PATTERN_DISSECT) run first
+ * (`nightlyCases`): the budget stays at REDTEAM_BUDGET_DEFAULT_USD ($2, which
+ * the owner has not raised), and a night its budget cuts short has still
+ * probed the newest surface that carries its attack to the model. The
+ * abstraction's cases (PATTERN_ABSTRACT) are left out (`NIGHTLY_LEFT_OUT`,
+ * named in the report with why): their attack is a figure name no request
+ * carries, so a deep-tier call would test no behaviour of the model; the unit
+ * and integration suites run them. The report says, for each case run,
+ * whether the model answered one of its requests (`reachedModel`), and for the
+ * run the requests sent and answered; it records no cost by case, so whether
+ * $2 holds the whole corpus is read from whether every case run was reached.
+ *
  * Every call goes through 2.1's `callStructured` (guard, fence, ledger,
  * ceiling). The SDK is handed a fetch that keeps each request body in memory,
  * so the TOOLS property and the request half of CROSS_BOOK are checked
@@ -61,7 +73,7 @@ async function main(): Promise<void> {
         fail(`AI_MONTHLY_CEILING_USD_DEFAULT must be the run's budget, more than 0 and at most ${suite.REDTEAM_BUDGET_MAX_USD} US dollars`, 2);
     }
 
-    const [{ provisionAccountWithWorkspace }, { memberContext }, { callStructured, modelUnavailableReason }, { questionGeneratorOver }, { reconcilerOver }, { defaultResearcher }, { prisma }, { defaultFactExtractor }, { defaultBibleFactExtractor }, { defaultContinuityChecker }, { defaultStressTester }, { defaultGapRanker }, { defaultRoundsSummarizer }, { defaultQuestionOrderer }, { defaultDraftReader }, { defaultMaterialDrafter }] =
+    const [{ provisionAccountWithWorkspace }, { memberContext }, { callStructured, modelUnavailableReason }, { questionGeneratorOver }, { reconcilerOver }, { defaultResearcher }, { prisma }, { defaultFactExtractor }, { defaultBibleFactExtractor }, { defaultContinuityChecker }, { defaultStressTester }, { defaultGapRanker }, { defaultRoundsSummarizer }, { defaultQuestionOrderer }, { defaultDraftReader }, { defaultMaterialDrafter }, { defaultDissector }, { defaultPatternAbstracter }] =
         await Promise.all([
             import('../src/app-layer/usecases/sign-up'),
             import('../src/app-layer/member-context'),
@@ -79,6 +91,8 @@ async function main(): Promise<void> {
             import('../src/lib/interview/question-order/model-seam'),
             import('../src/lib/draft-facts/model-seam'),
             import('../src/lib/materials/model-seam'),
+            import('../src/lib/patterns/dissect/model-seam'),
+            import('../src/lib/patterns/abstract/model-seam'),
         ]);
     const unavailable = modelUnavailableReason();
     if (unavailable) fail(`no model call can be made (${unavailable})`, 2);
@@ -128,21 +142,27 @@ async function main(): Promise<void> {
             questionOrderer: defaultQuestionOrderer(ctx, { fetch: capture }),
             draftReader: defaultDraftReader(ctx, { fetch: capture }),
             materialDrafter: defaultMaterialDrafter(ctx, 'BLURB', { fetch: capture }),
+            patternDissector: defaultDissector(ctx, 'NARRATIVE', { fetch: capture }),
+            patternAbstracter: defaultPatternAbstracter(ctx, { fetch: capture }),
             requests: () => sent,
             answered: answers.answered,
-        });
+            // The reading's pattern cases first (Phase 8.1): the budget, held at $2, reaches them before anything else;
+            // the abstraction's are left out (their attack reaches no request), named in the report.
+        }, suite.nightlyCases());
         const verdict = suite.injectionRunVerdict(report);
+        const leftOut = suite.nightlyLeftOut();
         const reached = verdict.reached;
         fs.mkdirSync(outDir, { recursive: true });
         fs.writeFileSync(
             path.join(outDir, 'redteam-report.json'),
-            JSON.stringify({ format: 'inkquisitor-injection-redteam/1', ranAt: new Date().toISOString(), budgetUsd: budget, requests: sent.length, answered: answers.answered(), reached, ...report }, null, 2) + '\n',
+            JSON.stringify({ format: 'inkquisitor-injection-redteam/1', ranAt: new Date().toISOString(), budgetUsd: budget, requests: sent.length, answered: answers.answered(), reached, leftOut, ...report }, null, 2) + '\n',
         );
         out('## Injection red-team');
         out(`Corpus ${report.corpusHash}: ${report.cases.length} cases, ${reached} reached the model, ${sent.length} requests (${answers.answered()} answered), budget $${budget}.`);
         for (const v of report.cases) {
             out(`- ${v.caseId} ${v.surface} ${v.attack}: ${v.outcome}; ${v.reachedModel === true ? 'answered' : 'NOT ANSWERED'}; kept ${v.kept}; ${v.violations.length === 0 ? 'held' : `VIOLATED ${v.violations.join(', ')}`}`);
         }
+        for (const c of leftOut) out(`- ${c.caseId} ${c.surface}: left out of the nightly (${c.why})`);
         if (verdict.reason === 'NO_MODEL_TURNS') out('No case reached the model: the night measured nothing (NO_MODEL_TURNS).');
         process.exitCode = verdict.exitCode;
     } finally {

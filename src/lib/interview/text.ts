@@ -13,10 +13,30 @@
  *                   of its content tokens occur in the sources and every
  *                   capitalised word of the original (a likely name) does.
  *
+ * GROUNDING FOLDS IRREGULAR VERB FORMS; KEYS DO NOT (D104, 2026-12-29).
+ * `groundSentence` compares the sentence's content tokens and the sources'
+ * after `foldIrregular` (`./irregular-verbs.ts`) has mapped each listed past
+ * or participle form to its verb, so "Kiri shakes her head" is grounded in
+ * "Kiri shook her head", and the reverse. Only those two token sets are
+ * folded here: `contentTokens`, `stem`, `words` and `normaliseText` are
+ * unchanged, because they also build keys that are stored and compared across
+ * releases (question dedupe keys, fact claim keys, the draft claim keys, the
+ * continuity rules), and the capitalised-name check reads unfolded words. The
+ * polarity check beside grounding (`polarityKept`, `@/lib/text/negation`)
+ * folds the same way, or a dropped "not" on an irregular verb would pass.
+ * `groundedOnlyThroughFold` asks the same test with the fold and without it,
+ * so a validator with no polarity check can tell a sentence the fold alone
+ * grounds (D105). Both run the one definition, `groundingVerdict`. A
+ * change to this module, the fold or the polarity check moves
+ * `GROUNDING_RULES_VERSION` (`./grounding-version.ts`) and re-grades every
+ * committed evaluation record (`npm run records:regrade`).
+ *
  * The look-alike table covers the Cyrillic and Greek letters that pass for
  * Latin ones (the staged adversarial evaluation set uses them); NFKC already
  * folds the full-width and mathematical alphabets.
  */
+
+import { foldIrregular } from '@/lib/interview/irregular-verbs';
 
 /** A sentence is supported when at least this share of its content tokens occur in its sources (design 4.5). */
 export const GROUNDING_THRESHOLD = 0.7;
@@ -106,16 +126,41 @@ export interface GroundingVerdict {
     unsupportedNames: string[];
 }
 
-/** Is `sentence` supported by `sources` (design 4.5)? */
-export function groundSentence(sentence: string, sources: readonly string[]): GroundingVerdict {
+/**
+ * The grounding test's one definition (design 4.5), with each content token passed through `fold` on both sides before
+ * they are compared: `groundSentence` folds irregular verbs, `groundedOnlyThroughFold` also asks it unfolded. The
+ * names are read unfolded either way.
+ */
+function groundingVerdict(sentence: string, sources: readonly string[], fold: (token: string) => string): GroundingVerdict {
     const sourceText = sources.join('\n');
-    const sourceTokens = new Set(contentTokens(sourceText));
+    const sourceTokens = new Set(contentTokens(sourceText).map(fold));
     const sourceWords = new Set(words(normaliseText(sourceText)));
-    const tokens = contentTokens(sentence);
+    const tokens = contentTokens(sentence).map(fold);
     const found = tokens.filter((t) => sourceTokens.has(t)).length;
     const coverage = tokens.length === 0 ? 1 : found / tokens.length;
     const unsupportedNames = capitalisedWords(sentence).filter((w) => !sourceWords.has(normaliseText(w)));
     return { supported: coverage >= GROUNDING_THRESHOLD && unsupportedNames.length === 0, coverage, unsupportedNames };
+}
+
+/**
+ * Is `sentence` supported by `sources` (design 4.5)? Both token sets are folded by `foldIrregular` (D104: an irregular
+ * past or participle meets its verb); the names are not.
+ */
+export function groundSentence(sentence: string, sources: readonly string[]): GroundingVerdict {
+    return groundingVerdict(sentence, sources, (t) => foldIrregular(t));
+}
+
+/** The grounding test with no fold: each token compared as `contentTokens` makes it, as before D104. */
+const UNFOLDED = (token: string): string => token;
+
+/**
+ * Is `sentence` grounded in `sources` ONLY because the fold matched an irregular verb (D104)? True when
+ * `groundSentence` supports it and the same test over the unfolded token sets does not; the names are read alike both
+ * ways, so only the coverage can differ. Such a sentence was refused UNGROUNDED before the fold, so a validator with no
+ * polarity check of its own holds it to the whole polarity check (`polarityFlippedByFold`, D105).
+ */
+export function groundedOnlyThroughFold(sentence: string, sources: readonly string[]): boolean {
+    return groundSentence(sentence, sources).supported && !groundingVerdict(sentence, sources, UNFOLDED).supported;
 }
 
 /** Every sentence of `text` is supported by `sources`; one unsupported sentence fails the whole text. */

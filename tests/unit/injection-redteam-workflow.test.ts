@@ -88,6 +88,10 @@ it('runs the product’s red-team script with the budget as the workspace ceilin
     expect(runStep.env).toMatchObject({ ANTHROPIC_API_KEY: '${{ secrets.ANTHROPIC_API_KEY }}', AI_MONTHLY_CEILING_USD_DEFAULT: '${{ steps.inputs.outputs.budget }}' });
     const check = job.steps.find((s) => s.id === 'inputs')!;
     expect(check.run).toContain(`b <= ${REDTEAM_BUDGET_MAX_USD}`);
+    // The nightly (no dispatch inputs) takes the fallback, so it is the default too, and stays $2 (Phase 8.1: the
+    // pattern cases run first instead of the budget being raised, which is the owner's to decide).
+    expect((check.env as Record<string, string>).BUDGET).toBe(`\${{ inputs.budget_usd || '${REDTEAM_BUDGET_DEFAULT_USD}' }}`);
+    expect(REDTEAM_BUDGET_DEFAULT_USD).toBe(2);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ink-redteam-budget-'));
     try {
         const out = path.join(dir, 'out');

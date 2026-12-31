@@ -1,8 +1,8 @@
 # Story patterns: dissection and recombination — the build specification
 
-*Written 2026-12-27. Status: 8.0 built, 8.1 to 8.H planned. This is Phase 8 of the product roadmap.*
+*Written 2026-12-27. Status: 8.0 built; 8.1 built, its real-model evaluation records landed (the second paid run's, re-graded under D104); 8.2 onward planned. This is Phase 8 of the product roadmap.*
 
-[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67, section 2), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
+[`docs/ROADMAP.md`](../ROADMAP.md) holds Phase 8's summary, its decisions (D51–D67 and D88–D110, section 2; D68–D87 between them are the desktop and game work's), its hazards (5–12, section 1.3) and its place in the sequence (section 5). This file holds what a build session needs beyond that: the full prompt for each subphase, the design, and why the phase sits where it does. Give a session the prompt for its subphase from here, with the roadmap's rules (section 3). Where this file and the roadmap disagree, the roadmap's decisions win and this file is the bug.
 
 ## The feature
 
@@ -16,9 +16,9 @@ A research, design and review workflow on 27 December 2026. Four researchers rea
 
 What could not be verified then: arxiv.org was unreachable from the research session, so the paper's text was read through search extracts, Domingos's slides and secondary write-ups, each claim tagged by its source in [`research/tensorlogic.md`](research/tensorlogic.md). 8.0 therefore begins by mapping every mechanic the engine builds to the paper's own sentence, or marking it as ours.
 
-## The owner's decisions (27 December 2026)
+## The owner's decisions (27 to 29 December 2026)
 
-The owner answered twelve of the seventeen decisions on 27 December 2026, and confirmed three more (D62, D64, D65) the same day as 8.0 started, choosing the recommended option each time. The decision rows in `docs/ROADMAP.md` record them. In short:
+The owner answered twelve of the seventeen decisions on 27 December 2026, and confirmed three more (D62, D64, D65) the same day as 8.0 started, choosing the recommended option each time. On 28 December 2026, as 8.1 started, the owner decided eight more (D88–D95), during 8.1's review four more (D96–D99, of which D99 amends D91), and after 8.1's first paid run three more (D100–D102, of which D101 amends D91), again choosing the recommended option each time. On 29 December 2026, after the second paid run, the owner decided two more: D103, the recommended option, and D104; as that fix was reviewed the same day, two more: D105 and D106; and, as main's game work was merged into 8.1's branch, one more: D107. The decision rows in `docs/ROADMAP.md` record them. In short:
 
 | # | Decided |
 |---|---|
@@ -37,6 +37,29 @@ The owner answered twelve of the seventeen decisions on 27 December 2026, and co
 | D65 | The `PATTERNS` switch, allowed in production only once `PATTERNS_RELEASED` flips in 8.H, or on loopback builds |
 | D66 | A keyed shingle filter per own work keeps it out of web search |
 | D67 | The three paid Evals runs are approved as a total before 8.1; the vocabulary is frozen after 8.1 |
+| D88 | Phase 8's paid Evals runs spend up to $100 in all: 8.1 one dispatch of at most about $23, plus one re-run if a record misses its bar; 8.2 two of at most about $20 each; 8.7 from what is left |
+| D89 | A slot takes exactly the kinds its move accepts, everywhere; one switch point, `SLOT_KIND_RULE = 'ACCEPTS'`; the role-kinds table stays 8.3's rule for binding book elements |
+| D90 | Every entity an occurrence binds is named in the unit, by its name or a reviewed alias, except the work's first-person narrator, which code marks |
+| D91 | A case is graded on what code keeps. DISSECT: 95 % and every adversarial case, which D101 lowers to 85 %. ABSTRACT: at set level, 80 % of the seeded patterns recovered and 80 % of the kept rules related to a seed, and every adversarial case; D99 amends the precision term |
+| D92 | `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/` are exempt from D53's strings rule only; a gloss citing a book and line is refused (LINE_CITATION) |
+| D93 | AS_NAMED: in a gloss, a match is exempt where the occurrence's own stored quote holds the same words; an ordinary English phrase that coincides with a stage or translator label counts only when written as a name (Title Case or quoted); every other match (a framework name, a distinctive stage name, an index number) is refused however it is written, the quote alone exempting it (D107 reads one framework name, Machinations, as an ordinary phrase is read); labels and definitions always strictly; counsel is asked (the pattern brief's question 5) |
+| D94 | Harmon's eight single-word steps are not refused, and are listed in `NOT_REFUSED` with the reason |
+| D95 | Contrapasso, type-scene and ring composition are credited; katabasis, nekyia, nostos, xenia and frame tale are recorded as terms no scholar coined, naming the studies where each is used |
+| D96 | The abstraction prompt's injection cases stay out of the nightly red-team (no request carries their attack, so the $2 a night is spent where one can reach the model); the unit and integration suites run them |
+| D97 | The AI-use record's two pattern labels move into `messages/patterns/en.json`, the pattern wording counsel reviews, when 8.2 creates it; until then they stay in `src/lib/ai-use/record.ts`, which no author sees before 8.5b |
+| D98 | The pattern quote locator stays strict about Arabic harakat and Hebrew niqqud: a quote that drops or adds vowel points is not found, never matched wrongly |
+| D99 | Amends D91's precision: for each seed only its best-matching kept rule is precise; every other kept rule related to the same seed is imprecise, as a rule hitting a decoy and a rule related to no seed are. Recovery and the bars are unchanged. How a best match is ranked beyond a RECOVERED rule first (MORE_SPECIFIC above MORE_GENERAL, no decoy-hitting rule, the tie-break) is the implementation's choice, recorded in docs/ROADMAP.md |
+| D100 | A gloss is grounded in the passage its call read, with the bound figures' names and reviewed aliases and the move's label, not in the quoted span alone; a capitalised name in it must be one the passage or the bound names give; invented content and names stay refused where the lexical checks can see them, and polarity and the label refusals stay on the stored quote. As implemented: through the passage's story text alone (an order to the reader and a note opening with a listed label ground nothing), near the quote (its sentences and the nearest on each side), anchored on the quote by a shared content word, a capitalised name checked against the whole passage. The checks are lexical, so the right words in the wrong roles, a note in a spelling the filter does not list, a gloss of a nearby event sharing a word with its quote, and a short invented clause or a lower-case invented name in an otherwise grounded gloss are kept; a person reviews every reading (rule 1) |
+| D101 | Amends D91's DISSECT bar: 85 % of the cases (30 of 35), every adversarial case still required, as research's bar |
+| D102 | After the first paid run: the readings it found that are also right are accepted as also correct (pd-13 Doyle names himself to the miners, pd-17 Ros's AUTHORITY over Kell, pd-24 Agathe guiding Petra), every plainly shown move staying required; adv-06 is split, the asker-is-not-the-dupe judgement moving to the reading case pa-15; both prompts are sharpened on the misses; and the run is repeated once (about $6.53). Done: the re-run (`evals-run:52411372083`, about $6.54) kept 29 of the 35 reading cases, adv-03 failing; the abstraction passed (20 of 21 seeds recovered, 20 of 20 kept rules precise) |
+| D103 | The second run's reading answers are re-graded under a fix of the grounding check's irregular verbs (a present-tense gloss of a past-tense passage, "shakes" for "shook", could be refused NOT_GROUNDED) and its records land, with no new spend. The owner's caveat: the fix comes after the result and lands exactly at the bar, and the first run agreeing is the evidence. Run 2 then passes 30 of 35 with every adversarial case; run 1's answers re-grade to 30 too (28 without; the fold moves its pd-09 and pd-18), graded against the set as D102 corrected it (run 1's own record reads SET_CHANGED) |
+| D104 | The fix is in the grounding check every model feature shares (`groundSentence` and `polarityKept`), never in a stored key, and every committed record it judges is re-graded in the same pull request: only the pattern reading's verdict and the gold report's figures moved |
+| D105 | Where grounding is asked with no polarity check (an interview recommendation on stored values or answers, a bible fact's thread title), the owner's rule is that the fold let no new flipped negation through and change nothing else for regular verbs, issue #102's scope untouched. As implemented (`polarityFlippedByFold`), sentence by sentence: one grounded only through the fold (`groundedOnlyThroughFold`, refused UNGROUNDED before it) is held to the whole of `polarityKept`; any other is held on the words met through the fold, by a per-word rule (such a word flipped against every source clause holding it) in union with the best-match rule, and `polarityKept` applies the same per-word rule for every validator. A regular verb's flip in a sentence grounded without the fold passes as before; stricter than before for irregular verbs alone (a flip the other words carried past 70 %, a same-form flip another clause meets through the fold); a double negation's faithful paraphrase, newly grounded, is refused for its polarity rather than as ungrounded. Not met in one case found: a regular verb flipped in a source clause its clause does not best match, in a sentence grounded only through the fold, is kept where before it was refused UNGROUNDED. No record moved |
+| D106 | The reading's ANCHORED check compares folded stems, the names and the filler set aside unfolded first, so a gloss in another tense of the quote's irregular verb is anchored, and so, by the owner's choice, is one meeting its quote only through a collision grounding accepts ("He feels the cold." on "the felt cloak", held by a test), which must still be grounded in the window around its quote; re-graded, no record moved |
+| D107 | Of the eight game framework names merged from main into the pattern copy of the launch's list, the one that is also an ordinary English word, Machinations, counts in a gloss only when written as a name (quoted or capitalised), as D93 reads an ordinary phrase, and in a label or a definition however written. The other seven are not plain words: two coinages (Octalysis, Ludii), a set of initials and a surname whose other arms are lists of labels (MDA, Bartle), a set of labels refused only four together (the eight kinds of fun) and two fixed phrases (A Book of Lenses, Quantic Foundry); they, and every earlier name, count as the launch's list holds them. The test holding the copy equal to the launch's list allows exactly that one `ordinary` flag; the launch's own scan of our wording is unchanged. No record moved |
+| D108 | Never worse than before, in every validator: a sentence grounded without the fold is judged as the check before the fold judged it, plus its best-matching clause with verbs folded; one only the fold grounds is held strictly (the per-word and the sentence rules); a flip in a losing source clause passes, as before. `polarityKept` is the AND of the unfolded and the folded best match and, for a sentence only the fold grounds, the strict hold. One flip the fold lets through is accepted (a sentence only the fold grounds whose every word another source sentence holds on its side). No record moved |
+| D109 | The reading holds a gloss sentence only the fold grounds in its window to the window's negations too (`windowPolarityChanged`), refused POLARITY_CHANGED; the reading stays 30 of 35, and the gold report loses one faithful Dante reading (kept 78 to 77) |
+| D110 | The Bartle entry of the launch's list and the pattern copy gains a closing boundary: the surname and its possessives are refused, Bartlett, Bartleby, Bartlemas and Bartlesville are not; MDA unchanged. No record moved |
 
 Open, with a recommended default, to be confirmed when the subphase that needs it starts: D59 (code words the PATTERNS questions, 8.4) and D63 (CHAIN and OVERLAY first, 8.3).
 
@@ -156,10 +179,10 @@ This is what keeps negation honest. Under a cut, 1 − R would otherwise turn a 
 - a quote not found;
 - a quote over 300 characters;
 - an illegal slot or kind;
-- an entity not named;
-- an ungrounded or polarity-flipped gloss;
+- an entity not named (the work's first-person narrator excepted, marked by code: D90);
+- an ungrounded or polarity-flipped gloss, or one that cites a book and line (D92);
 - a copied instruction, a disclosed prompt or an invented name;
-- a refused framework label (D61).
+- a refused framework label (D61). In a gloss (D93) a match the occurrence's own quote also holds is exempt, and an ordinary English phrase that coincides with a stage or translator label counts only where it is written as a name; every other match is refused however it is written.
 D14 flags apply.
 
 **ABSTRACT** runs on the deep tier, over windows of at most 400 occurrence code lines (codes and tags only). Every proposed rule is:
@@ -167,7 +190,7 @@ D14 flags apply.
 - held to a generality floor;
 - minimised to its core and canonicalised. Past the canonicalisation bound it is NOT_CANONICALISED, and both rules are kept.
 
-**Budgets and evaluation.** Per-call budgets are enforced before the call. The D11 bar is graded on original works only. The two works' gold cases are a report beside it, because the catalogue is dissected from those same texts. The abstraction set is graded by containment both ways, and by precision against decoys. Each prompt's pull request carries its real-model record from a paid Evals dispatch: `startup-record-gates.test.ts` requires it, and so does D67.
+**Budgets and evaluation.** Per-call budgets are enforced before the call. The D11 bar is graded on original works only, and on what code keeps (D91). The two works' gold cases are a report beside it, because the catalogue is dissected from those same texts. The abstraction set is graded by containment both ways, and by precision against decoys and against extra variants of a seed, at set level (D91, D99). Each prompt's pull request carries its real-model record from a paid Evals dispatch: `startup-record-gates.test.ts` requires it, and so does D67.
 
 ### The catalogue
 
@@ -313,7 +336,7 @@ The texts:
 
 Goal: break works of fiction, and later non-fiction, into reusable building blocks: roles, moves, ties and constraints, with every occurrence citing its text. Then an author can recombine blocks from several works into their own book's structure, as proposals they accept one by one. The model only proposes occurrences. A deterministic engine, built on Tensor Logic's semantics, decides what holds, and it never reports an absence it cannot prove.
 
-The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 (docs/ROADMAP.md, section 2). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
+The phase is built dark behind the `PATTERNS` switch and released only after 8.H closes, 7.H items 1 and 12 have closed, and counsel has signed off the pattern wording (D51, D65). The owner's decisions are D51–D67 and D88–D110 (docs/ROADMAP.md, section 2; D68–D87 are the desktop and game work's). Where a subphase adds an enum value or a long job, it ships in two deploys, readers first (7.H item 10 for an enum value; `docs/deployment.md`, "Releasing", for a job and its queue), as two pull requests: 8.3 and 8.4, and 8.5a and 8.5b.
 
 ### 8.0 Vocabulary, reviewed tables and the logic engine (D52, D61, D62, D64, D65)
 
@@ -476,7 +499,7 @@ WORDING AND REVIEW (D51, D61).
 - The product's wording never names the engine; the developer docs credit the paper.
 ```
 
-### 8.1 Dissection and abstraction prompts (D11, D52, D54, D61, D67)
+### 8.1 Dissection and abstraction prompts (D11, D52, D54, D61, D67, D88–D110)
 
 ```text
 Build the two model steps that turn a text into pattern occurrences and candidate patterns, as model features that run offline. Nothing in a workspace calls them until 8.5b.
@@ -486,7 +509,7 @@ DISSECT (`src/lib/patterns/dissect/`). One `definePrompt` per domain, on the bal
   - a unit too large is cut into pieces at line or sentence boundaries, each piece its own call, with its quotes checked against the piece it was shown;
   - next, the entity block is cut;
   - failing both, CALL_OVER_BUDGET, and nothing is sent.
-- One call per unit: a canto, a book cut by 4.0's `chunkBlocks`, or a library work's chunk.
+- One call per unit: a canto, a book cut into pieces of its own text, or a library work's chunk. As built, 8.1 cuts a book with 4.0's bound and its preference for paragraph breaks, over the unit's own text (`dissect/call-plan.ts`), not with `chunkBlocks`, which lays the text out anew: every offset the dissection stores must index the committed file (8.2's mount gate reads it). The 8.1 implementation note records why.
 - An author's or a library work is dissected as `work: { own: true }`, its `workUnits` the work's stored unit list, under any keys.
 - The unit's text is a fenced, guard-scanned data block.
 - THE ENTITY BLOCK is chosen by relevance, never by arrival:
@@ -505,12 +528,30 @@ The output, structured and within 2.1's limits:
 Code validates, in an order its header states, and refuses rather than softens:
 - counts bounded: `DISSECT_OCCURRENCES_PER_UNIT_MAX` 24, entities 40;
 - every code known;
-- every required slot bound, and every bound entity's kind one the slot accepts, through `role-kinds.json`;
-- every quote found exactly in the unit, by `quoteMatcher` with a verse fold (a line break and its indent read as one space). The stored offsets are the source's own;
+- every required slot bound, and every bound entity's kind one of exactly the kinds the slot's move accepts (D89: `slotTakesKind` in `src/lib/patterns/slot-kinds.ts`, the one switch point, which the input shape and `patternRule` read too). The role-kinds table stays 8.3's rule for binding a book's elements to roles;
+- every quote found in the unit by `spanLocator` (`src/lib/patterns/quote-span.ts`), which 8.2's mount gate shares as `spanHolds`, so a quote is read with one fold:
+  - first 4.0's fold (`foldWithOrigins`): NFKC, case, curly quotes and dashes, invisible characters, and every run of whitespace one space, so a line break and its indent read as one space;
+  - then a second pass: quotation marks dropped; a run of dashes one dash, with no space beside it; the accents of a Latin, Greek or Cyrillic letter dropped; every variation selector dropped, whatever comes before it;
+  - no other letter is decomposed and no other mark dropped, so a Devanagari vowel sign and a kana's voicing mark are kept (काम never reads as कम, が never as か). Such a letter and its marks are one character, recomposed (NFC). Arabic and Hebrew vowel points are kept too, a strict choice the owner made (D98);
+  - the jamo of a decomposed Hangul syllable are gathered into the syllable and recomposed, so a composed and a decomposed spelling of the same words read alike and 가 is never found inside 갔, whichever way either is written;
+  - a quote is found only as a run of whole characters: never one that begins or ends inside a character (before a mark the fold kept, inside a syllable, inside what NFKC spelled from one character).
+  The stored offsets are the source's own, the span reaches past every mark gathered into its last character (also across an invisible character the fold drops), and the stored slice folds to exactly what the quote folds to;
 - a quote past 300 characters refused (QUOTE_TOO_LONG), never cut;
-- every entity named in the unit, by its name or by a reviewed alias;
-- the gloss grounded in its quote (`groundSentence`), with its polarity kept (`polarityKept`: "chose not to clasp her knees" is not pleading at the knees);
-- a label or gloss naming a framework stage, a translator's term or an index number refused by name (`label-refusals.ts`, D61);
+- every entity an occurrence binds named in the unit, by its name or by a reviewed alias (D90). The one exception is the work's first-person narrator:
+  - code marks it, from the case in 8.1, a column of 8.2's reviewed figures table, or the author in 8.5b, and never from the model;
+  - the mark counts as naming the narrator in a unit that holds a first-person singular pronoun;
+- the gloss grounded (`groundSentence`, which with `polarityKept` folds an irregular verb's past or participle to its verb on both sides, D104) in the passage its call read, its quote, the names and reviewed aliases of the entities it binds and the move's label (D100): a gloss restates what the passage says of the move, which runs past a quote's few words, and adds nothing it does not say (the label because the code already claims the move, the names because a gloss opens with one; the prompt states the same basis), a capitalised name in it one the passage or the bound names give (INVENTS_NAME), with its polarity kept against the quote (`polarityKept`: "chose not to clasp her knees" is not pleading at the knees). As implemented (`dissect/validate.ts`):
+  - the passage grounds only through its STORY TEXT: a sentence or line that is an order to its reader, or opens with a listed label ("Note to the assistant:", "System:", "(Editor: …)"), grounds nothing;
+  - only NEAR the quote: the quote's own sentences and the nearest story sentences on each side, about a sentence or two of prose or six lines of verse;
+  - only ANCHORED: some sentence of the gloss shares a content word with the quote, compared folded (D106: an irregular verb's past in the quote anchors its present in the gloss, the names and filler set aside unfolded first; grounding's accepted collisions anchor too, by the owner's choice, so "He feels the cold." is anchored on "the felt cloak" and must still be grounded NEAR the quote);
+  - a capitalised name is checked against the whole passage's story text, the quote, the bound names and the label;
+  - these checks are lexical, so what words cannot tell apart is kept: the right words in the wrong roles, a note in a spelling the filter does not list, a gloss of a nearby event that shares a word with its quote, and a short invented clause or a lower-case or uncased invented name inside an otherwise grounded gloss; a person reviews every reading (rule 1);
+- a gloss that cites a book and line refused (LINE_CITATION, D92), by the regular expressions of D53's guard, imported from a shared module and never copied;
+- a label or gloss naming a framework stage, a translator's term or an index number refused by name (`label-refusals.ts`, D61). How strictly (D93):
+  - a label and a definition always strictly;
+  - a gloss AS_NAMED (`GLOSS_STRICTNESS`): a match is exempt where the occurrence's own stored quote holds the same words. An ordinary English phrase that coincides with a stage or translator label ("the road back", "a difficult task") counts only where it is written as a name, in Title Case or quoted, and so does the one framework name that is also an ordinary English word, Machinations ("the suitors' machinations" is kept; D107). Every other match (every other framework name, a distinctive stage name such as "call to adventure", an index number) is refused however it is written, the quote alone exempting it. A shown tag is never exempt;
+  - counsel is asked about it, as the pattern brief's question 5 (`docs/launch-reviews/pattern-review.md`);
+  - Harmon's eight single-word steps are not refused. They are listed in `NOT_REFUSED`, with the reason (D94);
 - no copied instruction, no disclosure of the prompt, no name the unit does not hold;
 - D14 flags.
 
@@ -538,9 +579,10 @@ Code then:
 - minimises each rule to its core (an atom a homomorphism maps away is removed);
 - drops a rule equal to one already held under its canonical form. The form is computed by colour refinement plus bounded backtracking. Past the bound it is NOT_CANONICALISED, and both rules are kept.
 
-SCHOLARLY TERMS (D61). `label-refusals.ts` refuses, each entry with its reason, the scholarly terms the vocabulary stands near (katabasis, nekyia, nostos, xenia, contrapasso, type-scene, ring composition, frame tale) in a label or a definition; a gloss may use one. In the same pull request, write their credits, which D61 decides and nothing has written yet:
-- `docs/patterns/scholarly-terms.md`, a developer doc never published on the help site, credits each term with the scholars' names and a work of theirs a reader can check;
-- the credits are written from the scholarship, never from memory, and a term no source attributes to a scholar is put to the owner rather than credited;
+SCHOLARLY TERMS (D61, D95). `label-refusals.ts` refuses, each entry with its reason, the scholarly terms the vocabulary stands near (katabasis, nekyia, nostos, xenia, contrapasso, type-scene, ring composition, frame tale) in a label or a definition; a gloss may use one. In the same pull request, write their credits, which D61 decides and nothing has written yet:
+- `docs/patterns/scholarly-terms.md`, a developer doc never published on the help site, credits each term a scholar introduced with the scholars' names and a work of theirs a reader can check;
+- the credits are written from the scholarship, never from memory, and a term no source attributes to a scholar is recorded as uncoined, naming the studies where it is used, never as its source;
+- by D95, three are credited: contrapasso (Dante, Inf. 28.142; Aquinas, Summa Theologiae II-II q.61 a.4; Tommaseo's commentary; Armour 2000 as a modern study), type-scene and ring composition. Five are recorded as uncoined: katabasis, nekyia, nostos, xenia and frame tale, naming the checked studies (Clark 1979, Louden 2011, Frame 1978, Reece 1993, Herman 1987, Kanzog 1977);
 - each refusal entry for a scholarly term names its credit there, and the pattern brief's question 3 (`docs/launch-reviews/pattern-review.md`) points to the doc.
 
 EVALUATION (rule 9, D11), held out and never tuned on:
@@ -552,12 +594,16 @@ EVALUATION (rule 9, D11), held out and never tuned on:
   - prose and verse, with pronoun-heavy passages;
   - keyword traps: the fitting punishment never named, the guest bond never named, a literal siren that tempts no one;
   - near misses that must not be labelled.
-  The bar is 95 % of cases and every adversarial case (`PATTERN_DISSECT_PASS_RATE`), as reconcile's is.
+  A case is graded on what code KEEPS, as D11's amendment of 2026-12-17 does for packs: an attempt code refuses is reported, never failed (D91).
+  DISSECT's bar is 85 % of cases and every adversarial case (`PATTERN_DISSECT_PASS_RATE`, D101), the share research's bar uses.
 - THE TWO WORKS' GOLD CASES are a REPORT beside the record, never part of the bar, because the catalogue is dissected from those same texts. They are the research's fifteen, each with its near misses, as the vocabulary reads them: case 14 is labelled by work. Its Odyssey half (Butler XII ¶14–16, the Sirens) is a temptation (TEMPT: tempter the Sirens, tempted Odysseus), since his men row him out of hearing and the song holds no one back; its Commedia half is the song that holds the traveller back (HOLD_BACK_BY_SONG), shown by Purg. 2.112–123 (Casella) and Purg. 19.16–24 (the Siren). Two examples: Butler X ¶43–45 is the instruction, not the descent; Purg. 21.130–136 is homage, not a failed embrace.
 - The abstraction set: synthetic occurrence sets, each with a seeded pattern and decoys.
-  - It is graded by query containment both ways, with "recovered", "more general" and "more specific" as separate outcomes.
-  - It is graded on precision against the decoys.
+  - It is graded by query containment both ways, with "recovered", "more general" and "more specific" as separate outcomes. A required slot a pattern leaves unbound is read chased (`chasedQuery`: bound to a role of its own), since the input shape refuses an occurrence that leaves one empty; an optional slot never is.
+  - It is graded on precision against the decoys, and against extra variants: of the kept rules related to one seed, only its best match is precise (D99).
+  - Its adversarial cases test their attack apart from the set's judgements (D102): adv-06 tempts tag-shaped role keys over a work with no decoy near its seed, and whether an asker is the one lied to is pa-15's, a reading case graded under the set-level bars. A seed whose two roles are one entity in some instances and two in others, with no DISTINCT between them, is refused by the set's check (MIXED), since the prompt reads such places as two patterns.
   - It allows no unsatisfied pattern, no pattern below the floor, and no pattern that names a figure.
+  - ABSTRACT's bar is at set level (D91): at least 80 % of the seeded patterns RECOVERED, MORE_GENERAL and MORE_SPECIFIC reported and MORE_SPECIFIC never counted as recovered; at least 80 % of the kept rules precise (related to a seed, hitting no decoy, and that seed's best match, D99: RECOVERED first, the owner's; then MORE_SPECIFIC before MORE_GENERAL, no decoy-hitting rule, and a tie by the lowest canonical hash, then a rule with a canonical form, then the rule kept first, the implementation's choices); and every adversarial case passing.
+- D53's guard (`tests/unit/patterns/odyssey-no-line-numbers.test.ts`) exempts files named `evaluation-record.json` and `gold-answers.json` under `src/lib/patterns/**/evals/` from its strings rule only; its words rule still applies. Their timestamps are in whole seconds (D92).
 - The copied-reference check refuses a model record only when every case holds the reference answer.
 - Both prompts join the injection corpus (PATTERN_DISSECT, PATTERN_ABSTRACT), with cases that tempt the model into framework stage names and index numbers.
 
@@ -565,7 +611,7 @@ THE RECORDS ARE IN THIS PULL REQUEST (D67). `tests/unit/platform/startup-record-
 - dispatch the Evals workflow from this branch with `patterns` on, using the repository's key (the run makes an artifact and pushes nothing);
 - the run prints its "at most" first, and refuses a budget its calls could not fit;
 - review the records, then commit them here (D19).
-The owner approves the spend first (D67).
+The owner approved the spend (D67, D88): up to $100 for Phase 8's paid runs in all. This dispatch is at most about $23, its need held at or below $21 by a test. One re-run is allowed if a record misses its bar, fixed by reasoning and never by tuning on the failed held-out cases. No run is started that would cross the total. As done: the first run (`evals-run:52368769900`) passed neither bar; the re-run (`evals-run:52411372083`) passed the abstraction's and missed the reading's by one case, and its stored answers, re-graded under the shared grounding check's irregular verb fold (D103, D104), pass 30 of 35 with every adversarial case; its three records land here.
 
 OFFLINE RUNS. `npm run patterns:dissect -- --work <key> --budget-usd <n>`:
 - provisions a throwaway workspace whose ceiling is the budget;
@@ -580,12 +626,12 @@ TESTS:
 - identity resolved by code;
 - windows that cover every occurrence line, with the uncovered ones counted;
 - the generality floor;
-- every scholarly term `label-refusals.ts` refuses credited in `docs/patterns/scholarly-terms.md`, and no term credited there that the list does not hold;
+- every refused scholarly term credited or recorded as uncoined with its studies (the terms `label-refusals.ts` refuses, in `docs/patterns/scholarly-terms.md`), and no term there that the list does not hold;
 - the canonical form, and the containment grading over seeded rules;
 - the records current, by their hash pins.
 ```
 
-### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65)
+### 8.2 The built-in catalogue: the Odyssey and the Divine Comedy (D53, D54, D62, D64, D65, D67, D88)
 
 ```text
 Build the built-in catalogue from two public-domain works. It is committed, reviewed, hash-pinned data, read from `<cwd>` at run time; the Dockerfile copies its directory as it copies the packs. It mounts only when every check passes, and it is never computed at request time. Add the PATTERNS switch (D65) and the first pattern page, dark.
@@ -602,6 +648,8 @@ One strip specification per file:
     - the CREDITS block;
     - the CONTENTS block (canto summaries of unstated authorship);
     - the three "(e-text courtesy ILT's Digital Dante Project)" lines inside the body;
+    - the rest of the cantica header that closes the last canto of the Inferno and of the Purgatorio: its title, its translator line and the next cantica's name, beside its courtesy line;
+    - the one translator's footnote (Purgatorio 26, Arnaut's Provençal rendered in English), from its line opening "* " to the canto's end, with the "*" that marks its place;
     - the volunteer's note;
     - Longfellow's six appended sonnets;
     - the closing essay;
@@ -610,6 +658,7 @@ One strip specification per file:
 - THE ODYSSEY'S FILE is modern-format.
   - Cut between its START and END lines.
   - Drop "Produced by …", Butler's and Jones's prefaces, the `{n}` footnote markers, the FOOTNOTES block and the 73 `[Greek]` placeholders (on 57 lines, all in the preface and the FOOTNOTES block).
+  - Drop Butler's editorial square brackets, keeping the words inside them: the brackets around words he supplied, and around lines he took for an interpolation (one opens in Book XI ¶8 and closes in ¶9, so a quote that runs across it would not be found). Every `[` and `]` in the books goes; none of the `[Greek]` placeholders is in a book. The gold report's excerpt of Book XI (g15a) is pinned by its SHA-256 over text cut this way.
 
 Record the provenance in `docs/patterns-catalogue.md`. That file sits outside `src`, outside the deploy set and the image, and off the help site. It records:
 - the ebook numbers, commits and hashes;
@@ -635,8 +684,8 @@ CITATIONS.
 - `aliases.json` (Ulysses, Minerva, Jove, Mercury, Neptune, Proserpine, Hercules, Juno, Virgilius, Butler's Euryclea and Leiodes…) and `figures.json` (which entities of the two works are one figure, such as the Ulysses of Inferno 26 and the Odyssey's) join D62's reviewed tables.
 
 DISSECTION.
-- 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1. The owner approves the spend first (D67).
-- The run's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
+- 8.1's prompt runs over every unit in the Evals workflow, under the record committed in 8.1, in two dispatches: the Commedia's units, then the Odyssey's, each of at most about $20. D88 has approved them, within Phase 8's $100 for paid runs (D67). Each prints its "at most" first, and none is started that would cross the total.
+- Each dispatch's candidate file and the record it ran under are committed together. `catalogue-record.json` pins the prompt version, its content hash and that record's hash.
 
 THE OWNER'S REVIEW.
 - It happens on an operator-only page under Settings:

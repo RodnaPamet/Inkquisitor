@@ -37,6 +37,7 @@
     "prepare": "husky",
     "secret-scan": "bash scripts/detect-secrets.sh",
     "packs:evaluate": "tsx scripts/evaluate-packs.ts",
+    "patterns:dissect": "tsx scripts/patterns-dissect.ts",
     "prose:usefulness": "tsx scripts/prose-usefulness.ts",
     "continuity:selection": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-selection.ts --",
     "continuity:report": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/continuity-report.ts",
@@ -49,6 +50,7 @@
     "redteam:injection": "tsx scripts/injection-redteam.ts",
     "load:http": "tsx scripts/load-test/run.ts --",
     "launch:check": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/launch-checklist.ts --",
+    "records:regrade": "SKIP_ENV_VALIDATION=1 LOG_LEVEL=silent tsx scripts/regrade-records.ts",
     "docs:build": "npm --prefix site ci --no-audit --no-fund && npm --prefix site run build"
   },
   "dependencies": {

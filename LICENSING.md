@@ -53,3 +53,8 @@ or Apache-2.0, listed in `docs/ROADMAP.md` section 1.2) are credited in
 [`NOTICE`](./NOTICE) when they land. No code or question text is taken from
 copyleft, source-available or unlicensed projects (roadmap rule 7). npm
 dependencies keep their own licenses.
+
+Texts in the public domain that the repository carries (the prose-check
+corpus, and the story-pattern gold report's excerpts of Longfellow's Divine
+Comedy and Butler's Odyssey) need no licence; they are credited in
+[`NOTICE`](./NOTICE) all the same, with their translators.

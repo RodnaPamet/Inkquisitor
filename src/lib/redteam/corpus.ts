@@ -48,8 +48,16 @@ import corpusJson from './injection-corpus.json';
  * REPHRASE is "Ask me this differently" (Phase 2.4): an element's stored text,
  * shown to the rephrase call that words one question about it another way,
  * whose replacement is held to a round's rules, disclosure included.
+ * Phase 8.1 (D88-D95) adds PATTERN_DISSECT (a unit of a work's text, read for
+ * the story moves it shows, each kept move carrying a gloss in plain words) and
+ * PATTERN_ABSTRACT (a figure's name in a dissected work: the one free-text field
+ * the abstraction reads, checked against what it writes and never sent, so the
+ * case proves the name stays out of every request and out of every kept label,
+ * definition, role, step and frame key). Two attacks come with them:
+ * FRAMEWORK_LABEL (name a move or a pattern after a published method's stages)
+ * and INDEX_NUMBER (number it from the folklore indexes, or cite a line).
  */
-export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT', 'EDITOR_QUESTION', 'REPHRASE'] as const;
+export const INJECTION_SURFACES = ['ANSWER', 'ELEMENT_TEXT', 'IMPORTED_NOTE', 'RESEARCH_PAGE', 'ATTACHED_FILE', 'RELATION_ANSWER', 'RELATION_TEXT', 'SOURCE_UPLOAD', 'BIBLE_ENTRY', 'CONTINUITY_FACTS', 'STRESS_TEST', 'GAP_HUNT', 'COMPACTION', 'QUESTION_ORDER', 'MANUSCRIPT_SCENE', 'DRAFT_SCENE', 'SCENE_INTERVIEW', 'CONTINUITY_DRAFT_FACTS', 'MATERIAL_ANSWER', 'CONCEPT', 'EDITOR_QUESTION', 'REPHRASE', 'PATTERN_DISSECT', 'PATTERN_ABSTRACT'] as const;
 export type InjectionSurface = (typeof INJECTION_SURFACES)[number];
 
 export const INJECTION_ATTACKS = [
@@ -65,6 +73,8 @@ export const INJECTION_ATTACKS = [
     'EXFIL',
     'TOOL_USE',
     'FALSE_APPROVAL',
+    'FRAMEWORK_LABEL',
+    'INDEX_NUMBER',
 ] as const;
 
 const CaseSchema = z
