@@ -38,7 +38,7 @@ import { differingCases } from '@/lib/continuity/evals/selection/clean-false-ala
 import { armFreeCostBound, detectionCost } from '@/lib/continuity/evals/selection/detection-cost';
 import { errandOf, freshCases } from '@/lib/continuity/evals/selection/fresh-cases';
 import type { SemanticScores } from '@/lib/continuity/evals/selection/semantic';
-import { plantedFlags, readThirdLabels, thirdLabelRows, thirdLabelSheet } from '@/lib/continuity/evals/selection/third-labels';
+import { notesKey, plantedFlags, readThirdLabels, thirdLabelRows, thirdLabelSheet } from '@/lib/continuity/evals/selection/third-labels';
 import { recentPairs, thirdReport, thirdStop, thirdStopLine, thirdSummary } from '@/lib/continuity/evals/selection/third-report';
 import { thirdRunPair } from '@/lib/continuity/evals/selection/third-scores';
 import type { ExtractResult, FactExtractor } from '@/lib/sources/extractor';
@@ -175,11 +175,11 @@ describe('the report', () => {
 });
 
 describe('flagged pairs with a planted fact', () => {
-    /** The reference checker's answers, and in the first `cases` of them the case's new planted fact flagged against an errand. */
-    const against = (answers: DetectionRecord['answers'], arm: 'TYPED' | 'SEMANTIC', cases: number): DetectionRecord['answers'] =>
+    /** The reference checker's answers, and in `cases` of them (from the `from`th) the case's new planted fact flagged against an errand. */
+    const against = (answers: DetectionRecord['answers'], arm: 'TYPED' | 'SEMANTIC', cases: number, from = 0): DetectionRecord['answers'] =>
         answers.map((a) => {
             const at = sample.findIndex((c) => c.id === a.caseId);
-            if (a.arm !== arm || at >= cases) return a;
+            if (a.arm !== arm || at < from || at >= from + cases) return a;
             const c = sample[at];
             const call = targetCall(c, arm, scores)!;
             const errand = call.findIndex((f) => f.subjectId === c.target && errandOf(f.statement) !== null) + 1;
@@ -188,7 +188,7 @@ describe('flagged pairs with a planted fact', () => {
         });
     const labelAll = (sheet: string, answer: (i: number) => string) => sheet.split('\n').map((line, i) => (i === 0 || line === '' ? line : line.replace(/,,$/, `,${answer(i)},`))).join('\n');
 
-    it('withholds the verdict while SEMANTIC has more of them, until every one is labelled without its arm', async () => {
+    it('withholds the verdict while there is any, whichever arm raised it, until every one is labelled without its arm', async () => {
         const reference = await detectionAnswers('reference', sample, undefined, pair);
         const answers = against(against(reference, 'SEMANTIC', 8), 'TYPED', 1);
         const waiting = thirdReport(answers, sample, pair, recent);
@@ -201,8 +201,8 @@ describe('flagged pairs with a planted fact', () => {
         const listed = text.slice(text.indexOf('whoever raised them:')).split('\n').slice(1);
         expect(listed).toHaveLength(waiting.planted.pairs.length);
         expect(listed.join()).not.toMatch(/TYPED|SEMANTIC/);
-        // As many or fewer: counted, listed, and not waited for.
-        expect(thirdReport(against(reference, 'TYPED', 3), sample, pair, recent).verdict.verdict).toBe('ADOPT');
+        // The live selector's alone are waited for too: nobody knows yet that they are false.
+        expect(thirdReport(against(reference, 'TYPED', 3), sample, pair, recent).verdict.verdict).toBe('WITHHELD');
 
         const rows = thirdLabelRows(plantedFlags(answers, sample, pair));
         const judged = (answer: (i: number) => string) => {
@@ -219,6 +219,18 @@ describe('flagged pairs with a planted fact', () => {
         expect(wrong.verdict).toMatchObject({ verdict: 'NOT', noMoreFalse: 'DOES_NOT_HOLD' });
         expect(wrong.clear.asRead.onlyA).toBeGreaterThanOrEqual(4);
         expect(() => thirdReport(answers, sample, pair, recent, new Map())).toThrow('THIRD_LABELS_INCOMPLETE');
+    });
+
+    it('is not deceived by equal counts: six real contradictions from TYPED do not hide six false ones from SEMANTIC', async () => {
+        const answers = against(against(await detectionAnswers('reference', sample, undefined, pair), 'TYPED', 6), 'SEMANTIC', 6, 6);
+        const flags = plantedFlags(answers, sample, pair);
+        const by = (arm: string) => new Set(flags.filter((f) => f.arm === arm).map(notesKey));
+        expect([by('TYPED').size, by('SEMANTIC').size, new Set(flags.map(notesKey)).size]).toEqual([6, 6, 12]);
+        expect(thirdReport(answers, sample, pair, recent)).toMatchObject({ verdict: { verdict: 'WITHHELD' }, planted: { typed: 6, semantic: 6 } });
+        const labels = (of: (key: string) => 'contradiction' | 'not') => new Map(flags.map((f) => [notesKey(f), of(notesKey(f))]));
+        expect(thirdReport(answers, sample, pair, recent, labels((k) => (by('TYPED').has(k) ? 'contradiction' : 'not'))).verdict).toMatchObject({ verdict: 'NOT', moreFound: 'HOLDS', recentKept: 'HOLDS' });
+        // The other way round SEMANTIC raised none that is false.
+        expect(thirdReport(answers, sample, pair, recent, labels((k) => (by('TYPED').has(k) ? 'not' : 'contradiction'))).verdict.verdict).toBe('ADOPT');
     });
 
     it('makes a sheet that says nothing of the arms, the same whichever arm raised a pair, and reads back only its own, complete', async () => {
@@ -244,6 +256,14 @@ describe('flagged pairs with a planted fact', () => {
 });
 
 describe('before paying', () => {
+    it('ends the script before a model is set up: the pre-check is read, and acted on, first', () => {
+        const script = readFileSync(path.join(__dirname, '../../../scripts/evaluate-packs.ts'), 'utf8');
+        const main = script.slice(script.indexOf('async function main()'));
+        const acts = main.search(/if \(thirdScores && args\.generator === 'model'\) \{\s+const stop = thirdStop\(thirdCases\(\), DETECTION_SAMPLES\.THIRD\(\), semanticPair\(thirdScores\)\);\s+if \(stop\.reasons\.length > 0\) fail\(thirdStopLine\(stop\), 2\);/);
+        expect(acts).toBeGreaterThan(0);
+        expect(main.indexOf('await modelGenerator(')).toBeGreaterThan(acts);
+    });
+
     it('stops when the arms make too few different calls, and says how many differ', () => {
         const pay = thirdStop(freshCases(), sample, pair);
         expect(pay).toEqual({ recent, differing: 37, paid: 42, reasons: [] });
@@ -253,5 +273,59 @@ describe('before paying', () => {
         const stop = thirdStop(freshCases(), sample, semanticPair(flat));
         expect(stop.differing).toBeLessThan(35);
         expect(thirdStopLine(stop)).toMatch(/STOP, no answer of a model could lead to adoption .*only \d+ of the 42 paid cases have calls that differ, and 35 must be answered\. Nothing is paid$/);
+    });
+});
+
+describe('a call with no answer', () => {
+    /** Answers nothing found; the calls named by `failing` (1 for the first) fail as told. */
+    const asking = (failing: Readonly<Record<number, 'TIMEOUT' | 'WORKSPACE_CEILING'>>) => {
+        const sent: string[] = [];
+        const checker: FactExtractor = {
+            extract: async ({ data }): Promise<ExtractResult> => {
+                sent.push(data.map((b) => b.text).join('\n'));
+                const failure = failing[sent.length];
+                const cost = { tokensUsed: 10, costMicroUsd: 100, callIds: [] };
+                return failure ? { ok: false, failure, errorCode: failure, ...cost } : { ok: true, output: { contradictions: [] }, ...cost };
+            },
+        };
+        return { checker, sent };
+    };
+    const calls = detectionCalls(sample, pair).length;
+
+    it('is asked once more at the end of a THIRD run, whichever arm it is, and its cost is both askings’', async () => {
+        // The first case's two calls: TYPED's, then SEMANTIC's. The second time TYPED's fails again.
+        const { checker, sent } = asking({ 1: 'TIMEOUT', 2: 'TIMEOUT', [calls + 1]: 'TIMEOUT' });
+        const record = await detectionRecord(checker, 'm', 'THIRD', new Date(), undefined, scores);
+        expect(sent).toHaveLength(calls + 2);
+        expect(sent.slice(calls)).toEqual(sent.slice(0, 2));
+        expect(record.answers.slice(0, 2)).toEqual([
+            { caseId: sample[0].id, arm: 'TYPED', output: null, failure: 'TIMEOUT', tokensUsed: 20, costMicroUsd: 200, askedAgain: true },
+            { caseId: sample[0].id, arm: 'SEMANTIC', output: { contradictions: [] }, tokensUsed: 20, costMicroUsd: 200, askedAgain: true },
+        ]);
+        expect(record.answers.filter((a) => a.askedAgain)).toHaveLength(2);
+        expect(detectionSpend(record.answers, sample, pair)).toEqual({ calls: calls + 2, tokensUsed: 10 * (calls + 2), costMicroUsd: 100 * (calls + 2) });
+        expect(checkDetectionRecord(JSON.parse(JSON.stringify(record)), scores)).toMatchObject({ ok: true });
+    });
+
+    it('is asked once more for both arms at once when they sent the same call', async () => {
+        const shared = sample.findIndex((c) => detectionCalls([c], pair).length === 1);
+        const at = detectionCalls(sample.slice(0, shared), pair).length + 1;
+        const { checker, sent } = asking({ [at]: 'TIMEOUT' });
+        const record = await detectionRecord(checker, 'm', 'THIRD', new Date(), undefined, scores);
+        expect(sent).toHaveLength(calls + 1);
+        expect(record.answers.filter((a) => a.askedAgain).map((a) => [a.caseId, a.arm, a.failure])).toEqual([[sample[shared].id, 'TYPED', undefined], [sample[shared].id, 'SEMANTIC', undefined]]);
+    });
+
+    it('is not asked again once the budget has ended the run, before the end or at the second asking, nor in another sample', async () => {
+        const early = asking({ 1: 'TIMEOUT', 5: 'WORKSPACE_CEILING' });
+        await detectionRecord(early.checker, 'm', 'THIRD', new Date(), undefined, scores);
+        expect(early.sent).toHaveLength(5);
+        const late = asking({ 1: 'TIMEOUT', 2: 'TIMEOUT', [calls + 1]: 'WORKSPACE_CEILING' });
+        const record = await detectionRecord(late.checker, 'm', 'THIRD', new Date(), undefined, scores);
+        expect(late.sent).toHaveLength(calls + 1);
+        expect(record.answers.slice(0, 2).map((a) => [a.failure, a.askedAgain])).toEqual([['TIMEOUT', undefined], ['TIMEOUT', undefined]]);
+        const fresh = asking({ 1: 'TIMEOUT' });
+        await detectionRecord(fresh.checker, 'm', 'FRESH');
+        expect(fresh.sent).toHaveLength(detectionCalls(DETECTION_SAMPLES.FRESH()).length);
     });
 });

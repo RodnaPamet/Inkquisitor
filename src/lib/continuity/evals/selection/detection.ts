@@ -200,6 +200,8 @@ export const DetectionRecordSchema = z
                         /** What the call used and cost, a failed one's too. Absent: the run did not keep it. */
                         tokensUsed: z.number().int().min(0).optional(),
                         costMicroUsd: z.number().min(0).optional(),
+                        /** Asked twice (a THIRD run asks a call with no answer once more). Its tokens and cost are both askings'. */
+                        askedAgain: z.literal(true).optional(),
                     })
                     .strict(),
             )
@@ -220,8 +222,11 @@ const RUN_ENDING: ReadonlySet<ExtractFailure> = new Set<ExtractFailure>(['KILL_S
 
 type RawAnswer = Omit<DetectionRecord['answers'][number], 'caseId' | 'arm'>;
 
-/** `progress` is told the answers so far after every case, so a run that is cut short keeps what it paid for. */
-export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample(), progress?: (soFar: DetectionRecord['answers']) => void, pair: ArmPair = SHIPPED_PAIR): Promise<DetectionRecord['answers']> {
+/**
+ * `progress` is told the answers so far after every case, so a run that is cut short keeps what it paid for. `askAgain`: when every
+ * case was asked, each call with no answer is asked once more, whichever arm's it is (`third-rule.ts`; no other sample's rule says so).
+ */
+export async function detectionAnswers(checker: FactExtractor | 'reference', sample: readonly SelectionCase[] = detectionSample(), progress?: (soFar: DetectionRecord['answers']) => void, pair: ArmPair = SHIPPED_PAIR, askAgain = false): Promise<DetectionRecord['answers']> {
     const answers: DetectionRecord['answers'] = [];
     let ended = false;
     for (const c of sample) {
@@ -247,6 +252,31 @@ export async function detectionAnswers(checker: FactExtractor | 'reference', sam
         }
         progress?.(answers);
         if (ended) break;
+    }
+    if (checker === 'reference' || !askAgain) return answers;
+    const callOf = new Map(sample.flatMap((c) => pair.arms.map((arm) => [`${c.id} ${arm}`, targetCall(c, arm, pair.scores) ?? []] as const)));
+    const sent = (a: { caseId: string; arm: DetectionArm }) => callOf.get(`${a.caseId} ${a.arm}`)!.map((f) => f.id).join(' ');
+    for (const first of answers.filter((a) => a.failure !== undefined)) {
+        if (ended) break;
+        // The same call sent for both arms was asked once, and is once more.
+        const same = answers.filter((a) => a.failure !== undefined && !a.askedAgain && a.caseId === first.caseId && sent(a) === sent(first));
+        if (same.length === 0) continue;
+        const r = await checker.extract({ data: callBlocks(callOf.get(`${first.caseId} ${first.arm}`)!), bookId: null });
+        // Refused unsent (the budget, the month): the first asking stands.
+        if (!r.ok && RUN_ENDING.has(r.failure)) {
+            ended = true;
+            break;
+        }
+        for (const a of same) {
+            a.tokensUsed = (a.tokensUsed ?? 0) + r.tokensUsed;
+            a.costMicroUsd = (a.costMicroUsd ?? 0) + r.costMicroUsd;
+            a.askedAgain = true;
+            if (r.ok) {
+                a.output = r.output;
+                delete a.failure;
+            } else a.failure = r.errorCode;
+        }
+        progress?.(answers);
     }
     return answers;
 }
@@ -309,7 +339,7 @@ export interface DetectionSpend {
 
 function spendOf(answers: ReadonlyArray<DetectionRecord['answers'][number]>): DetectionSpend | null {
     if (answers.length === 0 || answers.some((a) => a.tokensUsed === undefined || a.costMicroUsd === undefined)) return null;
-    return { calls: answers.length, tokensUsed: answers.reduce((n, a) => n + a.tokensUsed!, 0), costMicroUsd: answers.reduce((n, a) => n + a.costMicroUsd!, 0) };
+    return { calls: answers.reduce((n, a) => n + (a.askedAgain ? 2 : 1), 0), tokensUsed: answers.reduce((n, a) => n + a.tokensUsed!, 0), costMicroUsd: answers.reduce((n, a) => n + a.costMicroUsd!, 0) };
 }
 
 /** What the whole run used and cost: a call both arms share was made once, so it is counted once. */
@@ -472,6 +502,6 @@ export async function detectionRecord(checker: FactExtractor | null, checkerId: 
         ranAt: ranAt.toISOString(),
         answers: [],
     };
-    const answers = await detectionAnswers(checker ?? 'reference', sample, save && ((soFar) => save({ ...record, answers: soFar })), pair);
+    const answers = await detectionAnswers(checker ?? 'reference', sample, save && ((soFar) => save({ ...record, answers: soFar })), pair, name === 'THIRD');
     return { ...record, answers };
 }

@@ -18,7 +18,7 @@ Nothing has been run: no similarity was made for the set, no arm was replayed on
   3. false alarms: the clean run's statistic over all 42 paid cases. All 6 clean cases must be answered, and every other unanswered case
      counts as one more flag for the arm. At least 35 cases whose two calls differ must be answered.
 - **Flags on a planted fact** (`third-labels.ts`). 36 of the 42 cases hold planted facts, and no rule can say whether an errand
-  contradicts one. Both arms' counts are printed and the pairs are listed. When the semantic arm has more of them, the verdict is WITHHELD
+  contradicts one. Both arms' counts are printed and the pairs are listed. When there is any, from either arm, the verdict is WITHHELD
   until one person has labelled every such pair by a fixed rubric, on a sheet that does not say which arm raised it. Then the ones
   labelled `not` count as false alarms under condition 3; `arguable` ones are only reported.
 - **The pre-check** (`thirdPreCheck`): two or more recent pairs fewer, or fewer than 35 of the 42 cases with calls that differ, stops
@@ -34,7 +34,7 @@ Nothing has been run: no similarity was made for the set, no arm was replayed on
 - **Recent pairs are judged on 30 cases, not on the 6 paid ones.** A thirtieth of 6 is no pair at all.
 - **The clean rule needed 50 of 60 cases compared.** The paid sample keeps the same share: 35 of 42.
 - **A run cut short may not say ADOPT.** It asks the older pairs first, where the arm is expected to lead, and the clean cases last. So
-  missing answers count against the arm. The price: one failed call is enough to withhold adoption, unless the live selector was
+  missing answers count against the arm. The price: one call that failed twice is enough to withhold adoption, unless the live selector was
   flagged in several more cases.
 - **The price is an upper bound found without asking an arm** (`armFreeCostBound`): the hundred longest lines of each entry, twice.
   It is $14.92 with the last call's reservation. Repaired calls
@@ -49,5 +49,7 @@ Nothing has been run: no similarity was made for the set, no arm was replayed on
   2. *Second change, for truth.* An independent reader found pairs that could both be true. A motorbike and a trumpet were also goods of
      the errands, so an errand could explain the contradiction away, and other pairs were loosely worded. Fourteen pairs were reworded,
      and the five goods that a pair also names were replaced. A test holds that no pair names a good or a person of the errands.
-- **What the rule still leaves open.** When the semantic arm has as many or fewer flags on planted facts than the live selector, they are
-  listed and not labelled, so what they are is not known.
+- **Labels whenever there is anything to label.** A first version asked for them only when the semantic arm had more flags on planted facts
+  than the live selector. Six real contradictions flagged from one side would then have hidden six false ones from the other.
+- **A failed call is asked once more**, at the end of the run and inside the budget, for both arms alike. No answer has been seen, so
+  asking again chooses nothing. The record says which calls were asked twice, and their cost is both askings'.

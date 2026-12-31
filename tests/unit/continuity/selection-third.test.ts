@@ -162,8 +162,7 @@ const result = (cases: number, gained: number, lost = 0): PairedComparison => pa
 const readings = (cases: number, gained: number, lost = 0, missing = 0, missingNeeded = 0, more = false): TwoReadings => ({ asRead: result(cases - missing, gained, lost), atWorst: more ? result(cases, gained + missing, lost) : result(cases, gained, lost + missing), missing, missingNeeded });
 
 describe('the verdict, fixed before the run', () => {
-    const unlabelled = { typed: 2, semantic: 2, labelled: false };
-    const won: ThirdResults = { detected: readings(36, 9), clear: readings(42, 0), paid: 42, planted: unlabelled, recent: { cases: 30, typed: 24, semantic: 23 } };
+    const won: ThirdResults = { detected: readings(36, 9), clear: readings(42, 0), paid: 42, planted: { typed: 0, semantic: 0, labelled: false }, recent: { cases: 30, typed: 24, semantic: 23 } };
 
     it('adopts only when all three conditions hold', () => {
         expect(thirdVerdict(won)).toEqual({ verdict: 'ADOPT', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'HOLDS' });
@@ -208,9 +207,11 @@ describe('the verdict, fixed before the run', () => {
         expect([state(0, 0, 0, 5), state(0, 1, 0, 5)]).toEqual(['DOES_NOT_HOLD', 'NOT_SETTLED']);
     });
 
-    it('waits for labels when SEMANTIC was flagged for more pairs with a planted fact, and only when nothing else is missing', () => {
+    it('waits for labels when either arm was flagged for a pair with a planted fact, and only when nothing else is missing', () => {
         const verdict = (over: Partial<ThirdResults>) => thirdVerdict({ ...won, planted: { typed: 2, semantic: 3, labelled: false }, ...over });
         expect(verdict({})).toEqual({ verdict: 'WITHHELD', moreFound: 'HOLDS', recentKept: 'HOLDS', noMoreFalse: 'LABELS_NEEDED' });
+        for (const [typed, semantic] of [[0, 1], [1, 0], [6, 6], [9, 1]]) expect(verdict({ planted: { typed, semantic, labelled: false } }).verdict).toBe('WITHHELD');
+        expect(verdict({ planted: { typed: 0, semantic: 0, labelled: false } }).verdict).toBe('ADOPT');
         expect(verdict({ detected: readings(36, 1) }).verdict).toBe('NOT');
         expect(verdict({ clear: readings(42, 0, 0, 1, 1, true) })).toMatchObject({ verdict: 'NOT', noMoreFalse: 'NOT_SETTLED' });
         // Labelled, their count decides nothing: what they were labelled is in the flags.

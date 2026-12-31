@@ -529,13 +529,13 @@ How the three parts are counted (`third-rule.ts`):
    live selector's. This counts pairs shown, so it is exact and needs no model. The paid run has only 6 recent pairs, too few to judge
    one in thirty by; what the model finds of them counts under the first condition.
 3. **It raises no more false alarms.** The clean run's statistic over all 42 paid cases, with three additions. All 6 clean cases must be
-   answered. Every other unanswered case counts as one more flag for the arm. And flags that involve a planted fact count too: when the
-   arm has more of them than the live selector, the verdict is withheld until one person has labelled each such pair without being told
-   which arm raised it (`third-labels.ts`; the rubric is fixed), and those labelled as no contradiction are false alarms.
+   answered. Every other unanswered case counts as one more flag for the arm. And flags that involve a planted fact count too: when either
+   side has any, the verdict is withheld until one person has labelled each such pair without being told which side raised it
+   (`third-labels.ts`; the rubric is fixed), and those labelled as no contradiction are false alarms.
 
 A condition that is not settled does not hold. One more flagged case than the live selector, with none the other way, already withholds
-adoption, and so in most cases does one failed call. When the arm has as many or fewer flags on planted facts, they are listed and not
-labelled.
+adoption, and so in most cases does one unanswered case. A call that fails is asked once more at the end of the run, whichever side it
+belongs to, inside the same budget; one that fails twice is unanswered.
 
 **Before paying,** the run is stopped when no answer could lead to adoption: the free comparison shows two or more recent pairs fewer,
 or fewer than 35 of the 42 paid cases have calls that differ.
@@ -544,7 +544,7 @@ or fewer than 35 of the 42 paid cases have calls that differ.
   6 recent pairs (one of each kind) and 6 clean cases, all with one or six new facts. On the fresh holdout the two arms made the same
   call in all 58 cases with 25 or 60 new facts. Two arms make at most 84 calls.
 - **The price:** about $7.71, at most $14.22 if no call is repaired, and $14.92 with the last call's reservation. That bound holds
-  whatever the arms send. Repaired calls come on top: the run stops at $15, and a run stopped there is incomplete. A budget above $15
+  whatever the arms send. Repaired calls and calls asked again come on top: the run stops at $15, and a run stopped there is incomplete. A budget above $15
   is refused.
 - **What is known against the set.** It is not independent: its author had read how both arms work. Its wording was changed twice, each
   time before any arm or similarity was run. In the first draft (`2c1b0785…`) 29 of the 60 pairs shared a word, against 42 on the fresh

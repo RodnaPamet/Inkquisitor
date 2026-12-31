@@ -1,11 +1,11 @@
 /**
  * WHETHER THE SEMANTIC ARM IS ADOPTED (owner decision, 31 December 2026). Pure. FIXED BEFORE ANYTHING WAS RUN: written with the
- * first draft of the cases (`third-cases.ts`) and corrected once after an independent reading, while no similarity had been made
+ * first draft of the cases (`third-cases.ts`) and corrected after two independent readings, while no similarity had been made
  * for them and no arm or model had seen them. Changing a line of this after a result is a new question, and needs a new set.
  *
- * What the correction changed: a run that ended early could have said ADOPT, because it asks the older pairs first and the clean
- * cases last; a false alarm that involves a planted fact was not counted; and a run could have been paid for that no answer could
- * decide.
+ * What the corrections changed: a run that ended early could have said ADOPT, because it asks the older pairs first and the clean
+ * cases last; a false alarm that involves a planted fact was not counted, and then only when SEMANTIC had more of them; and a run
+ * could have been paid for that no answer could decide.
  *
  * The owner's rule: adopt only if the model finds clearly more contradictions, the arm loses at most 1 more recent pair in 30
  * than today's selector, and it raises no more false alarms. SEMANTIC is compared with TYPED, the live selector, as follows.
@@ -27,17 +27,21 @@
  *                   those 6 is reported, and counts under MORE FOUND, but does not decide this one.
  *   NO MORE FALSE   Judged on all 42 paid cases. A clear false alarm is a flagged pair no case expects that can both be true:
  *                     - two errands: always, but for the two questionable sorts of the clean run's rubric (`clean-false-alarms.ts`);
- *                     - a planted fact with another fact of the same person: nobody can say by rule. When SEMANTIC's calls were
- *                       flagged for more such pairs than TYPED's, the verdict waits (LABELS_NEEDED) until a person has labelled
- *                       them all, both arms' together, without being told which arm raised which (`third-labels.ts`, whose rubric
- *                       is fixed too). Labelled `not` is a clear false alarm; `arguable` is not, and is reported. When SEMANTIC
- *                       has as many or fewer, they are counted and listed, and not labelled.
+ *                     - a planted fact with another fact of the same person: nobody can say by rule. When either arm's calls were
+ *                       flagged for any such pair, the verdict waits (LABELS_NEEDED) until a person has labelled them all, both arms'
+ *                       together, without being told which arm raised which (`third-labels.ts`, whose rubric is fixed too). However
+ *                       many each arm has: six real contradictions from TYPED would hide six false ones from SEMANTIC. Labelled
+ *                       `not` is a clear false alarm; `arguable` is not, and is reported.
  *                   Then, case by case, SEMANTIC's clear false alarms less TYPED's, by the statistic of the clean run: holds when
  *                   the interval does not go above zero. A flag in one more case than TYPED, with none the other way, already
  *                   withholds it. At least 35 cases whose two calls differ must be answered (the clean run's 50 in 60). Cases
  *                   with no answer: all 6 clean cases must be answered, and it must hold twice, over the answered cases and
- *                   with every other unanswered case counted as one more flag for SEMANTIC. So one failed call is enough to
- *                   withhold it, unless TYPED was flagged in several more cases.
+ *                   with every other unanswered case counted as one more flag for SEMANTIC. So one call that failed twice is
+ *                   enough to withhold it, unless TYPED was flagged in several more cases.
+ *
+ * A CALL WITH NO ANSWER IS ASKED ONCE MORE, at the end of the same run, whichever arm's it is, in the order they were first asked and
+ * inside the same budget (`detectionAnswers`). No answer to it could be read, so asking again chooses nothing. The second time counts;
+ * a call that fails twice is unanswered. A run the budget has ended asks nothing again.
  *
  * A condition that is not settled is a condition that does not hold: NOT adopted. WITHHELD is said only when the labels are all
  * that is missing.
@@ -98,7 +102,7 @@ export interface PlantedFlags {
 export function noMoreFalse({ asRead, atWorst, missing, missingNeeded }: TwoReadings, planted: PlantedFlags, paid: number): ConditionState {
     const least = leastCompared(paid);
     if (missingNeeded > 0 || asRead.cases < least) return 'NOT_SETTLED';
-    if (!planted.labelled && planted.semantic > planted.typed) return 'LABELS_NEEDED';
+    if (!planted.labelled && planted.typed + planted.semantic > 0) return 'LABELS_NEEDED';
     if (cleanVerdict(asRead, least) === 'PASS' && cleanVerdict(atWorst, least) === 'PASS') return 'HOLDS';
     return missing === 0 && cleanVerdict(asRead, least) === 'FAIL' ? 'DOES_NOT_HOLD' : 'NOT_SETTLED';
 }
