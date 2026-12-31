@@ -68,15 +68,27 @@ const recordFiles = execFileSync('git', ['ls-files', '-z', '--', '*evaluation-re
 
 const tiersOf = (file: string) => RECORD_TIERS.find((r) => r.pattern.test(file))?.tiers ?? null;
 
+/**
+ * 12.5a: a game's sixteen pack records are STRUCTURAL until the owner's paid round lands a model's (Q21), so production
+ * mounts none of them. Each one is owed: structural, or a model's record held to the rules below once it lands.
+ */
+const OWED_GAME_PACK_RECORD = /^src\/lib\/interview\/packs\/game\/.+\/evaluation-record\.json$/;
+
 describe('every committed record names what it vouches for', () => {
     it('the population is real: every record file of every feature', () => {
-        expect(recordFiles.length).toBe(41);
+        expect(recordFiles.filter((f) => !OWED_GAME_PACK_RECORD.test(f))).toHaveLength(41);
+        expect(recordFiles.filter((f) => OWED_GAME_PACK_RECORD.test(f))).toHaveLength(16);
         expect(recordFiles.filter((f) => tiersOf(f) === null)).toEqual([]);
     });
 
     it.each(recordFiles)('%s names a provider and the model of every tier its feature uses', (file) => {
         const record = JSON.parse(readFileSync(path.join(ROOT, file), 'utf8')) as { generator: unknown };
         const generator = RecordGeneratorSchema.parse(record.generator);
+        if (OWED_GAME_PACK_RECORD.test(file) && generator.kind === 'structural') {
+            // Owed: it names no provider and no model, and vouches for none.
+            expect([generator.provider, generator.models]).toEqual([undefined, undefined]);
+            return;
+        }
         expect(generator.kind).toBe('model');
         expect(generator.provider).toBe('anthropic');
         const tiers = [...new Set(tiersOf(file)!)].sort();
