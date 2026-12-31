@@ -29,7 +29,7 @@ const UNIT_TEXT_MAX_BYTES = 512 * 1024;
  * `max + 1` bytes are read from it, so nothing can replace the file between the check and the read (CodeQL
  * js/file-system-race). Answers `MISSING` for a path that is not a regular file, `TOO_LARGE` past `max`.
  */
-function readBoundedFile(file: string, max: number): Buffer | 'MISSING' | 'TOO_LARGE' {
+export function readBoundedFile(file: string, max: number): Buffer | 'MISSING' | 'TOO_LARGE' {
     let fd: number;
     try {
         fd = fs.openSync(file, 'r');
